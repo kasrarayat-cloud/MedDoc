@@ -8689,3 +8689,293 @@ written above, with these additions, which are part of it (the build follows the
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-12-01 by the integration agent,
 session 799ffbc5.)
+
+### Session record, 2026-12-02 (799ffbc5) — release 4: the lead's decisions-1 to -3 as they are now (R4-1 to R4-8, R4-19 to R4-26), the plan's R4-9 to R4-18 and D513, recorded before the install's declaration
+
+Recorded by the lead (session 799ffbc5) in a documents-only commit that holds release 4's merge commit, before release
+4's install declaration is written, as release 4's runbook asks (RUNBOOK-r4.md item 4; package review of 2026-12-02,
+round 2, PKG-r2-0-3) and AGENTS.md requires: a ruling that exists only in a transcript is not a ruling. Nothing above
+is changed and no line is removed; the rows are in RULINGS.md, one per ruling of the lead's and one for the plan's ten.
+
+**The names.** A bare R4-n is the lead's. The lead's decisions-1 hold R4-1 to R4-7, decisions-2 hold R4-8, and
+decisions-3 hold R4-19 to R4-26 (R4-19 and R4-20 have rows since 2026-12-01; R4-21 was copied with them). The plan
+(PLAN.md section 2, "The lead's rulings, proposed for S0's first commit", 2026-11-29) also numbered rulings R4-1 to
+R4-24: its R4-9 to R4-18 stand as the plan's, as D478 leaves them (its lane PY, the payment company, dropped, so the
+payment-key and test-key parts of its R4-16 to R4-18 are moot while no provider exists: payment-mode none), and are
+recorded below under the name "the plan's"; its R4-1 to R4-8 and R4-19 to R4-24 are other rulings under the lead's
+numbers, superseded by the lead's, and are not recorded here.
+
+**Correction, 2026-12-02.** The session record of 2026-12-01 above says: "Release 4's earlier rulings (R4-1 to R4-18,
+the lead's decisions-1 and -2) are not recorded here". The lead's decisions-1 and -2 hold R4-1 to R4-8 only; R4-9 to
+R4-18 are the plan's. Both are recorded here. That line is left as written.
+
+**The billing mode at the install**, read against R4-26 (3): the integration's series of rounds ended on its round 4
+with five mediums (all repaired), not on an all-LOW round, so release 4 installs with `--billing off` - the new
+dashboards and console live, billing dormant (G1) - and billing is switched on later by its own declared act once the
+money rounds end clean.
+
+**Sources, read only, by sha256**, in `/home/claude/cpt-r4-20261130/lead/`: `R4-LEAD-DECISIONS-1.md`
+(`1f5af3a032e40e2ae54aa48d9cfd8789ca93ac2d9be2f505462f465242aaba77`), `R4-LEAD-DECISIONS-2.md` (`60b8e24f0b0497b6c6641f5a7ef4c915f413e8e41e3cf4dbce30541832c22a8c`), `R4-LEAD-DECISIONS-3.md` (`1ce0fec32c6db2dc54912cd1719d434083d6404165f827b963412b3f5e53b16e`); the plan,
+`/home/claude/cpt-studio-dashboards-20261129/plan/PLAN.md` (`b07024b2df1e9689e599cc6f99a5f071bc754547a6984d8cb0fa0a87b537b5df`), lines 251 to 301; and the lead's decision
+log, `/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`, its D513 entry (append-only).
+
+#### `R4-LEAD-DECISIONS-1.md`, copied verbatim
+
+# Release 4 (the owner's new dashboards and billing) and release 3.1 (the AMA line): the lead's decisions, 1 (2026-11-30 ~00:50Z)
+
+Authority: D477 (the owner's designs, the flat $8 and billing, "run parrel agents and do it"), D478 (no payment provider
+yet: operator-recorded payments), D479 (billing runs now with credit worked out from payment history; an unpaid monthly
+bill pauses uploads 15 days after it is due; no sales tax for now; the AMA line as a small release 3.1 now). The plan:
+/home/claude/cpt-studio-dashboards-20261129/plan/PLAN.md with map-customer.md, map-admin.md and billing-spec.md.
+
+**R4-1 · Scope.** Release 4 replaces the customer dashboard and the operator console with the owner's two designs and adds
+billing to both, built in PLAN.md's lanes (S0 first, then CU, CB, OP, BC, BS, SV, RL in parallel). PLAN.md's lane PY (a
+payment company) is dropped (D478): its place is taken by operator-recorded payments (R4-5). Nothing merges to main and no
+docker runs until release 3's install window has ended.
+
+**R4-2 · The price and when it is charged.** $8.00 per document, once: charged when the document's FIRST coding review
+finishes, whatever it found (a finished review with no codes included). Later rounds of the same document (answers, a
+retry, a date correction, review again) cost nothing more. A review that cannot finish, or that a member stops, is not
+charged; a document reviewed before billing started is never charged. At upload the $8 is held against what the
+practice has available; the hold becomes the charge when the first review finishes and is released if it does not.
+
+**R4-3 · Credit (D479), the lead's calculation, the owner's to change.** A prepaid practice's balance may go below zero, down
+to its credit limit, so a doctor is not stopped mid-work; its next payment repays the credit first. The limit grows with
+what the practice has PAID in total (recorded payments only; bonuses and refunds do not count), like the usage tiers of
+the Claude and OpenAI consoles:
+| paid in total | credit limit | documents on credit |
+|---|---|---|
+| nothing yet | $16 | 2 |
+| $40 or more | $40 | 5 |
+| $200 or more | $200 | 25 |
+| $400 or more | $400 | 50 |
+An operator may set a practice's own limit, higher or lower (to $0), with a reason and the key step-up; every change is
+audited. When available (balance plus credit) cannot cover the next $8, new uploads pause until funds are recorded or the
+limit is raised; reviews already running finish. Both dashboards show the credit in use ("Using credit: $X of $Y").
+
+**R4-4 · Money terms (D479).** No sales tax; the $8 is the whole price. A monthly bill closes at the end of each calendar
+month (UTC), is due 15 days later, and 15 days after its due date an unpaid bill pauses that practice's uploads (sign-in,
+reading and downloads stay open); uploads reopen when an operator records the payment. Amounts are kept in cents.
+
+**R4-5 · Payments without a provider (D478).** No card data, no provider keys, no checkout page. A customer's "Add funds"
+sends CPT Studio a request (the amount, who asked) and says CPT Studio will send payment details; an operator records a
+payment received (amount, bank transfer or check, its reference, the date received, Requested by) with the key step-up;
+every act is audited and listed in the ledger. Card payments are a later release when the owner chooses a provider.
+
+**R4-6 · The maps' questions, decided.**
+1. Prices may be shown to a practice ("$8.00 per document"); the word "provider" is not used (no provider exists).
+2. Where a design is silent or narrower than today, today's behaviour is kept: no capability is lost.
+3. Where a design contradicts a security or privacy rule, the rule is kept: non-operators get the plain 404, the 503 page
+   claims nothing it cannot know, the content-open reasons and ticket rules stay, recovery codes and usernames keep
+   today's formats and uniqueness, a closed practice's people can still sign in and read.
+4. The design's inline script and outside fonts are replaced (the CSP; self-hosted fonts); "Median" is a true median.
+5. The approval statement: the server keeps its exact-statement check; the design's wording becomes the statement's new
+   version for new approvals, old approvals keep theirs.
+6. "Nothing is approved for you" is reworded to stay true where an automated agent account may approve.
+7. Money is shown to every role of a practice; only its Owners act on it; operators act in the console.
+8. The AMA line uses the front page's wording until the AMA sends its exact wording.
+
+**R4-7 · Release 3.1 (D479 Q4).** A small release from main after release 3's merge: the AMA line ("CPT® is a registered
+trademark of the American Medical Association. CPT © 2026 American Medical Association. All rights reserved.") and the
+® mark wherever CPT codes show: the customer dashboard, the operator console, both PDFs, the record bundle and the practice
+export, with every pinned test updated deliberately; a refutation pass; its own install after release 3's, before
+2026-12-03. Release 4's lanes rebase onto it.
+
+#### `R4-LEAD-DECISIONS-2.md`, copied verbatim
+
+# Release 4 - lead decisions, part 2 (2026-11-30)
+
+## R4-8 - the forced password change rule rides release 3.1 and must survive the joins
+
+Release 3.1's branch is now a0ab49f0f (179f0e977 + the D481 fix, record: /home/claude/cpt-r4-20261130/r31/FIRST-PASSWORD.md).
+The R4 lanes branched from the S0 + 3.1@179f0e977 merge, so they do not carry it yet. At the joins, R4 merges 3.1 (or
+main once 3.1 lands) and: studio/views.py account_security keeps the rule (a made forced change goes home only when home
+opens; else /account/?done=changed); lane CU's restyled account_security.html keeps the Back link as the host's home,
+shown on the confirmation and hidden while the change is required; tests/test_account.py stays green unmodified except
+CU's own 404-template row (LANE-NOTES A).
+
+#### `R4-LEAD-DECISIONS-3.md`, copied verbatim
+
+# Release 4 - lead decisions, part 3 (2026-12-01T15:25Z, session 799ffbc5)
+
+Authority: the owner, 2026-12-01 ~15:20Z, verbatim: "new admin and custoemr dashbaord is important a well can you run
+this job and finish it? also what is payment reversal?" (DECISIONS D508). The two rulings below were the open owner
+questions of lane BC (NEEDS.md section 4, items 1 and 2; round 5's BC-r5-1-0). They are the lead's defaults, told to
+the owner in the same turn; he may change either before the install, and the build follows his word if he does.
+
+## R4-19 - Payment reversal (the lead's default, the owner's to change)
+
+1. An operator act in the console reverses ONE recorded payment or ONE bonus, in full. It writes a correcting row; no
+   row is ever edited or deleted ("a correction is a new row").
+2. Reasons, a fixed list: `entered_in_error` (a payment or a bonus: a wrong amount, a repeat entry, the wrong practice)
+   and `returned_unpaid` (a payment only: a bounced check or a returned transfer). The act needs what every operator
+   money act needs (G8): the key step-up, Requested by, the reason, a form nonce; it is audited with its console label.
+3. Its effect is the exact inverse of what the entry did: a bill the payment paid owes again (its due date unchanged,
+   so the pause rule of R4-4 applies to it as to any bill); credit the payment repaid is in use again; money a bonus
+   added is taken back even if spent (the balance may go below zero, into credit, as any charge can). The credit tier
+   of R4-3 counts recorded payments net of their reversals: a reversed payment never counted as paid.
+4. A payment or bonus is reversed at most once; a reversal is never itself reversed (a mistaken reversal is corrected
+   by recording the payment again); only the whole amount (a wrong amount is reversed and the right one recorded).
+5. The practice sees the reversal in its ledger with its date, amount and reason in plain words ("Payment reversed:
+   entered in error", "Payment reversed: returned unpaid", "Bonus reversed: entered in error"); never the operator's
+   name or Requested by.
+6. Allowed for a closed practice too (R4-20).
+
+## R4-20 - A closed practice's money (amends CONTRACT P2, "a closed practice's account changes by no act")
+
+1. Still refused for a closed practice: a bonus, a credit-limit change, a funds request, any upload or charge it starts,
+   and every other act not named below.
+2. Allowed for a closed practice:
+   - recording a payment, up to what it still owes (its bills' owed amounts plus a balance below zero); above that,
+     refused 'closed' (a closed practice's positive balance stays billing-spec O8's open question: no act pays it out);
+   - refunding a charge written after its close (R4-2: a review already running at the close finishes and is charged;
+     that charge must be refundable);
+   - reversing its payments and bonuses (R4-19).
+3. Everything else in the contract stands: the lock order (the account's row lock first), the closed check re-read
+   under the practice's row lock (BC-r3-1-0's `_closed_now`), and the sweep closing a closed practice's bills as any.
+
+## R4-21 - How release 4 finishes
+
+1. **Joins first**, PLAN.md 4.5's order (BC, SV, BS, OP, CU, CB, RL; PY dropped by D478) at the lanes' worktree heads
+   of 2026-12-01T15:20Z, into the integration branch feat/cpt-r4-dashboards-20261130 (worktree cpt-r4-20261130, head
+   dd92266e2: S0 + release 3.1 at 179f0e977). Then release 3.1's a0ab49f0f (D481's first-password fix) on R4-8's
+   terms, and CB-r5-1-0's two-line fix in CU's app.js (laneCB/NEEDS.md 12.1).
+2. **R4-19 and R4-20 are built on the integration branch** (they span BC, BS and CB), after the joins.
+3. **One series of rounds on the integration branch** carries both PLAN 5.3's money lenses and 5.4's integrated lenses:
+   round 1 over the joined diff (round 5's unrefuted repairs, the joins and the new build), later rounds over the fix
+   delta; it stops at a round whose verified findings are all LOW. Then the gates (5.5), the package (6.2) and its own
+   review, the rehearsal (6.3), the PR (4.6) and the install (6.5) with R4-18's modes, payment-mode none (D478).
+4. **Host**: release 3.2's accuracy fixes (the owner's second paid test) keep priority. Release 4's full suites run only
+   under `flock /home/claude/cpt-r3-20261126/lead/suite-slot-2` (blocking), at most 8 busy processes per agent; docker
+   is the lead's only.
+5. **The AMA line**: release 4 carries release 3.1's AMA line (R4-7; the lanes branched from it). D496 paused new AMA
+   work; carrying built code is not new AMA work. Before the install the lead tells the owner that the line goes live
+   with release 4, and holds it back if he says so.
+
+## R4-19, approved by the owner (D509, 2026-12-01 ~15:31Z), with his mandate
+
+The owner, verbatim: "ok for reversal do what ever you need to do for securoity and custimer quality". R4-19 stands as
+written above, with these additions, which are part of it (the build follows them):
+
+7. **Security, before the act.** The console's reverse form shows exactly what the reversal will do - the entry, its
+   amount, which bill owes again and how much, the practice's available funds after - and the act needs what every
+   operator money act needs: the key step-up, Requested by, a reason from the list and a fresh form nonce. It is
+   offered and accepted only on a recorded payment or bonus of that practice that has not been reversed; never on a
+   charge, a refund, a hold or a reversal. The server re-checks all of this under the account lock: the page's offer is
+   never the check.
+8. **Security, after the act.** The reversal is one audit event naming the operator, Requested by, the reason and the
+   reversed entry, and the console's ledger lists it with those (operators only).
+9. **Customer quality: no surprise pause.** A bill that owes again because of a reversal does not pause uploads
+   sooner than 15 days after the reversal: its pause date is the later of its own and the reversal's date plus 15
+   days. (A prepaid practice whose available funds fall below $8 because of a reversal pauses as R4-3 says: the money
+   is not there.)
+10. **Customer quality: plain words where the practice looks.** Its ledger row reads "Payment reversed: entered in
+    error", "Payment reversed: returned unpaid (the check or transfer did not clear)" or "Bonus reversed: entered in
+    error", with the date and amount; the bill it reopened shows as owed again with its pause date. Never an operator's
+    name, never Requested by, and no word that blames the practice for an operator's mistake.
+
+## R4-22 to R4-25 - the integration round 1's open calls (2026-12-02T00:40Z; laneINT/r1/REPAIR.md section 5)
+
+Decided by the lead under the owner's D509 mandate ("security and customer quality"); built after the running series
+of rounds ends, then refuted in money rounds of their own.
+
+- **R4-22 (INT-r1-0-1): a closed practice's balance pays what it owes.** R4-20 2's "what it still owes" reads: its
+  bills' owed amounts less any positive balance (or plus a balance below zero), never below zero - INT-r1-0-1's
+  option (b), the verifier's two lines and the property model's copy. An unspent bonus is netted too: a closed
+  practice's leftover money settles its last bill before anything else.
+- **R4-23 (BC NEEDS round 5 item 9, BC-r5-1-1): money that comes in pays what is owed first.** A bonus and the part of
+  a refund beyond what its own bill still owes are routed like a payment: the credit in use first, then the bills owed
+  (in the order bills pause, INT-r1-1-2's), then the balance - option (a), with its reader changes (_ledger_groups
+  counts a refund only on its charge's own bill; give_bonus replays split parts as record_payment does), recorded as
+  parts with their source so a later reversal of that money reopens the bill it paid (R4-19 3). A practice is then
+  never paused for a bill while a bonus or a refund it was given sits unused in its balance.
+  INT-r1-1-0's remaining variants (a repeat entry or another practice's check, where the money in the balance is
+  another PAYMENT's) keep the operator's remedy (its option (a)): reverse the copy that sits in the balance, or reverse
+  and record again; R4-19 7's preview shows which bill owes again before the act, and R4-19 9's fifteen days apply.
+- **R4-24 (INT-r1-2-2): G8's refund row.** PLAN 5.5's G8 is amended as its verifier wrote: a refund is keyed by its
+  charge and refused 'refunded' whatever its nonce, which is checked for its form only (option (a)).
+- **R4-25 (INT-r1-3-2): the Billing entry follows the session.** The two lines in CU's app.js renderSession
+  (billingNav.hidden = !session.billing; the verifier's fix copy laneINT/r1/verify/INT-r1-3-2/fixA), with app.js's
+  budget moved 8500 -> 8550 in the open (CU NEEDS r4.2; the binding WhiteNoise gate keeps its spare).
+
+## R4-26 - the owner holds R4-22 to R4-25; release 4 publishes soon (D513, 2026-12-02T00:50Z)
+
+The owner, verbatim: "can we hold this options and publish the new admin and custoemr dashbaord soon? we will add this
+into our pending lists so we can take care of it later i have more important task to be done".
+
+1. R4-22, R4-23, R4-24 and R4-25 are HELD: not built in release 4, on the pending list for a later release. Release 4
+   declares their behaviour as built (R4-20 literal; a bonus or a refund's remainder sits in the balance and a bill is
+   paid only by payments; G8 as written; the Billing entry until a reload) as known limits.
+2. The running series of rounds (wf_e4c1a953-79c) finishes as it is; the package (PLAN 6.2) and its review start now
+   beside it; the rehearsal, the PR and the install follow at once.
+3. The billing mode at the install, decided now: `--billing enforce --payment-mode none` (R4-18, D478) if the series
+   has ended on a round whose verified findings are all LOW; otherwise `--billing off` - the new dashboards and console
+   go live with billing dormant (G1: billing off behaves as release 3 with the new look) - and billing is switched on
+   later by its own declared act once the money rounds end. Either way the owner is told which.
+4. Release 3.1's AMA line and D481's first-password fix go live with release 4 (R4-21 (5)); the owner is told before
+   the install and may hold the line back.
+
+#### `PLAN.md` lines 251-301 (section 2: the plan's R4-9 to R4-18), copied verbatim
+
+- **R4-9 Security and compliance as today.** These are kept unchanged:
+  - the content-open gate (four reasons, the empty choice, the reference rule, 15 minutes, recorded before anything
+    opens);
+  - 404 for anyone who may not use the console;
+  - the 503 wording;
+  - closed practices read on;
+  - the step-up redirect;
+  - the one-time password as the POST's own answer;
+  - full UUID addresses;
+  - `/ops/activity`;
+  - raw event names and the raw model id beside the friendlier labels (pinned by P:tests/test_operator_console.py:104-109).
+- **R4-10 No `deploy/nginx/` change** in release 4 (§1.2).
+- **R4-11 Spending's new figures come only from recorded runs.** The "median" is a real median. The chart is inline SVG
+  in the template, with no chart library. The ICD-10-CM share is not split, as the design itself says (MA §4.7).
+
+**Billing**
+
+- **R4-12 The rules are BL §3.1 R1-R20, with S1-S11 adopted.** The owner's "its correct" settles BL O12 (a) and (b).
+- **R4-13 Money in integer cents, one mode per row.** Every money row carries `mode`, `test` or `live`. A balance, a
+  bill and a card count rows of the current mode only. A card set in test mode is no card in live mode. Going live
+  therefore starts every account at $0 live, and test rows stay as history.
+- **R4-14 Out of funds (BL O5, option (a)).**
+  - A Retry or Resume of a billable document not yet charged is refused while `available < price`, like an upload.
+  - Review again of an earlier review is never billable, so it is never refused.
+  - The paused notice reads: "Uploads, and retries of documents not yet charged, are paused."
+  - This keeps balances from going negative. That gap is the designs' own (BL §1.14 item 1), not a rule they state.
+- **R4-15 Operator money acts.** Bonus, refund and method change use today's `requires_recent_second_factor()`, with
+  its five-minute window, as the designs show (BL O10, option (a)). Each also needs a reason key, "Requested by" (at
+  most 120 characters, never shown to the practice) and a form nonce. A price is stored on each document at upload,
+  and a price change applies to new uploads only (BL O11).
+- **R4-16 Modes as explicit `app` arguments**, recorded in the receipt, as `--coding-mode` is today:
+  - `--billing off|record|enforce`
+  - `--payment-mode none|test|live`, where live also needs `--payment-authorization-ref` naming the owner's go-live
+    ruling.
+
+  A same-revision `app` then changes a mode without a new revision. The lead may instead choose installer constants
+  in release 3's style; then going live needs a new revision.
+- **R4-17 Where the payment key lives.** In the worker alone, read-only, parsed by the rules of
+  P:studio/fable/credentials.py. The web is told the mode and the path only: no file, and `service_problems` keeps
+  refusing a credentials bind in a web.
+  - There is no webhook endpoint. The worker reads back the sessions, setups and charges it created, by their own ids,
+    and polls the company's events for disputes. So there is no unauthenticated POST, no CSRF exemption and no nginx
+    change. Whether the chosen company supports this is general knowledge, not verified; PY verifies it first.
+  - The company is called over the standard library's HTTPS client, with certificates verified, timeouts set, and an
+    idempotency key derived from our row id. There is no new dependency: `requirements.txt` is unchanged.
+- **R4-18 The install's modes.**
+  - With test keys placed: `--billing enforce --payment-mode test`. Without them: `--payment-mode none`. Then Add
+    funds, the card and pay as you go read "Not available yet".
+  - Every open synthetic practice, the walk's included, gets one test bonus by a ruled `manage billing-grant` act. The
+    lead sets the figure; it is test money.
+  - While the mode is not live, the Billing view and the console show "Test mode: no real payment is taken."
+
+#### `DECISIONS.md` D513, copied verbatim
+
+## D513 — 2026-12-02T00:50:00Z — OWNER DIRECTION: hold release 4's four open options; publish the new dashboards soon (session 799ffbc5)
+
+- The owner, verbatim: "can we hold this options and publish the new admin and custoemr dashbaord soon? we will add
+  this into our pending lists so we can take care of it later i have more important task to be done".
+- R4-22 to R4-25 (D512) are held, not built: pending items for a later release, declared as release 4's known limits.
+- Release 4 goes to its install now (R4-26): the running rounds finish; the package and its review start beside them;
+  then the rehearsal, the PR and the install. Billing: enforce with payment-mode none if the rounds end all-LOW;
+  otherwise billing off at the install (the new look live, billing dormant) and on by a later declared act.
