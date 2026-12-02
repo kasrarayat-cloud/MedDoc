@@ -13,6 +13,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import urllib.request
 from html.parser import HTMLParser
@@ -366,6 +367,21 @@ class StaticAssetTests(SimpleTestCase):
     def test_stylesheet_keeps_the_approved_design_byte_for_byte(self):
         data = (STATIC / 'styles.css').read_bytes()
         self.assertEqual(hashlib.sha256(data[:APPROVED_CSS_LENGTH]).hexdigest(), APPROVED_CSS_SHA256)
+
+    def test_every_export_rule_after_the_approved_prefix_draws_the_excel_button_as_the_pdfs(self):
+        # D437 (EXCEL-SPEC 3.3, C3-7): the Excel button is drawn as the PDF buttons are - full width, legible while it is
+        # being made (a disabled button is otherwise dimmed), its icon still where motion is reduced - so each selector
+        # naming .export-pdf (not .export-pdf-note) is paired, in its rule, with the same selector for .export-xlsx
+        appended = (STATIC / 'styles.css').read_bytes()[APPROVED_CSS_LENGTH:].decode('utf-8')
+        rules = re.findall(r'([^{};]+)\{[^{}]*\}', re.sub(r'/\*.*?\*/', '', appended, flags=re.DOTALL))
+        paired = 0
+        for rule in rules:
+            selectors = [selector.strip() for selector in rule.split(',')]
+            for selector in selectors:
+                if re.search(r'\.export-pdf(?![\w-])', selector):
+                    self.assertIn(re.sub(r'\.export-pdf(?![\w-])', '.export-xlsx', selector), selectors, rule.strip())
+                    paired += 1
+        self.assertEqual(paired, 5)  # the five export rules (width, size, busy, its icon, reduced motion)
 
     def test_appended_rules_add_elements_without_redefining_tokens(self):
         appended = (STATIC / 'styles.css').read_bytes()[APPROVED_CSS_LENGTH:].decode('utf-8')
@@ -1525,6 +1541,11 @@ class BrowserLogicTests(SimpleTestCase):
         # first time, so the guard is now the escaping of that text wherever the page draws it
         self.assertRegex(result.stdout, r'(?m)^ok \d+ - model-written text \(reasons, questions, notes, quotes\) is escaped '
                                         r'wherever it is drawn$')
+        # the static weight as this node measures it (EXCEL-SPEC 3.3, C3-15): CI's node is not pinned, so the early size
+        # gate prints its own figures and they are echoed here, into the suite's log, beside the host's
+        weight = re.findall(r'(?m)^# (static weight: app\.js \d+ B, styles\.css \d+ B gzipped by node \S+)$', result.stdout)
+        self.assertEqual(len(weight), 1, 'the size gate printed no figures')
+        sys.stderr.write(f'\n[BrowserLogicTests] {weight[0]}\n')
 
     def test_scripts_parse(self):
         for path in (STATIC / 'app.js', STATIC / 'ops_session.js', STATIC / 'ops_second_factor.js', STATIC / 'session_news.js',

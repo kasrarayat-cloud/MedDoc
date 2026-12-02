@@ -2160,6 +2160,8 @@ def _activity_text(event, numbers, members) -> str:
         named = f'{line} {data["code"]}' if isinstance(line, str) and line else data['code']
         return f'{who} {words} {named}.' if words else ''
     if name == 'export.created':
+        if data.get('fmt') == 'xlsx':  # D437: the approved report's Excel file, named apart from its PDF (D-X-18)
+            return f'Approved Excel file made by {who}.'
         return f'{"Approved" if data.get("kind") == Export.APPROVED else "Draft"} download made by {who}.'
     if name == 'pipeline.stopped':
         return f'Stopped by {who}.'

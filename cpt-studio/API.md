@@ -61,8 +61,11 @@ reload by the client header (below) before any of these is read, so it never rea
   (`SESSION_ACTIVITY_WRITE_SECONDS`). A connection the database ended between requests is replaced at the next
   request's first query and answers as usual (R2-7).
 - **Limits** (release 1, C5): 10 reports made per member in 10 minutes and 60 per practice in an hour, 30 uploads per
-  member in 10 minutes. Only a report actually made counts. The stored copy answered again (200) counts toward no limit
-  and is never refused by one, and neither is a refused request. Over a limit, any of these calls answers
+  member in 10 minutes. A report request counts once it sets out to make a report - its first look finds no current
+  copy - whatever then answers it: the report made, the copy another request made while it waited for the document's
+  lock (`200`), a report that cannot be made (`503`, EXCEL-SPEC D-X-28) or a refusal found under that lock (`409`).
+  One answered from a copy current at its first look (`200`), or refused before it (`400`, `409`), counts toward no
+  limit and is never refused by one. Over a limit, any of these calls answers
   `429 {"error": "rate_limited", "retry_after": <seconds>}`, with the same number in `Retry-After`; the page words it
   itself. Release 2 (R2-21): 120 later list pages and searches per member a minute (a first page and the Overview are
   not counted); over it the same `429`, with nothing read or recorded.
@@ -413,22 +416,29 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 
 ### `POST /api/encounters/<id>/reports` (any member)
 
-`{"kind": "draft|approved", "fmt": "pdf", "round": 2}` - `round` is the round number the page shows ->
+`{"kind": "draft|approved", "fmt": "pdf|xlsx", "round": 2}` - `round` is the round number the page shows ->
 `201 {id, kind, fmt, filename, generated_at, download_url, current}`, or `200` with the same shape when a report of that
 round, kind and format is still current (made from the latest round, no decision on it since, and nothing it prints
 changed since - `reports[].current`'s rule): the stored copy is
 returned, not made again, and an `export.reused` audit row records the request (release 1, C5). Every stored copy of
 that round, kind and format is judged, newest first, and the newest current one is answered, with `current` true, as
 `reports[]` lists it: the answer step can be switched off and back on, which makes an older copy of a draft (or of an
-approved report whose answers were all typed) the current one again (refutation round 3).
-The stored copy counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
-is named
-`CPT-Studio-<kind>-r<round>-<UTC time>.pdf`. The PDF is the only report made (owner direction 2026-11-21). Refused: a
-kind that is not one, or any format but `pdf` (400 "Choose a draft or an approved PDF report."); no round named (400); `round` is not the latest round's number (409 "This coding
+approved report whose answers were all typed) the current one again (refutation round 3). A stored Excel file is
+answered only while its `export.created` row names the current writer (EXCEL-SPEC D-X-29).
+A copy current when the request is first read counts toward no limit; a request answered with the copy another request
+made while it waited for the document's lock (`200`) has been counted, and so has a report that then cannot be made, as
+a refused PDF is (EXCEL-SPEC D-X-28).
+A report is recorded as a read when it is downloaded (`member.report_download`). The file is named
+`CPT-Studio-<kind>-r<round>-<UTC time>.pdf`, or `.xlsx` for the approved report's Excel file. A new report is the
+draft or the approved PDF (owner direction 2026-11-21) or the approved report's Excel file (owner direction D437,
+2026-11-26); a draft is never a spreadsheet. Refused: a kind that is not one, or any pair but those three - a draft
+`xlsx`, `txt` and `csv` among them (400 "Choose a draft or an approved PDF report, or the approved Excel file."); no
+round named (400); `round` is not the latest round's number (409 "This coding
 review has changed. Reload to see the latest.", `details` empty - checked before readiness, so a page left open never
 downloads a round its member did not see); `409` with `details.blockers` when the export is not available yet; `503`
-"The PDF could not be made. Nothing was saved. Try again." when a PDF cannot be made: nothing is stored and no audit
-row is written, so the same request can be sent again.
+"The PDF could not be made. Nothing was saved. Try again." when a PDF cannot be made, and "The Excel file could not be
+made for this coding review. Nothing was saved. The approved PDF lists the same codes." when the Excel file cannot be
+(the same saved state refuses it again, so it invites no retry): nothing is stored and no audit row is written.
 
 The report is made from the saved rows - the latest round, each line with its own current decision - and is stored
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
@@ -473,6 +483,25 @@ the latest round offers of the answers found only with the answer step on for th
   the record (an addendum)." A corrected date of service is the date printed, with who corrected it and when in the
   review scope.
   What is printed follows the round's own ICD-10 mode, never the setting in force now.
+- **Excel** (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`; the approved report only, owner
+  direction D437): the approved PDF's lines and values in a spreadsheet, laid out from the report object that PDF is
+  drawn from (`studio/physician_xlsx.py`), so an Excel file and a PDF of the same saved state carry the same lines and
+  values, Prepared aside. Sheet 1, "Approved codes": row 1 "Synthetic data · Not for billing or claims"; row 2 the
+  title, the encounter reference, the coding review and the Prepared time; row 3 empty; row 4 the headers; one row per
+  approved code in the PDF's order; an empty row and the marker again; rows 1-4 frozen. Its columns are a contract once
+  shipped - a later release appends columns and sheets, never renames or reorders them (EXCEL-SPEC D-X-26): A No. (a
+  number), B CPT code (text, so a leading zero stays), C Modifiers, D Units (a number of up to fifteen digits, else the
+  digits as text, or "Not given"), E Date of service, F Approved by, G Approved at (UTC), H Review type (an agent's
+  approval only), I Line, J Encounter, K Evidence in the PDF ("Evidence NN", a number of that PDF, or "No excerpt").
+  Sheet 2, "About this file": the report's facts under the PDF's own labels (status, summary, date of service,
+  insurance, specialty, encounter, the two counts, the approval record, the coding review, Prepared, the report format
+  "Excel · cpt-studio-customer-export@3", the report reference) and a sentence on where the evidence is. Every text
+  cell is a string, never a formula; dates and times are the PDF's words. It holds no document title, uploaded file
+  name, quotation or reason: its report reference and its lines tie it to its PDF (every approved PDF that prints the
+  same reference and names the same lines in the same order numbers its evidence as column K does). A report the sheet
+  cannot carry exactly, or a cell over 32,767 characters, is refused (the 503 above), never cut or guessed. Its
+  `export.created` row names its writer, and a stored Excel file is reused only while that is the current writer, so a
+  writer fix reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
   their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
 
@@ -513,10 +542,10 @@ unchanged by it.
 
 ### `GET /api/reports/<id>/download`
 
-The stored export, byte for byte, as an attachment with its format's content type, `Cache-Control: no-store` and no
-hash header; `404` outside the caller's workspaces. An export is never made again on download: one made from an earlier
-round, or before a later decision - or before release 3.1's AMA line, which it then does not carry -, is served exactly
-as it was made and listed with `current: false`.
+The stored export, byte for byte, as an attachment with its format's content type (a PDF, an Excel file, or the TXT
+and CSV of earlier releases), `Cache-Control: no-store` and no hash header; `404` outside the caller's workspaces. An
+export is never made again on download: one made from an earlier round, or before a later decision - or before release
+3.1's AMA line, which it then does not carry -, is served exactly as it was made and listed with `current: false`.
 
 ### `GET /api/members` (owners only)
 

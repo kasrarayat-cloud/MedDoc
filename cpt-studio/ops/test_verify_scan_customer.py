@@ -25,11 +25,13 @@ import tempfile
 import threading
 import unittest
 import unittest.mock
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
+from xml.sax.saxutils import escape as xml_escape
 import urllib.parse  # noqa: E402 - release 2: the cursor as the scan writes it
 
 HERE = Path(__file__).resolve().parent
@@ -178,7 +180,10 @@ def encounter_json() -> dict:
                      'current': True},
                     {'id': PDF_ID, 'kind': 'approved', 'fmt': 'pdf', 'filename': 'synthetic-egd-approved.pdf',
                      'generated_at': '2026-11-20T07:54:30Z', 'download_url': f'/api/reports/{PDF_ID}/download',
-                     'current': True}],
+                     'current': True},
+                    {'id': XLSX_ID, 'kind': 'approved', 'fmt': 'xlsx',  # D437: the approved report's Excel file
+                     'filename': 'CPT-Studio-approved-r1-20261120T075440.xlsx', 'generated_at': '2026-11-20T07:54:40Z',
+                     'download_url': f'/api/reports/{XLSX_ID}/download', 'current': True}],
         'activity': [{'at': '2026-11-20T07:52:10Z', 'text': 'Review agent approved L1 43239.'}],
         'service_date_corrected': None, 'can_correct_date': False}
 
@@ -274,6 +279,82 @@ EXPORTS = {
 CONTENT_TYPES = {'txt': 'text/plain; charset=utf-8', 'csv': 'text/csv; charset=utf-8'}  # as studio.exports serves them
 
 
+# The approved Excel file in miniature (owner direction D437), as studio/physician_xlsx.py lays it out - the marker, the
+# title row, an empty row, the headers, one code, the marker; then the facts - built here with the standard library: a
+# stand-in, since this module runs without Django. tests/test_exports.py (ReadersMeetTheWriterTests) runs the same reader
+# on the writer's own bytes, so the stand-in cannot drift from the writer unseen (C3-2).
+XLSX_ID = 'f6000000-0000-4000-8000-0000000000d4'
+XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+XLSX_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+XLSX_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+XLSX_MARKER = 'Synthetic data · Not for billing or claims'
+XLSX_CODES = [('A1', XLSX_MARKER), ('A2', 'Approved CPT codes · F6000000 · Coding review 1 · Prepared 20 Nov 2026, '
+                                            '07:54 UTC by Review agent (automated agent)'),
+              *zip([f'{letter}4' for letter in 'ABCDEFGHIJK'],
+                   ['No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
+                    'Review type', 'Line', 'Encounter', 'Evidence in the PDF']),
+              ('A5', 1), ('B5', '43239'), ('C5', 'none'), ('D5', 1), ('E5', '2 Nov 2026'),
+              ('F5', 'Review agent (automated agent)'), ('G5', '20 Nov 2026, 07:52 UTC'),
+              ('H5', 'Agent-executed synthetic review — not clinical approval'), ('I5', 'L1'), ('J5', 'F6000000'),
+              ('K5', 'Evidence 01'), ('A7', XLSX_MARKER)]
+XLSX_ABOUT = [('A1', XLSX_MARKER), ('A2', 'Report'), ('B2', 'Approved CPT codes'), ('A3', 'Encounter'), ('B3', 'F6000000'),
+              ('A4', 'Approved codes'), ('B4', 1), ('A5', 'Report format'), ('B5', 'Excel · cpt-studio-customer-export@3'),
+              ('A6', XLSX_MARKER)]
+
+
+def xlsx_cell(ref, value) -> str:
+    if isinstance(value, int):
+        return f'<c r="{ref}" s="3"><v>{value}</v></c>'
+    return f'<c r="{ref}" s="2" t="inlineStr"><is><t xml:space="preserve">{xml_escape(value)}</t></is></c>'
+
+
+def xlsx_sheet(cells, replace=None, children='') -> bytes:
+    """A worksheet of ``cells`` [(reference, text or a whole number)], a cell's XML replaced where ``replace`` names its
+    reference, and ``children`` (raw XML) added after its cells."""
+    rows = {}
+    for ref, value in cells:
+        rows.setdefault(int(re.sub('[A-Z]', '', ref)), []).append((replace or {}).get(ref, xlsx_cell(ref, value)))
+    data = ''.join(f'<row r="{number}">{"".join(items)}</row>' for number, items in sorted(rows.items()))
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+            f'<worksheet xmlns="{XLSX_MAIN}" xmlns:r="{XLSX_RELS}"><dimension ref="A1:K7"/><sheetViews><sheetView '
+            'workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="6" '
+            f'customWidth="1"/></cols><sheetData>{data}</sheetData><pageMargins left="0.7" right="0.7" top="0.75" '
+            f'bottom="0.75" header="0.3" footer="0.3"/>{children}</worksheet>').encode('utf-8')
+
+
+def xlsx_bytes(*, replace=None, children='', workbook='', parts=None, extra=(), drop=(), deflate=False) -> bytes:
+    """The stand-in Excel file: its seven parts, stored (or deflated), the first sheet's cells replaced as xlsx_sheet
+    says, raw XML ``workbook`` added to the workbook, parts replaced ({name: bytes}), ``extra`` (name, bytes) parts added
+    and ``drop`` parts left out."""
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    rel = f'{XLSX_RELS}/'
+    built = {
+        '[Content_Types].xml': (head + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                                '<Default Extension="xml" ContentType="application/xml"/></Types>').encode(),
+        '_rels/.rels': (head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        f'<Relationship Id="rId1" Type="{rel}officeDocument" Target="xl/workbook.xml"/>'
+                        '</Relationships>').encode(),
+        'xl/workbook.xml': (head + f'<workbook xmlns="{XLSX_MAIN}" xmlns:r="{XLSX_RELS}"><bookViews><workbookView/>'
+                            '</bookViews><sheets><sheet name="Approved codes" sheetId="1" r:id="rId1"/><sheet '
+                            f'name="About this file" sheetId="2" r:id="rId2"/></sheets>{workbook}</workbook>').encode(),
+        'xl/_rels/workbook.xml.rels': (head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+                                       f'relationships"><Relationship Id="rId1" Type="{rel}worksheet" '
+                                       'Target="worksheets/sheet1.xml"/></Relationships>').encode(),
+        'xl/styles.xml': (head + f'<styleSheet xmlns="{XLSX_MAIN}"><fonts count="1"><font/></fonts><cellXfs count="1">'
+                          '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs></styleSheet>').encode(),
+        'xl/worksheets/sheet1.xml': xlsx_sheet(XLSX_CODES, replace, children),
+        'xl/worksheets/sheet2.xml': xlsx_sheet(XLSX_ABOUT),
+    }
+    built.update(parts or {})
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for name, data in [*[(name, data) for name, data in built.items() if name not in drop], *extra]:
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED if deflate else zipfile.ZIP_STORED
+            archive.writestr(info, data)
+    return buffer.getvalue()
+
+
 class SharedReaderTests(unittest.TestCase):
     def test_the_denylist_vectors_hold_in_this_reader_as_in_the_walk_s(self):
         ctx = sc.scan_context()
@@ -323,7 +404,7 @@ class SharedReaderTests(unittest.TestCase):
         ctx = sc.scan_context(sc.quotations(encounter_json()))
         self.assertEqual(ctx.document_text, QUOTE)
         for report in encounter_json()['reports']:
-            if report['fmt'] != 'pdf':  # the PDF is read as its text (PdfReaderTests)
+            if report['fmt'] not in ('pdf', 'xlsx'):  # the PDF as its text (PdfReaderTests), Excel its cells
                 self.assertEqual(sc.scan_file(EXPORTS[report['id']], ctx, report['filename'], report['fmt']), [],
                                  report['id'])
         csv_text = EXPORTS[APPROVED_ID]
@@ -591,6 +672,125 @@ class PdfReaderTests(unittest.TestCase):
             sc.read_pdf(pdf_bytes(['Approved CPT codes'], []))
 
 
+class XlsxReaderTests(unittest.TestCase):
+    """An Excel export (owner direction D437) is read as the text of its cells and its sheet names, from its seven known
+    parts only - never as its zip's bytes; a file the scan cannot read whole, or one holding what it does not read, is
+    a scan problem, never a pass (D-X-21)."""
+    LEAK = 'Read by claude-fable-5-2'
+
+    def hits_at(self, data, where='approved.xlsx Approved codes F5'):
+        hits = sc.scan_xlsx(sc.read_xlsx(data), sc.scan_context(sc.quotations(encounter_json())), 'approved.xlsx')
+        return {(hit['id'], hit['where']) for hit in hits if hit['where'] == where}
+
+    def test_the_positive_control_the_same_denied_word_in_a_txt_export_fails_today(self):
+        self.assertIn('model_id', {hit['id'] for hit in sc.scan_file(self.LEAK, sc.scan_context(), 'approved.txt',
+                                                                     'txt')})
+
+    def test_a_clean_excel_file_is_read_cell_by_cell_and_passes(self):
+        data = xlsx_bytes()
+        self.assertTrue(sc.is_xlsx(data))
+        self.assertTrue(sc.is_xlsx(b'', XLSX_TYPE) and sc.is_xlsx(b'', '', 'xlsx'))
+        self.assertFalse(sc.is_xlsx(EXPORTS[DRAFT_ID].encode(), CONTENT_TYPES['txt'], 'txt'))
+        reading = sc.read_xlsx(data)
+        self.assertEqual(reading.sheets, ['Approved codes', 'About this file'])
+        self.assertIn(('Approved codes', 'B5', '43239'), reading.cells)
+        self.assertIn(('Approved codes', 'A5', '1'), reading.cells)
+        self.assertIn(('About this file', 'B5', 'Excel · cpt-studio-customer-export@3'), reading.cells)
+        self.assertEqual(len(reading.cells), len(XLSX_CODES) + len(XLSX_ABOUT))
+        self.assertEqual(sc.scan_xlsx(reading, sc.scan_context(sc.quotations(encounter_json())), 'approved.xlsx'), [])
+
+    def test_a_denied_word_is_found_in_its_cell_however_the_file_writes_it_stored_or_deflated(self):
+        cells = {'plain': f'<t>{self.LEAK}</t>', 'character reference': '<t>Read by cl&#97;ude-fable-5-2</t>',
+                 'escaped markup': '<t>&lt;b&gt;claude-fable-5-2&lt;/b&gt;</t>',
+                 'an _xHHHH_ escape': '<t>Read by _x0063_laude-fable-5-2</t>',
+                 'rich text runs': '<r><t>Read by claude-</t></r><r><t>fable-5-2</t></r>',
+                 'an invisible character inside': '<t>Read by clau​de-fable-5-2</t>'}
+        for label, inner in cells.items():
+            for deflate in (False, True):
+                with self.subTest(written=label, deflated=deflate):
+                    data = xlsx_bytes(replace={'F5': f'<c r="F5" s="2" t="inlineStr"><is>{inner}</is></c>'},
+                                      deflate=deflate)
+                    self.assertIn(('model_id', 'approved.xlsx Approved codes F5'), self.hits_at(data))
+                    if deflate:  # the bytes do not show the word: only reading the cells finds it
+                        self.assertNotIn(b'claude', data)
+                        self.assertEqual(sc.scan_file(data.decode('utf-8', 'replace'), sc.scan_context(), 'x', 'txt'),
+                                         [])
+        renamed = xlsx_bytes(parts={'xl/workbook.xml': (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+            f'<workbook xmlns="{XLSX_MAIN}" xmlns:r="{XLSX_RELS}"><sheets><sheet name="claude-fable-5-2" sheetId="1" '
+            'r:id="rId1"/><sheet name="About this file" sheetId="2" r:id="rId2"/></sheets></workbook>').encode()})
+        self.assertIn(('model_id', 'approved.xlsx sheet 1 name'), self.hits_at(renamed, 'approved.xlsx sheet 1 name'))
+
+    def test_a_file_the_scan_cannot_read_whole_or_holding_what_it_does_not_read_fails_closed(self):
+        good = xlsx_bytes()
+        cell = '<c r="B5" s="2" t="{}"><v>0</v></c>'
+        cases = {
+            'a formula': xlsx_bytes(replace={'A5': '<c r="A5" s="3"><f>1+1</f><v>1</v></c>'}),
+            'a shared strings part': xlsx_bytes(extra=[('xl/sharedStrings.xml', b'<sst/>')]),
+            'a document properties part': xlsx_bytes(extra=[('docProps/core.xml', b'<coreProperties/>')]),
+            'a comments part': xlsx_bytes(extra=[('xl/comments1.xml', b'<comments/>')]),
+            'a drawing': xlsx_bytes(extra=[('xl/drawings/drawing1.xml', b'<wsDr/>')]),
+            'an external link': xlsx_bytes(extra=[('xl/externalLinks/externalLink1.xml', b'<externalLink/>')]),
+            'a macro project': xlsx_bytes(extra=[('xl/vbaProject.bin', b'\x00' * 8)]),
+            'a part missing': xlsx_bytes(drop=['xl/styles.xml']),
+            'a hyperlink': xlsx_bytes(children='<hyperlinks><hyperlink ref="A1" r:id="rId9"/></hyperlinks>'),
+            'a header and footer': xlsx_bytes(children='<headerFooter><oddHeader>x</oddHeader></headerFooter>'),
+            'defined names': xlsx_bytes(workbook='<definedNames><definedName name="x">1</definedName></definedNames>'),
+            'a DOCTYPE': xlsx_bytes(parts={'xl/worksheets/sheet2.xml': b'<?xml version="1.0"?>\n<!DOCTYPE w>'
+                                                                         b'<worksheet/>'}),
+            'an ENTITY': xlsx_bytes(parts={'xl/worksheets/sheet2.xml': b'<?xml version="1.0"?>\n<!DOCTYPE w [<!ENTITY '
+                                                                         b'e "claude">]><worksheet/>'}),
+            'a part that is not UTF-8': xlsx_bytes(parts={'xl/worksheets/sheet2.xml': '<worksheet>é</worksheet>'
+                                                          .encode('latin-1')}),
+            'a truncated zip': good[:len(good) // 2],
+            'not a zip': b'claude-fable-5-2, listed as an Excel file',
+            'a shared string cell': xlsx_bytes(replace={'B5': cell.format('s')}),
+            'a formula string cell': xlsx_bytes(replace={'B5': cell.format('str')}),
+            'a boolean cell': xlsx_bytes(replace={'B5': cell.format('b')}),
+            'an error cell': xlsx_bytes(replace={'B5': cell.format('e')}),
+            'a number cell that is no number': xlsx_bytes(replace={'B5': '<c r="B5" s="3"><v>claude</v></c>'}),
+        }
+        for label, data in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaises(sc.Unreadable) as caught:
+                    sc.read_xlsx(data)
+                self.assertNotIn('claude', str(caught.exception))  # never the file's words
+        self.assertEqual(len(sc.read_xlsx(good).cells), len(XLSX_CODES) + len(XLSX_ABOUT))  # the control
+
+
+class SwitchBackRunbookTests(unittest.TestCase):
+    """Refutation round 1, rollback-1 (X1-10): once release 3, which ships the Excel download (owner D455, D456; X-D4-3),
+    has stored an approved Excel file, release 2's and release 1's own scan fail customer.contract.<id> on each document
+    holding one, by design (EXCEL-SPEC 3.7). INSTALL.md says so where it tells the operator to run that pair's own tools
+    after a switch-back, and how that failure is judged; the reason it quotes is the one this scan's own shape check
+    gives under release 1's report formats."""
+
+    def test_install_md_names_the_expected_red_and_its_one_difference_as_the_scan_words_it(self):
+        guide = ' '.join((HERE / 'INSTALL.md').read_text(encoding='utf-8').split())
+        self.assertIn('and pass against it on a database that holds no Excel export', guide)
+        self.assertNotIn('and pass against it (measured in round 2', guide)
+        for said in ('**Excel files and an earlier pair\'s own scan** (EXCEL-SPEC 3.7;', 'a switch-back to release 2 or release 1',
+                     'Once release 3, which ships the Excel download (owner D455, D456), has stored an approved Excel file',
+                     'fails `customer.contract.<id>` hard for each document holding one',
+                     '`$.reports[<n>].fmt: "xlsx" is not one of txt|csv|pdf`', '`report.<id>.approved.xlsx` and `scan.file`',
+                     'accepts each such failure only when its reason reads `1 difference(s)` and names that one difference',
+                     'a second difference in the same check, a failure on a document not listed, or any other failed check '
+                     'is a finding'):
+            self.assertIn(said, guide)
+        # the reason as the scan words it, under release 1's (and release 2's) report formats
+        earlier = json.loads(json.dumps(sc.CONTRACT['types']))
+        earlier['report']['keys']['fmt'] = {'enum': ['txt', 'csv', 'pdf']}
+        report = {'id': PDF_ID, 'kind': 'approved', 'fmt': 'pdf', 'filename': 'CPT-Studio-approved-r1-20261126T184000.pdf',
+                  'generated_at': '2026-11-26T18:40:00Z', 'download_url': f'/api/reports/{PDF_ID}/download', 'current': True}
+        excel = {**report, 'id': APPROVED_ID, 'fmt': 'xlsx', 'filename': 'CPT-Studio-approved-r1-20261126T184001.xlsx',
+                 'download_url': f'/api/reports/{APPROVED_ID}/download'}
+        found = sc.shape_problems({'reports': [report, excel]}, {'keys': {'reports': {'items': {'ref': 'report'}}}},
+                                  types=earlier)
+        self.assertEqual(found, ['$.reports[1].fmt: "xlsx" is not one of txt|csv|pdf'])
+        self.assertEqual(sc.shape_problems({'reports': [report, excel]}, {'keys': {'reports': {'items': {'ref': 'report'}}}}),
+                         [])  # the control: this release's contract lists xlsx
+
+
 # --- a loopback stand-in for the customer surface ------------------------------------------------------------------
 
 class StubSite:
@@ -751,6 +951,12 @@ class StubSite:
                 body = b'%PDF-1.7\n% not a readable PDF\n' if self.leak.get('pdf_broken') else approved_pdf(leak)
                 return self.send(request, 200, body, 'text/plain' if self.leak.get('pdf_as_text') else 'application/pdf',
                                  headers)
+            if listed['fmt'] == 'xlsx':  # the Excel file: its cells leak, or it is no workbook at all
+                leaked = {'F5': '<c r="F5" s="2" t="inlineStr"><is><t>Read by claude-fable-5-2</t></is></c>'}
+                body = (b'not a workbook' if self.leak.get('xlsx_broken')
+                        else xlsx_bytes(replace=leaked if self.leak.get('xlsx_leak') else None,
+                                        deflate=bool(self.leak.get('xlsx_leak'))))
+                return self.send(request, 200, body, XLSX_TYPE, headers)
             text = self.reports[report]
             # the TXT export leaks (the CSV has no Limitations line); the leak case expects scan.file to fail on it
             leaked = text.replace('\nLimitations', '\nUSAGE\n  claude-fable-5-2: 12,000 tokens\n\nLimitations', 1) if self.leak.get('report_leak') else text
@@ -965,9 +1171,12 @@ class ScanRunTests(unittest.TestCase):
         self.assertIn(('GET', sc.BILLING_PATH), site.log)
         self.assertIn(('GET', sc.BILLING_CSV_PATH), site.log)
         for check in (f'original.{short}', f'view.{short}', f'report.{short}.draft.txt', f'report.{short}.approved.csv',
-                      f'report.{short}.approved.pdf', f'report.{short}.approved.pdf.text'):
+                      f'report.{short}.approved.pdf', f'report.{short}.approved.pdf.text', f'report.{short}.approved.xlsx',
+                      f'report.{short}.approved.xlsx.cells'):
             self.assertEqual(statuses.get(check), 'pass', check)
-        self.assertEqual(evidence['encounters'], [{'id': site.id, 'status': 200, 'operator_view': False, 'reports': 3}])
+        self.assertEqual(evidence['encounters'], [{'id': site.id, 'status': 200, 'operator_view': False, 'reports': 4}])
+        cells = next(item['reason'] for item in evidence['checks'] if item['id'] == f'report.{short}.approved.xlsx.cells')
+        self.assertIn(f'read as an Excel file, {len(XLSX_CODES) + len(XLSX_ABOUT)} cell(s) of 2 sheet(s) scanned', cells)
         read = next(item['reason'] for item in evidence['checks'] if item['id'] == f'report.{short}.approved.pdf.text')
         self.assertIn('read as a PDF, 2 page(s) of text and 9 document information value(s) scanned', read)
         # every operator page and every removed URL was asked for, and answered 404
@@ -1005,6 +1214,8 @@ class ScanRunTests(unittest.TestCase):
             ({'pdf_leak': True}, ['scan.file']),
             ({'pdf_meta_leak': True}, ['scan.file']),
             ({'pdf_broken': True}, ['report.{short}.approved.pdf.text']),
+            ({'xlsx_leak': True}, ['scan.file']),  # a denied word in a cell of a deflated file (D437)
+            ({'xlsx_broken': True}, ['report.{short}.approved.xlsx.cells']),
             ({'bundle_name': True}, ['scan.bundle']),
             # release 4 (S0's contract, section 10): the page's scripts are exactly app.js then billing.js, its own
             ({'two_scripts': True}, ['bundle.scripts']),

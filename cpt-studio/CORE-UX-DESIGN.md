@@ -35,8 +35,9 @@ so the numbering is kept; sections that described the removed pipeline say so in
 ## 1. What the page does
 
 Upload or paste a document with its date of service and insurance -> watch the coding review read and check it ->
-answer its questions (a new round) -> approve or reject each code -> download the draft or the approved report as a PDF
-(the only report; TXT and CSV files made before 2026-11-21 stay listed under Earlier downloads).
+answer its questions (a new round) -> approve or reject each code -> download the draft or the approved report as a PDF,
+and the approved report also as an Excel file (owner direction D437; TXT and CSV files made before 2026-11-21 stay listed
+under Earlier downloads).
 
 Release 3 (FEATURES-SPEC R3-15 to R3-17), in every workspace category as release 3 installs it (`all`, D-X-92;
 a narrower scope is a list of specialties): the coding review also lists the
@@ -86,10 +87,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   app's page, payloads and DOM contract are unchanged by it.
 - Exports (`cpt-studio-customer-export@3`): a draft (every code with status, units, modifiers, reason, the second check
   and quotes with pages) or the approved codes (each with who approved it, their kind and when). The PDF (owner
-  directive 2026-11-21; `studio/physician_report.py`, `studio/physician_pdf.py`) is the report for the doctor and the
-  dialog's only download (owner direction 2026-11-21: no more TXT or CSV). A download names the round the page shows
-  (`{kind, fmt, round}`, `fmt` pdf; any other format is refused, 400) and is refused as changed when that is not the
-  latest; a PDF that cannot be made is refused (503, nothing stored). A download serves the stored bytes; an export from
+  directive 2026-11-21; `studio/physician_report.py`, `studio/physician_pdf.py`) is the report for the doctor; the
+  approved report also comes as an Excel file with the same lines (owner direction D437, `studio/physician_xlsx.py`; no
+  TXT or CSV is made). A download names the round the page shows (`{kind, fmt, round}`: a draft or approved `pdf`, or
+  the approved `xlsx`; any other pair is refused, 400) and is refused as changed when that is not the latest; a file
+  that cannot be made is refused (503, nothing stored). A download serves the stored bytes; an export from
   an earlier round, or made before a decision recorded after it on the same round, is marked earlier (`current: false`;
   the page says "made before a later decision or coding review") - release 3: also one whose recorded state is no longer
   the state (the lead's D-X-84): CPT Studio withdrew a found answer of the document since, an ICD-10-CM release was
@@ -166,11 +168,13 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
 - Downloads: while the server makes the file, every option of the export dialog waits (disabled), the chosen one says
   so ("Preparing PDF…" on a PDF button, with `aria-busy`) and `#exportStatus` says the file is being prepared. Only the
   server's 201 makes the page say the file is ready ("Your PDF is ready. Downloading <filename>.") and start the
-  download; the options then come back, and once the page has read the document again the dialog lists the new file
-  under "Earlier downloads". A refusal with blockers, or a PDF that could not be made (503, "The PDF could not be made.
+  download; the options wait until the download has ended, then come back, and once the page has read the document
+  again the dialog lists the new file under "Earlier downloads". A refusal with blockers, or a PDF that could not be made (503, "The PDF could not be made.
   Nothing was saved. Try again."), shows the server's sentence in `#exportError` and gives the options back for a
   retry (a notice instead when the dialog was closed meanwhile); nothing is said to be ready and nothing is downloaded.
-  The dialog opened again while a file is being made says so and its options wait until it is made.
+  The dialog opened again while a file is being made or downloads says so, its options waiting until the download
+  has ended: on the file's own document that it is being prepared, or ready and downloading; on another document
+  "Another download is still on its way. Wait a moment, then choose again."
 - One gesture makes one file: the second click of a double click (`event.detail` > 1) is not a choice, and once a file
   is made its option waits (disabled) for at least a second and until the dialog has been drawn from the document read
   again; then it is offered again, with the focus back on it when nothing else holds the focus.
@@ -251,8 +255,12 @@ one `.export-group` per kind - "Draft report" and "Approved report" - each holdi
 PDF…" with `aria-busy` while it is made; named "Download PDF (draft report)" or "Download PDF (approved report)" by
 `aria-label`, the words shown first, so the two are told apart by name), described by the `p.export-pdf-note` under it
 (draft: every code with its status, any saved decision, the evidence and what still needs a decision; approved: only
-approved codes, with who approved them and when);
-for the approved group, why it waits (`.export-blockers`). A group's PDF is enabled by the readiness
+approved codes, with who approved them and when); the approved group also holds its Excel file (D437),
+`button.button.secondary.export-xlsx[data-export-kind=approved][data-export-fmt=xlsx]` ("Download Excel", full width;
+"Preparing Excel…" with `aria-busy` while it is made; named "Download Excel (approved report)"), described by
+`p.export-pdf-note#exportXlsxNote` ("The same approved codes as the PDF, in a spreadsheet (.xlsx)."), enabled exactly
+when the approved PDF is - the draft group never has one;
+for the approved group, why it waits (`.export-blockers`, one list under both). A group's PDF is enabled by the readiness
 (`readiness.draft`, `readiness.approved`); each `.export-group` is a `role=group` named by its label
 (`aria-labelledby`). The draft's line says what it holds, saved decisions included (a draft holds the decisions saved so
 far, approvals among them). Downloads made earlier are listed under "Earlier downloads"

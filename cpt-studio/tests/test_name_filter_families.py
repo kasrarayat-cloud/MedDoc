@@ -5,7 +5,7 @@ MED-EL SONNET 2 or OPUS 2 audio processor, a haiku - and another company's produ
 ChatGPT") is clinical context: neither is replaced, and neither is a hit of the shared denylist (ops/verification/
 customer-denylist.json; tests/test_api_customer.py pins its name rules equal to the filter's). A bare GPT, or GPT and a
 number, is not a name - GPT is also the liver enzyme ALT. Through the API, a round written that way gives a page JSON and
-a physician PDF (the only report since the owner's direction of 2026-11-21: no more TXT or CSV) that carry no vendor
+a physician PDF (the doctor's report since the owner's direction of 2026-11-21: no more TXT or CSV) that carry no vendor
 name, keep the clinical words, and pass the customer scanner. Synthetic data only; nothing reaches the network."""
 import io
 import json

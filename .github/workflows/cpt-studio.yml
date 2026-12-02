@@ -3,18 +3,32 @@ name: cpt-studio
 # Default pull_request activity types only (opened, synchronize, reopened):
 # subscribing to ready_for_review or labeled turns those API calls into
 # cancellations of in-flight runs (AGENTS.md, "a third door").
+# The pre-commit hook's tests live in cpt-studio/tests (test_pre_commit_hook.py,
+# the AGENTS.md allowlist table test among them), so a change to the hook, to
+# what it calls or sources, or to AGENTS.md runs them too (the Excel lane's
+# refutation round 3, X3-3).
 on:
   pull_request:
     paths:
       - 'cpt-studio/**'
       - '.github/workflows/cpt-studio.yml'
       - 'scripts/ci/verify-cpt-studio.sh'
+      - 'AGENTS.md'
+      - 'scripts/hooks/**'
+      - 'scripts/lib/inflight.sh'
+      - 'scripts/lib/runs-api.sh'
+      - 'scripts/check-ruling-recorded.sh'
   push:
     branches: [main]
     paths:
       - 'cpt-studio/**'
       - '.github/workflows/cpt-studio.yml'
       - 'scripts/ci/verify-cpt-studio.sh'
+      - 'AGENTS.md'
+      - 'scripts/hooks/**'
+      - 'scripts/lib/inflight.sh'
+      - 'scripts/lib/runs-api.sh'
+      - 'scripts/check-ruling-recorded.sh'
 
 permissions:
   contents: read

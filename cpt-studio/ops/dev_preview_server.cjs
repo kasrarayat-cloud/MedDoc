@@ -10,8 +10,9 @@
 // action, acknowledgement, note}, and for an Undo the decision it undoes: {..., decision}): a round that is not the
 // document's latest finished one, a line it does not have, a code that is not that line's, or an Undo naming another
 // decision than the line's current one is answered 409 with the server's sentence (decisionAnswer). A download names
-// the coding review the page shows ({kind, fmt, round}, fmt pdf - the only report made): another round is answered 409 the same
-// way (reportAnswer). A PDF download is a one-page synthetic PDF made here, not the server's physician report.
+// the coding review the page shows ({kind, fmt, round}: a draft or approved pdf, or the approved report's xlsx, D437):
+// another round is answered 409 the same way (reportAnswer). A PDF download is a one-page synthetic PDF made here, and an
+// Excel download a workbook laid out as the server's first sheet (previewWorkbook) - neither is the server's report.
 //
 // Request headers understood by the mock: "X-Preview-Session: agent" serves the agent session;
 // "X-Preview-Encounters: empty" serves an empty document list, and "X-Preview-Encounters: <n>" a synthetic practice of n
@@ -1297,25 +1298,61 @@ function decisionAnswer(doc, body, session) {
   return [201, { line: line.line, code: line.code, id: crypto.randomUUID(), action: body.action, by: session.user.label, at: iso(Date.now()), note: typeof body.note === 'string' ? body.note : '' }];
 }
 
-// [status, payload] of POST reports on `doc`, as the server answers it: 400 (the server's sentence) for a kind or format
-// it does not make (any but the PDF, owner direction 2026-11-21); 409 CHANGED unless `round` is the number of the document's latest coding review and that review has
+// [status, payload] of POST reports on `doc`, as the server answers it: 400 (the server's sentence) for a pair it does not
+// make (a draft or approved PDF, or the approved Excel file: exports.makes, D437; a draft spreadsheet is refused before
+// the round is read, as there); 409 CHANGED unless `round` is the number of the document's latest coding review and that review has
 // finished; 409 with the readiness blockers when the download asked for is not available; else 201 with the report as
-// the page lists it. The download is a mock (registered in `reports`): for a PDF a one-page PDF made here
-// (syntheticPdf), served as application/pdf, never the server's physician report; nothing here changes a fixture.
-const FORMAT_REQUIRED = 'Choose a draft or an approved PDF report.';
-const REPORT_TYPES = { pdf: 'application/pdf' };
+// the page lists it. The download is a mock (registered in `reports`): a one-page PDF made here (syntheticPdf), or a
+// workbook laid out as the server's first sheet (previewWorkbook), named as the server names it - never the server's
+// report; nothing here changes a fixture.
+const FORMAT_REQUIRED = 'Choose a draft or an approved PDF report, or the approved Excel file.';
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const REPORT_TYPES = { pdf: 'application/pdf', xlsx: XLSX_TYPE };
+const PREVIEW_MARKER = 'SYNTHETIC - NOT FOR BILLING';
+const SHEET_HEADERS = ['No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
+  'Line', 'Encounter', 'Evidence in the PDF'];
+
+// The preview's Excel file: the server's first-sheet layout (studio/physician_xlsx.py) - its marker in A1, a title in A2,
+// row 3 empty, the eleven headers in row 4, from row 5 the document's codes whose decision is approve, in order, their
+// codes in B, then an empty row and the marker - every cell an inline string, its entries stored (storedZip). So the
+// walk's reader (ops/walk.cjs xlsxProblems) meets here the layout it meets from the server. A mock, not the server's file.
+function previewWorkbook(doc) {
+  const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const cell = (ref, value) => `<c r="${ref}" s="2" t="inlineStr"><is><t xml:space="preserve">${esc(value)}</t></is></c>`;
+  const row = (number, cells) => `<row r="${number}">${cells.join('')}</row>`;
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const sheet = rows => `${head}<worksheet xmlns="${main}" xmlns:r="${rel}"><sheetData>${rows.join('')}</sheetData></worksheet>`;
+  const approved = (doc.codes || []).filter(code => code.decision?.action === 'approve');
+  const last = approved.length + 6;
+  const codes = sheet([row(1, [cell('A1', PREVIEW_MARKER)]), row(2, [cell('A2', 'Approved CPT codes · CPT Studio preview mock download')]),
+    row(4, SHEET_HEADERS.map((header, index) => cell(`${'ABCDEFGHIJK'[index]}4`, header))),
+    ...approved.map((code, index) => row(index + 5, [cell(`A${index + 5}`, index + 1), cell(`B${index + 5}`, code.code), cell(`I${index + 5}`, code.line ?? '')])),
+    row(last, [cell(`A${last}`, PREVIEW_MARKER)])]);
+  const about = sheet([row(1, [cell('A1', PREVIEW_MARKER)]), row(2, [cell('A2', 'Report'), cell('B2', 'Approved CPT codes')]), row(3, [cell('A3', PREVIEW_MARKER)])]);
+  const types = `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const rels = `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const workbook = `${head}<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="Approved codes" sheetId="1" r:id="rId1"/><sheet name="About this file" sheetId="2" r:id="rId2"/></sheets></workbook>`;
+  const workbookRels = `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${rel}/styles" Target="styles.xml"/></Relationships>`;
+  const styles = `${head}<styleSheet xmlns="${main}"><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" quotePrefix="1"/></cellXfs></styleSheet>`;
+  return storedZip([['[Content_Types].xml', types], ['_rels/.rels', rels], ['xl/workbook.xml', workbook], ['xl/_rels/workbook.xml.rels', workbookRels],
+    ['xl/styles.xml', styles], ['xl/worksheets/sheet1.xml', codes], ['xl/worksheets/sheet2.xml', about]].map(([name, text]) => [name, Buffer.from(text, 'utf8')]));
+}
 
 function reportAnswer(doc, body) {
-  if (!['draft', 'approved'].includes(body.kind) || typeof body.fmt !== 'string' || !Object.hasOwn(REPORT_TYPES, body.fmt)) return [400, { error: FORMAT_REQUIRED, details: {} }];
+  if (!['draft', 'approved'].includes(body.kind) || typeof body.fmt !== 'string' || !Object.hasOwn(REPORT_TYPES, body.fmt)
+    || (body.fmt === 'xlsx' && body.kind !== 'approved')) return [400, { error: FORMAT_REQUIRED, details: {} }];
   if (!latestFinished(doc, body.round)) return [409, { error: CHANGED, details: {} }];
   if (body.kind === 'approved' && doc.readiness?.approved !== true) {
     return [409, { error: 'The approved download is not available yet.', details: { blockers: doc.readiness?.blockers || [] } }];
   }
   if (body.kind === 'draft' && doc.readiness?.draft !== true) return [409, { error: 'Nothing can be downloaded yet.', details: { blockers: doc.readiness?.blockers || [] } }];
   const id = crypto.randomUUID();
-  const filename = `cpt-studio-preview-${body.kind}.${body.fmt}`;
-  const lines = ['SYNTHETIC - NOT FOR BILLING', `CPT Studio preview mock download (${body.kind}).`, 'The real download is built by the server from the saved decisions.'];
-  const content = syntheticPdf([lines]);
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);  // the server's UTC stamp, YYYYMMDDTHHMMSS
+  const filename = body.fmt === 'xlsx' ? `CPT-Studio-approved-r${body.round}-${stamp}.xlsx` : `cpt-studio-preview-${body.kind}.${body.fmt}`;
+  const lines = [PREVIEW_MARKER, `CPT Studio preview mock download (${body.kind}).`, 'The real download is built by the server from the saved decisions.'];
+  const content = body.fmt === 'xlsx' ? previewWorkbook(doc) : syntheticPdf([lines]);
   reports.set(id, { content, filename, type: REPORT_TYPES[body.fmt] });
   return [201, { id, kind: body.kind, fmt: body.fmt, filename, generated_at: iso(Date.now()), download_url: `/api/reports/${id}/download`, current: true }];
 }
@@ -1460,6 +1497,8 @@ if (require.main === module) {
 
 module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentBytes, viewBytes, documentFor, decisionAnswer, reportAnswer, reportFile, CHANGED, FORMAT_REQUIRED, STATIC_CSP,
   viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE,
+  // the approved report's Excel file (owner direction D437)
+  previewWorkbook, storedZip, XLSX_TYPE,
   answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays,
   retryAnswer, withContractKeys, contractRoundKeys, renderTemplate,
   // release 4 (lane S0's contract, J1 to J5)
