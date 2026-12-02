@@ -1319,6 +1319,8 @@ def _moved(account_id, act) -> tuple:
                     if take and lot[0] in periods and lot[1] >= started.get(key, lot[1]) and lots[lot] > 0:
                         cut = min(take, lots[lot])
                         lots[lot], take = lots[lot] - cut, take - cut
+                        if not lots[lot]:
+                            del lots[lot]
                 below = min(below, max(0, above(lots, 0)))
             elif row.kind == DOCUMENT_CHARGE and row.encounter__billable__method_at_upload != PREPAID:
                 charges.append([row.id, -row.amount_cents])  # a pay-as-you-go document's charge from the balance
@@ -1328,6 +1330,9 @@ def _moved(account_id, act) -> tuple:
         if index + 1 < len(rows) and rows[index + 1].created_at == row.created_at:
             continue  # the instant's other rows first
         over = tracked(lots, below, kept) - max(0, balance)  # the balance fell below the money the walk follows
+        if over <= 0:
+            charges = []
+            continue
         ordered = sorted(lots, key=rank, reverse=True)  # other money, the act's lots, its balance part (None), taken
         for lot in [lot for lot in ordered if rank(lot)[0]] + [None] + [lot for lot in ordered if not rank(lot)[0]]:
             if over <= 0:
@@ -1356,6 +1361,7 @@ def _moved(account_id, act) -> tuple:
                 below += piece
             elif piece > 0:
                 lots[lot] -= piece
+        lots = {lot: cents for lot, cents in lots.items() if cents}  # a lot spent to nothing is followed no more
         charges = []
     moved = {}
     for lot, cents in lots.items():
