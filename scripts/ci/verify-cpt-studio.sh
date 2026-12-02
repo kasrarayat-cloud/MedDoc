@@ -548,7 +548,7 @@ release3_pins=(
   tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_the_control_a_round_whose_every_question_names_a_line_holds_only_those
   # (merged/r1, F-r1-0-1 and F-r1-2-0; the lead's D510, D-R32-T3 amended a sixth time): the link sentence names any
   # link a guideline requires documented, never only one between two conditions - the fifth amendment's sentence
-  # with exactly " between two conditions" deleted
+  # with exactly " between two conditions" deleted (LINK_D510, a constant); the text sent is held to its opening only
   tests.test_r3_dx_prompts.LinkSentenceTests.test_it_names_any_link_a_guideline_requires_never_only_one_between_two_conditions
   # release 3.2, the merged fix's refutation round 2 (merged/r2, F-r2-0-1): D-R32-5 (b) as amended again - a correction
   # whose review writes a question, or a reference to one, on itself is never adopted, though it says ready
