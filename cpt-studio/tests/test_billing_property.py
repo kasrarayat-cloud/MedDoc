@@ -45,8 +45,9 @@ order, taken back whole from where its money now is, worked out here from the ro
 integration's refutation, INT-r1-0-0 and INT-r1-1-1) - a part in the balance from the balance; a part on a bill first
 from the balance, up to what refunds of that bill's charges moved there and the balance still holds of it (round 2,
 INT-r2-0-0: what the balance spent of it is gone, the newest bill's first, until the refund of the charge that spent
-it) and the balance holds above zero once the act's own balance parts are taken, then from the bill up to what it
-shows paid, any rest from the balance - in rows
+it) and the balance holds above zero once the act's own balance parts are taken, less the credit they repaid (round
+2, INT-r2-1-1: that credit never sat above zero), then from the bill up to what it shows paid, any rest from the
+balance - in rows
 naming the part, the whole act, once; a take reopens its bill when the bill owed nothing, or owed and had not reached
 its pause day (INT-r1-1-3); and the preview lane BC draws the reverse form from equals the figures the act leaves.
 'split' (round 1, in SPLIT_SEQUENCES sequences after the 32) makes the case that oracle exists for: a payment that
@@ -323,6 +324,7 @@ class PropertyTests(TestCase):
                                          received_on=timezone.now().date(), **self.acts())
         self.cents['paid'] += amount
         self.payments.append(payment)
+        self.repaid[payment.pk] = repay  # the credit it repaid, from the rows before it (round 2, INT-r2-1-1)
         self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts], expected,
                          'ALLOCATION ORACLE: the credit first, then the bills in the order they pause, the rest '
                          'the balance')
@@ -401,14 +403,18 @@ class PropertyTests(TestCase):
         to what refunds of that bill's charges moved into it less what reversals took back from it for that bill and
         less what the balance spent of it (round 2, INT-r2-0-0: the rows walked in their order, the refunds' money the
         balance fell below spent - the newest bill's first - and back with the refund of the charge that spent it),
-        and up to the balance above zero once the act's own balance parts are taken; then from the bill, up to what
-        the bill shows paid (its charges' stored prices less those refunded on it, plus its rows); any rest from the
+        and up to the balance above zero once the act's own balance parts are taken, less the credit they repaid (this
+        sequence's own record, self.repaid: round 2, INT-r2-1-1); then from the bill, up to what the bill shows paid
+        (its charges' stored prices less those refunded on it, plus its rows); any rest from the
         balance. The walk is the code's rule written again from the rows: the unit tests beside their controls
         (test_billing_reversal.WhereItsMoneyIsTests) are what judge the rule itself."""
         rows = sorted(Ledger.objects.filter(account_id=account.pk), key=lambda row: (row.created_at, row.pk))
         by_pk = {row.pk: row for row in rows}
         balance = sum(row.amount_cents for row in rows if not row.on_bill)
-        free = max(0, balance - sum(part.amount_cents for part in parts if not part.on_bill))
+        # less the credit the act repaid - this sequence's own record of it, never billing's: that credit never sat
+        # above zero (round 2, INT-r2-0-1 and INT-r2-1-1)
+        free = max(0, balance - sum(part.amount_cents for part in parts if not part.on_bill) + (
+            self.repaid.get(parts[0].pk, 0) if any(part.on_bill for part in parts) else 0))
         moved, paid, held, spent_by, spenders = collections.Counter(), collections.Counter(), 0, {}, []
         for index, row in enumerate(rows):
             named = by_pk.get(row.refund_of_id if row.kind == 'refund' else row.reverses_id)
@@ -483,6 +489,7 @@ class PropertyTests(TestCase):
                                          received_on=timezone.now().date(), **self.acts())
         self.cents['paid'] += amount
         self.payments.append(payment)
+        self.repaid[payment.pk] = min(amount, max(0, -balance))  # the credit it repaid (round 2, INT-r2-1-1)
         self.assertEqual(self.owed_by_rows(account)[period], -left, 'SPLIT: the payment leaves the bill owing left')
         if self.rng.random() < 0.5:
             refund = billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())
@@ -745,6 +752,7 @@ class PropertyTests(TestCase):
                     # R4-19 and R4-20: the acts a reversal may name, the money the acts moved, the close
                     self.payments, self.bonuses, self.cents = [], [], collections.Counter()
                     self.reopened = {}  # {period: when a reversal last made it owe again after it was paid}
+                    self.repaid = {}  # {a payment's first row: the credit it repaid, from the rows before it}
                     self.closed_at, self.may_close, self.steps_done = None, self.rng.random() < 0.5, 0
                     try:
                         with transaction.atomic():

@@ -91,7 +91,8 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   that bill's charges moved there and the balance still holds of it (_moved: what the balance spent of it - the newest
   bill's first - is gone until the refund of the charge that spent it, and a payment or a bonus that came in later is
   never that money: round 2, INT-r2-0-0 and INT-r2-1-0) and what the balance holds above zero once the act's own
-  balance parts are taken, then from the bill up to what it shows paid, any rest from the balance (_takes; round 1,
+  balance parts are taken, less the credit they repaid, which never sat above zero (_repaid; round 2, INT-r2-0-1 and
+  INT-r2-1-1), then from the bill up to what it shows paid, any rest from the balance (_takes; round 1,
   INT-r1-0-0 and INT-r1-1-1: a refund that met the bill paid had put the payment's money in the balance, and the
   reversal made the bill owe it again beside it). So a bill it paid owes again, credit it repaid is in use again, a
   bonus is taken back even if spent, and a refund between them leaves the practice's money net as it would be without
@@ -1267,19 +1268,36 @@ def _moved(account_id) -> dict:
     return found
 
 
-def _takes(groups, moved, rows) -> list:
+def _repaid(account_id, rows) -> int:
+    """The credit the act ``rows`` (its parts, in the order written) repaid as it was recorded: a payment repays the
+    balance below zero first (R4-3, record_payment), so one with a part on a bill repaid all of it - the balance below
+    zero just before its first row (an account's rows are written one act at a time, under its lock), up to its balance
+    parts. 0, read in no statement, for an act with no part on a bill or none in the balance: _takes weighs only a part
+    on a bill against the balance (round 2 of the integration's refutation, INT-r2-0-1 and INT-r2-1-1)."""
+    own = sum(part.amount_cents for part in rows if not part.on_bill)
+    if not own or not any(part.on_bill for part in rows):
+        return 0
+    before = (models.LedgerEntry.objects.filter(account_id=account_id, on_bill=False,
+                                                created_at__lt=min(part.created_at for part in rows))
+              .aggregate(total=Sum('amount_cents'))['total'] or 0)
+    return min(own, max(0, -before))
+
+
+def _takes(groups, moved, rows, repaid: int) -> list:
     """The rows reversing the act ``rows`` (its parts, in the order written) writes, as Takes: each part taken back
     whole from where its money now is (round 1 of the integration's refutation, INT-r1-0-0 and INT-r1-1-1). A part in
     the balance (credit it repaid, or the rest beyond the bills) from the balance, as written. A part on a bill: first
     from the balance, up to what refunds of that bill's charges moved there and the balance still holds of it
     (``moved``, _moved: the money the payment freed when a refund met its bill paid, less what the balance spent of it
-    since - round 2, INT-r2-0-0) and what the balance holds above zero once the act's balance parts are taken - so the
+    since - round 2, INT-r2-0-0) and what the balance holds above zero once the act's money above zero is taken - its
+    balance parts less the credit they repaid (``repaid``, _repaid), which never sat above zero: its reversal puts that
+    credit in use again (R4-19 3) and leaves the refund's money above it (round 2, INT-r2-0-1 and INT-r2-1-1) - so the
     bill reads as it would had the payment never been recorded; then from the bill, up to what the bill
     shows paid (its charges' stored prices less those refunded on it, plus its rows: _bills_of's paid) - never a bill
     paid below nothing; and any rest from the balance. The two can differ only when a refund moved the part's money
     off its bill: with no refund between, every part is taken from where it was written, as before."""
     balance = sum(group['total'] or 0 for group in groups if not group['on_bill'])
-    free = max(0, balance - sum(part.amount_cents for part in rows if not part.on_bill))
+    free = max(0, balance - sum(part.amount_cents for part in rows if not part.on_bill) + repaid)
     paid = {group['bill_period']: (group['refunded'] or 0) - (group['charged'] or 0) + (group['total'] or 0)
             for group in groups if group['on_bill']}
     moved, takes = dict(moved), []
@@ -1340,7 +1358,7 @@ def reversal(account, entry, *, now: Optional[datetime] = None) -> Optional[Reve
     held = _held_cents(account.pk)
     groups = _ledger_groups(account.pk, held=True)
     held = _held_with(groups, held)
-    takes = _takes(groups, _moved(account.pk), rows)
+    takes = _takes(groups, _moved(account.pk), rows, _repaid(account.pk, rows))
     after = _with_reversal(groups, takes, now)
     found = _bills_of(after, now)
     return Reversal(row.kind, rows[0], sum(part.amount_cents for part in rows), takes, REVERSIBLE[row.kind],
@@ -1384,7 +1402,7 @@ def _reverse(kind: str, account, *, entry, reason, requested_by, by, nonce) -> A
                           bill_period=take.bill_period, reverses=take.part, reason=reason, requested_by=requested_by,
                           reopens=_reopens(take, bills.get(take.bill_period), today),
                           idem_key=key if not index else f'{key}:{index + 1}', actor=by)
-                   for index, take in enumerate(_takes(groups, _moved(locked.pk), rows))]
+                   for index, take in enumerate(_takes(groups, _moved(locked.pk), rows, _repaid(locked.pk, rows)))]
         audit.record(locked.practice, REVERSED_EVENTS[kind], actor=by,
                      amount_cents=sum(part.amount_cents for part in written), reason=reason,
                      reverses=str(rows[0].pk), parts=len(written), requested_by=requested_by)
@@ -1397,7 +1415,8 @@ def reverse_payment(account, *, entry, reason: str, requested_by: str, by, nonce
     order the payment was written, taken back whole from where its money now is (_takes: on its bill - a bill it paid
     owes again, and one it reopens pauses no sooner than this day plus the pause days: D509 9, the row's reopens - or
     from the balance: credit it repaid is in use again, and money a refund of the bill's charge moved there comes back
-    from there), in one row or two naming the part it reverses; the payment counts as paid no more (R4-3's tier). ``reason``: entered_in_error or
+    from there while the balance still holds it), in one row or two naming the part it reverses; the payment counts as
+    paid no more (R4-3's tier). ``reason``: entered_in_error or
     returned_unpaid. Idempotent by ``nonce`` (nonce:<n>, nonce:<n>:2 ...): the same act posted again answers its first
     row, ``replayed``; that nonce for another act is ValueError. One billing.payment_reversed event. Allowed for a
     closed practice (R4-20). ActRefused('not_reversible'), ('reversed'), ('reason')."""

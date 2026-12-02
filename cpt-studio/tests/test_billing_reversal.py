@@ -921,6 +921,47 @@ class WhereItsMoneyIsTests(ReversalCase):
         for paid in (1600, 2400):
             self.assertEqual(ends[paid], ends[0], paid)
 
+    def test_a_payment_that_repaid_credit_its_bills_refund_and_its_reversal_put_the_credit_in_use_again(self):
+        # round 2, INT-r2-1-1 and INT-r2-0-1: monthly_with_october_owed ($8.00 of credit used before the switch to pay as
+        # you go, October's $8.00 closed unpaid); $16.00 recorded on 10 November - $8.00 for October, and $8.00 into the
+        # balance, which repays the credit - or $24.00, with $8.00 more into the balance; October's document refunded
+        # (all of it into the balance: October was paid) and the check returned unpaid, in either order. The credit the
+        # check's balance part repaid never sat above zero, so the refund's money above it takes October's part back:
+        # October owes nothing, the credit is in use again (R4-19 3) and no pause comes on 30 November - as the
+        # control, the same practice with no check
+        ends = {}
+        for paid, order in ((0, 'control'), (1600, 'refund first'), (1600, 'reversal first'), (2400, 'refund first'),
+                            (2400, 'reversal first')):
+            self.practice(f'Synthetic repaid credit, {paid} {order}', monthly=False)
+            self.monthly_with_october_owed()
+            charge = Ledger.objects.get(account=self.account(), kind=billing.DOCUMENT_CHARGE, on_bill=True)
+            if not paid:
+                self.refund(charge, 2026, 11, 11, 9)
+            else:
+                with now_at(2026, 11, 10, 9):
+                    payment = self.pay(paid)
+                self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                                 [(800, OCTOBER), (paid - 800, None)])
+                acts = ('refund', 'reverse') if order == 'refund first' else ('reverse', 'refund')
+                for day, act in zip((11, 12), acts):
+                    if act == 'refund':
+                        self.refund(charge, 2026, 11, day, 9)
+                        continue
+                    with now_at(2026, 11, day, 9):
+                        preview = billing.reversal(self.account(), payment)
+                        reversal = self.reverse(payment, reason='returned_unpaid')
+                        self.assertEqual(preview.after, self.figs())
+                    if order == 'refund first':  # both parts from the balance: the refund's money, then the credit
+                        self.assertEqual(parts_of(reversal), [
+                            (billing.PAYMENT, -800, False, None, payment.parts[0].pk),
+                            (billing.PAYMENT, 800 - paid, False, None, payment.parts[1].pk)])
+            ends[paid, order] = self.owes(2026, 11, 30, 0, 1)
+            with now_at(2026, 11, 30, 0, 1):
+                billing.check_upload(self.membership())  # admitted
+        self.assertEqual(ends[0, 'control'], ([(OCTOBER, 0, 'paid', date(2026, 11, 30))], -800, 800, 800, None))
+        for key, end in ends.items():
+            self.assertEqual(end, ends[0, 'control'], key)
+
     def test_a_closed_practice_owes_the_same_whichever_came_first_the_refund_or_the_reversal(self):
         # INT-r1-1-1: BC-r5-1-0's closed practice - November's $8.00 unpaid, closed on 3 December, December's $8.00
         # charged on 5 December - pays $16.00 on 12 December; December's charge is refunded and the payment returned
