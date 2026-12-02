@@ -47,6 +47,7 @@ from django.utils import timezone
 from studio import audit
 from studio import jobs as house_jobs
 from studio.fable import BUSY, CEILING, DECLINED, FAILED, HOLD, TOO_LONG, UNAVAILABLE, UNKNOWN, UNREADABLE
+from studio.fable import pricing
 from studio.models import Membership
 
 from dictation import access, library
@@ -186,6 +187,25 @@ def _settle_unrecorded(run, outcome):
         log.error('dictation run %s could not be settled after its outcome failed to record', run.pk)
 
 
+def _settled_as(outcome) -> dictation_jobs.Outcome:
+    """The writer's outcome (studio.fable.client's Outcome) as lane W's settle takes one (dictation.jobs.Outcome, which
+    it alone records: the join of 2026-12-02 met lane W's settle refusing any other record, which the contract's
+    stand-in had taken): its state, sent mark, kind, status, hold, stored bytes and ids, its latency and error words;
+    its usage as the API reported it, priced by studio.fable.pricing into whole units of $0.00000001 (DS-D-43) when the
+    request was sent and the usage can be priced, else no cost (the run then counts at its reserve). The answer itself
+    is read from the writer's own outcome (step 10), never from this record."""
+    usage = dict(outcome.usage) if isinstance(outcome.usage, dict) else {}
+    cost = pricing.cost_usd(usage) if outcome.sent and usage else None
+    return dictation_jobs.Outcome(
+        state=outcome.state, sent=bool(outcome.sent), failure_kind=outcome.failure_kind or '',
+        http_status=outcome.http_status, vendor_code=outcome.error_type or '', hold=outcome.hold or '',
+        response_bytes=bytes(outcome.response_bytes or b''), request_id=outcome.request_id or '',
+        response_id=outcome.response_id or '', returned_model=outcome.returned_model or '', usage=usage,
+        usage_basis='the API\'s usage of the final message' if usage else '',
+        cost_units=None if cost is None else note_request.usd_units(cost), latency_ms=outcome.latency_ms,
+        error=outcome.error or '')
+
+
 def _store_draft(dictation, run, transcript, template, answer, now):
     """The answer stored as the dictation's draft, any older one replaced, the dictation to `review`: one transaction
     under the dictation's lock; None (nothing stored) when the dictation no longer waits for its note."""
@@ -317,10 +337,18 @@ def write_note(job, *, now):
         outcome = fable_client.unknown_outcome(exc, sent=bool(writer.endpoint))
     try:
         with transaction.atomic():
-            dictation_jobs.settle(run, outcome)
+            settled = dictation_jobs.settle(run, _settled_as(outcome))
     except Exception as exc:  # noqa: BLE001 - the run must not stay `sending`
         log.error('the outcome of dictation run %s could not be recorded (%s)', run.pk, type(exc).__name__)
         _settle_unrecorded(run, outcome)
+        return _failed(dictation, UNKNOWN, run=run, job_state=DictationJob.UNKNOWN if outcome.sent
+                       else DictationJob.FAILED)
+    if getattr(settled, 'state', None) != outcome.state:
+        # lane W's settle records what it cannot write as its own site 2 does (the run `unknown`, or `not sent`), or
+        # leaves a run another settled meanwhile, and returns the run as stored rather than raising: the outcome was
+        # not recorded, so it ends here as a settle that raised does (step 9), and no answer is read from it (the join
+        # of 2026-12-02)
+        log.error('the outcome of dictation run %s was not recorded as it came back', run.pk)
         return _failed(dictation, UNKNOWN, run=run, job_state=DictationJob.UNKNOWN if outcome.sent
                        else DictationJob.FAILED)
     audit.record(workspace, 'dictation.note_finished', dictation=str(dictation.pk), run=str(run.pk),

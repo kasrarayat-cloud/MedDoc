@@ -517,7 +517,8 @@ class DiscardTests(DictationCase):
 
     def test_lane_f2s_own_refusal_is_answered_the_same_and_a_signed_note_is_never_discarded(self):
         dictation = ds.dictation(self.membership)
-        with mock.patch.object(sweeps, 'discard', side_effect=sweeps.DiscardRefused()):
+        # lane F2's DiscardRefused takes its reason key (the contract's stub took none: the join of 2026-12-02)
+        with mock.patch.object(sweeps, 'discard', side_effect=sweeps.DiscardRefused(sweeps.SENDING)):
             self.assertRefusedWith(self.client.post(f'/api/dictations/{dictation.pk}/discard'), 409,
                                    'discard_while_sending')
         signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED)

@@ -49,7 +49,9 @@ def contract_discard(dictation):
     with transaction.atomic():
         locked = dm.Dictation.objects.select_for_update().get(pk=dictation.pk)
         if Run.objects.filter(dictation=locked, purpose=Run.TRANSCRIBE, state__in=(Run.RESERVED, Run.SENDING)).exists():
-            raise sweeps.DiscardRefused('Transcribing. You can discard it when this ends.')
+            # lane F2's DiscardRefused takes its reason key and gives its sentence, 'Transcribing. You can discard it
+            # when this ends.' (the contract's stub took the sentence itself: the join of 2026-12-02)
+            raise sweeps.DiscardRefused(sweeps.SENDING)
     return True
 
 

@@ -332,8 +332,8 @@ class TheSendDisciplineTests(StageCase):
                                        hold='auth', usage={'input_tokens': 0, 'output_tokens': 0})
         writer = FakeWriter(self.dictation, [refused, answered()])
         self.assert_failed(self.run_stage(writer), stage.HOLD)
-        if self.w is not None:  # the stand-in records the hold as lane W's settle must
-            self.assertTrue(dm.DictationHold.objects.filter(account=dm.DictationRun.ANTHROPIC).exists())
+        # lane W's settle records the hold (its stand-in did, before the join of 2026-12-02)
+        self.assertTrue(dm.DictationHold.objects.filter(account=dm.DictationRun.ANTHROPIC).exists())
         self.back_to_writing()
         self.assert_failed(self.run_stage(writer, self.job_for(self.dictation)), stage.HOLD)
         self.assertEqual(len(writer.sends), 1)
@@ -370,6 +370,29 @@ class TheSendDisciplineTests(StageCase):
         self.dictation.refresh_from_db()
         self.assertEqual(self.dictation.state, dm.Dictation.WRITING)  # not this call's to change
         self.assertEqual((writer.counts, writer.sends), ([], []))  # noticed before the count discloses anything
+
+    def test_lane_ws_settle_records_the_outcome_with_its_priced_cost_and_ids(self):
+        # the join of 2026-12-02: lane W's settle takes only its own record (dictation.jobs.Outcome), so the stage
+        # gives it one made from the writer's outcome - the usage priced, the ids and the stored bytes kept
+        sent = answered()
+        writer = FakeWriter(self.dictation, [sent])
+        self.assertEqual(self.run_stage(writer).state, dm.DictationJob.SUCCEEDED)
+        [run] = self.note_runs()
+        self.assertEqual(run.cost_units, note_request.usd_units(pricing.cost_usd(sent.usage)))
+        self.assertEqual((run.response_id, run.returned_model, run.http_status, bytes(run.response_bytes)),
+                         (sent.response_id, sent.returned_model, 200, sent.response_bytes))
+        self.assertEqual(run.usage, sent.usage)
+
+    def test_an_outcome_lane_ws_settle_could_not_record_ends_unknown_and_stores_no_draft(self):
+        # lane W's settle writes what it cannot record as its own site 2 does and returns the run, never raising: the
+        # stage reads that as unrecorded (step 9), so no draft is stored from an answer whose run says unknown
+        writer = FakeWriter(self.dictation, [answered()])
+        with mock.patch.object(dictation_jobs, '_record_hold', side_effect=RuntimeError('the database went away')):
+            outcome = self.run_stage(writer)
+        self.assert_failed(outcome, stage.UNKNOWN, job_state=dm.DictationJob.UNKNOWN)
+        [run] = self.note_runs()
+        self.assertEqual(run.state, dm.DictationRun.UNKNOWN)
+        self.assertFalse(dm.NoteDraft.objects.filter(dictation=self.dictation).exists())
 
     def test_an_outcome_that_cannot_be_recorded_leaves_the_run_unknown(self):
         writer = FakeWriter(self.dictation, [answered()])
