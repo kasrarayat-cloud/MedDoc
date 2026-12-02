@@ -8384,3 +8384,72 @@ Measured by the finding's verifier on acc120's 169 stored rounds: no item marked
 the 11 disagreeing diagnosis reviews marked ready among them), and the one stored adoption (doc-mhkvmqhj round 2, D1)
 is kept. For the lead, not built: a correction whose reviews ask nothing while a question of the round names the line
 by its affects (F-r2-0-1's verifier, its V7) is still adopted.
+
+### Session record, 2026-12-02 (799ffbc5) — release 3.2: D-R32-T3 amended a seventh time by the lead's D511, recorded on the final fix branch
+
+Recorded on `fix/cpt-r32-accuracy-final-20261202` (from `3288e7d19`, the merged fix F's head after its round-2 repair)
+for the lead (session 799ffbc5) by the final fix's build agent, documents only, in the first commit of the change it
+governs (AGENTS.md: rulings recorded by the receiving session before anything that depends on them). F's final
+refutation (the lead's D510: round 1 over F's whole diff, round 2 over its repair) left three verified findings open,
+each needing the lead's call or new words (`/home/claude/cpt-r32-20261201/merged/r1/REPAIR.md`, "For the lead", item
+4; carried unchanged by round 2's record): F-r1-2-3 (medium by its verifier), F-r1-2-2 (low) and F-r1-0-3 (low). The
+lead's D511 decides all three. The wording above, every earlier amendment among it, is kept exactly as written; these
+sentences amend (f) and add (g). Release 2's path is untouched (D-X-41): READER_SYSTEM and CHECKER_SYSTEM stay byte
+for byte release 2's, and so does every request of a round coded with ICD-10 off.
+
+*D-R32-T3 amended a seventh time 2026-12-02, by the lead's D511 (2026-12-02T00:00:00Z; in
+/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md), before the change it governs. The words
+above, the sixth amendment's (f) and its "Not built, the lead's call" among them, are kept as written; this amends (f)
+and adds (g).*
+(f) The link sentence loses "; otherwise ask" - two words by str.split, 15 characters with the semicolon and the
+space before them - a deletion, no word added: "Where a guideline requires a documented link, code the link only
+when the provider documents it." (96 characters, 16 words; no code, digit or example). It is a coding rule over its
+whole reach - every link a guideline requires documented, as the sixth amendment states that reach (I.A.15's second
+paragraph among those guidelines; the "with" pairs the classification presumes never reached) - and it asks nothing
+itself: the ask is fix 2's sentence's (_ASK), which asks the doctor's office about a fact the note leaves missing,
+unclear or contradictory, or one the doctor's own judgment settles, and releases the question once the office has
+nothing to add. Each DX text is 15 characters and 2 words (str.split) shorter (READER_SYSTEM_DX 8,454 -> 8,439
+characters and 1,385 -> 1,383 words; CHECKER_SYSTEM_DX 10,074 -> 10,059 and 1,656 -> 1,654); still one constant,
+_LINK, read by both DX texts right after _DIAGNOSIS, one space between them, and by nothing else.
+Why (F-r1-2-3, medium by its verifier; F-r1-2-2, low). The sentence's "otherwise ask" reached every link a guideline
+requires documented, in both DX texts. In the checker - new in release 3.2 - its question holds a ready line it names
+(D-R32-1 (a)), so a correct ready line, the Index's default for a link the Guidelines direct no query on, was held for
+a question the Guidelines do not ask (F-r1-2-3); and a round-2 request, made after the office has nothing to add,
+carried two opposite orders for one fact, "otherwise ask" beside fix 2's release (F-r1-2-2). D511: "The ask stays
+with _ASK (an unclear note, the doctor's judgement; released once the office has nothing to add); the deletion
+removes the checker's new ask that holds a correct ready line and the two opposite orders after "nothing to add". A
+deletion (D497-safe)."
+Its cost, as the sixth amendment priced it and still unmeasured without a provider call: the explicit round-1 ask
+where the Guidelines do direct a query about such a link (the sepsis guideline, I.C.1.d.1.a; complications of care,
+I.B.16) now rests on fix 2's sentence - a link the note leaves unclear is a fact it leaves unclear - and on the
+general instruction to follow the Guidelines. The coding half is unchanged: such a link is coded only when the
+provider documents it.
+(g) READER_SYSTEM_DX's meaning of "needs_answer" ends where fix 2's release begins: '"needs_answer": the code depends
+on a fact the document does not settle, until the office has nothing to add; the questions its "question_ids" name
+say what.' - release 2's meaning with ", until the office has nothing to add" after "does not settle": 37 characters
+and 7 words, six of them ("the office has nothing to add") _ASK's own release, joined by "until"; the text's next
+sentence still holds the same meanings for each diagnosis. Only READER_SYSTEM_DX: READER_SYSTEM, release 2's text,
+keeps its meaning byte for byte (D-X-41), and neither checker text holds a status-meanings paragraph.
+READER_SYSTEM_DX is 37 characters and 7 words longer for it (8,439 -> 8,476 characters and 1,383 -> 1,390 words,
+after (f)).
+Why (F-r1-0-3, low). The meaning "the code depends on a fact the document does not settle" stays true once the
+office has nothing to add, beside _ASK's release (decide it yourself, don't ask it again), so a reader could keep
+such a line needs_answer after "nothing to add" and CPT Studio's own fallback question be asked again in each answers
+round. With the seven words the definition agrees with the release the owner's sentence gives (D511: "so the
+definition agrees with the release the owner's sentence gives (D504/D507)").
+Provenance, and the owner. (f) is a deletion (D497-safe), the lead's call (D511). (g)'s seven words are new words,
+the lead's (D511), not words the owner approved before they were built - six of them his own sentence's - and (g)
+touches his open decision the fourth amendment records (whether a fact the office cannot settle stays held after
+"nothing to add"). Both are told to the owner, (g) as D504's words were, and he may have either taken out (D511:
+"out if he says"); taking one out is a text change like this one, its pins re-measured and the refutation's gate run
+again.
+So the sixth amendment's "Not built, the lead's call" no longer holds: (f) closes F-r1-2-3 and F-r1-2-2, (g)
+F-r1-0-3. What moves: with (f) every ICD-10-on reader and checker request, with (g) every ICD-10-on reader request and
+no checker request, each re-measured twice; prompts.py's blob row; ops/eval/acceptance-r32.json's DX hashes (both
+with (f), the reader's with (g); the file still a draft); the texts' growth bound; the link sentence's test constant;
+the CI script's must-run ids. Unchanged: _ASK, _CLAIM and _DIAGNOSIS, character for character; release 2's texts and
+every request of a round coded with ICD-10 off (D-X-41); the answer step's texts; checker_instruction_dx;
+studio.fable.result and every module but prompts.py. INSTRUCTION-SENTENCES-R32-AMENDED.md, the lead's file, takes a
+dated _LINK line from the lead; this record does not write it. The build is refuted before it is frozen (D511: one
+clinical and one pins lens, a re-test, a deletion-or-test repair, and a freeze on a fresh export); its head is the F
+the owner's second paid test copy is built from.
