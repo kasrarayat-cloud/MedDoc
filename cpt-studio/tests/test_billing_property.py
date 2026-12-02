@@ -760,8 +760,10 @@ class PropertyTests(TestCase):
                             self.thrifty, self.stay_monthly = self.rng.random() < 0.5, False
                             self.pay_when_owing = self.rng.random() < 0.5
                             # half start on a monthly bill, nothing paid yet - and every 'split' sequence, which
-                            # needs bills: it stays monthly and only 'split' pays, so its bills owe, close and come past
-                            # their pause days before a part payment of one is reversed
+                            # needs bills: it stays monthly and only 'split' pays, so its bills owe and close before a
+                            # part payment of one is reversed (none of the 40 reverses a part payment of a bill still
+                            # owing on or past its pause day: round 1's R1, round 2's INT-r2-2-2 - the unit tests hold
+                            # that day, test_billing_reversal.ReopenedBillTests)
                             if self.rng.random() < 0.5 or seed >= SEQUENCES:
                                 self.thrifty, self.stay_monthly = True, self.rng.random() < 0.5 or seed >= SEQUENCES
                                 billing.change_method(billing.account_for(self.ws, create=True), method='monthly',

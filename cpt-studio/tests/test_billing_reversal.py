@@ -482,6 +482,54 @@ class ReopenedBillTests(ReversalCase):
             with self.assertRaises(billing.Refused):
                 billing.check_upload(self.membership())
 
+    def test_a_part_payment_reversed_on_its_bills_pause_day_itself_lifts_no_pause_and_on_its_eve_gets_its_days(self):
+        # round 2 of the integration's refutation, INT-r2-2-2 (C6; amendment (3): "a bill on or past its pause day
+        # while it owed keeps its day"): the still-owing test above reverses five days past October's pause day and the
+        # test before this one two days before it. On the day itself - after the 00:01 sweep recorded the pause, and
+        # at its last second - the part payment's reversal moves nothing (never <=): the pause reached stands and is
+        # recorded once. At the eve's last second it gets its fifteen days (14 December)
+        for moment, expected in (((2026, 11, 30, 9), (False, 'overdue', date(2026, 11, 30), billing.BILL_OVERDUE)),
+                                 ((2026, 11, 30, 23, 59, 59),
+                                  (False, 'overdue', date(2026, 11, 30), billing.BILL_OVERDUE)),
+                                 ((2026, 11, 29, 23, 59, 59), (True, 'due', date(2026, 12, 14), None))):
+            part = self.october_part_paid(f'Synthetic part payment reversed at {moment}')
+            if moment >= (2026, 11, 30):
+                with now_at(2026, 11, 30, 0, 1):
+                    billing.sweep()
+                    self.assertEqual(self.figs().paused, billing.BILL_OVERDUE)  # reached
+            with now_at(*moment):
+                preview = billing.reversal(self.account(), part)
+                reversal = self.reverse(part, reason='returned_unpaid')
+                bill, = billing.bills(self.account())
+                self.assertEqual((reversal.reopens, bill.state, bill.pauses_on, self.figs().paused), expected, moment)
+                self.assertEqual((bill.amount_cents - bill.paid_cents, preview.bills), (1600, [bill]), moment)
+                billing.sweep()
+            self.assertEqual(models.AuditEvent.objects.filter(workspace=self.ws, event='billing.bill_overdue').count(),
+                             1 if moment >= (2026, 11, 30) else 0, moment)  # the pause reached, recorded once
+
+    def test_a_part_payment_reversed_on_a_reopened_bill_before_its_moved_pause_day_gets_its_fifteen_days(self):
+        # round 2 of the integration's refutation, INT-r2-2-1: "had not reached its pause day" (CONTRACT P2 (3)) is the
+        # day an earlier reopening moved, not the bill's own - October, reopened on 20 December (its day moved to 4
+        # January, its own 30 November long past), $4.00 of it paid and that payment reversed on 24 December: the $4.00
+        # it makes owe again gets its fifteen days (8 January, D509 9), not a pause 11 days later
+        payment = self.october_paid()
+        with now_at(2026, 12, 20, 15):
+            self.reverse(payment)
+        with now_at(2026, 12, 22, 9):
+            part = self.pay(400, reference='Check 1002')  # October still owes $4.00
+        with now_at(2026, 12, 24, 9):
+            preview = billing.reversal(self.account(), part)
+            reversal = self.reverse(part)
+            bill, = billing.bills(self.account())
+            self.assertEqual((reversal.reopens, bill.amount_cents - bill.paid_cents, bill.state, bill.pauses_on),
+                             (True, 800, 'due', date(2027, 1, 8)))
+            self.assertEqual(preview.bills, [bill])
+        with now_at(2027, 1, 4, 0, 1):  # the earlier reopening's day: not paused
+            self.assertEqual((billing.sweep()['bills_overdue'], self.figs().paused), (0, None))
+            billing.check_upload(self.membership())  # admitted
+        with now_at(2027, 1, 8, 0, 1):
+            self.assertEqual((billing.sweep()['bills_overdue'], self.figs().paused), (1, billing.BILL_OVERDUE))
+
     def test_a_reversal_whose_clock_crosses_midnight_into_its_bills_pause_day_is_judged_on_its_rows_day(self):
         # round 2 of the integration's refutation, INT-r2-1-2: the reversal judged "before the pause day" on one clock
         # read and dated its rows from a later one. October owes $16.00, $8.00 of it paid; the part payment's reversal
@@ -959,13 +1007,13 @@ class WhereItsMoneyIsTests(ReversalCase):
             self.assertEqual(ends[paid], ends[0], paid)
 
     def test_a_payment_that_repaid_credit_its_bills_refund_and_its_reversal_put_the_credit_in_use_again(self):
-        # round 2, INT-r2-1-1 and INT-r2-0-1: monthly_with_october_owed ($8.00 of credit used before the switch to pay as
-        # you go, October's $8.00 closed unpaid); $16.00 recorded on 10 November - $8.00 for October, and $8.00 into the
-        # balance, which repays the credit - or $24.00, with $8.00 more into the balance; October's document refunded
-        # (all of it into the balance: October was paid) and the check returned unpaid, in either order. The credit the
-        # check's balance part repaid never sat above zero, so the refund's money above it takes October's part back:
-        # October owes nothing, the credit is in use again (R4-19 3) and no pause comes on 30 November - as the
-        # control, the same practice with no check
+        # round 2, INT-r2-1-1 and INT-r2-0-1: monthly_with_october_owed ($8.00 of credit used before the switch to pay
+        # as you go, October's $8.00 closed unpaid); $16.00 recorded on 10 November - $8.00 for October, and $8.00 into
+        # the balance, which repays the credit - or $24.00, with $8.00 more into the balance; October's document
+        # refunded (all of it into the balance: October was paid) and the check returned unpaid, in either order. The
+        # credit the check's balance part repaid never sat above zero, so the refund's money above it takes October's
+        # part back: October owes nothing, the credit is in use again (R4-19 3) and no pause comes on 30 November - as
+        # the control, the same practice with no check
         ends = {}
         for paid, order in ((0, 'control'), (1600, 'refund first'), (1600, 'reversal first'), (2400, 'refund first'),
                             (2400, 'reversal first')):

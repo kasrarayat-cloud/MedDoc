@@ -99,8 +99,9 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   the payment - and, while the refund's money is still in the balance, the bill and the balance too (once that money
   is spent, the debt goes back on the bill the payment paid, which need not be the bill the spending document would
   have gone on). What was paid in total (the credit tier) is the payment rows' sum, so
-  a reversed payment counts nothing. A bill a reversal made owe again - after it was paid, or before its own pause day
-  while it still owed (the row's reopens; round 1, INT-r1-1-3) - pauses uploads from the later of its own pause day
+  a reversed payment counts nothing. A bill a reversal made owe again - after it was paid, or before its pause day (as
+  an earlier reopening moved it) while it still owed (the row's reopens; round 1, INT-r1-1-3; round 2, INT-r2-2-1) -
+  pauses uploads from the later of its own pause day
   and that reversal's date plus BILL_PAUSE_DAYS; its due day is unchanged, and a reversal on a bill on or past its
   pause day while it owed moves no pause day (a pause it reached stands). A reversal is never itself reversed (a mistaken one is corrected by recording the payment again), and a charge, a
   refund or any other row is never reversed. reversal() is the reverse form's preview of all of it.
