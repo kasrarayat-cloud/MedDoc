@@ -88,11 +88,16 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   or one bonus, in full, at most once, with a reason its kind allows - each part taken back whole from where its money
   now is, in one row or two naming the part (LedgerEntry.reverses: at most one row a part on its bill and one in the
   balance) - a part in the balance from the balance; a part on a bill first from the balance, up to what refunds of
-  that bill's charges moved there and the balance still holds, then from the bill up to what it shows paid, any rest
-  from the balance (_takes; round 1, INT-r1-0-0 and INT-r1-1-1: a refund that met the bill paid had put the payment's
-  money in the balance, and the reversal made the bill owe it again beside it). So a bill it paid owes again, credit
-  it repaid is in use again, a bonus is taken back even if spent, and a refund between them leaves the bill and the
-  balance as they would be without the payment. What was paid in total (the credit tier) is the payment rows' sum, so
+  that bill's charges moved there and the balance still holds of it (_moved: what the balance spent of it - the newest
+  bill's first - is gone until the refund of the charge that spent it, and a payment or a bonus that came in later is
+  never that money: round 2, INT-r2-0-0 and INT-r2-1-0) and what the balance holds above zero once the act's own
+  balance parts are taken, then from the bill up to what it shows paid, any rest from the balance (_takes; round 1,
+  INT-r1-0-0 and INT-r1-1-1: a refund that met the bill paid had put the payment's money in the balance, and the
+  reversal made the bill owe it again beside it). So a bill it paid owes again, credit it repaid is in use again, a
+  bonus is taken back even if spent, and a refund between them leaves the practice's money net as it would be without
+  the payment - and, while the refund's money is still in the balance, the bill and the balance too (once that money
+  is spent, the debt goes back on the bill the payment paid, which need not be the bill the spending document would
+  have gone on). What was paid in total (the credit tier) is the payment rows' sum, so
   a reversed payment counts nothing. A bill a reversal made owe again - after it was paid, or before its own pause day
   while it still owed (the row's reopens; round 1, INT-r1-1-3) - pauses uploads from the later of its own pause day
   and that reversal's date plus BILL_PAUSE_DAYS; its due day is unchanged, and a reversal on a bill on or past its
@@ -1217,16 +1222,48 @@ def _reopens(take, group, today: date) -> bool:
 
 def _moved(account_id) -> dict:
     """{bill period: the cents refunds of that bill's charges put into the balance - the part of a refund beyond what its
-    bill still owed, a bill a payment had paid (BC NEEDS 2.2) - less what reversals already took back from the balance
-    for a part on that bill} - in one statement. A reversal takes a part on a bill back from that money first
-    (_takes)."""
-    found = {}
-    for refunded, reversed_, cents in (
-            models.LedgerEntry.objects.filter(account_id=account_id, on_bill=False)
-            .filter(Q(kind=REFUND, refund_of__on_bill=True) | Q(reverses__on_bill=True))
-            .values_list('refund_of__bill_period', 'reverses__bill_period', 'amount_cents')):
-        period = refunded or reversed_
-        found[period] = found.get(period, 0) + cents
+    bill still owed, a bill a payment had paid (BC NEEDS 2.2) - that the balance still holds: less what reversals
+    already took back from the balance for a part on that bill, and less what the balance spent of it} - in one
+    statement, the balance's rows in the order written. After each instant (its rows as one, so rows of one moment
+    never depend on their ids' order), whatever that money exceeds of the balance above zero was spent - the newest
+    bill's first, as a document charged from it would have gone on its own month's bill had no payment freed that money
+    - and it comes back only with the refund of a charge that spent it (that instant's charges from the balance, each
+    up to its price). Money that comes in otherwise - a payment, a bonus - is never a refund's (round 2 of the
+    integration's refutation, INT-r2-0-0 and INT-r2-1-0: once the refund's money was spent, a later bonus or payment
+    was taken back in its place - the bill a returned check had paid read paid by a bonus, or the later payment's own
+    reversal left a pay-as-you-go debt in credit, never paused). A reversal takes a part on a bill back from that money
+    first (_takes)."""
+    found, spent_by, balance, charges = {}, {}, 0, []
+    rows = list(models.LedgerEntry.objects.filter(account_id=account_id, on_bill=False).order_by('created_at', 'id')
+                .values_list('created_at', 'id', 'kind', 'refund_of_id', 'refund_of__on_bill', 'refund_of__bill_period',
+                             'reverses__on_bill', 'reverses__bill_period', 'amount_cents'))
+    for index, (moment, pk, kind, charge, refund_on_bill, refunded, reverses_on_bill, reversed_,
+                cents) in enumerate(rows):
+        balance += cents
+        if kind == REFUND and refund_on_bill:  # a bill's charge refunded into the balance: that bill's money
+            found[refunded] = found.get(refunded, 0) + cents
+        elif kind == REFUND:  # a charge from the balance refunded: the refunds' money it spent is back
+            for period, back in spent_by.pop(charge, {}).items():
+                found[period] = found.get(period, 0) + back
+        elif reverses_on_bill:  # taken back already, for a part on that bill
+            found[reversed_] = found.get(reversed_, 0) + cents
+        elif kind == DOCUMENT_CHARGE:
+            charges.append([pk, -cents])
+        if index + 1 < len(rows) and rows[index + 1][0] == moment:
+            continue  # the instant's other rows first
+        over = sum(max(money, 0) for money in found.values()) - max(0, balance)  # the balance fell below it: spent
+        for period in sorted(found, reverse=True):  # the newest bill's money first
+            cut = min(max(over, 0), max(found[period], 0))
+            found[period] -= cut
+            over -= cut
+            for spender in charges:  # this instant's charges from the balance spent it, each up to its price
+                share = min(cut, spender[1])
+                if share:
+                    spent = spent_by.setdefault(spender[0], {})
+                    spent[period] = spent.get(period, 0) + share
+                    spender[1] -= share
+                    cut -= share
+        charges = []
     return found
 
 
@@ -1234,9 +1271,10 @@ def _takes(groups, moved, rows) -> list:
     """The rows reversing the act ``rows`` (its parts, in the order written) writes, as Takes: each part taken back
     whole from where its money now is (round 1 of the integration's refutation, INT-r1-0-0 and INT-r1-1-1). A part in
     the balance (credit it repaid, or the rest beyond the bills) from the balance, as written. A part on a bill: first
-    from the balance, up to what refunds of that bill's charges moved there (``moved``, _moved: the money the payment
-    freed when a refund met its bill paid) and what the balance holds above zero once the act's balance parts are
-    taken - so the bill reads as it would had the payment never been recorded; then from the bill, up to what the bill
+    from the balance, up to what refunds of that bill's charges moved there and the balance still holds of it
+    (``moved``, _moved: the money the payment freed when a refund met its bill paid, less what the balance spent of it
+    since - round 2, INT-r2-0-0) and what the balance holds above zero once the act's balance parts are taken - so the
+    bill reads as it would had the payment never been recorded; then from the bill, up to what the bill
     shows paid (its charges' stored prices less those refunded on it, plus its rows: _bills_of's paid) - never a bill
     paid below nothing; and any rest from the balance. The two can differ only when a refund moved the part's money
     off its bill: with no refund between, every part is taken from where it was written, as before."""

@@ -43,8 +43,10 @@ Release 4's lane INT (the lead's R4-19 and R4-20) adds two acts. 'reverse' rever
 parts names it) or one bonus not reversed, with a reason its kind allows; its oracle: each part of the act, in its
 order, taken back whole from where its money now is, worked out here from the rows before the act (round 1 of the
 integration's refutation, INT-r1-0-0 and INT-r1-1-1) - a part in the balance from the balance; a part on a bill first
-from the balance, up to what refunds of that bill's charges moved there and the balance holds above zero once the
-act's own balance parts are taken, then from the bill up to what it shows paid, any rest from the balance - in rows
+from the balance, up to what refunds of that bill's charges moved there and the balance still holds of it (round 2,
+INT-r2-0-0: what the balance spent of it is gone, the newest bill's first, until the refund of the charge that spent
+it) and the balance holds above zero once the act's own balance parts are taken, then from the bill up to what it
+shows paid, any rest from the balance - in rows
 naming the part, the whole act, once; a take reopens its bill when the bill owed nothing, or owed and had not reached
 its pause day (INT-r1-1-3); and the preview lane BC draws the reverse form from equals the figures the act leaves.
 'split' (round 1, in SPLIT_SEQUENCES sequences after the 32) makes the case that oracle exists for: a payment that
@@ -396,19 +398,44 @@ class PropertyTests(TestCase):
         """[(the part, the cents taken back, on its bill, the bill's month)] a reversal of ``parts`` (an act's rows, in
         the order written) writes, worked out here from the rows before it - never billing's figures (round 1,
         INT-r1-0-0 and INT-r1-1-1): a part in the balance from the balance; a part on a bill first from the balance, up
-        to what refunds of that bill's charges moved into it less what reversals took back from it for that bill, and
-        up to the balance above zero once the act's own balance parts are taken; then from the bill, up to what the
-        bill shows paid (its charges' stored prices less those refunded on it, plus its rows); any rest from the
-        balance."""
-        rows = list(Ledger.objects.filter(account_id=account.pk))
+        to what refunds of that bill's charges moved into it less what reversals took back from it for that bill and
+        less what the balance spent of it (round 2, INT-r2-0-0: the rows walked in their order, the refunds' money the
+        balance fell below spent - the newest bill's first - and back with the refund of the charge that spent it),
+        and up to the balance above zero once the act's own balance parts are taken; then from the bill, up to what
+        the bill shows paid (its charges' stored prices less those refunded on it, plus its rows); any rest from the
+        balance. The walk is the code's rule written again from the rows: the unit tests beside their controls
+        (test_billing_reversal.WhereItsMoneyIsTests) are what judge the rule itself."""
+        rows = sorted(Ledger.objects.filter(account_id=account.pk), key=lambda row: (row.created_at, row.pk))
         by_pk = {row.pk: row for row in rows}
         balance = sum(row.amount_cents for row in rows if not row.on_bill)
         free = max(0, balance - sum(part.amount_cents for part in parts if not part.on_bill))
-        moved, paid = collections.Counter(), collections.Counter()
-        for row in rows:
+        moved, paid, held, spent_by, spenders = collections.Counter(), collections.Counter(), 0, {}, []
+        for index, row in enumerate(rows):
             named = by_pk.get(row.refund_of_id if row.kind == 'refund' else row.reverses_id)
-            if not row.on_bill and named is not None and named.on_bill:
-                moved[named.bill_period] += row.amount_cents
+            if not row.on_bill:
+                held += row.amount_cents  # the balance as written, instant by instant
+                if named is not None and named.on_bill:
+                    moved[named.bill_period] += row.amount_cents
+                elif row.kind == 'refund' and named is not None:  # a balance charge refunded: what it spent is back
+                    moved.update(spent_by.pop(named.pk, {}))
+                elif row.kind == 'document_charge':
+                    spenders.append([row.pk, -row.amount_cents])
+            if index + 1 == len(rows) or rows[index + 1].created_at != row.created_at:
+                # round 2, INT-r2-0-0 and INT-r2-1-0: the refunds' money the balance fell below was spent - the newest
+                # bill's first, by this instant's charges up to their prices; money that came in otherwise (a payment,
+                # a bonus) is never a refund's
+                over = sum(max(cents, 0) for cents in moved.values()) - max(0, held)
+                for spent in sorted(moved, reverse=True):
+                    cut = min(max(over, 0), max(moved[spent], 0))
+                    moved[spent] -= cut
+                    over -= cut
+                    for spender in spenders:
+                        share = min(cut, spender[1])
+                        if share:
+                            spent_by.setdefault(spender[0], collections.Counter())[spent] += share
+                            spender[1] -= share
+                            cut -= share
+                spenders = []
             if row.on_bill:
                 paid[row.bill_period] += row.amount_cents  # its rows ...
                 if row.kind == 'document_charge':

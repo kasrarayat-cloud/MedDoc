@@ -74,6 +74,26 @@ class ReversalCase(BillingCase):
     def written(self):
         return (Ledger.objects.count(), models.AuditEvent.objects.filter(event__startswith='billing.').count())
 
+    def practice(self, name, *, monthly=True):
+        """A new practice for one run (its owner and a reviewer) - pay as you go from 1 October unless ``monthly`` is
+        False: a case and its control side by side."""
+        self.ws = f.workspace(name)
+        self.owner = f.member(self.ws, role=models.Membership.OWNER)
+        self.reviewer = f.member(self.ws)
+        if monthly:
+            with now_at(2026, 10, 1, 9):
+                self.monthly()
+
+    def owes(self, *moment):
+        """Money only, at ``moment``: each bill's period, what it still owes, its state and its pause day; the balance,
+        the credit in use, what is owed and the pause - never a bill's document count (round 1's R2: a bill whose
+        document's refund went into the balance keeps listing it)."""
+        with now_at(*moment):
+            current = self.figs()
+            return ([(bill.period, bill.amount_cents - bill.paid_cents, bill.state, bill.pauses_on)
+                     for bill in billing.bills(self.account())], current.balance_cents, current.credit_used_cents,
+                    billing.owed_cents(self.account()), current.paused)
+
     def monthly_with_october_owed(self):
         """A practice that used $8 of credit before it switched to pay as you go, and whose October bill ($8) closed
         unpaid on 1 November (its due day 15 November, its pause day 30 November)."""
@@ -489,15 +509,12 @@ class WhereItsMoneyIsTests(ReversalCase):
     practice that owed nothing net, a bill owed more than it asked, and a closed practice was told it owed $16 for $8.
     Each part is now taken back from where its money is: from the balance first, up to what refunds of that bill's
     charges moved there and the balance still holds above zero, then from the bill up to what it shows paid, and any
-    rest from the balance. Each case beside its control - the same practice with no payment at all - ending alike."""
+    rest from the balance. Each case beside its control - the same practice with no payment at all - ending alike.
 
-    def practice(self, name):
-        """A new pay-as-you-go practice for one run (its owner and a reviewer): a case and its control side by side."""
-        self.ws = f.workspace(name)
-        self.owner = f.member(self.ws, role=models.Membership.OWNER)
-        self.reviewer = f.member(self.ws)
-        with now_at(2026, 10, 1, 9):
-            self.monthly()
+    Round 2 (INT-r2-0-0, INT-r2-1-0, INT-r2-0-1, INT-r2-1-1, INT-r2-2-0): the refunds' money is what the balance still
+    holds of it - spent once the balance fell below it (the newest bill's first), back with the refund of the charge
+    that spent it, and never a later payment's or bonus's - and the act's own balance parts above zero are taken first,
+    less the credit they repaid, which never sat above zero."""
 
     def charged(self, *moment):
         with now_at(*moment):
@@ -721,6 +738,188 @@ class WhereItsMoneyIsTests(ReversalCase):
         self.assertEqual(parts_of(reversal), [(billing.PAYMENT, -800, True, NOVEMBER, payment.parts[0].pk),
                                               (billing.PAYMENT, -800, False, None, payment.parts[1].pk)])
         self.assertEqual(self.money(2026, 12, 6, 9), ([(NOVEMBER, 1, 800, 0, 'due')], 0, 800, None))
+
+    def refund_paid(self, paid, name):
+        """Round 2 (INT-r2-0-0): a new pay-as-you-go practice; document A on November's bill on 20 November; with
+        ``paid``, an $8.00 check on 21 November pays November; A refunded on 22 November - all of it into the balance
+        once November was paid, else off the bill. Answers the check (None without it)."""
+        self.practice(name)
+        first = self.charged(2026, 11, 20, 9)
+        payment = None
+        if paid:
+            with now_at(2026, 11, 21, 9):
+                payment = self.pay(800)
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in self.refund(first, 2026, 11, 22, 9).parts],
+                         [(800, None)] if paid else [(800, NOVEMBER)])
+        return payment
+
+    def test_a_bonus_after_the_refunds_money_was_spent_never_pays_the_bill_whenever_it_came(self):
+        # round 2 of the integration's refutation, INT-r2-0-0 (S1) and INT-r2-1-0: the refund's $8.00 in the balance is
+        # spent on document B (23 November), then an $8.00 goodwill bonus comes - on 24 November, or on 6 December
+        # after the check came back unpaid (5 December). The refund's money is gone, so the check's part goes back on
+        # November's bill: the bonus never pays it (CONTRACT P2, NEEDS 2.9: a bill is paid only by payments), and once
+        # the bonus is reversed (30 December) November still owes - never a pay-as-you-go debt in credit, which no
+        # pause asks for. Either order ends as the control, the same practice with no check at all
+        ends = {}
+        for paid in (True, False):
+            for given in ('24 November', '6 December'):
+                payment = self.refund_paid(paid, f'Synthetic spent refund, bonus on {given}, paid {paid}')
+                self.assertEqual(self.charged(2026, 11, 23, 9).on_bill, not paid)  # the check: from the refund's money
+                bonus = None
+                if given == '24 November':
+                    with now_at(2026, 11, 24, 9):
+                        bonus = self.bonus(800)
+                with now_at(2026, 12, 1, 0, 1):
+                    billing.sweep()
+                if paid:
+                    with now_at(2026, 12, 5, 9):
+                        preview = billing.reversal(self.account(), payment)
+                        reversal = self.reverse(payment, reason='returned_unpaid')
+                        self.assertEqual(preview.after, self.figs())
+                    self.assertEqual(parts_of(reversal), [(billing.PAYMENT, -800, True, NOVEMBER, payment.pk)])
+                if given == '6 December':
+                    with now_at(2026, 12, 6, 9):
+                        bonus = self.bonus(800)
+                with now_at(2026, 12, 30, 0, 1):
+                    billing.sweep()
+                    with self.assertRaises(billing.Refused):  # paused beside the bonus: a bill is paid by payments
+                        billing.check_upload(self.membership())
+                beside = self.owes(2026, 12, 30, 0, 2)
+                with now_at(2026, 12, 30, 9):
+                    self.reverse(bonus)
+                ends[paid, given] = (beside, self.owes(2026, 12, 31, 9), self.owes(2027, 3, 20, 9))
+        owed = [(NOVEMBER, 800, 'overdue', date(2026, 12, 30))]
+        self.assertEqual(ends[True, '24 November'][:2], ((owed, 800, 0, 800, billing.BILL_OVERDUE),
+                                                         (owed, 0, 0, 800, billing.BILL_OVERDUE)))
+        for key, end in ends.items():
+            self.assertEqual(end, ends[False, '24 November'], key)
+
+    def test_a_later_payment_into_the_balance_is_never_taken_for_the_spent_refund(self):
+        # round 2, INT-r2-0-0 (S2): the same spent refund, then a second $8.00 check, Q, on 24 November - with the first
+        # check November owes nothing, so Q goes into the balance; without it, Q pays November. The first check returned
+        # unpaid (5 December) goes back on November's bill and never takes Q's money; Q returned unpaid (6 December)
+        # takes its own back. As the control: November owes $8.00 with nothing in the balance or in credit, paused from
+        # 30 December - never the debt in credit of a practice that pays as it goes
+        ends = {}
+        for paid in (True, False):
+            payment = self.refund_paid(paid, f'Synthetic spent refund and a later check, paid {paid}')
+            self.charged(2026, 11, 23, 9)
+            with now_at(2026, 11, 24, 9):
+                later = self.pay(800, reference='Check 1002')
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in later.parts],
+                             [(800, None)] if paid else [(800, NOVEMBER)])
+            with now_at(2026, 12, 1, 0, 1):
+                billing.sweep()
+            if paid:
+                with now_at(2026, 12, 5, 9):
+                    self.assertEqual(parts_of(self.reverse(payment, reason='returned_unpaid')),
+                                     [(billing.PAYMENT, -800, True, NOVEMBER, payment.pk)])
+            with now_at(2026, 12, 6, 9):
+                self.assertEqual(parts_of(self.reverse(later, reason='returned_unpaid')),
+                                 [(billing.PAYMENT, -800, not paid, None if paid else NOVEMBER, later.pk)])
+            ends[paid] = (self.owes(2026, 12, 31, 0, 1), self.owes(2027, 3, 1, 9))
+        self.assertEqual(ends[True][0], ([(NOVEMBER, 800, 'overdue', date(2026, 12, 30))], 0, 0, 800,
+                                         billing.BILL_OVERDUE))
+        self.assertEqual(ends[True], ends[False])
+
+    def test_the_refunds_money_a_refunded_charge_spent_comes_back_with_its_refund(self):
+        # round 2, INT-r2-0-0 (S4, S5): the charge that spent the refund's money - document B, from the balance with the
+        # check, on November's bill without it - is itself refunded (24 November), alone or beside $4.00 of another
+        # check in the balance: the refund's money is back, so the first check returned unpaid comes back from the
+        # balance and November stays paid, as the control owes nothing
+        ends = {}
+        for beside in (0, 400):
+            for paid in (True, False):
+                payment = self.refund_paid(paid, f'Synthetic refunded spender, {beside} beside, paid {paid}')
+                if beside:
+                    with now_at(2026, 11, 22, 12):  # November owes nothing either way: into the balance
+                        self.assertEqual([(part.amount_cents, part.bill_period) for part in
+                                          self.pay(beside, reference='Check 1002').parts], [(beside, None)])
+                spender = self.charged(2026, 11, 23, 9)
+                self.assertEqual(spender.on_bill, not paid)
+                self.refund(spender, 2026, 11, 24, 9)
+                with now_at(2026, 12, 1, 0, 1):
+                    billing.sweep()
+                if paid:
+                    with now_at(2026, 12, 5, 9):
+                        self.assertEqual(parts_of(self.reverse(payment, reason='returned_unpaid')),
+                                         [(billing.PAYMENT, -800, False, None, payment.pk)])
+                ends[beside, paid] = self.owes(2026, 12, 31, 0, 1)
+            self.assertEqual(ends[beside, True], ([(NOVEMBER, 0, 'paid', date(2026, 12, 30))], beside, 0, 0, None))
+            self.assertEqual(ends[beside, True], ends[beside, False])
+
+    def test_a_bonus_spent_first_or_given_back_by_a_refund_is_never_mistaken_for_the_refunds_money(self):
+        # round 2, INT-r2-1-0's guards on its repair: (a) an $8.00 bonus given between the refund and document B, which
+        # B spends first - the refund's money is still in the balance, so the check returned unpaid takes it back and
+        # nothing is owed; (b) the bonus given after B spent the refund's money, spent itself on document C and C
+        # refunded - the money back in the balance is the bonus's, never the refund's: November owes again beside it,
+        # paused from 30 December. Each as its control
+        ends = {}
+        for shape in ('bonus spent first', 'bonus given back'):
+            for paid in (True, False):
+                payment = self.refund_paid(paid, f'Synthetic {shape}, paid {paid}')
+                if shape == 'bonus spent first':
+                    with now_at(2026, 11, 22, 12):
+                        self.bonus(800)
+                    self.assertFalse(self.charged(2026, 11, 23, 9).on_bill)  # either way from the balance
+                else:
+                    self.assertEqual(self.charged(2026, 11, 23, 9).on_bill, not paid)
+                    with now_at(2026, 11, 24, 9):
+                        self.bonus(800)
+                    third = self.charged(2026, 11, 24, 10)
+                    self.assertFalse(third.on_bill)  # the bonus's money
+                    self.refund(third, 2026, 11, 24, 11)
+                with now_at(2026, 12, 1, 0, 1):
+                    billing.sweep()
+                if paid:
+                    with now_at(2026, 12, 5, 9):
+                        reversal = self.reverse(payment, reason='returned_unpaid')
+                    self.assertEqual(parts_of(reversal), [
+                        (billing.PAYMENT, -800, shape == 'bonus given back',
+                         NOVEMBER if shape == 'bonus given back' else None, payment.pk)])
+                ends[shape, paid] = self.owes(2026, 12, 30, 0, 1)
+            self.assertEqual(ends[shape, True], ends[shape, False], shape)
+        self.assertEqual(ends['bonus spent first', True], ([(NOVEMBER, 0, 'paid', date(2026, 12, 30))], 0, 0, 0, None))
+        self.assertEqual(ends['bonus given back', True], ([(NOVEMBER, 800, 'overdue', date(2026, 12, 30))], 800, 0, 800,
+                                                          billing.BILL_OVERDUE))
+
+    def test_a_two_bill_payment_reversed_after_both_refunds_and_a_spend_owes_again_on_the_newer_bill(self):
+        # round 2, INT-r2-2-0 (and INT-r2-0-0 across two bills): one check pays October's $8.00 and November's $8.00 -
+        # $16.00, or $24.00 with $8.00 more into the balance; both documents are refunded into the balance; $8.00 of it
+        # is spent on the next document (8 November); then the check comes back. The money spent is the newer bill's
+        # (without the check that document would have gone on November's bill): October's part takes its refund's
+        # $8.00 back from the balance and November's goes back on its bill, pausing from its own 30 December. With
+        # $24.00 the check's own $8.00 comes back from the balance first, and what October's part took is gone for
+        # November's (the running free): never a balance below zero, where a practice that pays as it goes is never
+        # paused. Each as the control, the same practice with no check
+        ends = {}
+        for paid in (1600, 2400, 0):
+            self.practice(f'Synthetic two-bill check, {paid}')
+            october = self.charged(2026, 10, 20, 9)
+            with now_at(2026, 11, 1, 0, 1):
+                billing.sweep()
+            november = self.charged(2026, 11, 5, 9)
+            if paid:
+                with now_at(2026, 11, 6, 9):
+                    payment = self.pay(paid)
+                self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                                 [(800, OCTOBER), (800, NOVEMBER)] + ([(800, None)] if paid > 1600 else []))
+            self.refund(october, 2026, 11, 7, 9)
+            self.refund(november, 2026, 11, 7, 10)
+            self.assertEqual(self.charged(2026, 11, 8, 9).on_bill, not paid)  # the check: from the refunds' money
+            if paid:
+                with now_at(2026, 11, 9, 9):
+                    reversal = self.reverse(payment, reason='returned_unpaid')
+                self.assertEqual(parts_of(reversal), [(billing.PAYMENT, -800, False, None, payment.parts[0].pk),
+                                                      (billing.PAYMENT, -800, True, NOVEMBER, payment.parts[1].pk)] + (
+                    [(billing.PAYMENT, -800, False, None, payment.parts[2].pk)] if paid > 1600 else []))
+            ends[paid] = (self.owes(2026, 12, 29, 9), self.owes(2027, 1, 5, 9))
+        october_paid = (OCTOBER, 0, 'paid', date(2026, 11, 30))
+        self.assertEqual(ends[0], (([(NOVEMBER, 800, 'due', date(2026, 12, 30)), october_paid], 0, 0, 800, None),
+                                   ([(NOVEMBER, 800, 'overdue', date(2026, 12, 30)), october_paid], 0, 0, 800,
+                                    billing.BILL_OVERDUE)))
+        for paid in (1600, 2400):
+            self.assertEqual(ends[paid], ends[0], paid)
 
     def test_a_closed_practice_owes_the_same_whichever_came_first_the_refund_or_the_reversal(self):
         # INT-r1-1-1: BC-r5-1-0's closed practice - November's $8.00 unpaid, closed on 3 December, December's $8.00
