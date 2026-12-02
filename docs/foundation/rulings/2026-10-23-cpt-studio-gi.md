@@ -8501,3 +8501,69 @@ lead wants such a side held after "nothing to add", is one commit deleting (g)'s
 back, a deletion (D497-safe) needing no new words, the 60 ICD-10-on reader table rows and the cross-check's 2
 re-measured, and F-r1-0-3's low re-ask back with it. Holding a contradicted side while keeping F-r1-0-3 closed needs new
 words, the owner's. Until he or the lead decides, (g) stands as built.
+
+### Session record, 2026-12-02 (799ffbc5) — release 3.2: D-R32-1 and D-R32-5 amended by the final fix's refutation (the lead's D519), recorded on the final fix branch
+
+Recorded on `fix/cpt-r32-accuracy-final-20261202` (from `d6a87b0cb`, the final fix F's head, frozen for the owner's
+second test, D514) for the lead (session 799ffbc5) by the final fix's second repair agent, documents only, in the first
+commit of the repair it governs (AGENTS.md: rulings recorded before anything that depends on them). The final
+refutation of F's round-2 repair (D514's open item; one agent, lens and verifier; its probes and outputs in
+`/home/claude/cpt-r32-20261201/final-refute/`) found three low findings, each reproduced on exports, and the lead's
+D519 (2026-12-02T05:45:00Z, in /home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md) decided to
+repair all three before the live install - each makes a hold stricter, the safer direction - with D-R32-1 (a) amended
+in the refuter's terms and D-R32-5 (b) in the lead's own words. The wording above, every earlier amendment among it, is
+kept exactly as written; these sentences amend it. What they read is what Fable wrote - which question the reader
+wrote, which lines the round's questions and references reach - never a code's meaning, a word or the note (D306,
+D349, D358, D497). No instruction text changes, and release 2's path (ICD-10 off) is untouched (D-X-41). The third
+finding - round 2's "every review of the line" (F-r2-0-1) pinned on one-review lines only, so a rule reading the first
+review's references or the last's passed every test - is a test only and changes no rule.
+
+**D-R32-1, amended again (the final fix's refutation).**
+(a) A question the reader writes that names no line holds every line the reader listed ready, whatever review names
+it - the words round 2's record proposed and left to the lead, now ruled (D519). A question of the round counts as
+naming no line when its stored lines are empty and either it is the reader's own question - the reader asked it first,
+and a review that writes the same text on itself, with an id of its own, asks that same question, since two questions
+whose texts are the same (case and spacing folded) are one - or no review names it by an id or writes it on itself
+with one. Round 2's exception therefore stays for every other question: a checker's question naming no line that only
+a review placed nowhere names, or writes on itself, still holds no line by itself, and that review holds what D-X-52
+lets it reach - a code review every code line and never a D or E line, a diagnosis review every D and E line and never
+a code line.
+Why (the final refutation's second finding, low). Under round 2's words the reader's question naming no line, once a
+review placed nowhere named it by an id, held nothing: round 2's own recorded "mixed shape", an unplaced diagnosis
+review naming the reader's Q1, left the code line ready beside an exact agreement. The refuter's probes showed that it
+reaches further: an unplaced diagnosis review writing Q1's text on itself with an id of its own; an unplaced review
+naming an id both answers carry (the checker's q1, about D2; the reader's Q1, about no line); and the mirror, a code
+review placed nowhere naming the reader's Q1, which left every ready D line ready beside exact agreements while the
+same round without that reference held them all. Each needs a review placed nowhere: none of acc120's 1,501 reviews
+(651 code reviews, 850 diagnosis reviews) is one. A reader that asks a question about no line has said the round
+depends on it, and a review placed nowhere adds no line to it and settles nothing. Nothing new is asked: the question
+is asked as written, its stored lines empty; the lines go to needs_review with CPT Studio's sentence
+(HELD_WHILE_AGREEING), and D-R32-6 releases none of them. It only holds: every line it moves, it moves from ready to
+needs_review. The test that pinned round 2's reading of the mixed shape (UnnamedQuestionHoldTests, its last case: the
+code line ready) moves with it, to the line held, in the open.
+
+**D-R32-5, amended again (the final fix's refutation).**
+(b) In the lead's words: "a correction is never adopted on a line the round asks about." A line the round asks about
+is one D-R32-1 (a) holds when the line is ready (combine's asks()): a question of the round names it - by its affects,
+naming the line or the code it carries, by an id the line or a review of it names, or written on the line or on a
+review of it; a question of the round names no line, as D-R32-1 (a) reads such a question; the line itself writes a
+reference to a question, one naming no question too; or a review of it writes a question, or a reference to one, on
+itself (round 2's amendment, F-r2-0-1, which this widens from the line's reviews to the whole round). Such a line keeps
+the code listed, with no listed_code and no CPT Studio sentence; no lookup asks the proposed code; the round's
+questions are asked as written; and the line stays needs_review, as its disagreeing reviews make it.
+Why (the final refutation's third finding, V7, low-medium). Under round 2's words a correction marked ready whose
+reviews asked nothing was adopted while the round still asked about the line - the reader's question naming it by its
+affects, the checker's, the line's own question_ids, a question naming no line, a question naming the code listed -
+so the page showed the second check's child code as the line's code, "needs your review", approve and reject offered,
+while the question that decides the code was open: what F-r1-0-0 called wrong for a correction its own review marked
+needs_answer.
+How it is read. D519's fix says to pass the round's questions into diagnosis_corrections and adopt nothing on a line
+asks() would hold. The round's stored questions cannot say two things asks() reads: a line's own reference that names
+no question (no stored question then names the line, and asks() holds it), and which review names a question whose
+stored lines are empty (two rounds whose stored questions are the same, one held and one not, under D-R32-1 (a) as
+amended above) - both reproduced by the repair on the head's code before this record. So the combination gives
+studio.jobs the lines its asks() holds, with the round's questions read there, and diagnosis_corrections and
+checked_diagnoses adopt a correction on none of them: one reading, D-R32-1 (a)'s, with two readers, the hold and the
+adoption. Without that list (a caller that gives none) nothing is adopted. Round 2's clause on the line's own reviews
+stays as written. The repair replays acc120's 169 stored rounds through the combination, before and after, and states
+every line that moves.
