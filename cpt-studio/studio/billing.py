@@ -1238,10 +1238,13 @@ def _moved(account_id, act) -> tuple:
     was recorded never freed the act's money - its lot is other money (round 3 of the integration's refutation,
     INT-r3-1-3). After each instant (its rows as one) whatever the money it follows exceeds of the balance above zero -
     the lots, less what of the act's covers credit, and the act's own balance part above zero - was spent: other money
-    first; then the act's own lots, the newest bill's first; then its balance part; then the lots of bills an earlier
-    reversal took back from the balance, the latest reversed first, so each earlier reversal's money is spent the way
-    its own walk read it (round 3, INT-r3-0-0 and INT-r3-1-1: one check a bill, a document from the balance had been
-    read as spending the returned check's own money while another check's refund money sat beside it). That instant's
+    first; then the act's own lots, the newest bill's first; then its balance part; then, for a spend made before an
+    earlier reversal that took a part on a bill back from the balance, the lots that reversal took, the latest reversed
+    first, so each earlier reversal's money is spent the way its own walk read it (round 3, INT-r3-0-0 and INT-r3-1-1:
+    one check a bill, a document from the balance had been read as spending the returned check's own money while
+    another check's refund money sat beside it; round 4 of the integration's refutation, INT-r4-0-0 and INT-r4-0-1:
+    every lot of that bill's month had been ranked so, for every spend, so another check's refund money was spent after
+    the act's own and the returned check reopened its bill beside it). That instant's
     charges from the balance of documents uploaded to pay as you go spent it, each up to its price, and the refund of
     such a charge gives its share back (without the act that document would have gone on its bill). The act's lots that
     no such charge spent - credit already in use when the refund came, a prepaid document's charge, another act taken
@@ -1250,10 +1253,15 @@ def _moved(account_id, act) -> tuple:
     charge gives back of other money) repays that credit first (R4-3) (round 3, INT-r3-1-0, INT-r3-0-1, INT-r3-0-2 and
     INT-r3-2-0: such money had been cut with no charge to give it back, so a returned check reopened its bill while the
     balance held its money, or two reversals ended differently by their order). An earlier reversal's row taking a part
-    on a bill back from the balance takes that bill's lots written once its act was recorded - its own money; one taking
-    a part in the balance back takes, of what the money above the lots cannot cover, the lots of its act's own bills
-    first (round 3, INT-r3-2-0's shape Z: a second check that paid the same bill, returned). A reversal takes a part on
-    a bill back from the act's money first (_takes)."""
+    on a bill back from the balance took its own act's money only: that bill's refunds into the balance written once its
+    act was recorded and before it, the earliest first up to the part (each less what an earlier reversal took of it),
+    the newest of those first up to what it took (round 4, INT-r4-0-1 and INT-r4-0-3: it had been read as taking the
+    bill's newest lots - the act's own money among them - so two checks on one bill ended differently by the order of
+    their returns); and what those lots no longer hold (a document spent them before it) from its bill's other lots
+    written once its act was recorded, those that cannot be this act's money first, the newest first. One taking a part
+    in the balance back takes, of what the money above the lots cannot cover, the lots of its act's own bills - those
+    that cannot be this act's money first (round 3, INT-r3-2-0's shape Z: a second check that paid the same bill,
+    returned; round 4, INT-r4-0-3). A reversal takes a part on a bill back from the act's money first (_takes)."""
     own = {part.bill_period for part in act if part.on_bill}
     if not own:
         return {}, 0
@@ -1263,25 +1271,46 @@ def _moved(account_id, act) -> tuple:
                 .values_list('created_at', 'id', 'kind', 'on_bill', 'bill_period', 'idem_key', 'amount_cents',
                              'refund_of_id', 'refund_of__on_bill', 'refund_of__bill_period', 'reverses_id',
                              'reverses__on_bill', 'reverses__bill_period', 'reverses__idem_key',
-                             'encounter__billable__method_at_upload', named=True))
-    # each recorded payment or bonus (its nonce's key): when it was first written and the bills it paid; and the bills
-    # an earlier reversal took a part back from the balance for, in the order those reversals were made
-    started, paid, taken, order = {}, {}, {}, {}
+                             'reverses__amount_cents', 'encounter__billable__method_at_upload', named=True))
+    # each recorded payment or bonus (its nonce's key): when it was first written and the bills it paid; and each
+    # earlier reversal that took a part on a bill back from the balance: the lots it took (``cuts``) - its own act's
+    # money, that bill's refunds into the balance written once its act was recorded and before it, the earliest first
+    # up to the part, each less what an earlier reversal took of it; of those, the newest first up to what it took -
+    # and, for each lot so taken, the order and the moment of the reversals that took it (``taken``) (round 4 of the
+    # integration's refutation, INT-r4-0-1 and INT-r4-0-3)
+    started, paid, taken, order, written, cuts = {}, {}, {}, {}, {}, {}
     for row in rows:
         if row.reverses_id is None and row.kind in REVERSIBLE and row.amount_cents > 0:
             started.setdefault(row.idem_key[:NONCE_KEY_CHARS], row.created_at)
             if row.on_bill:
                 paid.setdefault(row.idem_key[:NONCE_KEY_CHARS], set()).add(row.bill_period)
         elif row.reverses__on_bill and not row.on_bill:
-            taken[row.reverses__bill_period] = order.setdefault(row.idem_key[:NONCE_KEY_CHARS], len(order))
+            begun, room, owned = started.get(row.reverses__idem_key[:NONCE_KEY_CHARS]), row.reverses__amount_cents, []
+            for lot in sorted(written):
+                if room > 0 and written[lot] > 0 and lot[0] == row.reverses__bill_period and (
+                        begun is None or lot[1] >= begun):
+                    owned.append((lot, min(room, written[lot])))
+                    room -= written[lot]
+            index, left = order.setdefault(row.idem_key[:NONCE_KEY_CHARS], len(order)), -row.amount_cents
+            cuts[row.id] = []
+            for lot, cents in reversed(owned):
+                if left > 0:
+                    cut = min(left, cents)
+                    cuts[row.id].append((lot, cut))
+                    taken.setdefault(lot, []).append((index, row.created_at))
+                    written[lot], left = written[lot] - cut, left - cut
+        elif row.kind == REFUND and not row.on_bill and row.refund_of__on_bill:  # a bill's charge refunded into the
+            lot = (row.refund_of__bill_period, row.created_at)  # balance
+            written[lot] = written.get(lot, 0) + row.amount_cents
 
     def mine(lot):  # the act's money: a refund of its bill's charge written once it was recorded
         return lot[0] in own and lot[1] >= since
 
-    def rank(lot):  # the order the balance spends the lots: other money, the act's own, then the bills taken back
-        if mine(lot):
+    def rank(lot, instant):  # the order the balance spends the lots: other money, the act's own, then the lots an
+        if mine(lot):  # earlier reversal took back - for a spend before that reversal, the latest reversed first
             return 1, 0, lot
-        return (0, taken[lot[0]], lot) if lot[0] in taken else (2, 0, lot)
+        later = [index for index, ended in taken.get(lot, ()) if instant < ended]
+        return (0, max(later), lot) if later else (2, 0, lot)
 
     def above(lots, below):  # the act's lots above zero: what covers credit is not in the balance to spend
         return sum(max(cents, 0) for lot, cents in lots.items() if mine(lot)) - below
@@ -1314,10 +1343,16 @@ def _moved(account_id, act) -> tuple:
                 take = -row.amount_cents
                 if not row.reverses__on_bill:  # a part in the balance: what the money above the lots cannot cover
                     take = max(0, take - max(0, balance - tracked(lots, below, kept)))
+                # a part on a bill: the lots it took (its cuts); then, for what they no longer hold, as for a part in
+                # the balance: its act's bills' lots since it, those that cannot be this act's money first, the newest
+                # first in each (round 4, INT-r4-0-3)
                 periods = {row.reverses__bill_period} if row.reverses__on_bill else paid.get(key, set())
-                for lot in sorted(lots, reverse=True):  # its own act's money first: refunds of its bills since it
-                    if take and lot[0] in periods and lot[1] >= started.get(key, lot[1]) and lots[lot] > 0:
-                        cut = min(take, lots[lot])
+                window = list(cuts.get(row.id, ())) + [
+                    (lot, take) for lot in sorted(lots, key=lambda lot: (not mine(lot), lot), reverse=True)
+                    if lot[0] in periods and lot[1] >= started.get(key, lot[1])]
+                for lot, most in window:
+                    if take and lots.get(lot, 0) > 0:
+                        cut = min(take, most, lots[lot])
                         lots[lot], take = lots[lot] - cut, take - cut
                         if not lots[lot]:
                             del lots[lot]
@@ -1333,8 +1368,9 @@ def _moved(account_id, act) -> tuple:
         if over <= 0:
             charges = []
             continue
-        ordered = sorted(lots, key=rank, reverse=True)  # other money, the act's lots, its balance part (None), taken
-        for lot in [lot for lot in ordered if rank(lot)[0]] + [None] + [lot for lot in ordered if not rank(lot)[0]]:
+        ranks = {lot: rank(lot, row.created_at) for lot in lots}  # at this instant: other money, the act's lots,
+        ordered = sorted(lots, key=ranks.get, reverse=True)  # its balance part (None), the lots taken back
+        for lot in [lot for lot in ordered if ranks[lot][0]] + [None] + [lot for lot in ordered if not ranks[lot][0]]:
             if over <= 0:
                 break
             if lot is None:

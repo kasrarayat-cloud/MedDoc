@@ -569,7 +569,9 @@ answers `404 {"error": "Not found."}`, reading and recording nothing. The frozen
   the payment's money there and the balance still holds it - or holds it beneath credit in use, which the reversal
   then puts in use again (the bill and the balance then read as they would had the payment never been recorded) -
   else from the bill, never below nothing paid; money a document charged from the balance spent since, or a later
-  payment or bonus, is never taken in its place. A bill it makes owe again reads `due` again, with its `pauses_on` the later of
+  payment or bonus, is never taken in its place, and what an earlier reversal took back from the balance was its own
+  payment's money - the refunds of that payment's bill written after it, as much as it paid there - never the money
+  another payment freed. A bill it makes owe again reads `due` again, with its `pauses_on` the later of
   its own and the reversal's date plus 15 days (a bill on or past its pause day while it owed keeps it); what was paid
   in total, and so the credit limit, counts the payment no more; a funds request whose payment was reversed reads
   `answered: false` again. `unpaid_bill` is the closed bill still owing that pauses uploads first (its `pauses_on`,

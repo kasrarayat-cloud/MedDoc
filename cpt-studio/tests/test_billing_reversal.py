@@ -1731,6 +1731,120 @@ class WhereItsMoneyIsTests(ReversalCase):
                     for one, two in ((first, second), (second, first))]
             self.assertEqual(ends[0], ends[1], shape)
 
+    # --- round 4 of the integration's refutation -----------------------------------------------------------------
+
+    R4_SPEND = [(when(10, 10), 'charge', 'cA', None), (when(11, 1, 0, 1), 'sweep', None, None),
+                (when(11, 2), 'pay', 'A', 800), (when(11, 3), 'charge', 'c1', None),
+                (when(11, 4), 'charge', 'c2', None), (when(11, 5), 'refund', 'cA', None),
+                (when(11, 6), 'pay', 'PE', 800), (when(11, 7), 'pay', 'PZ', 800),
+                (when(11, 8), 'refund', 'c1', None), (when(11, 9), 'reverse', 'PE', None),
+                (when(11, 10), 'refund', 'c2', None), (when(11, 11), 'charge', 'C', None),
+                (when(12, 1, 0, 1), 'sweep', None, None), (when(12, 5), 'reverse', 'A', None)]
+
+    def test_a_spend_after_an_earlier_reversal_reads_that_bills_other_lots_as_other_money(self):
+        # round 4, INT-r4-0-0: October's cA paid by A and refunded into the balance (A's money); November's c1 and c2
+        # paid by PE and PZ; c1 refunded, PE returned (its $8.00 from the balance), c2 refunded - after PE's return
+        # (the finding) or before it (the verifier's V2) - and C charged from the balance. The November money left is
+        # PZ's, other money to A's walk, so C spent it and A's return takes A's $8.00 from the balance: nothing owed,
+        # never paused, as the control (A never recorded) - never October reopened beside that $8.00
+        later = sorted([(when(11, 8, 10), 'refund', 'c2', None) if step[1:3] == ('refund', 'c2') else step
+                        for step in self.R4_SPEND], key=lambda step: step[0])
+        for shape, steps in (('refunded after the reversal', self.R4_SPEND), ('left by the reversal', later)):
+            back, ends = self.played(f'Synthetic a spend after a reversal, {shape}', steps)
+            self.assertEqual(back['A'], [(billing.PAYMENT, -800, False, None)], shape)
+            self.assertEqual(ends, self.played(f'Synthetic a spend after a reversal, {shape}, control', steps,
+                                               drop={'A'})[1], shape)
+            self.assertEqual(ends[0][0][1:], (0, 0, 0, None), shape)
+            self.assertTrue(ends[0][1], shape)
+
+    def test_an_earlier_reversal_is_ranked_by_what_it_took_never_its_whole_month(self):
+        # round 4, INT-r4-0-1: October paid by A, its document refunded into the balance; November's two documents paid
+        # by PE and PZ, both refunded into the balance; C charged from it. PE returned took $8.00 of November's $16.00
+        # back from the balance; the other $8.00 (PZ's) is other money to A's walk, spent before A's own - so A then PE
+        # and PE then A both take from the balance and end as the practice with neither check: nothing owed, never
+        # paused
+        steps = [step for step in self.R4_SPEND if step[1] != 'reverse']
+        control = self.played('Synthetic ranked by what it took, control', steps, drop={'A', 'PE'})[1]
+        self.assertEqual(control, [(([(NOVEMBER, 0, 'paid', date(2026, 12, 30)),
+                                      (OCTOBER, 0, 'paid', date(2026, 11, 30))], 0, 0, 0, None), True)])
+        for first, second in (('PE', 'A'), ('A', 'PE')):
+            back, ends = self.played(f'Synthetic ranked by what it took, {first} first', steps + [
+                (when(12, 5), 'reverse', first, None), (when(12, 6), 'reverse', second, None)])
+            self.assertEqual(back, {'PE': [(billing.PAYMENT, -800, False, None)],
+                                    'A': [(billing.PAYMENT, -800, False, None)]}, first)
+            self.assertEqual(ends, control, first)
+
+    def test_an_earlier_reversal_takes_its_own_checks_refund_money_never_the_later_checks(self):
+        # round 4, INT-r4-0-1's second half and INT-r4-0-3 (the lens's order-scan seeds 53 and 3, cut to their acts):
+        # October's C2 part paid by a $4.00 check P3, C2 refunded ($4.00 off the bill, $4.00 into the balance: P3's
+        # money); C6 on October's bill (the balance below its price) paid by an $8.00 check P11 and refunded ($8.00
+        # into the balance: P11's money - P3's was already freed). P3's return takes its own $4.00, never P11's refund
+        # money, so the two returns end alike in either order, as the practice with neither check - with a bonus and a
+        # document charged from the balance between (the seed's shape), and without
+        steps = [(when(10, 4, 9, 2), 'charge', 'C2', None), (when(10, 4, 9, 3), 'pay', 'P3', 400),
+                 (when(10, 6), 'refund', 'C2', None), (when(10, 7), 'charge', 'C6', None),
+                 (when(10, 11), 'bonus', 'G', 1600), (when(10, 13), 'pay', 'P11', 800),
+                 (when(10, 15), 'charge', 'C13', None), (when(10, 17), 'refund', 'C6', None),
+                 (when(11, 1, 0, 1), 'sweep', None, None), (when(12, 1, 0, 1), 'sweep', None, None)]
+        plain = [step for step in steps if step[2] not in ('G', 'C13')]
+        for shape, script in (('with a bonus and a document between', steps), ('two checks alone', plain)):
+            control = self.played(f'Synthetic its own check, {shape}, control', script, drop={'P3', 'P11'})[1]
+            for first, second in (('P3', 'P11'), ('P11', 'P3')):
+                back, ends = self.played(f'Synthetic its own check, {shape}, {first} first', script + [
+                    (when(12, 5), 'reverse', first, None), (when(12, 6), 'reverse', second, None)])
+                self.assertEqual(back, {'P3': [(billing.PAYMENT, -400, False, None)],
+                                        'P11': [(billing.PAYMENT, -800, False, None)]}, (shape, first))
+                self.assertEqual(ends, control, (shape, first))
+                if script is plain:
+                    self.assertEqual(ends[0][0][1:], (0, 0, 0, None), first)
+
+    def test_money_an_earlier_reversal_left_in_a_lot_it_took_part_of_is_other_money_after_it(self):
+        # round 4, INT-r4-0-0's other half (the verifier's window): November paid by PE ($4.00) and PZ ($12.00), c1
+        # refunded into the balance ($8.00: PE's $4.00 and PZ's), PE returned - its $4.00 taken from that lot - and a
+        # $4.00 check Q into the balance, after PE's return or before it; then C charged from the balance. A spend
+        # after PE's return reads what PE left of the lot (PZ's money) as other money, spent before A's: A's return
+        # takes its $8.00 from the balance and the practice ends as the control - never October owing $4.00 beside the
+        # $4.00 the balance still holds
+        start = [step for step in self.R4_SPEND[:6]] + [
+            (when(11, 6), 'pay', 'PE', 400), (when(11, 7), 'pay', 'PZ', 1200), (when(11, 8), 'refund', 'c1', None)]
+        end = [(when(11, 11), 'charge', 'C', None), (when(12, 1, 0, 1), 'sweep', None, None),
+               (when(12, 5), 'reverse', 'A', None)]
+        for shape, middle in (('the check after the return', [(when(11, 9), 'reverse', 'PE', None),
+                                                               (when(11, 10), 'pay', 'Q', 400)]),
+                              ('the check before it', [(when(11, 8, 12), 'pay', 'Q', 400),
+                                                       (when(11, 9), 'reverse', 'PE', None)])):
+            steps = start + middle + end
+            back, ends = self.played(f'Synthetic what a reversal left, {shape}', steps)
+            self.assertEqual(back['A'], [(billing.PAYMENT, -800, False, None)], shape)
+            self.assertEqual(ends, self.played(f'Synthetic what a reversal left, {shape}, control', steps,
+                                               drop={'A'})[1], shape)
+            self.assertEqual(ends[0][0][1:], (0, 0, 0, None), shape)
+
+    def test_two_earlier_reversals_of_one_bill_each_took_their_own_refund_money(self):
+        # round 4 (the repair's integration of INT-r4-0-1): October paid by A, its document refunded into the balance;
+        # November's two documents paid by PE and PZ, both refunded into the balance; C charged from it; then PE and
+        # PZ returned, in either order, each taking its $8.00 from the balance - PZ's walk read C as spending A's
+        # money (other money first) and took its own. Each earlier reversal took its own refund money, the second
+        # never the lot the first took, so A's walk reads C as PZ's did: A's part goes back on October's bill, the same
+        # total as the practice without A (which owes November's $8.00) - never A's money read as covering credit, the
+        # debt then in credit and the practice not paused
+        start = [step for step in self.R4_SPEND[:8]] + [(when(11, 8), 'refund', 'c1', None),
+                                                        (when(11, 10), 'refund', 'c2', None),
+                                                        (when(11, 11), 'charge', 'C', None)]
+        ends = {}
+        for first, second in (('PE', 'PZ'), ('PZ', 'PE')):
+            steps = start + [(when(11, 12), 'reverse', first, None), (when(11, 13), 'reverse', second, None),
+                             (when(12, 1, 0, 1), 'sweep', None, None), (when(12, 5), 'reverse', 'A', None)]
+            back, ends[first] = self.played(f'Synthetic two reversals of one bill, {first} first', steps)
+            self.assertEqual(back, {'PE': [(billing.PAYMENT, -800, False, None)],
+                                    'PZ': [(billing.PAYMENT, -800, False, None)],
+                                    'A': [(billing.PAYMENT, -800, True, OCTOBER)]}, first)
+            self.assertEqual(ends[first], [(([(NOVEMBER, 0, 'paid', date(2026, 12, 30)),
+                                              (OCTOBER, 800, 'overdue', date(2026, 12, 20))], 0, 0, 800,
+                                             billing.BILL_OVERDUE), False)], first)
+        control = self.played('Synthetic two reversals of one bill, control', steps, drop={'A'})[1]
+        self.assertEqual(control[0][0][1:], ends['PE'][0][0][1:])  # the same total owed, the same pause
+
 
 # --- R4-20: a closed practice's money ---------------------------------------------------------------------------------
 

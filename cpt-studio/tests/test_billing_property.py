@@ -452,29 +452,50 @@ class PropertyTests(TestCase):
         a bill's charge into the balance a lot (its month, its moment), the act's own when it refunds a charge of a bill
         the act paid and was written once the act was recorded; the act's own part in the balance followed too, less
         the credit it repaid; after each instant what that money exceeds of the balance above zero is spent - other
-        money first, then the act's own lots (the newest month first), then its balance part, then the lots of months
-        an earlier reversal took a part back from the balance for (the latest reversed first) - by that instant's
+        money first, then the act's own lots (the newest month first), then its balance part, then - for a spend before
+        an earlier reversal that took a part on a bill back from the balance - the lots that reversal took (the latest
+        reversed first) - by that instant's
         charges from the balance of documents uploaded to pay as you go, each up to its price, given back with that
         charge's refund; the act's lots no such charge spent cover credit in use, and other money that comes into the
         balance (a payment's part there, a bonus, another lot, what a refunded charge gives back of other money) repays
-        that credit first; an earlier reversal's row taking a part on a bill back from the balance takes that month's
-        lots written once its act was recorded, and one taking a part in the balance back takes, of what the money above
-        the lots cannot cover, the lots of its act's own months first."""
+        that credit first; an earlier reversal's row taking a part on a bill back from the balance takes the lots it
+        took - that month's refunds into the balance written once its act was recorded and before it, the earliest first
+        up to the part (each less what an earlier reversal took of it), the newest of those first up to its cents -
+        then, for what those no longer hold, that month's lots since its act, those that cannot be the act's money
+        first, the newest first; and one taking a part in the balance back takes, of what the money above the lots
+        cannot cover, the lots of its act's own months, those that cannot be the act's money first (round 4 of the
+        integration's refutation)."""
         own = {part.bill_period for part in parts if part.on_bill}
         since, mine_pks = min(part.created_at for part in parts), {part.pk for part in parts}
         rows = sorted((row for row in rows if not row.on_bill or row.kind == 'payment'),
                       key=lambda row: (row.created_at, row.idem_key))
         key = lambda row: row.idem_key[:len('nonce:') + 36]
-        started, paid, taken, order = {}, {}, {}, {}
+        started, paid, taken, order, written, cuts = {}, {}, {}, {}, collections.Counter(), {}
         for row in rows:
             if row.reverses_id is None and row.kind in ('payment', 'bonus') and row.amount_cents > 0:
                 started.setdefault(key(row), row.created_at)
                 if row.on_bill:
                     paid.setdefault(key(row), set()).add(row.bill_period)
             elif row.reverses_id is not None and not row.on_bill and by_pk[row.reverses_id].on_bill:
-                taken[by_pk[row.reverses_id].bill_period] = order.setdefault(key(row), len(order))
+                named = by_pk[row.reverses_id]  # its act's money: the month's refunds since it, the earliest first, up
+                begun, room, owned = started.get(key(named)), named.amount_cents, []  # to the part; what it took: the
+                for lot in sorted(written):  # newest of them first, up to its cents
+                    if room > 0 and written[lot] > 0 and lot[0] == named.bill_period and (
+                            begun is None or lot[1] >= begun):
+                        owned.append((lot, min(room, written[lot])))
+                        room -= written[lot]
+                index, left, cuts[row.pk] = order.setdefault(key(row), len(order)), -row.amount_cents, []
+                for lot, cents in reversed(owned):
+                    if left > 0:
+                        cuts[row.pk].append((lot, min(left, cents)))
+                        taken.setdefault(lot, []).append((index, row.created_at))
+                        written[lot], left = written[lot] - min(left, cents), left - min(left, cents)
+            elif row.kind == 'refund' and not row.on_bill and by_pk[row.refund_of_id].on_bill:
+                written[(by_pk[row.refund_of_id].bill_period, row.created_at)] += row.amount_cents
         mine = lambda lot: lot[0] in own and lot[1] >= since
-        rank = lambda lot: (1, 0, lot) if mine(lot) else (0, taken[lot[0]], lot) if lot[0] in taken else (2, 0, lot)
+        later = lambda lot, instant: [index for index, ended in taken.get(lot, ()) if instant < ended]
+        rank = lambda lot, instant: (1, 0, lot) if mine(lot) else (0, max(later(lot, instant)), lot) if later(
+            lot, instant) else (2, 0, lot)
         above = lambda lots, below: sum(max(c, 0) for lot, c in lots.items() if mine(lot)) - below
         tracked = lambda lots, below, kept: sum(max(c, 0) for c in lots.values()) - below + kept
         lots, spent_by, held, below, kept, spenders = collections.Counter(), {}, 0, 0, 0, []
@@ -503,9 +524,12 @@ class PropertyTests(TestCase):
                     if not named.on_bill:
                         take = max(0, take - max(0, held - tracked(lots, below, kept)))
                     months = {named.bill_period} if named.on_bill else paid.get(key(named), set())
-                    for lot in sorted(lots, reverse=True):
-                        if take and lot[0] in months and lot[1] >= started.get(key(named), lot[1]) and lots[lot] > 0:
-                            cut = min(take, lots[lot])
+                    window = list(cuts.get(row.pk, ())) + [
+                        (lot, take) for lot in sorted(lots, key=lambda lot: (not mine(lot), lot), reverse=True)
+                        if lot[0] in months and lot[1] >= started.get(key(named), lot[1])]
+                    for lot, most in window:
+                        if take and lots[lot] > 0:
+                            cut = min(take, most, lots[lot])
                             lots[lot], take = lots[lot] - cut, take - cut
                     below = min(below, max(0, above(lots, 0)))
                 elif row.kind == 'document_charge':
@@ -518,8 +542,9 @@ class PropertyTests(TestCase):
             if index + 1 < len(rows) and rows[index + 1].created_at == row.created_at:
                 continue
             over = tracked(lots, below, kept) - max(0, held)
-            ordered = sorted(lots, key=rank, reverse=True)
-            ordered = [lot for lot in ordered if rank(lot)[0]] + [None] + [lot for lot in ordered if not rank(lot)[0]]
+            ranks = {lot: rank(lot, row.created_at) for lot in lots}
+            ordered = sorted(lots, key=ranks.get, reverse=True)
+            ordered = [lot for lot in ordered if ranks[lot][0]] + [None] + [lot for lot in ordered if not ranks[lot][0]]
             for lot in ordered:
                 if over <= 0:
                     break
