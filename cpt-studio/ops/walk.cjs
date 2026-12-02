@@ -102,14 +102,30 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const zlib = require('node:zlib');
 
+const { readAmaLine } = require('./ama_line.cjs');
+
+// Release 3.1 (R4-7; its refutation, regress-2): the AMA's line the deployed site must print - in the page's footer
+// (ama.page), on every page of both PDF reports right after the running block (ama.export.<kind>), as record.json's
+// "notice" and NOTICE.txt in a bundle (ama.bundle) and in the practice export (ama.practice, and each document's
+// folder) - read from this checkout's studio/ama.py by the reader the dev preview shares (ops/ama_line.cjs), never
+// copied here, when a check first needs it. A site still on release 3 fails each of them.
+let amaLineRead = null;
+function amaLine() {
+  if (amaLineRead === null) amaLineRead = readAmaLine();
+  return amaLineRead;
+}
+
 // The Playwright the walk drives: CPT_VERIFY_PLAYWRIGHT, else this host's (release 2, R2-1: the earlier default, a
 // worktree's runtime folder, no longer existed, so every browser test was skipped where it should have run).
 const PLAYWRIGHT = process.env.CPT_VERIFY_PLAYWRIGHT || '/opt/meddoc-pro/node_modules/playwright';
 const EVIDENCE_SCHEMA = 'cpt-studio-walk-evidence@2';
 // studio/client_contract.py VERSION, with app.js and ops/verify_login.py (tests/test_cux_client_contract.py pins them).
-const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-11-28' };
+const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-11-30' };
 const VIEWPORTS = { desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 } };
 const UI_TIMEOUT_MS = 30000;
+// round 2 of lane RL (RL-r2-0-2): how long a step waits for the price line, or a Billing view with no document to name,
+// to be seen before it reads what is there
+const VIEW_SEEN_MS = 5000;
 const POLL_MS = 3000;
 // How long viewFor gives a page already on a document to draw the round served before it reloads it (two of the walk's
 // polls: a page that polls on its own draws a new round within one of its own).
@@ -157,10 +173,14 @@ const UNSCANNED_HEADERS = new Set(['set-cookie', 'date', 'etag', 'last-modified'
   'cache-control', 'vary', 'connection', 'keep-alive', 'transfer-encoding', 'content-encoding', 'accept-ranges', 'age',
   'content-disposition', 'x-frame-options', 'referrer-policy', 'cross-origin-opener-policy', 'x-content-type-options']);
 // The console's controls (studio.console, owner direction 2026-11-22, D395) are probed too: 404 to the customer as well.
+// Release 4 (lane S0's contract, section R): the console's billing pages, its export and the spending export, and the
+// five billing acts on an account, among them - and the member's own practice's account page by its real id (probeOps).
 const OPS_GET_PATHS = id => ['/ops/', '/ops/encounters/', `/ops/encounters/${id}`, '/ops/people', '/ops/workspaces',
-  `/ops/workspaces/${id}`, '/ops/spending', '/ops/activity', '/ops/activity/sign-ins'];
+  `/ops/workspaces/${id}`, '/ops/spending', '/ops/activity', '/ops/activity/sign-ins',
+  '/ops/billing', '/ops/billing/export.csv', `/ops/billing/${id}`, '/ops/spending/export.csv'];
 const OPS_POST_PATHS = id => [`/ops/encounters/${id}/retry`, `/ops/encounters/${id}/reconcile`, `/ops/holds/${id}/release`,
-  '/ops/people/add', `/ops/people/${id}/role`, `/ops/people/${id}/password`, `/ops/people/${id}/access`, '/ops/workspaces/new'];
+  '/ops/people/add', `/ops/people/${id}/role`, `/ops/people/${id}/password`, `/ops/people/${id}/access`, '/ops/workspaces/new',
+  ...['bonus', 'refund', 'method', 'payment', 'credit-limit'].map(act => `/ops/billing/${id}/${act}`)];
 const DENYLIST_FILE = path.join(__dirname, 'verification', 'customer-denylist.json');
 // The customer contract (BUILD-SPEC section 6): read by ops/scan_customer.py, the Django suite and this walk, so a key
 // the server adds, drops or retypes fails all three until the file is consciously changed.
@@ -226,6 +246,21 @@ const EXPORT_SCANNED_TABLES = ['documents.csv', 'codes.csv', 'decisions.csv', 'a
 // switch-back pair. With the deployed site's hosts they are live, where the walk downloads no bundle (liveSite;
 // decisions-3 M-Q2).
 const LIVE_WEB_PORTS = [9150, 9151];
+// Release 4 (the lead's R4-2 and R4-3; lane S0's contract, J1 to J3): GET /api/billing's answer while billing is off,
+// the activity CSV's header row and its name; how long the walk waits for a document's billing row once its round has
+// settled - the charge is written after the round's commit (state.refresh's on_commit) and the maintenance sweep, every
+// 60 s, is its safety net; and the page's menu views, each measured at 390x844 (the phone drawer).
+const BILLING_OFF = { error: 'Not found.' };
+const BILLING_CSV_HEADER = ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after'];
+const BILLING_CSV_NAME = /^attachment; filename="?cpt-studio-billing-\d{4}-\d{2}-\d{2}\.csv"?$/;
+// J3's amount cell (round 2 of lane RL, RL-r2-0-3): a sign, whole dollars and two decimals ('-8.00', '0.00', '2000.00') -
+// never cents, a dollar sign, a separator or a neutralising apostrophe (lane BS's plain_amount writes it so)
+const BILLING_CSV_AMOUNT = /^-?[0-9]+\.[0-9]{2}$/;
+// A cell J3 neutralises (a leading apostrophe) starts so: = + - @, a tab or a carriage return, or white space and one of
+// the first four (lane BS's neutral)
+const BILLING_CSV_FORMULA_LEAD = /^(?:[=+\-@\t\r]|[ \t\r\n]+[=+\-@])/;
+const CHARGE_WAIT_MS = 90000;
+const MENU_VIEWS = ['#workspace', '#documents', '#queue', '#billing'];
 
 class UsageError extends Error {}
 
@@ -556,7 +591,9 @@ function scrubSecret(value, forms) {
 // --- the negative scan (ops/verification/customer-denylist.json) ------------------------------------------------------
 
 // The denylist compiled as its readers compile it: each pattern matched ASCII-only, case-insensitively unless it says
-// "case_sensitive": true (JavaScript 'gi' or 'g', without 'u'), after every 'allowed' string is removed.
+// "case_sensitive": true (JavaScript 'gi' or 'g', without 'u'), after every 'allowed' string is removed and then, on
+// the surfaces each names only, every allowed phrase (release 4, the lead's R4-3 and S0-7: 'Using credit:' and 'credit
+// limit' on the page, the JSON and the files; ops/scan_customer.py ALLOWED_PHRASES reads the same list).
 function compileDenylist(list) {
   if (!isObject(list) || !Array.isArray(list.patterns)) throw new UsageError('the denylist has no patterns');
   return {
@@ -564,6 +601,8 @@ function compileDenylist(list) {
     patterns: list.patterns.map(p => ({ id: p.id, severity: p.severity, surfaces: new Set(p.surfaces),
       regex: new RegExp(p.source, p.case_sensitive === true ? 'g' : 'gi') })),
     allowed: [...new Set(list.allowed || [])].filter(Boolean).sort((a, b) => b.length - a.length),
+    allowedPhrases: (Array.isArray(list.allowed_phrases) ? list.allowed_phrases : []).map(p => ({ id: p.id,
+      surfaces: new Set(p.surfaces), regex: new RegExp(p.source, 'gi') })),
     forbiddenKeys: new Set(list.forbidden_keys || []),
   };
 }
@@ -686,6 +725,7 @@ function contractFor(where) {
   if (!match) return null;
   if (match[1] === '/api/session') return 'session';
   if (match[1] === '/api/encounters') return 'list';
+  if (match[1] === '/api/billing') return 'billing';  // release 4 (J2)
   return /^\/api\/encounters\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(match[1]) ? 'encounter' : null;
 }
 
@@ -751,6 +791,9 @@ function scanText(text, ctx, surface, where = '', hits = [], quotable = true) {
   let cleaned = quotable ? ownWording(raw, ctx) : collapse(raw);
   if (!cleaned.trim()) return hits;
   for (const allowed of ctx.allowed) cleaned = cleaned.split(allowed).join(' ');
+  for (const phrase of ctx.list.allowedPhrases || []) {
+    if (phrase.surfaces.has(surface)) cleaned = cleaned.replace(phrase.regex, ' ');
+  }
   for (const pattern of ctx.list.patterns) {
     if (!pattern.surfaces.has(surface)) continue;
     for (const match of cleaned.matchAll(pattern.regex)) {
@@ -1057,6 +1100,8 @@ function readEncounterDom() {
     viewer: viewer ? { view: viewer.getAttribute('data-view-url') || (frame ? frame.getAttribute('src') : null),
       original: original ? original.getAttribute('href') : null } : null,
     exportButton: Boolean(document.querySelector('[data-action="export"]')),
+    // release 3.1 (R4-7): the footer's AMA line, under every view ('' where the page prints none)
+    amaLine: text(document.querySelector('footer.app-footer p.ama-line')),
   };
 }
 
@@ -2774,6 +2819,10 @@ function domChecks(enc, dom, base) {
   `#documentViewer views ${JSON.stringify(dom?.viewer?.view ?? null)} and "Download original" ${JSON.stringify(dom?.viewer?.original ?? null)}; served ${documentPart.view_url} and ${documentPart.original_url}`));
   if (enc?.readiness?.draft === true) out.push(check('dom.export', !!dom?.exportButton, 'the export button is offered while a draft can be made'));
   out.push(...release3DomChecks(enc, dom));
+  // release 3.1 (R4-7; regress-2): the footer under the document's view prints the AMA's line as studio/ama.py writes it
+  const footed = dom?.amaLine === amaLine();
+  out.push(check('ama.page', footed, footed ? 'the footer prints the AMA\'s line as studio/ama.py writes it'
+    : (dom?.amaLine ? 'the footer\'s line is not the AMA\'s line as studio/ama.py writes it' : 'the footer prints no AMA line')));
   return out;
 }
 
@@ -2999,6 +3048,256 @@ function stopRequested(outDir) {
   return fs.existsSync(path.join(outDir, 'STOP'));
 }
 
+// --- release 4: billing (the lead's R4-2, R4-3 and R4-6; lane S0's contract, J1 to J3, D and R) ----------------------
+
+// Whole cents as the page shows money (CB formats the server's figures): '$8.00', '-$8.00', '$2,000.00'.
+function dollarsOf(cents) {
+  if (!Number.isSafeInteger(cents)) return null;
+  const whole = String(Math.floor(Math.abs(cents) / 100)).replace(/\B(?=(\d{3})+$)/g, ',');
+  return `${cents < 0 ? '-' : ''}$${whole}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+}
+
+// Cents as J3's CSV writes an amount (round 2 of lane RL, RL-r2-0-3; lane BS's plain_amount): '-8.00', '0.00' - no
+// dollar sign, no separator; null for anything that is not a whole number of cents.
+function csvAmountOf(cents) {
+  if (!Number.isSafeInteger(cents)) return null;
+  return `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+}
+
+// What is wrong with J3's data rows (round 2 of lane RL, RL-r2-0-3): each holds the header's six cells, its Amount is
+// J3's amount and its Balance after empty (a row on a monthly bill) or J3's amount; [] when nothing is. Rows are named
+// by their number, never by what they hold.
+function csvRowProblems(rows) {
+  const problems = [];
+  rows.forEach((row, index) => {
+    const at = `row ${index + 1}`;
+    if (row.length !== BILLING_CSV_HEADER.length) problems.push(`${at} holds ${row.length} cell(s), not ${BILLING_CSV_HEADER.length}`);
+    else if (!BILLING_CSV_AMOUNT.test(row[3])) problems.push(`${at}: its Amount is not J3's -8.00 form`);
+    else if (row[5] !== '' && !BILLING_CSV_AMOUNT.test(row[5])) problems.push(`${at}: its Balance after is neither empty nor J3's -8.00 form`);
+  });
+  return problems;
+}
+
+// Whether a CSV cell carries `title` as J3 writes it: the title itself, or - a title J3 neutralises - the title after
+// its leading apostrophe.
+function csvCellNames(cell, title) {
+  const wanted = collapse(title);
+  return collapse(cell) === wanted || (BILLING_CSV_FORMULA_LEAD.test(String(title || '')) && collapse(cell) === collapse(`'${title}`));
+}
+
+// RFC 4180 rows of a CSV: quoted cells, doubled quotation marks, CR LF or LF (ops/scan_customer.py csv_rows).
+function csvRows(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const value = String(text);
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (quoted) {
+      if (ch === '"' && value[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        quoted = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && value[i + 1] === '\n') i += 1;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+// The session's billing as the evidence keeps it: figures and fixed words only (J1); null while billing is off.
+function billingRecord(session) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (!isObject(block)) return block === null ? null : { unknown: true };
+  const keep = ['method', 'price_cents', 'balance_cents', 'held_cents', 'credit_limit_cents', 'credit_used_cents',
+    'available_cents', 'documents_left', 'state', 'paused', 'can_upload', 'can_act'];
+  return Object.fromEntries(keep.map(key => [key, block[key] ?? null]));
+}
+
+// The walk's practice can upload before anything is uploaded (J1's can_upload, the server's word on whether an upload
+// would be admitted now; the page never derives it): billing off is a skip (release 3's uploads, never billed); a
+// practice the server would refuse fails, and the walk refuses to upload - fund it first, with the ruled manage
+// billing-grant (ops/INSTALL.md, Release 4's billing). Its state is reported, never judged: under record nothing is
+// refused for money, so a practice whose figures read paused still uploads. The answers-file mode (--encounter with
+// --answers) uploads nothing: its document's round was written done, so contract P1 never refuses its later rounds for
+// money, and a practice that cannot upload now is a warning there, never a refusal (round 2 of lane RL, RL-r2-0-1).
+function billingFundedChecks(session, mode = 'upload') {
+  const block = isObject(session) ? session.billing : undefined;
+  if (block === undefined) {
+    return [check('billing.funded', false, 'GET /api/session serves no billing key, so whether billing is on is not known')];
+  }
+  if (block === null) return [skip('billing.funded', 'billing is off (the session\'s billing is null): no upload is billed')];
+  const left = Number.isInteger(block.documents_left) ? `, ${block.documents_left} document(s) left` : '';
+  const priced = Number.isSafeInteger(block.price_cents) && block.price_cents > 0;
+  const ok = block.can_upload === true && priced;
+  if (!ok && priced && mode === 'answers-file') {
+    return [warn('billing.funded', `the practice cannot upload now (state ${block.state}${block.paused ? `, paused for ${block.paused}` : ''}, can_upload ${block.can_upload}${left}); the answers-file mode uploads nothing, and a document one of whose rounds was written done is never refused for money (contract P1)`)];
+  }
+  return [check('billing.funded', ok, ok ? `the practice can upload: ${block.method}, ${block.state}${left}, ${dollarsOf(block.price_cents)} a document`
+    : `the practice cannot upload (state ${block.state}${block.paused ? `, paused for ${block.paused}` : ''}, can_upload ${block.can_upload}${left}): fund it with manage billing-grant before the walk`)];
+}
+
+// GET /api/billing (J2): while billing is off, 404 {"error": "Not found."}; while on, the contract's billing answer for
+// the session's own practice.
+function billingApiChecks(session, answer) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (block === undefined) return [check('billing.api', false, 'the session serves no billing key, so GET /api/billing was not judged')];
+  if (block === null) {
+    const off = answer?.status === 404 && JSON.stringify(answer?.json) === JSON.stringify(BILLING_OFF);
+    return [check('billing.api', off, off ? 'billing is off: GET /api/billing answers 404 {"error": "Not found."}'
+      : `billing is off and GET /api/billing answered ${answer?.status} ${JSON.stringify(answer?.json)?.slice(0, 120)}`)];
+  }
+  const problems = answer?.status === 200 ? shapeProblems(answer.json, contract().billing) : [`HTTP ${answer?.status}`];
+  if (answer?.status === 200 && answer.json?.workspace !== session.workspace?.id) {
+    problems.push(`it reads the practice ${JSON.stringify(answer.json?.workspace)}, not the session's`);
+  }
+  return [check('billing.api', problems.length === 0, problems.length ? `GET /api/billing: ${describeProblems(problems)}`
+    : `GET /api/billing holds to customer-contract.json: ${answer.json.ledger.length} ledger row(s) on its first page`)];
+}
+
+// GET /api/billing/activity.csv (J3): while billing is off, 404; while on, a CSV download - text/csv,
+// cpt-studio-billing-<day>.csv - under the contract's header row, never Credit or Debit, each row J3's six cells with
+// its amounts as J3 writes them (round 2 of lane RL, RL-r2-0-3: the header alone was read).
+function billingCsvChecks(session, answer) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (block === undefined) return [check('billing.csv', false, 'the session serves no billing key, so the activity CSV was not judged')];
+  if (block === null) {
+    return [check('billing.csv', answer?.status === 404, `billing is off: GET /api/billing/activity.csv answered ${answer?.status}`)];
+  }
+  const problems = answer?.status === 200 ? [] : [`HTTP ${answer?.status}`];
+  if (answer?.status === 200) {
+    if (String(answer.type || '').split(';')[0].trim().toLowerCase() !== 'text/csv') problems.push(`served as ${JSON.stringify(answer.type)}`);
+    if (!BILLING_CSV_NAME.test(String(answer.disposition || ''))) problems.push(`named ${JSON.stringify(answer.disposition)}`);
+    const rows = csvRows(answer.text);
+    const header = rows[0] || [];
+    if (!sameList(header, BILLING_CSV_HEADER)) problems.push(`its header row is ${JSON.stringify(header)}`);
+    else {
+      const wrong = csvRowProblems(rows.slice(1));
+      if (wrong.length) problems.push(`${wrong.length} row(s) not as J3 writes them: ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? '; ...' : ''}`);
+    }
+  }
+  return [check('billing.csv', problems.length === 0, problems.length ? `GET /api/billing/activity.csv: ${problems.join('; ')}`
+    : `GET /api/billing/activity.csv: a CSV of ${Math.max(csvRows(answer.text).length - 1, 0)} row(s) under the contract's header, each as J3 writes it`)];
+}
+
+// Release 4 (round 2 of lane RL, RL-r2-0-3; J3): the activity CSV read again once the document's first round settled,
+// against the read made right before its upload - J3's whole (billingCsvChecks), exactly one 'Document' row more under
+// the document's title when that round was written done and none otherwise, and its Amount minus the price stored at
+// the upload as J3 writes it ('-8.00'; the CSV is newest first, so the first such row is this one). The rows are told
+// apart by that count, never by the title alone - an earlier walk's document of the same title keeps its rows - nor by
+// When.
+function billingCsvChargeChecks(session, before, after, enc, priceCents, done) {
+  const problems = billingCsvChecks(session, after).filter(item => item.status === 'fail').map(item => item.reason);
+  if (before?.status !== 200 || typeof before?.text !== 'string') {
+    problems.push(`the CSV read before the upload answered ${before?.status ?? (before?.error ? `nothing (${before.error})` : 'nothing')}`);
+  }
+  const want = csvAmountOf(-priceCents);
+  if (!problems.length) {
+    const named = text => csvRows(text).slice(1).filter(row => row[1] === 'Document' && csvCellNames(row[2], enc.title));
+    const added = named(after.text).length - named(before.text).length;
+    if (added !== (done ? 1 : 0)) {
+      problems.push(`${added} 'Document' row(s) under the document's title were added by its upload, not ${done ? 'one' : 'none'}`);
+    } else if (done && named(after.text)[0][3] !== want) {
+      problems.push(`its row's Amount is not ${want === null ? 'minus the price' : want}`);
+    }
+  }
+  return [check('billing.csv.charge', problems.length === 0, problems.length ? `the activity CSV after the document: ${problems.join('; ')}`
+    : done ? `the activity CSV lists the document's charge once, ${want}` : 'the activity CSV lists no charge of the document: no round of it was written done')];
+}
+
+// The upload dialog's price line (#uploadPrice, CB's slot in CU's dialog; CONTRACT D): while billing is on, it names
+// the price of one document as the page shows money; while off, it is empty (or the slot is not drawn).
+function priceLineChecks(session, line) {
+  const block = isObject(session) ? session.billing : undefined;
+  const shown = collapse(line ?? '');
+  if (!isObject(block)) {
+    return [check('billing.price_line', block === null && shown === '', block === null ? (shown === '' ? 'billing is off: the upload dialog shows no price'
+      : `billing is off and the upload dialog shows a price line: ${JSON.stringify(shown.slice(0, 120))}`) : 'the session serves no billing key')];
+  }
+  const price = dollarsOf(block.price_cents);
+  const ok = shown !== '' && price !== null && shown.includes(price);
+  return [check('billing.price_line', ok, ok ? `the upload dialog names the price, ${price}` : `the upload dialog's #uploadPrice reads ${JSON.stringify(shown.slice(0, 160))}, which does not name ${price}`)];
+}
+
+// A document's rows of the practice's ledger (J2's first page), once its first round has settled (the lead's R4-2):
+// a round written done charges the document once - one 'document_charge' row of minus the price stored at its upload,
+// naming the document by its title - and writes no 'not_charged' row; a round that failed or was stopped charges
+// nothing and writes one 'not_charged' row. `phase` is the round's settled phase.
+function chargeProblems(ledger, enc, priceCents, phase) {
+  if (!Array.isArray(ledger)) return ['GET /api/billing served no ledger'];
+  const rows = ledger.filter(row => isObject(row) && isObject(row.document) && row.document.id === enc.id);
+  const charges = rows.filter(row => row.kind === 'document_charge');
+  const unpaid = rows.filter(row => row.kind === 'not_charged');
+  const problems = [];
+  if (phase === 'done') {
+    if (charges.length !== 1) problems.push(`${charges.length} charge row(s) name the document, not one`);
+    for (const row of charges) {
+      if (row.amount_cents !== -priceCents) problems.push(`its charge is ${row.amount_cents} cents, not ${-priceCents}`);
+      if (row.text !== 'Document') problems.push(`its charge reads ${JSON.stringify(row.text)}, not "Document"`);
+      if (collapse(row.document.title) !== collapse(enc.title)) problems.push(`its charge names ${JSON.stringify(row.document.title)}, not the document's title`);
+    }
+    if (unpaid.length) problems.push(`${unpaid.length} not-charged row(s) name a document whose first round was written done`);
+  } else {
+    if (charges.length) problems.push(`${charges.length} charge row(s) name a document no round of which was written done`);
+    if (unpaid.length !== 1) problems.push(`${unpaid.length} not-charged row(s) name the document whose round ${phase === 'failed' ? 'failed' : 'was stopped'}, not one`);
+  }
+  const other = rows.filter(row => !['document_charge', 'not_charged', 'refund'].includes(row.kind));
+  if (other.length) problems.push(`rows of kinds ${[...new Set(other.map(row => row.kind))].join(', ')} name the document`);
+  return problems;
+}
+
+// The Billing view as the page draws it (#billing; CONTRACT D: the menu entry "Billing" for every role, the sidebar's
+// #billingLine, the view CB draws in the page's main region). While billing is on: the menu entry, a line in the
+// sidebar, and the view listing the document by its own row (J2's ledger, the server's figures) - a link to the
+// document's page, #doc/<id>, that is seen and reads its title (`view.row`, readBillingDom given the document's id;
+// round 3 of lane RL, RL-r3-0-1: by its title alone, a row of an earlier document of the same title - every install's
+// walk uploads the same synthetic files - listed it). While off (G1): the sidebar line is empty, or its slot not drawn,
+// as the upload dialog's price line is (priceLineChecks; round 1, RL-r1-0-6: it was skipped, so money drawn in the
+// sidebar of a page that bills nothing passed).
+function billingViewChecks(session, view, enc) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (block === null) {
+    const shown = collapse(view?.line ?? '');
+    return [check('billing.view', shown === '', shown === '' ? 'billing is off: the sidebar shows no billing line'
+      : `billing is off and the sidebar's #billingLine reads ${JSON.stringify(shown.slice(0, 120))}`)];
+  }
+  if (!isObject(block)) return [check('billing.view', false, 'the session serves no billing key')];
+  const problems = [];
+  if (!view?.menu) problems.push('no menu entry "Billing" links to #billing');
+  if (!collapse(view?.line ?? '')) problems.push('#billingLine is empty');
+  const text = collapse(view?.text ?? '');
+  // round 1, RL-r1-0-2: the view's own root (#billing in #main, CONTRACT D) not drawn means the route fell back to
+  // another view - which may name the document too (the Overview's newest list), so it is never read as the Billing view
+  if (view && view.text === null) problems.push('#billing drew no Billing view (#billing in #main): the route fell back');
+  else if (!text) problems.push('the Billing view drew nothing');
+  else if (enc && collapse(view?.row ?? '') !== collapse(enc.title)) {
+    problems.push(`the Billing view does not list the document: ${view?.row === null || view?.row === undefined ? 'it draws no row linking to it'
+      : view.row === '' ? 'its row linking to it is not seen, or reads nothing' : 'its row linking to it does not read its title'}`);
+  }
+  return [check('billing.view', problems.length === 0, problems.length ? problems.join('; ')
+    : `the menu's Billing entry, the sidebar line and the Billing view${enc ? ` listing the document (${enc.title})` : ''}`)];
+}
+
 // --- browser steps -----------------------------------------------------------------------------------------------------
 
 // Runs in the page: every text node and the wording attributes of every element (scripts, styles and templates aside;
@@ -3111,6 +3410,362 @@ async function captureResponse(response, ctx) {
   remember(ctx, `${response.request().method()} ${where} (page)`, response.headers(), json, body, response.status());
 }
 
+// Release 4 (round 4 of lane RL, RL-r4-0-3): every uncaught error the customer page throws, as Playwright reports it
+// (pageerror: an exception nothing caught, an unhandled promise rejection among them; never a console message or a
+// failed request), from the run's first page, its sign-in, to its last. While billing is off lane CB's billing.js
+// draws nothing by design, so a billing.js the browser refused at load (two classic scripts declaring one top-level
+// name: "Identifier 'SLOTS' has already been declared", NEEDS.md item 12) draws what a working one draws, and no
+// check of the page told them apart - only the error does. Such a script reaches pageerror with an EMPTY stack
+// (Playwright 1.59.1, measured), so no error is told apart by its script's address: every one counts, whatever the
+// billing mode. Each is kept as {name, message, at}: `at` the stack's first frame, or null.
+function watchPageErrors(page) {
+  const errors = [];
+  page.on('pageerror', error => errors.push({ name: String(error?.name || 'Error'), message: String(error?.message ?? error),
+    at: String(error?.stack || '').split('\n')[1]?.trim() || null }));
+  return errors;
+}
+
+// The run check page.errors: it fails on any uncaught page error (watchPageErrors), naming the first three, each once
+// (the data lists up to twenty), and counting them all.
+function pageErrorChecks(errors) {
+  const listed = [...new Set((errors || []).map(item => `${item.name}: ${item.message.slice(0, 160)}${item.at ? ` (${item.at})` : ''}`))];
+  return [check('page.errors', listed.length === 0, listed.length
+    ? `the page threw ${errors.length} uncaught error(s): ${listed.slice(0, 3).join('; ')}${listed.length > 3 ? '; ...' : ''}`
+    : 'the page threw no uncaught error', listed.length ? { errors: listed.slice(0, 20) } : undefined)];
+}
+
+// Release 4: the run's billing reads through the member's session - GET /api/billing and its activity CSV, each naming
+// the page build - scanned with the run's context: the JSON's values and keys, every answer header, the CSV whole, and
+// the CSV's refusal (billing off's 404 among them) as an API answer is (readBillingCsv; round 4 of lane RL, RL-r4-0-0).
+async function readBillingApi(page, ctx, scan) {
+  const hits = { json: [], header: [], file: [] };
+  const summary = await page.request.get(`${ctx.base}/api/billing`, { headers: { Accept: 'application/json', ...CLIENT_HEADERS },
+    maxRedirects: 0, timeout: UI_TIMEOUT_MS });
+  const body = await summary.text();
+  let json = null;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    json = null;
+  }
+  if (json !== null) scanJson(json, scan, 'GET /api/billing', hits.json);
+  else scanText(body.slice(0, 200000), scan, 'json', 'GET /api/billing', hits.json);
+  scanHeaders(summary.headers(), scan, 'GET /api/billing', hits.header);
+  etagHits(summary.headers(), 'GET /api/billing', hits.header);
+  const { hits: found, ...csv } = await readBillingCsv(page, ctx, scan);
+  hits.header.push(...found.header);
+  hits.file.push(...found.file);
+  return { summary: { status: summary.status(), json }, csv, hits };
+}
+
+// Release 4: the practice's activity CSV through the member's session, naming the page build, its headers and the file
+// scanned; {status, type, disposition, text, hits: {header, file}}. Read for the run (readBillingApi) and, round 2 of
+// lane RL (RL-r2-0-3), right before each upload and again once its first round settled (billingCsvChargeChecks). Round 4
+// of lane RL (RL-r4-0-0): its body is scanned whatever its status and whatever billing's state - a 200 as the file it
+// is, line by line; a refusal (billing off's 404 among them) as an API answer is, on the json surface - its hits kept
+// in `file` with the file's, so every check that reads the CSV's hits (scan.billing, scan.billing.later) reads them.
+// It was scanned only on a 200, so a leak in billing off's 404 passed where the same body on GET /api/billing failed.
+async function readBillingCsv(page, ctx, scan) {
+  const hits = { header: [], file: [] };
+  const csv = await page.request.get(`${ctx.base}/api/billing/activity.csv`, { headers: { Accept: 'text/csv', ...CLIENT_HEADERS },
+    maxRedirects: 0, timeout: UI_TIMEOUT_MS });
+  const text = await csv.text();
+  scanHeaders(csv.headers(), scan, 'GET /api/billing/activity.csv', hits.header);
+  if (csv.status() === 200) scanFile(text, scan, 'billing.csv', hits.file);
+  else {
+    let refused = null;
+    try {
+      refused = JSON.parse(text);
+    } catch {
+      refused = null;
+    }
+    const where = `GET /api/billing/activity.csv (${csv.status()})`;
+    if (refused !== null) scanJson(refused, scan, where, hits.file);
+    else scanText(text.slice(0, 200000), scan, 'json', where, hits.file);
+  }
+  return { status: csv.status(), type: csv.headers()['content-type'] ?? null, disposition: csv.headers()['content-disposition'] ?? null,
+    text, hits };
+}
+
+// Release 4: the practice's ledger read until the document's rows are there (or CHARGE_WAIT_MS has passed), each read
+// scanned and held to the contract as every customer answer is (getJson); {ledger, status, waited_ms}.
+async function billingLedgerFor(page, ctx, enc, wanted = rows => rows.length > 0) {
+  const started = Date.now();
+  for (;;) {
+    const answer = await getJson(page, ctx, '/api/billing');
+    const ledger = Array.isArray(answer.json?.ledger) ? answer.json.ledger : null;
+    const rows = (ledger || []).filter(row => isObject(row?.document) && row.document.id === enc.id);
+    if (answer.status !== 200 || wanted(rows) || Date.now() - started > CHARGE_WAIT_MS) {
+      return { ledger, status: answer.status, waited_ms: Date.now() - started };
+    }
+    await stayIfAsked(page, ctx);
+    await new Promise(resolve => setTimeout(resolve, POLL_MS));
+  }
+}
+
+// Release 4 (round 3 of lane RL, RL-r3-0-0; J2): every ledger row that names the document, on every page J2 serves back
+// to its upload - the first page, then each later one by its `next` cursor (`?before=<cursor>`) until a page ends on a
+// row older than the document's upload or no page follows. J2 is newest first by the row's time, and no row of a
+// document is older than its upload (a charge, a not-charged row or a refund is written after a round of it ended), so
+// no later page can name it; an upload time that cannot be read stops nothing early. Read again every POLL_MS until
+// `wanted(rows)` or `waitMs` has passed; each page scanned and held to the contract as every customer answer is
+// (getJson). {rows, status, waited_ms}: status 200, or what stopped the reading - an answer that was not 200 (its
+// status), an answer with no ledger, or more than LEDGER_PAGES_MAX pages, which is never read as "no row".
+const LEDGER_PAGES_MAX = 100;
+async function documentRowsFor(page, ctx, enc, wanted = () => true, waitMs = 0) {
+  const started = Date.now();
+  const since = Date.parse(enc?.created_at);
+  for (;;) {
+    const rows = [];
+    let status = null;
+    let where = '/api/billing';
+    for (let pages = 1; status === null; pages += 1) {
+      const answer = await getJson(page, ctx, where);
+      const ledger = Array.isArray(answer.json?.ledger) ? answer.json.ledger : null;
+      if (answer.status !== 200 || ledger === null) {
+        status = answer.status !== 200 ? answer.status : 'served no ledger';
+        break;
+      }
+      rows.push(...ledger.filter(row => isObject(row?.document) && row.document.id === enc.id));
+      const next = typeof answer.json.next === 'string' && answer.json.next !== '' ? answer.json.next : null;
+      if (next === null || (ledger.length > 0 && Date.parse(ledger[ledger.length - 1]?.at) < since)) status = 200;
+      else if (pages >= LEDGER_PAGES_MAX) status = `more than ${LEDGER_PAGES_MAX} pages back to the document's upload`;
+      else where = `/api/billing?before=${encodeURIComponent(next)}`;
+    }
+    if (status !== 200 || wanted(rows) || Date.now() - started >= waitMs) return { rows, status, waited_ms: Date.now() - started };
+    await stayIfAsked(page, ctx);
+    await new Promise(resolve => setTimeout(resolve, POLL_MS));
+  }
+}
+
+// What a ledger read that did not answer 200 says (billingLedgerFor, documentRowsFor).
+function ledgerReadProblem(status) {
+  return typeof status === 'number' ? `GET /api/billing answered ${status}` : `GET /api/billing ${status ?? 'answered nothing'}`;
+}
+
+// Runs in the page: what the Billing view shows, as a doctor sees it - whether a menu entry "Billing" that is shown links
+// to #billing, the sidebar's #billingLine, and the text of the view's own root, #billing in #main (CONTRACT D: the place
+// the page draws for registerView('billing'), which CB's view fills) - null when it is not drawn. Never #main's own
+// text: a route that fell back fills #main with another view, which may name the document too (round 1, RL-r1-0-2).
+// Each is read as rendered (round 1, RL-r1-0-5): '' when drawn but not seen, else its innerText, which leaves out what is
+// hidden inside it - textContent reads hidden text, and innerText alone reads an element that is not rendered as its
+// textContent. Given a document's `id` (round 3 of lane RL, RL-r3-0-1), also `row`: the document's own row in the view -
+// the first link to its page, a[href="#doc/<id>"] inside #main #billing (lane CB's ledger row draws each row's document
+// so, with its title as the text; lane RL's NEEDS.md asks the lead to freeze it in CONTRACT D), that is seen, as its
+// text; '' when such a link is drawn and none is seen; null when none is drawn - and none ever for an id that is not a
+// lower-case UUID, which no selector is built from. Without an id there is no `row`.
+//
+// SEEN (round 2 of lane RL, RL-r2-0-2; the same block in every reader that runs in the page - readBillingDom,
+// readPriceLine, priceLineShown, billingViewDrawn - held identical by a test, because a page function carries nothing
+// of this module with it): an element is seen when it is rendered and not hidden (checkVisibility, with the opacity and
+// visibility options: its hidden attribute, display:none, visibility:hidden or opacity:0 on it or around it), its text
+// is not transparent, and a box of at least 2x2 px is left once every ancestor that clips (overflow hidden or clip) has
+// cut it down - an ancestor that scrolls keeps whatever its scrolling can reach, so a line merely scrolled out of a
+// dialog's or the sidebar's view is still seen, and no ancestor of a modal dialog (the top layer) clips it - and once
+// the page's own extent has: a box placed wholly beyond the page's left or top edge is not seen. checkVisibility()
+// alone read every one of opacity:0, the 1x1 clipped pattern, height:0 with overflow hidden, left:-10000px and
+// transparent text as shown (round 1's reading). NOT held, by measure: hiding inside a box that is seen (opacity, a
+// colour or clip-path on its contents), clip-path or mask on a full-size box, the deprecated clip property on a
+// full-size box, text the colour of its background, text moved out of its box (text-indent), a box drawn over it; and,
+// failing closed, a box positioned out of a clipping ancestor it does not belong to reads as clipped.
+function readBillingDom(id = null) {
+  const words = value => String(value || '').replace(/\s+/g, ' ').trim();
+  const seen = element => {
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
+    const own = element.getBoundingClientRect();
+    let x = [own.left, own.right];
+    let y = [own.top, own.bottom];
+    const wide = () => x[1] - x[0] >= 2 && y[1] - y[0] >= 2;
+    for (let box = element.parentElement; wide() && box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (/hidden|clip/.test(style.overflowX)) x = [Math.max(x[0], edge.left), Math.min(x[1], edge.right)];
+      else if (/auto|scroll/.test(style.overflowX)) {
+        x = [Math.max(x[0], edge.left - box.scrollLeft), Math.min(x[1], edge.left - box.scrollLeft + box.scrollWidth)];
+        if (wide()) x = [edge.left, edge.right];
+      }
+      if (/hidden|clip/.test(style.overflowY)) y = [Math.max(y[0], edge.top), Math.min(y[1], edge.bottom)];
+      else if (/auto|scroll/.test(style.overflowY)) {
+        y = [Math.max(y[0], edge.top - box.scrollTop), Math.min(y[1], edge.top - box.scrollTop + box.scrollHeight)];
+        if (wide()) y = [edge.top, edge.bottom];
+      }
+      if (box.matches(':modal')) break;
+    }
+    const page = document.documentElement;
+    x = [Math.max(x[0], -scrollX), Math.min(x[1], page.scrollWidth - scrollX)];
+    y = [Math.max(y[0], -scrollY), Math.min(y[1], page.scrollHeight - scrollY)];
+    return wide();
+  };
+  const shown = element => (element ? (seen(element) ? words(element.innerText) : '') : null);
+  const menu = Array.from(document.querySelectorAll('a[href="#billing"]')).some(link => /\bBilling\b/.test(shown(link)));
+  const read = { menu, line: shown(document.querySelector('#billingLine')), text: shown(document.querySelector('#main #billing')) };
+  if (id === null || id === undefined) return read;
+  const links = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(id))
+    ? Array.from(document.querySelectorAll(`#main #billing a[href="#doc/${id}"]`)) : [];
+  const row = links.find(link => seen(link));
+  return { ...read, row: links.length ? (row ? words(row.innerText) : '') : null };
+}
+
+// Runs in the page: the upload dialog's price line (#uploadPrice, CB's slot in CU's dialog) as the doctor sees it before
+// Start - null when it is not drawn, '' when it is drawn but not seen (SEEN, above readBillingDom), else its rendered
+// text (innerText: what is hidden inside it - CB's own hidden slot root, a line under visibility:hidden - is left out).
+// textContent read a hidden line as naming the price, and innerText alone reads a line that is not rendered as its
+// textContent, so neither alone is the reading (round 1, RL-r1-0-5).
+function readPriceLine() {
+  const seen = element => {
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
+    const own = element.getBoundingClientRect();
+    let x = [own.left, own.right];
+    let y = [own.top, own.bottom];
+    const wide = () => x[1] - x[0] >= 2 && y[1] - y[0] >= 2;
+    for (let box = element.parentElement; wide() && box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (/hidden|clip/.test(style.overflowX)) x = [Math.max(x[0], edge.left), Math.min(x[1], edge.right)];
+      else if (/auto|scroll/.test(style.overflowX)) {
+        x = [Math.max(x[0], edge.left - box.scrollLeft), Math.min(x[1], edge.left - box.scrollLeft + box.scrollWidth)];
+        if (wide()) x = [edge.left, edge.right];
+      }
+      if (/hidden|clip/.test(style.overflowY)) y = [Math.max(y[0], edge.top), Math.min(y[1], edge.bottom)];
+      else if (/auto|scroll/.test(style.overflowY)) {
+        y = [Math.max(y[0], edge.top - box.scrollTop), Math.min(y[1], edge.top - box.scrollTop + box.scrollHeight)];
+        if (wide()) y = [edge.top, edge.bottom];
+      }
+      if (box.matches(':modal')) break;
+    }
+    const page = document.documentElement;
+    x = [Math.max(x[0], -scrollX), Math.min(x[1], page.scrollWidth - scrollX)];
+    y = [Math.max(y[0], -scrollY), Math.min(y[1], page.scrollHeight - scrollY)];
+    return wide();
+  };
+  const line = document.querySelector('#uploadPrice');
+  return line ? (seen(line) ? line.innerText : '') : null;
+}
+
+// Runs in the page: whether the price line is drawn, seen (SEEN) and not blank - what the upload step waits for while
+// billing is on before it reads the line (round 2 of lane RL, RL-r2-0-2: a dialog's open animation reads opacity 0 at
+// its first frame).
+function priceLineShown() {
+  const seen = element => {
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
+    const own = element.getBoundingClientRect();
+    let x = [own.left, own.right];
+    let y = [own.top, own.bottom];
+    const wide = () => x[1] - x[0] >= 2 && y[1] - y[0] >= 2;
+    for (let box = element.parentElement; wide() && box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (/hidden|clip/.test(style.overflowX)) x = [Math.max(x[0], edge.left), Math.min(x[1], edge.right)];
+      else if (/auto|scroll/.test(style.overflowX)) {
+        x = [Math.max(x[0], edge.left - box.scrollLeft), Math.min(x[1], edge.left - box.scrollLeft + box.scrollWidth)];
+        if (wide()) x = [edge.left, edge.right];
+      }
+      if (/hidden|clip/.test(style.overflowY)) y = [Math.max(y[0], edge.top), Math.min(y[1], edge.bottom)];
+      else if (/auto|scroll/.test(style.overflowY)) {
+        y = [Math.max(y[0], edge.top - box.scrollTop), Math.min(y[1], edge.top - box.scrollTop + box.scrollHeight)];
+        if (wide()) y = [edge.top, edge.bottom];
+      }
+      if (box.matches(':modal')) break;
+    }
+    const page = document.documentElement;
+    x = [Math.max(x[0], -scrollX), Math.min(x[1], page.scrollWidth - scrollX)];
+    y = [Math.max(y[0], -scrollY), Math.min(y[1], page.scrollHeight - scrollY)];
+    return wide();
+  };
+  const line = document.querySelector('#uploadPrice');
+  return Boolean(line && seen(line) && line.innerText.trim() !== '');
+}
+
+// Runs in the page: whether the Billing view's own root, #billing in #main, is drawn and seen (round 1, RL-r1-0-2;
+// SEEN) - and, given a document's `id`, whether a link to its page inside the root (readBillingDom's `row`) is seen too
+// (round 3 of lane RL, RL-r3-0-1; round 2, RL-r2-0-2, waited for the view's text to name the title, which an earlier
+// document's row of the same title met at once): what readBillingView waits for; a first view's entrance fade reads
+// opacity 0 at its first frame.
+function billingViewDrawn(id = null) {
+  const seen = element => {
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
+    const own = element.getBoundingClientRect();
+    let x = [own.left, own.right];
+    let y = [own.top, own.bottom];
+    const wide = () => x[1] - x[0] >= 2 && y[1] - y[0] >= 2;
+    for (let box = element.parentElement; wide() && box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (/hidden|clip/.test(style.overflowX)) x = [Math.max(x[0], edge.left), Math.min(x[1], edge.right)];
+      else if (/auto|scroll/.test(style.overflowX)) {
+        x = [Math.max(x[0], edge.left - box.scrollLeft), Math.min(x[1], edge.left - box.scrollLeft + box.scrollWidth)];
+        if (wide()) x = [edge.left, edge.right];
+      }
+      if (/hidden|clip/.test(style.overflowY)) y = [Math.max(y[0], edge.top), Math.min(y[1], edge.bottom)];
+      else if (/auto|scroll/.test(style.overflowY)) {
+        y = [Math.max(y[0], edge.top - box.scrollTop), Math.min(y[1], edge.top - box.scrollTop + box.scrollHeight)];
+        if (wide()) y = [edge.top, edge.bottom];
+      }
+      if (box.matches(':modal')) break;
+    }
+    const page = document.documentElement;
+    x = [Math.max(x[0], -scrollX), Math.min(x[1], page.scrollWidth - scrollX)];
+    y = [Math.max(y[0], -scrollY), Math.min(y[1], page.scrollHeight - scrollY)];
+    return wide();
+  };
+  const view = document.querySelector('#main #billing');
+  if (!(view && seen(view))) return false;
+  if (id === null || id === undefined) return true;
+  const links = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(id))
+    ? Array.from(document.querySelectorAll(`#main #billing a[href="#doc/${id}"]`)) : [];
+  return links.some(link => seen(link));
+}
+
+// Release 4: the Billing view drawn (#billing), its words scanned as every page's are (readDom), waiting for the view's
+// own root to be seen (round 2 of lane RL, RL-r2-0-2: an entrance fade starts at opacity 0) - at most VIEW_SEEN_MS, or
+// UI_TIMEOUT_MS for the document's own row (its link) to be seen when there is a document to look for (round 3 of lane
+// RL, RL-r3-0-1) - then read with the document's id in lower case, as the page links it.
+async function readBillingView(page, ctx, enc) {
+  const id = enc ? String(enc.id).toLowerCase() : null;
+  await page.goto(`${ctx.base}/#billing`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(billingViewDrawn, id, { timeout: enc ? UI_TIMEOUT_MS : VIEW_SEEN_MS }).catch(() => {});
+  await readDom(page, ctx);
+  return page.evaluate(readBillingDom, id);
+}
+
+// Release 4: each of the page's menu views at 390x844, measured as the walk measures the document's page, its words
+// scanned; {view: {client_width, scroll_width}}, and for #billing whether its route drew the view's own root ('drawn':
+// a route that fell back would measure another view; round 1, RL-r1-0-2). While billing is off there is no Billing view,
+// so #billing is not visited (G1).
+async function measureMenuViews(page, ctx) {
+  const measured = {};
+  await page.setViewportSize(VIEWPORTS.mobile);
+  try {
+    for (const view of MENU_VIEWS) {
+      if (view === '#billing' && !isObject(ctx.session?.billing)) continue;
+      await page.goto(`${ctx.base}/${view}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(500);
+      measured[view] = await page.evaluate(measureViewport);
+      if (view === '#billing') measured[view].drawn = await page.evaluate(billingViewDrawn);
+      await readDom(page, ctx);
+    }
+  } finally {
+    await page.setViewportSize(VIEWPORTS.desktop);
+  }
+  return measured;
+}
+
+// The menu views as measured (measureMenuViews): each with no sideways scroll at 390x844, and #billing drawn by its own
+// route - one that fell back fails, never measured as the Billing view (round 1, RL-r1-0-2).
+function menuViewsChecks(views) {
+  const wrong = Object.entries(isObject(views) ? views : {}).filter(([, size]) => size.drawn === false
+    || !(size.scroll_width <= size.client_width + 1))
+    .map(([view, size]) => (size.drawn === false ? `${view} drew no view of its own: the route fell back`
+      : `${view} is ${size.scroll_width} px wide in a ${size.client_width} px viewport`));
+  const named = Object.keys(isObject(views) ? views : {});
+  return [check('viewport.390.views', named.length > 0 && wrong.length === 0, wrong.length ? wrong.join('; ')
+    : named.length ? `${named.join(', ')}: no sideways scroll at 390x844` : 'no menu view was measured')];
+}
+
 async function readDom(page, ctx) {
   for (const [where, value] of await page.evaluate(collectDomStrings)) scanText(value, ctx.scan, 'dom', where, ctx.hits.dom);
   return page.evaluate(readEncounterDom);
@@ -3124,6 +3779,13 @@ async function uploadDocument(page, ctx, doc) {
   await page.fill('#serviceDate', doc.serviceDate);
   await page.selectOption('#insurance', doc.insurance);
   await page.check('#syntheticAttestation');
+  // release 4 (CONTRACT D): the dialog's price line, CB's #uploadPrice, read before Start as the doctor sees it
+  // (readPriceLine; round 1, RL-r1-0-5) - filled from the session's billing while it is on, given a moment to be drawn
+  // and shown, never waited on while billing is off
+  if (isObject(ctx.session?.billing)) {
+    await page.waitForFunction(priceLineShown, null, { timeout: VIEW_SEEN_MS }).catch(() => {});
+  }
+  const priceLine = await page.evaluate(readPriceLine);
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === '/api/encounters', { timeout: 120000 }),
     page.click('#startReview'),
@@ -3134,7 +3796,7 @@ async function uploadDocument(page, ctx, doc) {
   } catch {
     json = null;
   }
-  return { status: response.status(), id: typeof json?.id === 'string' ? json.id : null };
+  return { status: response.status(), id: typeof json?.id === 'string' ? json.id : null, price_line: priceLine };
 }
 
 // Release 1 (B5): polls are not activity, so the page raises #idleDialog after about 13 minutes without input and signs
@@ -3469,7 +4131,11 @@ async function probeOps(page, ctx, anonymous, enc) {
   const session = await mine.json().catch(() => null);
   const own = { workspace: session && session.workspace && session.workspace.id, user: session && session.user && session.user.id };
   const realPaths = [];
-  if (typeof own.workspace === 'string' && /^[0-9a-f-]{36}$/.test(own.workspace)) realPaths.push([`/ops/workspaces/${own.workspace}`, '/ops/workspaces/<own workspace>']);
+  if (typeof own.workspace === 'string' && /^[0-9a-f-]{36}$/.test(own.workspace)) {
+    realPaths.push([`/ops/workspaces/${own.workspace}`, '/ops/workspaces/<own workspace>']);
+    // release 4 (section R): its billing account page, by the practice's own id
+    realPaths.push([`/ops/billing/${own.workspace}`, '/ops/billing/<own workspace>']);
+  }
   if (typeof own.user === 'string' && /^[0-9a-f-]{36}$/.test(own.user)) {
     for (const act of ['role', 'password', 'access']) realPaths.push([`/ops/people/${own.user}/${act}`, `/ops/people/<own account>/${act}`]);
   }
@@ -3627,6 +4293,10 @@ function healthChecks(found, base, release = null, digestExpected = undefined) {
   return checks;
 }
 
+// The probes by the member's own ids (probeOps): its workspace's page and, since release 4, its billing account page;
+// its account's three acts.
+const OWN_ID_PROBES = 5;
+
 function opsChecks(found) {
   const open = found.probes.filter(probe => probe.customer !== 404).map(probe => `${probe.method} ${probe.path} -> ${probe.customer}`);
   const anonymous = found.probes.filter(probe => probe.anonymous === 200).map(probe => `${probe.method} ${probe.path}`);
@@ -3637,8 +4307,8 @@ function opsChecks(found) {
     check('ops.csrf_token', !found.csrf || found.csrf.found === true, found.csrf && !found.csrf.found
       ? `the session holds no ${found.csrf.cookie} cookie, so the POST probes carried no CSRF token`
       : 'the POST probes carried the session\'s CSRF token'),
-    check('ops.own_ids_probed', !!found.ownIds && found.ownIds.session === 200 && found.ownIds.probed === 4,
-      found.ownIds ? `the member's session answered ${found.ownIds.session}; ${found.ownIds.probed} of 4 probes by the member's own workspace and account ids ran`
+    check('ops.own_ids_probed', !!found.ownIds && found.ownIds.session === 200 && found.ownIds.probed === OWN_ID_PROBES,
+      found.ownIds ? `the member's session answered ${found.ownIds.session}; ${found.ownIds.probed} of ${OWN_ID_PROBES} probes by the member's own workspace and account ids ran`
         : 'the probes by the member\'s own ids were not made'),
   ];
 }
@@ -4073,6 +4743,17 @@ function bundleChecks(made, enc, ctx, hits) {
   const recordOk = isObject(record) && record.format === BUNDLE_FORMAT && recordSha !== null && listed?.sha256 === recordSha;
   out.push(check('bundle.record', recordOk, recordOk ? `record.json (${BUNDLE_FORMAT}) beside manifest.json, which names its sha256`
     : `record.json ${isObject(record) ? `of format ${JSON.stringify(record.format)}` : 'missing or unreadable'}; manifest.json ${listed ? (listed.sha256 === recordSha ? 'names it' : 'names another sha256') : 'does not list it'}`));
+  // release 3.1 (R4-7; regress-2): the AMA's line as record.json's "notice" and as NOTICE.txt - the line and a line
+  // break - which manifest.json names with its sha256 (studio/record_bundle.py)
+  const notice = byName.get('NOTICE.txt');
+  const noticeListed = (Array.isArray(manifest?.files) ? manifest.files : []).find(file => file?.path === 'NOTICE.txt');
+  const noticeWhy = [];
+  if (!isObject(record) || record.notice !== amaLine()) noticeWhy.push('record.json\'s notice is not the AMA\'s line');
+  if (!notice) noticeWhy.push('there is no NOTICE.txt');
+  else if (notice.toString('utf8') !== `${amaLine()}\n`) noticeWhy.push('NOTICE.txt is not the AMA\'s line and a line break');
+  if (notice && noticeListed?.sha256 !== sha256(notice)) noticeWhy.push('manifest.json does not name NOTICE.txt with its sha256');
+  out.push(check('ama.bundle', noticeWhy.length === 0, noticeWhy.length ? noticeWhy.join('; ')
+    : 'record.json\'s notice and NOTICE.txt are the AMA\'s line as studio/ama.py writes it, NOTICE.txt named in manifest.json'));
   if (!isObject(record)) return out;
   const shape = shapeProblems(record.document, contract().encounter);
   out.push(check('bundle.record.contract', shape.length === 0, shape.length
@@ -4175,6 +4856,15 @@ function exportDocumentProblems(root, doc) {
   const walkedKinds = (Array.isArray(summary.answer_kinds) ? summary.answer_kinds : []).map(item => [item.kind ?? null, item.id ?? null]);
   if (JSON.stringify(kinds) !== JSON.stringify(walkedKinds)) problems.push('its earlier answers are not the ones the walk last read');
   problems.push(...recordRoundProblems(record, record.document));
+  // release 3.1 (R4-7; regress-2): what its bundle holds - the AMA's line as record.json's notice and as NOTICE.txt
+  if (record.notice !== amaLine()) problems.push('its record.json\'s notice is not the AMA\'s line');
+  let notice = null;
+  try {
+    notice = fs.readFileSync(path.join(root, home, 'NOTICE.txt'), 'utf8');
+  } catch {
+    notice = null;
+  }
+  if (notice !== `${amaLine()}\n`) problems.push(notice === null ? 'it holds no NOTICE.txt' : 'its NOTICE.txt is not the AMA\'s line and a line break');
   const manifest = read('manifest.json');
   const named = new Map((Array.isArray(manifest?.files) ? manifest.files : []).filter(isObject).map(item => [item.path, item.sha256]));
   if (!isObject(manifest) || manifest.format !== BUNDLE_FORMAT || manifest.document !== doc.encounter_id) problems.push('its manifest.json is missing, unreadable or names another document');
@@ -4207,6 +4897,19 @@ function practiceExportChecks(folder, earlier, texts = []) {
   }
   checks.push(check('export.manifest', isObject(manifest) && manifest.format === PRACTICE_FORMAT,
     isObject(manifest) ? `manifest.json of format ${JSON.stringify(manifest.format)}` : 'there is no readable manifest.json'));
+  // release 3.1 (R4-7; regress-2): the AMA's line as the manifest's "notice" and as NOTICE.txt beside the tables (each
+  // document's folder carries its own: exportDocumentProblems)
+  const rootNotice = (() => {
+    try {
+      return fs.readFileSync(path.join(root, 'NOTICE.txt'), 'utf8');
+    } catch {
+      return null;
+    }
+  })();
+  const noticeWhy = [...(isObject(manifest) && manifest.notice === amaLine() ? [] : ['manifest.json\'s notice is not the AMA\'s line']),
+    ...(rootNotice === `${amaLine()}\n` ? [] : [rootNotice === null ? 'there is no NOTICE.txt beside the tables' : 'NOTICE.txt is not the AMA\'s line and a line break'])];
+  checks.push(check('ama.practice', noticeWhy.length === 0, noticeWhy.length ? noticeWhy.join('; ')
+    : 'manifest.json\'s notice and NOTICE.txt beside the tables are the AMA\'s line as studio/ama.py writes it'));
   const sums = sumsProblems(root, files);
   checks.push(check('export.sums', sums.length === 0, sums.length ? sums.slice(0, 6).join('; ') : `SHA256SUMS names each of the ${files.length - 1} file(s) with its sha256`));
   const walked = (Array.isArray(earlier?.documents) ? earlier.documents : []).filter(doc => typeof doc?.encounter_id === 'string' && UUID_TEXT.test(doc.encounter_id));
@@ -4419,6 +5122,13 @@ function exportChecks(item, enc, label) {
       && heads.every(lines => lines.some(line => line.startsWith('Synthetic data · Not for billing or claims')) && lines.includes(REPORT_STATUS[label])),
     `every page's running header and footer mark it synthetic, not for billing, and ${REPORT_STATUS[label]}`),
   ];
+  // release 3.1 (R4-7; regress-2): every page carries the AMA's line whole, on the line right after its running block
+  // (studio/physician_pdf.py draws it under the footer) - a report drawn before release 3.1 has body text there
+  const unlined = pages.map((text, index) => [index + 1, (String(text).split('\n')[RUNNING_LINES] || '').trim()])
+    .filter(([, line]) => line !== amaLine()).map(([number]) => number);
+  out.push(check(`ama.export.${label}`, pages.length > 0 && unlined.length === 0, pages.length === 0 ? 'no page was read'
+    : unlined.length ? `page(s) ${unlined.slice(0, 8).join(', ')} of ${pages.length} carry no AMA line after the running block`
+      : `every page carries the AMA's line, as studio/ama.py writes it, after its running block`));
   const codes = label === 'approved' ? (enc.codes || []).filter(code => code.decision?.action === 'approve') : enc.codes || [];
   const absent = codes.filter(code => !(item.text || '').includes(String(code.code))).map(code => code.code);
   out.push(check(`export.${label}.codes`, absent.length === 0, absent.length ? `missing ${absent.join(', ')}` : `names its ${codes.length} code(s)`));
@@ -4442,7 +5152,7 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     insurance: doc.insurance, encounter_id: null, mode, result: null, reasons: [], checks: [], phases: [], rounds: [],
     answered: null, answers_file: null, found_change: null, approved: null, diagnosis_approved: null, bundle: null,
     answering: null, diagnoses_seen: 0, document_reading: null, downloads: [], viewport: null, encounter: null, i7: null,
-    error: null, started_at: isoNow(), finished_at: null };
+    billing: null, views: null, error: null, started_at: isoNow(), finished_at: null };
   const add = (...items) => record.checks.push(...items);
   const step = async (name, run) => {
     try {
@@ -4465,6 +5175,13 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     record.answering = await answeringOnPage(page, ctx, polled).catch(error => ({ error: String(error && error.message || error).split('\n')[0] }));
   } };
   const saw = current => { record.diagnoses_seen = Math.max(record.diagnoses_seen, diagnosesOf(current).length); };
+  // Release 4 (round 2 of lane RL, RL-r2-0-3): the practice's activity CSV as it stands right before this upload, so the
+  // row its charge adds is told from every row an earlier document of the same title left (billing.csv.charge)
+  let csvBefore = null;
+  // Release 4 (round 3 of lane RL, RL-r3-0-0): in the answers-file mode, the document's ledger rows as they stand before
+  // the walk's round (documentRowsFor, every page back to its upload; the 'billing.before' step), which billing.later
+  // holds the charges after that round to
+  let rowsBefore = null;
   try {
     if (mode === 'answers-file') {
       // the encounter the answers file is for, as it stands: no upload, its round as served
@@ -4473,9 +5190,13 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
       record.rounds.push(enc.round || null);
       add(check('progress.done', enc.progress?.phase === 'done', `the round shown ended ${enc.progress?.phase}`));
     } else {
+      if (isObject(ctx.session?.billing)) {
+        csvBefore = await readBillingCsv(page, ctx, ctx.scan).catch(error => ({ status: null, error: String(error && error.message || error).split('\n')[0] }));
+      }
       const uploaded = await uploadDocument(page, ctx, doc);
       record.encounter_id = uploaded.id;
       add(check('upload.created', uploaded.status === 201 && !!uploaded.id, `POST /api/encounters answered ${uploaded.status}`));
+      add(...priceLineChecks(ctx.session, uploaded.price_line));  // release 4 (CONTRACT D)
       if (!uploaded.id) throw new Error('no encounter was created');
       enc = await waitForRound(page, ctx, uploaded.id, record, null, watch);
       record.rounds.push(enc.round || null);
@@ -4533,6 +5254,21 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     add(...jsonChecks(enc, doc).map(entry => ({ ...entry, id: `round2.${entry.id}` })));
     add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base).map(entry => ({ ...entry, id: `round2.${entry.id}` })));
   };
+  // Release 4 (the lead's R4-2): the price stored at upload is the price charged; billing is on for this document when
+  // the session served a block as it was uploaded (an upload under billing off is never billable)
+  const billed = isObject(ctx.session?.billing) ? ctx.session.billing.price_cents : null;
+  if (enc && billed !== null && mode === 'upload') {
+    // release 4 (R4-2): the first round's row - one charge of the price when it was written done, else one not-charged row
+    await step('billing.charge', async () => {
+      const phase = enc.progress?.phase;
+      const read = await billingLedgerFor(page, ctx, enc);
+      const problems = read.status === 200 ? chargeProblems(read.ledger, enc, billed, phase) : [`GET /api/billing answered ${read.status}`];
+      record.billing = { price_cents: billed, phase, rows: (read.ledger || []).filter(row => row?.document?.id === enc.id).length,
+        waited_ms: read.waited_ms };
+      add(check('billing.charge', problems.length === 0, problems.length ? problems.join('; ')
+        : phase === 'done' ? `charged once, ${dollarsOf(-billed)}, when its first round finished` : `not charged: its round ${phase === 'failed' ? 'failed' : 'was stopped'}`));
+    });
+  }
   if (enc) {
     // release 3 (R3-18): the scorer's --document of a PDF, where --readings names a folder
     await step('reading', async () => {
@@ -4562,6 +5298,22 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
       record.quote_marks = made.data;
       add(made);
     });
+    if (mode === 'answers-file' && billed !== null) {
+      // Release 4 (round 3 of lane RL, RL-r3-0-0): the document's charges before the walk's round, right before its
+      // answers are sent - every page of J2 back to the upload, since a first charge pushed past the first page is still
+      // its charge (one read of the first page after the round passed a second charge so, and a never-billable document
+      // charged by its answers round as "at most one"). A first charge still on its way is waited for as the upload run
+      // waits for it (CHARGE_WAIT_MS from its round's end): while the round shown was written done less than
+      // CHARGE_WAIT_MS ago by the server's own clock, the rest of it; when its served times cannot tell, all of it; for
+      // a round that did not finish, not at all (no answers are sent to it). A read that fails records no count, and
+      // billing.later fails on it; the answers are still sent.
+      await step('billing.before', async () => {
+        const age = Date.parse(enc.progress?.server_time) - Date.parse(enc.progress?.finished_at);
+        const waitMs = enc.progress?.phase !== 'done' ? 0
+          : Number.isFinite(age) ? Math.min(CHARGE_WAIT_MS, Math.max(0, CHARGE_WAIT_MS - age)) : CHARGE_WAIT_MS;
+        rowsBefore = await documentRowsFor(page, ctx, enc, rows => rows.some(row => row.kind === 'document_charge'), waitMs);
+      });
+    }
     await step('answers', async () => {
       if (mode === 'answers-file') {
         await sendTheAnswersFile();
@@ -4753,6 +5505,62 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
       add(check('viewport.390', record.viewport.scroll_width <= record.viewport.client_width + 1,
         `at 390x844 the page is ${record.viewport.scroll_width} px wide in a ${record.viewport.client_width} px viewport`));
     });
+    // Release 4 (R4-2: later rounds are free): after every round the walk made - and after the document's page was
+    // measured at 390 (the viewport step), as it always was - the document is still charged once (or, never written done,
+    // not at all), and the Billing view lists it. The answers-file mode is the run that makes a document's later round
+    // (--hold-answers, then --encounter with --answers), so it is judged too (round 2 of lane RL, RL-r2-0-1): the walk's
+    // round charges the document an earlier run uploaded nothing - its charges on every page of J2 back to its upload
+    // are as many after that round as the 'billing.before' step read before it, and were at most one (round 3 of lane
+    // RL, RL-r3-0-0: round 2's rule, at most one charge on the first page read after the round, passed a document never
+    // billable - R4-2: an upload while billing was off is never charged - that its answers round charged, and a second
+    // charge once the first had left that page) - and the Billing view lists it whenever the ledger's first page, which
+    // the view shows, names it.
+    if (billed !== null) {
+      await step('billing.later', async () => {
+        const done = record.phases.includes('done');
+        const read = await billingLedgerFor(page, ctx, enc, () => true);
+        const rows = (read.ledger || []).filter(row => isObject(row?.document) && row.document.id === enc.id);
+        const chargesOf = found => found.filter(row => row.kind === 'document_charge').length;
+        if (mode === 'upload') {
+          const charges = chargesOf(rows);
+          add(check('billing.charge.once', read.status === 200 && charges === (done ? 1 : 0), read.status !== 200 ? `GET /api/billing answered ${read.status}`
+            : `${charges} charge row(s) after ${record.rounds.length} round(s): ${done ? 'one' : 'none'} wanted - later rounds are free`));
+          // round 2 of lane RL (RL-r2-0-3): the activity CSV holds the charge the ledger holds, once, as J3 writes it
+          const csvAfter = await readBillingCsv(page, ctx, ctx.scan);
+          add(...billingCsvChargeChecks(ctx.session, csvBefore, csvAfter, enc, billed, done),
+            ...checkScan('scan.billing.later', [...(csvBefore?.hits?.header || []), ...(csvBefore?.hits?.file || []), ...csvAfter.hits.header,
+              ...csvAfter.hits.file], 'the activity CSV read around the document\'s upload'));
+        } else {
+          const after = await documentRowsFor(page, ctx, enc);
+          const charges = chargesOf(after.rows);
+          const before = rowsBefore?.status === 200 ? chargesOf(rowsBefore.rows) : null;
+          record.billing = { price_cents: billed, phase: enc.progress?.phase ?? null, rows: after.rows.length, charges, charges_before: before,
+            waited_ms: read.waited_ms, waited_before_ms: rowsBefore?.waited_ms ?? null };
+          const rounds = `${record.rounds.length} round(s)`;
+          const problem = after.status !== 200 ? ledgerReadProblem(after.status)
+            : rowsBefore === null ? 'the ledger was not read before the walk\'s round'
+              : rowsBefore.status !== 200 ? `the read before the walk's round: ${ledgerReadProblem(rowsBefore.status)}`
+                : before > 1 ? `${before} charge row(s) named the document before the walk's round: at most one wanted`
+                  : charges !== before ? `${charges} charge row(s) after ${rounds}, ${before} before the walk's round: the same wanted - later rounds are free`
+                    : null;
+          add(check('billing.charge.once', problem === null, problem
+            ?? `${charges} charge row(s) after ${rounds}, as before the walk's round - later rounds are free`));
+        }
+        // a document no row of the ledger's first page names is not in the view, which shows that page: it was never
+        // billable, or its rows left that page
+        const listed = mode === 'upload' || rows.length ? enc : null;
+        add(...billingViewChecks(ctx.session, await readBillingView(page, ctx, listed), listed));
+      });
+    } else if (ctx.session?.billing === null) {
+      // billing off (G1; round 1, RL-r1-0-6): the sidebar draws no billing line - read where the page stands, the
+      // frame's sidebar on the document's page (there is no Billing view to visit)
+      await step('billing.later', async () => add(...billingViewChecks(ctx.session, await page.evaluate(readBillingDom), enc)));
+    }
+    // release 4: every menu view at 390x844 - the Billing view among them - with no sideways scroll
+    await step('views', async () => {
+      record.views = await measureMenuViews(page, ctx);
+      add(...menuViewsChecks(record.views));  // round 1, RL-r1-0-2: #billing drawn by its own route, or a failure
+    });
     await step('ops', async () => add(...opsChecks(await probeOps(page, ctx, sessions.anonymous, enc))));
     record.encounter = summarize(enc);
   }
@@ -4839,7 +5647,7 @@ async function main(argv) {
     environment: { node: process.version, playwright: require(path.join(PLAYWRIGHT, 'package.json')).version, browser: null,
       denylist: denylist().schema, contract: contract().schema },
     credentials: { username: creds.username, file_mode: creds.mode },
-    session: null, health: null, control: null, idle_stays: 0, run_checks: [], documents: [], summary: null, run_error: null,
+    session: null, health: null, control: null, billing: null, idle_stays: 0, run_checks: [], documents: [], summary: null, run_error: null,
     // release 3, what the judge reads (judge.py format_pair.walk): A5 here; I7 only from the export mode's evidence, which
     // adds the practice export and the PDF scan (walk.cjs --practice-export)
     a5_found_answer_changed: false, i7: null, i7_passed: false,
@@ -4852,6 +5660,7 @@ async function main(argv) {
   const ctx = { base: opts.baseUrl, admin: opts.adminUrl, out: opts.out, deadlineSeconds: opts.deadlineSeconds, scan: null,
     hits: null, session: null, idleStays: 0 };
   page.on('response', response => { captureResponse(response, ctx).catch(() => {}); });
+  const pageErrors = watchPageErrors(page);  // round 4 of lane RL (RL-r4-0-3): every uncaught error, from the sign-in on
   const anonymous = await playwrightRequest.newContext();
   const door = await playwrightRequest.newContext();  // the member at the admin door: no cookie of the customer session
   try {
@@ -4882,6 +5691,17 @@ async function main(argv) {
     if (open.length) {
       throw new Error(`refusing to upload: the operator gate's control did not pass (${open.join(', ')}), so no 404 the customer is answered could be believed`);
     }
+    // release 4 (the lead's R4-2 and R4-3; J1 to J3): the practice's billing as the session serves it, its summary and
+    // its CSV read and scanned, and no upload while the practice cannot pay for one - the answers-file mode uploads
+    // nothing, so its run is never stopped here (round 2 of lane RL, RL-r2-0-1); what it found stays in run_checks
+    evidence.billing = billingRecord(ctx.session);
+    const funded = billingFundedChecks(ctx.session, opts.mode);
+    const billing = await readBillingApi(page, ctx, runScan);
+    evidence.run_checks.push(...funded, ...billingApiChecks(ctx.session, billing.summary), ...billingCsvChecks(ctx.session, billing.csv),
+      ...checkScan('scan.billing', [...billing.hits.json, ...billing.hits.header, ...billing.hits.file], 'the practice\'s billing answers and its CSV'));
+    if (opts.mode !== 'answers-file' && funded.some(item => item.status === 'fail')) {
+      throw new Error(`refusing to upload: ${funded[0].reason}`);
+    }
     for (const doc of docs) {
       if (stopRequested(opts.out)) {
         evidence.run_error = 'stopped: a STOP file is present in the evidence directory; no further upload was made';
@@ -4904,6 +5724,8 @@ async function main(argv) {
     await door.dispose().catch(() => {});
     await browser.close();
     evidence.idle_stays = ctx.idleStays;
+    // round 4 of lane RL (RL-r4-0-3): an uncaught page error fails the run, whatever the billing mode
+    evidence.run_checks.push(...pageErrorChecks(pageErrors));
     evidence.finished_at = isoNow();
     const passed = evidence.documents.filter(doc => doc.result === 'pass').length;
     evidence.summary = { documents: evidence.documents.length, selected: docs.length, passed,
@@ -4950,6 +5772,22 @@ module.exports = {
   verifyDocument, pageDrawsRound, ROUND_DRAWN_MS,
   // decisions-3 M-Q2: no bundle read on live
   LIVE_WEB_PORTS, liveSite, readBundle,
+  // release 4 (the lead's R4-2 and R4-3; lane S0's contract, J1 to J3, D and R)
+  BILLING_OFF, BILLING_CSV_HEADER, BILLING_CSV_NAME, CHARGE_WAIT_MS, MENU_VIEWS, OPS_GET_PATHS, OPS_POST_PATHS, OWN_ID_PROBES,
+  dollarsOf, csvRows, billingRecord, billingFundedChecks, billingApiChecks, billingCsvChecks, priceLineChecks, chargeProblems,
+  billingViewChecks, readBillingApi, billingLedgerFor, readBillingDom, readBillingView, measureMenuViews, probeOps,
+  // round 1 of lane RL (RL-r1-0-2): the menu views' judge, the Billing view's own root, and the measure it is read with
+  menuViewsChecks, billingViewDrawn, measureViewport,
+  // round 1 of lane RL (RL-r1-0-5): the price line as the doctor sees it
+  readPriceLine,
+  // round 2 of lane RL (RL-r2-0-2): the price line waited for as seen
+  priceLineShown, VIEW_SEEN_MS,
+  // round 2 of lane RL (RL-r2-0-3): J3's rows and amounts, and the CSV read around an upload
+  BILLING_CSV_AMOUNT, csvAmountOf, csvRowProblems, csvCellNames, billingCsvChargeChecks, readBillingCsv,
+  // round 3 of lane RL (RL-r3-0-0): the document's rows on every page of J2 back to its upload
+  LEDGER_PAGES_MAX, documentRowsFor, ledgerReadProblem,
+  // round 4 of lane RL (RL-r4-0-3): the page's uncaught errors
+  watchPageErrors, pageErrorChecks,
 };
 
 if (require.main === module) {

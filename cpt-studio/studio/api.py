@@ -1,4 +1,4 @@
-"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-11-28). Session auth; CSRF enforced on every POST by
+"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-11-30). Session auth; CSRF enforced on every POST by
 the middleware; every response no-store (access.SecurityHeadersMiddleware).
 
 Every handler resolves the caller's ACTIVE membership first and scopes every row through it, so another workspace's
@@ -8,9 +8,11 @@ the member reads is one of this module's own sentences (api_view: never an excep
 record - runs, models, usage, hashes, the coding review's whole answers - is a platform operator's, under /ops/.
 
     GET  /api/session                               customer.session_json
-    GET  /api/encounters[?list=documents|queue|recent][&before=<cursor>]
+    GET  /api/encounters[?list=documents|queue|recent|finished][&state=<state>][&sort=<sort>][&before=<cursor>]
                                                     customer.list_page: one page of a list (release 2, R2-19), with the
-                                                    next page's cursor and, on a first page, the list's total
+                                                    next page's cursor and, on a first page, the list's total; release
+                                                    4 (lane SV, CONTRACT J7): the finished list, and the documents
+                                                    list's state filter and sort
     POST /api/encounters/search                     {text, before}: customer.search_page, one page of the practice's
                                                     documents whose row holds the words (R2-20)
     POST /api/encounters                            an upload or a paste (multipart); starts coding round 1
@@ -46,8 +48,8 @@ from django.utils.crypto import salted_hmac
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
 
-from . import audit, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models, paging, rate
-from . import read_audit, request_meta, security_events, session_store, sessions
+from . import audit, billing, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
+from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions
 from .access import active_membership, scoped_encounter
 from .fable.document import STORAGE_TEXT
 from .storage import OriginalCorrupted
@@ -152,6 +154,8 @@ def api_view(view=None, *, contract=True):
         except jobs.Refused as exc:
             message = str(exc) if str(exc) in job_refusals() else NOT_SAVED
             return JsonResponse({'error': message, 'details': {}}, status=409)
+        except billing.Refused as exc:  # release 4 (S0): uploads, or a retry of a document not yet charged, paused
+            return JsonResponse({'error': exc.message, 'details': {'billing': exc.code}}, status=409)
         except Http404:
             return JsonResponse({'error': 'Not found.'}, status=404)
         except PermissionDenied as exc:
@@ -283,6 +287,11 @@ def session(request):
 # before anything is read or recorded; a cursor is exactly one the API gave (studio.paging, written as cursor_of writes
 # it), and the recent five have no later page. Each page served is recorded before it leaves - member.list naming the
 # documents it showed, in order, with its list and cursor - and a later page first counts toward the member's limit.
+# Release 4 (lane SV; CONTRACT J7): list=finished (since the member's previous sign-in, customer.previous_sign_in), and
+# for list=documents ?state= and ?sort= - each refused 400 as an unknown list is, before anything is read or recorded,
+# when unknown, empty, given twice or given with another list; recorded as the fixed words they are (filters.state,
+# filters.sort), and only when asked, so a page asked as release 3 asks it is recorded as release 3 records it. A later
+# page by title or date reads its cursor's row first (customer.sorted_position), before the member's limit is counted.
 
 LIST_UNKNOWN = 'That list is not available.'
 LIST_CURSOR_UNREADABLE = 'That part of the list could not be read. Open the list again.'
@@ -295,17 +304,32 @@ def _cursor_read(raw):
 
 
 def _list_asked(request):
-    """(the list a GET /api/encounters asks for, its cursor or None); ApiError 400 for anything else - a list not served,
-    a parameter given twice, a cursor that is no cursor of this API, or a cursor on the recent five."""
+    """(the list a GET /api/encounters asks for, its cursor or None, its state filter or None, its sort or None);
+    ApiError 400 for anything else - a list not served, a parameter given twice, a cursor that is no cursor of this
+    API, or a cursor on the recent five. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.COUNT_STATES) and
+    ``sort`` (one of customer.LIST_SORTS) are the documents list's alone - an unknown or empty one, or either on another
+    list, answers LIST_UNKNOWN - and a sorted list's cursor is one its sort writes (customer.read_sorted_cursor's form:
+    the row it names is read by the view, sorted_position)."""
     names, cursors = request.GET.getlist('list'), request.GET.getlist('before')
+    states, sorts = request.GET.getlist('state'), request.GET.getlist('sort')
     if len(names) > 1 or (names and names[0] not in customer.LIST_NAMES):
         raise ApiError(400, LIST_UNKNOWN)
     which = names[0] if names else customer.LIST_DOCUMENTS
+    if (len(states) > 1 or len(sorts) > 1 or ((states or sorts) and which != customer.LIST_DOCUMENTS)
+            or (states and states[0] not in customer.COUNT_STATES) or (sorts and sorts[0] not in customer.LIST_SORTS)):
+        raise ApiError(400, LIST_UNKNOWN)
+    state, sort = (states[0] if states else None), (sorts[0] if sorts else None)
     if not cursors:
-        return which, None
-    if len(cursors) > 1 or which == customer.LIST_RECENT or _cursor_read(cursors[0]) is None:
+        return which, None, state, sort
+    if len(cursors) > 1 or which == customer.LIST_RECENT:
         raise ApiError(400, LIST_CURSOR_UNREADABLE)
-    return which, cursors[0]
+    if (sort or customer.DEFAULT_SORT) == customer.DEFAULT_SORT:
+        readable = _cursor_read(cursors[0]) is not None
+    else:
+        readable = customer.read_sorted_cursor(sort, cursors[0]) is not None
+    if not readable:
+        raise ApiError(400, LIST_CURSOR_UNREADABLE)
+    return which, cursors[0], state, sort
 
 
 def _later_page_counted(request, membership):
@@ -333,14 +357,28 @@ def encounters(request):
     with - so the record says exactly which rows were shown, whatever the page."""
     membership = active_membership(request.user)
     if request.method == 'GET':
-        which, before = _list_asked(request)
+        which, before, state, sort = _list_asked(request)
+        position = None
+        if before is not None and sort in customer.SORT_LOOKED_UP:  # release 4 (lane SV): the cursor's row, read first
+            position = customer.sorted_position(membership, sort, before)
+            if position is None:
+                raise ApiError(400, LIST_CURSOR_UNREADABLE)
         if before is not None:
             _later_page_counted(request, membership)
+        # release 4 (lane SV; CONTRACT J7): the finished list is bounded by the member's previous sign-in
+        since = (customer.previous_sign_in(request.user, request_meta.sign_in_ref(request))
+                 if which == customer.LIST_FINISHED else None)
         as_of = timezone.now()
-        page = customer.list_page(membership, which, before)
+        page = customer.list_page(membership, which, before, since=since, state=state,
+                                  sort=sort or customer.DEFAULT_SORT, position=position)
         shown = [row['id'] for row in page['encounters']]
+        filters = {'list': which, 'before': before}
+        if state is not None:  # release 4 (lane SV): the filter and the sort asked, as fixed words; none as release 3
+            filters['state'] = state
+        if sort is not None:
+            filters['sort'] = sort
         _recorded(request, read_audit.MEMBER_LIST, workspace_id=membership.workspace_id, encounter_ids=shown,
-                  count=len(shown), as_of=as_of, filters={'list': which, 'before': before})
+                  count=len(shown), as_of=as_of, filters=filters)
         return JsonResponse(_page_in_practice(page, membership))
     if request.method != 'POST':
         raise ApiError(405, 'Method not allowed.')
@@ -453,15 +491,23 @@ def answers(request, encounter_id):
     data = _payload(request)
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
+    # Release 4 (lane S0's hook): each send starts the document's next round - after a failed or stopped round a date
+    # correction or a change does too, the same restart as a Retry - so each runs inside billing.restart_guard, the one
+    # hook every restart passes (nothing while billing is off). The body is read first: a send this API refuses for its
+    # shape is answered 400 without the guard.
     if not decisions.release_3_send(data):
-        round_ = decisions.record_answers(encounter, request.user, decisions.answer_items(data.get('answers')))
+        items = decisions.answer_items(data.get('answers'))
+        with billing.restart_guard(encounter):
+            round_ = decisions.record_answers(encounter, request.user, items)
         return JsonResponse({'round': customer.round_json(round_)}, status=201)
     corrected = ''
     if data.get('service_date') is not None:
         corrected = _service_date(data['service_date'])
         if not corrected:
             raise ApiError(400, CORRECTED_DATE_FORM)
-    round_ = decisions.record_changes(encounter, request.user, decisions.change_send(data, corrected))
+    send = decisions.change_send(data, corrected)
+    with billing.restart_guard(encounter):
+        round_ = decisions.record_changes(encounter, request.user, send)
     return JsonResponse({'round': customer.round_json(round_)}, status=201)
 
 
@@ -497,7 +543,9 @@ def stop(request, encounter_id):
 def resume(request, encounter_id):
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
-    if jobs.resume(encounter, request.user) is None:
+    with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
+        job = jobs.resume(encounter, request.user)
+    if job is None:
         raise ApiError(409, 'There is no stopped coding review to resume.')
     return JsonResponse({'resumed': True}, status=201)
 
@@ -509,7 +557,8 @@ def retry(request, encounter_id):
     encounter with no round) - decisions.retry."""
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
-    round_ = decisions.retry(encounter, request.user)
+    with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
+        round_ = decisions.retry(encounter, request.user)
     return JsonResponse({'round': customer.round_json(round_)}, status=201)
 
 

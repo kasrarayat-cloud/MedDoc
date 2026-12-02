@@ -30,7 +30,13 @@ withdrew which; the approved report's answers this coding review used - found, t
 answer outside the document is not part of the medical record (with the answer step off for the workspace and every
 answer typed, the practice's typed answers alone and the sentence without the choice: INT-PREP's refutation of
 2ba08eb7e, finding 2); the corrected date of service. The format is then cpt-studio-customer-export@4. A snapshot with
-nothing of it builds release 2's report exactly, @3 (U-Q4).
+nothing of it builds release 2's report exactly, @3 (U-Q4) - with release 3.1's two changes, which every report carries.
+
+Release 3.1 (R4-7): the ® after "CPT" where the report names the code set - its title ("CPT® coding summary", "Approved
+CPT® codes"), the draft's heading and row caption ("CPT® suggestions", "CPT® suggestion") and its sentence for a round
+with no code - and the AMA's line on every page, which studio.physician_pdf draws (studio.ama). "CPT STUDIO" and the
+footer's "CPT-<ref>" name the product and the encounter, not the code set, and keep none. The format labels stay
+@3 and @4: they name what a report holds, and the line is a fixed notice of every report, as the synthetic footer is.
 """
 from __future__ import annotations
 
@@ -236,7 +242,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     text_source = _text_source(encounter)
     items = snap['items']
     r3 = snap.get('release_3') or {}
-    shown3 = bool(r3.get('shown'))  # release 3 (R3-17): False builds release 2's report exactly (U-Q4)
+    shown3 = bool(r3.get('shown'))  # release 3 (R3-17): False builds release 2's report (U-Q4), 3.1's line and marks aside
     extras = (r3.get('lines') or {}) if shown3 else {}
     rows = []
     for position, item in enumerate(items, start=1):
@@ -257,7 +263,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
                     and decision.reviewer_kind == models.User.AGENT:
                 details.append(AGENT_LINE)
             details += _line_words(extras.get(item['line']))
-            row = pdf.CodeRow(code=item['code'], caption='CPT suggestion', label=item['status_label'],
+            row = pdf.CodeRow(code=item['code'], caption='CPT® suggestion', label=item['status_label'],
                               details=tuple(details), status=_row_state(item))
         rows.append(pdf.CodeRow(
             code=row.code, caption=row.caption, label=row.label, details=row.details,
@@ -339,12 +345,12 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
                                     f'{approved_count} approved · {rejected_count} rejected' if decided
                                     else 'No saved approval')]
         subtitle = f'The codes from coding review {number}, their evidence and what still needs your decision.'
-        codes_heading, side = 'CPT suggestions', 'Status and saved decision of each line'
+        codes_heading, side = 'CPT® suggestions', 'Status and saved decision of each line'
         closing_title = 'Prepared for a professional decision.'
         closing_text = ('This draft lists the coding review\'s suggestions and the decisions saved so far. It is not a '
                         'coding determination and not a claim: a qualified reviewer must assess each code before use. '
                         'Synthetic data, not for billing or claims.')
-        empty = 'The coding review found no CPT code to report for this document.'
+        empty = 'The coding review found no CPT® code to report for this document.'
     if agent_approvals:
         # qualified unless the agent made every current decision: a human's approval or rejection beside its own
         # approvals makes the review a mixed one, whose agent approvals are marked on each code
@@ -378,7 +384,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         status_line='APPROVED CODES' if kind == APPROVED else 'DRAFT · REVIEW REQUIRED',
         identity_line=identity, header_title=title, header_suffix=f'{ref} · Coding review {number}',
         report_ref=f'CPT-{ref} · r{number}', footer_note=SYNTHETIC_FOOTER,
-        eyebrow='The encounter, at a glance', title='Approved CPT codes' if kind == APPROVED else 'CPT coding summary',
+        eyebrow='The encounter, at a glance', title='Approved CPT® codes' if kind == APPROVED else 'CPT® coding summary',
         subtitle=subtitle, strip=strip, metrics=metrics, codes_heading=codes_heading, codes_side_note=side,
         rows=tuple(rows), empty_rows_text=empty, review_title=review_title, review_items=review_items,
         record=tuple(record), evidence_eyebrow='The reasons, in the record', evidence_title=evidence_title,

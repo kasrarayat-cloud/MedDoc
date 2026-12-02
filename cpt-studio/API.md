@@ -1,6 +1,6 @@
 # CPT Studio customer API
 
-Client contract `customer-2026-11-28` (`studio/client_contract.py`; the fix passes' line identity, the id of each
+Client contract `customer-2026-11-30` (`studio/client_contract.py`; the fix passes' line identity, the id of each
 decision shown, which an undo names, and the round an export names). Handlers:
 `studio/api.py`; every payload is built by `studio/customer.py` from stored rows on each request.
 `ops/verification/customer-contract.json` lists the keys and `ops/verification/customer-denylist.json` what a customer
@@ -14,7 +14,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ## Conventions
 
 - **Session authentication** (`/login/`). A call without a session answers `401 {"error": "Sign in to continue."}`.
-- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-11-28` on every API call. A call without it,
+- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-11-30` on every API call. A call without it,
   or naming another build (a tab left open across an install), answers `409 {"error": "CPT Studio was updated. Reload
   this page to continue.", "error_code": "client_outdated"}` before the view runs. Downloads and the in-page view of the
   original are browser navigations and are outside the contract.
@@ -28,7 +28,8 @@ reload by the client header (below) before any of these is read, so it never rea
   `404` not found, `409` not now (a job is running, the round is not done, nothing to resume). No exception or stored
   text is ever echoed.
 - **Responses** are `Cache-Control: no-store`. Timestamps are UTC ISO 8601 with `Z`, to the second.
-- **What a customer never sees**: a vendor or model name, tokens, costs, hashes, run or request ids, the word provider,
+- **What a customer never sees**: a vendor or model name, tokens, costs (what the coding review cost: release 4 shows a
+  practice its own price, balance, bill and credit, never an AI cost), hashes, run or request ids, the word provider,
   or anything under `/ops/` (the platform-operator console, which answers a customer 404). An `ETag` on an `/api/`
   answer (release 2: only the in-page view of a PDF carries one) is a quoted UUID, never a hash; `ops/scan_customer.py`
   and the walk refuse any other.
@@ -102,7 +103,9 @@ reload by the client header (below) before any of these is read, so it never rea
  "role": "owner|reviewer|viewer", "can_review": true, "can_manage_team": false,
  "acknowledgement": "<the exact text an approval must send back>",
  "diagnosis_acknowledgement": "<the exact text a diagnosis's approval must send back>",
- "counts": {"documents": 3, "queue": 1}}
+ "counts": {"documents": 3, "queue": 1,
+            "states": {"processing": 0, "stopped": 0, "failed": 0, "awaiting_answer": 1, "needs_review": 0,
+                       "ready": 0, "reviewed": 2, "no_codes": 0, "earlier": 0}}}
 ```
 
 Release 3 (R3-9, R3-15): `diagnosis_acknowledgement` is the attestation a diagnosis's approval carries (a person's or
@@ -114,11 +117,20 @@ panel (`/api/members`).
 `counts.queue` is the documents waiting on a member (questions to answer, codes to review or approve): the same rule
 as the Review queue's list, so the two agree. An agent's acknowledgement says it is an automated agent.
 
+Release 4 (CONTRACT J7): `counts.states` is the practice's live documents by the state each list row shows -
+`processing`, `stopped`, `failed`, `awaiting_answer`, `needs_review`, `ready`, `reviewed`, `no_codes` and
+`earlier`, every one present, 0 when none - where `earlier` is a document with no coding round and every other
+state is a document with a round and that state: the rule the documents list's `state` filter reads, so each count
+is the number of rows that filter pages through, and `awaiting_answer` + `needs_review` + `ready` is `counts.queue`.
+One statement. A document with a round whose stored state is none of today's - the word `earlier` among them,
+which no document with a round shows - is counted under none and found by no `state` filter, as the queue leaves
+it out (the app phase recomputes every stored state at each install, so none exists afterwards).
+
 Release 2 (R2-17): the page shell (`GET /`) carries this same payload, from the same function, in
 `<body data-session-json="...">` (HTML-escaped JSON), so a page load needs no session request; the page asks for it
 again at most once a minute on document opens, and after its own acts.
 
-### `GET /api/encounters[?list=documents|queue|recent][&before=<cursor>]`
+### `GET /api/encounters[?list=documents|queue|recent|finished][&state=<state>][&sort=<sort>][&before=<cursor>]`
 
 One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
 
@@ -132,6 +144,24 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
 
 - `list`: `documents` (the default, with no `list`), `queue` (the documents waiting on a member: a state of
   `awaiting_answer`, `needs_review` or `ready`, and a coding round) or `recent` (the Overview's five).
+- `finished` (release 4): the documents whose latest coding round was written done after the member's previous
+  sign-in - the account's successful sign-in at the practice's door before the one of this session, read from the
+  sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
+  running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
+- `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
+  whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it.
+- `sort` (release 4; the documents list only): `-uploaded` (the default: today's order), `uploaded` (its exact
+  reverse), `title`, `-title`, `state`, `-state`, `service_date`, `-service_date`. The title is compared lower-cased,
+  in code point order; the state by the label the page shows (Could not finish, Earlier review, Needs your review,
+  No codes found, Processing, Questions for you, Ready for approval, Reviewed, Stopped); the service date as the
+  row shows it, a document without one last in either direction; documents of an equal key newest first. A sorted
+  list's `next` is its own cursor - `<sort>~<YYYYMMDDTHHMMSS.ffffffZ>~<id>`, and for the state sort
+  `<sort>~<a digit>~<YYYYMMDDTHHMMSS.ffffffZ>~<id>` - a position only, never a title or a date; send it back with
+  the same `sort` (and `state`). A later page by title or date reads its cursor's document again: when it is gone,
+  or the cursor is not one this sort wrote, the answer is the unreadable cursor's 400, before anything is counted.
+- An unknown, empty or repeated `state` or `sort`, or either given with another list than `documents`, answers
+  `400 {"error": "That list is not available."}`, with nothing read or recorded.
+- The page's read record names `filters.state` and `filters.sort` as asked (fixed words), and only when asked.
 - `documents` and `queue` hold 50 rows a page, `recent` 5. `next` is the cursor of the next page - a UTC time to the
   microsecond and an id, `<YYYYMMDDTHHMMSS.ffffffZ>~<id>`, a position only - or `null` when nothing follows (always
   for `recent`). Ask for the next page with `?before=<next>` (and the same `list`); there is no page size to choose.
@@ -187,7 +217,7 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
- round: {number, trigger, finished_at, automatic, found_used} | null,
+ round: {number, trigger, finished_at, automatic, found_used, icd10, date_correction} | null,
  codes: [{line, code, units | null, modifiers[] | null, status, status_label, reason,
           second_check: {agrees: true|false|null, reason},
           question | null, quotes: [{text, page}],
@@ -207,6 +237,13 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
  service_date_corrected: {date, by, at | null} | null,
  can_correct_date}
 ```
+
+Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
+finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the
+date of service started the round - an answers round, not the automatic one, coded with ICD-10 on, whose
+corrected date differs from the round before it, itself coded with ICD-10 on. Where the round before was coded with
+ICD-10 off it cannot be told, and it is false. Both are false for a round coded with ICD-10 off. Every act that
+answers `{"round": ...}` carries the same two keys.
 
 Release 3 (R3-15; rulings D-X-64, D-X-66, D-X-74). Every new key is present on every encounter and row, `[]` or `null`
 where it does not apply: for a round coded with ICD-10 off, with the answer step off, or in a workspace outside the
@@ -324,7 +361,12 @@ round).
   since (CPT Studio's withdrawal, which starts no round), another release installed for a round whose notes are checked
   again on reading, or the answer step switched on or off for a draft whose round offers answers found, or for such an
   approved report, makes it earlier. States are compared by what was committed, never by time: a withdrawal or an
-  install in flight while the report was made marks it earlier once it commits.
+  install in flight while the report was made marks it earlier once it commits. Release 3.1 (R4-7; its refutation,
+  complete-0 and -1): the state also names the AMA's line the report was drawn with, so a report made before release
+  3.1 - which records no line, or no state at all, and prints none - or before the line's words changed (the AMA's own
+  wording, another year) is earlier, and asking for that report again makes it again with the line as it is now; the
+  TXT and CSV exports of an earlier release are earlier for the same reason. The page's sentence for an earlier report
+  is unchanged ("made before a later decision or coding review").
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 
@@ -393,7 +435,9 @@ once, as made: an immutable export and its `export.created` audit row. Making on
 decision, round or state and sends nothing to the coding service. Format `cpt-studio-customer-export@3`, or `@4` for a
 report that carries release 3's content (below); a report with none of it - no diagnosis and no answer found in the
 document, as for every document coded only with both features off (no round coded with ICD-10 on, no answer found) - is
-release 2's, byte for byte (the lead's U-Q4); turning the features off later does not make an earlier document's
+release 2's report with release 3.1's AMA line on every page and its ® marks, and nothing else changed (the lead's
+U-Q4; R4-7: `tests/test_physician_report_r3.py` holds it to release 2's own modules with exactly those changes,
+`RELEASE_31_PDF` and `RELEASE_31_REPORT`), still `@3`; turning the features off later does not make an earlier document's
 report release 2's (a round coded with ICD-10 on keeps its diagnoses; answers found stay listed). The draft lists what
 the latest round offers of the answers found only with the answer step on for the workspace, as the page shows it:
 
@@ -471,7 +515,8 @@ unchanged by it.
 
 The stored export, byte for byte, as an attachment with its format's content type, `Cache-Control: no-store` and no
 hash header; `404` outside the caller's workspaces. An export is never made again on download: one made from an earlier
-round, or before a later decision, is served exactly as it was made and listed with `current: false`.
+round, or before a later decision - or before release 3.1's AMA line, which it then does not carry -, is served exactly
+as it was made and listed with `current: false`.
 
 ### `GET /api/members` (owners only)
 
@@ -495,6 +540,53 @@ denylist forbids in every other payload; a reader of this one exempts it.
 `active` (400), a reviewer or viewer (403), someone of another practice (404), the owner's own access or the practice's
 last active owner (409). A person left with no active membership is signed out everywhere, and loses the practice at
 their next request. Each change is an audit row naming the owner (`member.access_off`, `member.access_on`).
+
+### Release 4: billing (lane S0's contract; lane BS builds the views)
+
+Every amount is a whole number of US cents; one flat price a document, charged once when its first coding review
+finishes (the lead's R4-2), from a prepaid balance that may use credit down to the practice's credit limit (R4-3) or on
+a monthly bill (R4-4). There is no payment company (R4-5): an owner asks to add funds and CPT Studio records the payment.
+While billing is off (`CPT_STUDIO_BILLING=off`, the default) the session's `billing` is `null` and each endpoint below
+answers `404 {"error": "Not found."}`, reading and recording nothing. The frozen request and answer shapes are
+`ops/verification/customer-contract.json`'s `billing_session`, `billing`, `billing_funds_request`, `billing_method` and
+`billing_refused`; until lane BS lands each route answers `501 {"error": "This is not available yet.", "details": {}}`.
+
+- `GET /api/session` adds `billing`: `method`, `price_cents`, `balance_cents`, `held_cents`, `credit_limit_cents`,
+  `credit_used_cents`, `available_cents` and `documents_left` (null for a monthly bill), `state` (`ok`, `low`,
+  `paused`), `paused` (`funds`, `bill_overdue` or null), `can_upload`, `can_act` (an owner), `bill`, `unpaid_bill` and
+  `funds_request`.
+- `GET /api/billing[?before=<cursor>]` (any member): the block, a page of the ledger (each row's kind, the server's text
+  and detail, the document it names, its signed amount, whether it is on a bill, and the balance after), the next
+  page's cursor, the bills and the requests to add funds. Recorded as `member.billing`, naming the documents shown.
+- `GET /api/billing/activity.csv` (any member; a download, outside the client contract): When, What, Document, Amount,
+  On the monthly bill, Balance after; recorded as `member.billing_download`.
+- A reversal (the lead's R4-19, with the owner's D509): CPT Studio reverses one recorded payment or one bonus, in full,
+  with new rows - never an edit. They read as rows of the same `kind` (`payment` or `bonus`) with negative amounts:
+  "Payment reversed: entered in error", "Payment reversed: returned unpaid (the check or transfer did not clear)" or
+  "Bonus reversed: entered in error", the detail naming the payment or bonus reversed (and, for a payment written in
+  parts, what each part takes back and from where); never who reversed it or who asked. Each part is taken back from
+  where its money now is: from the balance first when a refund of its bill's charge, written after the payment, moved
+  the payment's money there and the balance still holds it - or holds it beneath credit in use, which the reversal
+  then puts in use again (the bill and the balance then read as they would had the payment never been recorded) -
+  else from the bill, never below nothing paid; money a document charged from the balance spent since, or a later
+  payment or bonus, is never taken in its place, and what an earlier reversal took back from the balance was its own
+  payment's money - the refunds of that payment's bill written after it, as much as it paid there - never the money
+  another payment freed. A bill it makes owe again reads `due` again, with its `pauses_on` the later of
+  its own and the reversal's date plus 15 days (a bill on or past its pause day while it owed keeps it); what was paid
+  in total, and so the credit limit, counts the payment no more; a funds request whose payment was reversed reads
+  `answered: false` again. `unpaid_bill` is the closed bill still owing that pauses uploads first (its `pauses_on`,
+  then its month) - the oldest, unless a reversal moved a pause day - and a payment pays the bills owed in that order.
+- A closed practice (the lead's R4-20) still reads its billing; CPT Studio can record its payment of what it still
+  owes, refund a document charged after it closed, and reverse its payments and bonuses - nothing else.
+- `POST /api/billing/funds-request {amount_cents, client_key}` (owners, prepaid): `201 {funds_request, message}`; the
+  same `client_key` answers the same request. `403` another role, `400` an amount outside $8-$2,000 or not a multiple
+  of the price, `409` a monthly account or a closed practice. Nothing is paid on this site.
+- `POST /api/billing/method {method: prepaid|monthly}` (owners): `200 {billing, message}`; `403`, `400`, `409` (the
+  same method, a closed practice).
+- An upload, an answers send (a change or a corrected date included: each starts the document's next round), a
+  resume or a retry refused for billing answers `409 {"error": <the sentence>, "details": {"billing": "funds" |
+  "bill_overdue"}}` - only for a document not yet charged, while uploads are paused; a send refused for its shape is
+  answered `400` first.
 
 ## Known limits
 

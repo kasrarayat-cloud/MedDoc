@@ -9,6 +9,11 @@
     "bundle": "the served customer page HTML and every same-origin script and stylesheet it loads, whole (code identifiers such as a CSRF token or a request id variable are not wording, so the wording-only patterns skip it); not the pinned third-party PDF library the page imports on demand to draw a PDF (studio/static/studio/lib/pdfjs-<version>/, DECISIONS D368): byte-identical to its npm package, sealed by sha256 in its MANIFEST.json and by tests/test_frontend.py's own digest of every file, and never CPT Studio's own wording"
   },
   "allowed": ["cpt-studio-customer-report@1", "cpt-studio-customer-report@2", "cpt-studio-customer-export@3", "cpt-studio-customer-export@4", "cpt-studio-record-bundle@1", "cpt-studio-practice-export@1", "cpt.quillmd.com"],
+  "allowed_phrases_about": "Release 4 (the lead's R4-3; lane S0's contract, section 0 S0-7; lane RL): the word credit reaches a practice only in R4-3's own wording - 'Using credit: $X of $Y' and 'credit limit' - in the page's text and in a ledger row's text and detail as the server writes them (GET /api/billing's ledger; the activity CSV's What column, 'Credit limit changed by CPT Studio'). Each phrase below is matched as the patterns are (ASCII-only, case-insensitive: JavaScript 'gi' without 'u'; Python re.ASCII | re.IGNORECASE) and removed, on the surfaces it names only, after the 'allowed' strings and before any pattern runs; on every other surface - a response header above all - it is scanned as any text is, so the credit pattern still hits it. using_credit is the word credit right after 'Using' and white space and right before the colon, and nothing else: the walk reads the page a text node at a time, so the amounts may stand in nodes of their own, and they carry no word of the list; credit_limit is the two words whole with white space between them, so 'credit limits' is no phrase. The white space between a phrase's words is any run of JavaScript's \\s, written out as a class - [\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff] - because Python's re.ASCII \\s is [ \\t\\n\\r\\f\\v] alone: so a double space, a tab or a no-break space reads in ops/scan_customer.py, which matches the phrases on the text as served, as it reads in the walk, whose collapse() makes every run of white space one space first (round 4 of lane RL, RL-r4-0-4: with one literal space the scanner hit what the walk passed). 'credits', the word alone, 'Using credits' and 'Using credit' without its colon still hit, and the forbidden key credits stays forbidden (J1's keys credit_limit_cents and credit_used_cents were never a hit: '_' is a word character, so \\bcredits?\\b does not read 'credit_'). A reader that does not know this key - one written before release 4 - scans these phrases as any text, so it fails closed.",
+  "allowed_phrases": [
+    {"id": "using_credit", "surfaces": ["dom", "json", "file"], "source": "\\busing[\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+credit(?=:)"},
+    {"id": "credit_limit", "surfaces": ["dom", "json", "file"], "source": "\\bcredit[\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+limit\\b"}
+  ],
   "patterns": [
     {"id": "provider_name", "severity": "hard", "surfaces": ["dom", "json", "header", "file", "bundle"],
      "source": "(?<![a-z0-9])(?:corti|astra|fable|openai|anthropic|claude|gemini|google)(?![a-z0-9])"},
@@ -186,6 +191,33 @@
     {"surface": "json", "text": "Three haikus, two sonnets and an opuscule", "hits": []},
     {"surface": "dom", "text": "Erythema in the gastric corpus", "hits": []},
     {"surface": "dom", "text": "Open https://admin.quillmd.com/ to manage people.", "hits": ["admin_host"]},
-    {"surface": "dom", "text": "Doctors sign in at https://cpt.quillmd.com/login/.", "hits": []}
+    {"surface": "dom", "text": "Doctors sign in at https://cpt.quillmd.com/login/.", "hits": []},
+    {"surface": "dom", "text": "Using credit: $8.00 of $16.00", "hits": []},
+    {"surface": "dom", "text": "Using credit: ", "hits": []},
+    {"surface": "dom", "text": "USING CREDIT: $1,600.00 of $400.00", "hits": []},
+    {"surface": "json", "text": "Credit limit changed by CPT Studio", "hits": []},
+    {"surface": "file", "text": "Credit limit changed by CPT Studio", "hits": []},
+    {"surface": "dom", "text": "Your credit limit is $16.00.", "hits": []},
+    {"surface": "json", "text": "credit_limit_cents", "hits": []},
+    {"surface": "json", "text": "credit_used_cents", "hits": []},
+    {"surface": "header", "text": "Using credit: $8.00 of $16.00", "hits": ["credit"]},
+    {"surface": "header", "text": "Credit limit changed by CPT Studio", "hits": ["credit"]},
+    {"surface": "dom", "text": "credit", "hits": ["credit"]},
+    {"surface": "json", "text": "Using credits: 12", "hits": ["credit"]},
+    {"surface": "dom", "text": "Using credit", "hits": ["credit"]},
+    {"surface": "dom", "text": "credit limits", "hits": ["credit"]},
+    {"surface": "file", "text": "A credit of $8.00 for the review", "hits": ["credit"]},
+    {"surface": "dom", "text": "Using credit: $8.00 of $16.00, and 12 credits", "hits": ["credit"]},
+    {"surface": "json", "text": "Credit  limit changed by CPT Studio", "hits": []},
+    {"surface": "file", "text": "Credit\tlimit changed by CPT Studio", "hits": []},
+    {"surface": "json", "text": "Credit\u00a0limit changed by CPT Studio", "hits": []},
+    {"surface": "file", "text": "Using  credit: $8.00 of $16.00", "hits": []},
+    {"surface": "json", "text": "Using\u00a0credit: $8.00 of $16.00", "hits": []},
+    {"surface": "dom", "text": "Using \u00a0credit: $8.00 of $16.00", "hits": []},
+    {"surface": "header", "text": "Credit  limit changed by CPT Studio", "hits": ["credit"]},
+    {"surface": "json", "text": "credit  limits", "hits": ["credit"]},
+    {"surface": "json", "text": "Using  credit", "hits": ["credit"]},
+    {"surface": "file", "text": "Using\u00a0credits: 12", "hits": ["credit"]},
+    {"surface": "bundle", "text": "const line = 'Using credit: ' + used + ' of ' + limit;", "hits": []}
   ]
 }

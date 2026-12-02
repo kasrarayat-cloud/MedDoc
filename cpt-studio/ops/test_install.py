@@ -156,6 +156,19 @@ def _guarded_disposal_counts(image_id, env_bytes):
     return dict(DISPOSAL_COUNTS_ANSWER)
 
 
+# Release 4 (INT-r1-5-3): whether a revision has billing is read from its git tree (install.has_billing), and a
+# switch-back to one names --billing. Under the guard a test revision has it exactly when a test puts it in
+# BILLING_REVISIONS (empty: every world's earlier pair is release 3's, which reads no billing setting, so a switch-back
+# that leaves --billing out goes on as before) or patches has_billing; the real function, REAL_HAS_BILLING, is tested on
+# its own.
+REAL_HAS_BILLING = install.has_billing
+BILLING_REVISIONS = set()
+
+
+def _guarded_has_billing(revision):
+    return revision in BILLING_REVISIONS
+
+
 # Release 1 (A13): main() appends the phase's one-shot journal to the host's /var/log/cpt-studio through a root helper
 # at the end of every phase. Under the guard it is kept in JOURNALS_FLUSHED instead (the real flush, REAL_FLUSH_JOURNAL,
 # is tested on its own with its helper stood in for).
@@ -190,7 +203,8 @@ def guard_host():
                                    tls_policy_report=_guarded_tls_policy_report,
                                    has_health_digest=_guarded_has_health_digest,
                                    has_session_policy=_guarded_has_session_policy,
-                                   has_disposal=_guarded_has_disposal, disposal_counts=_guarded_disposal_counts),
+                                   has_disposal=_guarded_has_disposal, disposal_counts=_guarded_disposal_counts,
+                                   has_billing=_guarded_has_billing),
                mock.patch.dict(os.environ, {'RULED_ACT_MAX_SECS': str(
                    2 * install.STOP_SECONDS['worker'] + install.WORKER_PHASE_MARGIN)})]
     for patcher in patches:
@@ -686,16 +700,21 @@ class ArgumentTests(unittest.TestCase):
             return install.parse_args([*self.BASE, *extra])
 
     def refused(self, *extra):
-        with self.assertRaises(SystemExit) as caught, mock.patch('sys.stderr', io.StringIO()):
+        # release 4 (round 2 of lane RL, RL-r2-0-0): the refusal's words are kept, so a line can be held to its reason
+        stderr = io.StringIO()
+        with self.assertRaises(SystemExit) as caught, mock.patch('sys.stderr', stderr):
             install.parse_args([*extra] if extra and extra[0] == '--revision' else [*self.BASE, *extra])
         self.assertEqual(caught.exception.code, 2)
+        return stderr.getvalue()
 
     def test_valid_invocations(self):
         self.assertEqual(self.parse('--phase', 'preflight').phase, 'preflight')
+        # release 4 (round 1 of lane RL, RL-r1-0-4): app names billing's mode as it names the coder's
         args = self.parse('--phase', 'app', '--coding-mode', 'live', '--authorization-ref',
-                          'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md')
-        self.assertEqual((args.coding_mode, args.provider_mode), ('live', None))
-        self.assertEqual(self.parse('--phase', 'app', '--coding-mode', 'disabled').coding_mode, 'disabled')
+                          'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md', '--billing', 'enforce')
+        self.assertEqual((args.coding_mode, args.provider_mode, args.billing), ('live', None, 'enforce'))
+        self.assertEqual(self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off').coding_mode,
+                         'disabled')
         # release 1 (A8): the previous pair's Corti is started disabled (live is refused: no BAA), its coder as given
         args = self.parse('--phase', 'switch-back', '--provider-mode', 'disabled', '--coding-mode', 'live',
                           '--authorization-ref', 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md')
@@ -712,22 +731,32 @@ class ArgumentTests(unittest.TestCase):
         self.refused('--revision', 'A' * 40, '--receipts', '/tmp/r', '--phase', 'preflight')
         self.refused('--phase', 'install-everything')
         self.refused('--phase', 'preflight', '--provider-mode', 'live')
-        self.refused('--phase', 'app', '--pfs-zip', '/x/a.zip', '--coding-mode', 'disabled')
+        # release 4 (round 2 of lane RL, RL-r2-0-0): every app line below names --billing, so only its own guard can
+        # refuse it - without it, RL-r1-0-4's '--phase app needs an explicit --billing' refused each line whatever its
+        # own guard did, and these pins (exit 2 only) passed with any of those guards removed
+        self.refused('--phase', 'app', '--pfs-zip', '/x/a.zip', '--coding-mode', 'disabled', '--billing', 'off')
         self.refused('--phase', 'reference', '--pfs-zip', '/x/a.zip')
         zips = ('--pfs-zip', '/x/a.zip', '--mue-zip', '/x/b.zip', '--pfs-retrieved-at', '2026-10-23T20:59:00Z')
         self.refused('--phase', 'reference', *zips)
         for moment in ('2026-10-23T20:59:00', 'yesterday', '2999-01-01T00:00:00Z'):
             self.refused('--phase', 'reference', *zips, '--mue-retrieved-at', moment)
-        self.refused('--phase', 'app')  # the coding mode is always explicit
-        self.refused('--phase', 'app', '--coding-mode', 'live')  # live needs the recorded authority
-        self.refused('--phase', 'app', '--coding-mode', 'replay')  # the installer never starts a pair replaying
-        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--authorization-ref', 'docs/x.md')
+        self.refused('--phase', 'app', '--billing', 'off')  # the coding mode is always explicit
+        self.refused('--phase', 'app', '--coding-mode', 'live', '--billing', 'off')  # live needs the recorded authority
+        self.refused('--phase', 'app', '--coding-mode', 'replay', '--billing', 'off')  # never a pair replaying
+        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--authorization-ref', 'docs/x.md',
+                     '--billing', 'off')
         # the Fable coding build has no Corti: --provider-mode is a switch-back's, for the previous pair
-        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--provider-mode', 'disabled')
+        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--provider-mode', 'disabled', '--billing', 'off')
         self.refused('--phase', 'switch-back')
         self.refused('--phase', 'switch-back', '--provider-mode', 'live')
+        # the reference is a relative repository path, held by its own sentence on an app line and a switch-back's
+        # (round 2 of lane RL, RL-r2-0-0: no test anywhere held it)
         for reference in ('../outside.md', '/etc/passwd', 'docs/../../x', 'docs/x.md; rm -rf /', 'a' * 201):
-            self.refused('--phase', 'app', '--coding-mode', 'live', '--authorization-ref', reference)
+            for line in (('--phase', 'app', '--coding-mode', 'live', '--billing', 'off'),
+                         ('--phase', 'switch-back', '--provider-mode', 'disabled', '--coding-mode', 'live')):
+                with self.subTest(reference=reference, phase=line[1]):
+                    self.assertIn('--authorization-ref must be a relative repository path',
+                                  self.refused(*line, '--authorization-ref', reference))
         self.refused('--phase', 'reassess', '--encounter', 'e' * 8)  # the reassess phase is gone
         self.refused('--phase', 'provision')
         self.refused('--phase', 'provision', '--owner-username', 'Owner')

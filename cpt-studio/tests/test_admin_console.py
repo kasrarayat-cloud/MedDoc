@@ -20,7 +20,7 @@ from django.test import Client, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from studio import console, customer, jobs, models
+from studio import ama, console, customer, jobs, models
 from tests.support import operator as ops
 from tests.support import rounds as r
 
@@ -538,6 +538,27 @@ class LookTests(AdminCase):
                                   '/static/studio/fonts/IBMPlexMono-Regular.ttf', '/static/studio/fonts/IBMPlexMono-Medium.ttf'])
                 self.assertNotRegex(text, r'https?://(?!www\.w3\.org)')
                 self.assertEqual(text.count(' aria-current="page">'), 1 if 'activity' not in url else 2)
+
+    def test_every_console_page_carries_the_ama_line_in_its_frame(self):
+        # release 3.1 (R4-7): the console shows CPT® codes (a document's codes and final codes, its raw panels), so its
+        # frame, ops_base.html, prints studio.ama.AMA_LINE under every page's content - its sign-in page's too
+        enc = self.done(title='Look note')
+        frame = f'<footer class="foot">{ama.AMA_LINE}</footer>'
+        pages = {url: self.ops.get(url) for url in (
+            '/ops/', f'/ops/encounters/{enc.pk}', '/ops/people', '/ops/workspaces', f'/ops/workspaces/{self.ws.pk}',
+            '/ops/spending', '/ops/activity', '/ops/activity/sign-ins', '/ops/activity/reads', '/ops/answers/holds',
+            '/ops/security')}
+        with override_settings(STORAGES=PLAIN_STATIC):
+            pages['the sign-in'] = Client(HTTP_HOST=settings.ADMIN_HOST).get('/login/')
+        for url, response in pages.items():
+            with self.subTest(url=url):
+                self.assertEqual(response.status_code, 200)
+                text = page(response)
+                self.assertEqual(text.count(frame), 1)
+                self.assertLess(text.index('</main>'), text.index(frame))
+                self.assertEqual(text.count('American Medical Association'), 2, 'the line once, nothing else of it')
+        with mock.patch.object(ama, 'AMA_LINE', 'A changed line.'):
+            self.assertIn('<footer class="foot">A changed line.</footer>', page(self.ops.get('/ops/')))
 
     def test_the_served_fonts_are_the_vendored_report_fonts(self):
         root = Path(settings.BASE_DIR) / 'studio'

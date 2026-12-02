@@ -382,6 +382,41 @@ CONCURRENT_DOCUMENTS = int(_documents)
 # running by a stage that no longer runs.
 STALE_RUNNING_SECONDS = 600
 
+# --- Release 4: billing (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, lane BC's rules) -------
+# One flat price a document, charged once, when its first coding review finishes (R4-2); a prepaid balance that may go
+# below zero down to the practice's credit limit, or a monthly bill (R4-3, R4-4); payments recorded by an operator, no
+# payment company (D478, R4-5). Nothing but studio.billing reads these settings (tests/test_r4_scaffold.py reads the
+# source of studio/ and cptstudio/ to hold it), and every other module asks studio.billing.
+# - BILLING: 'off' (the default; release 3's behaviour byte for byte: no billing row is written, nothing is refused for
+#   money and every hook reads nothing), 'record' (every row written, nothing refused) or 'enforce' (also the refusals:
+#   uploads, and retries of documents not yet charged, pause when what is available cannot pay for one more document,
+#   or when a monthly bill is BILL_PAUSE_DAYS past its due date). The installer gives it to every container (lane RL).
+# - DOCUMENT_PRICE_CENTS: the price of one document in US cents, an owner figure (class d) the installer gives, as it
+#   gives DOCUMENT_CEILING_USD; the price in force at upload is stored on the document and is the price charged (BL R1).
+# The rest are constants of the release, as every policy value above is; changing one is a release:
+# - LOW_BALANCE_DOCUMENTS: the balance reads low below this many documents' price (BL R8);
+# - BILLING_CREDIT_TIERS (R4-3, the lead's calculation, the owner's to change): (paid in total at least, credit limit),
+#   in cents, by what the practice has paid in recorded payments (bonuses and refunds never count) - nothing yet $16,
+#   $40 or more $40, $200 or more $200, $400 or more $400. An operator may set a practice's own limit instead (R4-3).
+# - BILL_DUE_DAYS, BILL_PAUSE_DAYS (R4-4): a monthly bill closes at the end of its calendar month (UTC), is due this many
+#   days after the month's last day, and pauses the practice's uploads this many days after its due date while unpaid.
+# - FUNDS_REQUEST_MIN_CENTS, FUNDS_REQUEST_MAX_CENTS (R4-5, BL S2): what an owner's request to add funds may name, a
+#   multiple of the price between the two. No sales tax (R4-4): the price is the whole amount. Amounts are in cents.
+BILLING_MODES = frozenset({'off', 'record', 'enforce'})
+BILLING = _env('BILLING', 'off')
+if BILLING not in BILLING_MODES:
+    raise RuntimeError('CPT_STUDIO_BILLING must be off, record or enforce.')
+_price = _env('DOCUMENT_PRICE_CENTS', '800')
+if not (_price.isascii() and _price.isdigit()) or int(_price) < 1:
+    raise RuntimeError('CPT_STUDIO_DOCUMENT_PRICE_CENTS must be a whole number of US cents, at least 1.')
+DOCUMENT_PRICE_CENTS = int(_price)
+LOW_BALANCE_DOCUMENTS = 3
+BILLING_CREDIT_TIERS = ((0, 1600), (4000, 4000), (20000, 20000), (40000, 40000))
+BILL_DUE_DAYS = 15
+BILL_PAUSE_DAYS = 15
+FUNDS_REQUEST_MIN_CENTS = 800
+FUNDS_REQUEST_MAX_CENTS = 200000
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,

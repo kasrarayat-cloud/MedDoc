@@ -1,7 +1,9 @@
-{% extends "studio/ops_base.html" %}{% load static %}
+{% extends "studio/ops_base.html" %}{% load static ops_frame %}
 {% block title %}Sign in{% endblock %}
 {% block head_extra %}<link rel="icon" href="{% static 'studio/favicon.svg' %}" type="image/svg+xml">{% endblock %}
-{% block topbar_links %}<span class="meta">Synthetic data only</span>{% endblock %}
+{% block body_class %} auth{% endblock %}
+{% block topbar_links %}{# the brand: the console for a visitor already signed in, as release 3's frame gave it, else this page (round 1, OP-r1-1-0) #}<header class="auth-top"><a class="brand" href="{% if user.is_authenticated %}/ops/{% else %}/login/{% endif %}" aria-label="CPT Studio · Operator console">{% ops_mark %}<span class="wm" aria-hidden="true">QuillMD</span><span class="sep" aria-hidden="true"></span><span class="prod" aria-hidden="true">Operator console</span></a><span class="chip info">Synthetic data only</span></header>
+<aside class="auth-art" aria-hidden="true"><div class="key3d"><div class="key-b"><i></i></div></div><p class="cap">After the password, a touch of your security key.</p></aside>{% endblock %}
 {% block content %}
 <section class="card signin" aria-labelledby="signin-title">
   <h1 id="signin-title">Operator sign-in</h1>

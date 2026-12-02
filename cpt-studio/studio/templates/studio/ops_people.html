@@ -1,10 +1,19 @@
 {% extends "studio/ops_base.html" %}
 {% block title %}People{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><b>People</b>{% endblock %}
 {% block content %}
 <h1>People</h1>
 <p class="lead">Everyone who can sign in to a workspace, with their role and access. Turning access off in a workspace closes that workspace to the person, and ends their open sessions when it was their only one; turning it off everywhere stops sign-in. Nothing is deleted, and either can be turned on again. Each change records who at the practice asked for it.</p>
 
 <h2>Workspace members</h2>
+{# Release 4 (lane OP): People search - words of a name or a username, and a practice; nothing here is recorded. #}
+<form class="search-bar" method="get" action="/ops/people" role="search">
+  <label class="wide">Name or username <input type="search" name="q" value="{{ choices.q }}" maxlength="120" autocomplete="off" spellcheck="false"></label>
+  <label>Workspace
+    <select name="workspace"><option value="">Every workspace</option>{% for item in every_workspace %}<option value="{{ item.pk }}"{% if choices.workspace and item.pk == choices.workspace.pk %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+  <button type="submit" class="secondary">Show</button>{% if searched %} <a class="button secondary" href="/ops/people">Clear</a>{% endif %}
+</form>
+{% if searched %}<p class="muted">{{ rows|length }} of {{ people_total }} memberships shown for this choice.</p>{% endif %}
 {% include "studio/ops_people_rows.html" with back="" hide_workspace=False %}
 
 {% include "studio/ops_add_person.html" with workspace=None %}

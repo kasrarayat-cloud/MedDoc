@@ -10,16 +10,24 @@ so the numbering is kept; sections that described the removed pipeline say so in
 1. Synthetic data only: every upload carries the synthetic attestation; banners say so; exports say SYNTHETIC at both
    ends.
 2. Plain English for a physician's office.
-3. One page build at a time: the page names its build on every API call (client contract `customer-2026-11-28`) and
+3. One page build at a time: the page names its build on every API call (client contract `customer-2026-11-30`) and
    asks the member to reload when the server is newer.
-4. No inline script, handler or style attribute from server text; one same-origin script tag (for a document viewed as a
-   PDF the page also loads the pinned PDF library, same-origin modules named on `<body>`; section 8); server text is
-   escaped (`escapeHtml`) before it reaches the DOM, and a PDF's own text reaches it as text only.
+4. No inline script, handler or style attribute from server text; same-origin script tags only, each listed in the
+   page's template (release 4, lane S0's amendment of the plan's R4-5: `app.js`, then lane CB's `billing.js`; for a
+   document viewed as a PDF the page also loads the pinned PDF library, same-origin modules named on `<body>`; section
+   8); server text is escaped (`escapeHtml`) before it reaches the DOM, and a PDF's own text reaches it as text only.
 5. Keyboard and screen-reader use: every control is a button, link or labelled field; focus is kept across the page's
    redraws; status messages are announced (`role="status"`).
 6. Customer-facing text never names a vendor or model (Corti, Astra, Fable, OpenAI, Anthropic, Claude, Gemini, Google,
    model ids), tokens, credits, costs, sha256, request ids, "provider", "participant", "peer review", "trace" or a rule
-   id. It says "the coding review", "the second check" and "the coding service". The shared list is
+   id. It says "the coding review", "the second check" and "the coding service". Release 4 (the lead's R4-3 and R4-6,
+   lane S0's amendment): an AI cost is never shown, and a practice's own price is - "The price of this document is
+   $8.00." - with its balance, bill, bonus and refund. Its credit is named only in the lead's words, "Using credit: $X
+   of $Y" and "credit limit": in the page's text, and in a ledger row's text and detail as the server writes them (the
+   billing JSON's ledger and the activity CSV's What column: "Credit limit changed by CPT Studio"); never "credits",
+   in no other JSON value or header, and in a key only as the session block's `credit_limit_cents` and
+   `credit_used_cents` (the shared list reads the word whole, and a key's `credit_` is not it). No payment company
+   exists, so "provider" is never used for one either. The shared list is
    `ops/verification/customer-denylist.json`; text the coding review wrote passes the server's display filter
    (`customer.shown`), which replaces such names with "the system".
 7. Never invent a human reviewer or a certification: an agent's approval is labelled agent-executed everywhere.
@@ -89,12 +97,15 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   or an approved report whose answers were all typed - the answer step was switched on or off since; a withdrawal or an
   install in flight while it was made counts once it
   commits. The page's sentence names the release-1 causes only; laneU NEEDS asks the lead for words true of these
-  (refutation round 2, repairs-4: spec 2.8).
+  (refutation round 2, repairs-4: spec 2.8). Release 3.1 (R4-7; its refutation, complete-0 and -1): also one drawn
+  before the AMA's line, or before its words changed - every report made before release 3.1 among them, and the TXT and
+  CSV records -, so the download button never hands out a report without the line; the same sentence is shown for it.
 - Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
   CPT-line fact, an answer found in the document or chosen between passages, a corrected date of service - is
-  `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3` and its bytes, which is every report of a
-  document coded only with both features off (tests/test_physician_report_r3.py measures it against release 2's own
-  modules); turning the features off later does not change a report of a document coded while one was on. `@4` adds the Diagnoses
+  `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3`, with release 3.1's AMA line and ® marks
+  alone besides (R4-7), which is every report of a document coded only with both features off
+  (tests/test_physician_report_r3.py measures it against release 2's own modules with exactly those changes); turning
+  the features off later does not change a report of a document coded while one was on. `@4` adds the Diagnoses
   (ICD-10-CM) section (letter, code, official title, line, release, status, decision, evidence and the official list's
   note in the page's sentence; the approved report lists the approved diagnoses only, lettered A.. among themselves),
   each code line's letters and the second check's where they differ, its CPT-line fact, and "The order of the diagnoses
@@ -586,6 +597,13 @@ list, a view without a tag is never kept, and a shell with an empty `data-sessio
   member's session (their sign-in, a forced password change included, lands on the account page), is an end, wiped as
   above. An end made with no page of this browser's (another browser's sign-out everywhere) is heard at the tab's next
   request, or when this browser next reaches the sign-in page.
+
+Release 4 (lane S0's contract, `/home/claude/cpt-r4-20261130/s0/CONTRACT.md` section D; lane CU draws them, lane CB
+fills them): every hook above is kept; the page adds the registry `window.CPTStudio` (`api`, `session`, `onSession`,
+`registerView`, `slot`, `toast`, `confirm`) and four places for the billing script, each an element the page draws
+empty - `#billingLine` (the sidebar's line), `#overviewBilling` (the Overview's notice), `#uploadPrice` (the upload
+dialog's price line and refusal) and the view `#billing` (its menu entry in every role's menu). The billing script
+draws money from the server's figures only.
 
 ## 9. Install and verify
 

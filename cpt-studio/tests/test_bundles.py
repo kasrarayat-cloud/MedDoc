@@ -7,6 +7,13 @@ export_workspace command).
 - Another practice's document answers 404 with a refused row; over the cap 413 with the sentence; the eleventh bundle in
   ten minutes 429; a read that cannot be recorded 503 with nothing of the document in it.
 - The practice export holds every document of one practice and nothing of the other.
+- Release 3.1 (R4-7): both carry the AMA's line (studio.ama.AMA_LINE) - record.json's "notice" and NOTICE.txt in a
+  bundle and in each document's folder; the practice manifest's "notice" and NOTICE.txt beside the tables - named in
+  every manifest and in SHA256SUMS, and clean under the customer scan. The line costs no document its bundle (its
+  refutation, regress-0): the cap judges the bundle as release 3 built it, written out here (release_3_zip).
+- Release 4 (lane SV; CONTRACT J7): record.json's document is the app's payload, so its round block carries J7's icd10
+  and date_correction; the cap sets them aside with the line (lane SV's refutation round 1, SV-r1-0-0). Release 3's
+  build is written out here from release 3's own keys (release_3_files), so the pin fails when the payload grows.
 
 Synthetic practices only, on originals and export folders of the tests' own."""
 from __future__ import annotations
@@ -20,7 +27,7 @@ import stat
 import tempfile
 import uuid
 import zipfile
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 from pathlib import Path
 from unittest import mock
 
@@ -29,7 +36,7 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from studio import audit, bundle_api, jobs, models, rate, read_audit, record_bundle, storage
+from studio import ama, audit, bundle_api, jobs, models, rate, read_audit, record_bundle, storage
 from studio.fable import document as fable_document
 from tests.support import coding as f
 from tests.support import rounds
@@ -38,6 +45,8 @@ Round, Access = models.CodingRound, models.AccessRecord
 DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 DOCX_BYTES = b'PK\x03\x04 synthetic word bytes, never opened by the tests'
 CONVERTED = b'%PDF-1.7\n% the synthetic conversion of a Word file\n%%EOF\n'
+NOTICE = ('CPT® is a registered trademark of the American Medical Association. CPT © 2026 American Medical Association. '
+          'All rights reserved.\n').encode('utf-8')  # release 3.1 (R4-7): NOTICE.txt, the AMA's line and a line break
 
 
 def unzip(data) -> dict:
@@ -100,12 +109,17 @@ class DocumentBundleTests(BundleCase, TestCase):
         files = unzip(answer.content)
         export = models.ExportArtifact.objects.get(encounter=enc)
         self.assertEqual(sorted(files), sorted(['original/zz-file-marker-X.pdf', f'reports/{export.filename}',
-                                                'record.json', 'manifest.json']))
+                                                'record.json', 'NOTICE.txt', 'manifest.json']))
+        # release 3.1 (R4-7): the AMA's line beside record.json, and in it after its format
+        self.assertEqual(files['NOTICE.txt'], NOTICE)
+        self.assertEqual(files['NOTICE.txt'], f'{ama.AMA_LINE}\n'.encode('utf-8'))
         self.assertEqual(files['original/zz-file-marker-X.pdf'], f.PDF_BYTES + b'ZZ-TEXT-MARKER-X')
         self.assertEqual(files[f'reports/{export.filename}'], bytes(export.content))
         record = json.loads(files['record.json'])
         self.assertEqual(record['document'], app)  # the app's own payload, byte for byte as JSON
         self.assertEqual(record['format'], record_bundle.FORMAT)
+        self.assertEqual(list(record), ['format', 'notice', 'generated_at', 'document', 'rounds'])
+        self.assertEqual(record['notice'], ama.AMA_LINE)
         self.assertEqual([item['number'] for item in record['rounds']], [1, 2])
         self.assertEqual(record['rounds'][-1]['codes'], app['codes'])  # the latest round as the page shows it
         self.assertTrue(all(code['quotes'] for code in record['rounds'][0]['codes']))  # the citations, as shown
@@ -119,6 +133,7 @@ class DocumentBundleTests(BundleCase, TestCase):
         manifest = json.loads(files['manifest.json'])
         self.assertEqual(manifest['document'], str(enc.pk))
         self.assertEqual({item['path'] for item in manifest['files']}, set(files) - {'manifest.json'})
+        self.assertEqual(list(manifest), ['format', 'document', 'generated_at', 'files'])  # no human text, no notice
         for item in manifest['files']:  # the sha256s verify
             with self.subTest(path=item['path']):
                 self.assertEqual((len(files[item['path']]), hashlib.sha256(files[item['path']]).hexdigest()),
@@ -133,6 +148,7 @@ class DocumentBundleTests(BundleCase, TestCase):
         self.assertEqual(files['original/zz-file-marker-W.docx'], DOCX_BYTES + b'W')
         self.assertEqual(files['converted/zz-file-marker-W.pdf'], CONVERTED + b'W')
         self.assertNotIn('reports', ' '.join(files))  # no report was made
+        self.assertEqual(files['NOTICE.txt'], NOTICE)  # release 3.1 (R4-7): with or without a report
 
     def test_a_pasted_documents_bundle_holds_its_text(self):
         enc = self.done(pdf=False)
@@ -238,6 +254,113 @@ class BundleRefusalTests(BundleCase, TestCase):
         answer = self.get_bundle(enc)
         self.assertEqual(answer.status_code, 409)
         self.assertFalse(Access.objects.filter(view=read_audit.MEMBER_BUNDLE_DOWNLOAD).exists())
+
+
+# record.json's keys as release 3 wrote them: the record's, its document block's (the app's payload) and that block's
+# round's - each in its order, as json.dumps writes them
+RELEASE_3_RECORD = ['format', 'generated_at', 'document', 'rounds']
+RELEASE_3_DOCUMENT = ['id', 'title', 'created_at', 'updated_at', 'state', 'state_label', 'permissions', 'document',
+                      'context', 'progress', 'round', 'codes', 'diagnoses', 'questions', 'answers', 'notes',
+                      'readiness', 'reports', 'activity', 'service_date_corrected', 'can_correct_date']
+RELEASE_3_ROUND = ['number', 'trigger', 'finished_at', 'automatic', 'found_used']
+RELEASE_4_ROUND = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: added to the document's round block
+
+
+def release_3_files(enc, membership, now) -> list:
+    """The files release 3's record_bundle.bundle put in the same document's bundle at ``now``, written out here: no
+    NOTICE.txt, and record.json without its "notice" (release 3.1, R4-7, added both) and without the two keys release 4
+    adds to its document's round block (RELEASE_4_ROUND). Lane SV's refutation round 1 (SV-r1-0-0): taken from the live
+    record alone, this oracle moved with the payload, so the cap's pin could not fail; what is left must now be release
+    3's own keys (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND), so a key added later fails here instead."""
+    record = record_bundle.record_json(enc, membership, now=now)
+    record.pop('notice')
+    round_ = record['document']['round']
+    if round_ is not None:
+        for key in RELEASE_4_ROUND:
+            del round_[key]
+    shapes = (list(record), list(record['document']), RELEASE_3_ROUND if round_ is None else list(round_))
+    if shapes != (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND):
+        raise AssertionError(f'record.json holds keys release 3 did not write: {shapes}')
+    return record_bundle.document_files(enc) + [
+        ('record.json', (json.dumps(record, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))]
+
+
+def release_3_zip(enc, files, now) -> bytes:
+    """Release 3's zip of ``files`` (release_3_files): each entry as release 3 wrote it, then manifest.json."""
+    stamp = now.astimezone(timezone.get_default_timezone()).timetuple()[:6]
+    manifest = {'format': record_bundle.FORMAT, 'document': str(enc.pk),
+                'generated_at': now.astimezone(dt_timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'),
+                'files': [{'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+                          for path, data in files]}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for path, data in files + [('manifest.json',
+                                    (json.dumps(manifest, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))]:
+            info = zipfile.ZipInfo(path, date_time=stamp)
+            info.compress_type = (zipfile.ZIP_STORED if path.lower().endswith(('.pdf', '.docx', '.zip'))
+                                  else zipfile.ZIP_DEFLATED)
+            info.external_attr = 0o600 << 16
+            archive.writestr(info, data)
+    return buffer.getvalue()
+
+
+@override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+                             'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+class BundleCapLineTests(BundleCase, TestCase):
+    """Release 3.1's refutation, regress-0: the AMA's line costs no document its bundle. The cap
+    (settings.BUNDLE_MAX_BYTES) - the zip's size and the outer bound on its files - judges the bundle as release 3 built
+    it, without the line, so a document release 3 served at a cap is served at it still, with the line, and one byte
+    less refuses it as release 3 did. Release 4 (lane SV's refutation round 1, SV-r1-0-0): nor do CONTRACT J7's two
+    keys in record.json's document round block - served, and set aside by the cap with the line."""
+
+    def membership(self):
+        return models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
+
+    def test_a_document_at_the_cap_keeps_its_bundle_and_a_byte_less_refuses_it_as_before(self):
+        enc = self.coded()
+        moment = timezone.now().replace(microsecond=0)
+        old = release_3_zip(enc, release_3_files(enc, self.membership(), moment), moment)
+        served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old))
+        self.assertEqual(unzip(served)['NOTICE.txt'], NOTICE)
+        self.assertEqual(json.loads(unzip(served)['record.json'])['notice'], ama.AMA_LINE)
+        # release 4 (CONTRACT J7): the served record.json's document is the app's payload, J7's two keys included
+        served_round = json.loads(unzip(served)['record.json'])['document']['round']
+        self.assertEqual(list(served_round), RELEASE_3_ROUND + list(RELEASE_4_ROUND))
+        self.assertEqual({key: served_round[key] for key in RELEASE_4_ROUND},
+                         {'icd10': False, 'date_correction': False})
+        # the control: written out here with the line's two entries, the zip is the served bundle byte for byte
+        lined = record_bundle.document_files(enc) + [
+            ('record.json', (json.dumps(record_bundle.record_json(enc, self.membership(), now=moment), indent=1,
+                                        ensure_ascii=False) + '\n').encode('utf-8')), ('NOTICE.txt', NOTICE)]
+        self.assertEqual(release_3_zip(enc, lined, moment), served)
+        self.assertGreater(len(served), len(old))  # past the cap by the line's own bytes and J7's two keys alone
+        self.assertLess(len(served) - len(old), 2 * len(NOTICE) + 400)
+        with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
+            record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old) - 1)
+        # through the route, as the refutation measured it (413 at release 3's own size before this repair)
+        for cap, status in ((len(old), 200), (len(old) - 1, 413)):
+            with self.subTest(cap=cap), mock.patch('django.utils.timezone.now', return_value=moment):
+                again = release_3_zip(enc, release_3_files(enc, self.membership(), moment), moment)
+                self.assertEqual(len(again), len(old))  # the document is the same as it was
+                with override_settings(BUNDLE_MAX_BYTES=cap):
+                    answer = self.get_bundle(enc)
+                self.assertEqual(answer.status_code, status)
+                if status == 200:
+                    self.assertEqual(answer.content, served)
+
+    def test_the_outer_bound_on_its_files_sets_the_line_aside_too(self):
+        enc = f.encounter(self.ws, self.reviewer, title='ZZ-TITLE-MARKER-PASTE')
+        f.paste(enc, self.reviewer, text='Synthetic repeated note line for the outer bound. ' * 8000)
+        moment = timezone.now().replace(microsecond=0)
+        files = release_3_files(enc, self.membership(), moment)
+        raw = sum(len(data) for _, data in files)
+        cap = -(-raw // 4)  # the least cap whose outer bound (4 times the cap) holds release 3's files
+        self.assertLessEqual(len(release_3_zip(enc, files, moment)), cap)  # release 3 built it and served it
+        self.assertGreater(raw + len(NOTICE), 4 * cap)  # counted with the line, the bound would refuse it unbuilt
+        served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=cap)
+        self.assertEqual(unzip(served)['NOTICE.txt'], NOTICE)
+        with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
+            record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=cap - 1)  # as release 3 refused it
 
 
 @override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
@@ -383,6 +506,22 @@ class PracticeExportTests(BundleCase, TestCase):
         sums = dict(reversed(line.split('  ', 1)) for line in (folder / 'SHA256SUMS').read_text().splitlines())
         on_disk = {str(path.relative_to(folder)) for path in folder.rglob('*') if path.is_file()} - {'SHA256SUMS'}
         self.assertEqual(set(sums), on_disk)
+        # release 3.1 (R4-7): the AMA's line beside the tables and in every document's folder, each named in SHA256SUMS
+        # and its manifest; the practice manifest and every record.json carry it as "notice"
+        self.assertEqual((folder / 'NOTICE.txt').read_bytes(), NOTICE)
+        self.assertEqual(manifest['notice'], ama.AMA_LINE)
+        self.assertEqual(list(manifest)[:3], ['format', 'notice', 'generated_at'])
+        self.assertIn('NOTICE.txt', {item['path'] for item in manifest['files']})
+        for document in documents:
+            with self.subTest(document=document):
+                home = folder / 'documents' / document
+                self.assertEqual((home / 'NOTICE.txt').read_bytes(), NOTICE)
+                self.assertEqual(json.loads((home / 'record.json').read_text(encoding='utf-8'))['notice'], ama.AMA_LINE)
+                listed = {item['path'] for item in json.loads((home / 'manifest.json').read_text())['files']}
+                self.assertEqual(listed, {str(path.relative_to(home)) for path in home.rglob('*') if path.is_file()}
+                                 - {'manifest.json'})
+                self.assertIn('NOTICE.txt', listed)
+                self.assertIn(f'documents/{document}/NOTICE.txt', sums)
         for path, digest in sums.items():  # every file's sha256 verifies
             self.assertEqual(hashlib.sha256((folder / path).read_bytes()).hexdigest(), digest)
         self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
@@ -496,6 +635,18 @@ class ReleaseThreeLabelTests(SimpleTestCase):
     """The lead's U-Q3 and M-Q3: record.json and the practice export carry their labels always (U-Q4: @1), and the
     customer denylist allows exactly these two, so the walk's scan and ops/scan_customer.py read them as labels, never
     as an id; a later label is a hit until the denylist allows it too (the list's vectors hold both readers to it)."""
+
+    def test_the_ama_line_is_clean_under_the_customer_scan_as_json_and_as_a_file(self):
+        # release 3.1 (R4-7): record.json's and the practice manifest's "notice", and NOTICE.txt, are customer surfaces
+        sc = rounds.scan_customer()
+        self.assertEqual(sc.scan_json({'format': record_bundle.FORMAT, 'notice': ama.AMA_LINE},
+                                      sc.scan_context()), [])
+        hits = []
+        sc.scan_text(record_bundle.notice_bytes().decode('utf-8'), sc.scan_context(), 'file', 'NOTICE.txt', hits)
+        self.assertEqual(hits, [])
+        planted = []
+        sc.scan_text('A notice from Claude', sc.scan_context(), 'file', 'NOTICE.txt', planted)
+        self.assertTrue(planted, 'the control: the scan reads a file this way')
 
     def test_the_record_and_practice_export_labels_are_allowed_and_a_later_one_is_not(self):
         sc = rounds.scan_customer()

@@ -23,7 +23,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from . import audit, jobs, models
+from . import audit, billing, jobs, models
 from .storage import StoreRefused, delete_stored, media_type_for, store_original
 
 log = logging.getLogger(__name__)
@@ -144,6 +144,21 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
     with transaction.atomic():
         if jobs.practice_closed(membership.workspace_id):  # D1: read inside the transaction that would add the document
             raise ValidationError(CLOSED_TEXT)
+        # Release 4 (lane S0's hook; studio.billing is lane BC's): the practice's billing, under its billing account's
+        # lock - taken first, the encounter after. None while billing is off, nothing read; under enforce
+        # billing.Refused when uploads are paused (studio.api answers it 409), before anything is stored.
+        try:
+            admission = billing.check_upload(membership)
+        except billing.Refused:
+            # S0's repair of its review's finding 4: a second POST of one upload attempt, made while the first was
+            # committing, waits on the account lock the first holds and may then find what it held taken. The
+            # attempt's own document exists by then, and it is the answer (DuplicateUpload: the first's 201, as with
+            # billing off), never a refusal; a key that names another document is refused as find_upload refuses it.
+            existing = find_upload(user=user, workspace=membership.workspace, client_key=client_key, data=data,
+                                   text=text)
+            if existing is not None:
+                raise DuplicateUpload(existing) from None
+            raise
         encounter = models.Encounter.objects.create(
             workspace=membership.workspace, title=title, created_by=user, client_key=client_key, user_values=values)
         source_file = None
@@ -162,6 +177,7 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
         encounter.save(update_fields=['current_revision', 'updated_at'])
         audit.record(membership.workspace, 'encounter.created', encounter=encounter, actor=user, kind=revision.kind,
                      sha256=source_file.sha256 if source_file else None, media_type=media_type or 'text/plain')
+        billing.record_billable(encounter, admission)  # release 4 (S0): its billable row, in this transaction
         # Queued in the same transaction: the encounter is never visible without its first coding round.
         jobs.start_round(encounter, revision, models.CodingRound.UPLOAD, user)
         stored.committing = True  # the block's last statement: whatever raises from here on is the commit

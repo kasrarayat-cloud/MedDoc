@@ -17,7 +17,11 @@ told to reload on every list call, and release 1's build is named nowhere in thi
 customer-2026-11-28, every copy in one commit by lane F (the copy list is git grep -l of release 2's value at the branch
 point, 22 files: section 7's table missed ARCHITECTURE.md and tests/frontend/session_news_browser.cjs, which join
 VERSION_COPIES): a page of release 2 left open across release 3's install is told to reload, and release 2's build, the
-build before this one, is now the one named nowhere but here, where it is refused, beside release 1's."""
+build before this one, is now the one named nowhere but here, where it is refused, beside release 1's. Release 4
+(lane S0's scaffold, the lead's R4-1 to R4-6) makes it customer-2026-11-30, every copy in one commit, the copy list
+git grep -l of release 3's value at S0's base (31e44a32): the 21 files of VERSION_COPIES and this module. A page of
+release 3 left open across release 4's install is told to reload, and release 3's build joins the builds named
+nowhere but here."""
 from __future__ import annotations
 
 import importlib.util
@@ -38,19 +42,20 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# release 3 (FEATURES-SPEC section 7 and R3-1, D-X-43; lane F's build date): the build every copy names
-CURRENT_BUILD = 'customer-2026-11-28'
-# The build before this one: release 2's (RELEASE-2-SPEC R2-24, D-R2-3), the installed build, what a page left open
-# across release 3's switch sends. The name is release 2's, when the build before was release 1's, and is kept so that
+# release 4 (lane S0's build date; release 3's was FEATURES-SPEC section 7 and R3-1, D-X-43): the build every copy
+# names
+CURRENT_BUILD = 'customer-2026-11-30'
+# The build before this one: release 3's (FEATURES-SPEC section 7, D-X-43), the installed build, what a page left open
+# across release 4's switch sends. The name is release 2's, when the build before was release 1's, and is kept so that
 # its importers (tests/test_lists.py, and any lane's test written against release 2's tree) keep working: it names the
 # build before this one, whichever release made it, never one not yet installed (D-X-43). This module is the only file
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-11-26'
-# Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6) and
-# release 2's, the build before this one
-BUILDS_BEFORE = ('customer-2026-11-24', RELEASE_1_BUILD)
+RELEASE_1_BUILD = 'customer-2026-11-28'
+# Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
+# release 2's and release 3's, the build before this one
+BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'

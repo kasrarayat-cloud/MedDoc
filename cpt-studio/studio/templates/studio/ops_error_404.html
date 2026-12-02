@@ -1,0 +1,27 @@
+{# Release 4, lane OP: the 404 page of admin.quillmd.com (studio.views.admin_not_found, the admin urlconf's handler404), in the console's look. An unknown address and a console address refused to anyone who may not use the console answer this one page, byte for byte (tests/test_r4_scaffold.py RouteTests): it reads no session, names no address and no account, carries no token, and loads nothing - its few rules are inline (style-src allows them), so it never depends on the static manifest. #}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Page not found · CPT Studio</title>
+  <style>
+    :root { color-scheme: light; --canvas: #f5f5ef; --ink: #202d29; --muted: #5b665f; --link: #183d35; }
+    @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --canvas: #0e1513; --ink: #e8eeea; --muted: #a3b0a9; --link: #a9d8c6; } }
+    html, body { margin: 0; background: var(--canvas); color: var(--ink); }
+    body { display: grid; place-items: center; min-height: 100vh; padding: 32px 16px; box-sizing: border-box; text-align: center; font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    .code { font: 500 clamp(4rem, 14vw, 7.5rem)/1 Gelasio, Georgia, "Times New Roman", serif; letter-spacing: -.03em; color: var(--muted); opacity: .55; margin: 0; }
+    h1 { font: 500 clamp(1.65rem, 2.6vw, 2.15rem)/1.15 Gelasio, Georgia, "Times New Roman", serif; margin: 8px 0 0; }
+    p { color: var(--muted); margin: 12px 0 0; }
+    a { color: var(--link); text-underline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="code" aria-hidden="true">404</p>
+    <h1>Page not found</h1>
+    <p>Nothing lives at this address.</p>
+    <p><a href="/">Go to the start</a></p>
+  </main>
+</body>
+</html>

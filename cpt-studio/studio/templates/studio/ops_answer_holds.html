@@ -1,6 +1,7 @@
 {% extends "studio/ops_base.html" %}
 {# Release 3, the kill switch (FEATURES-SPEC R3-13; D-F-19, D-F-36; ruling D-X-69): the operator's hold of the document search, its release, and the documents whose latest round rests on a found answer used since a date. Ids and counts only: a document by its short reference and id, never its title, its file name or a found answer's words. Showing the list is recorded as ops.list with the documents it shows (studio.operator.answer_holds). #}
 {% block title %}Answer holds{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><a href="/ops/">Encounters</a><i aria-hidden="true"></i><b>Answer holds</b>{% endblock %}
 {% block content %}
 <a class="back" href="/ops/">&larr; Every encounter</a>
 <h1>Answer holds</h1>
@@ -25,7 +26,7 @@
 </table>
 </div>
 <form class="inline" method="post" action="/ops/answers/release">{% csrf_token %}
-  <label style="flex: 1 1 420px">Release note <textarea name="note" required maxlength="{{ note_chars }}" placeholder="Why the document search may resume: what was checked."></textarea></label>
+  <label class="grow">Release note <textarea name="note" required maxlength="{{ note_chars }}" placeholder="Why the document search may resume: what was checked."></textarea></label>
   <button type="submit">Release every answer hold</button>
 </form>
 <p class="muted">A release reinstates no withdrawn found answer.</p>

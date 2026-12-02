@@ -8591,3 +8591,101 @@ test image serving the same database after 3.2 wrote to it) and forward again, e
 document list, the documents' pages and bundles. The key's removal acts only on live's folders and is not rehearsable:
 its program is tested on throwaway folders (95 checks) and the rehearsal records it "not rehearsed". Ran 2026-12-02
 09:00-09:45Z: every step passed (record: /home/claude/cpt-r32-20261201/rehearsal/REHEARSAL_RESULT.md).
+
+### Session record, 2026-12-01 (799ffbc5) — release 4: R4-19 (payment reversal, with the owner's D509 additions) and R4-20 (a closed practice's money), the lead's decisions-3, recorded at the integration
+
+Recorded on `feat/cpt-r4-dashboards-20261130` (worktree `cpt-r4-20261130`, at `eda0be02b`) by the integration agent
+that builds the two rulings (session 799ffbc5, lane INT), in its first commit and before anything is built on them,
+as AGENTS.md asks of the receiving session. R4-19 is the lead's default on lane BC's open question (its NEEDS.md
+section 4, item 1), approved by the owner with his mandate (D509: "ok for reversal do what ever you need to do for
+securoity and custimer quality"), whose additions 7 to 10 are part of it. R4-20 is the lead's default on lane BC's
+NEEDS.md section 4, item 2 and round 5's BC-r5-1-0, told to the owner in the same turn (D508) and his to change
+before the install; it amends CONTRACT P2's "a closed practice's account changes by no act". The source also holds
+R4-21 (how release 4 finishes: the joins first, then these two on the integration branch, one series of rounds, the
+host, the AMA line), copied with it. Release 4's earlier rulings (R4-1 to R4-18, the lead's decisions-1 and -2) are
+not recorded here: they stay the lead's to record. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r4-20261130/lead/`: `R4-LEAD-DECISIONS-3.md` (`f3cb3eb16e101286cbe0a878e9420ed7e44105af55d248e2f60b9b4256ade393`).
+
+#### `R4-LEAD-DECISIONS-3.md`, copied verbatim
+
+# Release 4 - lead decisions, part 3 (2026-12-01T15:25Z, session 799ffbc5)
+
+Authority: the owner, 2026-12-01 ~15:20Z, verbatim: "new admin and custoemr dashbaord is important a well can you run
+this job and finish it? also what is payment reversal?" (DECISIONS D508). The two rulings below were the open owner
+questions of lane BC (NEEDS.md section 4, items 1 and 2; round 5's BC-r5-1-0). They are the lead's defaults, told to
+the owner in the same turn; he may change either before the install, and the build follows his word if he does.
+
+## R4-19 - Payment reversal (the lead's default, the owner's to change)
+
+1. An operator act in the console reverses ONE recorded payment or ONE bonus, in full. It writes a correcting row; no
+   row is ever edited or deleted ("a correction is a new row").
+2. Reasons, a fixed list: `entered_in_error` (a payment or a bonus: a wrong amount, a repeat entry, the wrong practice)
+   and `returned_unpaid` (a payment only: a bounced check or a returned transfer). The act needs what every operator
+   money act needs (G8): the key step-up, Requested by, the reason, a form nonce; it is audited with its console label.
+3. Its effect is the exact inverse of what the entry did: a bill the payment paid owes again (its due date unchanged,
+   so the pause rule of R4-4 applies to it as to any bill); credit the payment repaid is in use again; money a bonus
+   added is taken back even if spent (the balance may go below zero, into credit, as any charge can). The credit tier
+   of R4-3 counts recorded payments net of their reversals: a reversed payment never counted as paid.
+4. A payment or bonus is reversed at most once; a reversal is never itself reversed (a mistaken reversal is corrected
+   by recording the payment again); only the whole amount (a wrong amount is reversed and the right one recorded).
+5. The practice sees the reversal in its ledger with its date, amount and reason in plain words ("Payment reversed:
+   entered in error", "Payment reversed: returned unpaid", "Bonus reversed: entered in error"); never the operator's
+   name or Requested by.
+6. Allowed for a closed practice too (R4-20).
+
+## R4-20 - A closed practice's money (amends CONTRACT P2, "a closed practice's account changes by no act")
+
+1. Still refused for a closed practice: a bonus, a credit-limit change, a funds request, any upload or charge it starts,
+   and every other act not named below.
+2. Allowed for a closed practice:
+   - recording a payment, up to what it still owes (its bills' owed amounts plus a balance below zero); above that,
+     refused 'closed' (a closed practice's positive balance stays billing-spec O8's open question: no act pays it out);
+   - refunding a charge written after its close (R4-2: a review already running at the close finishes and is charged;
+     that charge must be refundable);
+   - reversing its payments and bonuses (R4-19).
+3. Everything else in the contract stands: the lock order (the account's row lock first), the closed check re-read
+   under the practice's row lock (BC-r3-1-0's `_closed_now`), and the sweep closing a closed practice's bills as any.
+
+## R4-21 - How release 4 finishes
+
+1. **Joins first**, PLAN.md 4.5's order (BC, SV, BS, OP, CU, CB, RL; PY dropped by D478) at the lanes' worktree heads
+   of 2026-12-01T15:20Z, into the integration branch feat/cpt-r4-dashboards-20261130 (worktree cpt-r4-20261130, head
+   dd92266e2: S0 + release 3.1 at 179f0e977). Then release 3.1's a0ab49f0f (D481's first-password fix) on R4-8's
+   terms, and CB-r5-1-0's two-line fix in CU's app.js (laneCB/NEEDS.md 12.1).
+2. **R4-19 and R4-20 are built on the integration branch** (they span BC, BS and CB), after the joins.
+3. **One series of rounds on the integration branch** carries both PLAN 5.3's money lenses and 5.4's integrated lenses:
+   round 1 over the joined diff (round 5's unrefuted repairs, the joins and the new build), later rounds over the fix
+   delta; it stops at a round whose verified findings are all LOW. Then the gates (5.5), the package (6.2) and its own
+   review, the rehearsal (6.3), the PR (4.6) and the install (6.5) with R4-18's modes, payment-mode none (D478).
+4. **Host**: release 3.2's accuracy fixes (the owner's second paid test) keep priority. Release 4's full suites run only
+   under `flock /home/claude/cpt-r3-20261126/lead/suite-slot-2` (blocking), at most 8 busy processes per agent; docker
+   is the lead's only.
+5. **The AMA line**: release 4 carries release 3.1's AMA line (R4-7; the lanes branched from it). D496 paused new AMA
+   work; carrying built code is not new AMA work. Before the install the lead tells the owner that the line goes live
+   with release 4, and holds it back if he says so.
+
+## R4-19, approved by the owner (D509, 2026-12-01 ~15:31Z), with his mandate
+
+The owner, verbatim: "ok for reversal do what ever you need to do for securoity and custimer quality". R4-19 stands as
+written above, with these additions, which are part of it (the build follows them):
+
+7. **Security, before the act.** The console's reverse form shows exactly what the reversal will do - the entry, its
+   amount, which bill owes again and how much, the practice's available funds after - and the act needs what every
+   operator money act needs: the key step-up, Requested by, a reason from the list and a fresh form nonce. It is
+   offered and accepted only on a recorded payment or bonus of that practice that has not been reversed; never on a
+   charge, a refund, a hold or a reversal. The server re-checks all of this under the account lock: the page's offer is
+   never the check.
+8. **Security, after the act.** The reversal is one audit event naming the operator, Requested by, the reason and the
+   reversed entry, and the console's ledger lists it with those (operators only).
+9. **Customer quality: no surprise pause.** A bill that owes again because of a reversal does not pause uploads
+   sooner than 15 days after the reversal: its pause date is the later of its own and the reversal's date plus 15
+   days. (A prepaid practice whose available funds fall below $8 because of a reversal pauses as R4-3 says: the money
+   is not there.)
+10. **Customer quality: plain words where the practice looks.** Its ledger row reads "Payment reversed: entered in
+    error", "Payment reversed: returned unpaid (the check or transfer did not clear)" or "Bonus reversed: entered in
+    error", with the date and amount; the bill it reopened shows as owed again with its pause date. Never an operator's
+    name, never Requested by, and no word that blames the practice for an operator's mistake.
+
+(Copied from the lead's decisions file named above, by its sha256, on 2026-12-01 by the integration agent,
+session 799ffbc5.)
