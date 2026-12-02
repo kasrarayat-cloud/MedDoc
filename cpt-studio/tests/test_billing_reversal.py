@@ -1595,6 +1595,37 @@ class WhereItsMoneyIsTests(ReversalCase):
         self.assertEqual(ends, self.played('Synthetic repaid capped, control', steps, drop={'P'}, monthly=False,
                                            at=((2026, 11, 30, 0, 1),))[1])
         self.assertEqual(ends[0][0][1:], (-400, 400, 1200, billing.BILL_OVERDUE))
+        # INT-r4-2-2: each of the cap's two filters alone decides. A refund of another bill's charge since P (October's
+        # K1, paid by R; its money then spent by a prepaid C), or of P's own bill's charge before P (November's D0, paid
+        # by R; its money then spent by two prepaid documents, the second into the credit P repays), never moved P's
+        # money into the balance: November owes again $8.00 beside a balance of -$4.00, as each control - never $4.00
+        # of November's debt moved into credit
+        shapes = {
+            'another bill since it': [
+                (when(10, 3), 'charge', 'K1', None), (when(10, 4), 'pay', 'R', 800),
+                (when(11, 1, 0, 1), 'sweep', None, None), (when(11, 2, 9), 'prepaid', None, None),
+                (when(11, 2, 10), 'charge', 'pre', None), (when(11, 2, 11), 'monthly', None, None),
+                (when(11, 10), 'charge', 'D1', None), (when(11, 12), 'charge', 'D2', None),
+                (when(11, 15), 'pay', 'P', 1600), (when(11, 16), 'pay', 'S', 400),
+                (when(11, 17), 'refund', 'D1', None), (when(11, 18), 'refund', 'K1', None),
+                (when(11, 19, 9), 'prepaid', None, None), (when(11, 19, 10), 'charge', 'C', None),
+                (when(11, 19, 11), 'monthly', None, None), (when(12, 1, 0, 1), 'sweep', None, None)],
+            'its own bill before it': [
+                (when(11, 3), 'charge', 'D0', None), (when(11, 4), 'pay', 'R', 800),
+                (when(11, 5, 9), 'refund', 'D0', None), (when(11, 5, 12), 'prepaid', None, None),
+                (when(11, 5, 13), 'charge', 'pre1', None), (when(11, 5, 14), 'charge', 'pre2', None),
+                (when(11, 5, 15), 'monthly', None, None), (when(11, 10), 'charge', 'D1', None),
+                (when(11, 12), 'charge', 'D2', None), (when(11, 15), 'pay', 'P', 1600),
+                (when(11, 16), 'pay', 'S', 400), (when(11, 17), 'refund', 'D1', None),
+                (when(12, 1, 0, 1), 'sweep', None, None)]}
+        for name, shape in shapes.items():
+            back, ends = self.played(f'Synthetic repaid capped, {name}', shape + [(when(12, 5), 'reverse', 'P', None)],
+                                     at=((2026, 12, 30, 0, 1),))
+            self.assertEqual(back['P'], [(billing.PAYMENT, -800, True, NOVEMBER), (billing.PAYMENT, -800, False, None)],
+                             name)
+            self.assertEqual(ends, self.played(f'Synthetic repaid capped, {name}, control', shape, drop={'P'},
+                                               at=((2026, 12, 30, 0, 1),))[1], name)
+            self.assertEqual(ends[0][0][1:], (-400, 400, 1200, billing.BILL_OVERDUE), name)
 
     def other_money_shape(self, shape, paid):
         """The refund's $8.00 in the balance (refund_paid); then, by ``shape``, other money and the charges that spend
@@ -1691,6 +1722,16 @@ class WhereItsMoneyIsTests(ReversalCase):
                 (when(11, 5), 'pay', 'Q', 800), (when(11, 20), 'charge', 'A', None), (when(11, 21), 'pay', 'P1', 800),
                 (when(11, 22, 12), 'prepaid', None, None), (when(11, 23), 'charge', 'X', None),
                 (when(11, 25), 'refund', 'A', None), (when(11, 26, 9), 'refund', 'O', None),
+                (when(11, 26, 12), 'monthly', None, None), (when(11, 27), 'charge', 'D', None)]),
+            # (c) round 4, INT-r4-2-1: what a refunded charge gives back of another bill's refund money - a lot the
+            # walk follows, where (a)'s bonus is money it does not: October's O, paid by Q, refunded into the balance
+            # and spent by C; C refunded while A's refund money covers X's credit; as (b), D then spends the act's money
+            "a refunded charge gives back another bill's refund money": ('P1', [
+                (when(10, 10), 'charge', 'O', None), (when(11, 1, 0, 1), 'sweep', None, None),
+                (when(11, 5), 'pay', 'Q', 800), (when(11, 6), 'refund', 'O', None), (when(11, 7), 'charge', 'C', None),
+                (when(11, 20), 'charge', 'A', None), (when(11, 21), 'pay', 'P1', 800),
+                (when(11, 22, 12), 'prepaid', None, None), (when(11, 23), 'charge', 'X', None),
+                (when(11, 25), 'refund', 'A', None), (when(11, 26, 9), 'refund', 'C', None),
                 (when(11, 26, 12), 'monthly', None, None), (when(11, 27), 'charge', 'D', None)])}
         for shape, (act, steps) in shapes.items():
             steps = steps + [(when(12, 1, 0, 1), 'sweep', None, None), (when(12, 5), 'reverse', act, None)]
@@ -1844,6 +1885,61 @@ class WhereItsMoneyIsTests(ReversalCase):
                                              billing.BILL_OVERDUE), False)], first)
         control = self.played('Synthetic two reversals of one bill, control', steps, drop={'A'})[1]
         self.assertEqual(control[0][0][1:], ends['PE'][0][0][1:])  # the same total owed, the same pause
+
+    def test_a_refunded_charge_gives_back_the_acts_balance_part_and_a_bonus_beside_it_never_pays_the_bill(self):
+        # round 4, INT-r4-2-0 (the walk's line: a refunded charge from the balance gives back the act's balance part it
+        # spent - its mutant had survived every module): P pays November's A ($8.00) and puts the rest into the
+        # balance; C1 spends $8.00 of that rest and is refunded; A is refunded into the balance (the money P freed) and
+        # C2 spends it (the act's own lots before its balance part); then a bonus. P returned unpaid takes its November
+        # part back on its bill, never from the bonus beside its balance part - as the control, P never recorded:
+        # November owes $8.00, paused from 30 December, the bonus's $8.00 in the balance. P's rest is spent whole by C1
+        # ($16.00) or in part ($24.00: what the refund gives back is added to what is left)
+        for cents in (1600, 2400):
+            steps = [(when(11, 20), 'charge', 'A', None), (when(11, 21), 'pay', 'P', cents),
+                     (when(11, 22), 'charge', 'C1', None), (when(11, 23), 'refund', 'C1', None),
+                     (when(11, 24), 'refund', 'A', None), (when(11, 25), 'charge', 'C2', None),
+                     (when(11, 26), 'bonus', 'G', 800), (when(12, 1, 0, 1), 'sweep', None, None),
+                     (when(12, 5), 'reverse', 'P', None)]
+            back, ends = self.played(f'Synthetic refunded charge, its balance part back, {cents}', steps)
+            self.assertEqual(back['P'], [(billing.PAYMENT, -800, True, NOVEMBER),
+                                         (billing.PAYMENT, 800 - cents, False, None)], cents)
+            self.assertEqual(ends, self.played(f'Synthetic refunded charge, its balance part back, {cents}, control',
+                                               steps, drop={'P'})[1], cents)
+            self.assertEqual(ends, [(([(NOVEMBER, 800, 'overdue', date(2026, 12, 30))], 800, 0, 800,
+                                      billing.BILL_OVERDUE), False)], cents)
+
+    def test_a_returned_check_whose_refund_money_a_document_spent_leaves_a_later_checks_money_where_it_was_recorded(
+            self):
+        # round 4, INT-r4-0-2 and INT-r4-1-0 (the spending order's recorded trade - CONTRACT P2 amendment 5; round 2's
+        # L3, held with R4-23 by R4-26): a check P2 ($24.00: $8.00 to October, $16.00 into the balance), October's
+        # document refunded into the balance, a document charged from the balance - it spends P2's refund money before
+        # P2's own part - then a later check into the balance, nothing owed. P2 returned alone: October owes again
+        # beside the later check's money and pauses from 20 December, where the practice without P2 has that check
+        # paying October (a later payment is never taken in the refund money's place, round 2's S2). Both checks
+        # returned, in either order: October owes $8.00, as the practice with neither (but for D509 9's pause day) -
+        # never the debt in credit of a practice that pays as it goes, which a reading ending P2 alone as its control
+        # leaves when P2 is returned first. The later check is $8.00 (lens 0's M) or $32.00 (lens 1's)
+        for later, at_once in ((800, True), (3200, False)):
+            steps = [(when(10, 3, 9, 0), 'charge', 'C0', None), (when(10, 3, 9, 2), 'pay', 'P2', 2400),
+                     (when(10, 3, 9, 3), 'refund', 'C0', None), (when(10, 9), 'charge', 'C8', None),
+                     (when(10, 13), 'pay', 'P10', later), (when(11, 1, 0, 1), 'sweep', None, None),
+                     (when(12, 1, 0, 1), 'sweep', None, None)]
+            if not at_once:  # lens 1's: the check a day after its document, the refund an hour after the check
+                steps[1:3] = [(when(10, 13), 'pay', 'P2', 2400), (when(10, 13, 10), 'refund', 'C0', None)]
+                steps[3:5] = [(when(10, 14), 'charge', 'C8', None), (when(10, 16), 'pay', 'P10', later)]
+            back, ends = self.played(f'Synthetic a later check beside, {later}', steps + [
+                (when(12, 5), 'reverse', 'P2', None)])
+            self.assertEqual(back['P2'], [(billing.PAYMENT, -800, True, OCTOBER),
+                                          (billing.PAYMENT, -1600, False, None)], later)
+            self.assertEqual(ends, [(([(OCTOBER, 800, 'overdue', date(2026, 12, 20))], later, 0, 800,
+                                      billing.BILL_OVERDUE), False)], later)
+            neither = self.played(f'Synthetic a later check beside, {later}, neither', steps, drop={'P2', 'P10'})[1]
+            self.assertEqual(neither, [(([(OCTOBER, 800, 'overdue', date(2026, 11, 30))], 0, 0, 800,
+                                         billing.BILL_OVERDUE), False)], later)
+            for (one, two), day in ((('P2', 'P10'), date(2026, 12, 20)), (('P10', 'P2'), date(2026, 12, 21))):
+                self.assertEqual(self.played(f'Synthetic a later check beside, {later}, {one} first', steps + [
+                    (when(12, 5), 'reverse', one, None), (when(12, 6), 'reverse', two, None)])[1],
+                    [(([(OCTOBER, 800, 'overdue', day)], 0, 0, 800, billing.BILL_OVERDUE), False)], (later, one))
 
 
 # --- R4-20: a closed practice's money ---------------------------------------------------------------------------------
