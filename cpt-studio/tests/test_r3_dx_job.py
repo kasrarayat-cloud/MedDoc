@@ -1256,7 +1256,7 @@ class CorrectionCensusTests(SimpleTestCase):
     accepts is never replaced, and no undetermined state swaps anything; and nothing is adopted on unread sections, with
     an unplaced review, with divided corrections, an agreeing review or none, one review of two not ready (round 2,
     F-r2-1-3), when the correction is already a line, or when a review of the line writes a question, or a reference to
-    one, on itself (as amended by round 2, F-r2-0-1).
+    one, on itself (as amended by round 2, F-r2-0-1) - any one review of two, first or last (the final fix's refutation).
     The mutants it exists to catch (BUILD.md; refutation round 2, L-r2-2-7 and L-r2-1-0): adopting whatever the line's
     state, adopting on an unread round, a diagnosis review placed on an E line, an adopted line's reviews placed by the
     code it now carries."""
@@ -1332,6 +1332,14 @@ class CorrectionCensusTests(SimpleTestCase):
                 self.rows(), self.checker({**disagree, 'question_ids': [{'text': 'Is it confirmed?'}]}), True),
             "the review's question in a shape no question has": (
                 self.rows(), self.checker({**disagree, 'question': 5}), True),
+            # every review of the line writes no question, or reference to one, on itself - not one of them: two
+            # reviews naming one and the same correction marked ready, one naming C1 by its id - second, then first
+            # (the final fix's refutation: a rule reading the first review's references only, or the last's, adopted
+            # here and passed every other test)
+            'a second review naming a question by its id': (
+                self.rows(), self.checker(disagree, {**disagree, 'question_ids': ['C1']}), True),
+            'a first review naming a question by its id': (
+                self.rows(), self.checker({**disagree, 'question_ids': ['C1']}, disagree), True),
             'no review': (self.rows(), self.checker(), True),
             # a fact the list's reading cannot classify is undetermined, never a rejection, whatever a review proposes
             # (refutation round 1, L-r1-2-7: each with a disagreeing review and a confirmed correction)
