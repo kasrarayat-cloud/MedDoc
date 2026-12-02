@@ -630,10 +630,20 @@ class SignInRowsTests(TestCase):
         with connection.cursor() as cursor:
             cursor.execute('ANALYZE studio_loginattempt')
 
-    def plan(self, sql, *, analyze=False):
+    def plan(self, sql, *, analyze=False, seqscan=True):
+        """The plan of ``sql``; without ``seqscan``, planned with the sequential scan off, inside the test's own
+        transaction, and the setting as it was again for the next plan."""
         with connection.cursor() as cursor:
-            cursor.execute(('EXPLAIN (ANALYZE, BUFFERS OFF) ' if analyze else 'EXPLAIN ') + sql)
-            return '\n'.join(row[0] for row in cursor.fetchall())
+            if not seqscan:
+                cursor.execute('SHOW enable_seqscan')
+                before = cursor.fetchone()[0]
+                cursor.execute('SET LOCAL enable_seqscan = off')
+            try:
+                cursor.execute(('EXPLAIN (ANALYZE, BUFFERS OFF) ' if analyze else 'EXPLAIN ') + sql)
+                return '\n'.join(row[0] for row in cursor.fetchall())
+            finally:
+                if not seqscan:
+                    cursor.execute(f'SET LOCAL enable_seqscan = {before}')
 
     def sql_of(self, call, needle):
         with CaptureQueriesContext(connection) as seen:
@@ -659,9 +669,17 @@ class SignInRowsTests(TestCase):
 
     def test_a_case_insensitive_name_is_read_by_an_index_never_the_table(self):
         # the inflated name: clear_failures reads its last day of rows, through whichever index bounds them best (the
-        # name holds most rows, so the day's own index may be the narrower one)
+        # name holds most rows, so the day's own index may be the narrower one). At this scale the planner's own choice
+        # for that read sits within a few per cent of a sequential scan once the table holds the dead rows earlier tests
+        # leave, and the seeding's random times move it further (one full suite in eight picked the scan: release 3.2's
+        # final build, its run 1). So the read is planned with the sequential scan off, in this test's own transaction
+        # (release 3.2's final fix, its second repair, at the lead's request): a sequential scan is then planned only
+        # when no index can serve the read at all, and the index condition must bound the read by the day - a read of
+        # the whole table, or of the name's every row, fails here as it failed before
         (sql,) = self.sql_of(lambda: throttle.clear_failures(self.owner.username.upper()), 'UPPER(')
-        self.assertNotIn('Seq Scan on studio_loginattempt', self.plan(sql))
+        plan = self.plan(sql, seqscan=False)
+        self.assertNotIn('Seq Scan on studio_loginattempt', plan)
+        self.assertRegex(plan, r'Index Cond: .*\bcreated_at >= ', plan)  # the day bounds the index read
         # an ordinary name beside it: only the case-insensitive index finds it - in clear_failures, and in the
         # disposal's hashing of a closed account's rows (username__iexact with no time bound)
         name = self.colleague.username.upper()

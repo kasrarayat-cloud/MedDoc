@@ -225,7 +225,24 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   reader's codes in its order, then `M1`..`Mk`, the checker's additions - and the checker is given each line and names
   the line of every review. **Combination**, the only glue logic: a reader line keeps the reader's status only when the
   reviews naming that line and its code all say `agree` (at least one) and no other review names the line or its code;
-  otherwise `needs_review`, both reasons kept. A review that names no line, an unknown line, or a line with another code
+  otherwise `needs_review`, both reasons kept. Release 3.2 (D-R32-1), in a round coded with ICD-10 on only: a ready line
+  that rule keeps also goes to `needs_review` when a review of it states another `correct_code`, `correct_units`,
+  `correct_modifiers` or `correct_status` (read losslessly as the line's own field; absent, null or blank states
+  nothing) or a question of the round names it - or names no line at all, no line or review naming it (the
+  reader's own such question whatever review names it), so it may concern any line (the merged fix's refutation
+  rounds 1 and 2; the final fix's refutation) - or it or a review of it writes a question or a
+  reference to one on
+  itself (refutation rounds 1 and 2: a reference naming no question too), and a `not_supported` line when an agreeing
+  review gives `ready` or `needs_answer` for that very code - Fable's own hold signals reaching the line; it only holds,
+  and CPT Studio's sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their
+  diagnosis sections read exactly, no diagnosis review unplaced): a ready line held only by a disagreement that changes
+  none of its `correct_*` fields and whose pointers differ only by leaving out or adding diagnoses the same check
+  disputes (the reader's naming only its own `D` lines, the rest in the same order, the check's list not empty, the
+  primaries equal or the reader's a disputed one the check leaves out; refutation round 2) is ready again - a disputed
+  diagnosis counts only while a person must still decide it (`needs_review`, and a decision can be recorded on it;
+  refutation round 1), so it stays with a person; a line that asks a question itself, or any review of which does, is
+  never released; and the line's second check keeps the disagreement as written. A review that names no line, an unknown
+  line, or a line with another code
   is kept for the operator, shown to the customer as a note on the encounter with its reason, and sends every line it
   names, or whose code it carries, to `needs_review` - or every line of the round when it reaches none that way: the
   code never picks a line for it. A verdict that is neither exactly `agree` nor exactly `disagree` is no clear verdict,
@@ -286,13 +303,35 @@ operator's reconcile (who looked, what they found): until it is recorded the pag
 
 ### 5.5 Reference sources (`studio/reference/`)
 
-CMS reference data, installed by management command and never read by the coding path: `import_reference` reads the
-PFS RVU and practitioner MUE files (sha256 checked before opening; code-keyed facts only, descriptors never imported) and
-`store.py` answers date-applicable lookups (a source applies only inside its effective window; two covering one date are
-ambiguous and neither is used); `import_passages` loads the bundled, sha256-pinned CMS policy passages
-(`reference/data/`), which `passages.py` reads and stores. The retrieval that read passages for a code, with its
-dormant endoscopy code-family rule set, was deleted (FIX-SPEC-2 section 8): nothing reads a passage for a code, and no
-code-family or code-range rule is kept anywhere (`tests/test_no_rule_engine.py`).
+CMS reference data, installed by management command: `import_reference` reads the PFS RVU and practitioner MUE files
+(sha256 checked before opening; code-keyed facts only, descriptors never imported) and `store.py` answers
+date-applicable lookups (a source applies only inside its effective window; two covering one date are ambiguous and
+neither is used); `import_passages` loads the bundled, sha256-pinned CMS policy passages (`reference/data/`), which
+`passages.py` reads and stores. The retrieval that read passages for a code, with its dormant endoscopy code-family rule
+set, was deleted (FIX-SPEC-2 section 8): nothing reads a passage for a code, and no code-family or code-range rule is
+kept anywhere (`tests/test_no_rule_engine.py`).
+
+Release 3.2 (D503; the owner's D499): the coding path reads this data in one place, for the second check alone.
+`import_reference` also reads the Level II modifiers of a quarter's Alpha-Numeric HCPCS file (each modifier's CMS
+long descriptor - its definition, as CMS wrote it, never its short descriptor, an abbreviation that can drop the
+condition telling a right modifier from a wrong one, refutation round 2, F-r2-0-1 and F-r2-1-0 - and dates; a file
+holding a modifier of CPT's shape is refused whole) and a quarter's NCCI practitioner
+PTP edit files as one source (each part sha256-checked and named by CMS with the declared version, refutation round 2,
+F-r2-1-1; every edit row of a pair kept with its dates and modifier
+indicator - the rows deleted before the quarter too, the file's history - and the file's own indicator legend). With
+`CPT_STUDIO_CMS_FACTS=checker` (off by default; read by `studio.features.cms_facts_for` alone), a round coded with
+ICD-10 on keeps, in its context, the sources that apply to its date of service - the MUE table and the modifiers whose
+window holds it (`store.applied_sources`), and the newest installed PTP version whose window does not end before it,
+since CMS's newest file states each edit's history by its own dates and corrects the versions before it (refutation
+round 1, F-r1-1-0) - and its checker's facts slot also holds what
+`reference/cms_facts.py` reads from them for the first coder's codes and modifiers, each exactly as written: the HCPCS
+Level II modifiers' descriptors and - only for a Medicare claim, since they are Medicare's NCCI tables (refutation round
+1, F-r1-0-0 and F-r1-0-2) - the PTP edits of each pair of its codes in effect on the date and each code's practitioner
+MUE, never one of 0 (Medicare's non-payment of the code under another column's name, which D503 cut and D504 rules
+does not decide a line: refutation round 2, F-r2-0-0): CMS's values and words under this module's labels, never a
+sentence of ours, never AMA content. The reader is
+never told them and nothing else reads them: the combination stays the only decision logic. The PTP files sit behind
+CMS's AMA click-through agreement, so none is installed until the owner decides.
 
 ### 5.6 Encounter state (`studio/state.py`)
 

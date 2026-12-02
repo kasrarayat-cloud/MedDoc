@@ -1,5 +1,7 @@
-"""Release 3 as ops/install.py installs it - ICD10 'on', AUTO_ANSWER 'off', FEATURE_SPECIALTIES ('all',) (the lead's
-D-X-90, D-X-92 and D-X-140 (3)) - and what the doctor-facing surfaces say of the answers (INT-PREP's refutation of
+"""Release 3 as ops/install.py installed it - ICD10 'on', AUTO_ANSWER 'off', FEATURE_SPECIALTIES ('all',) (the lead's
+D-X-90, D-X-92 and D-X-140 (3); release 3.2 installs ICD10 'checker', D-R32-7, which only studio/jobs.py tells from
+'on' - the checker told the official lists' facts - and the surfaces held here read the two alike: the merged fix's
+refutation round 1, F-r1-3-0) - and what the doctor-facing surfaces say of the answers (INT-PREP's refutation of
 2ba08eb7e, finding 2, medium).
 
 The defect: with the answer step off no answer is ever found in the document or chosen between passages, yet the
@@ -44,7 +46,8 @@ from tests.support import found_answers as fa
 from tests.support import rounds as r
 
 Round = models.CodingRound
-# ops/install.py's three that decide what a report says, as release 3 installs them (ANSWER_EFFORT is inert here)
+# ops/install.py's three that decide what a report says, as release 3 installed them (ANSWER_EFFORT is inert here;
+# release 3.2 installs ICD10 'checker', which these surfaces read as 'on')
 INSTALLED = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',)}
 TYPED = 'No biopsy was taken.'  # the doctor's answer to READER_DX's one question
 # round 2, coded after the answer: no question left; L1 ready, L2 not supported, one diagnosis (D1), agreed

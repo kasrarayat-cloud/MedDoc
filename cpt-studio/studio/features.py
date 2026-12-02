@@ -3,8 +3,10 @@
 for_workspace(workspace) is the one reader of the two switches, settings.ICD10 and settings.AUTO_ANSWER, and of their
 scope, settings.FEATURE_SPECIALTIES. Every reader of a feature asks it, never the settings: the coder's systems and the
 round's ICD-10-CM mode (lane C), the answer step, the automatic round and the answers endpoint's corrected date of
-service (lane A), the page, the reports and the records (lane U). tests/test_features.py holds, by reading the source of
-studio/ and cptstudio/, that no other module reads those three settings.
+service (lane A), the page, the reports and the records (lane U). Release 3.2 (D503): cms_facts_for(workspace) is the
+one reader of a third switch, settings.CMS_FACTS, within the same scope - its own reader, so for_workspace's pair is
+unchanged. tests/test_features.py holds, by reading the source of studio/ and cptstudio/, that no other module reads
+those four settings.
 
 The scope is one of two kinds. FEATURE_SPECIALTIES = ('all',) (settings.FEATURE_SCOPE_ALL alone; the owner's D459,
 the lead's D-X-92) puts every workspace that has a category inside it - the three specialties and any category added
@@ -59,17 +61,49 @@ def for_workspace(workspace) -> FeaturesInForce:
     turned on would run release 2's path and pass for the wrong reason). So what this answers is always one of the
     documented values, for a scope production can hold."""
     icd10, auto_answer, scope = settings.ICD10, settings.AUTO_ANSWER, settings.FEATURE_SPECIALTIES
-    every = (settings.FEATURE_SCOPE_ALL,)
-    # in this order: the str check stops before set() reads a member that is no slug
     if (icd10 not in settings.ICD10_MODES or auto_answer not in settings.AUTO_ANSWER_MODES
-            or not isinstance(scope, tuple) or not all(isinstance(slug, str) for slug in scope)
-            or not scope or len(set(scope)) != len(scope)
-            or not (scope == every or set(scope) <= settings.SPECIALTY_SLUGS)):
+            or _scope_refused(scope)):
         raise ImproperlyConfigured('settings.ICD10, AUTO_ANSWER and FEATURE_SPECIALTIES must be values '
                                    'cptstudio/settings.py gives: off/on/checker, off/show/auto, and (\'all\',) or a '
                                    'non-empty tuple of SPECIALTY_SLUGS, each once.')
-    if workspace.category_id is None:
-        return FeaturesInForce(FEATURE_OFF, FEATURE_OFF)
-    if scope != every and workspace.category.slug not in scope:
+    if not _in_scope(workspace, scope):
         return FeaturesInForce(FEATURE_OFF, FEATURE_OFF)
     return FeaturesInForce(icd10, auto_answer)
+
+
+def cms_facts_for(workspace) -> str:
+    """Release 3.2 (D503; the owner's D499): the CMS reference facts' mode in force in ``workspace`` - 'off' or
+    'checker' -: settings.CMS_FACTS inside the features' scope (FEATURE_SPECIALTIES, read as for_workspace reads it),
+    'off' outside it and for a workspace with no category. Its own reader, so the callers of for_workspace's pair are
+    unchanged. 'checker' gives the second check, in a round coded with ICD-10 on and only there (studio.jobs.
+    context_snapshot), the facts studio.reference.cms_facts renders; nothing else reads it. With the switch off it
+    reads nothing; on, what for_workspace reads (the workspace's category under a scope of slugs).
+
+    ImproperlyConfigured, before anything is read, for what cptstudio/settings.py never gives and only an override in a
+    test could: a value outside CMS_FACTS_MODES, or a scope for_workspace refuses."""
+    mode, scope = settings.CMS_FACTS, settings.FEATURE_SPECIALTIES
+    if not isinstance(mode, str) or mode not in settings.CMS_FACTS_MODES or _scope_refused(scope):
+        raise ImproperlyConfigured('settings.CMS_FACTS and FEATURE_SPECIALTIES must be values cptstudio/settings.py '
+                                   'gives: off/checker, and (\'all\',) or a non-empty tuple of SPECIALTY_SLUGS, each '
+                                   'once.')
+    if mode == FEATURE_OFF or not _in_scope(workspace, scope):
+        return FEATURE_OFF
+    return mode
+
+
+def _scope_refused(scope) -> bool:
+    """Whether ``scope`` is a value cptstudio/settings.py never gives (for_workspace's docstring): neither ('all',) -
+    settings.FEATURE_SCOPE_ALL, alone - nor a non-empty tuple of SPECIALTY_SLUGS, each named once."""
+    every = (settings.FEATURE_SCOPE_ALL,)
+    # in this order: the str check stops before set() reads a member that is no slug
+    return (not isinstance(scope, tuple) or not all(isinstance(slug, str) for slug in scope)
+            or not scope or len(set(scope)) != len(scope)
+            or not (scope == every or set(scope) <= settings.SPECIALTY_SLUGS))
+
+
+def _in_scope(workspace, scope) -> bool:
+    """Whether ``workspace`` is inside ``scope`` (a scope _scope_refused accepts): it has a category, and the scope is
+    ('all',) or names its category's slug."""
+    if workspace.category_id is None:
+        return False
+    return scope == (settings.FEATURE_SCOPE_ALL,) or workspace.category.slug in scope

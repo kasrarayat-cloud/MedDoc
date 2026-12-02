@@ -351,6 +351,17 @@ if _feature_specialties != [FEATURE_SCOPE_ALL] and (
     raise RuntimeError('CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of gastroenterology, neurosurgery and '
                        'orthopedic-surgery, comma-separated with no spaces, each once, or be all, alone.')
 FEATURE_SPECIALTIES = tuple(_feature_specialties)
+# Release 3.2 (D503; the owner's D499): the CMS reference facts for the second check - 'off' (the default: every request
+# as before) or 'checker' (in a round coded with ICD-10 on, and only there, the checker is also told CMS's facts for
+# the codes and modifiers the first coder wrote: the HCPCS Level II modifiers' descriptors and, on a Medicare claim
+# alone, the NCCI practitioner PTP edits of its code pairs and its codes' practitioner MUEs, studio.reference.cms_facts;
+# refutation round 1, F-r1-0-0 and F-r1-0-2). Read by studio.features alone
+# (cms_facts_for), within FEATURE_SPECIALTIES' scope; a value outside its set is refused here, at import. The installer
+# gives no value, so every install runs the default; the owner's test copy sets the variable itself.
+CMS_FACTS_MODES = frozenset({'off', 'checker'})
+CMS_FACTS = _env('CMS_FACTS', 'off')
+if CMS_FACTS not in CMS_FACTS_MODES:
+    raise RuntimeError('CPT_STUDIO_CMS_FACTS must be off or checker.')
 # The owner's two figures (class d), one default each here, which the installer gives every container: the most one
 # document's revision may cost - every coding run already on it, priced from its usage (a run whose cost is not known
 # counts at its reserved worst case), plus the next send's worst case (jobs.spent_usd, fable.pricing.worst_case_usd) -

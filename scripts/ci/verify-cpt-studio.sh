@@ -386,6 +386,199 @@ release3_pins=(
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_an_answers_round_is_told_the_release_in_force
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_retry_is_told_the_release_in_force
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_date_corrected_with_the_answers_chooses_the_next_round_s_release
+  # release 3.2, the accuracy plan's logic fixes (D-R32-1, D-R32-5, D-R32-6; D-X-42): each fix's failing-first tests,
+  # mirrors and census, run by id so none leaves the gate by vanishing, a rename or a skip. Fix 1 (D-R32-1): Fable's own
+  # hold signals reach the line in a round coded with ICD-10 on, and the ICD-10-on leg's one declared difference
+  tests.test_r3_dx_result.HoldSignalTests.test_an_agreeing_review_stating_another_field_holds_a_ready_line
+  tests.test_r3_dx_result.HoldSignalTests.test_a_question_naming_a_ready_line_holds_it
+  tests.test_r3_dx_result.HoldSignalTests.test_a_review_s_own_question_holds_its_ready_line
+  tests.test_r3_dx_result.HoldSignalTests.test_a_line_s_own_reference_naming_no_question_holds_it
+  tests.test_r3_dx_result.HoldSignalTests.test_a_ready_diagnosis_line_holds_on_the_same_signals
+  tests.test_r3_dx_result.HoldSignalTests.test_a_not_supported_line_an_agreeing_review_supports_goes_to_a_person
+  tests.test_r3_dx_result.HoldSignalTests.test_two_agreeing_reviews_one_contrary_show_the_contrary_one
+  tests.test_r3_dx_result.HoldSignalTests.test_a_modifier_on_a_line_whose_modifiers_were_not_given_holds_it
+  tests.test_r3_dx_result.HoldSignalTests.test_units_on_a_line_whose_units_were_not_given_hold_it
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_contrary_code_alone_never_moves_a_not_supported_line
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_question_naming_a_not_supported_line_never_moves_it
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_an_equivalent_or_unwritten_field_keeps_a_ready_line_ready
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_needs_answer_m_and_e_lines_are_untouched
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_line_d_r32_1_does_not_hold_shows_the_review_release_3_shows
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_question_naming_only_another_line_leaves_a_ready_line_ready
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_pointer_only_difference_under_agree_keeps_a_ready_line
+  tests.test_r3_dx_result.HoldSignalCensusTests.test_a_line_moves_exactly_where_the_rule_says
+  tests.test_r3_dx_result.HeldCheckOnThePageTests.test_the_held_line_shows_cpt_studio_s_sentence_in_place_of_agrees
+  # fix 5 (D-R32-5): the official list fails closed on a ready diagnosis line, and the second check's own valid code
+  # reaches a line the list rejects; every list state classified once
+  tests.test_r3_dx_job.ListsHoldReadyTests.test_a_ready_line_whose_code_the_list_rejects_goes_to_a_person
+  tests.test_r3_dx_job.ListsHoldReadyTests.test_the_control_a_code_the_list_confirms_stays_ready
+  tests.test_r3_dx_job.ListStateCensusTests.test_every_state_is_classified_exactly_once
+  tests.test_r3_dx_job.ListStateCensusTests.test_a_ready_agreed_line_stays_ready_exactly_when_the_state_confirms_its_code
+  tests.test_r3_dx_job.CorrectionReachesTheLineTests.test_the_second_check_s_valid_code_reaches_the_line_the_list_rejects
+  tests.test_r3_dx_job.CorrectionReachesTheLineTests.test_the_control_a_correction_the_list_does_not_confirm_is_never_adopted
+  tests.test_r3_dx_job.CorrectionReachesTheLineTests.test_nothing_is_adopted_through_the_job_on_unread_sections
+  tests.test_r3_dx_job.CorrectionCensusTests.test_adoption_happens_exactly_where_the_rule_says
+  tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_outside_the_rule
+  tests.test_r3_dx_job.CorrectionCensusTests.test_an_adopted_line_keeps_its_reviews_placed_by_the_code_it_listed
+  tests.test_r3_dx_job.IcdOnTests.test_the_lists_never_change_a_code_or_a_status_of_a_code_they_confirm
+  # fix 6 (D-R32-6): one dispute, one hold - the release, every hold it must leave alone, and the page
+  tests.test_r3_dx_result.OneDisputeOneHoldTests.test_a_line_whose_only_dispute_is_a_diagnosis_the_check_disputes_is_ready
+  tests.test_r3_dx_result.OneDisputeOneHoldTests.test_the_header_and_its_child_with_the_line_review_disagreeing_is_ready
+  tests.test_r3_dx_result.OneDisputeOneHoldTests.test_a_reader_primary_the_check_disputes_moves_with_its_diagnosis
+  tests.test_r3_dx_result.OneDisputeOneHoldTests.test_a_diagnosis_disputed_by_an_agreeing_review_that_states_another_code_carries_the_line
+  tests.test_r3_dx_result.OneDisputeOneHoldTests.test_a_disputed_line_one_list_leaves_out_is_carried_wherever_it_stands
+  tests.test_r3_dx_result.OneDisputeOneHoldMirrorTests.test_every_hold_it_does_not_carry_stays
+  tests.test_customer_r3.OneDisputeOneHoldPageTests.test_a_released_line_reads_ready_with_its_disagreeing_check_and_the_encounter_waits_for_the_diagnosis
+  # release 3.2's instruction fixes (the accuracy plan's fixes 2 to 4; D-R32-T1 to D-R32-T3, on their branch): the DX
+  # texts are release 3's with exactly the owner's trimmed sentences (release 3's own rebuilt, by its sha256), each
+  # from one constant and none in release 2's texts; fix 2's ask sentence, and the ICD-10-on checker given the reader's
+  # documentation problems while the ICD-10-off listing and text stay release 2's
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_the_readers_text_is_release_2_s_with_exactly_its_icd10_parts
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_the_checkers_text_is_release_2_s_with_exactly_its_icd10_parts
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_release_3_s_texts_are_the_rebuild_without_release_3_2_s_parts
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_constant_is_the_owner_s_sentence
+  tests.test_r3_dx_prompts.AskSentenceTests.test_both_dx_texts_take_it_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_reader_s_two_ask_sentences_are_replaced_in_their_place
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_checker_asks_after_its_question_rule
+  tests.test_r3_dx_prompts.AskSentenceTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.AskSentenceTests.test_it_names_no_code_holds_no_digit_and_gives_no_example
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_checker_is_shown_the_reader_s_documentation_problems_after_its_questions
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_problems_block_reads_what_the_reader_wrote_in_every_shape
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_block_holds_only_the_reader_s_problems_with_non_ascii_escaped
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_no_problem_the_reader_wrote_starts_a_line_of_its_own
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_a_round_coded_with_icd10_off_is_given_release_2_s_listing_and_text
+  # fix 3's claim sentences, a paragraph of their own in both DX texts, the checker's worst-outcome sentence release 2's
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_the_constant_is_the_owner_s_sentences
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_both_dx_texts_take_them_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_a_paragraph_of_their_own_before_the_diagnosis_paragraph
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_the_checker_s_worst_outcome_sentence_stays_release_2_s
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_they_name_no_code_hold_no_digit_and_give_no_example
+  # fix 4's diagnosis sentences and the merged clause out (D-X-127 extended from sequencing to choosing, the principle's
+  # own words unchanged), the texts' pinned growth bound over release 3's, and the new acceptance file's template pins
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_constant_is_the_owner_s_sentences
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_both_dx_texts_take_them_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_reader_s_specificity_sentence_is_replaced_in_its_place
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_checker_takes_them_after_its_agreement_sentence
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_merged_clause_leaves_the_release_in_force_and_its_sentence_stays
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_principle_s_own_words_are_unchanged
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_they_name_no_code_hold_no_digit_and_give_no_example
+  tests.test_r3_dx_prompts.GrowthBoundTests.test_each_dx_text_grows_by_at_most_its_pinned_bound_over_release_3_s
+  tests.test_r3_dx_prompts.AcceptanceFileTests.test_its_template_pins_are_the_texts_this_tree_sends
+  tests.test_r3_dx_prompts.AcceptanceFileTests.test_only_the_dx_texts_moved_from_release_3_s_final_file
+  # the acceptance file stays a draft in a lane commit (round-2 finding I-r2-2-1)
+  tests.test_r3_dx_prompts.AcceptanceFileTests.test_it_is_a_draft_until_the_lead_finalizes_it
+  # and against release 3's texts, the sentences gained are exactly the owner's, those lost exactly what they replace
+  tests.test_r3_dx_prompts.OnlyTheOwnersSentencesTests.test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace
+  # release 3's rules that pointed against the owner's diagnosis sentences are out of both DX texts, each a deletion
+  # (D-R32-T3 (d) as amended again, and (e); round-2 findings I-r2-0-0 and I-r2-0-1)
+  tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_disagrees_with_a_code_more_specific_than_the_document
+  tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_holds_the_link_rule
+  # fix 2's sentence as the lead's D504 amended it and the round-3 repair left it: the owner's trimmed sentence
+  # with exactly one sentence of release after the sentence that asks (D-R32-T3 (a), amended a third and a
+  # fourth time); the release only once the office has nothing to add, and no result a code depends on
+  # exempted from the ask (round-3 findings I-r3-0-1 and I-r3-0-0)
+  tests.test_r3_dx_prompts.AskSentenceTests.test_it_is_the_trimmed_sentence_with_the_release_after_nothing_to_add
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_question_is_released_only_once_the_office_has_nothing_to_add
+  tests.test_r3_dx_prompts.AskSentenceTests.test_a_result_a_code_depends_on_is_asked_about_though_not_yet_known
+  # the procedure-codes sentence ends at the payer's rules: no payer choice held against the release after
+  # "nothing to add" (D-R32-T3, amended a fourth time; D-X-127; round-3 finding I-r3-0-3)
+  tests.test_r3_dx_prompts.RepairPartsKeptTests.test_the_procedure_codes_sentence_ends_at_the_payer_s_rules
+  # the link sentence (the lead's D507; D-R32-T3, amended a fifth time; round-3 finding I-r3-0-2): one constant,
+  # right after the diagnosis sentences in both DX texts and in neither of release 2's, no code, digit or
+  # example, and none of release 3's link rule's words
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_the_constant_is_the_sentence_the_lead_decided
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_both_dx_texts_take_it_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_follows_the_diagnosis_sentences_in_each_dx_text
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_names_no_code_holds_no_digit_and_gives_no_example
+  # release 3.2, the reference facts (D503; the owner's D499; D-X-42): the checker alone told CMS's facts for the codes
+  # and modifiers the first coder wrote, only with CMS_FACTS checker and only in a round coded with ICD-10 on, release
+  # 2's context and requests kept, the reader's request unchanged, a Resume's checker request the one first built,
+  # each key exactly as written, a pair's rows read by date, no CPT modifier's definition, nothing but labels and stored
+  # values, a size bound, and no module but studio.jobs reading the facts
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_the_block_sits_in_the_facts_slot_after_the_diagnoses_and_before_the_questions
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_icd10_checker_the_block_follows_the_icd10_facts_after_a_blank_line
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_the_reader_s_request_and_the_combination_are_the_same_with_the_facts_or_without
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_nothing_found_the_checker_is_sent_what_it_is_sent_today
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_icd10_off_the_context_and_both_requests_stay_release_2_s
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_resume_sends_its_checker_the_request_first_built_whatever_was_installed_or_set_since
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_kept_entry_of_another_shape_fails_the_round_before_its_checker_is_sent
+  tests.test_cms_facts.LookupTests.test_the_three_code_block_is_pinned
+  tests.test_cms_facts.LookupTests.test_keys_match_exactly_as_written
+  tests.test_cms_facts.LookupTests.test_a_deleted_edit_is_not_told_and_a_pair_s_rows_are_each_read_by_the_date
+  tests.test_cms_facts.LookupTests.test_no_cpt_modifier_definition_is_ever_told_even_if_a_row_held_one
+  tests.test_cms_facts.LookupTests.test_the_block_holds_nothing_but_labels_and_stored_values
+  tests.test_cms_facts.LookupTests.test_the_block_is_bounded_and_one_too_long_is_not_sent_at_all
+  tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_of_cpt_s_shape_refuses_the_whole_file_and_writes_nothing
+  tests.test_cms_facts.NothingButTheCheckerReadsTheFactsTests.test_only_studio_jobs_imports_the_module_and_no_decision_reads_the_facts
+  tests.test_no_rule_engine.NoRuleSetTests.test_the_reference_facts_hold_no_code_and_read_no_range_of_codes
+  # release 3.2's refutation round 1 (F-r1-0-0, F-r1-0-2): Medicare's NCCI tables only on a Medicare claim
+  tests.test_cms_facts.LookupTests.test_only_a_medicare_claim_keeps_medicare_s_tables
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_another_payer_s_claim_is_told_the_modifiers_alone_never_a_medicare_table
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_another_payer_s_claim_with_no_level_ii_modifier_is_sent_what_it_is_sent_today
+  # release 3.2's refutation round 1 (F-r1-1-0): the PTP edits as CMS's newest version states them, for every date
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_an_earlier_quarter_s_round_is_told_the_edits_as_the_newest_ptp_version_states_them
+  tests.test_cms_facts.PtpNewestVersionTests.test_an_edit_the_newest_version_deleted_back_to_its_first_day_is_never_told
+  tests.test_cms_facts.PtpNewestVersionTests.test_a_changed_modifier_indicator_is_told_as_the_newest_version_states_it
+  tests.test_cms_facts.PtpNewestVersionTests.test_a_date_no_installed_version_s_quarter_holds_is_answered_by_the_rows_own_dates
+  # release 3.2's refutation round 2 (F-r2-0-1, F-r2-1-0; it took back round 1's F-r1-0-1): a modifier told by its long
+  # descriptor, CMS's definition, as CMS wrote it - never its short one; a row of any other shape fails closed
+  tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_is_told_by_its_long_descriptor_as_cms_wrote_it_never_its_short_one
+  tests.test_cms_facts.LookupTests.test_a_modifier_row_of_any_other_shape_fails_closed_never_told
+  # release 3.2's refutation round 2 (F-r2-0-0): an MUE of 0, Medicare's non-payment, told on no line - the Medicare
+  # bone graft lines ready or not supported and a GY line its must-not-move controls
+  tests.test_cms_facts.LookupTests.test_an_mue_of_0_is_never_told_and_names_no_source
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_medicare_fusion_s_bone_graft_lines_ready_or_not_supported_are_told_no_mue_of_0
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_gy_line_whose_code_s_mue_is_0_is_told_its_modifier_alone
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_round_whose_only_facts_would_be_mues_of_0_is_sent_what_it_is_sent_today
+  # release 3.2's refutation round 2 (F-r2-1-1): every PTP part CMS's file of the declared version, or nothing imported
+  tests.test_cms_facts.PtpImportTests.test_each_part_must_be_the_declared_release_s_own_file_or_nothing_is_imported
+  # release 3.2, the merged fix's refutation round 1 (merged/r1, F-r1-0-0; not the reference facts' round-1 ids of
+  # that form): D-R32-5 (b) as amended - a correction its review marks needs_answer is never adopted, with ICD10
+  # 'checker' as the merged fix installs it; the same correction marked ready is, as before
+  tests.test_r3_dx_job.UndecidedCorrectionTests.test_a_correction_its_review_marks_needs_answer_is_not_adopted
+  tests.test_r3_dx_job.UndecidedCorrectionTests.test_the_control_the_same_correction_marked_ready_is_adopted
+  # (merged/r1, F-r1-0-2): D-R32-1 (a) as amended - a question of the round that names no line holds every line the
+  # reader listed ready, D-R32-6 releasing none while it is open; lines not ready and the missed lines untouched
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_a_reader_that_asks_naming_no_line_and_leaves_every_line_ready
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_every_way_a_question_names_no_line_holds_the_ready_lines
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_one_dispute_one_hold_releases_no_line_while_such_a_question_is_open
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_lines_not_ready_and_the_missed_lines_are_untouched
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_the_control_a_round_whose_every_question_names_a_line_holds_only_those
+  # (merged/r1, F-r1-0-1 and F-r1-2-0; the lead's D510, D-R32-T3 amended a sixth time): the link sentence names any
+  # link a guideline requires documented, never only one between two conditions - the fifth amendment's sentence
+  # with exactly " between two conditions" deleted (LINK_D510, a constant); the text sent is held to its opening only
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_names_any_link_a_guideline_requires_never_only_one_between_two_conditions
+  # release 3.2, the merged fix's refutation round 2 (merged/r2, F-r2-0-1): D-R32-5 (b) as amended again - a correction
+  # whose review writes a question, or a reference to one, on itself is never adopted, though it says ready
+  tests.test_r3_dx_job.UndecidedCorrectionTests.test_a_correction_whose_review_asks_is_not_adopted_though_it_says_ready
+  # (merged/r2, F-r2-0-0, with F-r2-1-2's pin): D-R32-1 (a) as amended again - a question a review placed nowhere
+  # names by an id, or writes on itself with one, holds no line of the other kind (D-X-52); one nothing names still
+  # holds every ready line
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_a_question_a_review_placed_nowhere_names_holds_no_line_of_the_other_kind
+  # release 3.2, the final fix (the lead's D511 (1); D-R32-T3 amended a seventh time; the merged fix's round-1
+  # findings F-r1-2-3 and F-r1-2-2): the link sentence asks nothing itself - the sixth amendment's sentence with
+  # exactly "; otherwise ask" deleted, no text holding "otherwise ask", the ask fix 2's sentence's alone
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_asks_nothing_itself_its_ask_is_the_ask_sentence_s
+  # (the lead's D511 (2); D-R32-T3 amended a seventh time, (g); the merged fix's round-1 finding F-r1-0-3):
+  # READER_SYSTEM_DX's needs_answer meaning ends at "nothing to add", its seven words _ASK's release joined by
+  # "until"; READER_SYSTEM, release 2's, byte for byte (D-X-41), and no other text holds the words
+  tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_the_reader_s_dx_meaning_ends_where_the_ask_sentence_releases
+  tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_release_2_s_reader_text_keeps_its_meaning_byte_for_byte
+  tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_no_other_text_holds_the_seven_words
+  # release 3.2, the final fix's refutation (the lead's D519): D-R32-1 (a) as amended again - a question the reader
+  # writes that names no line holds every line the reader listed ready, whatever review names it (a review placed
+  # nowhere naming it by its id, writing its text on itself, naming an id both answers carry; the mirror)
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_the_reader_s_question_naming_no_line_holds_every_ready_line_whatever_review_names_it
+  # (the final fix's refutation, V7; the lead's D519): D-R32-5 (b) as amended again - a correction is never adopted
+  # on a line the round asks about (combine's asked_about, the lines its asks() holds), through the job path and the
+  # census; combine's asked_about pinned against the hold
+  tests.test_r3_dx_job.AskedLineCorrectionTests.test_a_correction_on_a_line_the_round_asks_about_is_not_adopted
+  tests.test_r3_dx_job.AskedLineCorrectionTests.test_the_controls_a_correction_on_a_line_the_round_does_not_ask_about_is_adopted
+  tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_on_a_line_the_round_asks_about
+  tests.test_r3_dx_result.AskedAboutTests.test_asked_about_is_every_line_the_hold_holds
+  tests.test_r3_dx_result.AskedAboutTests.test_a_line_the_round_asks_about_is_listed_whatever_its_status
 )
 require_release3_pins() {  # <log>
   local pinned
@@ -420,8 +613,9 @@ require_ran "$log" 'ops unit tests'
 # evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
 # and that module must show a passing test like the others.
 # Release 3 (lane A, phase A2): test_install_answer_step (the close settles the answer runs; X7's list).
+# Release 3.2 (D503): test_install_cms_facts (the CMS files the reference facts read, pinned).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
-    test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval; do
+    test_install_icd10cm test_install_fk_targets test_install_answer_step test_install_cms_facts eval.test_eval; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"

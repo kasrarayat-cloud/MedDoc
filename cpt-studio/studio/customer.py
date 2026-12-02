@@ -848,7 +848,9 @@ def check_json(row) -> dict:
     clear one; CPT Studio's sentence where it gave none, or for a line it added, with the status it gave it - and where a
     review could not be placed on a line (fable.result.combine), the sentence that says so, never that the line was not
     reviewed. Release 3: a diagnosis's second check may also count the reviews that reach it by naming another
-    diagnosis line ('reached', diagnosis_reach); a code line's never does."""
+    diagnosis line ('reached', diagnosis_reach); a code line's never does. Release 3.2 (D-R32-1 (e)): a line CPT
+    Studio held while every review of it agreed (fable.result.HELD_WHILE_AGREEING, its studio_reason) shows that
+    sentence and then the review's reason, with no verdict."""
     if row.get('listed_by') == 'checker':
         words = CHECK_STATUS_WORDS.get(row.get('listed_status'))
         return {'agrees': None, 'reason': ADDED_WITH_STATUS.format(status=words) if words else ADDED_BY_CHECK}
@@ -863,6 +865,10 @@ def check_json(row) -> dict:
     words = [_shown_or(check.get('reason'))]
     if agrees is False and check.get('verdict') != fable_result.DISAGREE:  # neither agree nor disagree, as written
         agrees, words = None, [UNCLEAR_VERDICT, *words]
+    elif agrees is True and row.get('studio_reason') == fable_result.HELD_WHILE_AGREEING:
+        # release 3.2 (D-R32-1 (e)): a line CPT Studio holds while its check agrees never shows "agrees" beside "Needs
+        # your review" - CPT Studio's sentence, then the review's own reason
+        agrees, words = None, [fable_result.HELD_WHILE_AGREEING, *words]
     words += [ALSO_UNMATCHED] * bool(unmatched) + [REACHED_CHECK] * bool(reached) + [ALSO_UNPLACED] * bool(unplaced)
     return {'agrees': agrees, 'reason': ' '.join(word for word in words if word) or None}
 
@@ -1507,11 +1513,17 @@ def diagnosis_json(row, index, decision, can_review: bool, letter, reference, ti
     """One diagnosis as the page shows it (R3-15), decided as a code line is (its line names its decision; R3-9).
     ``can_review``: whether the member may act on it - a reviewer; never the live ICD-10 setting (U-Q1, decisions-3).
     ``user``, ``round_`` and ``withdrawn``: code_json's - no approval offered to an agent on a round carrying a found
-    answer CPT Studio withdrew (decisions-5 L-12, decisions-6). ``reach``: diagnosis_reach's counts for its line."""
+    answer CPT Studio withdrew (decisions-5 L-12, decisions-6). ``reach``: diagnosis_reach's counts for its line.
+    Release 3.2 (D-R32-5): its reason opens with CPT Studio's own (fable.result.reason_shown_first: the official list's
+    sentence on a line the list held, or the sentence naming the code the coding review listed on a line that took the
+    second check's code), then the coding review's reason as written - so the page, the reports and the exports, which
+    read this, show both."""
     status = row.get('status')
+    reason = ' '.join(part for part in (_shown_or(fable_result.reason_shown_first(row), ''),
+                                        _shown_or(row.get('reason'), '')) if part)
     return {'line': row['line'], 'letter': letter, 'code': row['code'], 'title': title,
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
-            'reason': _shown_or(row.get('reason'), ''), 'second_check': check_json(_reached_row(row, reach)),
+            'reason': reason, 'second_check': check_json(_reached_row(row, reach)),
             'question': _shown_question(row.get('question')), 'quotes': quotes(row, index), 'reference': reference,
             'decision': decision_json(decision),
             'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,

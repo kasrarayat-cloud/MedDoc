@@ -56,8 +56,9 @@ from tests.support import coding as f
 
 ROOT = Path(__file__).resolve().parents[1]
 # The three settings only studio.features reads, and the variables the installer gives them as (ops/install.py
-# FEATURE_SETTINGS_ENV)
-FEATURE_SETTINGS = ('ICD10', 'AUTO_ANSWER', 'FEATURE_SPECIALTIES')
+# FEATURE_SETTINGS_ENV); and release 3.2's fourth (D503), CMS_FACTS, read by studio.features.cms_facts_for alone (the
+# installer gives it no value: every install runs its default, off - tests/test_cms_facts.py holds the setting)
+FEATURE_SETTINGS = ('ICD10', 'AUTO_ANSWER', 'FEATURE_SPECIALTIES', 'CMS_FACTS')
 FEATURE_VARIABLES = tuple(f'CPT_STUDIO_{name}' for name in FEATURE_SETTINGS)
 # Release 3's four variables, cleared before cptstudio/settings.py is executed afresh, so that its defaults are read
 RELEASE_3_VARIABLES = (*FEATURE_VARIABLES, 'CPT_STUDIO_ANSWER_EFFORT')

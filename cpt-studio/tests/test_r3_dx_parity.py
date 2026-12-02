@@ -7,7 +7,9 @@ its section, as END does for release 2 (D-X-83: a line led by a section's word, 
 DXMISSED or END, after any list, emphasis or punctuation marks, or by "diagnosis" and a D or E label), so a misfiled
 diagnosis review's quote ("REVIEW D1 ...", D-F-41's shape) and the quote after a line led by "DX" go to the document
 instead of the code line before them: checked exactly, by giving the oracle the same message with such lines written
-as END). The oracle is release 2's own result.py, pinned by its blob (tests/support/release2.py), never skipped.
+as END). Release 3.2 adds one declared difference to the checker's listing with ICD-10 on: the reader's
+documentation problems (fix 2's second half, D-R32-T3 (b)), which must be exactly the problems release 2 shows for the
+answer. The oracle is release 2's own result.py, pinned by its blob (tests/support/release2.py), never skipped.
 
 The corpus here is every recorded answer of the test support (tests.support.rounds' and tests.test_coding_job's pairs,
 tests.test_request_identity's release-1 pair) crossed with each other and with crafted answers that exercise the reading's
@@ -17,6 +19,7 @@ rule must leave alone ("Diagnosis: polyp", "End-stage", headings, rules, fences,
 polyp", "Review of systems"). The suite-wide corpus - every
 answer the whole test suite routes through the reader - is harvested once after the hold (lane C's AFTER-HOLD.md) and
 its count of differences recorded; this module is the gate that stays. Synthetic text only."""
+import copy
 import itertools
 
 from django.test import SimpleTestCase
@@ -47,10 +50,32 @@ CHECKER_EDGES = f.checker_result(
     missed=[r.missed('45378', question={'id': 'C2', 'question': 'Was the cecum reached?'})],
     questions=[{'id': 'C1', 'question': 'Was the polyp removed whole?', 'affects': ['L1']},
                {'id': 'q1', 'question': 'A checker question sharing an id', 'affects': ['M1']}])
+# a checker whose exact agreement with L1 writes its own question, with no id - D-R32-1 (a) as amended by refutation
+# round 1 (L-r1-0-4) holds such a line - and an agreeing review of L3, which (b) reads on a not_supported L3; crossed
+# with every reader, so the written-out ruling below is held to the amended rule (refutation round 2, L-r2-1-1)
+CHECKER_ASKS = f.checker_result([r.review('L1', '45385', 'agree', question='Was it removed whole?'),
+                                 r.review('L2', '45380', 'agree'), r.review('L3', '43239', 'agree')])
+# a reader whose ready lines write on themselves only references that name no question - L1 an id naming none (its one
+# question written as plain text, with no id), L3 an item of question_ids naming nothing - beside L2, whose
+# question_ids name nothing at all: D-R32-1 (a) as amended by refutation round 2 (L-r2-0-0) holds L1 and L3 wherever
+# release 2 keeps them ready, never L2 for its own references (CHECKER_ASKS' exact agreement with L2 was that control
+# until the merged fix's refutation round 1, F-r1-0-2: the plain-text question names no line, so beside CHECKER_ASKS
+# L2 is held for that; tests/test_r3_dx_result.py's controls keep L-r2-0-0's, in rounds that ask nothing)
+READER_ASKS = f.reader_result(
+    [{**f.code('45385'), 'question_ids': ['Q9']}, {**f.code('45380'), 'question_ids': [None, '']},
+     {**f.code('43239'), 'question_ids': [{'text': 'Was a biopsy taken?'}]}],
+    questions=['A plain-text question'])
+# READER_ASKS' three lines with no question of the round at all (the merged fix's refutation round 1, F-r1-0-2): since
+# a question naming no line holds every ready line, READER_ASKS' plain-text question holds all its lines, so round
+# 2's case (L-r2-0-0) needs a reader that asks nothing - L1 and L3 held by their own references wherever release 2
+# keeps them ready, never L2, whose question_ids name nothing (CHECKER_ASKS' exact agreement with L2 is that control)
+READER_REFS = f.reader_result([dict(item) for item in READER_ASKS['codes']], questions=[])
 READERS = {'rounds.READER': r.READER, 'coding_job.READER': test_coding_job.READER,
-           'identity.RELEASE_1_READER': identity.RELEASE_1_READER, 'READER_IDS': READER_IDS}
+           'identity.RELEASE_1_READER': identity.RELEASE_1_READER, 'READER_IDS': READER_IDS, 'READER_ASKS': READER_ASKS,
+           'READER_REFS': READER_REFS}
 CHECKERS = {'rounds.CHECKER': r.CHECKER, 'coding_job.CHECKER': test_coding_job.CHECKER,
-            'identity.RELEASE_1_CHECKER': identity.RELEASE_1_CHECKER, 'CHECKER_EDGES': CHECKER_EDGES}
+            'identity.RELEASE_1_CHECKER': identity.RELEASE_1_CHECKER, 'CHECKER_EDGES': CHECKER_EDGES,
+            'CHECKER_ASKS': CHECKER_ASKS}
 # lines release 3's reading must not take for a section's end: led by no section's word (D-X-83) - among them, after
 # "diagnosis", a diagnosis code: dotted, and with a letter after its digits (a rule that reads a code's start as a label
 # takes them: refutation rounds 1 and 2, C-r1-falsegreen-1, C-r2-repairs-0) - or by a word that only begins like one
@@ -151,6 +176,116 @@ MAY_END = {'REVIEW D1 K63.5', *MARKER_LED, 'Line 2 45380', 'REVIEW L0 43239', 'R
            'REVIEW L4 43251'}
 
 
+# Release 3.2 (D-R32-1; FIX-PLAN.json fix 1): the ICD-10-on leg's one declared difference in the combination, written
+# out here from the ruling over release 2's own output - never by calling the code it checks: a code line release 2
+# keeps ready goes to a person when a question of the round names it (release 2's own question rows say which lines
+# each names), a review that belongs to it states another correct_code, correct_units, correct_modifiers or
+# correct_status, or - D-R32-1 (a) as amended by refutation round 1, L-r1-0-4 - a review that belongs to it writes a
+# question, or a reference to one, on itself (its own text, a question object, any id, an item naming nothing), or -
+# as amended by round 2, L-r2-0-0 - the line itself writes such a reference in its question_ids, or - as amended by
+# the merged fix's refutation round 1, F-r1-0-2 - a question of the round names no line at all; a
+# not_supported line release 2 keeps goes to a person when a review of it gives correct_status ready or needs_answer
+# and no other code; each such line carries CPT Studio's sentence. The lines it moves are held to a fixed set
+# (MAY_HOLD), so a wider rule shows on the corpus's own lines; the ICD-10-off leg stays release 2's exactly (refutation
+# round 2, L-r2-1-1: the oracle had kept the build's rule, so it could not tell the amended one from a wider one).
+def _stated(item, line):
+    """The fields a review ``item`` (as written) states other than ``line`` (a stored row), read as D-R32-1 reads them,
+    for the corpus's shapes: a value absent, null or blank states nothing."""
+    other = []
+    for field in ('correct_code', 'correct_units', 'correct_modifiers', 'correct_status'):
+        value = item.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        if field == 'correct_code':
+            same = isinstance(value, str) and value.strip().lstrip('+#').upper() == line['code']
+        elif field == 'correct_units':
+            same = (value if type(value) is int else int(value) if isinstance(value, str) and value.isdigit()
+                    else None) == line['units']
+        elif field == 'correct_modifiers':
+            def read(items):
+                return sorted(str(item).strip().casefold() for item in items or () if str(item).strip())
+            same = isinstance(value, list) and read(value) == read(line['modifiers'])
+        else:
+            same = value == line['listed_status']
+        if not same:
+            other.append(field)
+    return other
+
+
+def _writes(value):
+    """Whether a question field's value (as written) is anything at all: not null, not blank."""
+    return value is not None and not (isinstance(value, str) and not value.strip())
+
+
+def _references(item):
+    """Whether ``item`` (a line or a review, as written) writes anything in its question_ids - an id, or an item naming
+    nothing - for the corpus's shapes (a line's own question text and question objects name it in release 2's rows)."""
+    ids = item.get('question_ids')
+    return any(_writes(entry) for entry in (ids if isinstance(ids, list) else [ids]))
+
+
+def _asks(item):
+    """Whether ``item`` (a review, as written) writes a question, or a reference to one, on itself - D-R32-1 (a) as
+    amended by refutation round 1 (L-r1-0-4) - for the corpus's shapes: its "question", or any item of its
+    question_ids, that is not null or blank."""
+    return _writes(item.get('question')) or _references(item)
+
+
+def held_by_fix_1(expected, reader, checker):
+    """(release 2's combined ``expected`` with D-R32-1 applied to its code lines, the lines it moved; ``reader`` and
+    ``checker``: the two answers as read)."""
+    out = copy.deepcopy(expected)
+    items = {f'L{number}': item for number, item in enumerate(reader.get('codes') or (), start=1)}
+    named = {line for question in expected['questions'] for line in question['lines']}
+    unnamed = any(not question['lines'] for question in expected['questions'])  # F-r1-0-2: it holds every line
+    moved = []
+    for row in out['codes']:
+        if row['listed_by'] != 'reader' or row['status'] != row['listed_status']:
+            continue  # release 2 already sends it to a person, or it is a missed code
+        reviews = [item for item in checker.get('reviews') or ()
+                   if isinstance(item.get('line'), str) and item['line'].strip().upper() == row['line']
+                   and item['code'].strip().lstrip('+#').upper() == row['code']]
+        if row['status'] == 'ready':
+            contrary = [item for item in reviews if _stated(item, row)]
+            if (not unnamed and row['line'] not in named and not contrary
+                    and not any(_asks(item) for item in reviews)
+                    and not _references(items[row['line']])):
+                continue
+            # the second check shows the first review stating another field: in this corpus the first that belongs
+            assert not contrary or contrary[0] is reviews[0], row['line']
+        elif row['status'] == 'not_supported':
+            if not any(item.get('correct_status') in ('ready', 'needs_answer') and 'correct_code' not in _stated(item, row)
+                       for item in reviews):
+                continue
+        else:
+            continue
+        row.update(status='needs_review', studio_reason=result.HELD_WHILE_AGREEING)
+        moved.append(row['line'])
+    return out, moved
+
+
+# the only lines of the corpus D-R32-1 moves (case, line): READER_IDS' L1 names its own questions (Q1, and Q2 written
+# inline), so with ICD-10 on it goes to a person wherever release 2 keeps it ready - beside the one checker that agrees
+# with it exactly and places nothing elsewhere, in each builder's answers; and CHECKER_ASKS' exact agreement with L1,
+# which writes its own question, holds every reader's L1 release 2 keeps ready - not coding_job.READER's, which its L3
+# review, placed nowhere, already sends to a person - and its agreeing review of READER_IDS' not_supported L3 gives
+# ready for that very code, (b) (refutation round 2, L-r2-1-1); and READER_ASKS' L1 and L3, held by their own
+# references wherever release 2 keeps them ready - beside coding_job.CHECKER, L1 (its L2, ready, is held for the
+# needs_answer status that checker gives it), and beside CHECKER_ASKS - never its L2, whose question_ids name nothing
+# (refutation round 2, L-r2-0-0) - until the merged fix's refutation round 1 (F-r1-0-2): READER_ASKS' plain-text
+# question names no line, so beside CHECKER_ASKS, which agrees with every line exactly, its L2 is held too; and
+# READER_REFS' lines as READER_ASKS' were before that (L1 and L2 beside coding_job.CHECKER, L1 and L3 beside
+# CHECKER_ASKS, never its L2); every other checker places a review nowhere for them, so release 2 holds their lines
+MAY_HOLD = {(f'{case} ({builder})', line) for builder in ('coding', 'rounds', 'crafted')
+            for case, line in (('READER_IDS x coding_job.CHECKER', 'L1'), ('rounds.READER x CHECKER_ASKS', 'L1'),
+                               ('identity.RELEASE_1_READER x CHECKER_ASKS', 'L1'), ('READER_IDS x CHECKER_ASKS', 'L1'),
+                               ('READER_IDS x CHECKER_ASKS', 'L3'), ('READER_ASKS x coding_job.CHECKER', 'L1'),
+                               ('READER_ASKS x coding_job.CHECKER', 'L2'), ('READER_ASKS x CHECKER_ASKS', 'L1'),
+                               ('READER_ASKS x CHECKER_ASKS', 'L3'), ('READER_ASKS x CHECKER_ASKS', 'L2'),
+                               ('READER_REFS x coding_job.CHECKER', 'L1'), ('READER_REFS x coding_job.CHECKER', 'L2'),
+                               ('READER_REFS x CHECKER_ASKS', 'L1'), ('READER_REFS x CHECKER_ASKS', 'L3'))}
+
+
 def corpus():
     """[(name, reader message, checker message)]: every reader crossed with every checker, sent as each builder writes
     it and in the crafted sections."""
@@ -169,6 +304,8 @@ class ReplayParityTests(SimpleTestCase):
     def test_every_answer_without_a_diagnosis_section_reads_as_release_2_reads_it(self):
         old = release2.module('result')
         cases, filed_under_lines, rewritten, untouched, differs, taken = corpus(), 0, 0, 0, 0, set()
+        held = set()
+        problems_shown = 0  # answers whose declared difference (release 3.2's problems) is not empty
         self.assertEqual(len(cases), len(READERS) * len(CHECKERS) * 3)
         for name, reader_message, checker_message in cases:
             with self.subTest(case=name):
@@ -179,7 +316,9 @@ class ReplayParityTests(SimpleTestCase):
                 self.assertEqual(result.combine(reader, checker), expected)
                 with_dx = result.combine(reader, checker, diagnoses=True)
                 self.assertEqual(with_dx.pop('diagnoses'), [])
-                self.assertEqual(with_dx, expected)
+                expected_dx, moved = held_by_fix_1(expected, reader, checker)  # release 3.2: D-R32-1, declared
+                self.assertEqual(with_dx, expected_dx)
+                held |= {(name, line) for line in moved}
                 cited = old.citations(reader_message, checker_message)
                 self.assertEqual(result.citations(reader_message, checker_message), cited)  # ICD-10 off: release 2's
                 reader_codes = result._line_codes(reader_message, 'reader', True)
@@ -201,10 +340,15 @@ class ReplayParityTests(SimpleTestCase):
                 self.assertEqual(result.listing(reader), listed)
                 dx_listing = result.listing(reader, diagnoses=True)
                 self.assertEqual(dx_listing.pop('diagnoses'), [])
+                # release 3.2, fix 2's second half (D-R32-T3 (b)), a declared difference: the checker of a round coded
+                # with ICD-10 on is also given the reader's documentation problems - exactly those release 2 shows
+                self.assertEqual(dx_listing.pop('problems'), expected['problems'])
+                problems_shown += bool(expected['problems'])
                 self.assertEqual(dx_listing['questions'], listed['questions'])
                 self.assertEqual([line.pop('diagnosis_pointers') for line in dx_listing['lines']],
                                  [[] for _ in listed['lines']])
                 self.assertEqual(dx_listing['lines'], listed['lines'])
+                self.assertEqual(dx_listing, listed)  # the declared differences are the only ones
                 self.assertEqual(result.unmatched_reviews(expected['codes'], checker),
                                  old.unmatched_reviews(expected['codes'], old_checker))
                 self.assertEqual(result.dangling_references(reader, checker), old.dangling_references(reader, checker))
@@ -215,6 +359,7 @@ class ReplayParityTests(SimpleTestCase):
                                  old.dangling_references(reader, checker))
                 self.assertEqual(result.shared_ids(reader, checker, diagnoses=True), old.shared_ids(reader, checker))
         self.assertGreater(filed_under_lines, 100)  # the citations compared are filed under lines, not all _document
+        self.assertGreater(problems_shown, 0)  # the declared difference was compared where there are problems
         # both arms ran: answers the wider rule leaves exactly as release 2 reads them, and answers holding a line it
         # ends (the D-labelled review filed in "reviews", D-F-41's shape) - counted as lines rewritten; and the pinned
         # difference shows: in some answers ICD-10 on files a quote where release 2 does not, because the REVIEW D1
@@ -225,6 +370,8 @@ class ReplayParityTests(SimpleTestCase):
         self.assertGreater(differs, 0)
         # and every MARKER_LED line was met and taken (D-X-83), so the fixed set holds no line the rule never saw
         self.assertEqual(taken & set(MARKER_LED), set(MARKER_LED))
+        # release 3.2 (D-R32-1): the declared difference moved exactly the fixed set's lines, in each builder's answers
+        self.assertEqual(held, MAY_HOLD)
 
     def test_the_comparison_sees_a_difference_where_there_is_one(self):
         # control: an answer WITH a diagnosis section reads differently with ICD-10 on - its quote leaves the code line

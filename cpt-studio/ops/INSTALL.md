@@ -1195,14 +1195,16 @@ the worker starts with one.
 
 | constant | environment | release 3 installs | allowed |
 |---|---|---|---|
-| `ICD10` | `CPT_STUDIO_ICD10` | `on` | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
+| `ICD10` | `CPT_STUDIO_ICD10` | `checker` (release 3.2, D-R32-7; release 3 installed `on`) | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
 | `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
 | `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
 | `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery` and `orthopedic-surgery`, comma-separated with no spaces, each once |
 
-Release 3 installs `ICD10` `on` in every workspace category (the lead's D-X-90
-and D-X-92, on the owner's D458 and D459: every medical category, not
-gastroenterology alone) and `AUTO_ANSWER` `off`: the auto-answer's paid
+Release 3 installs `ICD10` `checker` from release 3.2 (D-R32-7: the owner's
+D500 supersedes D-F-4's hold until I9's report for this release, and no paired
+on/checker comparison of release 3.2 exists; release 3 itself installed `on`) in every
+workspace category (the lead's D-X-90 and D-X-92, on the owner's D458 and D459:
+every medical category, not gastroenterology alone) and `AUTO_ANSWER` `off`: the auto-answer's paid
 coverage cannot pass (the lead's D-X-140 (3), on D-X-131 and D-X-137), so no
 answer step starts in any workspace and `ANSWER_EFFORT` `high` is inert until
 a reviewed change turns it on (**By setting**, below). With
@@ -1253,7 +1255,10 @@ declaration.**
 
 1. **The gate first.** A feature is turned on only when its own gates allow:
    `ICD10` `on` once its gates pass (FEATURES-SPEC 8), and `checker` only after
-   I9's report (D-F-4; the owner's yes is given, D435); `AUTO_ANSWER` `show`
+   I9's report (D-F-4; the owner's yes is given, D435) - superseded for release
+   3.2 by the owner's D500, no paired on/checker comparison of release 3.2
+   existing (D-R32-7);
+   `AUTO_ANSWER` `show`
    once the A gates pass with every decision-point kind asked at least once
    (D-F-47), and `auto` once they pass on the zero-touch path, the owner has
    looked (class c), and no sooner than 14 days after release 3's install with
@@ -2307,8 +2312,9 @@ CPT line's `not_checked` and `not_installed` are checked again when its page, a
 report or an export is read. The lists can be partial only when a run starts
 with two or more of `ICD10CM_FILES`' releases not installed - a first install,
 or a PR that adds two releases at once - and they stay so until a read-back
-passes. Release 3 installs with `ICD10` `on` (**Release 3's features**, 9.9;
-the lead's D-X-90 and D-X-93), and `app` starts its pair before this phase
+passes. Release 3 installs with `ICD10` `checker` from release 3.2 (D-R32-7;
+release 3 itself installed `on`; **Release 3's features**, 9.9; the lead's
+D-X-90 and D-X-93), and `app` starts its pair before this phase
 (which needs `app`'s migration 0022), so release 3's own first install is such
 a run: a round coded with ICD-10 on between `app`'s S1 and this phase's
 read-back is read against no list (checked again when it is read) or against a
