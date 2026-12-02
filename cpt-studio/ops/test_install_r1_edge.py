@@ -33,7 +33,9 @@ CONNECTIONS = {'cpt_conn': ('$cpt_conn_key', '5m', '40'), 'cpt_bytes_conn': ('$c
                'cpt_large_body_all': ('$cpt_large_body_all_key', '1m', '40'),
                'cpt_small_body': ('$cpt_small_body_key', '5m', '40')}
 # Each location's body size (refutation, edge lens C-15's follow-up): the upload, a coding review's answers, the rest
-BODY_SIZES = {('=', '/api/encounters'): '20m', ('~', '^/api/encounters/[0-9a-f-]+/answers$'): '1m', ('/',): '64k'}
+BODY_SIZES = {('=', '/api/encounters'): '20m', ('~', '^/api/encounters/[0-9a-f-]+/answers$'): '1m', ('/',): '64k',
+              # Dictation Studio (DS-12): a recording's segment, 480,000 bytes with room (ops/test_install_dictation_edge.py)
+              ('~', '^/api/dictations/[0-9a-f-]+/segments$'): '512k'}
 REQUEST_KEYS = ('$cpt_all_key', '$cpt_signin_key', '$cpt_write_key', '$cpt_upload_key', '$cpt_export_key',
                 '$cpt_bytes_key')
 # Release 2 (R2-27): the one exact key that counts nothing - the documents' search, a read sent as a POST (its words

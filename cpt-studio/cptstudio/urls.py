@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from studio import api, billing_api, billing_console, bundle_api, console, operator, second_factor_views, views
 
@@ -40,6 +40,9 @@ urlpatterns = [
     path('api/billing/activity.csv', billing_api.activity_csv),  # R4: member.billing_download
     path('api/billing/funds-request', billing_api.funds_request),  # R4: an owner's act
     path('api/billing/method', billing_api.method),  # R4: an owner's act
+    # Dictation Studio (D446, D447; DS-10): its page and its API, every route behind dictation.access's gate, which
+    # answers an unknown URL's 404 to anyone it does not admit (dictation/urls.py; lane A)
+    path('', include('dictation.urls')),
     # The platform-operator console (BUILD-SPEC 9; studio.operator): every URL answers Django's 404 to anyone without an
     # operator grant.
     path('ops/', operator.index),
