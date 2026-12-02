@@ -8453,3 +8453,51 @@ studio.fable.result and every module but prompts.py. INSTRUCTION-SENTENCES-R32-A
 dated _LINK line from the lead; this record does not write it. The build is refuted before it is frozen (D511: one
 clinical and one pins lens, a re-test, a deletion-or-test repair, and a freeze on a fresh export); its head is the F
 the owner's second paid test copy is built from.
+
+**Correction, the same session, 2026-12-02 (about 02:30Z): what (g) decides, by the final fix's refutation (finding
+G-0-0, medium by its verifier).** Recorded by the final fix's repair agent on `fix/cpt-r32-accuracy-final-20261202` over
+`510562272`; nothing above is rewritten, and no text, request or pin moves with it. "Provenance, and the owner" above
+says that (g) "touches" the owner's open decision the fourth amendment records. For the reader, (g) decides it. The
+fourth amendment left to the owner whether a fact the office cannot settle, such as a side conflict, stays held even
+after "nothing to add", and recorded as still not built what "decide it yourself" decides then (the plan's "Leaving it
+out or taking a less specific code decides it too"). After "nothing to add", release 2's meaning ("the code depends on a
+fact the document does not settle") was the only text that could keep such a fact open to the office: a reader could
+keep the line needs_answer, and CPT Studio asked its own question again (F-r1-0-3's cost, as at `3288e7d19`). With (g),
+once the office has nothing to add, a fact it cannot settle, such as a side the note contradicts (the diagnosis section
+naming the right knee, the procedure narrative prepping the left), is no longer held as needs_answer with CPT Studio's
+own question. Both reads decide it under _ASK's release ("Once the office has nothing to add, decide it yourself; don't
+ask it again."), and no sentence of either DX text says how; the plan's sentence is still not built. With
+studio.fable.result as it stands (`70ca71d0`, the base's), the line can end in one of three ways:
+- READY on the side one section states. A diagnosis the provider states in one section meets both the reader's "ready"
+("the document fully supports the code exactly as written") and the checker's agreement rule ("Agree with a listed
+diagnosis only when the treating provider states it for this encounter"), and none of the checker's reasons to disagree
+is a contradiction elsewhere in the note. It stays READY while the procedure line's modifier is disputed, since a code
+review never reaches a D line (D-X-52).
+- not_supported, which takes the service off the claim ("A code the coding review found not supported cannot be approved
+or rejected.").
+- needs_review, through a checker dispute, or a checker review that agrees while marking needs_answer.
+
+In each the round asks nothing, so a later typed answer (the surgeon's addendum, say) is refused 409, "There are no
+questions to answer now." (studio/decisions.py: record_answers, and record_changes for typed answers). Measured on the
+head's own combination, with synthetic replies and no provider call (the verifier's probe, reproduced by the repair on
+trees built from git objects): the reader marks a side ready and the checker agrees, both lines READY, even with the
+procedure on one side and the diagnosis on the other; the checker disputes the modifier, the code line needs_review and
+the diagnosis line READY; the reader marks both not_supported, both off the claim; and in the shape the base's meaning
+allowed, the reader keeping both needs_answer and asking nothing, both lines held and CPT Studio's two questions asked.
+The round-2 reader and checker user texts are byte-identical at `3288e7d19` and `510562272`; only the system texts
+moved, by (f) and (g).
+What the finding overstated, kept with it: the base already told both reads to decide (_ASK's release is unchanged), so
+(g) shifts which way a read is likely to go rather than creating a READY, and no provider call has measured that; the
+Official Guidelines both reads follow direct a query when the documentation of laterality conflicts, and the unspecified
+side when it cannot be cleared up (I.B.13 as the verifier read it, from memory; no copy is in the repository), and
+_DIAGNOSIS's "doesn't give the detail" can be read to cover such a side; the checker can still send a line to a person;
+and the conflict panel's "Not documented" choice sends another sentence, and only where the answer step runs
+(AUTO_ANSWER 'off' at the install).
+So the owner is told in these words, not "touches" (the lead's to tell): with (g), a side the note contradicts is no
+longer held for the office once it has nothing to add; the reads decide it - READY on one section's side, off the claim,
+or to a person - and the round asks nothing more. His earlier directives said "Preserve both sides of genuine conflicts"
+(2026-10-27) and "Preserve genuine uncertainty and conflicting documentation" (2026-11-03). The way back, if he or the
+lead wants such a side held after "nothing to add", is one commit deleting (g)'s seven words: `3288e7d19`'s meaning
+back, a deletion (D497-safe) needing no new words, the 60 ICD-10-on reader table rows and the cross-check's 2
+re-measured, and F-r1-0-3's low re-ask back with it. Holding a contradicted side while keeping F-r1-0-3 closed needs new
+words, the owner's. Until he or the lead decides, (g) stands as built.
