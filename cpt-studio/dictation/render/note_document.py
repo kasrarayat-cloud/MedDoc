@@ -1,12 +1,378 @@
-"""The note document, note-document@1 (lane R owns this module; BUILD-PLAN 2.2; SPEC 3.8; V1-D-3, V1-D-19, V1-D-26).
+"""The note document, note-document@1 (lane R; SPEC 3.8 and DS-25 as revision 5 shrinks them; V1-D-3, V1-D-19, V1-D-26).
 
-build(composition, signature): the document every rendering draws from, made from lane N's composition and the signing
-facts lane N passes (the name to print, the signing time, the signature's id); times from dictation.printzone only.
+build(composition, signature) makes the one document the three renderings draw from - note_pdf, note_docx and note_text
+read a NoteDocument and nothing else - and refuses, making nothing, when a line it would print cannot be printed exactly
+as signed (NotPrintable) or the print zone cannot be loaded (printzone.ZoneUnavailable). Each renderer checks its
+document again first (verified), so with the zone patched away no renderer returns bytes.
 
-Contract stub from lane F's first commit: raises NotImplementedError until lane R replaces its body.
+What build reads, and from where:
+- ``composition``: lane N's compose(dictation), made again inside the signing transaction with every [Edit] applied
+  (V1-D-19), never the typed form as started. A mapping holding (other keys are ignored):
+    'print_title'     the template's printed title (text);
+    'identity_lines'  exactly two lines, in this order: {'key': 'patient', ...} and {'key': 'date_of_birth', ...}, each
+                      {'key', 'label', 'text'}; they print on page 1 and in every running header of the PDF and the Word
+                      file, and never in the coding text (SPEC:1419-1420);
+    'header_lines'    the lines under the title, each {'key', 'label', 'text'}, keys from HEADER_KEYS, each at most once,
+                      'date_of_service' and 'endoscopist' required; the endoscopist line's text is the name to print and
+                      nothing else (V1-D-3);
+    'sections'        the body, in order: {'key', 'title', 'shape': 'paragraphs' | 'numbered', 'items': [{'blocks':
+                      [{'kind': 'sentence' | 'fixed', 'text'}, ...]}, ...]}. A 'sentence' block is one of the note's
+                      sentences (dictated, put back or typed by the doctor); a 'fixed' block is a fixed line: "Not
+                      documented.", a fixed answer line ("Sedation: not done.") or V1-D-26's "Moderate sedation:
+                      documented in the <procedure> note of this session.". Every section and item holds at least one
+                      block; a section left out of the print is left out of the composition;
+    'service_date', 'insurance'  read by the hand-off (dictation.handoff), never printed here.
+- ``signature``: the NoteSignature being signed (saved or not yet): its id (the note's reference and, in the hand-off,
+  the encounter's client key), its PrintName row (the name to print: the endoscopist line must be it and the signature
+  line is it - never User.display_name, the username or label(), V1-D-3), its signing time (the server's, printed in
+  the print zone and named, "9:30 PM PST", never UTC) and its dictation's practice (the letterhead, Workspace.name, and
+  whether the practice is synthetic-only).
+
+What every renderer prints from it, and nothing more: the letterhead; the title; the identity lines (PDF and Word only);
+the header lines; each section's heading in capitals, then its items - an item's run of sentences as one paragraph, each
+fixed line as its own, a numbered section's items numbered from 1 as text; the signature line last ("Electronically
+signed by <name to print> on 14 Jan 2027 at 9:30 PM PST"). No logo, no letter form, no organ subheading, no tidy
+underline, no "your wording", no tag (V1-D-2, -3, -8). A printed line is "<label>: <text>" (printed_line).
+
+Printable (printable_problem, N11's rule as printed): a non-blank string with no white space at its ends, which prints ink,
+equals its canonical text (CRLF, CR, NUL, NFC: studio.fable.document.canonical_text), passes the PDF's own filters
+unchanged (studio.physician_pdf.clean_text and displayable, for each font the PDF draws it in) and holds only characters
+Word's XML allows, and no right-to-left letter (RIGHT_TO_LEFT: the PDF has no bidirectional layout). Anything else is
+refused, never altered: a refusal is the doctor's sentence at signing, a silent change would be a printed note that is
+not the signed one.
+
+No database query, no clock, no locale and no process time zone: the same inputs give an equal document in any process.
 """
+from __future__ import annotations
+
+import unicodedata
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from studio import physician_pdf
+from studio.fable.document import canonical_text
+
+from .. import printzone
+
+VERSION = 'note-document@1'
+NOTE_VERSION = 1  # the signed note's own version: v1 has no addenda (SPEC 3.9)
+IDENTITY_KEYS = ('patient', 'date_of_birth')
+HEADER_KEYS = ('date_of_service', 'place_of_service', 'endoscopist', 'referring_clinician')
+REQUIRED_HEADER_KEYS = ('date_of_service', 'endoscopist')
+SHAPES = ('paragraphs', 'numbered')
+SENTENCE, FIXED = 'sentence', 'fixed'
+NAME_TO_PRINT_MAX = 120  # V1-D-3
+TITLE_MAX = 60  # the template format's print_title (SPEC 3.7)
+# The fonts the PDF draws text in (note_pdf): every printed string must be drawable, as itself, in each.
+PDF_FONTS = (physician_pdf.BODY, physician_pdf.BODY_SEMI)
+SYNTHETIC_LINE = 'Synthetic data - Not for clinical use'
+MARK = 'QuillMD Dictation Studio'
+SEPARATOR = ' \u00b7 '  # the running header's separator, as the house report's header draws it
+# Letters written right to left (Unicode bidirectional classes R and AL: Hebrew, Arabic, ...). ReportLab draws text in
+# its stored order with no bidirectional layout, so a run of them would print in another order than the page shows it.
+RIGHT_TO_LEFT = ('R', 'AL')
+# The note's reference: 'DS-' and five characters of Crockford's base32 from the signature's id (SPEC 3.8, "DS-7Q2K9").
+_REFERENCE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
 
-def build(composition, signature):
-    """The note document (lane R's shape) for ``composition`` and the signing facts ``signature``."""
-    raise NotImplementedError('lane R')
+class NotPrintable(ValueError):
+    """The composition or the signature holds something this document cannot print exactly as signed: nothing is made.
+    ``reason`` is a fixed phrase naming the part (never its text); the sign view answers with its own sentence."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class Line:
+    """A labelled line: ``printed`` is exactly what every rendering prints, "<label>: <text>"."""
+    key: str
+    label: str
+    text: str
+    printed: str
+
+
+@dataclass(frozen=True)
+class Paragraph:
+    """One printed paragraph of an item: a run of the doctor's sentences joined by one space, or one fixed line."""
+    kind: str  # SENTENCE (a run of sentences) or FIXED
+    text: str
+
+
+@dataclass(frozen=True)
+class Item:
+    """An item of a section: ``number`` is its printed number in a numbered section ("1."), '' in a paragraphs one."""
+    number: str
+    paragraphs: tuple
+
+
+@dataclass(frozen=True)
+class Section:
+    key: str
+    heading: str  # the section's title in capitals, as all three renderings print it
+    numbered: bool
+    items: tuple
+
+
+@dataclass(frozen=True)
+class NoteDocument:
+    """note-document@1: everything the renderings print, as text, and the signing moment the PDF is dated by."""
+    version: str
+    letterhead: str  # Workspace.name
+    title: str  # the template's print title
+    identity: tuple  # (Line patient, Line date_of_birth): page 1 and every running header; never the coding text
+    header: tuple  # Lines: date of service, place of service, endoscopist, referring clinician (as composed)
+    sections: tuple
+    signature_line: str  # "Electronically signed by <name to print> on 14 Jan 2027 at 9:30 PM PST"
+    signed_day: str  # "14 Jan 2027": the print zone's date of the signing (the footers' date)
+    signed_at: datetime  # the signing moment, aware (the PDF's own date, in the print zone)
+    reference: str  # "DS-7Q2K9"
+    note_version: int
+    synthetic: bool  # Workspace.synthetic_only: the footers carry SYNTHETIC_LINE
+    running_header: tuple  # the PDF's and the Word file's running header, two lines (identity; title and date of service)
+
+
+def printed_line(label: str, text: str) -> str:
+    """How every rendering prints a labelled line (and how the page shows it): "<label>: <text>"."""
+    return f'{label}: {text}'
+
+
+def _xml_allowed(text: str) -> bool:
+    """Every character is one XML 1.0 allows in a Word part (tab, line feed and carriage return are refused before)."""
+    return all(0x20 <= ord(ch) <= 0xD7FF or 0xE000 <= ord(ch) <= 0xFFFD or 0x10000 <= ord(ch) <= 0x10FFFF
+               for ch in text)
+
+
+def printable_problem(text) -> str | None:
+    """Why ``text`` cannot be printed exactly as signed (a fixed phrase), or None when it can (the module's rule)."""
+    if not isinstance(text, str):
+        return 'not text'
+    if not text or text != text.strip():
+        return 'blank, or white space at an end'
+    if canonical_text(text) != text:
+        return 'not canonical text'
+    if physician_pdf.clean_text(text) != text:
+        return "changed by the PDF's filter"
+    if any(physician_pdf.displayable(text, font) != text for font in PDF_FONTS):
+        return 'a character the report fonts cannot draw'
+    if not _xml_allowed(text):
+        return "a character Word's XML does not allow"
+    if any(unicodedata.bidirectional(ch) in RIGHT_TO_LEFT for ch in text):
+        return 'right-to-left text, which the PDF would show in another order'
+    if physician_pdf.blank(text):
+        return 'prints no ink'
+    return None
+
+
+def _printable(text, part: str) -> str:
+    problem = printable_problem(text)
+    if problem is not None:
+        raise NotPrintable(f'{part}: {problem}')
+    return text
+
+
+def reference(signature_id) -> str:
+    """The note's reference, "DS-" and five characters of Crockford's base32 from the first 25 bits of its id."""
+    if not isinstance(signature_id, uuid.UUID):
+        raise NotPrintable('the signature has no id')
+    bits = signature_id.int >> (128 - 25)
+    return 'DS-' + ''.join(_REFERENCE_ALPHABET[(bits >> shift) & 31] for shift in (20, 15, 10, 5, 0))
+
+
+def download_name(document: NoteDocument, fmt: str) -> str:
+    """The generic name a signed note's file carries (SPEC 3.8): "QuillMD-note-DS-7Q2K9-v1.pdf" (or .docx). It names
+    the note's reference and version only, never the patient, the doctor or a date."""
+    if fmt not in ('pdf', 'docx'):
+        raise ValueError('A note file is a pdf or a docx.')
+    return f'QuillMD-note-{document.reference}-v{document.note_version}.{fmt}'
+
+
+def _mapping(value, part: str) -> Mapping:
+    if not isinstance(value, Mapping):
+        raise NotPrintable(f'{part} is not a mapping')
+    return value
+
+
+def _sequence(value, part: str) -> Sequence:
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise NotPrintable(f'{part} is not a list')
+    return value
+
+
+def _line(raw, part: str) -> Line:
+    raw = _mapping(raw, part)
+    key, label, text = raw.get('key'), raw.get('label'), raw.get('text')
+    if not isinstance(key, str):
+        raise NotPrintable(f'{part} has no key')
+    _printable(label, f'{part} label')
+    _printable(text, f'{part} text')
+    return Line(key=key, label=label, text=text, printed=_printable(printed_line(label, text), part))
+
+
+def _identity(raw) -> tuple:
+    lines = tuple(_line(item, 'an identity line') for item in _sequence(raw, 'the identity lines'))
+    if tuple(line.key for line in lines) != IDENTITY_KEYS:
+        raise NotPrintable('the identity lines are not the patient and the date of birth, in that order')
+    return lines
+
+
+def _header(raw) -> tuple:
+    lines = tuple(_line(item, 'a header line') for item in _sequence(raw, 'the header lines'))
+    keys = [line.key for line in lines]
+    if any(key not in HEADER_KEYS for key in keys) or len(set(keys)) != len(keys):
+        raise NotPrintable('a header line is not one of the header lines, or is given twice')
+    if any(key not in keys for key in REQUIRED_HEADER_KEYS):
+        raise NotPrintable('the date of service or the endoscopist line is missing')
+    return lines
+
+
+def _item(raw, number: str) -> Item:
+    blocks = _sequence(_mapping(raw, 'an item').get('blocks'), "an item's blocks")
+    if not blocks:
+        raise NotPrintable('an item holds nothing')
+    paragraphs, run = [], []
+    for block in blocks:
+        block = _mapping(block, 'a block')
+        kind, text = block.get('kind'), _printable(block.get('text'), 'a block')
+        if kind == SENTENCE:
+            run.append(text)
+        elif kind == FIXED:
+            if run:
+                paragraphs.append(Paragraph(SENTENCE, _printable(' '.join(run), 'a paragraph')))
+                run = []
+            paragraphs.append(Paragraph(FIXED, text))
+        else:
+            raise NotPrintable('a block is neither a sentence nor a fixed line')
+    if run:
+        paragraphs.append(Paragraph(SENTENCE, _printable(' '.join(run), 'a paragraph')))
+    return Item(number=number, paragraphs=tuple(paragraphs))
+
+
+def _sections(raw) -> tuple:
+    sections, keys = [], set()
+    for entry in _sequence(raw, 'the sections'):
+        entry = _mapping(entry, 'a section')
+        key, title, shape = entry.get('key'), entry.get('title'), entry.get('shape')
+        if not isinstance(key, str) or not key or key in keys:
+            raise NotPrintable('a section has no key, or its key is given twice')
+        keys.add(key)
+        if shape not in SHAPES:
+            raise NotPrintable('a section is neither paragraphs nor numbered')
+        heading = _printable(_printable(title, 'a section title').upper(), 'a section heading')
+        raw_items = _sequence(entry.get('items'), "a section's items")
+        if not raw_items:
+            raise NotPrintable('a section holds nothing')
+        numbered = shape == 'numbered'
+        items = tuple(_item(item, f'{index}.' if numbered else '') for index, item in enumerate(raw_items, start=1))
+        sections.append(Section(key=key, heading=heading, numbered=numbered, items=items))
+    if not sections:
+        raise NotPrintable('the note has no section')
+    return tuple(sections)
+
+
+def _name_to_print(signature) -> str:
+    """The PrintName row's name, by V1-D-3's rules on its stored form (lane A's route and lane N's sign hold them first;
+    this refuses again rather than print a name they would refuse)."""
+    row = getattr(signature, 'print_name', None)
+    name = getattr(row, 'name', None)
+    _printable(name, 'the name to print')
+    if ' '.join(unicodedata.normalize('NFC', name).split()) != name:
+        raise NotPrintable('the name to print is not stored normalised')
+    if len(name) > NAME_TO_PRINT_MAX or not any(ch.isalnum() for ch in name):
+        raise NotPrintable('the name to print is too long or holds no letter or digit')
+    signer = getattr(signature, 'signed_by', None)
+    username = getattr(signer, 'username', None)
+    if isinstance(username, str) and username and name.casefold() == username.casefold():
+        raise NotPrintable("the name to print is the account's username")
+    return name
+
+
+def _signing(signed_at) -> tuple:
+    """(the signature line's time, the print zone's date) of ``signed_at``, from printzone alone: "9:30 PM PST" and
+    "14 Jan 2027". ZoneUnavailable when the zone cannot be loaded; a naive time is refused."""
+    if not isinstance(signed_at, datetime) or signed_at.tzinfo is None or signed_at.utcoffset() is None:
+        raise NotPrintable('the signing time is not an aware time')
+    day = printzone.day(signed_at)
+    stamp = printzone.stamp(signed_at)
+    if not stamp.startswith(day + ', '):
+        raise NotPrintable('the print zone gave a time this document cannot read')
+    return stamp[len(day) + 2:], day
+
+
+def signature_line(name: str, signed_at: datetime) -> str:
+    """"Electronically signed by <name> on 14 Jan 2027 at 9:30 PM PST": the line the coder looks for (D3 section 10),
+    in the print zone and named."""
+    time_text, day = _signing(signed_at)
+    return f'Electronically signed by {name} on {day} at {time_text}'
+
+
+def parts(composition) -> tuple:
+    """(title, identity lines, header lines, sections) of ``composition``, each checked as build checks it, with
+    nothing of a signature: what note_text.shown_text prints and build starts from."""
+    composition = _mapping(composition, 'the composition')
+    title = _printable(composition.get('print_title'), 'the title')
+    if len(title) > TITLE_MAX:
+        raise NotPrintable('the title is too long')
+    return (title, _identity(composition.get('identity_lines')), _header(composition.get('header_lines')),
+            _sections(composition.get('sections')))
+
+
+def build(composition, signature) -> NoteDocument:
+    """The note document of ``composition`` signed as ``signature`` (the module says what each holds)."""
+    title, identity, header, sections = parts(composition)
+    dictation = getattr(signature, 'dictation', None)
+    workspace = getattr(dictation, 'workspace', None)
+    letterhead = _printable(getattr(workspace, 'name', None), 'the letterhead')
+    synthetic = getattr(workspace, 'synthetic_only', None)
+    if not isinstance(synthetic, bool):
+        raise NotPrintable("the practice's synthetic mark is not known")
+    name = _name_to_print(signature)
+    endoscopist = next(line for line in header if line.key == 'endoscopist')
+    if endoscopist.text != name:
+        raise NotPrintable('the endoscopist line is not the name to print')
+    signed_at = getattr(signature, 'signed_at', None)
+    line = _printable(signature_line(name, signed_at), 'the signature line')
+    _, day = _signing(signed_at)
+    service = next(line_ for line_ in header if line_.key == 'date_of_service')
+    running = (_printable(SEPARATOR.join(item.printed for item in identity), 'the running header'),
+               _printable(SEPARATOR.join((title, service.printed)), 'the running header'))
+    return NoteDocument(version=VERSION, letterhead=letterhead, title=title, identity=identity, header=header,
+                        sections=sections, signature_line=line, signed_day=day, signed_at=signed_at,
+                        reference=reference(getattr(signature, 'pk', None)), note_version=NOTE_VERSION,
+                        synthetic=synthetic, running_header=running)
+
+
+def _strings(document: NoteDocument):
+    yield document.letterhead
+    yield document.title
+    for line in document.identity + document.header:
+        yield line.label
+        yield line.text
+        yield line.printed
+    for section in document.sections:
+        yield section.heading
+        for item in section.items:
+            for paragraph in item.paragraphs:
+                yield paragraph.text
+    yield document.signature_line
+    yield document.signed_day
+    yield from document.running_header
+
+
+def verified(document) -> NoteDocument:
+    """``document`` checked again before a renderer draws it: build's own type, version and shape, every string still
+    printable, and its signature line and date given again by the print zone now (so with the zone unavailable no
+    renderer returns bytes, and a document whose times were made otherwise is refused)."""
+    if not isinstance(document, NoteDocument) or document.version != VERSION:
+        raise NotPrintable('not a note document of this version')
+    if tuple(line.key for line in document.identity) != IDENTITY_KEYS or not document.sections:
+        raise NotPrintable('the note document is not whole')
+    for text in _strings(document):
+        _printable(text, 'a line of the note document')
+    time_text, day = _signing(document.signed_at)
+    if day != document.signed_day or not document.signature_line.endswith(f' on {day} at {time_text}'):
+        raise NotPrintable("the note document's time is not the print zone's")
+    return document
