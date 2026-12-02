@@ -561,6 +561,12 @@ release3_pins=(
   # findings F-r1-2-3 and F-r1-2-2): the link sentence asks nothing itself - the sixth amendment's sentence with
   # exactly "; otherwise ask" deleted, no text holding "otherwise ask", the ask fix 2's sentence's alone
   tests.test_r3_dx_prompts.LinkSentenceTests.test_it_asks_nothing_itself_its_ask_is_the_ask_sentence_s
+  # (the lead's D511 (2); D-R32-T3 amended a seventh time, (g); the merged fix's round-1 finding F-r1-0-3):
+  # READER_SYSTEM_DX's needs_answer meaning ends at "nothing to add", its seven words _ASK's release joined by
+  # "until"; READER_SYSTEM, release 2's, byte for byte (D-X-41), and no other text holds the words
+  tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_the_reader_s_dx_meaning_ends_where_the_ask_sentence_releases
+  tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_release_2_s_reader_text_keeps_its_meaning_byte_for_byte
+  tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_no_other_text_holds_the_seven_words
 )
 require_release3_pins() {  # <log>
   local pinned

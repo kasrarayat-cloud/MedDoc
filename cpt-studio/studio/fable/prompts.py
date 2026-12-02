@@ -140,6 +140,15 @@ unclear, or one only the doctor's own judgment settles, asked of the office in p
 office has nothing to add. Gone with it are the checker's own question about such a link, which held a correct
 ready line it named (D-R32-1 (a)), and the two opposite orders a round after "nothing to add" carried. Told to the
 owner, who may have it taken out.
+
+READER_SYSTEM_DX's meaning of needs_answer (D-R32-T3 (g), the seventh amendment, 2026-12-02: the lead's D511; the
+merged fix's round-1 finding F-r1-0-3): release 2's meaning with seven words after "does not settle", so that a code
+needs an answer while it depends on a fact the document does not settle, until the office has nothing to add - the
+definition ends where _ASK's release begins, and the reader is no longer told a code still needs an answer once the
+office has nothing to add, beside the sentence that tells it to decide then and not ask again. Six of the seven
+words are _ASK's own release, joined by "until"; they are new words, the lead's, told to the owner, who may have
+them taken out. Only READER_SYSTEM_DX: READER_SYSTEM keeps release 2's meaning byte for byte (D-X-41), and neither
+checker text has a status-meanings paragraph.
 """
 from __future__ import annotations
 
@@ -261,7 +270,9 @@ Questions. The first coder's questions are given with their ids (Q1, Q2, and so 
 # as amended twice and (e); _ASK as the lead's D504 amended it and the round-3 repair narrowed it, D-R32-T3 (a) as
 # amended a third and a fourth time; the procedure-codes sentence's payer clause out, the fourth amendment) and the
 # link sentence right after _DIAGNOSIS (_LINK; the lead's D507, the fifth amendment; " between two conditions" out by
-# the lead's D510, the sixth; "; otherwise ask" out by the lead's D511, the seventh): the tests
+# the lead's D510, the sixth; "; otherwise ask" out by the lead's D511, the seventh), and in the reader's status
+# meanings needs_answer's meaning ending at "nothing to add" (", until the office has nothing to add" after "does
+# not settle"; the lead's D511, the seventh amendment's (g); READER_SYSTEM keeps release 2's): the tests
 # (tests/test_r3_dx_prompts.py) rebuild each text from release 2's, and release 3's from the same parts without release
 # 3.2's. Uncertain wording is named by the ICD-10-CM
 # Official Guidelines' own words (IV.H) as a class (D-X-56); no example names an ICD-10-CM code (specification 2.1).
@@ -311,7 +322,7 @@ Questions. Write every question once, in "questions", with an id: Q1 for the fir
 
 Diagnosis pointers. Each code gives in "diagnosis_pointers" the lines of the diagnoses that support it (D1 for the first diagnosis of your list, D2 for the second, and so on), at most four, the claim's limit: the primary first, then those most relevant to the service. Choose the diagnoses and each code's pointers from the documentation, never to meet a payer's coverage list.
 
-Status meanings. "ready": the document fully supports the code exactly as written, and a human coder can approve it. "needs_answer": the code depends on a fact the document does not settle; the questions its "question_ids" name say what. "not_supported": a code someone might reasonably consider that the document does not support; list only close calls, with the reason. List each code once. The same meanings hold for each diagnosis. List each diagnosis once."""
+Status meanings. "ready": the document fully supports the code exactly as written, and a human coder can approve it. "needs_answer": the code depends on a fact the document does not settle, until the office has nothing to add; the questions its "question_ids" name say what. "not_supported": a code someone might reasonably consider that the document does not support; list only close calls, with the reason. List each code once. The same meanings hold for each diagnosis. List each diagnosis once."""
 
 CHECKER_SYSTEM_DX = """You are a senior coding auditor for physician billing in the United States (CPT codes, HCPCS Level II and CPT modifiers, CPT guidelines, NCCI policy and CMS rules current as of 2026). Another coder has coded the attached clinical document. Check that work independently, so that only correct codes reach the practice for approval.
 

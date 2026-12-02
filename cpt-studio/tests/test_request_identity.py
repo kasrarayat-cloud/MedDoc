@@ -498,7 +498,11 @@ RELEASE_3_BLOBS = {
     # sentence loses "; otherwise ask" in both DX texts, F-r1-2-3 and F-r1-2-2, its docstring and comments
     # saying what it reaches and that its ask is _ASK's - every ICD-10-on reader and checker request moves, 120
     # rows, re-measured twice with these pins; every answer-step and flags-off request kept; it was 076a8453)
-    'studio/fable/prompts.py': '0145c6b40ad8398bb6305d007e97fe839fabdf32',
+    # (release 3.2's final fix, 2026-12-02, D-R32-T3 as amended a seventh time, the lead's D511 (2):
+    # READER_SYSTEM_DX's needs_answer meaning gains ", until the office has nothing to add", F-r1-0-3;
+    # READER_SYSTEM, release 2's, unchanged - every ICD-10-on reader request moves, 60 rows, and no checker
+    # request, re-measured twice with these pins; every answer-step and flags-off request kept; it was 0145c6b4)
+    'studio/fable/prompts.py': 'd3dcba0461b7035fdf988c1fca122cb5a27b864e',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
     # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no
@@ -1012,6 +1016,10 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
 # RE-MEASURED AGAIN 2026-12-02 (D-R32-T3 as amended a seventh time, the lead's D511: "; otherwise ask" out of
 # the link sentence in both DX texts): all 88 values of the four tables below moved, the reader's 44 and the
 # checker's 44; twice in two fresh processes on two test databases (r32gl1a and r32gl1b), equal value for value.
+# RE-MEASURED AGAIN 2026-12-02 (D-R32-T3 as amended a seventh time, the lead's D511: READER_SYSTEM_DX's
+# needs_answer meaning ends at "nothing to add"): the reader's 44 values of the four tables below moved and
+# the checker's 44 kept; twice in two fresh processes on two test databases (r32gm1a and r32gm1b), equal value
+# for value.
 RELEASE_3_DX_READER = {'document_kind': 'synthetic colonoscopy report',
                        'services_found': ['colonoscopy with polypectomy'],
                        'codes': [{'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
@@ -1090,136 +1098,136 @@ def install_pinned_release():
 # label -> each request the coder was sent, as RELEASE_1_REQUESTS (measured after the hold, AFTER-HOLD.md)
 R3_ICD10_ON_REQUESTS = {
     'paste': (
-        ('reader', '2658d47b000d61359f0fbe3821a422a5e209172e955f4e2be2a7685d3a37c69d',
-         '2658d47b000d61359f0fbe3821a422a5e209172e955f4e2be2a7685d3a37c69d', 2),
+        ('reader', '89a2f6ecccf05c18f0d9fce3272d09afba588ae91364a2d74ccf56d9a49e391a',
+         '89a2f6ecccf05c18f0d9fce3272d09afba588ae91364a2d74ccf56d9a49e391a', 2),
         ('checker', 'b2003a6fe8fa7546bf6eb29bad84d7374769d8c6a629f3a9772d4a343bb2b096',
          'b2003a6fe8fa7546bf6eb29bad84d7374769d8c6a629f3a9772d4a343bb2b096', 2),
     ),
     'paste-crlf': (
-        ('reader', '2658d47b000d61359f0fbe3821a422a5e209172e955f4e2be2a7685d3a37c69d',
-         '2658d47b000d61359f0fbe3821a422a5e209172e955f4e2be2a7685d3a37c69d', 2),
+        ('reader', '89a2f6ecccf05c18f0d9fce3272d09afba588ae91364a2d74ccf56d9a49e391a',
+         '89a2f6ecccf05c18f0d9fce3272d09afba588ae91364a2d74ccf56d9a49e391a', 2),
         ('checker', 'b2003a6fe8fa7546bf6eb29bad84d7374769d8c6a629f3a9772d4a343bb2b096',
          'b2003a6fe8fa7546bf6eb29bad84d7374769d8c6a629f3a9772d4a343bb2b096', 2),
     ),
     'pdf': (
-        ('reader', '4425f16fb11d43e890bc706c198484fc9607998cc7e0c8acd4e17e9a52079eb4',
-         '8509e379c29f2d28ef48aa8e5eb0bb3cd1dbc24e29041892571f842cac400b5e', 2),
+        ('reader', '80efd15c2e950d6c9f9ce8f8f78b31b9a0158fcb56c07c5c3ed89f1759644426',
+         'cb4f5363c2b62d2be872045c56e89888fe5c6c5f304400ea991766bea358e378', 2),
         ('checker', '596515220eff821b9bae075a15bb84b4bd0f83a0ec73917bea443bac97039610',
          'b26d587466de1f9085e1149271c3b095e84e56bd5fa4083a5db7a17eec10e5b4', 2),
     ),
     'txt': (
-        ('reader', '932c85e4108c7e90b26f0aea5c204a24a7b682e9ec12170e9e3c99bf349ab4fa',
-         '932c85e4108c7e90b26f0aea5c204a24a7b682e9ec12170e9e3c99bf349ab4fa', 2),
+        ('reader', '9a37ddf861e2dc6f9b57f70c906207d9edcfd7404ebbb5b564e2c814c9af5ff6',
+         '9a37ddf861e2dc6f9b57f70c906207d9edcfd7404ebbb5b564e2c814c9af5ff6', 2),
         ('checker', '6dce536d3504f37c5f632869f48b3259bf1d9e4631c8d48da0ca963393079451',
          '6dce536d3504f37c5f632869f48b3259bf1d9e4631c8d48da0ca963393079451', 2),
     ),
     'txt-bom': (
-        ('reader', '932c85e4108c7e90b26f0aea5c204a24a7b682e9ec12170e9e3c99bf349ab4fa',
-         '932c85e4108c7e90b26f0aea5c204a24a7b682e9ec12170e9e3c99bf349ab4fa', 2),
+        ('reader', '9a37ddf861e2dc6f9b57f70c906207d9edcfd7404ebbb5b564e2c814c9af5ff6',
+         '9a37ddf861e2dc6f9b57f70c906207d9edcfd7404ebbb5b564e2c814c9af5ff6', 2),
         ('checker', '6dce536d3504f37c5f632869f48b3259bf1d9e4631c8d48da0ca963393079451',
          '6dce536d3504f37c5f632869f48b3259bf1d9e4631c8d48da0ca963393079451', 2),
     ),
     'txt-cr': (
-        ('reader', '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b',
-         '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b', 2),
+        ('reader', '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284',
+         '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284', 2),
         ('checker', '4d87d6aeafa113ec3692ee745eb883a248f33028771d82352c602abb3300caa4',
          '4d87d6aeafa113ec3692ee745eb883a248f33028771d82352c602abb3300caa4', 2),
     ),
     'txt-crlf': (
-        ('reader', '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b',
-         '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b', 2),
+        ('reader', '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284',
+         '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284', 2),
         ('checker', '4d87d6aeafa113ec3692ee745eb883a248f33028771d82352c602abb3300caa4',
          '4d87d6aeafa113ec3692ee745eb883a248f33028771d82352c602abb3300caa4', 2),
     ),
     'txt-kept': (
-        ('reader', '1e2d6d073057d254125f73151a39badb64564fc8072625b66bb02eea29c8e280',
-         '1e2d6d073057d254125f73151a39badb64564fc8072625b66bb02eea29c8e280', 2),
+        ('reader', '163eee2809a7261d4323d554410746e1b443f8203ca2b5efcb6e12e41ce58a01',
+         '163eee2809a7261d4323d554410746e1b443f8203ca2b5efcb6e12e41ce58a01', 2),
         ('checker', '740f22c0c3f237d5084a2cf52d79d7169160f5499dad12e07b85f86af3b053b2',
          '740f22c0c3f237d5084a2cf52d79d7169160f5499dad12e07b85f86af3b053b2', 2),
     ),
     'txt-lf': (
-        ('reader', '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b',
-         '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b', 2),
+        ('reader', '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284',
+         '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284', 2),
         ('checker', '4d87d6aeafa113ec3692ee745eb883a248f33028771d82352c602abb3300caa4',
          '4d87d6aeafa113ec3692ee745eb883a248f33028771d82352c602abb3300caa4', 2),
     ),
     'txt-nfc': (
-        ('reader', '11e3fc7f2154c32bad793f3ba38298fe0c47e62e23ba7e8ddc17c4af0a0ba36c',
-         '11e3fc7f2154c32bad793f3ba38298fe0c47e62e23ba7e8ddc17c4af0a0ba36c', 2),
+        ('reader', 'faa1c23b8a120c83068ce19286a350dcb443bed58cb39a803ebc7e5141ed3c1c',
+         'faa1c23b8a120c83068ce19286a350dcb443bed58cb39a803ebc7e5141ed3c1c', 2),
         ('checker', 'af63bc8b519bc5ecede586f29cd6ac509fb18871ac0baaddbcccceab218ea1af',
          'af63bc8b519bc5ecede586f29cd6ac509fb18871ac0baaddbcccceab218ea1af', 2),
     ),
     'txt-nfd': (
-        ('reader', '11e3fc7f2154c32bad793f3ba38298fe0c47e62e23ba7e8ddc17c4af0a0ba36c',
-         '11e3fc7f2154c32bad793f3ba38298fe0c47e62e23ba7e8ddc17c4af0a0ba36c', 2),
+        ('reader', 'faa1c23b8a120c83068ce19286a350dcb443bed58cb39a803ebc7e5141ed3c1c',
+         'faa1c23b8a120c83068ce19286a350dcb443bed58cb39a803ebc7e5141ed3c1c', 2),
         ('checker', 'af63bc8b519bc5ecede586f29cd6ac509fb18871ac0baaddbcccceab218ea1af',
          'af63bc8b519bc5ecede586f29cd6ac509fb18871ac0baaddbcccceab218ea1af', 2),
     ),
 }
 R3_ICD10_CHECKER_REQUESTS = {
     'paste': (
-        ('reader', '2658d47b000d61359f0fbe3821a422a5e209172e955f4e2be2a7685d3a37c69d',
-         '2658d47b000d61359f0fbe3821a422a5e209172e955f4e2be2a7685d3a37c69d', 2),
+        ('reader', '89a2f6ecccf05c18f0d9fce3272d09afba588ae91364a2d74ccf56d9a49e391a',
+         '89a2f6ecccf05c18f0d9fce3272d09afba588ae91364a2d74ccf56d9a49e391a', 2),
         ('checker', 'a6978a2f1430efe5d4abd234b4d6df76d859146b114b39e1aea660be327aa580',
          'a6978a2f1430efe5d4abd234b4d6df76d859146b114b39e1aea660be327aa580', 2),
     ),
     'paste-crlf': (
-        ('reader', '2658d47b000d61359f0fbe3821a422a5e209172e955f4e2be2a7685d3a37c69d',
-         '2658d47b000d61359f0fbe3821a422a5e209172e955f4e2be2a7685d3a37c69d', 2),
+        ('reader', '89a2f6ecccf05c18f0d9fce3272d09afba588ae91364a2d74ccf56d9a49e391a',
+         '89a2f6ecccf05c18f0d9fce3272d09afba588ae91364a2d74ccf56d9a49e391a', 2),
         ('checker', 'a6978a2f1430efe5d4abd234b4d6df76d859146b114b39e1aea660be327aa580',
          'a6978a2f1430efe5d4abd234b4d6df76d859146b114b39e1aea660be327aa580', 2),
     ),
     'pdf': (
-        ('reader', '4425f16fb11d43e890bc706c198484fc9607998cc7e0c8acd4e17e9a52079eb4',
-         '8509e379c29f2d28ef48aa8e5eb0bb3cd1dbc24e29041892571f842cac400b5e', 2),
+        ('reader', '80efd15c2e950d6c9f9ce8f8f78b31b9a0158fcb56c07c5c3ed89f1759644426',
+         'cb4f5363c2b62d2be872045c56e89888fe5c6c5f304400ea991766bea358e378', 2),
         ('checker', '80b6290c505f441fb308b6e766d0323d1afb354c8954c3ede9c697f792203df7',
          'c38f25f3fb76f3f4e9916726e7e222e97331876321d13b5b32b1c8190136c7f0', 2),
     ),
     'txt': (
-        ('reader', '932c85e4108c7e90b26f0aea5c204a24a7b682e9ec12170e9e3c99bf349ab4fa',
-         '932c85e4108c7e90b26f0aea5c204a24a7b682e9ec12170e9e3c99bf349ab4fa', 2),
+        ('reader', '9a37ddf861e2dc6f9b57f70c906207d9edcfd7404ebbb5b564e2c814c9af5ff6',
+         '9a37ddf861e2dc6f9b57f70c906207d9edcfd7404ebbb5b564e2c814c9af5ff6', 2),
         ('checker', '4cd7346959b4dd2384ca52c86648bd8ff84fe16b77756c37f5a7a4d016599a2a',
          '4cd7346959b4dd2384ca52c86648bd8ff84fe16b77756c37f5a7a4d016599a2a', 2),
     ),
     'txt-bom': (
-        ('reader', '932c85e4108c7e90b26f0aea5c204a24a7b682e9ec12170e9e3c99bf349ab4fa',
-         '932c85e4108c7e90b26f0aea5c204a24a7b682e9ec12170e9e3c99bf349ab4fa', 2),
+        ('reader', '9a37ddf861e2dc6f9b57f70c906207d9edcfd7404ebbb5b564e2c814c9af5ff6',
+         '9a37ddf861e2dc6f9b57f70c906207d9edcfd7404ebbb5b564e2c814c9af5ff6', 2),
         ('checker', '4cd7346959b4dd2384ca52c86648bd8ff84fe16b77756c37f5a7a4d016599a2a',
          '4cd7346959b4dd2384ca52c86648bd8ff84fe16b77756c37f5a7a4d016599a2a', 2),
     ),
     'txt-cr': (
-        ('reader', '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b',
-         '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b', 2),
+        ('reader', '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284',
+         '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284', 2),
         ('checker', 'a3234f792c88eaf4b5ab96441c36e317846120af20b4d53c7f41dd8c22da9d7e',
          'a3234f792c88eaf4b5ab96441c36e317846120af20b4d53c7f41dd8c22da9d7e', 2),
     ),
     'txt-crlf': (
-        ('reader', '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b',
-         '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b', 2),
+        ('reader', '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284',
+         '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284', 2),
         ('checker', 'a3234f792c88eaf4b5ab96441c36e317846120af20b4d53c7f41dd8c22da9d7e',
          'a3234f792c88eaf4b5ab96441c36e317846120af20b4d53c7f41dd8c22da9d7e', 2),
     ),
     'txt-kept': (
-        ('reader', '1e2d6d073057d254125f73151a39badb64564fc8072625b66bb02eea29c8e280',
-         '1e2d6d073057d254125f73151a39badb64564fc8072625b66bb02eea29c8e280', 2),
+        ('reader', '163eee2809a7261d4323d554410746e1b443f8203ca2b5efcb6e12e41ce58a01',
+         '163eee2809a7261d4323d554410746e1b443f8203ca2b5efcb6e12e41ce58a01', 2),
         ('checker', '50d564b104771e61307c7c1ca744a17b65daad0d36dafebad6fe4754276c5f01',
          '50d564b104771e61307c7c1ca744a17b65daad0d36dafebad6fe4754276c5f01', 2),
     ),
     'txt-lf': (
-        ('reader', '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b',
-         '41e793d4f77c6b89aa3d43b285f0478cd64406ff58db9e5b5789963d4d74260b', 2),
+        ('reader', '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284',
+         '1beff53bcb7dacea855f45cade7dfc580d9e96636a0cbf7f1d07a32a93293284', 2),
         ('checker', 'a3234f792c88eaf4b5ab96441c36e317846120af20b4d53c7f41dd8c22da9d7e',
          'a3234f792c88eaf4b5ab96441c36e317846120af20b4d53c7f41dd8c22da9d7e', 2),
     ),
     'txt-nfc': (
-        ('reader', '11e3fc7f2154c32bad793f3ba38298fe0c47e62e23ba7e8ddc17c4af0a0ba36c',
-         '11e3fc7f2154c32bad793f3ba38298fe0c47e62e23ba7e8ddc17c4af0a0ba36c', 2),
+        ('reader', 'faa1c23b8a120c83068ce19286a350dcb443bed58cb39a803ebc7e5141ed3c1c',
+         'faa1c23b8a120c83068ce19286a350dcb443bed58cb39a803ebc7e5141ed3c1c', 2),
         ('checker', 'a4b9ac14124908df1422ec83f25a1649f4a5213efbcab06873e1e14616c90e99',
          'a4b9ac14124908df1422ec83f25a1649f4a5213efbcab06873e1e14616c90e99', 2),
     ),
     'txt-nfd': (
-        ('reader', '11e3fc7f2154c32bad793f3ba38298fe0c47e62e23ba7e8ddc17c4af0a0ba36c',
-         '11e3fc7f2154c32bad793f3ba38298fe0c47e62e23ba7e8ddc17c4af0a0ba36c', 2),
+        ('reader', 'faa1c23b8a120c83068ce19286a350dcb443bed58cb39a803ebc7e5141ed3c1c',
+         'faa1c23b8a120c83068ce19286a350dcb443bed58cb39a803ebc7e5141ed3c1c', 2),
         ('checker', 'a4b9ac14124908df1422ec83f25a1649f4a5213efbcab06873e1e14616c90e99',
          'a4b9ac14124908df1422ec83f25a1649f4a5213efbcab06873e1e14616c90e99', 2),
     ),
@@ -1227,136 +1235,136 @@ R3_ICD10_CHECKER_REQUESTS = {
 # label -> (role, sha256 of the count's body, sha256 of the send's body), as RELEASE_1_WIRE (measured after the hold)
 R3_ICD10_ON_WIRE = {
     'paste': (
-        ('reader', '05c53fb8fa1995fe3a4292491e313c0f2776f69f068f6e48c8785e590502255d',
-         'db01e97267e0e8cf4d6f451e1ae442a6dfc538d844444408b17c120846d755fc'),
+        ('reader', 'ee67552c5933f9c05a892ef1fa9171e3008d459995b55e4b84089cb7dbef69e8',
+         '914b6e750c52995ef73e98eb9d76c01fefc2e3d9d2744fe18fa70473f1c527bb'),
         ('checker', '0cd345d8f3fd20909e583e768fbb271fe17386a47e41b5837928eaceae3eb9ae',
          '02a5baefef6c227d981ca3f7b27278bd0c0773edb87114c741d448d4bddb3843'),
     ),
     'paste-crlf': (
-        ('reader', '05c53fb8fa1995fe3a4292491e313c0f2776f69f068f6e48c8785e590502255d',
-         'db01e97267e0e8cf4d6f451e1ae442a6dfc538d844444408b17c120846d755fc'),
+        ('reader', 'ee67552c5933f9c05a892ef1fa9171e3008d459995b55e4b84089cb7dbef69e8',
+         '914b6e750c52995ef73e98eb9d76c01fefc2e3d9d2744fe18fa70473f1c527bb'),
         ('checker', '0cd345d8f3fd20909e583e768fbb271fe17386a47e41b5837928eaceae3eb9ae',
          '02a5baefef6c227d981ca3f7b27278bd0c0773edb87114c741d448d4bddb3843'),
     ),
     'pdf': (
-        ('reader', '68fb0a017b5390bff0cb49e9e754e4b68f691c80b084e0716347730989475b86',
-         '6169df4bb112ee810a49991fc2bc5cd541df5c3d744311e3e13e9cb62ccfd77d'),
+        ('reader', 'a9987afe8a9fca3498345c3883f39d10fa7f0a4d2f43bc9d046aea9e077674a6',
+         '6e03635f58fa0eb824083a685b641fe2007bd565ca494d74cfbf4844a3c19d2d'),
         ('checker', 'a7dd08289a2c7f6f6c7c6a7decb6762520dee6d48f1797e3ce829b28467723ee',
          'c602ff8292e014b67d03932614f3722ef3b21957b88c3dbc009c1de9f4e0713e'),
     ),
     'txt': (
-        ('reader', 'e9e3a092ed7feab63e9a5216c8ded95163331ac11d24dae89025ec322f19cedf',
-         '6be62afe71c34d4131c2f4b79a103c359b4faf9f44194da8a879dd39a15eb50e'),
+        ('reader', '293c8bce0d22692393c65d1eb78eb7f83a6143bd33875b198bafc6e7cfb9e72a',
+         '6e4fff8203cb2841fefe37e2fbc6f9331057a8d7b06d1505fdbf434761852f54'),
         ('checker', 'abc898bce64caa2307c9a3336b1875606241524254e74f27370e835cbab7096b',
          '97e015b5da6db17771531eccbaade5542b7b0e0ace99f7e468b4ca6ac319ea4d'),
     ),
     'txt-bom': (
-        ('reader', 'e9e3a092ed7feab63e9a5216c8ded95163331ac11d24dae89025ec322f19cedf',
-         '6be62afe71c34d4131c2f4b79a103c359b4faf9f44194da8a879dd39a15eb50e'),
+        ('reader', '293c8bce0d22692393c65d1eb78eb7f83a6143bd33875b198bafc6e7cfb9e72a',
+         '6e4fff8203cb2841fefe37e2fbc6f9331057a8d7b06d1505fdbf434761852f54'),
         ('checker', 'abc898bce64caa2307c9a3336b1875606241524254e74f27370e835cbab7096b',
          '97e015b5da6db17771531eccbaade5542b7b0e0ace99f7e468b4ca6ac319ea4d'),
     ),
     'txt-cr': (
-        ('reader', 'b23f14db2380191d262d37c6cb2bc5c87a4540ceea7444d2dacf97b6963c90ed',
-         '405f23d22a216b5e3cda1fe20a36fa5fcba95dcf35f0bbaee560cdf9e7e2bc08'),
+        ('reader', 'c43ab38a04954f9fa2ebdaaf2307a25ec6e08c682c01ba5b104f106f4276a413',
+         'c75c901492b123ca9e81adae8d88112f55de08e6ca77ebbe13a0a027d9d52fd3'),
         ('checker', 'e239ebb19f90e3911c7586c93a7d8bb6a6a445af3372d90aab6f189c9d6539d3',
          'b11a27b2c1566a0155e1737fd70a71adf782ce327e3f1ba8340a5f8b4c563801'),
     ),
     'txt-crlf': (
-        ('reader', 'b23f14db2380191d262d37c6cb2bc5c87a4540ceea7444d2dacf97b6963c90ed',
-         '405f23d22a216b5e3cda1fe20a36fa5fcba95dcf35f0bbaee560cdf9e7e2bc08'),
+        ('reader', 'c43ab38a04954f9fa2ebdaaf2307a25ec6e08c682c01ba5b104f106f4276a413',
+         'c75c901492b123ca9e81adae8d88112f55de08e6ca77ebbe13a0a027d9d52fd3'),
         ('checker', 'e239ebb19f90e3911c7586c93a7d8bb6a6a445af3372d90aab6f189c9d6539d3',
          'b11a27b2c1566a0155e1737fd70a71adf782ce327e3f1ba8340a5f8b4c563801'),
     ),
     'txt-kept': (
-        ('reader', 'fcc3aaaaa5a3d65f75955b8e317aab65411edfaae47d0e33d54efa1fc8e861e6',
-         '6ac137b57de5a3e2f2e8ee515b74fefbd38da58a894396fdcc7fc01cdbe9a5a7'),
+        ('reader', '1bc1c6664cbf4c160107562a9ce115a3c92cd1c07f340095b17609c3bc0dd88a',
+         '1e773d50403a56c8a5efca9f67472001704298ab63ad6d983bf1ae35049c824c'),
         ('checker', '55f913c5a969705a7f3679c2be6d5f2182100b40c890e2274367decbbda9ad68',
          '439ed14711360fd2a853eae743f9213bc128103b42f772bb416a051189189776'),
     ),
     'txt-lf': (
-        ('reader', 'b23f14db2380191d262d37c6cb2bc5c87a4540ceea7444d2dacf97b6963c90ed',
-         '405f23d22a216b5e3cda1fe20a36fa5fcba95dcf35f0bbaee560cdf9e7e2bc08'),
+        ('reader', 'c43ab38a04954f9fa2ebdaaf2307a25ec6e08c682c01ba5b104f106f4276a413',
+         'c75c901492b123ca9e81adae8d88112f55de08e6ca77ebbe13a0a027d9d52fd3'),
         ('checker', 'e239ebb19f90e3911c7586c93a7d8bb6a6a445af3372d90aab6f189c9d6539d3',
          'b11a27b2c1566a0155e1737fd70a71adf782ce327e3f1ba8340a5f8b4c563801'),
     ),
     'txt-nfc': (
-        ('reader', '731d3a398031cf4a1c10b7c5559e18031909204f050afd22e994d231f438145a',
-         '5485d2fc41fad12a76ff81a51ff8063b701825a51786bf2ceb8a678faa9a84f6'),
+        ('reader', '91ecf51ef1140fb49ff40501bc113a1bf1b6df94482670c4609e58f1b3aacffe',
+         '5627c5948d803ba8ac90283a3a3e7f26d4514aa953d38aec2e157e26e0968c26'),
         ('checker', '3f6f957c6c4b37e5348972bb41f2de75ccaa0c00d9ec471cfbe5fac05d975764',
          'a7c299cdcf8e52987aee54ab4c22b81881f794668323a0abfbffbaa0cceefa6a'),
     ),
     'txt-nfd': (
-        ('reader', '731d3a398031cf4a1c10b7c5559e18031909204f050afd22e994d231f438145a',
-         '5485d2fc41fad12a76ff81a51ff8063b701825a51786bf2ceb8a678faa9a84f6'),
+        ('reader', '91ecf51ef1140fb49ff40501bc113a1bf1b6df94482670c4609e58f1b3aacffe',
+         '5627c5948d803ba8ac90283a3a3e7f26d4514aa953d38aec2e157e26e0968c26'),
         ('checker', '3f6f957c6c4b37e5348972bb41f2de75ccaa0c00d9ec471cfbe5fac05d975764',
          'a7c299cdcf8e52987aee54ab4c22b81881f794668323a0abfbffbaa0cceefa6a'),
     ),
 }
 R3_ICD10_CHECKER_WIRE = {
     'paste': (
-        ('reader', '05c53fb8fa1995fe3a4292491e313c0f2776f69f068f6e48c8785e590502255d',
-         'db01e97267e0e8cf4d6f451e1ae442a6dfc538d844444408b17c120846d755fc'),
+        ('reader', 'ee67552c5933f9c05a892ef1fa9171e3008d459995b55e4b84089cb7dbef69e8',
+         '914b6e750c52995ef73e98eb9d76c01fefc2e3d9d2744fe18fa70473f1c527bb'),
         ('checker', 'b7b485eae1b9b62216e0053421d3a7e504d6e40ee0abc28e7c506b9ce58891ed',
          '61a3df9fd39ba5fc8a3053bb922bedae1da9f91d26358bdf33071302239dd518'),
     ),
     'paste-crlf': (
-        ('reader', '05c53fb8fa1995fe3a4292491e313c0f2776f69f068f6e48c8785e590502255d',
-         'db01e97267e0e8cf4d6f451e1ae442a6dfc538d844444408b17c120846d755fc'),
+        ('reader', 'ee67552c5933f9c05a892ef1fa9171e3008d459995b55e4b84089cb7dbef69e8',
+         '914b6e750c52995ef73e98eb9d76c01fefc2e3d9d2744fe18fa70473f1c527bb'),
         ('checker', 'b7b485eae1b9b62216e0053421d3a7e504d6e40ee0abc28e7c506b9ce58891ed',
          '61a3df9fd39ba5fc8a3053bb922bedae1da9f91d26358bdf33071302239dd518'),
     ),
     'pdf': (
-        ('reader', '68fb0a017b5390bff0cb49e9e754e4b68f691c80b084e0716347730989475b86',
-         '6169df4bb112ee810a49991fc2bc5cd541df5c3d744311e3e13e9cb62ccfd77d'),
+        ('reader', 'a9987afe8a9fca3498345c3883f39d10fa7f0a4d2f43bc9d046aea9e077674a6',
+         '6e03635f58fa0eb824083a685b641fe2007bd565ca494d74cfbf4844a3c19d2d'),
         ('checker', '6ed4eb59c6e442a2c6ee432ea2fb81d076e54833b5426271b0747a9bb85946f7',
          '55f6b72abd30c9b93c80cc95da4d6b76bd7b09f5bfb9de521faa5c69a0aff6c5'),
     ),
     'txt': (
-        ('reader', 'e9e3a092ed7feab63e9a5216c8ded95163331ac11d24dae89025ec322f19cedf',
-         '6be62afe71c34d4131c2f4b79a103c359b4faf9f44194da8a879dd39a15eb50e'),
+        ('reader', '293c8bce0d22692393c65d1eb78eb7f83a6143bd33875b198bafc6e7cfb9e72a',
+         '6e4fff8203cb2841fefe37e2fbc6f9331057a8d7b06d1505fdbf434761852f54'),
         ('checker', '80fc9cfff7b9fcdbe5bf996476ccf3b543b88810e5a0bd1c086266166a28474a',
          '66d020ba5f481767cceb462cf97237a4f0cf3a2bd7d187d724f6b312aca761ab'),
     ),
     'txt-bom': (
-        ('reader', 'e9e3a092ed7feab63e9a5216c8ded95163331ac11d24dae89025ec322f19cedf',
-         '6be62afe71c34d4131c2f4b79a103c359b4faf9f44194da8a879dd39a15eb50e'),
+        ('reader', '293c8bce0d22692393c65d1eb78eb7f83a6143bd33875b198bafc6e7cfb9e72a',
+         '6e4fff8203cb2841fefe37e2fbc6f9331057a8d7b06d1505fdbf434761852f54'),
         ('checker', '80fc9cfff7b9fcdbe5bf996476ccf3b543b88810e5a0bd1c086266166a28474a',
          '66d020ba5f481767cceb462cf97237a4f0cf3a2bd7d187d724f6b312aca761ab'),
     ),
     'txt-cr': (
-        ('reader', 'b23f14db2380191d262d37c6cb2bc5c87a4540ceea7444d2dacf97b6963c90ed',
-         '405f23d22a216b5e3cda1fe20a36fa5fcba95dcf35f0bbaee560cdf9e7e2bc08'),
+        ('reader', 'c43ab38a04954f9fa2ebdaaf2307a25ec6e08c682c01ba5b104f106f4276a413',
+         'c75c901492b123ca9e81adae8d88112f55de08e6ca77ebbe13a0a027d9d52fd3'),
         ('checker', 'bb4a3abf620010b0c3fb09799ec3349414da45d6d2581ad696ba5d1f514d3522',
          '5f3ff4370c2fbd98723c419ca207620a16e10dae19789c92b668b157bcc96592'),
     ),
     'txt-crlf': (
-        ('reader', 'b23f14db2380191d262d37c6cb2bc5c87a4540ceea7444d2dacf97b6963c90ed',
-         '405f23d22a216b5e3cda1fe20a36fa5fcba95dcf35f0bbaee560cdf9e7e2bc08'),
+        ('reader', 'c43ab38a04954f9fa2ebdaaf2307a25ec6e08c682c01ba5b104f106f4276a413',
+         'c75c901492b123ca9e81adae8d88112f55de08e6ca77ebbe13a0a027d9d52fd3'),
         ('checker', 'bb4a3abf620010b0c3fb09799ec3349414da45d6d2581ad696ba5d1f514d3522',
          '5f3ff4370c2fbd98723c419ca207620a16e10dae19789c92b668b157bcc96592'),
     ),
     'txt-kept': (
-        ('reader', 'fcc3aaaaa5a3d65f75955b8e317aab65411edfaae47d0e33d54efa1fc8e861e6',
-         '6ac137b57de5a3e2f2e8ee515b74fefbd38da58a894396fdcc7fc01cdbe9a5a7'),
+        ('reader', '1bc1c6664cbf4c160107562a9ce115a3c92cd1c07f340095b17609c3bc0dd88a',
+         '1e773d50403a56c8a5efca9f67472001704298ab63ad6d983bf1ae35049c824c'),
         ('checker', 'ae1065edde6c597482acc70dce2268d265bbcbb4f8df459bd013810a2f4f09e6',
          'eb46462ccb0650b74d3bf08cacd0b2e72fec6e6ffc482a36f7c0b722c4007970'),
     ),
     'txt-lf': (
-        ('reader', 'b23f14db2380191d262d37c6cb2bc5c87a4540ceea7444d2dacf97b6963c90ed',
-         '405f23d22a216b5e3cda1fe20a36fa5fcba95dcf35f0bbaee560cdf9e7e2bc08'),
+        ('reader', 'c43ab38a04954f9fa2ebdaaf2307a25ec6e08c682c01ba5b104f106f4276a413',
+         'c75c901492b123ca9e81adae8d88112f55de08e6ca77ebbe13a0a027d9d52fd3'),
         ('checker', 'bb4a3abf620010b0c3fb09799ec3349414da45d6d2581ad696ba5d1f514d3522',
          '5f3ff4370c2fbd98723c419ca207620a16e10dae19789c92b668b157bcc96592'),
     ),
     'txt-nfc': (
-        ('reader', '731d3a398031cf4a1c10b7c5559e18031909204f050afd22e994d231f438145a',
-         '5485d2fc41fad12a76ff81a51ff8063b701825a51786bf2ceb8a678faa9a84f6'),
+        ('reader', '91ecf51ef1140fb49ff40501bc113a1bf1b6df94482670c4609e58f1b3aacffe',
+         '5627c5948d803ba8ac90283a3a3e7f26d4514aa953d38aec2e157e26e0968c26'),
         ('checker', '0ffcf46f64da3ac2aafac66f4e5fc2ac551c1bda710cf1ededb840676cc63c49',
          '1edab4894502a15175dcfd87a787a678d2871e24f6d276ed0c94b005281b6256'),
     ),
     'txt-nfd': (
-        ('reader', '731d3a398031cf4a1c10b7c5559e18031909204f050afd22e994d231f438145a',
-         '5485d2fc41fad12a76ff81a51ff8063b701825a51786bf2ceb8a678faa9a84f6'),
+        ('reader', '91ecf51ef1140fb49ff40501bc113a1bf1b6df94482670c4609e58f1b3aacffe',
+         '5627c5948d803ba8ac90283a3a3e7f26d4514aa953d38aec2e157e26e0968c26'),
         ('checker', '0ffcf46f64da3ac2aafac66f4e5fc2ac551c1bda710cf1ededb840676cc63c49',
          '1edab4894502a15175dcfd87a787a678d2871e24f6d276ed0c94b005281b6256'),
     ),
@@ -1533,34 +1541,37 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
 # Re-measured again 2026-12-02 (D-R32-T3 as amended a seventh time, the lead's D511: "; otherwise ask" out of the
 # link sentence): all 8 moved, the reader's 4 and the checker's 4; twice (r32gl1a, r32gl1b), equal value for
 # value.
+# Re-measured again 2026-12-02 (D-R32-T3 as amended a seventh time, the lead's D511: READER_SYSTEM_DX's
+# needs_answer meaning ends at "nothing to add"): the reader's 4 moved, the checker's 4
+# kept; twice (r32gm1a, r32gm1b), equal value for value.
 R3_CORRECTED_DATE = '2026-10-30'
 R3_CORRECTED_CASES = ('paste', 'pdf')
 R3_CORRECTED_DATE_SENTENCE = ('The practice corrected the date of service after upload (not part of the document): '
                               f'{R3_CORRECTED_DATE}.')
 R3_CORRECTED_DATE_REQUESTS = {
     'paste': (
-        ('reader', '6b62237f117d339c1a8a975077a4b4d75efae89a68f294f45ed4c1c587348fb0',
-         '6b62237f117d339c1a8a975077a4b4d75efae89a68f294f45ed4c1c587348fb0', 2),
+        ('reader', 'e893f5de2a963dd6ebe4ad861da7ab1d4511d574d829637b7b4059179f1e6669',
+         'e893f5de2a963dd6ebe4ad861da7ab1d4511d574d829637b7b4059179f1e6669', 2),
         ('checker', '6f58cd2b34a67a16ccc8b3a144392b64e97882998af4bf550c4d35c2fbd22c8d',
          '6f58cd2b34a67a16ccc8b3a144392b64e97882998af4bf550c4d35c2fbd22c8d', 2),
     ),
     'pdf': (
-        ('reader', '2993f7cb5e02ec95494e7af7ca87cc946a3ccf1c0f14ec0d439d71ea0a8cf849',
-         '4ba5247b714f822176163c5bff43d24878e888def580280a7a6b8d69ed68c922', 2),
+        ('reader', 'fa7f30f7bd37d0393ad9b2a5ae61dc6f9055da9ce3eb8b6e62582612e7fc6890',
+         '66578ee41634128d72cf4fd2db45c7aa4ccc18acfe3d48a6d0a48d62c4ebe366', 2),
         ('checker', '56d0eb5f62049ab6e525629483cedec2d95df057dfd3b62da6b8c1edd79d5244',
          '5ac3d2ac1589af68e296d3c1cdb30bb3a6707c82b026effdcc2ba3980ff7e4c5', 2),
     ),
 }
 R3_CORRECTED_DATE_WIRE = {
     'paste': (
-        ('reader', 'd51df68525e84c38763dd439e1f8ce3783ea904f610b36e8b0ba80fb1aeaed94',
-         '0a045858f4909e91fc0d124cc19b38fe4d9b3bd483b3727ccb0ba0cbe7d75d40'),
+        ('reader', '9b1a91c05c96445be205c24c4577fafc3971d90876ec4be6dc3ce6d838cb9cc8',
+         '53ce71952cd3675b0eb8c66f1a8cb1a11fd547a08eb907e71a738bfe13d9a96c'),
         ('checker', '50ec00f92bbf4cb0212cfdd45e0fab3edc43245da3f5f2ef0231fa54070cdb67',
          '2e10e28e3c7d14534d7135db1c0571d1b1c7dba0dcbd71ed823fe3d96c7180dc'),
     ),
     'pdf': (
-        ('reader', '3d4304cd7569a1d53bd91d4b488c6d94a14859358c274066c297ad9a079c9014',
-         '8efb0979e560b5bee11bfe026be0bf83a1f7b126469d218e03d7f353727d8a7d'),
+        ('reader', '828d0444a67d6455ab1c95a26420750b5be1bc17f72b46386c4bb30337e6bea1',
+         '214e056959d36f03f7ac83ca300a79a52f349d45b8c380eca20ee1124960e522'),
         ('checker', '2174516df3e383a033989ea170b95a22b89d5b3e0000a436e5e2819b36c87a78',
          '34c741b8b34635436c9713d811409cbe118b23cdf0c48f3c4ed7287227062c12'),
     ),
@@ -1693,6 +1704,10 @@ class TheCoderIsToldTheCorrectedDateTests(TestCase):
 # Re-measured again 2026-12-02 (D-R32-T3 as amended a seventh time, the lead's D511: "; otherwise ask" out of the
 # link sentence; r32gl1a and r32gl1b, equal value for value): round 2's reader 4 and checker 4 moved and
 # nothing else - the finder's and the answer checker's requests, and every request with ICD-10 off, kept.
+# Re-measured again 2026-12-02 (D-R32-T3 as amended a seventh time, the lead's D511: READER_SYSTEM_DX's
+# needs_answer meaning ends at "nothing to add"; r32gm1a and r32gm1b, equal value for value):
+# round 2's reader 4 moved and nothing else - its checker's, the finder's and the answer checker's
+# requests, and every request with ICD-10 off, kept.
 R3_SEARCH = {'ICD10': 'off', 'AUTO_ANSWER': 'auto', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
 R3_SEARCH_CORRECTED = {'ICD10': 'on', 'AUTO_ANSWER': 'auto', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
 R3_SEARCH_CASES = ('paste', 'pdf')
@@ -1752,8 +1767,8 @@ R3_SEARCH_CORRECTED_REQUESTS = {
          'c781446298a84f392e24cba8114c480c0f33a74eeba788fb54e54628f32678ae', 2),
         ('answer_checker', 'bfb3c6dc2dfc730c447df63ea72c262a05c1513b7efa59c461735d440fb92e75',
          'bfb3c6dc2dfc730c447df63ea72c262a05c1513b7efa59c461735d440fb92e75', 2),
-        ('reader', '9f8e517118bc8ebe61d568875aa9fa4766d60f8f3ad768321dde73f7f6234983',
-         '9f8e517118bc8ebe61d568875aa9fa4766d60f8f3ad768321dde73f7f6234983', 2),
+        ('reader', 'b36c396265f5ba429e0a76816b77e38badc3d72351d3f51be62b57f39f96fe3d',
+         'b36c396265f5ba429e0a76816b77e38badc3d72351d3f51be62b57f39f96fe3d', 2),
         ('checker', 'b6fb79c154084e703e0940e6c32f1638b50181d414369b77d516987b8ba8829a',
          'b6fb79c154084e703e0940e6c32f1638b50181d414369b77d516987b8ba8829a', 2),
     ),
@@ -1762,8 +1777,8 @@ R3_SEARCH_CORRECTED_REQUESTS = {
          'b831a370981aa475485f081191f4c5914d54ec299bb3492c11c24492b47ba651', 2),
         ('answer_checker', 'd7f3fa265345cb10315df712788928f2980d120a824462a3df64b94c40d85de8',
          '6bec81a4c3f680c02e0e0f8686d77ab389af9917ad15425dd649ef6281a47ffd', 2),
-        ('reader', '2c3181245de3cfb3b7f7ff8ca737db96acafbfc85fc2bd692cb76de8a51be975',
-         '21d4425dce5bf7493d4c1a3df107f27f25da33c62eddb7116628cf970a6318ed', 2),
+        ('reader', 'ea89edaeb4b62ebb74b4fd17865aa2295d30cfd4df85255bae507e608100b145',
+         'ac40406739b90535316f8af997a32ae5649cf29637e2987ba29b1e84a35516b9', 2),
         ('checker', 'bed5b3379e550ad9a96caf0b467b05283740efe6882c4411b887786f343c7e37',
          '08120d1b7df9506218e69dd5e787a96233ee1c3ed951572d0e8b838d452cb319', 2),
     ),
@@ -1774,8 +1789,8 @@ R3_SEARCH_CORRECTED_WIRE = {
          '905c15ebd5d75ca10f66d7fc847d75a1850043127327cc96879e2c8b03313f75'),
         ('answer_checker', '872aac8920a862e6dd2986748bd30dde56ef600a541e77b895794934c7fcb8db',
          'd223b00a558d9317bf7a1845416ee1c7d598a33c57ad254a7df67691b5232bbc'),
-        ('reader', 'd36bf1fb48163e4771baae10bc4ba000bebb5f2f817cead31aedbdf8876c78f7',
-         '463835c8f78aee0e09b3b318fab7b33df16f134b450d336425e0419256c52eaf'),
+        ('reader', '3e5e855af9f99019544d00784d2892344990dd2008937cab1ef575650cc46dba',
+         '17affab15e0f4b38ec26be2dc3327f61e1f4dbaff63536074b8955e6453776b7'),
         ('checker', '88f28d3e60f3f7e89a49a90aa6fe66bee133802ab8d23212f64d682c2bbcdb21',
          'f11689d7b406a306ffa71077c08d5516f806906871276de2e4315205d6c211e0'),
     ),
@@ -1784,8 +1799,8 @@ R3_SEARCH_CORRECTED_WIRE = {
          '813132f3d36c19775348050e5c48dd22ff9024e1c55face253fe1450a1693d04'),
         ('answer_checker', 'de7480a43b13e5bd0acc7f70e206744d6f506e6e24fdd9e600b678ed4d004271',
          '65432d6243c1f5895c7af529e9deaa0c5db8a8e96d525b563830f6faefd88157'),
-        ('reader', 'd3e5a32cf2943926c758f8eea0cfc0837ba088dac2a1e6efd74134c51c470575',
-         'ab63d837ee80f20bac190423b41cf50fbb461f53843586e19770408306d298de'),
+        ('reader', '6588450ad28522d5447d20dd40ff23ddb852352856a3fd02d5335fb51ba75cd6',
+         '09eab7950c04ca8ea20cf3fa01008bb1a5255f5ec2618a257049dde20e670761'),
         ('checker', '38dc078b4e02aab08834a6426b10b3d9ff29b12c109aefad137326552fb1b491',
          '18cd842d7de0af263b71903aeb879e93c8c760ec450e891f5b92492b59c5484a'),
     ),
@@ -1980,6 +1995,9 @@ class TheDocumentSearchIsPinnedTests(TestCase):
 # Re-measured again 2026-12-02 (D-R32-T3 as amended a seventh time, the lead's D511: "; otherwise ask" out of the
 # link sentence): all 16 moved, the reader's 8 and the checker's 8; twice (r32gl1a, r32gl1b), equal value for
 # value.
+# Re-measured again 2026-12-02 (D-R32-T3 as amended a seventh time, the lead's D511: READER_SYSTEM_DX's
+# needs_answer meaning ends at "nothing to add"): the reader's 8 moved, the checker's 8
+# kept; twice (r32gm1a, r32gm1b), equal value for value.
 # An empty table makes every one of these tests FAIL. A failure here is the alarm working: these move only through the
 # coding-path gate.
 R3_SYNTHETIC_EARLIER = {
@@ -1994,56 +2012,56 @@ R3_RELEASE_LINE = 'K57.30 Synthetic title of K57.30'  # the one code R3_SYNTHETI
 R3_RELEASE_CASES = ('paste', 'pdf')
 R3_RELEASE_ON_REQUESTS = {
     'paste': (
-        ('reader', '1c6c289e7ff5f59815b952ad0eae30aad2203873dbd0a0c2727949bacc4fbdf7',
-         '1c6c289e7ff5f59815b952ad0eae30aad2203873dbd0a0c2727949bacc4fbdf7', 2),
+        ('reader', '6134ed2bbd4f5d961925314859e78c2fb5756129d06f46b207328270a24f701d',
+         '6134ed2bbd4f5d961925314859e78c2fb5756129d06f46b207328270a24f701d', 2),
         ('checker', '6b2255400e92516a44fd04bc119d7f63415f4d853696af78ad925950e1a66a1b',
          '6b2255400e92516a44fd04bc119d7f63415f4d853696af78ad925950e1a66a1b', 2),
     ),
     'pdf': (
-        ('reader', '196544d2ba32782c5fc76dc36035315c44c16e947cb5ff47a79860d40713ade2',
-         '21bd5a9f7b7e20fccf8ee3460ca720240069247a9cf3499f3bca500cfd89666d', 2),
+        ('reader', 'a891842fa83e84a03234fb455c0413a909804e8dfe36b93c9ef9020b1e72e090',
+         'c07b3c77edd0e9f92c24791dd21d3deb46ef406a9679da98193c8ab4e83abcb9', 2),
         ('checker', '4e2fccfb04e0a331564490bf000ca7e333fc5e4a27bfb3a5345a3190bd4ed936',
          '317d5ee94343196397bed3de76cb988f03b950a32296a06186aee55460850512', 2),
     ),
 }
 R3_RELEASE_ON_WIRE = {
     'paste': (
-        ('reader', '0bf6c794b76ee53cc5d3d15912d927270d10711e7de9b6d60e51d2cc6d3dcd63',
-         'fbcee32d0c8b4dd91ef74f2e81dd744e1143d35314c096f142d5e346f899845e'),
+        ('reader', 'fb23c0eeeacf5f66cd52a164d6adbb5fdaf1bcfb9f91386bd4775536b3c41fd2',
+         '60c5ebc2572fd504f72ea7a3a6207bd9ef1331c0b9a7348c8a1d79699b01f9d7'),
         ('checker', '8b2f6dc4839eb08185efa130e998cdc972b8977ea83e083fde6a4818efc68515',
          '2691614005f89319d766c7c6427bbf7eeff53333bec92607416804b10eff93e2'),
     ),
     'pdf': (
-        ('reader', 'f6cfbf212bdc93ecbb5d812087e86364323d601926a510b60c06b01494c5034b',
-         'bc63524a5be24fad76d3ce1537d11b81b7678f65e5617dc622516d40b0a12422'),
+        ('reader', 'efc720e670c3a7e6f72637008fe232e3f4155e9fa362aaa0d6dcbbfb1367d8dd',
+         '89220c6e88df6825254f45faf2a42e3b243ce1cd61e86dba2c50e8a525830d7b'),
         ('checker', 'bd5fa89e1fcd3172193601648fef4ad47f34f8aeba0871b6a2951a018b0a6420',
          'fbd1f3f4545dd1b1871a0a05f102699a338f6b257ed193f43d5fd74c8156795e'),
     ),
 }
 R3_RELEASE_CHECKER_REQUESTS = {
     'paste': (
-        ('reader', '1c6c289e7ff5f59815b952ad0eae30aad2203873dbd0a0c2727949bacc4fbdf7',
-         '1c6c289e7ff5f59815b952ad0eae30aad2203873dbd0a0c2727949bacc4fbdf7', 2),
+        ('reader', '6134ed2bbd4f5d961925314859e78c2fb5756129d06f46b207328270a24f701d',
+         '6134ed2bbd4f5d961925314859e78c2fb5756129d06f46b207328270a24f701d', 2),
         ('checker', 'fef0dd055e52d1af65cdecbec2db10e20188ebdcf74d02e51a08ddddd412c48a',
          'fef0dd055e52d1af65cdecbec2db10e20188ebdcf74d02e51a08ddddd412c48a', 2),
     ),
     'pdf': (
-        ('reader', '196544d2ba32782c5fc76dc36035315c44c16e947cb5ff47a79860d40713ade2',
-         '21bd5a9f7b7e20fccf8ee3460ca720240069247a9cf3499f3bca500cfd89666d', 2),
+        ('reader', 'a891842fa83e84a03234fb455c0413a909804e8dfe36b93c9ef9020b1e72e090',
+         'c07b3c77edd0e9f92c24791dd21d3deb46ef406a9679da98193c8ab4e83abcb9', 2),
         ('checker', 'ed92faa8d554e7b4c4a30e790c563be7329c441fcf9f3a47fd18be8c9611270d',
          '47c27e224718c4d8db5784256bc9d72a0df1f47e5967dc50e77eea2eaa89ef82', 2),
     ),
 }
 R3_RELEASE_CHECKER_WIRE = {
     'paste': (
-        ('reader', '0bf6c794b76ee53cc5d3d15912d927270d10711e7de9b6d60e51d2cc6d3dcd63',
-         'fbcee32d0c8b4dd91ef74f2e81dd744e1143d35314c096f142d5e346f899845e'),
+        ('reader', 'fb23c0eeeacf5f66cd52a164d6adbb5fdaf1bcfb9f91386bd4775536b3c41fd2',
+         '60c5ebc2572fd504f72ea7a3a6207bd9ef1331c0b9a7348c8a1d79699b01f9d7'),
         ('checker', '61fc5d6bbe2c99ee1bb8716c39bd0dd9b17b761d976cb2ec904dc8f76fefa6fa',
          'aa5dcb481e43e17d2c47566bde081c93f0558fa1a440b29fc1412f47f160cef7'),
     ),
     'pdf': (
-        ('reader', 'f6cfbf212bdc93ecbb5d812087e86364323d601926a510b60c06b01494c5034b',
-         'bc63524a5be24fad76d3ce1537d11b81b7678f65e5617dc622516d40b0a12422'),
+        ('reader', 'efc720e670c3a7e6f72637008fe232e3f4155e9fa362aaa0d6dcbbfb1367d8dd',
+         '89220c6e88df6825254f45faf2a42e3b243ce1cd61e86dba2c50e8a525830d7b'),
         ('checker', '5050a5fdfe87cffd945b7a804bfc5beb6648a3140526f62994d3fcfe8722c604',
          '5a7cee508afb94f65448bb9afd5b99d1033eaa800167d8ef05995ce40a3d9561'),
     ),

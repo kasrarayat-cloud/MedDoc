@@ -85,6 +85,11 @@
   asks nothing itself, the ask being fix 2's sentence's, released once the office has nothing to add; the checker's
   ask that held a correct ready line, and the two opposite orders after "nothing to add", go with it
   (LinkSentenceTests). Told to the owner, who may have it taken out.
+- READER_SYSTEM_DX's meaning of "needs_answer" (D-R32-T3 (g), amended a seventh time 2026-12-02: the lead's D511; the
+  merged fix's round-1 finding F-r1-0-3): release 2's meaning with ", until the office has nothing to add" after
+  "does not settle", so the definition ends where fix 2's release begins - seven words, six of them that release's
+  own, joined by "until"; new words, the lead's, told to the owner, who may have them taken out. READER_SYSTEM keeps
+  release 2's meaning byte for byte (D-X-41), and no other text holds the words (NeedsAnswerMeaningTests).
 Synthetic text only; nothing reaches the network."""
 import ast
 import collections
@@ -98,6 +103,7 @@ from pathlib import Path
 from django.conf import settings
 from django.test import SimpleTestCase
 
+from studio.fable import answers
 from studio.fable import prompts
 from studio.fable import result
 from tests.support import coding
@@ -451,6 +457,19 @@ LINK_D507 = ('Where a guideline requires a documented link between two condition
 LINK_D510 = ('Where a guideline requires a documented link, code the link only when the provider documents it; '
              'otherwise ask.')
 LINK = 'Where a guideline requires a documented link, code the link only when the provider documents it.'
+# D-R32-T3 (g), amended a seventh time 2026-12-02 (the lead's D511; the merged fix's round-1 finding F-r1-0-3): in
+# READER_SYSTEM_DX only, the meaning of "needs_answer" ends where fix 2's release begins - release 2's meaning
+# (NEEDS_ANSWER_R2) with UNTIL after "does not settle": seven words, six of them the ask sentence's own release ("the
+# office has nothing to add") joined by "until", so the definition agrees with the release the owner's sentence
+# gives. New words, the lead's, told to the owner, who may have them taken out. READER_SYSTEM, release 2's text,
+# keeps its meaning byte for byte (D-X-41; READER_SYSTEM_SHA256), and neither checker text has a status-meanings
+# paragraph
+NEEDS_ANSWER_R2 = ('"needs_answer": the code depends on a fact the document does not settle; the questions its '
+                   '"question_ids" name say what.')
+UNTIL = ', until the office has nothing to add'
+NEEDS_ANSWER = ('"needs_answer": the code depends on a fact the document does not settle, until the office has nothing '
+                'to add; the questions its "question_ids" name say what.')
+READER_SYSTEM_SHA256 = '0ad356332c71c5dfabe3f0abe66cf852e258c2a3fa3c52e858aa43748e6a90d2'  # release 2's, as sent
 # (and since the round-3 repair, D-R32-T3 amended a fourth time: the procedure-codes sentence without its payer clause;
 # and since the lead's D507, D-R32-T3 amended a fifth time: the link sentence right after the diagnosis sentences)
 READER_ICD_R32 = once(once(once(once(READER_ICD, SPECIFICITY, f'{DIAGNOSIS} {LINK}'), RELEASE_IN_FORCE,
@@ -544,8 +563,9 @@ CHECKER_REPLACED_R3 = [
 ]
 CHECKER_INSERTED_R3 = [(CHECKER_ICD, OFFICE), (CHECKER_POINTERS, None)]
 # release 3.2 (D-R32-T3): the texts are release 3's with exactly the instruction fixes' parts - a replaced sentence of
-# release 2's whose replacement is None is deleted, with the spaces before it
-READER_REPLACED = READER_REPLACED_R3 + [(ASK_R2[0], ASK), (ASK_R2[1], None)]
+# release 2's whose replacement is None is deleted, with the spaces before it (and, since the lead's D511, D-R32-T3
+# (g), the reader's needs_answer meaning, which release 3 kept as release 2's, is replaced in its place)
+READER_REPLACED = READER_REPLACED_R3 + [(ASK_R2[0], ASK), (ASK_R2[1], None), (NEEDS_ANSWER_R2, NEEDS_ANSWER)]
 READER_INSERTED = [(CLAIM, OFFICE), (READER_ICD_R32, OFFICE), (READER_POINTERS, 'Status meanings.')]
 CHECKER_REPLACED = CHECKER_REPLACED_R3 + [(CHECKER_ASKS_AFTER, f'{CHECKER_ASKS_AFTER} {ASK}')]
 CHECKER_INSERTED = [(CLAIM, OFFICE), (CHECKER_ICD_R32, OFFICE), (CHECKER_POINTERS, None)]
@@ -575,8 +595,10 @@ CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462cc
 # -> 8,454 characters and 1,388 -> 1,385 words, the checker's 10,097 -> 10,074 and 1,659 -> 1,656; both
 # re-measured 2026-12-02 when the link sentence lost "; otherwise ask", D-R32-T3 as amended a seventh time, the
 # lead's D511: the reader's 8,454 -> 8,439 characters and 1,385 -> 1,383 words, the checker's 10,074 -> 10,059 and
-# 1,656 -> 1,654)
-GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8439, 1325, 1383), 'CHECKER_SYSTEM_DX': (9365, 10059, 1526, 1654)}
+# 1,656 -> 1,654; the reader's re-measured 2026-12-02 when its needs_answer meaning gained ", until the office has
+# nothing to add", D-R32-T3 as amended a seventh time, (g), the lead's D511: 8,439 -> 8,476 characters and 1,383 ->
+# 1,390 words, the checker's unchanged)
+GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8476, 1325, 1390), 'CHECKER_SYSTEM_DX': (9365, 10059, 1526, 1654)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -1568,6 +1590,59 @@ class LinkSentenceTests(SimpleTestCase):
                 self.assertNotIn(words, found)
 
 
+class NeedsAnswerMeaningTests(SimpleTestCase):
+    """Release 3.2, D-R32-T3 (g), amended a seventh time 2026-12-02 (the lead's D511; the merged fix's round-1 finding
+    F-r1-0-3): in READER_SYSTEM_DX only, the meaning of "needs_answer" ends where fix 2's release begins - release 2's
+    meaning with ", until the office has nothing to add" after "does not settle" - so the reader is no longer told a
+    code still needs an answer once the office has nothing to add, beside the sentence that tells it to decide then
+    and not ask again (and CPT Studio's own fallback question is not asked again in each answers round); the same
+    meanings still hold for each diagnosis. Seven words, six of them the ask sentence's own release joined by
+    "until": new words, the lead's, told to the owner, who may have them taken out. READER_SYSTEM, release 2's text,
+    keeps its meaning byte for byte (D-X-41), and no other text holds the words."""
+
+    def test_the_reader_s_dx_meaning_ends_where_the_ask_sentence_releases(self):
+        # D511's words exactly: release 2's meaning with the seven words after "does not settle", nothing else moved
+        self.assertEqual(once(NEEDS_ANSWER_R2, 'does not settle;', f'does not settle{UNTIL};'), NEEDS_ANSWER)
+        self.assertEqual((len(NEEDS_ANSWER) - len(NEEDS_ANSWER_R2), len(NEEDS_ANSWER.split()) -
+                          len(NEEDS_ANSWER_R2.split())), (37, 7))
+        # six of the seven are the ask sentence's own release, read from prompts.py's constant: the meaning ends where
+        # that release begins
+        release = sentences(prompts._ASK)[1]
+        self.assertTrue(release.startswith(f"Once {UNTIL.removeprefix(', until ')}, decide it yourself"), release)
+        text = prompts.READER_SYSTEM_DX
+        self.assertEqual(text.count(NEEDS_ANSWER), 1)
+        self.assertEqual(text.count(NEEDS_ANSWER_R2), 0)
+        # in its place: the status meanings' paragraph, after the meaning of ready and before that of not_supported,
+        # the same meanings still holding for each diagnosis
+        paragraphs = [part for part in text.split('\n\n') if NEEDS_ANSWER in part]
+        self.assertEqual(len(paragraphs), 1)
+        paragraph = paragraphs[0]
+        self.assertTrue(paragraph.startswith('Status meanings. "ready": '), paragraph[:40])
+        self.assertTrue(paragraph.endswith('The same meanings hold for each diagnosis. List each diagnosis once.'))
+        self.assertIn(f'and a human coder can approve it. {NEEDS_ANSWER} "not_supported": ', paragraph)
+
+    def test_release_2_s_reader_text_keeps_its_meaning_byte_for_byte(self):
+        # D-X-41: a round coded with ICD-10 off is sent release 2's text, its meaning as release 2 wrote it
+        text = prompts.READER_SYSTEM
+        self.assertEqual(hashlib.sha256(text.encode('utf-8')).hexdigest(), READER_SYSTEM_SHA256)
+        self.assertEqual(text, release2.module('prompts').READER_SYSTEM)
+        self.assertEqual(text.count(NEEDS_ANSWER_R2), 1)
+        self.assertNotIn(UNTIL, text)
+
+    def test_no_other_text_holds_the_seven_words(self):
+        # neither checker text (each has no status-meanings paragraph), nor release 2's texts, nor the answer step's:
+        # every text constant of prompts.py and answers.py holds the words only if it is READER_SYSTEM_DX, once
+        read = 0
+        for module in (prompts, answers):
+            for name, value in sorted(vars(module).items()):
+                if isinstance(value, str) and name.lstrip('_').isupper():
+                    read += 1
+                    with self.subTest(name=f'{module.__name__}.{name}'):
+                        self.assertEqual(value.count('until the office has nothing to add'),
+                                         int(module is prompts and name == 'READER_SYSTEM_DX'))
+        self.assertGreater(read, 10)  # the check read the texts, not an empty set
+
+
 class ConventionsOverRelease3RulesTests(SimpleTestCase):
     """Release 3.2 (D-R32-T3 (d), as amended again 2026-12-01, and (e); round-2 findings I-r2-0-0 and I-r2-0-1): the
     release-3 rules that pointed against the owner's diagnosis sentences are out of both DX texts, each a deletion that
@@ -1700,17 +1775,20 @@ class OnlyTheOwnersSentencesTests(SimpleTestCase):
     as release 3 sent it (D-R32-T3, amended a fourth time, and D-X-127: a deletion, no word added). And since the
     lead's D507 (D-R32-T3, amended a fifth time) each text gains the link sentence right after the owner's diagnosis
     sentences - the one sentence gained that is not his: the round-3 reviewer's principle, in the words the lead
-    decided, told to him (LinkSentenceTests)."""
+    decided, told to him (LinkSentenceTests). And since the lead's D511 (D-R32-T3, amended a seventh time, (g)) the
+    reader also gains release 2's needs_answer meaning with seven words after "does not settle", and loses that
+    meaning as release 2 wrote it - a second sentence gained that is not his words, six of its seven new words his
+    ask sentence's release, told to him (NeedsAnswerMeaningTests)."""
 
     def test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace(self):
         owners = sentences(ASK) + sentences(CLAIM) + sentences(DIAGNOSIS)
-        reader_gained = owners + sentences(LINK) + [RELEASE_IN_FORCE_SENTENCES[1], PROCEDURE_CODES]
+        reader_gained = owners + sentences(LINK) + [RELEASE_IN_FORCE_SENTENCES[1], PROCEDURE_CODES, NEEDS_ANSWER]
         checker_gained = (sentences(ASK) + sentences(CLAIM) + [CHECKER_EARLIER_RULES[0]] + sentences(DIAGNOSIS)
                           + sentences(LINK) + [DISAGREE, RELEASE_IN_FORCE_SENTENCES[1], PROCEDURE_CODES])
         for name, base, replaced, inserted, sha256, gained, lost in (
                 ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED_R3, READER_INSERTED_R3,
                  READER_SYSTEM_DX_R3_SHA256, reader_gained,
-                 [*ASK_R2, SPECIFICITY, RELEASE_IN_FORCE_SENTENCES[0], PROCEDURE_CODES_R3, LINK_RULE]),
+                 [*ASK_R2, SPECIFICITY, RELEASE_IN_FORCE_SENTENCES[0], PROCEDURE_CODES_R3, LINK_RULE, NEEDS_ANSWER_R2]),
                 ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED_R3, CHECKER_INSERTED_R3,
                  CHECKER_SYSTEM_DX_R3_SHA256, checker_gained,
                  [CHECKER_AGREES_R3, DISAGREE_R3, RELEASE_IN_FORCE_SENTENCES[0], PROCEDURE_CODES_R3])):
@@ -1740,4 +1818,4 @@ class OnlyTheOwnersSentencesTests(SimpleTestCase):
         self.assertEqual(words(PROCEDURE_CODES_R3) - words(PROCEDURE_CODES), words(PAYER_CLAUSE.lstrip(', ')))
         self.assertEqual((len(reader_gained), len(checker_gained), len(sentences(ASK)), len(sentences(CLAIM)),
                           len(sentences(DIAGNOSIS)), len(sentences(LINK))),
-                         (11, 13, 3, 3, 2, 1))  # the cut is the one read here
+                         (12, 13, 3, 3, 2, 1))  # the cut is the one read here (the reader's 11 -> 12 with D511 (g))
