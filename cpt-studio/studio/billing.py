@@ -1350,7 +1350,7 @@ def _moved(account_id, act) -> tuple:
                         kept -= share
                     else:
                         lots[lot] -= share
-            if piece > 0 and lot is None:  # taken back otherwise: the act's balance part is gone (taken back as written)
+            if piece > 0 and lot is None:  # taken otherwise: the act's balance part is gone (it comes back as written)
                 kept -= piece
             elif piece > 0 and mine(lot):  # no such charge spent the act's lot: it covers credit in use
                 below += piece

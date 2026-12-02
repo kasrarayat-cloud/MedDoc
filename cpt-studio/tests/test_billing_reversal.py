@@ -24,13 +24,14 @@ import re
 import tempfile
 import threading
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
+from django.db.models.signals import post_save
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -582,19 +583,25 @@ class ReopenedBillTests(ReversalCase):
         # round 2 of the integration's refutation, INT-r2-1-2: the reversal judged "before the pause day" on one clock
         # read and dated its rows from a later one. October owes $16.00, $8.00 of it paid; the part payment's reversal
         # begins a millisecond before October's pause day (30 November) and its row is written on the day itself (a
-        # clock that moves a millisecond each read). Judged on its row's day, it moves no pause day - a pause the bill
-        # reached stands (C6) - never a row on its pause day marked reopens, nor fifteen more days
+        # clock that reads the eve until the act's first judgement, the day itself after it). Judged on its row's day,
+        # it moves no pause day - a pause the bill reached stands (C6) - never a row on its pause day marked reopens,
+        # nor fifteen more days
         payment = self.october_part_paid('Synthetic reversal across midnight')
-        reads = []
+        judged = []  # the day (UTC) each of the act's judgements was made on: billing._reopens' today
 
-        def ticking():  # the first read a millisecond before midnight, each read a millisecond after the one before
-            reads.append(at(2026, 11, 29, 23, 59, 59) + timedelta(milliseconds=999 + len(reads)))
-            return reads[-1]
+        def judging(take, group, today, reopens=billing._reopens):
+            judged.append(today)
+            return reopens(take, group, today)
 
-        with mock.patch('django.utils.timezone.now', new=ticking):
+        def ticking():  # the eve's last millisecond until the act's first judgement, then the pause day: the midnight
+            return at(2026, 11, 29, 23, 59, 59, 999000) if not judged else at(2026, 11, 30)  # falls between the two
+
+        with mock.patch('django.utils.timezone.now', new=ticking), mock.patch.object(billing, '_reopens', new=judging):
             reversal = self.reverse(payment, reason='returned_unpaid')
-        self.assertLess(reads[0], at(2026, 11, 30))  # the act began on the eve ...
-        self.assertEqual(reversal.created_at.date(), date(2026, 11, 30))  # ... and its row is dated the pause day
+        # judged on the eve, then again on its row's day (round 3, INT-r3-2-1: the eve read this test asserted held by
+        # construction, so one more clock read before the judgement left it passing a code that judged once)
+        self.assertEqual(judged, [date(2026, 11, 29), date(2026, 11, 30)])
+        self.assertEqual(reversal.created_at.date(), date(2026, 11, 30))  # its row is dated the pause day
         self.assertEqual((reversal.reopens, [row.pk for row in reversal.parts]), (False, [reversal.pk]))
         self.assertEqual((Ledger.objects.filter(reverses__isnull=False).count(),
                           len(self.events('billing.payment_reversed'))), (1, 1))  # no row of a judgement undone stays
@@ -602,6 +609,47 @@ class ReopenedBillTests(ReversalCase):
             bill, = billing.bills(self.account())
             self.assertEqual((bill.amount_cents - bill.paid_cents, bill.state, bill.pauses_on, self.figs().paused),
                              (1600, 'overdue', date(2026, 11, 30), billing.BILL_OVERDUE))
+
+    def test_a_two_row_reversal_whose_clock_crosses_midnight_between_its_rows_is_judged_on_their_day(self):
+        # round 3 of the integration's refutation, INT-r3-2-2: the test above is a one-row act, so a check of its first
+        # row's day alone passed it. October $8.00 and November $16.00, $16.00 paid on 10 December in parts October
+        # $8.00 and November $8.00 (November still owes $8.00 and pauses from 30 December); the act's clock reads the
+        # eve until its first row is written and the day itself after it - October's row is stamped on the eve,
+        # November's on its pause day. Judged again on their day, both rows are dated 30 December and November's
+        # reopens nothing: its pause reached stands - never a row on its pause day marked reopens (14 January)
+        self.practice('Synthetic two-row reversal across midnight')
+        with now_at(2026, 10, 10, 9):
+            self.end(self.upload(), Round.DONE)  # October: $8.00
+        with now_at(2026, 11, 1, 0, 1):
+            billing.sweep()
+        with now_at(2026, 11, 20, 9):
+            for _ in range(2):
+                self.end(self.upload(), Round.DONE)  # November: $16.00
+        with now_at(2026, 12, 1, 0, 1):
+            billing.sweep()
+        with now_at(2026, 12, 10, 9):
+            payment = self.pay(1600)
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                         [(800, OCTOBER), (800, NOVEMBER)])
+        eve, day, stamped = at(2026, 12, 29, 23, 59, 59, 998000), at(2026, 12, 30, 0, 0, 0, 1000), []
+
+        def written(sender, instance, created, **kwargs):  # each reversal row written, kept or rolled back
+            if created and instance.reverses_id is not None:
+                stamped.append((instance.bill_period, instance.created_at))
+
+        post_save.connect(written, sender=Ledger, weak=False, dispatch_uid=self.id())
+        self.addCleanup(post_save.disconnect, sender=Ledger, dispatch_uid=self.id())
+        with mock.patch('django.utils.timezone.now', new=lambda: day if stamped else eve):
+            reversal = self.reverse(payment, reason='returned_unpaid')
+        self.assertEqual(stamped[:2], [(OCTOBER, eve), (NOVEMBER, day)])  # the midnight fell between the act's rows
+        self.assertEqual([(row.bill_period, row.created_at, row.reopens) for row in reversal.parts],
+                         [(OCTOBER, day, True), (NOVEMBER, day, False)])
+        self.assertEqual((Ledger.objects.filter(reverses__isnull=False).count(),
+                          len(self.events('billing.payment_reversed'))), (2, 1))  # no row of a judgement undone stays
+        with now_at(2026, 12, 30, 12):
+            november = {bill.period: bill for bill in billing.bills(self.account())}[NOVEMBER]
+            self.assertEqual((november.state, november.pauses_on, self.figs().paused),
+                             ('overdue', date(2026, 12, 30), billing.BILL_OVERDUE))
 
     def test_the_bill_named_and_paid_first_is_the_one_that_pauses_first(self):
         # round 1, INT-r1-1-2: October, paid on 10 November, is reopened on 20 December (its pause day moves to 4
@@ -1624,6 +1672,33 @@ class WhereItsMoneyIsTests(ReversalCase):
             self.assertEqual(back['P'], [(billing.PAYMENT, -800, on_bill, NOVEMBER if on_bill else None)], shape)
             self.assertEqual(ends, self.played(f'Synthetic second check, {shape}, control', start + middle + end,
                                                drop={'P'})[1], shape)
+
+    def test_money_that_repaid_the_covered_credit_is_never_spent_before_the_acts_money(self):
+        # round 3: other money that comes in while the act's money covers credit repays that credit - so a document
+        # charged from the balance afterwards spends the act's money, and the act's return goes back on its bill, as
+        # the control. (a) INT-r3-2-0's shape (a bonus spent by B and taken back, B refunded), then C charged; (b)
+        # INT-r3-1-0's credit shape (A's refund money covers the credit a prepaid document used), then October's
+        # document - paid by its own check - refunded into the balance, the practice back on pay as you go and D
+        # charged. Each as the control, the act never recorded (C and D there go on November's bill)
+        shapes = {
+            'a refunded charge gives back other money': ('P', [
+                (when(11, 20), 'charge', 'A', None), (when(11, 21), 'pay', 'P', 800),
+                (when(11, 22, 9), 'refund', 'A', None), (when(11, 22, 12), 'bonus', 'G', 800),
+                (when(11, 23), 'charge', 'B', None), (when(11, 24), 'reverse', 'G', None),
+                (when(11, 25), 'refund', 'B', None), (when(11, 26), 'charge', 'C', None)]),
+            "another bill's refund money": ('P1', [
+                (when(10, 10), 'charge', 'O', None), (when(11, 1, 0, 1), 'sweep', None, None),
+                (when(11, 5), 'pay', 'Q', 800), (when(11, 20), 'charge', 'A', None), (when(11, 21), 'pay', 'P1', 800),
+                (when(11, 22, 12), 'prepaid', None, None), (when(11, 23), 'charge', 'X', None),
+                (when(11, 25), 'refund', 'A', None), (when(11, 26, 9), 'refund', 'O', None),
+                (when(11, 26, 12), 'monthly', None, None), (when(11, 27), 'charge', 'D', None)])}
+        for shape, (act, steps) in shapes.items():
+            steps = steps + [(when(12, 1, 0, 1), 'sweep', None, None), (when(12, 5), 'reverse', act, None)]
+            back, ends = self.played(f'Synthetic covered credit repaid, {shape}', steps, at=((2026, 12, 30, 0, 1),))
+            self.assertEqual(back[act], [(billing.PAYMENT, -800, True, NOVEMBER)], shape)
+            self.assertEqual(ends, self.played(f'Synthetic covered credit repaid, {shape}, control', steps,
+                                               drop={act}, at=((2026, 12, 30, 0, 1),))[1], shape)
+            self.assertEqual(ends[0][0][1:], (0, 0, 800, billing.BILL_OVERDUE), shape)
 
     def test_two_reversals_end_alike_whichever_comes_first(self):
         # round 3 (the round's order scan): (a) October's two documents paid by P4 ($4.00) and P8 ($16.00: $12.00 to
