@@ -1,19 +1,149 @@
-"""The composition of a note (lane N owns this module; BUILD-PLAN 2.2; SPEC 3.6 and 3.8; V1-D-19, V1-D-20).
+"""The composition of a note and what the review screen draws (lane N; BUILD-PLAN 2.2, 2.4; SPEC 3.6 and 3.8; V1-D-19,
+V1-D-20, V1-D-21, V1-D-26).
 
-- compose(dictation): the identity lines, the header lines (every [Edit] applied) and the body, from the typed form, the
-  PrintName row, the draft, its edit log and its decisions; what lane R's renderers print and N12's sha256 covers;
-- review_payload(dictation): everything the review screen draws (the list unfolded, each entry with its positions, its
-  reason and its choices; the held sentences; every flag and gap; the fit mark; the lines as they print).
+- load(dictation, *, draft=None): the live draft (the newest NoteDraft not replaced by "Write it again") checked from
+  scratch by dictation.note.checks.evaluate, from the stored answer, the confirmed transcript it was written from, the
+  edit log and the decisions in the order they were made, the typed form as started with every [Edit] applied, the name
+  to print in force (the latest PrintName row of the author's membership; never User.display_name), the draft's own
+  template version (lane T's library.load: a version released since leaves the draft's in force) and the other enabled
+  templates. Read-only. The sign view calls it again inside its transaction (N16).
+- compose(dictation): the composition lane R prints (note-composition@1): the identity lines (Patient, Date of birth),
+  the header lines (the print title, Date of service, Place of service, Endoscopist = the name to print, Referring
+  clinician), the body's sections and numbered blocks with every fixed answer line, `lines` (the header lines and the
+  body, which is the coding text less its signature line), `text` and `sha256` (N12: the identity lines, the header lines
+  and the body), `service_date` and `insurance` for the hand-off (V1-D-19: with every [Edit] applied).
+- review_payload(dictation): everything the review screen draws (lane A embeds it in the detail read; lane P draws it):
+  the list unfolded, each entry with its positions, reason, choices and the sentences its Put it back offers; the held
+  sentences; every flag and gap; the fit mark and its sentence; the identity and header lines as they print; the shown
+  text and its sha256, which the Sign request carries back.
 
-Contract stubs from lane F's first commit: each raises NotImplementedError until lane N replaces its body.
+Nothing here writes a row, a log line with text, or a file; a log line names a fixed code only.
 """
+import logging
+from dataclasses import dataclass
+
+from studio import models as house_models
+
+from .. import library
+from .. import models as dm
+from . import checks
+from .schema import field
+
+log = logging.getLogger(__name__)
+REVIEW_SCHEMA = 'dictation-review@1'
 
 
-def compose(dictation):
-    """The note's composition (lane N's shape, which lane R prints)."""
-    raise NotImplementedError('lane N')
+class ComposeError(Exception):
+    """No composition: no live draft, or a draft that cannot be checked (``reason``, a fixed code)."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass
+class Loaded:
+    draft: object
+    evaluation: checks.Evaluation
+    print_name: object      # the PrintName row in force, or None
+    membership: object
+
+
+def live_draft(dictation):
+    """The dictation's live draft: the newest not replaced by "Write it again", or None."""
+    return dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id').first()
+
+
+def template_record(template_id, version):
+    """Lane T's record of one released template version, or None when it cannot be loaded (the draft is then
+    unreadable: Try again or Discard); the cause's type is logged, never its words."""
+    try:
+        return library.load(template_id, version)
+    except Exception as refused:  # lane T's refusal, whatever its type: nothing of the note can be checked without it
+        log.warning('a note template could not be loaded (%s)', type(refused).__name__)
+        return None
+
+
+def other_templates(chosen_id) -> dict:
+    """{id: print title} of the enabled templates other than ``chosen_id`` (N10, V1-D-21)."""
+    try:
+        enabled = list(library.enabled_templates())
+    except Exception as refused:  # without the list a named template cannot be offered: the fit stays a misfit
+        log.warning('the enabled note templates could not be read (%s)', type(refused).__name__)
+        return {}
+    found = {}
+    for record in enabled:
+        template_id = field(record, 'id')
+        title = field(record, 'print_title') or field(record, 'title')
+        if isinstance(template_id, str) and template_id and template_id != chosen_id and isinstance(title, str):
+            found[template_id] = title
+    return found
+
+
+def acts_of(draft) -> list:
+    """The draft's edits and decisions, as checks.evaluate replays them."""
+    edits = [('edit', pk, op) for pk, op in
+             dm.NoteEdit.objects.filter(draft_id=draft.pk).order_by('id').values_list('id', 'op')]
+    decisions = [('decision', pk, start, end, choice, data) for pk, start, end, choice, data in
+                 dm.NoteDecision.objects.filter(draft_id=draft.pk).order_by('id').values_list(
+                     'id', 'start', 'end', 'choice', 'data')]
+    return edits + decisions
+
+
+def membership_of(dictation):
+    return house_models.Membership.objects.select_related('user').filter(
+        user_id=dictation.author_id, workspace_id=dictation.workspace_id).first()
+
+
+def print_name_of(membership):
+    """The PrintName row in force for ``membership`` (the latest), or None."""
+    if membership is None:
+        return None
+    return dm.PrintName.objects.filter(membership_id=membership.pk).order_by('-id').first()
+
+
+def load(dictation, *, draft=None):
+    """Loaded(draft, evaluation, print_name, membership) for the live draft (or ``draft``), or None without one."""
+    draft = draft if draft is not None else live_draft(dictation)
+    if draft is None:
+        return None
+    membership = membership_of(dictation)
+    name_row = print_name_of(membership)
+    author = membership.user if membership is not None else None
+    workspace = house_models.Workspace.objects.only('name').get(pk=dictation.workspace_id)
+    transcript = dm.TranscriptVersion.objects.only('segments').get(pk=draft.transcript_id)
+    evaluation = checks.evaluate(
+        template_record(draft.template_id, draft.template_version), draft.answer, transcript.segments,
+        acts=acts_of(draft), typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
+        username=author.get_username() if author is not None else '',
+        other_templates=other_templates(draft.template_id), practice_name=workspace.name)
+    if not evaluation.readable:
+        log.warning('a note draft could not be checked (%s)', evaluation.reason)
+    return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership)
+
+
+def compose(dictation) -> dict:
+    """The note's composition (see the module); ComposeError without a live, readable draft. `open` counts what is
+    still open: only the sign view decides whether that allows a signature."""
+    loaded = load(dictation)
+    if loaded is None:
+        raise ComposeError('no_draft')
+    if not loaded.evaluation.readable:
+        raise ComposeError(loaded.evaluation.reason)
+    return dict(loaded.evaluation.composition, open=len(loaded.evaluation.open))
 
 
 def review_payload(dictation):
-    """The detail read's review part (lane N's keys, recorded in lane A's contract file)."""
-    raise NotImplementedError('lane N')
+    """The detail read's review part (see the module): None before a draft exists; for a signed dictation its ids
+    only (the files are lane A's reads)."""
+    if dictation.state == dm.Dictation.SIGNED:
+        signature = dm.NoteSignature.objects.filter(dictation_id=dictation.pk).only('id').first()
+        return {'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': True,
+                'signature': str(signature.pk) if signature is not None else ''}
+    loaded = load(dictation)
+    if loaded is None:
+        return None
+    payload = loaded.evaluation.review()
+    payload.update({'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'draft': loaded.draft.pk,
+                    'signed': False})
+    return payload

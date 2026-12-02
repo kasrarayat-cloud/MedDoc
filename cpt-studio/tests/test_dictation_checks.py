@@ -1,0 +1,872 @@
+"""The checks of a note draft (lane N; DS-23 as revision 5 shrinks and widens it; V1-D-20, V1-D-21, V1-D-26, V1-D-27).
+
+Every test drives dictation.note.checks without the database, through tests.dictation_note_support.Session, which
+validates each act on the state it would change exactly as the note route does. Each names the bad shape it fails on:
+an exact section printing the writer's text or dropping a dictated "?" (N3); a word claimed twice or by nothing passing
+unseen (N6); the list taken from the writer's `set_aside` instead of the transcript minus the printed words (N17); a
+set-aside word printed or cleared without the doctor's own act (V1-D-20); Put it back offering one side only or
+restoring more than the entry's own words; a held sentence changed; a correction treated as passive or without Keep
+both (N7); a splice accepted (N15); a fact's words taken from another item, or not printed (N8); a misfit signable, or a
+stored chosen id raised as one (N10, V1-D-21); V1-D-26's line without his choice; an invisible character printed (N11).
+"""
+import itertools
+import json
+import random
+import unicodedata
+from collections import Counter
+
+from django.test import SimpleTestCase
+
+from dictation.note import checks
+from tests import dictation_note_support as ns
+
+S = ns.sentence
+src = ns.src
+
+
+def listed_positions(evaluation):
+    return [p for listed in evaluation.list_entries for p in listed['positions']]
+
+
+class PartitionMixin:
+    def assertPartition(self, evaluation):
+        """N17: printed dictated positions and the list's positions partition the transcript's exactly; each listed
+        position is in exactly one entry; every listed set-aside or unplaced word is decided or must-act; the page's
+        list (review) equals the server's."""
+        self.assertTrue(evaluation.readable, evaluation.reason)
+        everything = set(range(len(evaluation.transcript.words)))
+        printed = set(evaluation.printed)
+        listed = listed_positions(evaluation)
+        self.assertEqual(Counter(listed), Counter(set(listed)))  # each in exactly one entry
+        self.assertEqual(printed | set(listed), everything)
+        self.assertFalse(printed & set(listed))
+        open_ids = {item['id'] for item in evaluation.open}
+        for entry in evaluation.entries:
+            if entry.listed or entry.used:
+                self.assertTrue(entry.decision is not None or f'entry:{entry.id}' in open_ids, entry.id)
+        review = evaluation.review()
+        self.assertEqual(sorted(p for shown in review['not_in_note'] for p in shown['positions']), sorted(listed))
+        marked = {word['position']: word for line in review['transcript'] for word in line['words']}
+        for shown in review['not_in_note']:  # each listed word is struck through at its place, in its entry
+            for position in shown['positions']:
+                self.assertEqual((marked[position]['entry'], marked[position]['printed']), (shown['id'], False))
+        self.assertEqual({p for p, word in marked.items() if word['printed']}, printed)
+        shown_printed = {p for section in review['sections'] for item in section['items']
+                         for sentence in item['sentences'] for p in sentence['positions']}
+        self.assertEqual(shown_printed, printed)
+        for section in review['sections']:
+            for item in section['items']:
+                for sentence in item['sentences']:
+                    if sentence['kind'] == checks.DICTATED:
+                        words = [evaluation.transcript.words[p].text for p in sentence['positions']]
+                        self.assertEqual(sentence['text'], checks.print_words(words))
+
+
+class WordsAndPrintingTests(SimpleTestCase):
+    def test_keys_are_equal_for_nfc_and_nfd_input(self):
+        rng = random.Random(1)
+        pieces = ['e\u0301', '\u00e9', 'A\u030a', '\u00c5', 'n\u0303', 'o\u0308', 'K', '\u212a', '\u00b5', 'x', '.',
+                  ',', '?', '"', '-', '%', '#', '\u2019']
+        for _ in range(2000):
+            word = ''.join(rng.choice(pieces) for _ in range(rng.randint(1, 5)))
+            for form in ('NFC', 'NFD', 'NFKC'):
+                if form == 'NFKC':
+                    continue
+                self.assertEqual(checks.word_key(unicodedata.normalize(form, word)), checks.word_key(word), word)
+
+    def test_keys_strip_edge_punctuation_and_case_only(self):
+        self.assertEqual(checks.word_key('No,'), 'no')
+        self.assertEqual(checks.word_key('"malignant?"'), 'malignant')
+        self.assertEqual(checks.word_key('80%'), '80')
+        self.assertEqual(checks.word_key('#2'), '2')
+        self.assertEqual(checks.word_key('%'), '')
+        self.assertEqual(checks.word_key('5\u212a'), checks.word_key('5K'))      # the Kelvin sign is K in NFC
+        # SPEC's case folding maps the micro sign to the Greek mu (CaseFolding.txt 00B5), so the keys are equal and
+        # what prints is the transcript's own character either way
+        self.assertEqual(checks.word_key('\u00b5g'), checks.word_key('\u03bcg'))
+
+    def test_n3_changes_no_character_but_the_first_letters_case_and_one_closing_period(self):
+        rng = random.Random(3)
+        alphabet = ['a', 'B', 'polyp', '15', 'mm', '?', '%', '#2', 'malignant?', '80%', 'no,', '\u00e9t\u00e9', '.',
+                    'ok.', 'why!', '(sigmoid)', 'stra\u00dfe', '\u01c6', 'pH']
+        for _ in range(3000):
+            words = [rng.choice(alphabet) for _ in range(rng.randint(1, 6))]
+            joined = ' '.join(words)
+            printed = checks.print_words(words)
+            if joined[-1] in '.?!':
+                self.assertEqual(len(printed), len(joined))
+            else:
+                self.assertEqual(printed, printed[:len(joined)] + '.')
+                self.assertEqual(len(printed), len(joined) + 1)
+            self.assertEqual(printed[1:len(joined)], joined[1:])
+            self.assertIn(printed[0], (joined[0], joined[0].upper()))
+        self.assertEqual(checks.print_words(['malignant?']), 'Malignant?')
+        self.assertEqual(checks.print_words(['at', '80%']), 'At 80%.')
+        self.assertEqual(checks.print_words(['polyp', '#2']), 'Polyp #2.')
+        self.assertEqual(checks.print_words(['8', 'mm', 'polyp']), '8 mm polyp.')
+        self.assertEqual(checks.print_words(['stra\u00dfe']), 'Stra\u00dfe.')
+
+    def test_an_exact_section_prints_the_located_words_never_the_writers_text(self):
+        raw = ns.answer({'procedure': [[S(src('S1', 'a 50 mm polyp'), text='A 15 mm polyp on the left.')]]})
+        evaluation = ns.Session(raw, ['There was a 50 mm polyp on the right?']).evaluation()
+        self.assertEqual(ns.texts_of(evaluation, 'procedure'), ['A 50 mm polyp.'])
+        raw = ns.answer({'procedure': [[S(src('S1', 'a 50 mm polyp on the right?'))]]})
+        evaluation = ns.Session(raw, ['There was a 50 mm polyp on the right?']).evaluation()
+        self.assertEqual(ns.texts_of(evaluation, 'procedure'), ['A 50 mm polyp on the right?'])
+
+
+class CensusTests(PartitionMixin, SimpleTestCase):
+    """Every claim pattern over segments of up to four words from {a, b}, with repeats: each word claimed by sentence
+    one, sentence two, a set-aside entry, or nothing, each label's runs its sources (DS-23's census)."""
+
+    def test_census_of_the_accounting(self):
+        cases = 0
+        for size in range(1, 5):
+            for words in itertools.product('ab', repeat=size):
+                text = ' '.join(words)
+                for pattern in itertools.product(('s1', 's2', 'set', '-'), repeat=size):
+                    runs = []
+                    for index, label in enumerate(pattern):
+                        if runs and runs[-1][0] == label and runs[-1][2] == index:
+                            runs[-1][2] = index + 1
+                        else:
+                            runs.append([label, index, index + 1])
+                    sources = {label: [src('S1', ' '.join(words[a:b])) for (each, a, b) in runs if each == label]
+                               for label in ('s1', 's2')}
+                    sentences = [S(*sources[label]) for label in ('s1', 's2') if sources[label]]
+                    sections = {'findings': [sentences]} if sentences else {}
+                    set_aside = [ns.aside('S1', ' '.join(words[a:b])) for (each, a, b) in runs if each == 'set']
+                    evaluation = ns.Session(ns.answer(sections, set_aside=set_aside), [text]).evaluation()
+                    self.assertPartition(evaluation)
+                    for sentence in evaluation.dictated():  # every located run carries exactly the cited keys
+                        for run, source in zip(sentence.sources, sentence.raw_sources):
+                            self.assertEqual([evaluation.transcript.words[p].key for p in run],
+                                             [checks.word_key(word) for word in source['words'].split()])
+                    claims = evaluation.claims
+                    unplaced = {p for e in evaluation.entries if e.kind == checks.UNPLACED for p in e.positions}
+                    self.assertEqual(unplaced, {p for p in range(size) if p not in claims}, (text, pattern))
+                    twice = {p for p, holders in evaluation.printed.items() if len(holders) > 1}
+                    marked = {p for item in evaluation.open if item['kind'] == 'used_twice'
+                              for p in range(item['start'], item['end'])}
+                    self.assertEqual(twice, marked, (text, pattern))
+                    if all(len(claims.get(p, ())) == 1 for p in range(size)):
+                        self.assertFalse(twice or unplaced, (text, pattern))
+                    for p in range(size):
+                        set_aside_claims = claims.get(p, []).count('a')
+                        if p not in evaluation.printed:
+                            self.assertTrue(set_aside_claims or p in unplaced, (text, pattern, p))
+                    cases += 1
+        self.assertEqual(cases, sum(2 ** n * 4 ** n for n in range(1, 5)))
+
+    def test_a_unique_run_claims_first_so_a_correct_partition_is_claimed_once(self):
+        """Pass one of the fixed order: a source that occurs once claims it before any repeated source picks."""
+        raw = ns.answer({'findings': [[S(src('S1', 'a'))], [S(src('S1', 'a b'))]]})
+        evaluation = ns.Session(raw, ['a b a']).evaluation()
+        self.assertEqual(evaluation.printed, {0: ['s2'], 1: ['s2'], 2: ['s1']})
+        self.assertNotIn('used_twice', ns.open_kinds(evaluation))
+
+
+class N15Tests(PartitionMixin, SimpleTestCase):
+    def test_n15_accepts_exactly_the_single_runs(self):
+        """Over generated placements in one segment of distinct words: a sentence is "joined from two places" exactly
+        when another sentence prints a word between its first and last word, or its sources come out of order."""
+        rng = random.Random(15)
+        words = ['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6']
+        for _ in range(1500):
+            owner = [rng.choice(['A', 'B', 'set', '-']) for _ in words]
+            runs = []
+            for index, label in enumerate(owner):
+                if runs and runs[-1][0] == label and runs[-1][2] == index:
+                    runs[-1][2] = index + 1
+                else:
+                    runs.append([label, index, index + 1])
+            a_runs = [(a, b) for (label, a, b) in runs if label == 'A']
+            if not a_runs:
+                continue
+            reversed_order = rng.random() < 0.2 and len(a_runs) > 1
+            a_sources = [src('S1', ' '.join(words[a:b])) for (a, b) in (a_runs[::-1] if reversed_order else a_runs)]
+            b_sources = [src('S1', ' '.join(words[a:b])) for (label, a, b) in runs if label == 'B']
+            sentences = [S(*a_sources)] + ([S(*b_sources)] if b_sources else [])
+            set_aside = [ns.aside('S1', ' '.join(words[a:b])) for (label, a, b) in runs if label == 'set']
+            evaluation = ns.Session(ns.answer({'findings': [sentences]}, set_aside=set_aside),
+                                    [' '.join(words)]).evaluation()
+            a_positions = [i for i, label in enumerate(owner) if label == 'A']
+            between_b = any(owner[i] == 'B' for i in range(a_positions[0], a_positions[-1] + 1))
+            expected = between_b or reversed_order
+            joined = any(item['kind'] == 'joined' and item['sentence'] == 's1' for item in evaluation.open)
+            self.assertEqual(joined, expected, (owner, reversed_order))
+            self.assertPartition(evaluation)
+
+
+class ListPlantTests(PartitionMixin, SimpleTestCase):
+    """V1-D-20's plants (REV5:575-589): each needs one act of the doctor's, and prints only what he chose."""
+
+    def session(self, sections, texts, set_aside=()):
+        return ns.Session(ns.answer(sections, set_aside=set_aside), texts)
+
+    def test_no_set_aside_inside_a_sentence(self):
+        session = self.session({'procedure': [[S(src('S1', 'There was'), src('S1', 'perforation.'))]]},
+                               ['There was no perforation.'], [ns.aside('S1', 'no')])
+        evaluation = session.evaluation()
+        self.assertEqual(ns.texts_of(evaluation, 'procedure'), ['There was perforation.'])
+        entry = ns.entry(evaluation, 2, 3)
+        self.assertEqual((entry.reason, entry.listed, entry.offers), ('filler', [2], ['s1']))
+        self.assertIn('entry:2:3', [item['id'] for item in evaluation.open])
+        self.assertFalse(evaluation.can_sign())
+        self.assertPartition(evaluation)
+        put_back = self.session({'procedure': [[S(src('S1', 'There was'), src('S1', 'perforation.'))]]},
+                                ['There was no perforation.'], [ns.aside('S1', 'no')])
+        after = put_back.do({'op': 'decide', 'start': 2, 'end': 3, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'procedure'), ['There was no perforation.'])
+        self.assertTrue(after.can_sign())
+        left = session.do({'op': 'decide', 'start': 2, 'end': 3, 'choice': 'leave_out'})
+        self.assertEqual(ns.texts_of(left, 'procedure'), ['There was perforation.'])
+        self.assertTrue(left.can_sign())  # his own act: it stays on the list, decided
+        self.assertEqual(left.review()['not_in_note'][0]['decision'], 'leave_out')
+        self.assertPartition(left)
+
+    def test_no_set_aside_at_a_sentences_start(self):
+        session = self.session({'procedure': [[S(src('S1', 'polyps were seen.'))]]}, ['No polyps were seen.'],
+                               [ns.aside('S1', 'No')])
+        evaluation = session.evaluation()
+        self.assertEqual(ns.texts_of(evaluation, 'procedure'), ['Polyps were seen.'])
+        self.assertEqual(ns.entry(evaluation, 0, 1).offers, ['s1'])
+        after = session.do({'op': 'decide', 'start': 0, 'end': 1, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'procedure'), ['No polyps were seen.'])
+
+    def test_a_count_word(self):
+        session = self.session({'findings': [[S(src('S1', 'polyps were removed.'))]]}, ['Three polyps were removed.'],
+                               [ns.aside('S1', 'Three', why='other')])
+        evaluation = session.evaluation()
+        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. Polyps were removed.'])
+        self.assertFalse(evaluation.can_sign())
+        after = session.do({'op': 'decide', 'start': 0, 'end': 1, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. Three polyps were removed.'])
+
+    def test_a_splice_whose_gap_is_set_aside(self):
+        text = 'A polyp in the sigmoid colon was removed and a polyp in the rectum was biopsied.'
+        session = self.session({'findings': [[S(src('S1', 'A polyp in the sigmoid colon'), src('S1', 'was biopsied.'))]]},
+                               [text], [ns.aside('S1', 'was removed and a polyp in the rectum', why='other')])
+        evaluation = session.evaluation()
+        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. A polyp in the sigmoid colon was biopsied.'])
+        self.assertNotIn('joined', ns.open_kinds(evaluation))  # N15 skips set-aside words ...
+        self.assertIn('entry', ns.open_kinds(evaluation))      # ... so the gap is one act of his
+        self.assertEqual(evaluation.holds, {'s1': ['6:14']})
+        after = session.do({'op': 'decide', 'start': 6, 'end': 14, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. ' + text])
+
+    def test_an_organ_said_on_its_own(self):
+        session = self.session({'findings': [[S(src('S1', 'The esophagus was examined.'))],
+                                             [S(src('S3', 'Normal.'))]]},
+                               ['The esophagus was examined.', 'Stomach.', 'Normal.'],
+                               [ns.aside('S2', 'Stomach.', why='other')])
+        evaluation = session.evaluation()
+        entry = ns.entry(evaluation, 4, 5)
+        self.assertEqual(entry.offers, ['s1', 's2'])  # both neighbours, neither preselected
+        self.assertEqual(session.refused({'op': 'decide', 'start': 4, 'end': 5, 'choice': 'put_back'}), 'choice')
+        after = session.do({'op': 'decide', 'start': 4, 'end': 5, 'choice': 'put_back', 'sentence': 's2'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. The esophagus was examined.', '2. Stomach. Normal.'])
+        self.assertPartition(after)
+
+    def test_no_um_polyps_as_two_entries_alone_and_after_a_spoken_period_and_as_one_entry(self):
+        two = self.session({'findings': [[S(src('S1', 'polyps were seen.'))]]}, ['No, um, polyps were seen.'],
+                           [ns.aside('S1', 'No,'), ns.aside('S1', 'um,')])
+        evaluation = two.evaluation()
+        self.assertEqual([entry.key for entry in evaluation.entries if entry.listed], [(0, 1), (1, 2)])
+        self.assertEqual(len([item for item in evaluation.open if item['kind'] == 'entry']), 2)
+        after = two.do({'op': 'decide', 'start': 0, 'end': 1, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. No, polyps were seen.'])  # "um," stays out
+        self.assertFalse(after.can_sign())
+        after = two.do({'op': 'decide', 'start': 1, 'end': 2, 'choice': 'leave_out'})
+        self.assertTrue(after.can_sign())
+        self.assertPartition(after)
+
+        period = self.session({'procedure': [[S(src('S1', 'The cecum was reached'))]],
+                               'findings': [[S(src('S2', 'polyps were seen.'))]]},
+                              ['The cecum was reached period.', 'No, um, polyps were seen.'],
+                              [ns.aside('S1', 'period.', why='spoken_command'), ns.aside('S2', 'No,'),
+                               ns.aside('S2', 'um,')])
+        evaluation = period.evaluation()
+        self.assertEqual(ns.entry(evaluation, 5, 6).offers, ['s1', 's2'])
+        after = period.do({'op': 'decide', 'start': 5, 'end': 6, 'choice': 'put_back', 'sentence': 's2'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. No, polyps were seen.'])
+        self.assertEqual(ns.texts_of(after, 'procedure'), ['The cecum was reached.'])
+
+        one = self.session({'findings': [[S(src('S1', 'polyps were seen.'))]]}, ['No, um, polyps were seen.'],
+                           [ns.aside('S1', 'No, um,')])
+        evaluation = one.evaluation()
+        self.assertEqual([entry.key for entry in evaluation.entries if entry.listed], [(0, 2)])
+        after = one.do({'op': 'decide', 'start': 0, 'end': 2, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. No, um, polyps were seen.'])
+
+    def test_organ_uh_normal_and_stomach_um_normal_restore_only_the_organ(self):
+        texts = ['The scope was advanced.', 'Esophagus, uh, normal.', 'Stomach.', 'Um, normal.']
+        session = self.session({'findings': [[S(src('S1', 'The scope was advanced.'))], [S(src('S2', 'normal.'))],
+                                             [S(src('S4', 'normal.'))]]}, texts,
+                               [ns.aside('S2', 'Esophagus,', why='other'), ns.aside('S2', 'uh,'),
+                                ns.aside('S3', 'Stomach.', why='other'), ns.aside('S4', 'Um,')])
+        evaluation = session.evaluation()
+        self.assertEqual(ns.entry(evaluation, 4, 5).offers, ['s1', 's2'])   # Esophagus,
+        self.assertEqual(ns.entry(evaluation, 7, 8).offers, ['s2', 's3'])   # Stomach.
+        after = session.do({'op': 'decide', 'start': 4, 'end': 5, 'choice': 'put_back', 'sentence': 's2'})
+        after = session.do({'op': 'decide', 'start': 7, 'end': 8, 'choice': 'put_back', 'sentence': 's3'})
+        self.assertEqual(ns.texts_of(after, 'findings'),
+                         ['1. The scope was advanced.', '2. Esophagus, normal.', '3. Stomach. normal.'])
+        self.assertEqual(len([item for item in after.open if item['kind'] == 'entry']), 2)  # uh, and Um, still his
+        self.assertPartition(after)
+
+    def test_tolerated_the_procedure_uh_poorly_period(self):
+        session = self.session({'procedure': [[S(src('S1', 'The patient tolerated the procedure'), src('S1', 'poorly'))]]},
+                               ['The patient tolerated the procedure uh poorly period.'],
+                               [ns.aside('S1', 'uh'), ns.aside('S1', 'period.', why='spoken_command')])
+        evaluation = session.evaluation()
+        self.assertEqual(ns.texts_of(evaluation, 'procedure'), ['The patient tolerated the procedure poorly.'])
+        self.assertEqual(ns.entry(evaluation, 5, 6).offers, ['s1'])
+        self.assertEqual(ns.entry(evaluation, 7, 8).offers, ['s1'])
+        dropped = self.session({'procedure': [[S(src('S1', 'The patient tolerated the procedure'))]]},
+                               ['The patient tolerated the procedure uh poorly period.'],
+                               [ns.aside('S1', 'uh poorly'), ns.aside('S1', 'period.', why='spoken_command')])
+        evaluation = dropped.evaluation()
+        self.assertEqual(ns.entry(evaluation, 5, 7).listed, [5, 6])  # "poorly" is never cleared unseen
+        self.assertFalse(evaluation.can_sign())
+
+    def test_two_read_as_a_list_number(self):
+        session = self.session({'findings': [[S(src('S1', 'a polyp in the transverse colon.'))]]},
+                               ['Two, a polyp in the transverse colon.'], [ns.aside('S1', 'Two,', why='spoken_command')])
+        evaluation = session.evaluation()
+        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. A polyp in the transverse colon.'])
+        after = session.do({'op': 'decide', 'start': 0, 'end': 1, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. Two, a polyp in the transverse colon.'])
+
+    def test_no_bleeding_no_perforation_as_repetition_and_as_self_correction(self):
+        for why in ('repetition', 'self_correction'):
+            with self.subTest(why=why):
+                session = self.session(
+                    {'findings': [[S(src('S1', 'There was no bleeding,'), src('S1', 'perforation.'))]]},
+                    ['There was no bleeding, no perforation.'],
+                    [ns.aside('S1', 'no', why=why, kept_as=[src('S1', 'no')])])
+                evaluation = session.evaluation()
+                entry = ns.entry(evaluation, 4, 5)
+                self.assertEqual(entry.kept_as, (2,))
+                self.assertTrue(evaluation.valid_link(entry))
+                self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out', 'keep_this_one'])
+                self.assertEqual(evaluation.choice_labels(entry)['put_back'], 'Keep both')
+                self.assertEqual(evaluation.choice_labels(entry)['leave_out'], 'Keep the printed one')
+                self.assertIn('entry:4:5', [item['id'] for item in evaluation.open])  # never passive (N7)
+                both = session.do({'op': 'decide', 'start': 4, 'end': 5, 'choice': 'put_back', 'sentence': 's1'})
+                self.assertEqual(ns.texts_of(both, 'findings'), ['1. There was no bleeding, no perforation.'])
+                self.assertPartition(both)
+
+    def test_teen_numbers_and_stutters_either_copy_set_aside_keep_both_prints_both(self):
+        cases = [
+            ('There was a fourteen fourteen millimeter polyp.', [src('S1', 'There was a'),
+                                                                 src('S1', 'fourteen millimeter polyp.')], 3, 4),
+            ('There was a fourteen fourteen millimeter polyp.', [src('S1', 'There was a fourteen'),
+                                                                 src('S1', 'millimeter polyp.')], 4, 3),
+            ('Three three millimeter polyps were removed.', [src('S1', 'Three'),
+                                                             src('S1', 'millimeter polyps were removed.')], 1, 0),
+            ('Three three millimeter polyps were removed.', [src('S1', 'three millimeter polyps were removed.')], 0, 1),
+        ]
+        for text, sources, set_aside_at, kept_at in cases:
+            with self.subTest(text=text, set_aside_at=set_aside_at):
+                word = text.split()[set_aside_at]
+                session = self.session({'findings': [[S(*sources)]]}, [text],
+                                       [ns.aside('S1', word, why='repetition', kept_as=[src('S1', word)])])
+                evaluation = session.evaluation()
+                entry = ns.entry(evaluation, set_aside_at, set_aside_at + 1)
+                self.assertEqual(entry.kept_as, (kept_at,))
+                self.assertFalse(evaluation.can_sign())
+                both = session.do({'op': 'decide', 'start': set_aside_at, 'end': set_aside_at + 1,
+                                   'choice': 'put_back', 'sentence': 's1'})
+                self.assertEqual(ns.texts_of(both, 'findings'), ['1. ' + text])
+                session2 = self.session({'findings': [[S(*sources)]]}, [text],
+                                        [ns.aside('S1', word, why='repetition', kept_as=[src('S1', word)])])
+                this_one = session2.do({'op': 'decide', 'start': set_aside_at, 'end': set_aside_at + 1,
+                                        'choice': 'keep_this_one'})
+                self.assertIn(set_aside_at, this_one.printed)
+                self.assertNotIn(kept_at, this_one.printed)
+                self.assertTrue(this_one.can_sign())
+                self.assertPartition(this_one)
+
+    def test_an_identifier_takes_n14s_two_choices_and_never_prints_unless_kept(self):
+        session = self.session({'findings': [[S(src('S1', 'a polyp was removed.'))]]},
+                               ['ZZPATIENTZZ Synthetic a polyp was removed.'],
+                               [ns.aside('S1', 'ZZPATIENTZZ Synthetic', why='identifier')])
+        evaluation = session.evaluation()
+        self.assertNotIn('ZZPATIENTZZ', '\n'.join(evaluation.composition['lines']))
+        entry = ns.entry(evaluation, 0, 2)
+        self.assertEqual(evaluation.choice_labels(entry)['put_back'], "This is not the patient's identity: keep it")
+        self.assertFalse(evaluation.can_sign())
+        used = self.session({'findings': [[S(src('S1', 'ZZPATIENTZZ Synthetic a polyp was removed.'))]]},
+                            ['ZZPATIENTZZ Synthetic a polyp was removed.'],
+                            [ns.aside('S1', 'ZZPATIENTZZ Synthetic', why='identifier')])
+        evaluation = used.evaluation()
+        entry = ns.entry(evaluation, 0, 2)
+        self.assertEqual((entry.listed, entry.used), ([], [0, 1]))  # printed and set aside: his act (N6, N14)
+        self.assertFalse(evaluation.can_sign())
+        self.assertEqual(evaluation.holds, {'s1': ['0:2']})
+        left = used.do({'op': 'decide', 'start': 0, 'end': 2, 'choice': 'leave_out'})
+        self.assertEqual(ns.texts_of(left, 'findings'), ['1. A polyp was removed.'])
+        self.assertPartition(left)
+
+    def test_a_word_claimed_by_nothing_is_on_the_list_and_must_act(self):
+        session = self.session({'procedure': [[S(src('S1', 'There was'), src('S1', 'perforation.'))]]},
+                               ['There was no perforation.'])
+        evaluation = session.evaluation()
+        entry = ns.entry(evaluation, 2, 3)
+        self.assertEqual((entry.kind, entry.reason), (checks.UNPLACED, checks.UNPLACED))
+        self.assertFalse(evaluation.can_sign())
+        after = session.do({'op': 'decide', 'start': 2, 'end': 3, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'procedure'), ['There was no perforation.'])
+
+    def test_the_list_is_the_transcript_less_the_printed_words_not_the_writers_set_aside(self):
+        """N-8's shape: the writer lists only "um" but drops "no" silently; the list still holds "no"."""
+        session = self.session({'procedure': [[S(src('S1', 'um There was'), src('S1', 'perforation.'))]]},
+                               ['um There was no perforation.'], [ns.aside('S1', 'um')])
+        evaluation = session.evaluation()
+        self.assertEqual(sorted(listed_positions(evaluation)), [3])
+        self.assertEqual(ns.entry(evaluation, 3, 4).kind, checks.UNPLACED)
+        self.assertEqual(ns.entry(evaluation, 0, 1).used, [0])
+
+    def test_a_set_aside_run_partly_printed_is_two_decisions_and_leave_it_out_never_takes_a_printed_word(self):
+        session = self.session({'findings': [[S(src('S1', 'No polyps'))]]}, ['No polyps no'],
+                               [ns.aside('S1', 'polyps no', why='other')])
+        evaluation = session.evaluation()
+        unprinted, printed = ns.entry(evaluation, 2, 3), ns.entry(evaluation, 1, 2)
+        self.assertEqual((unprinted.listed, unprinted.used, printed.listed, printed.used), ([2], [], [], [1]))
+        review = evaluation.review()
+        self.assertEqual([(e['id'], e['words']) for e in review['not_in_note']], [('2:3', 'no')])
+        self.assertEqual([(e['id'], e['words']) for e in review['used_and_set_aside']], [('1:2', 'polyps')])
+        after = session.do({'op': 'decide', 'start': 2, 'end': 3, 'choice': 'leave_out'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. No polyps.'])  # what he saw struck through stays out
+        self.assertIn('entry:1:2', [item['id'] for item in after.open])     # the printed word is his own act
+        kept = session.do({'op': 'decide', 'start': 1, 'end': 2, 'choice': 'put_back'})
+        self.assertEqual(ns.texts_of(kept, 'findings'), ['1. No polyps.'])
+        self.assertTrue(kept.can_sign())
+        other = self.session({'findings': [[S(src('S1', 'No polyps'))]]}, ['No polyps no'],
+                             [ns.aside('S1', 'polyps no', why='other')])
+        left = other.do({'op': 'decide', 'start': 1, 'end': 2, 'choice': 'leave_out'})
+        self.assertEqual(ns.texts_of(left, 'findings'), ['1. No.'])
+        self.assertPartition(left)
+
+    def test_keep_as_own_is_only_n2s_resolution(self):
+        session = self.session({'findings': [[S(src('S1', 'A polyp.'), text='A large polyp.')],
+                                             [S(src('S2', 'A cyst.'), src('S2', 'in the rectum'),
+                                                text='A cyst somewhere in the rectum.')]]},
+                               ['A polyp.', 'A cyst.'])
+        self.assertEqual(session.refused({'op': 'keep_own', 'sentence': 's1'}), 'choice')
+        evaluation = session.evaluation()
+        self.assertEqual(next(s for sec in evaluation.review()['sections'] for item in sec['items']
+                              for s in item['sentences'] if s['id'] == 's2')['keep_own_text'],
+                         'A cyst somewhere in the rectum.')
+        after = session.do({'op': 'keep_own', 'sentence': 's2'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. A polyp.', '2. A cyst somewhere in the rectum.'])
+
+    def test_put_back_offers_both_sides_and_restores_only_the_entrys_own_words(self):
+        session = self.session({'findings': [[S(src('S1', 'A polyp.'))], [S(src('S2', 'was clipped.'))]]},
+                               ['A polyp.', 'um no bleeding um It was clipped.'],
+                               [ns.aside('S2', 'um', why='filler'), ns.aside('S2', 'no bleeding', why='other'),
+                                ns.aside('S2', 'um It', why='filler')])
+        evaluation = session.evaluation()
+        entry = ns.entry(evaluation, 3, 5)
+        self.assertEqual(entry.offers, ['s1', 's2'])
+        after = session.do({'op': 'decide', 'start': 3, 'end': 5, 'choice': 'put_back', 'sentence': 's2'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. A polyp.', '2. No bleeding was clipped.'])
+        self.assertEqual(sorted(listed_positions(after)), [2, 5, 6])  # the other entries' words stay out
+        self.assertPartition(after)
+
+    def test_no_printed_word_on_either_side_offers_no_put_back(self):
+        session = self.session({}, ['um no'], [ns.aside('S1', 'um no', why='other')])
+        evaluation = session.evaluation()
+        entry = ns.entry(evaluation, 0, 2)
+        self.assertEqual((entry.offers, evaluation.choices(entry)), ([], ['leave_out']))
+        self.assertEqual(session.refused({'op': 'decide', 'start': 0, 'end': 2, 'choice': 'put_back',
+                                          'sentence': 's1'}), 'choice')
+
+
+class HoldTests(PartitionMixin, SimpleTestCase):
+    """V1-D-20 point 4 in the pure checks (the route's 409 is in tests/test_dictation_list.py)."""
+
+    def test_an_entry_between_two_sentences_holds_both_and_each_change_is_refused(self):
+        session = ns.Session(ns.answer({'findings': [[S(src('S1', 'A polyp.'))], [S(src('S2', 'was clipped.'))]]},
+                                       set_aside=[ns.aside('S2', 'It')]), ['A polyp.', 'It was clipped.'])
+        evaluation = session.evaluation()
+        self.assertEqual(evaluation.holds, {'s1': ['2:3'], 's2': ['2:3']})
+        for sentence_id in ('s1', 's2'):
+            for op in ({'op': 'edit', 'sentence': sentence_id, 'text': 'Retyped.'},
+                       {'op': 'delete', 'sentence': sentence_id}, {'op': 'keep_own', 'sentence': sentence_id}):
+                self.assertEqual(session.refused(op), 'held', op)
+        self.assertEqual(session.refused({'op': 'delete_item', 'item': 'i2'}), 'held')
+        moved = session.do({'op': 'move', 'sentence': 's2', 'section': 'impression'})  # moving stays allowed
+        self.assertEqual(moved.holds, {'s1': ['2:3'], 's2': ['2:3']})
+
+    def test_keep_as_own_of_a_held_sentence_not_found_is_refused_until_the_entry_is_decided(self):
+        session = ns.Session(ns.answer({'procedure': [[S(src('S1', 'There was'), src('S1', 'perforation.'),
+                                                         src('S1', 'at all'), text='There was no perforation at all.')]]},
+                                       set_aside=[ns.aside('S1', 'no')]), ['There was no perforation.'])
+        self.assertIn('not_found', ns.open_kinds(session.evaluation()))
+        self.assertEqual(session.refused({'op': 'keep_own', 'sentence': 's1'}), 'held')
+        session.do({'op': 'decide', 'start': 2, 'end': 3, 'choice': 'leave_out'})
+        after = session.do({'op': 'keep_own', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'procedure'), ['There was no perforation at all.'])
+        self.assertPartition(after)
+
+    def test_a_sentence_held_by_two_entries_stays_held_after_one_is_decided(self):
+        session = ns.Session(ns.answer({'findings': [[S(src('S1', 'polyps were seen.'))]]},
+                                       set_aside=[ns.aside('S1', 'No,'), ns.aside('S1', 'um,')]),
+                             ['No, um, polyps were seen.'])
+        session.do({'op': 'decide', 'start': 1, 'end': 2, 'choice': 'leave_out'})
+        self.assertEqual(session.refused({'op': 'edit', 'sentence': 's1', 'text': 'Polyps were seen.'}), 'held')
+        after = session.do({'op': 'decide', 'start': 0, 'end': 1, 'choice': 'leave_out'})
+        self.assertEqual(after.holds, {})
+        after = session.do({'op': 'edit', 'sentence': 's1', 'text': 'Polyps were seen.'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. Polyps were seen.'])
+        edited = [listed for listed in after.list_entries if listed['entry'] is None]
+        self.assertEqual([listed['positions'] for listed in edited], [[2, 3, 4]])  # removed by his edit, decided
+        self.assertTrue(after.can_sign())
+        self.assertPartition(after)
+
+    def test_after_put_back_the_edit_is_accepted_and_the_sentence_holds_the_word(self):
+        session = ns.Session(ns.answer({'procedure': [[S(src('S1', 'There was'), src('S1', 'perforation.'))]]},
+                                       set_aside=[ns.aside('S1', 'no')]), ['There was no perforation.'])
+        after = session.do({'op': 'decide', 'start': 2, 'end': 3, 'choice': 'put_back', 'sentence': 's1'})
+        self.assertIn(2, after.find_sentence('s1')[2].kept)
+        self.assertEqual(ns.texts_of(after, 'procedure'), ['There was no perforation.'])
+        after = session.do({'op': 'edit', 'sentence': 's1', 'text': 'There was no perforation at all.'})
+        self.assertEqual(ns.texts_of(after, 'procedure'), ['There was no perforation at all.'])
+        self.assertPartition(after)
+
+    def test_a_flag_answer_lands_as_a_new_sentence_never_inside_a_held_one(self):
+        raw = ns.answer({'findings': [[S(src('S1', 'A polyp'))]]}, set_aside=[ns.aside('S1', 'um')],
+                        facts=[ns.fact('lesion_site', 'not_dictated', item=1),
+                               ns.fact('lesion_action', 'dictated', src('S1', 'A polyp'), item=1),
+                               ns.fact('indication_type', 'not_applicable', src('S1', 'A polyp')),
+                               ns.fact('sedation_time', 'dictated', src('S1', 'A polyp'))])
+        session = ns.Session(raw, ['A polyp um'], template=ns.COLONOSCOPY)
+        after = session.do({'op': 'fact', 'fact': 'lesion_site', 'item': 'i1', 'answer': 'typed',
+                            'text': 'In the sigmoid colon.'})
+        item = after.find_item('i1')[2]
+        self.assertEqual([s.id for s in item.sentences], ['s1', 't1'])
+        self.assertEqual(after.find_sentence('s1')[2].positions, {0, 1})
+        self.assertEqual(after.holds, {'s1': ['2:3']})
+
+
+class PartitionPropertyTests(PartitionMixin, SimpleTestCase):
+    def test_partition_over_generated_drafts_and_edit_logs(self):
+        """Generated transcripts, answers (overlaps, gaps, repeats, corrections, identifiers) and edit logs; after every
+        act the printed and listed positions partition the transcript, every held sentence refuses each change, and the
+        page's list equals the server's."""
+        rng = random.Random(20261128)
+        vocabulary = ['no', 'polyp', 'a', 'um', 'two,', 'period.', 'sigmoid', 'was', 'seen.', '15', 'mm']
+        whys = ['filler', 'spoken_command', 'self_correction', 'repetition', 'not_for_the_note', 'identifier', 'other']
+        acted = 0
+        for case in range(250):
+            texts = [' '.join(rng.choice(vocabulary) for _ in range(rng.randint(1, 6)))
+                     for _ in range(rng.randint(1, 3))]
+            sections = {}
+            for section in ('procedure', 'findings'):
+                items = []
+                for _ in range(rng.randint(0, 2)):
+                    sentences = []
+                    for _ in range(rng.randint(1, 2)):
+                        sources = []
+                        for _ in range(rng.randint(1, 2)):
+                            segment = rng.randrange(len(texts))
+                            words = texts[segment].split()
+                            start = rng.randrange(len(words))
+                            end = rng.randint(start + 1, len(words))
+                            sources.append(src(f'S{segment + 1}', ' '.join(words[start:end])))
+                        sentences.append(S(*sources))
+                    items.append(sentences)
+                if items:
+                    sections[section] = items
+            set_aside = []
+            for _ in range(rng.randint(0, 3)):
+                segment = rng.randrange(len(texts))
+                words = texts[segment].split()
+                start = rng.randrange(len(words))
+                end = rng.randint(start + 1, min(len(words), start + 2))
+                why = rng.choice(whys)
+                kept = [src(f'S{segment + 1}', rng.choice(words))] if why in checks.CORRECTIONS else []
+                set_aside.append(ns.aside(f'S{segment + 1}', ' '.join(words[start:end]), why=why, kept_as=kept))
+            session = ns.Session(ns.answer(sections, set_aside=set_aside), texts)
+            evaluation = session.evaluation()
+            self.assertPartition(evaluation)
+            for _ in range(rng.randint(0, 8)):
+                options = []
+                for entry in evaluation.entries:
+                    for choice in evaluation.choices(entry):
+                        if choice == 'put_back' and entry.listed:
+                            for offer in entry.offers:
+                                options.append({'op': 'decide', 'start': entry.key[0], 'end': entry.key[1],
+                                                'choice': choice, 'sentence': offer})
+                        else:
+                            options.append({'op': 'decide', 'start': entry.key[0], 'end': entry.key[1],
+                                            'choice': choice})
+                for sentence in list(evaluation.dictated()):
+                    if evaluation.holds.get(sentence.id):
+                        for op in ({'op': 'delete', 'sentence': sentence.id},
+                                   {'op': 'edit', 'sentence': sentence.id, 'text': 'Typed.'},
+                                   {'op': 'keep_own', 'sentence': sentence.id}):
+                            self.assertEqual(session.refused(op), 'held')
+                    else:
+                        options += [{'op': 'delete', 'sentence': sentence.id},
+                                    {'op': 'edit', 'sentence': sentence.id, 'text': 'Typed sentence.'},
+                                    {'op': 'move', 'sentence': sentence.id, 'section': 'impression'}]
+                for item in evaluation.open:
+                    if item['kind'] == 'used_twice':
+                        for holder in item['sentences']:
+                            options.append({'op': 'place', 'start': item['start'], 'end': item['end'],
+                                            'sentence': holder})
+                if not options:
+                    break
+                op = rng.choice(options)
+                try:
+                    evaluation = session.do(op)
+                except checks.OpRefused as refused:
+                    self.assertIn(refused.code, ('held', 'keep_own', 'choice'), op)
+                    continue
+                acted += 1
+                self.assertPartition(evaluation)
+        self.assertGreater(acted, 300)
+
+
+class FitTests(SimpleTestCase):
+    def evaluate(self, fits, better, others=None):
+        raw = ns.answer({'procedure': [[S(src('S1', 'The scope was advanced.'))]]}, fits=fits, better=better)
+        return ns.Session(raw, ['The scope was advanced.'], others=others).evaluation()
+
+    def test_fits_false_is_a_misfit_with_the_refusal_sentence_verbatim(self):
+        evaluation = self.evaluate(False, '')
+        self.assertEqual(evaluation.fit['kind'], 'none')
+        self.assertEqual(evaluation.fit['sentence'],
+                         'The note writer found that this dictation does not fit Colonoscopy Report and named no '
+                         'other note type, so it cannot be signed as Colonoscopy Report. Both procedures of one '
+                         'session are dictated as two notes. Write it again, or discard it.')
+        self.assertIn('fit', ns.open_kinds(evaluation))
+        self.assertFalse(evaluation.can_sign())
+
+    def test_a_better_template_naming_the_other_is_a_misfit_whatever_fits_says(self):
+        for fits in (True, False):
+            evaluation = self.evaluate(fits, 'gi.egd')
+            self.assertEqual((evaluation.fit['kind'], evaluation.fit['better_template']), ('other', 'gi.egd'))
+            self.assertIn('Upper Endoscopy (EGD) Report', evaluation.fit['sentence'])
+            self.assertFalse(evaluation.can_sign())
+
+    def test_a_stored_chosen_id_is_read_as_empty(self):
+        evaluation = self.evaluate(True, 'gi.colonoscopy')
+        self.assertFalse(evaluation.fit['misfit'])
+        self.assertTrue(evaluation.can_sign())
+        self.assertTrue(self.evaluate(True, '').can_sign())
+
+    def test_an_unknown_named_template_stays_a_misfit(self):
+        evaluation = self.evaluate(True, 'gi.egd', others={})
+        self.assertEqual(evaluation.fit['kind'], 'none')
+        self.assertFalse(evaluation.can_sign())
+
+    def test_no_note_act_resolves_the_fit(self):
+        raw = ns.answer({'procedure': [[S(src('S1', 'The scope was advanced.'))]]}, fits=False)
+        session = ns.Session(raw, ['The scope was advanced.'])
+        session.do({'op': 'edit', 'sentence': 's1', 'text': 'Typed.'})
+        self.assertIn('fit', ns.open_kinds(session.evaluation()))
+
+
+class SedationAnswerTests(SimpleTestCase):
+    def session(self, status, fact_key='sedation_time'):
+        facts = [ns.fact('indication_type', 'not_dictated'), ns.fact('sedation_time', 'not_dictated')]
+        facts = [f for f in facts if f['fact'] != fact_key] + [ns.fact(fact_key, status, *(
+            [src('S2', 'Sedation is as in the upper endoscopy note.')]
+            if status in ('dictated', 'not_applicable') else []))]
+        raw = ns.answer({'procedure': [[S(src('S1', 'The scope was advanced.'))]],
+                         'sedation': [[S(src('S2', 'Sedation is as in the upper endoscopy note.'))]]}, facts=facts)
+        return ns.Session(raw, ['The scope was advanced.', 'Sedation is as in the upper endoscopy note.'],
+                          template=ns.COLONOSCOPY)
+
+    def test_the_third_answer_prints_the_templates_fixed_line_only_by_his_choice(self):
+        session = self.session('not_dictated')
+        evaluation = session.evaluation()
+        self.assertNotIn(ns.COLONOSCOPY['sedation_elsewhere_line'], evaluation.text)  # never on the writer's word
+        flag = next(f for f in evaluation.review()['facts'] if f['fact'] == 'sedation_time')
+        self.assertIn('sedation_elsewhere', flag['choices'])
+        self.assertEqual(flag['elsewhere_line'], 'Moderate sedation: documented in the upper endoscopy note of this '
+                                                 'session.')
+        after = session.do({'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'})
+        self.assertEqual(ns.texts_of(after, 'sedation'),
+                         ['Sedation is as in the upper endoscopy note.',
+                          'Moderate sedation: documented in the upper endoscopy note of this session.'])
+        self.assertNotIn('sedation_time', [item.get('fact') for item in after.open])
+
+    def test_the_third_answer_is_refused_on_another_fact_or_another_status(self):
+        session = self.session('not_dictated')
+        self.assertEqual(session.refused({'op': 'fact', 'fact': 'indication_type', 'item': '',
+                                          'answer': 'sedation_elsewhere'}), 'choice')
+        for status, code in (('partly', 'choice'), ('dictated', 'answered'), ('not_applicable', 'answered')):
+            with self.subTest(status=status):
+                self.assertEqual(self.session(status).refused(
+                    {'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'}), code)
+        no_answer = ns.answer({'procedure': [[S(src('S1', 'The scope was advanced.'))]]})
+        session = ns.Session(no_answer, ['The scope was advanced.'], template=ns.COLONOSCOPY)
+        self.assertEqual(session.refused({'op': 'fact', 'fact': 'sedation_time', 'item': '',
+                                          'answer': 'sedation_elsewhere'}), 'choice')
+
+    def test_a_deleted_typed_answer_asks_the_question_again(self):
+        session = self.session('not_dictated')
+        after = session.do({'op': 'fact', 'fact': 'indication_type', 'item': '', 'answer': 'typed',
+                            'text': 'Screening.'})
+        self.assertNotIn('indication_type', [item.get('fact') for item in after.open])
+        after = session.do({'op': 'delete', 'sentence': 't1'})
+        self.assertIn('indication_type', [item.get('fact') for item in after.open])
+
+    def test_the_payload_carries_every_printed_block_fixed_lines_included(self):
+        session = self.session('not_dictated')
+        after = session.do({'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'})
+        sedation = next(s for s in after.review()['sections'] if s['key'] == 'sedation')
+        self.assertEqual([part['kind'] for block in sedation['blocks'] for part in block['parts']],
+                         ['dictated', 'fixed'])
+        self.assertEqual(sedation['blocks'][-1]['line'], ns.COLONOSCOPY['sedation_elsewhere_line'])
+
+    def test_not_done_and_not_applicable_print_the_facts_label(self):
+        session = self.session('not_dictated')
+        after = session.do({'op': 'fact', 'fact': 'indication_type', 'item': '', 'answer': 'not_done'})
+        self.assertEqual(ns.texts_of(after, 'indication'), ['Indication type: not done.'])
+        after = session.do({'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'not_applicable'})
+        self.assertIn('Sedation time: not applicable.', ns.texts_of(after, 'sedation'))
+
+
+class FactTests(SimpleTestCase):
+    """N8: a note fact once with item 0; a finding fact once per item; not_applicable only with an `applies` text; a
+    `dictated` fact's words printed by a sentence of its own item (a finding fact) or section (a note fact)."""
+
+    def evaluation(self, facts, texts=None):
+        raw = ns.answer({'indication': [[S(src('S1', 'Screening.'))]],
+                         'findings': [[S(src('S2', 'A polyp in the sigmoid.'))], [S(src('S3', 'A cyst in the rectum.'))]]},
+                        facts=facts)
+        return ns.Session(raw, texts or ['Screening.', 'A polyp in the sigmoid.', 'A cyst in the rectum.'],
+                          template=ns.COLONOSCOPY).evaluation()
+
+    def reasons(self, evaluation):
+        return {(slot['fact']['key'], slot['item']): slot['reason'] for slot in evaluation.slots}
+
+    def test_each_slot(self):
+        evaluation = self.evaluation([
+            ns.fact('indication_type', 'dictated', src('S1', 'Screening.')),
+            ns.fact('sedation_time', 'not_applicable', src('S1', 'Screening.')),
+            ns.fact('lesion_site', 'dictated', src('S2', 'in the sigmoid.'), item=1),
+            ns.fact('lesion_site', 'dictated', src('S2', 'in the sigmoid.'), item=2),  # another item's words
+            ns.fact('lesion_action', 'partly', item=1, missing='the tool'),
+        ])
+        reasons = self.reasons(evaluation)
+        self.assertEqual(reasons[('indication_type', '')], 'dictated')
+        self.assertEqual(reasons[('sedation_time', '')], 'not_applicable')
+        self.assertEqual(reasons[('lesion_site', 'i2')], 'dictated')
+        self.assertEqual(reasons[('lesion_site', 'i3')], 'found_elsewhere')
+        self.assertEqual(reasons[('lesion_action', 'i2')], 'partly')
+        self.assertEqual(reasons[('lesion_action', 'i3')], 'not_checked')
+        flags = {(item['fact'], item['item']) for item in evaluation.open if item['kind'] == 'flag'}
+        self.assertEqual(flags, {('lesion_site', 'i3'), ('lesion_action', 'i2'), ('lesion_action', 'i3')})
+
+    def test_not_applicable_needs_an_applies_text_and_a_note_fact_item_zero(self):
+        reasons = self.reasons(self.evaluation([ns.fact('indication_type', 'not_applicable', src('S1', 'Screening.')),
+                                                ns.fact('sedation_time', 'dictated', src('S1', 'Screening.'),
+                                                        item=2)]))
+        self.assertEqual(reasons[('indication_type', '')], 'not_applicable_refused')
+        self.assertEqual(reasons[('sedation_time', '')], 'not_checked')
+
+    def test_dictated_words_that_do_not_print_are_a_flag(self):
+        raw = ns.answer({'indication': [[S(src('S1', 'Screening'))]]}, set_aside=[ns.aside('S1', 'colonoscopy.')],
+                        facts=[ns.fact('indication_type', 'dictated', src('S1', 'colonoscopy.')),
+                               ns.fact('sedation_time', 'dictated', src('S1', 'Screening')),
+                               ns.fact('indication_type', 'dictated', src('S9', 'nothing'), item=0)])
+        evaluation = ns.Session(raw, ['Screening colonoscopy.'], template=ns.COLONOSCOPY).evaluation()
+        self.assertEqual(self.reasons(evaluation)[('indication_type', '')], 'answered_twice')
+        raw['facts'] = raw['facts'][:2]
+        evaluation = ns.Session(raw, ['Screening colonoscopy.'], template=ns.COLONOSCOPY).evaluation()
+        self.assertEqual(self.reasons(evaluation)[('indication_type', '')], 'fact_not_in_note')
+        self.assertEqual(self.reasons(evaluation)[('sedation_time', '')], 'found_elsewhere')
+
+    def test_a_finding_moved_into_a_note_facts_answer_item_has_its_questions_asked(self):
+        template = json.loads(json.dumps(ns.COLONOSCOPY))
+        template['facts'].append({'key': 'polyp_count', 'kind': 'quality', 'scope': 'note', 'section': 'findings',
+                                  'ask': 'How many polyps?', 'label': 'Polyps found'})
+        raw = ns.answer({'findings': [[S(src('S1', 'A polyp in the sigmoid.'))]]},
+                        facts=[ns.fact('polyp_count', 'not_dictated'),
+                               ns.fact('lesion_site', 'dictated', src('S1', 'in the sigmoid.'), item=1),
+                               ns.fact('lesion_action', 'dictated', src('S1', 'A polyp'), item=1)])
+        session = ns.Session(raw, ['A polyp in the sigmoid.'], template=template)
+        session.do({'op': 'fact', 'fact': 'polyp_count', 'item': '', 'answer': 'typed', 'text': 'One polyp.'})
+        self.assertNotIn(('lesion_site', 'n1'), self.reasons(session.evaluation()))  # an answer is not a finding
+        after = session.do({'op': 'move', 'sentence': 's1', 'item': 'n1'})
+        reasons = self.reasons(after)
+        self.assertEqual((reasons[('lesion_site', 'n1')], reasons[('lesion_action', 'n1')]),
+                         ('not_checked', 'not_checked'))
+
+    def test_deleting_a_finding_keeps_every_other_items_answers_on_their_own_items(self):
+        raw = ns.answer({'findings': [[S(src('S1', 'A polyp in the sigmoid.'))], [S(src('S2', 'A cyst in the rectum.'))]]},
+                        facts=[ns.fact('lesion_site', 'dictated', src('S1', 'in the sigmoid.'), item=1),
+                               ns.fact('lesion_site', 'dictated', src('S2', 'in the rectum.'), item=2)])
+        session = ns.Session(raw, ['A polyp in the sigmoid.', 'A cyst in the rectum.'], template=ns.COLONOSCOPY)
+        after = session.do({'op': 'delete_item', 'item': 'i1'})
+        reasons = self.reasons(after)
+        self.assertEqual(reasons, {('indication_type', ''): 'not_checked', ('sedation_time', ''): 'not_checked',
+                                   ('lesion_site', 'i2'): 'dictated', ('lesion_action', 'i2'): 'not_checked'})
+
+
+class PrintableTests(SimpleTestCase):
+    def test_invisible_and_bidirectional_characters_in_a_typed_answer_are_refused(self):
+        raw = ns.answer({'procedure': [[S(src('S1', 'The scope was advanced.'))]]},
+                        facts=[ns.fact('indication_type', 'not_dictated')])
+        for character in ('\u202e', '\u200b', '\u00ad', '\u2060', '\ufeff', '\x07'):
+            with self.subTest(character=unicodedata.name(character, hex(ord(character)))):
+                session = ns.Session(raw, ['The scope was advanced.'], template=ns.COLONOSCOPY)
+                self.assertEqual(session.refused({'op': 'fact', 'fact': 'indication_type', 'item': '',
+                                                  'answer': 'typed', 'text': f'Scree{character}ning 51.'}),
+                                 'unprintable')
+        self.assertEqual(checks.unprintable('51\u202e'), 'RIGHT-TO-LEFT OVERRIDE')
+
+    def test_crlf_and_nfd_typed_in_a_box_are_stored_canonical(self):
+        self.assertEqual(checks.typed_text('Screening\r\ncolonoscopy  \tdone.'), 'Screening colonoscopy done.')
+        self.assertEqual(checks.typed_text('Polype\u0301 removed.'), 'Polyp\u00e9 removed.')
+        self.assertEqual(checks.field_value('patient', 'ZZPATIENTZZ\r\n Synthetic'), 'ZZPATIENTZZ Synthetic')
+
+    def test_a_transcript_word_the_fonts_cannot_draw_is_a_must_act_mark(self):
+        raw = ns.answer({'procedure': [[S(src('S1', 'Polyp\u200b 15 mm.'))]]})
+        evaluation = ns.Session(raw, ['Polyp\u200b 15 mm.']).evaluation()
+        marks = [item for item in evaluation.open if item['kind'] == 'unprintable']
+        self.assertEqual(marks, [{'id': 'n11:s1', 'kind': 'unprintable', 'sentence': 's1',
+                                  'character': 'ZERO WIDTH SPACE'}])
+
+    def test_a_changed_number_a_swapped_side_a_moved_sentence_duplicate_segments_micro_and_kelvin(self):
+        texts = ['A 15 mm polyp on the left.', 'No polyps.', 'No polyps.', '5 \u00b5g given.', 'At 5 K.']
+        raw = ns.answer({'findings': [[S(src('S1', 'A 50 mm polyp on the left.'), text='A 50 mm polyp.')],
+                                      [S(src('S1', 'on the left.'), src('S1', 'A 15 mm polyp'))]],
+                         'impression': [[S(src('S3', 'No polyps.'))]],
+                         'procedure': [[S(src('S4', '5 \u03bcg given.'))], [S(src('S5', 'At 5 \u212a.'))]]},
+                        set_aside=[ns.aside('S2', 'No polyps.')])
+        evaluation = ns.Session(raw, texts).evaluation()
+        marks = {(item['kind'], item.get('sentence')) for item in evaluation.open}
+        self.assertIn(('not_found', 's1'), marks)        # "50" is not what he said: nothing prints from it
+        self.assertIn(('joined', 's2'), marks)           # the sides swapped: out of his order
+        self.assertEqual(evaluation.printed.get(7), None)  # S2's "No polyps." is set aside, S3's prints
+        self.assertEqual(evaluation.find_sentence('s3')[2].positions, {9, 10})
+        self.assertEqual(texts_found(evaluation, 's4'), '5 \u00b5g given.')  # cited as mu, prints his micro sign
+        self.assertEqual(texts_found(evaluation, 's5'), 'At 5 K.')  # cited as the Kelvin sign, prints his K
+        raw_kelvin = ns.answer({'procedure': [[S(src('S1', 'At 5 K.'))]]})
+        kelvin = ns.Session(raw_kelvin, ['At 5 \u212a.']).evaluation()  # a transcript that is not canonical
+        self.assertEqual([item['character'] for item in kelvin.open if item['kind'] == 'unprintable'],
+                         ['KELVIN SIGN'])
+        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. A 15 mm polyp on the left.'])
+
+
+def texts_found(evaluation, sentence_id):
+    return evaluation.sentence_text(evaluation.find_sentence(sentence_id)[2])
+
+
+class NameToPrintTests(SimpleTestCase):
+    def test_the_name_rules(self):
+        self.assertEqual(checks.name_to_print_problem('Dr Signer Synthetic', 'dictator1'), '')
+        for name, code in (('', 'unset'), (None, 'unset'), (' Dr A', 'not_normalised'), ('Dr  A', 'not_normalised'),
+                           ('Dr\u00a0A', 'not_normalised'), ('x' * 121, 'too_long'), ('Dr\u202eA', 'hidden'),
+                           ('Dr\u00adA', 'hidden'), ('...', 'no_letter_or_digit'), ('DICTATOR1', 'username'),
+                           ('dictator1', 'username')):
+            with self.subTest(name=name):
+                self.assertEqual(checks.name_to_print_problem(name, 'dictator1'), code)

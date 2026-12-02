@@ -1,26 +1,335 @@
-"""The note views (lane N owns this module; BUILD-PLAN 2.2; SPEC 3.6 and 3.9, DS-24; V1-D-19 to V1-D-21).
+"""The note views (lane N; BUILD-PLAN 2.2; SPEC 3.6 and 3.9, DS-24; V1-D-3, V1-D-9, V1-D-19 to V1-D-21, V1-D-26).
 
-Reached through lane A's dictation/urls.py, each wrapped as dictation.access.dictation_view(studio.api.api_view(...)).
-- note_edit: POST /api/dictations/<id>/note, the doctor's edits and resolutions, appended (NoteEdit, NoteDecision);
-- write_again: POST /api/dictations/<id>/write-again, a new write_note job in the same or the other template;
-- sign: POST /api/dictations/<id>/sign, one transaction: N16's recompute, N12's sha256, the print-zone signature line,
-  lane R's renderers and hand-off, the NoteSignature, NoteFile and DictationLink rows.
+Reached through lane A's dictation/urls.py, each wrapped as dictation.access.dictation_view(studio.api.api_view(...)):
+the gate admits only a signed-in doctor for whom dictation.access.on_for holds (request.dictation_membership), and
+api_view answers errors as JSON sentences. Each view names only the doctor's own dictation (another doctor's, a
+viewer's or another practice's id answers the same 404 as a missing one: DS-D-36), locks it, and answers ids, states,
+counts and sha256 values only (DS-D-41).
 
-Contract stubs from lane F's first commit: each raises Http404 until lane N replaces its body.
+- note_edit: POST /api/dictations/<id>/note {draft, op}. One act of the doctor's on the draft the page loaded: an edit
+  (NoteEdit: edit, delete, keep_own, move, delete_item, place, fact, gap, field) or a decision on an entry of the list
+  (NoteDecision, by the entry's positions: put_back, leave_out, keep_this_one), validated on the current state by
+  dictation.note.checks.validate_op - an edit, a delete or a keep-as-own of a sentence an undecided entry holds is refused
+  (409, nothing appended; V1-D-20 point 4). Audit dictation.note_edited (counts).
+- write_again: POST /api/dictations/<id>/write-again {template}. "Write it again" (V1-D-21) and "Try again" (V1-D-9): the
+  live draft and every decision on it are replaced; one write_note job is queued in the same or the other enabled
+  template, which lane T's stage sends once, inside the ceiling; nothing is ever sent again automatically. Refused while
+  a job is queued or running, a run is reserved or sending, or a run's outcome is unknown and not reconciled. Audit
+  dictation.write_again.
+- sign: POST /api/dictations/<id>/sign {sha256}. One transaction under the dictation's lock: N16 recomputes every check
+  from the stored draft, the edit log, the decisions and the draft's template version; refused (409, nothing written)
+  while anything is open, the name to print is unset or fails a rule, the print zone cannot load (V1-D-3) or the page's
+  sha256 is not the sha256 of what the server composes now (N12: the identity lines, the header lines and the body;
+  V1-D-19); then the signature line with the server's own time in the print zone, lane R's document and its three
+  renderings, both files stored, the NoteSignature (naming the PrintName row it printed), the NoteFile rows, lane R's
+  hand-off (N13: the coded text is the signed text) and the DictationLink. A dictation is signed once: a second Sign (a
+  double click, another tab) answers the first signature.
 """
-from django.http import Http404
+import hashlib
+import logging
+import re
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import DatabaseError, transaction
+from django.http import Http404, JsonResponse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from studio import api as house_api
+from studio import audit
+from studio.fable.document import canonical_text
+
+from . import audio_store, handoff, library, printzone
+from . import models as dm
+from .note import checks, compose
+from .note.schema import UNSTORABLE, field
+from .render import note_document, note_docx, note_pdf, note_text
+
+log = logging.getLogger(__name__)
+_SHA256 = re.compile(r'[0-9a-f]{64}')
+_CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+
+NOTE_NOT_WRITTEN = checks.REFUSALS['unreadable']  # V1-D-9, verbatim
+NOT_NOW = 'This note cannot be changed now. Reload the page.'
+CHANGED = 'The note changed since this page loaded. Reload the page and check it again.'
+OPEN_ITEMS = 'Something in the note still needs your choice before you sign. Reload the page to see it.'
+NAME_TO_PRINT = 'Set the name to print on your notes before you sign.'
+ATTESTATION = 'This dictation has no synthetic-data confirmation of yours, so it cannot be signed.'
+NOT_SIGNED = 'The note could not be printed and sent for coding, so nothing was signed. Try again.'
+WRITING = 'The note is already being written.'
+OPERATOR = 'A send of this dictation is waiting for CPT Studio to check it, so nothing more can be sent yet.'
+NO_TEMPLATE = 'That note type is not available.'
+NO_TRANSCRIPT = 'Confirm the words before the note is written.'
 
 
+class _SignFailed(Exception):
+    """A step after the checks could not be completed (a rendering, a file, the hand-off's text): nothing is signed."""
+
+
+def _own(request, dictation_id, *, lock=False):
+    """The doctor's own dictation in the practice the gate admitted, else the same 404 as a missing one."""
+    rows = dm.Dictation.objects.all()
+    if lock:
+        rows = rows.select_for_update(of=('self',))
+    try:
+        return rows.get(pk=dictation_id, workspace_id=request.dictation_membership.workspace_id,
+                        author_id=request.user.pk)
+    except (dm.Dictation.DoesNotExist, ValueError, TypeError, ValidationError):
+        raise Http404() from None
+
+
+def _shape_error():
+    return house_api.ApiError(400, checks.REFUSALS['shape'])
+
+
+# --- note_edit --------------------------------------------------------------------------------------------------------
+
+@require_POST
 def note_edit(request, dictation_id):
     """The doctor's edits and resolutions of the current draft, appended; answers ids and counts only."""
-    raise Http404()
+    data = house_api._payload(request)
+    if set(data) != {'draft', 'op'} or type(data['draft']) is not int or not isinstance(data['op'], dict):
+        raise _shape_error()
+    membership = request.dictation_membership
+    with transaction.atomic():
+        dictation = _own(request, dictation_id, lock=True)
+        if dictation.state != dm.Dictation.REVIEW:
+            raise house_api.ApiError(409, NOT_NOW, refusal='state')
+        loaded = compose.load(dictation)
+        if loaded is None or loaded.draft.pk != data['draft']:
+            raise house_api.ApiError(409, CHANGED, refusal='draft')
+        try:
+            kind, stored = checks.validate_op(loaded.evaluation, data['op'])
+        except checks.OpRefused as refused:
+            raise house_api.ApiError(409, refused.message, refusal=refused.code) from None
+        now = timezone.now()
+        if kind == 'decision':
+            decided = {'after_edit': loaded.evaluation.last_edit}
+            if 'sentence' in stored:
+                decided['sentence'] = stored['sentence']
+            dm.NoteDecision.objects.create(draft=loaded.draft, start=stored['start'], end=stored['end'],
+                                           choice=stored['choice'], data=decided, decided_by=request.user)
+        else:
+            dm.NoteEdit.objects.create(draft=loaded.draft, op=stored, created_by=request.user)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(last_change_at=now)
+        edits = dm.NoteEdit.objects.filter(draft_id=loaded.draft.pk).count()
+        decisions = dm.NoteDecision.objects.filter(draft_id=loaded.draft.pk).count()
+        after = compose.load(dictation, draft=loaded.draft)
+        audit.record(membership.workspace, 'dictation.note_edited', actor=request.user, dictation=str(dictation.pk),
+                     draft=loaded.draft.pk, act=stored['op'] if kind == 'edit' else stored['choice'], edits=edits,
+                     decisions=decisions, open=len(after.evaluation.open))
+    return JsonResponse({'dictation': str(dictation.pk), 'draft': loaded.draft.pk, 'edits': edits,
+                         'decisions': decisions, 'open': len(after.evaluation.open)})
 
 
+# --- write_again ------------------------------------------------------------------------------------------------------
+
+def _enabled(template_id):
+    """Lane T's record of the enabled template ``template_id``, or None."""
+    try:
+        enabled = list(library.enabled_templates())
+    except Exception as refused:  # no template list: nothing can be written again
+        log.warning('the enabled note templates could not be read (%s)', type(refused).__name__)
+        return None
+    return next((record for record in enabled if field(record, 'id') == template_id), None)
+
+
+@require_POST
 def write_again(request, dictation_id):
     """A new note run (a paid write_note job inside the ceiling), in the same or the other template."""
-    raise Http404()
+    data = house_api._payload(request)
+    if set(data) != {'template'} or not isinstance(data['template'], str):
+        raise _shape_error()
+    record = _enabled(data['template'])
+    version = field(record, 'version') if record is not None else None
+    if record is None or type(version) is not int or version < 1:
+        raise house_api.ApiError(409, NO_TEMPLATE, refusal='template')
+    sha256 = field(record, 'sha256')
+    membership = request.dictation_membership
+    with transaction.atomic():
+        dictation = _own(request, dictation_id, lock=True)
+        if dictation.state not in (dm.Dictation.REVIEW, dm.Dictation.FAILED):
+            raise house_api.ApiError(409, NOT_NOW, refusal='state')
+        if not dm.TranscriptVersion.objects.filter(dictation_id=dictation.pk,
+                                                   kind=dm.TranscriptVersion.DOCTOR).exists():
+            raise house_api.ApiError(409, NO_TRANSCRIPT, refusal='transcript')
+        if dm.DictationJob.objects.filter(dictation_id=dictation.pk,
+                                          state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists() or \
+                dm.DictationRun.objects.filter(dictation_id=dictation.pk,
+                                               state__in=(dm.DictationRun.RESERVED, dm.DictationRun.SENDING)).exists():
+            raise house_api.ApiError(409, WRITING, refusal='writing')
+        if dm.DictationRun.objects.filter(dictation_id=dictation.pk, state=dm.DictationRun.UNKNOWN,
+                                          reconciled_at__isnull=True).exists():
+            raise house_api.ApiError(409, OPERATOR, refusal='unknown_run')
+        now = timezone.now()
+        replaced = dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).update(
+            replaced_at=now)
+        same = dictation.template_id == data['template']
+        dm.Dictation.objects.filter(pk=dictation.pk).update(
+            template_id=data['template'], template_version=version,
+            template_sha256=sha256 if isinstance(sha256, str) and _SHA256.fullmatch(sha256) else '',
+            state=dm.Dictation.WRITING, failure_kind='', last_change_at=now)
+        job = dm.DictationJob.objects.create(
+            dictation=dictation, kind=dm.DictationJob.WRITE_NOTE, requested_by=request.user,
+            params={'template_id': data['template'], 'template_version': version})
+        audit.record(membership.workspace, 'dictation.write_again', actor=request.user, dictation=str(dictation.pk),
+                     job=job.pk, template=data['template'], version=version, same_template=same,
+                     drafts_replaced=replaced)
+    return JsonResponse({'dictation': str(dictation.pk), 'job': job.pk, 'state': dm.Dictation.WRITING})
 
 
+# --- sign -------------------------------------------------------------------------------------------------------------
+
+def note_reference(signature_id) -> str:
+    """The note's printed reference, from its signature's UUID: "DS-" and seven Crockford base-32 characters."""
+    value = uuid.UUID(str(signature_id)).int >> (128 - 35)
+    return 'DS-' + ''.join(_CROCKFORD[(value >> shift) & 31] for shift in range(30, -1, -5))
+
+
+def _renderer_version(module) -> str:
+    version = getattr(module, 'RENDERER_VERSION', '')
+    return (version if isinstance(version, str) and version else module.__name__.rsplit('.', 1)[-1])[:40]
+
+
+def _signed_text_problem(text, evaluation, name_to_print) -> str:
+    """'' when lane R's coding text is the text the page showed less its identity lines, with one signature line
+    naming the signer appended, canonical, storable, printable and within the paste limit (N11, N12, N13; SPEC 3.8:
+    the coding text is identity-free); else a fixed code."""
+    if not isinstance(text, str) or not text:
+        return 'type'
+    if canonical_text(text) != text or UNSTORABLE.search(text):
+        return 'canonical'
+    if len(text) > settings.MAX_PASTE_CHARS:
+        return 'too_long'
+    shown = '\n'.join(evaluation.composition['lines'])
+    if not text.startswith(shown + '\n'):
+        return 'not_shown_text'
+    signature_line = text[len(shown) + 1:]
+    if not signature_line or '\n' in signature_line or name_to_print not in signature_line:
+        return 'signature_line'
+    if checks.unprintable(signature_line):
+        return 'unprintable'
+    lines = set(text.split('\n'))
+    if any(line['text'] in lines for line in evaluation.composition['identity_lines']):
+        return 'identity'
+    return ''
+
+
+def _answer(dictation, signature) -> dict:
+    files = dm.NoteFile.objects.filter(signature_id=signature.pk).order_by('fmt')
+    return {'dictation': str(dictation.pk), 'signature': str(signature.pk), 'state': dm.Dictation.SIGNED,
+            'text_sha256': signature.text_sha256,
+            'files': [{'id': str(each.pk), 'fmt': each.fmt, 'sha256': each.sha256, 'size': each.size}
+                      for each in files]}
+
+
+def _discard_files(stored):
+    """Remove the files a signature stored before its transaction rolled back (no row names them); a file that cannot be
+    removed is left to the dictation store's orphan sweep, and only its error's type is logged."""
+    while stored:
+        dictation, name = stored.pop()
+        try:
+            audio_store.remove_file(dictation, name)
+        except Exception as failed:  # the orphan sweep removes it
+            log.error('a note file of a refused signature could not be removed (%s)', type(failed).__name__)
+
+
+@require_POST
 def sign(request, dictation_id):
     """Sign the note the page showed (its sha256), print both files and hand the signed text to CPT Studio's coding."""
-    raise Http404()
+    data = house_api._payload(request)
+    if set(data) != {'sha256'} or not isinstance(data['sha256'], str) or not _SHA256.fullmatch(data['sha256']):
+        raise _shape_error()
+    membership = request.dictation_membership
+    # SPEC 3.9 step 1: counted against the upload limit, so dictation is no way around it (outside the transaction)
+    house_api._limited(request, house_api.UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
+                       workspace_id=membership.workspace_id)
+    stored, progress = [], {'committing': False}
+    try:
+        with transaction.atomic():
+            answer = _sign(request, dictation_id, membership, data['sha256'], stored)
+            progress['committing'] = True  # the block's last statement: whatever raises from here is the commit
+    except (house_api.ApiError, Http404, DatabaseError) as failed:
+        if not progress['committing']:
+            _discard_files(stored)
+        else:
+            log.error('a signature\'s commit failed (%s); its files are kept for the orphan sweep',
+                      type(failed).__name__)
+        raise
+    except Exception as failed:  # a rendering, a file or the hand-off failed: rolled back, and the doctor is told
+        if not progress['committing']:
+            _discard_files(stored)
+        log.error('a signature could not be completed (%s)', type(failed).__name__)
+        raise house_api.ApiError(503, NOT_SIGNED, refusal='not_signed') from None
+    return JsonResponse(answer)
+
+
+def _sign(request, dictation_id, membership, shown, stored) -> dict:
+    dictation = _own(request, dictation_id, lock=True)
+    if dictation.state == dm.Dictation.SIGNED:
+        return _answer(dictation, dm.NoteSignature.objects.get(dictation_id=dictation.pk))
+    if dictation.state != dm.Dictation.REVIEW:
+        raise house_api.ApiError(409, NOT_NOW, refusal='state')
+    if dictation.attested_at is None or dictation.attested_by_id != request.user.pk:
+        raise house_api.ApiError(409, ATTESTATION, refusal='attestation')
+    loaded = compose.load(dictation)
+    if loaded is None:
+        raise house_api.ApiError(409, CHANGED, refusal='draft')
+    evaluation = loaded.evaluation
+    if not evaluation.readable:
+        raise house_api.ApiError(409, NOTE_NOT_WRITTEN, refusal='unreadable')
+    if loaded.print_name is None or checks.name_to_print_problem(loaded.print_name.name,
+                                                                 request.user.get_username()):
+        raise house_api.ApiError(409, NAME_TO_PRINT, refusal='name_to_print')
+    if evaluation.open:
+        raise house_api.ApiError(409, OPEN_ITEMS, refusal='open', open=len(evaluation.open))
+    if evaluation.sha256 != shown:
+        raise house_api.ApiError(409, CHANGED, refusal='changed')
+    signed_at = timezone.now()
+    try:
+        signed_at_text = printzone.stamp(signed_at)
+    except printzone.ZoneUnavailable:
+        raise house_api.ApiError(409, printzone.ZONE_UNAVAILABLE, refusal='zone') from None
+    signature_id = uuid.uuid4()
+    facts = {'id': signature_id, 'reference': note_reference(signature_id), 'name_to_print': loaded.print_name.name,
+             'print_name_id': loaded.print_name.pk, 'signed_at': signed_at, 'signed_at_text': signed_at_text,
+             'synthetic': membership.workspace.synthetic_only}
+    document = note_document.build(evaluation.composition, facts)
+    rendered = {'pdf': note_pdf.render(document), 'docx': note_docx.render(document)}
+    text = note_text.render(document)
+    problem = _signed_text_problem(text, evaluation, loaded.print_name.name)
+    if problem:
+        raise _SignFailed(problem)
+    files = []
+    for fmt in (dm.NoteFile.PDF, dm.NoteFile.DOCX):
+        content = rendered[fmt]
+        if not isinstance(content, (bytes, bytearray)) or not content:
+            raise _SignFailed(fmt)
+        made = audio_store.store_note_file(dictation, fmt, bytes(content))
+        stored.append((dictation, made.name))
+        files.append((fmt, made))
+    signature = dm.NoteSignature.objects.create(
+        id=signature_id, dictation=dictation, draft=loaded.draft, print_name=loaded.print_name, text=text,
+        text_sha256=hashlib.sha256(text.encode('utf-8')).hexdigest(), shown_sha256=shown, signed_by=request.user,
+        signed_at=signed_at)
+    for fmt, made in files:
+        dm.NoteFile.objects.create(
+            signature=signature, fmt=fmt, stored_name=made.name, sha256=made.sha256, size=made.size,
+            download_name=f"QuillMD-note-{facts['reference']}-v1.{fmt}",
+            renderer_version=_renderer_version(note_pdf if fmt == dm.NoteFile.PDF else note_docx))
+    revision = handoff.hand_off(dictation=dictation, signature=signature, text=text, membership=membership,
+                                user=request.user, service_date=evaluation.composition['service_date'],
+                                insurance=evaluation.composition['insurance'])
+    if getattr(revision, 'pasted_text', None) != text:
+        raise _SignFailed('n13')
+    dm.DictationLink.objects.create(dictation=dictation, signature=signature, revision=revision,
+                                    text_sha256=signature.text_sha256)
+    dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.SIGNED, signed_at=signed_at,
+                                                        last_change_at=signed_at)
+    audit.record(membership.workspace, 'dictation.signed', actor=request.user, dictation=str(dictation.pk),
+                 signature=str(signature.pk), files=len(files))
+    audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter, actor=request.user,
+                 dictation=str(dictation.pk), signature=str(signature.pk), revision=str(revision.pk))
+    return _answer(dictation, signature)
