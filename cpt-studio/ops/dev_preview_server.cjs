@@ -1422,6 +1422,19 @@ async function handle(req, res) {
     return send(res, 200, fs.readFileSync(path.join(STATIC, name)), { 'Content-Type': STATIC_TYPES[name] });
   }
   if (req.method === 'GET' && PDF_LIB_FILES.has(name)) return sendLibraryFile(res, name);
+  // Dictation Studio (DS-28): a stub of its page, with the header its view sets on that page alone (the site's other
+  // answers keep microphone=()), and its three files; the preview mocks none of Dictation's API
+  if (req.method === 'GET' && url.pathname === '/dictation/') {
+    const stub = { idle_seconds: 900, cap_seconds: 43200, warning_seconds: 120, session: '', preroll_ms: 400, postroll_ms: 300,
+      print_name: 'Dr Preview Synthetic', templates_json: JSON.stringify([{ id: 'gi.colonoscopy', version: 1, title: 'Colonoscopy', cues: [], lines: [] }]) };
+    return send(res, 200, renderTemplate(path.join('..', '..', '..', 'dictation', 'templates', 'dictation', 'page.html'), stub),
+      { 'Content-Type': 'text/html; charset=utf-8', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()' });
+  }
+  const dictationFile = /^\/static\/dictation\/(dictation\.js|dictation-worklet\.js|dictation\.css)$/.exec(url.pathname);
+  if (req.method === 'GET' && dictationFile) {
+    return send(res, 200, fs.readFileSync(path.join(ROOT, 'dictation', 'static', 'dictation', dictationFile[1])),
+      { 'Content-Type': dictationFile[1].endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8' });
+  }
   return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
 }
 

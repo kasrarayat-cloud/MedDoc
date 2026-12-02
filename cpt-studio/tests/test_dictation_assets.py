@@ -1,0 +1,157 @@
+"""Dictation Studio's static files (DS-29, DS-30; the build plan's D-DB-13; revision 5's V1-D-3, V1-D-4).
+
+- dictation.js, dictation-worklet.js and dictation.css are self-contained: no address, no @import, no url(), and the two
+  scripts build no code from a string and write no markup but through escaped text (the page rules of
+  CORE-UX-DESIGN.md, as tests/test_frontend.py holds app.js to them);
+- each has its own size gate, recorded in tests/frontend/dictation-weight.json at its measured size plus 10%: WhiteNoise's
+  own gzip (what collectstatic serves) here, node's gzip at level 9 in tests/frontend/dictation.test.cjs, both read from
+  the one record so they cannot drift; a gate moves only in the open, with the record;
+- the page writes nothing to Web Storage but the session channel's one fallback key, never touches IndexedDB or the Cache
+  API, formats no time of its own (every time is the server's text), plays no media element and asks the browser for no
+  speech recognition; the worklet keeps nothing anywhere;
+- CI runs tests/frontend/dictation.test.cjs through this module, counted strictly as tests/test_frontend.py counts
+  app.test.cjs: every declared test passes, none is skipped or todo, the file declares at least MIN_DECLARED, and the
+  named tests (the timer's channel, the released button, the memory wipe) are among those that passed.
+"""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase
+from whitenoise.compress import Compressor
+
+from studio import client_contract
+
+ROOT = Path(settings.BASE_DIR)
+STATIC = ROOT / 'dictation' / 'static' / 'dictation'
+FILES = ('dictation.js', 'dictation-worklet.js', 'dictation.css')
+SCRIPTS = ('dictation.js', 'dictation-worklet.js')
+NODE_FILE = ROOT / 'tests' / 'frontend' / 'dictation.test.cjs'
+RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
+# the node file's declared tests when this gate was set: an emptied or thinned file fails here, whatever node reports
+MIN_DECLARED = 45
+NAMED_TESTS = (
+    "the page timer speaks the doctors' protocol on its channel",
+    'a released button sends no activity ping, and a held one at most one a minute',
+    'every end of the wipe list ends every track and zeroes every buffer',
+)
+UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
+
+
+def source(name: str) -> str:
+    return (STATIC / name).read_text(encoding='utf-8')
+
+
+class SelfContainedTests(SimpleTestCase):
+    def test_the_three_files_load_nothing_from_elsewhere(self):
+        for name in FILES:
+            with self.subTest(file=name):
+                self.assertIsNone(re.search(r'https?://|@import|url\(', source(name)), name)
+
+    def test_the_scripts_build_no_code_from_strings_and_write_no_raw_markup(self):
+        for name in SCRIPTS:
+            text = source(name)
+            for unsafe in UNSAFE:
+                with self.subTest(file=name, construct=unsafe):
+                    self.assertNotIn(unsafe, text)
+            with self.subTest(file=name, construct='setTimeout with a string'):
+                self.assertIsNone(re.search(r'set(?:Timeout|Interval)\(\s*["\'`]', text))
+
+    def test_the_page_names_its_build_on_every_call(self):
+        script = source('dictation.js')
+        self.assertIn(f"const CLIENT_HEADER = '{client_contract.HEADER}';", script)
+        self.assertIn(f"const CLIENT_VERSION = '{client_contract.VERSION}';", script)
+        self.assertRegex(script, r'\[CLIENT_HEADER\]: CLIENT_VERSION')
+
+
+class PageMemoryScanTests(SimpleTestCase):
+    """The source half of DS-30's storage rule (the behaviour half is the node file's): one reach for Web Storage, the
+    session channel's fallback, written exactly as app.js writes it; nothing else."""
+
+    def test_the_only_web_storage_write_is_the_session_channels_fallback(self):
+        script = source('dictation.js')
+        self.assertEqual(script.count('localStorage'), 1, 'one reach for Web Storage: env.storage')
+        self.assertIn('storage: () => globalThis.localStorage,', script)
+        self.assertEqual(re.findall(r'\.setItem\(([^,]*),', script), ['SESSION_CHANNEL'])
+        self.assertIn('env.storage().setItem(SESSION_CHANNEL, JSON.stringify(data));', script)
+        self.assertEqual(script.count('env.storage()'), 1)
+        for name in ('sessionStorage', 'indexedDB', 'caches', 'CacheStorage', 'openDatabase', '.getItem(', 'document.cookie =',
+                     'cookieStore'):
+            with self.subTest(name=name):
+                self.assertNotIn(name, script)
+
+    def test_the_worklet_keeps_nothing_anywhere(self):
+        worklet = source('dictation-worklet.js')
+        for name in ('localStorage', 'sessionStorage', 'indexedDB', 'caches', 'fetch(', 'XMLHttpRequest', 'importScripts'):
+            with self.subTest(name=name):
+                self.assertNotIn(name, worklet)
+
+    def test_the_page_formats_no_time_of_its_own(self):
+        script = source('dictation.js')
+        for name in ('toLocale', 'Intl.', 'getHours', 'getUTC', 'getTimezoneOffset', 'toISOString', 'new Date(', 'Date.parse',
+                     'formatTimestamp'):
+            with self.subTest(name=name):
+                self.assertNotIn(name, script)
+
+    def test_playback_uses_web_audio_and_no_media_element_and_no_speech_recognition(self):
+        script = source('dictation.js')
+        self.assertIn('decodeAudioData', script)
+        for name in ('new Audio', 'createObjectURL', '<audio', 'blob:', 'MediaRecorder', 'SpeechRecognition', 'WebAssembly'):
+            with self.subTest(name=name):
+                self.assertNotIn(name, script)
+
+
+class SizeGateTests(SimpleTestCase):
+    def test_the_record_lists_the_three_files_with_gates_ten_percent_over_their_measured_size(self):
+        record = json.loads(RECORD.read_text(encoding='utf-8'))
+        self.assertEqual(set(record['files']), set(FILES))
+        for name, item in record['files'].items():
+            for measure in ('raw', 'whitenoise_gzip', 'node_gzip9'):
+                with self.subTest(file=name, measure=measure):
+                    measured = item['measured'][measure]
+                    self.assertTrue(type(measured) is int and measured > 0)
+                    self.assertEqual(item['gate'][measure], -(-measured * 11 // 10), 'the gate is the measured size plus 10%')
+
+    def test_each_file_is_within_its_gate_by_whitenoises_gzip(self):
+        record = json.loads(RECORD.read_text(encoding='utf-8'))
+        for name in FILES:
+            data = (STATIC / name).read_bytes()
+            with self.subTest(file=name):
+                self.assertLessEqual(len(data), record['files'][name]['gate']['raw'])
+                self.assertLessEqual(len(Compressor.compress_gzip(data)), record['files'][name]['gate']['whitenoise_gzip'])
+
+
+class NodeRunnerTests(SimpleTestCase):
+    def setUp(self):
+        self.node = shutil.which('node')
+        if self.node is None:
+            self.skipTest('node is not installed; the browser logic tests need it')
+
+    def test_the_page_logic_tests_pass_counted_strictly(self):
+        # node counts a file that registers no tests (an early return, an emptied file) as passing, so exit 0 and
+        # '# fail 0' prove nothing alone: every declared test must pass, none skipped or todo, at least MIN_DECLARED of
+        # them, and the named ones among the passes
+        text = NODE_FILE.read_text(encoding='utf-8')
+        declared = len(re.findall(r'(?m)^test(?:\.(?:skip|todo|only))?\(', text))
+        result = subprocess.run([self.node, '--test', '--test-reporter=tap', str(NODE_FILE)], cwd=ROOT, capture_output=True,
+                                text=True, timeout=300, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout[-4000:] + result.stderr[-2000:])
+
+        def total(name):
+            return [int(n) for n in re.findall(rf'(?m)^# {name} (\d+)$', result.stdout)]
+        self.assertGreaterEqual(declared, MIN_DECLARED)
+        self.assertEqual(total('fail')[-1:], [0], result.stdout[-2000:])
+        self.assertEqual((total('skipped')[-1:], total('todo')[-1:]), ([0], [0]), result.stdout[-2000:])
+        self.assertTrue(total('pass') and total('pass')[-1] >= declared, (total('pass'), declared))
+        for name in NAMED_TESTS:
+            with self.subTest(named=name):
+                self.assertRegex(result.stdout, rf'(?m)^ok \d+ - {re.escape(name)}$')
+
+    def test_the_scripts_parse(self):
+        for name in SCRIPTS:
+            result = subprocess.run([self.node, '--check', str(STATIC / name)], capture_output=True, text=True, timeout=60,
+                                    check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)

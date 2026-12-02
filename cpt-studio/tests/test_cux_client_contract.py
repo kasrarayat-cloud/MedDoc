@@ -77,7 +77,9 @@ VERSION_COPIES = (
     'tests/test_api_customer.py', 'tests/test_stale_actions.py', 'tests/frontend/app.test.cjs',
     'ops/test_verify_login.py', 'ops/test_walk.cjs', 'ops/verification/test_contract_v2.py', 'API.md',
     'CORE-UX-DESIGN.md', 'ops/INSTALL.md', 'studio/api.py', 'studio/customer.py', 'ops/dev_preview_server.cjs',
-    'ARCHITECTURE.md', 'tests/frontend/session_news_browser.cjs')
+    'ARCHITECTURE.md', 'tests/frontend/session_news_browser.cjs',
+    # Dictation Studio's page script (DS-29, the build plan's D-DB-9): release 3's value until the integration's bump
+    'dictation/static/dictation/dictation.js')
 # The customer API's downloads, each a browser navigation that sends no header of the page's and so outside the contract
 # (studio.client_contract): a report's download and the in-page view of the original (api_view(contract=False)), and the
 # record bundle (studio.bundle_api, release 1's D2). ContractTests proves the server serves each without the header

@@ -1,0 +1,41 @@
+{
+  "about": "Dictation Studio's static files and their size gates (DS-29; SPEC 3.2 'The files'): each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (whitenoise.compress.Compressor.compress_gzip, what collectstatic serves; tests/test_dictation_assets.py) and node's zlib at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate is never raised silently: a change here is a commit that says why. Release 3's static-weight gate covers app.js and styles.css only and is untouched.",
+  "files": {
+    "dictation.js": {
+      "measured": {
+        "raw": 101021,
+        "whitenoise_gzip": 28771,
+        "node_gzip9": 28875
+      },
+      "gate": {
+        "raw": 111124,
+        "whitenoise_gzip": 31649,
+        "node_gzip9": 31763
+      }
+    },
+    "dictation-worklet.js": {
+      "measured": {
+        "raw": 13670,
+        "whitenoise_gzip": 4249,
+        "node_gzip9": 4242
+      },
+      "gate": {
+        "raw": 15037,
+        "whitenoise_gzip": 4674,
+        "node_gzip9": 4667
+      }
+    },
+    "dictation.css": {
+      "measured": {
+        "raw": 6423,
+        "whitenoise_gzip": 2114,
+        "node_gzip9": 2120
+      },
+      "gate": {
+        "raw": 7066,
+        "whitenoise_gzip": 2326,
+        "node_gzip9": 2332
+      }
+    }
+  }
+}

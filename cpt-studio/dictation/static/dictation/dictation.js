@@ -1,0 +1,2383 @@
+'use strict';
+// QuillMD Dictation Studio's page (DS-28 to DS-31; revision 5's V1-D-3, -4, -9, -16, -19 to -21, -24 and -26).
+//
+// Three steps on one page: Dictate, Review and Sign. Push to talk records through an AudioWorklet
+// (dictation-worklet.js: a pre-roll ring, a post-roll, 16 kHz mono 16-bit samples, offsets that are the dictation's);
+// this script cuts the takes into 15-second segments, sends each with its offsets, and sends a failed one again with the
+// same index and key. The microphone is armed only on the Dictate screen and released, every track stopped and the audio
+// context closed, at Finish, Discard, the cap, on leaving the screen, on a hidden tab, at the idle warning and at every
+// end of the wipe list (the sign-out, the idle end, a 401, a forced password change, another tab's sign-out, a 404 of the
+// dictation, pagehide); every audio buffer it held is overwritten with zeros then. Audio and typed text live in page
+// memory only: nothing is written to Web Storage, IndexedDB or the Cache API, but for the session channel's own fallback
+// message, which holds a deadline or a sign-out and the session's tag. Review draws the transcript with tap-to-hear
+// (the stored recording fetched in parts, joined and decoded by the Web Audio API: no media element, so the site's
+// policy needs no media source), then the note exactly as it prints, every word it leaves out struck through at its place
+// in its line of transcript, each one the doctor's own act. Every time and date shown is the server's text. The page's
+// idle timer speaks exactly the doctors' protocol (app.js): the channel, the message types, the tag, the fallback.
+// Server text is escaped wherever it is drawn; nothing builds code from a string.
+
+const CLIENT_HEADER = 'X-CPT-Studio-Client';
+const CLIENT_VERSION = 'customer-2026-11-28';
+const POLL_HEADER = 'X-CPT-Poll';
+const ACTIVITY_URL = '/session/activity';
+const ACTIVITY_EVERY_MS = 60000;  // the activity ping goes at most once a minute
+const ACTIVITY_INPUTS = ['pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'];
+const SESSION_CHANNEL = 'cpt-studio-session';  // the tabs of this browser share one idle timer (app.js)
+const ACCOUNT_REQUIRED_URL = '/account/?required=1';
+const DEFAULT_IDLE_SECONDS = 900;
+const RETRY_MS = 15000;
+const PAGE_PATH = '/dictation/';
+const API = '/api/dictations';
+const PRINT_NAME_URL = '/api/dictation-print-name';
+
+const OUTPUT_RATE = 16000;
+const SAMPLES_PER_MS = OUTPUT_RATE / 1000;
+const SEGMENT_SAMPLES = 15 * OUTPUT_RATE;  // 15 seconds: 480,000 bytes
+const CAP_BYTES = 28800000;  // 15 minutes of pressed audio (DS-D-6)
+const CAP_SAMPLES = CAP_BYTES / 2;
+const MAX_SEGMENTS = 60;
+const FULL_SCALE = 32767;
+const DRIFT_SHARE = 0.01;  // V1-D-24: a take whose sample count is off its own clock by more than 1%
+const CLIP_SHARE = 0.001;  // V1-D-24: a take with 0.1% or more of its samples at full scale
+const EDGE_MS = 50;  // V1-D-12 (c): a first or last word within 50 ms of a measured edge is at risk
+const HEAR_PAD_S = 0.5;  // tap a word: from half a second before it to half a second after
+const STOP_WAIT_MS = 1500;
+const POLL_MS = 3000;
+const MICROPHONE = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+const TYPED_FIELDS = [
+  ['patient', 'Patient', 'text'], ['date_of_birth', 'Date of birth', 'date'], ['date_of_service', 'Date of service', 'date'],
+  ['place_of_service', 'Place of service', 'text'], ['insurance', 'Insurance', 'select'],
+  ['referring_clinician', 'Referring clinician', 'text'],
+];
+const INSURANCE_CHOICES = [['medicare', 'Medicare'], ['medicaid', 'Medicaid'], ['commercial', 'Commercial or other'],
+  ['unknown', 'Not sure']];
+
+const PRESS_TEXT = 'Press, then speak; let go after your last word. It also records a moment before you press and after you let go.';
+const BROWSER_TEXT = 'Dictation Studio works in desktop Chrome and Edge only.';
+const SYNTHETIC_TEXT = 'This dictation is synthetic. It contains no real patient information.';
+const REFUSAL_TEXT = 'The note could not be written from this dictation. Try again, or discard it.';
+const DRAFT_TEXT = 'Draft written by the AI assistant from your dictation. Check it before you sign.';
+const CAP_TEXT = 'Recording stopped at 15:00, the most one dictation can hold. Finish it, or discard it; the rest is a new dictation.';
+const CANNOT_RECORD_TEXT = 'This browser cannot record here. Use desktop Chrome or Edge.';
+const MIC_REFUSED_TEXT = 'The microphone could not be used. Allow it for this site in the browser, then try again.';
+const OFFLINE_TEXT = 'The server could not be reached. Check the connection and try again.';
+const OUTDATED_TEXT = 'Dictation Studio was updated. Reload this page to continue.';
+const SIGNED_OUT_TEXT = 'Your session has ended. Sign in again.';
+const GONE_TEXT = 'This dictation was discarded or deleted, so it is no longer here.';
+const OFF_TEXT = 'Dictation Studio is not available for your account now.';
+const UNREADABLE_TEXT = 'The server answered in a way this page cannot read. Reload the page and try again.';
+const IDLE_TEXT = 'You will be signed out after a while without activity. The microphone is off; press the button again when you are back.';
+const SESSION_CAP_TEXT = 'This session has reached its time limit. The microphone is off; finish what you are typing, then sign in again.';
+const SENDING_TEXT = 'Sending the recording…';
+const STATE_LABELS = {
+  recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
+  writing: 'Writing the note', review: 'Note ready to review', signed: 'Signed', failed: 'Needs your action',
+};
+const REASON_LABELS = {
+  filler: 'Filler', spoken_command: 'Spoken command', not_for_the_note: 'Not for the note',
+  self_correction: 'Self-correction', repetition: 'Repetition', identifier: 'The patient\'s identity', other: 'Other',
+};
+const MACHINE_WORD = /^[a-z][a-z0-9_]*$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const OFFSETS = /^[0-9]+(?:,[0-9]+)*$/;
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;', '`': '&#x60;' };
+
+// The browser objects the page uses, each reached through here so the node tests can put fakes in their place.
+const env = {
+  fetch: (...args) => globalThis.fetch(...args),
+  media: () => globalThis.navigator?.mediaDevices,
+  AudioContext: () => globalThis.AudioContext,
+  AudioWorkletNode: () => globalThis.AudioWorkletNode,
+  BroadcastChannel: () => globalThis.BroadcastChannel,
+  storage: () => globalThis.localStorage,
+  now: () => (typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now()),
+  wall: () => Date.now(),
+  setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+  clearTimeout: id => globalThis.clearTimeout(id),
+  uuid: () => globalThis.crypto.randomUUID(),
+  assign: url => globalThis.location.assign(url),
+  hash: () => String(globalThis.location?.hash || ''),
+  setHash: value => { globalThis.location.hash = value; },
+  document: () => (typeof document === 'undefined' ? null : document),
+  listen: (type, handler) => globalThis.addEventListener?.(type, handler),
+};
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"'`]/g, ch => HTML_ESCAPES[ch]);
+}
+
+function text(value) {
+  return typeof value === 'string' ? value : '';
+}
+
+function items(value) {
+  return Array.isArray(value) ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item)) : [];
+}
+
+function strings(value) {
+  return Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+}
+
+function $(selector) {
+  return env.document()?.querySelector(selector) || null;
+}
+
+function $$(selector) {
+  return [...(env.document()?.querySelectorAll(selector) || [])];
+}
+
+function durationText(samples) {
+  const total = Math.floor(Math.max(0, samples) / OUTPUT_RATE);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function delay(ms) {
+  return new Promise(resolve => env.setTimeout(resolve, ms));
+}
+
+// --- the digest of the text the page showed (the sign request's N12 value; the server composes the same text again) ---
+const DIGEST_START = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+const DIGEST_ROUND = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+function rotate(value, by) {
+  return (value >>> by) | (value << (32 - by));
+}
+
+// The standard 256-bit digest (FIPS 180-4) of the text's UTF-8 bytes, as 64 lower-case hex digits.
+function textDigest(value) {
+  const bytes = new TextEncoder().encode(String(value));
+  const total = Math.ceil((bytes.length + 9) / 64) * 64;
+  const padded = new Uint8Array(total);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  const bits = bytes.length * 8;
+  view.setUint32(total - 8, Math.floor(bits / 0x100000000));
+  view.setUint32(total - 4, bits >>> 0);
+  const h = DIGEST_START.slice();
+  const w = new Uint32Array(64);
+  for (let offset = 0; offset < total; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotate(w[i - 15], 7) ^ rotate(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotate(w[i - 2], 17) ^ rotate(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, k] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (k + (rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)) + ((e & f) ^ (~e & g)) + DIGEST_ROUND[i] + w[i]) >>> 0;
+      const t2 = ((rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      k = g;
+      g = f;
+      f = e;
+      e = (d + t1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) >>> 0;
+    }
+    const next = [a, b, c, d, e, f, g, k];
+    for (let i = 0; i < 8; i++) h[i] = (h[i] + next[i]) >>> 0;
+  }
+  w.fill(0);
+  padded.fill(0);
+  return h.map(word => word.toString(16).padStart(8, '0')).join('');
+}
+
+// --- the idle timer: the doctors' protocol, copied (app.js B5) ---------------------------------------------------------
+const idle = {
+  deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null, timer: 0,
+  channel: null, gone: false, started: false, session: '', capClosed: 0, held: 0, warned: false,
+};
+
+function seconds(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+// The seconds the server put on the page (studio.sessions.page_config) and the session's tag, read as app.js reads them.
+function pageSession(dataset) {
+  const data = dataset || {};
+  const number = value => (typeof value === 'string' && value.trim() !== '' ? seconds(value) : null);
+  return { idle: number(data.idleSeconds), cap: number(data.capSeconds), warning: number(data.warningSeconds),
+    session: typeof data.session === 'string' ? data.session : '' };
+}
+
+function armFromPage(dataset, now = env.wall()) {
+  const config = pageSession(dataset);
+  idle.session = config.session;
+  adoptDeadline(now + (config.idle ?? DEFAULT_IDLE_SECONDS) * 1000, config.warning === null ? null : config.warning * 1000,
+    false, config.cap === null ? null : now + config.cap * 1000);
+}
+
+// Every message names this tab's session; a BroadcastChannel, else the one storage key the channel falls back to.
+function shareSession(message) {
+  const data = { ...message, session: idle.session, at: env.wall() };
+  try {
+    if (idle.channel) {
+      idle.channel.postMessage(data);
+      return;
+    }
+  } catch {
+    // fall through to the storage events
+  }
+  try {
+    env.storage().setItem(SESSION_CHANNEL, JSON.stringify(data));
+  } catch {
+    // no storage here: this tab keeps its own timer
+  }
+}
+
+// Another tab's news: acted on when it is of this tab's session; any other (session_news.js's {type: 'page'} of
+// another session included) makes this tab ask the server which session it is in, marked a poll, never adopt it.
+function receiveSession(message) {
+  if (!message || typeof message !== 'object' || idle.gone) return;
+  if (message.session !== idle.session) {
+    checkSession();
+    return;
+  }
+  if (message.type === 'deadline') adoptDeadline(Number(message.deadline), Number(message.warningMs), false, Number(message.cap));
+  else if (message.type === 'signed-out') leaveSignedOut(message.reason === 'idle' ? 'idle' : 'expired');
+}
+
+function openSessionChannel() {
+  try {
+    const Channel = env.BroadcastChannel();
+    idle.channel = typeof Channel === 'function' ? new Channel(SESSION_CHANNEL) : null;
+    if (idle.channel) idle.channel.onmessage = event => receiveSession(event.data);
+  } catch {
+    idle.channel = null;
+  }
+  try {
+    env.listen('storage', event => {
+      if (event.key !== SESSION_CHANNEL || !event.newValue) return;
+      try {
+        receiveSession(JSON.parse(event.newValue));
+      } catch {
+        // not a message of this protocol
+      }
+    });
+  } catch {
+    // no storage events here
+  }
+}
+
+function idleStep(deadline, warningMs, now) {
+  if (!Number.isFinite(deadline) || deadline <= 0) return { step: 'wait', in: null, left: null };
+  if (now >= deadline) return { step: 'out', in: 0, left: 0 };
+  if (now >= deadline - warningMs) return { step: 'warn', in: deadline - now, left: deadline - now };
+  return { step: 'wait', in: deadline - warningMs - now, left: deadline - now };
+}
+
+function adoptDeadline(deadline, warningMs, share = true, cap = null) {
+  if (Number.isFinite(warningMs) && warningMs > 0) idle.warningMs = warningMs;
+  let moved = false;
+  if (Number.isFinite(deadline) && deadline > idle.idleEnd) {
+    idle.idleEnd = deadline;
+    moved = true;
+  }
+  if (Number.isFinite(cap) && cap > 0 && (!idle.capEnd || cap < idle.capEnd)) {
+    idle.capEnd = cap;
+    moved = true;
+  }
+  if (!moved) return;
+  idle.deadline = idle.capEnd ? Math.min(idle.idleEnd, idle.capEnd) : idle.idleEnd;
+  if (share) shareSession({ type: 'deadline', deadline: idle.idleEnd, cap: idle.capEnd, warningMs: idle.warningMs });
+  scheduleIdle();
+}
+
+function applySessionAnswer(data, share) {
+  const tag = typeof data?.session === 'string' ? data.session : '';
+  if (tag && idle.session && tag !== idle.session) {
+    leaveSignedOut('expired');
+    return;
+  }
+  const left = seconds(data?.idle_seconds);
+  const cap = seconds(data?.cap_seconds);
+  const lead = seconds(data?.warning_seconds);
+  const now = env.wall();
+  if (left !== null) adoptDeadline(now + left * 1000, lead === null ? null : lead * 1000, share, cap === null ? null : now + cap * 1000);
+}
+
+function sendActivity() {
+  if (idle.gone) return Promise.resolve();
+  if (idle.pinging) return idle.pinging;
+  idle.lastPing = env.wall();
+  idle.pinging = (async () => {
+    try {
+      applySessionAnswer(await api(ACTIVITY_URL, { method: 'POST', json: {} }), true);
+    } catch (error) {
+      if (error?.status !== 401) idle.lastPing = env.wall() - ACTIVITY_EVERY_MS + RETRY_MS;
+    } finally {
+      idle.pinging = null;
+    }
+  })();
+  return idle.pinging;
+}
+
+function checkSession() {
+  if (idle.gone) return Promise.resolve();
+  if (idle.checking) return idle.checking;
+  idle.checking = (async () => {
+    try {
+      applySessionAnswer(await api(ACTIVITY_URL, { method: 'POST', json: {}, poll: true }), false);
+    } catch {
+      // a 401 has already ended the page; offline, the timer stands
+    } finally {
+      idle.checking = null;
+    }
+  })();
+  return idle.checking;
+}
+
+function noteInput() {
+  if (idle.gone || idle.pinging) return;
+  if (env.wall() - idle.lastPing >= ACTIVITY_EVERY_MS) sendActivity();
+}
+
+// DS-D-7: a held talk button is the doctor's input, so it pings at most once a minute while held; a released one is a
+// doctor thinking or away, and counts as nothing.
+function holdPings(held) {
+  env.clearTimeout(idle.held);
+  idle.held = 0;
+  if (!held || idle.gone) return;
+  noteInput();
+  const tick = () => {
+    noteInput();
+    idle.held = env.setTimeout(tick, ACTIVITY_EVERY_MS);
+  };
+  idle.held = env.setTimeout(tick, ACTIVITY_EVERY_MS);
+}
+
+function capFirst() {
+  return Boolean(idle.capEnd) && idle.capEnd <= idle.idleEnd;
+}
+
+function warningTitle(ms) {
+  const minutes = Math.max(1, Math.ceil(ms / 60000));
+  const unit = minutes === 1 ? 'minute' : 'minutes';
+  return capFirst() ? `Your session ends in ${minutes} ${unit}` : `You will be signed out in ${minutes} ${unit}`;
+}
+
+function scheduleIdle() {
+  env.clearTimeout(idle.timer);
+  if (idle.gone) return;
+  const next = idleStep(idle.deadline, idle.warningMs, env.wall());
+  if (next.step === 'out') {
+    signOutIdle(capFirst() ? 'expired' : 'idle');
+    return;
+  }
+  if (next.step === 'warn' && !(capFirst() && idle.capClosed === idle.capEnd)) showIdleWarning(next.left);
+  else hideIdleWarning();
+  if (next.in === null) return;
+  idle.timer = env.setTimeout(scheduleIdle, next.step === 'warn' ? Math.min(1000, next.in) : Math.max(1000, next.in));
+}
+
+// The idle warning releases the microphone (a take ends at once, its segment is sent); the doctor arms it again by
+// coming back to the Dictate screen.
+function showIdleWarning(left) {
+  if (!idle.warned) {
+    idle.warned = true;
+    pauseRecording('idle-warning');
+  }
+  const dialog = $('#idleDialog');
+  if (!dialog) return;
+  const title = $('#idleTitle');
+  if (title) title.textContent = warningTitle(left);
+  const copy = $('#idleText');
+  if (copy) copy.textContent = capFirst() ? SESSION_CAP_TEXT : IDLE_TEXT;
+  const stay = $('#idleStay');
+  if (stay) stay.hidden = capFirst();
+  const close = $('#idleClose');
+  if (close) close.hidden = !capFirst();
+  if (!dialog.open && typeof dialog.showModal === 'function') dialog.showModal();
+}
+
+function hideIdleWarning() {
+  const dialog = $('#idleDialog');
+  const was = idle.warned;
+  idle.warned = false;
+  if (dialog?.open) dialog.close();
+  if (was) maybeArm();
+}
+
+function leaveSignedOut(reason) {
+  if (idle.gone) return;
+  idle.gone = true;
+  env.clearTimeout(idle.timer);
+  endAll('signed-out');
+  goToLogin(reason);
+}
+
+function sessionEnded(reason) {
+  if (!idle.gone) shareSession({ type: 'signed-out', reason });
+  idle.gone = true;
+  env.clearTimeout(idle.timer);
+  endAll('session-ended');
+  goToLogin(reason);
+}
+
+function signOutIdle(reason = 'idle') {
+  if (idle.gone) return;
+  idle.gone = true;
+  env.clearTimeout(idle.timer);
+  shareSession({ type: 'signed-out', reason });
+  endAll('idle-end');
+  page.leaving = true;
+  const form = $('#signoutForm');
+  if (!form) return;
+  form.setAttribute('action', `/logout/?reason=${reason === 'expired' ? 'expired' : 'idle'}`);
+  form.submit?.();
+}
+
+function goToLogin(reason = 'expired') {
+  if (page.leaving) return;
+  page.leaving = true;
+  env.assign(`/login/?${new URLSearchParams({ reason, next: PAGE_PATH })}`);
+}
+
+function goToAccount() {
+  if (page.leaving) return;
+  endAll('password-change');
+  page.leaving = true;
+  env.assign(ACCOUNT_REQUIRED_URL);
+}
+
+// The sign-out form sent (the idle end submits it too): every tab of the session is told, and this one wipes first.
+function onSignOut() {
+  if (!idle.gone) shareSession({ type: 'signed-out', reason: 'expired' });
+  idle.gone = true;
+  env.clearTimeout(idle.timer);
+  endAll('sign-out');
+}
+
+function startIdleWatch(dataset) {
+  if (idle.started) return;
+  idle.started = true;
+  armFromPage(dataset);
+  openSessionChannel();
+  const doc = env.document();
+  for (const type of ACTIVITY_INPUTS) doc?.addEventListener(type, noteInput, { capture: true, passive: true });
+  doc?.addEventListener('visibilitychange', () => { if (!doc.hidden) scheduleIdle(); });
+  $('#signoutForm')?.addEventListener('submit', onSignOut);
+  sendActivity();
+}
+
+// --- the server ---------------------------------------------------------------------------------------------------------
+class ApiError extends Error {
+  constructor(message, status = 0, data = null) {
+    super(message);
+    this.status = status;
+    this.data = data;
+  }
+}
+
+function readCookie(cookies, name) {
+  for (const part of String(cookies || '').split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0 || part.slice(0, index).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(index + 1).trim());
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+function csrfValue() {
+  const doc = env.document();
+  const name = globalThis.location?.protocol === 'https:' ? '__Host-cptstudio_csrf' : 'cptstudio_csrf';
+  return readCookie(doc?.cookie, name) || $('input[name="csrfmiddlewaretoken"]')?.value || '';
+}
+
+function signedOutReason(data) {
+  return data?.error === 'signed_out' && data.reason === 'idle' ? 'idle' : 'expired';
+}
+
+function isClientOutdated(status, data) {
+  return status === 409 && Boolean(data) && typeof data === 'object' && data.error_code === 'client_outdated';
+}
+
+function errorText(status, data) {
+  const served = typeof data?.error === 'string' ? data.error.trim() : '';
+  if (served && !MACHINE_WORD.test(served)) return served;
+  if (status === 429) return 'Too many requests in a short time. Wait a minute, then try again.';
+  if (status === 400) return 'This could not be saved. Check what you typed and try again.';
+  if (status === 404) return GONE_TEXT;
+  if (status === 409) return 'This is not available right now. The page now shows the latest.';
+  if (status === 413) return 'This piece of the recording is too large to send.';
+  if (status >= 500) return 'The server could not do this just now. Try again in a moment.';
+  return 'This did not work. Reload the page and try again.';
+}
+
+// The dictation a path names, for a 404 that means it was discarded or deleted elsewhere.
+function dictationOf(path) {
+  const match = /^\/api\/dictations\/([0-9a-f-]{36})(?:[/?]|$)/.exec(path);
+  return match && UUID.test(match[1]) ? match[1] : '';
+}
+
+async function call(path, { method = 'GET', json, body, headers: extra = {}, poll = false } = {}) {
+  const headers = { Accept: 'application/json', [CLIENT_HEADER]: CLIENT_VERSION, ...extra };
+  if (poll) headers[POLL_HEADER] = '1';
+  if (method !== 'GET') headers['X-CSRFToken'] = csrfValue();
+  let payload = body;
+  if (json !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(json);
+  }
+  let response;
+  try {
+    response = await env.fetch(path, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store' });
+  } catch {
+    throw new ApiError(OFFLINE_TEXT, 0);
+  }
+  const isJson = (response.headers?.get?.('Content-Type') || '').includes('application/json');
+  if (response.status === 401 || (response.redirected && String(response.url || '').includes('/login'))) {
+    const answer = isJson ? await response.json().catch(() => null) : null;
+    sessionEnded(signedOutReason(answer));
+    throw new ApiError(SIGNED_OUT_TEXT, 401);
+  }
+  return { response, isJson };
+}
+
+// One call to a Dictation route or the session ping: a 401 ends the page (every tab is told), a forced password change
+// goes to the account page, an old build is told to reload, the gate's own 404 (Dictation switched off for this
+// account) and a 404 of the dictation itself are ends of the wipe list. An act's answer may be empty; a read must be JSON.
+async function api(path, options = {}) {
+  const { response, isJson } = await call(path, options);
+  const data = isJson ? await response.json().catch(() => null) : null;
+  if (response.status === 403 && data?.error === 'password_change_required') {
+    goToAccount();
+    throw new ApiError('Choose a new password to continue.', 403, data);
+  }
+  if (isClientOutdated(response.status, data)) {
+    showUpdateNotice();
+    throw new ApiError(OUTDATED_TEXT, 409, data);
+  }
+  if (response.status === 404 && path.startsWith('/api/dictation')) {
+    if (!isJson) {
+      studioGone();
+      throw new ApiError(OFF_TEXT, 404, data);
+    }
+    const gone = dictationOf(path);
+    if (gone) dictationGone(gone);
+  }
+  if (!response.ok) throw new ApiError(errorText(response.status, data), response.status, data);
+  if (data && typeof data === 'object') return data;
+  if ((options.method || 'GET') !== 'GET') return {};
+  throw new ApiError(UNREADABLE_TEXT, response.status);
+}
+
+// A part of the stored recording, as bytes (V1-D-4); never cached (every Dictation answer is no-store).
+async function apiBytes(path) {
+  const { response, isJson } = await call(path);
+  if (!response.ok) {
+    const data = isJson ? await response.json().catch(() => null) : null;
+    if (response.status === 404 && !isJson) studioGone();
+    else if (response.status === 404) dictationGone(dictationOf(path));
+    throw new ApiError(errorText(response.status, data), response.status, data);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+function retryable(error) {
+  const status = error?.status ?? 0;
+  return status === 0 || status === 429 || status >= 500;
+}
+
+// --- capture counts and edge counts (V1-D-24, V1-D-12 (c)) -----------------------------------------------------------
+// A take's two capture flags: its sample count off its own clock (the press to its last release, or to the cut that
+// ended it) plus its pre-roll and post-roll as applied by more than 1%; and 0.1% or more of its samples at full scale.
+function captureFlags(take, receivedAt) {
+  const end = take.releaseT ?? take.cutT ?? receivedAt;
+  const clockMs = end - take.pressT;
+  const expected = clockMs * SAMPLES_PER_MS + take.preroll + take.postroll;
+  const drift = !(Number.isFinite(expected) && expected >= 0) || Math.abs(take.samples - expected) > DRIFT_SHARE * expected;
+  const clipped = take.samples > 0 && take.fullScale >= CLIP_SHARE * take.samples;
+  return { drift, clipped };
+}
+
+function offsetsOf(value) {
+  if (typeof value === 'string') return value === '' ? [] : OFFSETS.test(value) ? value.split(',').map(Number) : null;
+  if (Array.isArray(value)) return value.every(Number.isSafeInteger) ? value.slice() : null;
+  return value === undefined || value === null ? [] : null;
+}
+
+// The takes the stored offsets describe (each segment's presses, pre-rolls and releases are dictation offsets, never a
+// segment's own): a take's first sample is its press less its pre-roll; it ends where the next take begins, the last at
+// the recording's end; its release is the one release inside it, else its end (it was cut). A take after the first whose
+// pre-roll is shorter than the full ring is a seam: the page arms the ring full before the first press of a dictation
+// that already holds audio, so only a cut at the previous take's last sample shortens it. null when the offsets cannot
+// be read (no counts are given then).
+function storedTakes(segments, totalSamples, prerollFull) {
+  const presses = [];
+  const prerolls = [];
+  const releases = [];
+  for (const segment of items(segments).slice().sort((a, b) => a.index - b.index)) {
+    const p = offsetsOf(segment.presses);
+    const r = offsetsOf(segment.prerolls);
+    const e = offsetsOf(segment.releases);
+    if (!p || !r || !e || p.length !== r.length) return null;
+    presses.push(...p);
+    prerolls.push(...r);
+    releases.push(...e);
+  }
+  const takes = presses.map((press, k) => ({ press, preroll: prerolls[k], first: press - prerolls[k] }))
+    .sort((a, b) => a.first - b.first);
+  takes.forEach((take, k) => {
+    take.end = k + 1 < takes.length ? takes[k + 1].first : totalSamples;
+    const inside = releases.filter(at => at >= take.press && at <= take.end);
+    take.release = inside.length ? Math.max(...inside) : take.end;
+    take.seam = k > 0 && take.preroll < prerollFull;
+  });
+  return takes;
+}
+
+function msOf(secondsValue) {
+  return Math.round(secondsValue * 1e6) / 1e3;
+}
+
+// Counts (1) and (1b) over the stored answer's word times: a take's first word starting less than EDGE_MS after the
+// take's first sample (or before it) is at risk, as is a last word ending less than EDGE_MS before the take's last sample
+// ends (or after it); neither is counted at a seam, where no sample was lost. A take spans its first sample's start,
+// first / 16 ms, to its last sample's end, end / 16 ms. Also the two tallies the first doctor's gate
+// needs five of: takes with a whole pre-roll whose first word began before the press, and takes ending at a measured
+// edge whose last word ended after the release. Numbers only.
+function edgeCounts(takes, words, prerollFull) {
+  const timed = items(words).filter(word => Number.isFinite(word.start) && Number.isFinite(word.end) && word.end >= word.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  const counts = { takes: takes.length, first_at_risk: 0, last_at_risk: 0, began_before_press: 0, ended_after_release: 0 };
+  takes.forEach((take, k) => {
+    const next = takes[k + 1];
+    const fromMs = take.first / SAMPLES_PER_MS;
+    const endMs = take.end / SAMPLES_PER_MS;
+    const inside = timed.filter(word => msOf(word.end) > fromMs && msOf(word.start) < endMs);
+    if (!inside.length) return;
+    const firstWord = inside[0];
+    const lastWord = inside.reduce((a, b) => (b.end > a.end ? b : a));
+    if (!take.seam) {
+      if (msOf(firstWord.start) - fromMs < EDGE_MS) counts.first_at_risk += 1;
+      if (take.preroll >= prerollFull && msOf(firstWord.start) < take.press / SAMPLES_PER_MS) counts.began_before_press += 1;
+    }
+    if (!(next && next.seam)) {
+      if (endMs - msOf(lastWord.end) < EDGE_MS) counts.last_at_risk += 1;
+      if (msOf(lastWord.end) > take.release / SAMPLES_PER_MS) counts.ended_after_release += 1;
+    }
+  });
+  return counts;
+}
+
+// --- segments ---------------------------------------------------------------------------------------------------------
+// Takes cut into segments of SEGMENT_SAMPLES (15 seconds), each sent with the presses and pre-rolls of the takes whose
+// first sample is in it and the last release of each take whose last sample is in it, all dictation offsets. A full
+// segment stays open until a later sample arrives, so a take cut at once right at its end still finds it.
+class Segmenter {
+  constructor({ startOffset = 0, nextIndex = 1, segmentSamples = SEGMENT_SAMPLES, maxSegments = MAX_SEGMENTS } = {}) {
+    this.offset = startOffset;
+    this.nextIndex = nextIndex;
+    this.segmentSamples = segmentSamples;
+    this.maxSegments = maxSegments;
+    this.open = [];
+    this.sealed = [];
+    this.pending = [];
+    this.full = false;
+    this.lost = 0;
+  }
+
+  openSegment() {
+    if (this.nextIndex > this.maxSegments) {
+      this.full = true;
+      return null;
+    }
+    const segment = { index: this.nextIndex, start: this.offset, pcm: new Int16Array(this.segmentSamples), length: 0,
+      presses: [], prerolls: [], releases: [] };
+    this.nextIndex += 1;
+    this.open.push(segment);
+    return segment;
+  }
+
+  append(samples) {
+    let at = 0;
+    while (at < samples.length) {
+      let segment = this.open[this.open.length - 1];
+      if (!segment || segment.length === this.segmentSamples) segment = this.openSegment();
+      if (!segment) return;
+      const n = Math.min(samples.length - at, this.segmentSamples - segment.length);
+      segment.pcm.set(samples.subarray(at, at + n), segment.length);
+      segment.length += n;
+      at += n;
+      this.offset += n;
+    }
+    this.pending = this.pending.filter(start => !this.place(start));
+  }
+
+  holding(offset) {
+    return this.open.find(segment => offset >= segment.start && offset < segment.start + segment.length) || null;
+  }
+
+  place(start) {
+    const segment = this.holding(start.first);
+    if (!segment) return false;
+    segment.presses.push(start.press);
+    segment.prerolls.push(start.preroll);
+    return true;
+  }
+
+  noteStart(event) {
+    const start = { first: event.first, press: event.press, preroll: event.preroll };
+    if (this.place(start)) return;
+    if (start.first >= this.offset) this.pending.push(start);
+    else this.lost += 1;
+  }
+
+  noteEnd(event) {
+    const waiting = this.pending.findIndex(start => start.first === event.first);
+    if (waiting >= 0) this.pending.splice(waiting, 1);
+    if (!(event.samples > 0)) return;  // a take that kept no sample sends nothing
+    const segment = this.holding(event.end - 1);
+    if (segment) segment.releases.push(event.release);
+    else this.lost += 1;
+  }
+
+  seal(segment) {
+    const bytes = new Uint8Array(segment.length * 2);
+    const view = new DataView(bytes.buffer);
+    for (let i = 0; i < segment.length; i++) view.setInt16(i * 2, segment.pcm[i], true);
+    segment.pcm.fill(0);
+    return { index: segment.index, start: segment.start, samples: segment.length, bytes, presses: segment.presses,
+      prerolls: segment.prerolls, releases: segment.releases, key: '' };
+  }
+
+  settle() {
+    while (this.open.length > 1) this.sealed.push(this.seal(this.open.shift()));
+  }
+
+  sealAll() {
+    for (const segment of this.open) this.sealed.push(this.seal(segment));
+    this.open = [];
+    this.pending = [];
+  }
+
+  wipe() {
+    for (const segment of this.open) segment.pcm.fill(0);
+    for (const segment of this.sealed) segment.bytes.fill(0);
+    this.open = [];
+    this.sealed = [];
+    this.pending = [];
+  }
+}
+
+function segmentHeaders(segment) {
+  return {
+    'Content-Type': 'application/octet-stream', 'X-Dictation-Segment': String(segment.index), 'X-Dictation-Key': segment.key,
+    'X-Dictation-Presses': segment.presses.join(','), 'X-Dictation-Prerolls': segment.prerolls.join(','),
+    'X-Dictation-Releases': segment.releases.join(','),
+  };
+}
+
+function sendSegment(dictationId, segment) {
+  return api(`${API}/${dictationId}/segments`, { method: 'POST', body: segment.bytes, headers: segmentHeaders(segment) });
+}
+
+function appliedSettings(track) {
+  let settings = {};
+  try {
+    settings = (track && typeof track.getSettings === 'function' && track.getSettings()) || {};
+  } catch {
+    settings = {};
+  }
+  const kept = {};
+  for (const name of ['sampleRate', 'channelCount', 'sampleSize', 'latency', 'echoCancellation', 'noiseSuppression',
+    'autoGainControl']) {
+    if (typeof settings[name] === 'number' || typeof settings[name] === 'boolean') kept[name] = settings[name];
+  }
+  return kept;
+}
+
+// --- the recorder on the page's side ---------------------------------------------------------------------------------
+class Recorder {
+  constructor({ dictationId = '', startOffset = 0, nextIndex = 1, prerollMs = 400, postrollMs = 300, workletUrl = '',
+    send = sendSegment, onChange = () => {} } = {}) {
+    this.dictationId = dictationId;
+    this.segmenter = new Segmenter({ startOffset, nextIndex });
+    this.prerollSamples = prerollMs * SAMPLES_PER_MS;
+    this.postrollSamples = postrollMs * SAMPLES_PER_MS;
+    this.postrollMs = postrollMs;
+    this.workletUrl = workletUrl;
+    this.send = send;
+    this.onChange = onChange;
+    this.stored = { segments: nextIndex - 1, bytes: startOffset * 2 };
+    this.stream = null;
+    this.tracks = [];
+    this.context = null;
+    this.node = null;
+    this.source = null;
+    this.sink = null;
+    this.settings = {};
+    this.armed = false;
+    this.ready = false;
+    this.held = false;
+    this.stopped = '';
+    this.waiters = [];
+    this.takes = [];
+    this.capture = { drift: 0, clipped: 0 };
+    this.queue = [];
+    this.uploading = null;
+    this.retries = 0;
+    this.failed = null;
+    this.wiped = false;
+    this.ended = false;
+  }
+
+  get offset() {
+    return this.segmenter.offset;
+  }
+
+  async arm() {
+    if (this.wiped || this.ended || this.node || this.stopped) return false;
+    const media = env.media();
+    const Context = env.AudioContext();
+    const Node = env.AudioWorkletNode();
+    if (!media || typeof media.getUserMedia !== 'function' || typeof Context !== 'function' || typeof Node !== 'function') {
+      throw new ApiError(CANNOT_RECORD_TEXT);
+    }
+    let stream;
+    try {
+      stream = await media.getUserMedia({ audio: MICROPHONE, video: false });
+    } catch {
+      throw new ApiError(MIC_REFUSED_TEXT);
+    }
+    this.stream = stream;
+    this.tracks = typeof stream.getTracks === 'function' ? stream.getTracks() : [];
+    if (this.ended || this.wiped) {
+      this.releaseMic();
+      return false;
+    }
+    this.settings = appliedSettings(this.tracks[0]);
+    const context = new Context();
+    this.context = context;
+    try {
+      await context.audioWorklet.addModule(this.workletUrl);
+    } catch {
+      this.releaseMic();
+      throw new ApiError(CANNOT_RECORD_TEXT);
+    }
+    if (this.ended || this.wiped || !this.context) {
+      this.releaseMic();
+      return false;
+    }
+    const node = new Node(context, 'dictation-recorder', {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+      processorOptions: { prerollSamples: this.prerollSamples, postrollSamples: this.postrollSamples, capSamples: CAP_SAMPLES,
+        startOffset: this.segmenter.offset },
+    });
+    node.port.onmessage = event => this.receive(event.data);
+    const source = context.createMediaStreamSource(stream);
+    const sink = context.createGain();
+    sink.gain.value = 0;
+    source.connect(node);
+    node.connect(sink);
+    sink.connect(context.destination);
+    this.node = node;
+    this.source = source;
+    this.sink = sink;
+    if (context.state === 'suspended' && typeof context.resume === 'function') await context.resume();
+    this.armed = true;
+    // a dictation that already holds audio waits for a full ring before its first press, so a short pre-roll there is
+    // always a seam (storedTakes)
+    this.ready = this.segmenter.offset === 0;
+    this.onChange();
+    return true;
+  }
+
+  receive(message) {
+    const audio = message && message.audio;
+    if (this.wiped || !message || typeof message !== 'object') {
+      if (audio && typeof audio.fill === 'function') audio.fill(0);
+      return;
+    }
+    if (audio && audio.length) {
+      this.segmenter.append(audio);
+      audio.fill(0);
+    }
+    for (const event of items(message.events)) this.handle(event);
+    this.segmenter.settle();
+    this.collect();
+    if (this.segmenter.full && !this.stopped) this.cutNow('full');
+    this.onChange();
+  }
+
+  handle(event) {
+    if (event.type === 'take-start') {
+      this.segmenter.noteStart(event);
+    } else if (event.type === 'take-end') {
+      this.segmenter.noteEnd(event);
+      if (event.samples > 0) {
+        const flags = captureFlags(event, env.now());
+        if (flags.drift) this.capture.drift += 1;
+        if (flags.clipped) this.capture.clipped += 1;
+        this.takes.push({ first: event.first, press: event.press, preroll: event.preroll, release: event.release,
+          end: event.end, seam: Boolean(event.seam) });
+      }
+    } else if (event.type === 'ring-full') {
+      this.ready = true;
+    } else if (event.type === 'stopped') {
+      this.stopped = typeof event.reason === 'string' ? event.reason : 'stopped';
+      this.held = false;
+      const waiting = this.waiters;
+      this.waiters = [];
+      for (const resolve of waiting) resolve();
+      if (this.stopped === 'cap' || this.stopped === 'full') {
+        this.segmenter.sealAll();
+        this.collect();
+        this.releaseMic();
+        if (typeof page.onCap === 'function') page.onCap(this);
+      } else if (this.stopped === 'refused') {
+        // the server refused a segment: nothing more can be sent, so nothing more is recorded and the microphone is off
+        this.releaseMic();
+      }
+    }
+  }
+
+  collect() {
+    while (this.segmenter.sealed.length) this.queue.push(this.segmenter.sealed.shift());
+    this.pump();
+  }
+
+  // Segments go one at a time, in order; one that failed for a passing reason is sent again with the same index and
+  // key; one the server refused stops the sending and says why.
+  pump() {
+    if (this.uploading || !this.dictationId || this.wiped || this.failed || !this.queue.length) return this.uploading;
+    this.uploading = (async () => {
+      while (this.queue.length && !this.wiped && !this.failed) {
+        const segment = this.queue[0];
+        if (!segment.key) segment.key = env.uuid();
+        try {
+          await this.send(this.dictationId, segment);
+          this.stored.segments = segment.index;
+          this.stored.bytes += segment.samples * 2;
+          segment.bytes.fill(0);
+          this.queue.shift();
+          this.retries = 0;
+        } catch (error) {
+          if (this.wiped) break;
+          if (!retryable(error)) {
+            this.failed = error;
+            this.cutNow('refused');
+            break;
+          }
+          this.retries += 1;
+          await delay(Math.min(30000, 1000 * 2 ** Math.min(this.retries, 5)));
+        }
+      }
+    })().finally(() => {
+      this.uploading = null;
+      this.onChange();
+    });
+    return this.uploading;
+  }
+
+  async sent() {
+    while (this.queue.length && !this.wiped && !this.failed && this.dictationId) await this.pump();
+    if (this.failed) throw this.failed;
+  }
+
+  press() {
+    if (!this.node || !this.ready || this.stopped || this.held) return false;
+    this.held = true;
+    this.node.port.postMessage({ type: 'press', t: env.now() });
+    return true;
+  }
+
+  release() {
+    if (!this.held) return;
+    this.held = false;
+    if (this.node) this.node.port.postMessage({ type: 'release', t: env.now() });
+  }
+
+  ask(type, reason, waitMs) {
+    if (!this.node || this.stopped) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = env.setTimeout(resolve, waitMs);
+      this.waiters.push(() => {
+        env.clearTimeout(timer);
+        resolve();
+      });
+      this.held = false;
+      this.node.port.postMessage({ type, reason, t: env.now() });
+    });
+  }
+
+  cutNow(reason) {
+    if (this.node && !this.stopped) this.node.port.postMessage({ type: 'cut', reason, t: env.now() });
+  }
+
+  // Finish: a running post-roll runs out, the last segment is sealed and sent, the microphone released.
+  async finish() {
+    await this.ask('finish', 'finished', this.postrollMs + STOP_WAIT_MS);
+    this.segmenter.sealAll();
+    this.collect();
+    this.releaseMic();
+    await this.sent();
+  }
+
+  // A hidden tab, leaving the screen, the idle warning: the take ends at once, what was recorded is sealed and sent, the
+  // microphone released; the buffers are zero once it is sent.
+  async pause(reason) {
+    await this.ask('cut', reason, STOP_WAIT_MS);
+    this.segmenter.sealAll();
+    this.collect();
+    this.releaseMic();
+    await this.sent().catch(() => {});
+  }
+
+  // Discard and every end of the wipe list: the take ends at once and nothing more is sent.
+  end(reason) {
+    this.ended = true;
+    this.cutNow(reason);
+    this.wipe();
+  }
+
+  wipe() {
+    this.wiped = true;
+    this.segmenter.wipe();
+    for (const segment of this.queue) segment.bytes.fill(0);
+    this.queue = [];
+    const waiting = this.waiters;
+    this.waiters = [];
+    for (const resolve of waiting) resolve();
+    this.releaseMic();
+  }
+
+  releaseMic() {
+    for (const track of this.tracks) {
+      try {
+        track.stop();
+      } catch {
+        // already ended
+      }
+    }
+    try {
+      this.source?.disconnect();
+    } catch {
+      // gone
+    }
+    try {
+      if (this.node) {
+        // a message the worklet sent before it stopped may still arrive: its audio is zeroed, never kept
+        this.node.port.onmessage = event => {
+          const audio = event?.data?.audio;
+          if (audio && typeof audio.fill === 'function') audio.fill(0);
+        };
+        this.node.disconnect();
+      }
+    } catch {
+      // gone
+    }
+    try {
+      this.sink?.disconnect();
+    } catch {
+      // gone
+    }
+    const context = this.context;
+    this.context = null;
+    this.node = null;
+    this.source = null;
+    this.sink = null;
+    this.stream = null;
+    this.armed = false;
+    this.ready = false;
+    this.held = false;
+    if (context && context.state !== 'closed' && typeof context.close === 'function') {
+      try {
+        const closing = context.close();
+        if (closing && typeof closing.catch === 'function') closing.catch(() => {});
+      } catch {
+        // closed meanwhile
+      }
+    }
+  }
+}
+
+// --- playback (V1-D-4): the parts fetched in order, joined, decoded, played through Web Audio ----------------------------
+class Player {
+  constructor(dictationId, parts) {
+    this.dictationId = dictationId;
+    this.parts = Number.isSafeInteger(parts) && parts > 0 ? parts : 0;
+    this.context = null;
+    this.buffer = null;
+    this.source = null;
+    this.loading = null;
+    this.wiped = false;
+  }
+
+  load() {
+    if (this.loading) return this.loading;
+    this.loading = (async () => {
+      if (!this.parts) throw new ApiError('The recording cannot be played.');
+      const pieces = [];
+      try {
+        for (let part = 0; part < this.parts; part++) pieces.push(await apiBytes(`${API}/${this.dictationId}/audio?part=${part}`));
+        if (this.wiped) throw new ApiError(GONE_TEXT);
+        const length = pieces.reduce((sum, piece) => sum + piece.length, 0);
+        const joined = new Uint8Array(length);
+        let at = 0;
+        for (const piece of pieces) {
+          joined.set(piece, at);
+          at += piece.length;
+        }
+        const Context = env.AudioContext();
+        if (typeof Context !== 'function') throw new ApiError(CANNOT_RECORD_TEXT);
+        this.context = new Context();
+        const copy = joined.buffer.slice(0);
+        joined.fill(0);
+        this.buffer = await this.context.decodeAudioData(copy);
+        if (this.wiped) this.wipe();
+        return this.buffer;
+      } finally {
+        for (const piece of pieces) piece.fill(0);
+      }
+    })();
+    return this.loading;
+  }
+
+  stop() {
+    try {
+      this.source?.stop();
+    } catch {
+      // not started
+    }
+    this.source = null;
+  }
+
+  async play(from = 0, to = null) {
+    const buffer = await this.load();
+    if (this.wiped || !this.context) return;
+    this.stop();
+    const start = Math.max(0, Math.min(from, buffer.duration));
+    const end = to === null ? buffer.duration : Math.max(start, Math.min(to, buffer.duration));
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.context.destination);
+    source.start(0, start, end - start);
+    this.source = source;
+  }
+
+  wipe() {
+    this.wiped = true;
+    this.stop();
+    if (this.buffer) {
+      for (let channel = 0; channel < this.buffer.numberOfChannels; channel++) this.buffer.getChannelData(channel).fill(0);
+    }
+    this.buffer = null;
+    const context = this.context;
+    this.context = null;
+    if (context && context.state !== 'closed') {
+      try {
+        context.close()?.catch?.(() => {});
+      } catch {
+        // closed meanwhile
+      }
+    }
+  }
+}
+
+// The range a tapped word plays: from half a second before its start to half a second after its end; null when its time
+// is missing or wrong (the whole recording plays then).
+function hearRange(word) {
+  if (!word || !Number.isFinite(word.start) || !Number.isFinite(word.end) || word.end < word.start || word.start < 0) return null;
+  return { from: Math.max(0, word.start - HEAR_PAD_S), to: word.end + HEAR_PAD_S };
+}
+
+// --- the confirmed words kept on their times after an edit: an alignment of word keys, positions only ----------------
+function wordKey(word) {
+  return String(word).normalize('NFC').replace(/^\p{P}+|\p{P}+$/gu, '').toLowerCase();
+}
+
+function splitWords(value) {
+  return String(value).split(/\s+/u).filter(Boolean);
+}
+
+const ALIGN_CELLS = 4000000;
+
+// For each typed word, the machine word it keeps the time of (its index), or -1: the common start and end, then the
+// longest common run of keys for the middle; a middle too large to align falls back to its machine words' times.
+function alignWords(machine, typed) {
+  const a = machine.map(word => wordKey(word.text));
+  const b = typed.map(wordKey);
+  const matched = new Array(b.length).fill(-1);
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) {
+    matched[head] = head;
+    head += 1;
+  }
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) {
+    matched[b.length - 1 - tail] = a.length - 1 - tail;
+    tail += 1;
+  }
+  const n = a.length - head - tail;
+  const m = b.length - head - tail;
+  if (n > 0 && m > 0 && n * m <= ALIGN_CELLS) {
+    const table = new Uint32Array((n + 1) * (m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        table[i * (m + 1) + j] = a[head + i] === b[head + j] ? table[(i + 1) * (m + 1) + j + 1] + 1
+          : Math.max(table[(i + 1) * (m + 1) + j], table[i * (m + 1) + j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (a[head + i] === b[head + j]) {
+        matched[head + j] = head + i;
+        i += 1;
+        j += 1;
+      } else if (table[(i + 1) * (m + 1) + j] >= table[i * (m + 1) + j + 1]) {
+        i += 1;
+      } else {
+        j += 1;
+      }
+    }
+    table.fill(0);
+  }
+  return matched;
+}
+
+// The typed words with the time each keeps: a matched word its machine word's, an added word the stretch between its
+// matched neighbours (or none).
+function timedWords(machine, typedText) {
+  const typed = splitWords(typedText);
+  const matched = alignWords(machine, typed);
+  return typed.map((word, j) => {
+    const i = matched[j];
+    if (i >= 0) return { text: word, start: machine[i].start, end: machine[i].end, kept: true };
+    let before = j - 1;
+    while (before >= 0 && matched[before] < 0) before -= 1;
+    let after = j + 1;
+    while (after < typed.length && matched[after] < 0) after += 1;
+    const from = before >= 0 ? machine[matched[before]].end : null;
+    const to = after < typed.length ? machine[matched[after]].start : null;
+    return { text: word, start: from, end: to !== null && from !== null && to >= from ? to : null, kept: false };
+  });
+}
+
+function wordsChanged(machine, typedText) {
+  const typed = splitWords(typedText);
+  const kept = alignWords(machine, typed).filter(i => i >= 0).length;
+  return machine.length - kept + typed.length - kept;
+}
+
+// --- what the page draws (HTML from escaped text only) ----------------------------------------------------------------
+function templatesOf(shell) {
+  return items(shell?.templates).filter(t => typeof t.id === 'string' && Number.isSafeInteger(t.version));
+}
+
+function templateTitle(shell, id) {
+  return text(templatesOf(shell).find(t => t.id === id)?.title);
+}
+
+function listView(data) {
+  const rows = items(data?.dictations).filter(row => typeof row.id === 'string' && UUID.test(row.id));
+  const open = rows.filter(row => row.state !== 'signed');
+  const signed = rows.filter(row => row.state === 'signed');
+  const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}">`
+    + `<span class="row-title">${escapeHtml(text(item.title))}</span><span class="row-time">${escapeHtml(text(item.time))}</span>`
+    + `<span class="row-state">${escapeHtml(STATE_LABELS[item.state] || 'Open')}</span>`
+    + (text(item.deletion) ? `<span class="row-note">${escapeHtml(item.deletion)}</span>` : '') + '</button></li>';
+  const group = (title, entries, empty) => `<h2>${title}</h2>`
+    + (entries.length ? `<ul class="rows">${entries.map(row).join('')}</ul>` : `<p class="empty">${empty}</p>`);
+  return '<section class="screen" aria-labelledby="listTitle"><div class="screen-head"><h1 id="listTitle">Your dictations</h1>'
+    + '<button type="button" class="button primary" data-action="new">New dictation</button></div>'
+    + group('To finish', open, 'Nothing to finish.') + group('Signed', signed, 'No signed notes yet.') + '</section>';
+}
+
+function inputAttrs() {
+  return 'autocomplete="off" spellcheck="false"';
+}
+
+function signerView(name, editing) {
+  if (name && !editing) {
+    return `<p class="signer">Signed as <strong id="signerName">${escapeHtml(name)}</strong> `
+      + '<button type="button" class="link" data-action="change-name">Change</button></p>';
+  }
+  return '<div class="signer"><label for="printName">Your name as it prints on your notes</label>'
+    + `<input id="printName" type="text" maxlength="120" ${inputAttrs()} value="${escapeHtml(name)}">`
+    + '<button type="button" class="button" data-action="save-name">Save</button>'
+    + '<p class="form-error" id="nameError" role="alert" hidden></p></div>';
+}
+
+function cuesView(template) {
+  const cues = items(template?.cues).filter(cue => text(cue.title));
+  if (!cues.length) return '';
+  return '<div class="cues"><p>Speak in this order. Nothing is filled in for you:</p><ol>'
+    + cues.map(cue => `<li><strong>${escapeHtml(cue.title)}</strong>${text(cue.cue) ? ` ${escapeHtml(cue.cue)}` : ''}</li>`).join('')
+    + '</ol></div>';
+}
+
+function dictateLines(shell) {
+  const lines = [];
+  for (const template of templatesOf(shell)) for (const line of strings(template.lines)) if (!lines.includes(line)) lines.push(line);
+  return lines;
+}
+
+function dictateView(shell, { resume = null, name = '', editingName = false, chosen = '' } = {}) {
+  const templates = templatesOf(shell);
+  const chosenTemplate = templates.find(t => t.id === chosen) || null;
+  const head = resume
+    ? `<h1 id="dictateTitle">${escapeHtml(text(resume.title) || 'Dictation')}</h1><p class="note">The recording continues where it stopped.</p>`
+    : '<h1 id="dictateTitle">New dictation</h1>';
+  const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>`
+    + '<div class="field"><label for="template">Template</label><select id="template"><option value="" selected>Choose a template</option>'
+    + templates.map(t => `<option value="${escapeHtml(t.id)}"${t.id === chosen ? ' selected' : ''}>${escapeHtml(text(t.title))}</option>`).join('')
+    + '</select></div>'
+    + dictateLines(shell).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
+    + '<fieldset class="typed"><legend>Typed, never spoken</legend>'
+    + TYPED_FIELDS.map(([key, label, kind]) => {
+      if (kind === 'select') {
+        return `<div class="field"><label for="typed-${key}">${label}</label><select id="typed-${key}" data-typed="${key}">`
+          + INSURANCE_CHOICES.map(([value, words]) => `<option value="${value}"${value === 'unknown' ? ' selected' : ''}>${words}</option>`).join('')
+          + '</select></div>';
+      }
+      return `<div class="field"><label for="typed-${key}">${label}</label><input id="typed-${key}" data-typed="${key}" `
+        + `type="${kind}" ${inputAttrs()}></div>`;
+    }).join('')
+    + '</fieldset>'
+    + `<label class="check"><input type="checkbox" id="attest"> ${escapeHtml(SYNTHETIC_TEXT)}</label>`;
+  return `<section class="screen dictate" aria-labelledby="dictateTitle">${head}${form}`
+    + `<p class="browser-line">${escapeHtml(BROWSER_TEXT)}</p>`
+    + '<div class="talk-row"><button type="button" id="talk" class="talk" aria-pressed="false" disabled>Hold to talk, or hold Space</button>'
+    + '<span id="clock" class="clock" aria-live="off">0:00 of 15:00</span></div>'
+    + `<p class="press-line">${escapeHtml(PRESS_TEXT)}</p>`
+    + `<div id="cues">${cuesView(chosenTemplate || (resume ? templates.find(t => t.id === resume.template_id) : null))}</div>`
+    + '<p class="form-error" id="dictateError" role="alert" hidden></p>'
+    + '<div class="actions"><button type="button" class="button" data-action="discard">Discard</button>'
+    + '<button type="button" class="button primary" data-action="finish" id="finishButton" disabled>Finish</button></div></section>';
+}
+
+function statusView(detail, words) {
+  return `<section class="screen" aria-labelledby="statusTitle"><h1 id="statusTitle">${escapeHtml(text(detail?.title) || 'Dictation')}</h1>`
+    + `<p class="progress" role="status">${escapeHtml(words)}</p>`
+    + '<p class="note">You may start the next dictation meanwhile.</p>'
+    + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button>'
+    + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
+}
+
+function wordsView(detail, typedText, machine) {
+  const words = timedWords(machine, typedText);
+  return '<section class="screen review" aria-labelledby="wordsTitle"><div class="screen-head">'
+    + `<h1 id="wordsTitle">Review: the words</h1><button type="button" class="button" data-action="play-all">Play all</button></div>`
+    + `<p class="subtitle">${escapeHtml(text(detail?.title))}</p>`
+    + '<p class="words" id="words">'
+    + words.map((word, i) => `<button type="button" class="word${word.kept ? '' : ' typed'}" data-action="hear" data-i="${i}">${escapeHtml(word.text)}</button>`).join(' ')
+    + '</p><div class="field"><label for="fixText">Fix the words by typing. Nothing rewrites your words.</label>'
+    + `<textarea id="fixText" rows="10" ${inputAttrs()}>${escapeHtml(typedText)}</textarea></div>`
+    + '<p class="form-error" id="wordsError" role="alert" hidden></p>'
+    + '<div class="actions"><button type="button" class="button" data-action="discard">Discard</button>'
+    + '<button type="button" class="button primary" data-action="confirm-words">Confirm the words</button></div></section>';
+}
+
+// The note's printed lines, each drawn exactly as the server composed it (identity lines, header lines, body); the
+// digest the Sign request carries is of these very strings, joined by line breaks.
+function noteLines(review) {
+  return items(review?.lines).filter(line => typeof line.text === 'string');
+}
+
+function shownText(review) {
+  return noteLines(review).map(line => line.text).join('\n');
+}
+
+function undecided(value) {
+  return value === null || value === undefined || value === '';
+}
+
+// The entries an undecided set-aside entry would put back into hold those sentences (V1-D-20 point 4).
+function holders(review, sentenceId) {
+  return items(review?.entries).filter(entry => !entry.by_edit && undecided(entry.decided)
+    && items(entry.put_back).some(target => target.sentence === sentenceId));
+}
+
+function openCount(review) {
+  const entries = items(review?.entries).filter(entry => !entry.by_edit && undecided(entry.decided)).length;
+  const others = items(review?.items).filter(item => undecided(item.decided)).length;
+  const fit = review?.fit && typeof review.fit === 'object' ? 1 : 0;
+  const pageCount = entries + others + fit;
+  const served = Number.isSafeInteger(review?.open) && review.open >= 0 ? review.open : null;
+  return { page: pageCount, server: served, shown: served === null ? pageCount : Math.max(pageCount, served),
+    signable: pageCount === 0 && served === 0 };
+}
+
+function entryChoiceLabel(choice, reason) {
+  const pair = reason === 'self_correction' || reason === 'repetition';
+  if (choice === 'put_back') return reason === 'identifier' ? 'This is not the patient\'s identity: keep it' : pair ? 'Keep both' : 'Put it back';
+  if (choice === 'leave_out') return pair ? 'Keep the printed one' : reason === 'identifier' ? 'Leave out' : 'Leave it out';
+  if (choice === 'keep_this_one') return 'Keep this one';
+  return '';
+}
+
+function targetWords(target) {
+  const where = [text(target.section), Number.isSafeInteger(target.item) && target.item > 0 ? `item ${target.item}` : '']
+    .filter(Boolean).join(', ');
+  return `${where}${where ? ': ' : ''}“${text(target.words)}”`;
+}
+
+function entryChoices(entry) {
+  const buttons = [];
+  for (const choice of items(entry.choices)) {
+    const id = text(choice.choice);
+    const label = text(choice.label) || entryChoiceLabel(id, entry.reason);
+    if (!id || !label) continue;
+    if (id === 'put_back' && entry.reason !== 'identifier' && entry.reason !== 'self_correction' && entry.reason !== 'repetition') {
+      const targets = items(entry.put_back).filter(target => typeof target.sentence === 'string');
+      for (const target of targets) {
+        buttons.push(`<button type="button" class="button" data-action="decide" data-entry="${escapeHtml(entry.id)}" data-choice="put_back" `
+          + `data-sentence="${escapeHtml(target.sentence)}">${escapeHtml(label)} into ${escapeHtml(targetWords(target))}</button>`);
+      }
+      continue;
+    }
+    buttons.push(`<button type="button" class="button" data-action="decide" data-entry="${escapeHtml(entry.id)}" `
+      + `data-choice="${escapeHtml(id)}">${escapeHtml(label)}</button>`);
+  }
+  return buttons.join('');
+}
+
+// One entry of "Not in the note": its words struck through at their place in the line of transcript around them, its
+// reason, play, and its choices (V1-D-20): never folded behind a count.
+function entryView(entry) {
+  const decided = !undecided(entry.decided);
+  const reason = entry.by_edit ? 'Removed by your edit' : REASON_LABELS[entry.reason] || 'Set aside';
+  const state = entry.by_edit ? '' : decided ? '<span class="entry-done">Decided</span>' : '<span class="entry-open">Needs your choice</span>';
+  return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
+    + `<p class="entry-line">${escapeHtml(text(entry.before))}${text(entry.before) ? ' ' : ''}<s class="set-aside">${escapeHtml(text(entry.words))}</s>`
+    + `${text(entry.after) ? ' ' : ''}${escapeHtml(text(entry.after))}</p>`
+    + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span> ${state} `
+    + `<button type="button" class="link" data-action="play-entry" data-entry="${escapeHtml(entry.id)}">Play</button></p>`
+    + (entry.by_edit || decided ? '' : `<div class="choices">${entryChoices(entry)}</div>`)
+    + '</li>';
+}
+
+function notInNoteView(review) {
+  const entries = items(review?.entries).filter(entry => typeof entry.id === 'string');
+  return '<section class="not-in-note" aria-labelledby="notInNoteTitle">'
+    + `<h2 id="notInNoteTitle">Not in the note (${entries.length})</h2>`
+    + (entries.length ? `<ol class="entries">${entries.map(entryView).join('')}</ol>` : '<p class="empty">Every word you confirmed is in the note.</p>')
+    + '</section>';
+}
+
+function itemView(item, editing = null) {
+  const decided = !undecided(item.decided);
+  const choices = items(item.choices).filter(choice => text(choice.choice) && text(choice.label));
+  const typing = editing && editing.target && editing.target.kind === 'item' && editing.target.item === item.id;
+  return `<li class="item${decided ? ' done' : ''}" id="item-${escapeHtml(item.id)}"><p><strong>${escapeHtml(text(item.label))}</strong>`
+    + (text(item.detail) ? ` <span class="detail">${escapeHtml(item.detail)}</span>` : '') + '</p>'
+    + (decided ? '<p class="entry-done">Answered</p>' : `<div class="choices">${choices.map(choice => `<button type="button" class="button" `
+      + `data-action="answer" data-item="${escapeHtml(item.id)}" data-choice="${escapeHtml(choice.choice)}"`
+      + `${choice.text ? ' data-text="1"' : ''}>${escapeHtml(choice.label)}</button>`).join('')}</div>`)
+    + (typing ? `<div class="type-answer"><label for="lineEdit">Type it</label><textarea id="lineEdit" rows="2" ${inputAttrs()}></textarea>`
+      + '<button type="button" class="button primary" data-action="save-line">Save</button>'
+      + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>' : '')
+    + '</li>';
+}
+
+function otherTemplate(shell, detail) {
+  return templatesOf(shell).find(t => t.id !== detail?.template_id) || null;
+}
+
+// The fit mark (V1-D-21): the writer's sentence verbatim, then Write it again in either template, or Discard.
+function fitView(shell, detail, fit) {
+  if (!fit || typeof fit !== 'object') return '';
+  const other = otherTemplate(shell, detail);
+  const same = templatesOf(shell).find(t => t.id === detail?.template_id) || null;
+  const better = fit.better_template && other && fit.better_template === other.id ? other : null;
+  const again = template => (template ? `<button type="button" class="button" data-action="write-again" data-template="${escapeHtml(template.id)}">`
+    + `Write it again as ${escapeHtml(text(template.title))}</button>` : '');
+  return `<div class="fit" role="status"><p>${escapeHtml(text(fit.sentence))}</p>`
+    + '<p class="note">Writing it again is a new note: your changes to this one are lost.</p>'
+    + `<div class="choices">${again(better || other)}${again(same)}`
+    + '<button type="button" class="button" data-action="discard">Discard</button></div></div>';
+}
+
+function lineView(line, index, review, editing) {
+  const kind = text(line.kind);
+  const lineText = `<span class="line-text">${escapeHtml(line.text)}</span>`;
+  if (kind === 'heading') return `<h3 class="note-line heading" data-line="${index}">${lineText}</h3>`;
+  let actions = '';
+  if ((kind === 'identity' || kind === 'header') && typeof line.field === 'string') {
+    actions = `<button type="button" class="link" data-action="edit-typed" data-field="${escapeHtml(line.field)}">Edit</button>`;
+  } else if (kind === 'sentence' && typeof line.sentence === 'string') {
+    const id = escapeHtml(line.sentence);
+    actions = `<button type="button" class="link" data-action="edit-sentence" data-sentence="${id}">Edit</button>`
+      + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${id}">Delete</button>`
+      + (holders(review, line.sentence).length ? '<span class="held">Held until you decide the words beside it</span>' : '');
+  }
+  if (editing && editing.line === index) {
+    return `<div class="note-line editing" data-line="${index}"><label for="lineEdit">Change this line</label>`
+      + `<textarea id="lineEdit" rows="3" ${inputAttrs()}>${escapeHtml(editing.value)}</textarea>`
+      + '<button type="button" class="button primary" data-action="save-line">Save</button>'
+      + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>';
+  }
+  return `<p class="note-line ${escapeHtml(kind || 'body')}" data-line="${index}">${lineText}${actions ? ` <span class="line-actions">${actions}</span>` : ''}</p>`;
+}
+
+function askView(page_) {
+  const ask = page_.ask;
+  if (!ask) return '';
+  return '<div class="ask" role="status"><p>Decide the words this sentence holds first:</p>'
+    + `<ol class="entries">${ask.entries.map(entryView).join('')}</ol>`
+    + '<button type="button" class="button" data-action="cancel-ask">Close</button></div>';
+}
+
+function beforeSignView(review, count) {
+  const open = [];
+  for (const entry of items(review?.entries)) if (!entry.by_edit && undecided(entry.decided)) open.push(`Not in the note: “${text(entry.words)}”`);
+  for (const item of items(review?.items)) if (undecided(item.decided)) open.push(text(item.label));
+  if (review?.fit && typeof review.fit === 'object') open.push('The note type does not fit this dictation');
+  return '<section class="before-sign" aria-labelledby="beforeSignTitle">'
+    + `<h2 id="beforeSignTitle">Before you sign (<span id="openCount" role="status">${count.shown}</span>)</h2>`
+    + (open.length ? `<ul>${open.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : '')
+    + (count.server !== null && count.page !== count.server ? '<p class="note">The page and the server count differently. Reload the page.</p>' : '')
+    + '</section>';
+}
+
+function noteView(shell, detail, page_) {
+  const review = detail?.review || {};
+  const count = openCount(review);
+  return `<section class="screen note" aria-labelledby="noteTitle"><div class="screen-head"><h1 id="noteTitle">Review: the note</h1>`
+    + '<button type="button" class="button" data-action="play-all">Play all</button></div>'
+    + `<p class="draft-notice">${escapeHtml(DRAFT_TEXT)}</p>`
+    + fitView(shell, detail, review.fit)
+    + askView(page_)
+    + `<div class="note-lines" id="noteLines">${noteLines(review).map((line, i) => lineView(line, i, review, page_.editing)).join('')}</div>`
+    + notInNoteView(review)
+    + (items(review.items).length ? `<section class="items" aria-labelledby="itemsTitle"><h2 id="itemsTitle">Questions and gaps</h2>`
+      + `<ul>${items(review.items).map(item => itemView(item, page_.editing)).join('')}</ul></section>` : '')
+    + beforeSignView(review, count)
+    + '<p class="form-error" id="noteError" role="alert" hidden></p>'
+    + '<div class="actions"><button type="button" class="button" data-action="discard">Discard</button>'
+    + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable ? '' : ' disabled'}>Sign</button></div></section>`;
+}
+
+function signBoxText(review) {
+  return `Sign this note for ${text(review?.patient)}, born ${text(review?.date_of_birth)}, as ${text(review?.print_name)}? `
+    + 'It will be printed as PDF and Word and sent for coding.';
+}
+
+// A dictation that failed: after the note writer (its words were confirmed) V1-D-9's refusal and its two actions, Try
+// again or Discard; before it (the recording could not be transcribed), the server's sentence and Discard.
+function refusalView(detail) {
+  const noteFailed = Boolean(detail?.transcript && typeof detail.transcript === 'object' && detail.transcript.doctor);
+  const sentence = noteFailed ? REFUSAL_TEXT : text(detail?.error) || 'This recording could not be transcribed. Discard it, and dictate again.';
+  return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle">${escapeHtml(text(detail?.title) || 'Dictation')}</h1>`
+    + `<p class="refusal" role="status">${escapeHtml(sentence)}</p>`
+    + '<p class="form-error" id="failedError" role="alert" hidden></p>'
+    + '<div class="actions">'
+    + (noteFailed ? '<button type="button" class="button primary" data-action="try-again">Try again</button>' : '')
+    + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
+}
+
+// The signed note: every time and date is the server's text, drawn as sent.
+function signedView(detail) {
+  const signed = detail?.signed && typeof detail.signed === 'object' ? detail.signed : {};
+  const id = escapeHtml(detail?.id || '');
+  const coded = typeof signed.encounter === 'string' && UUID.test(signed.encounter) ? `/#doc/${escapeHtml(signed.encounter)}` : '/#documents';
+  return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle">Signed ${escapeHtml(text(signed.time))}</h1>`
+    + `<p class="downloads"><a class="button" href="${API}/${id}/files/pdf">Download PDF</a> `
+    + `<a class="button" href="${API}/${id}/files/docx">Download Word</a> <a class="link" href="${coded}">Sent for coding: open in CPT Studio</a></p>`
+    + (text(signed.recording_deleted_on) ? `<p class="note">The recording is deleted on ${escapeHtml(signed.recording_deleted_on)}.</p>` : '')
+    + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button></div></section>';
+}
+
+function messageView(title, words) {
+  return `<section class="screen" aria-labelledby="messageTitle"><h1 id="messageTitle">${escapeHtml(title)}</h1>`
+    + `<p>${escapeHtml(words)}</p><p><a class="button" href="/">Back to CPT Studio</a></p></section>`;
+}
+
+// --- the page ---------------------------------------------------------------------------------------------------------
+const page = {
+  shell: null, screen: '', dictation: null, dictationId: '', recorder: null, player: null, takes: new Map(),
+  leaving: false, outdated: false, poll: 0, editing: null, ask: null, startKey: '', starting: null, editingName: false,
+  printName: '', chosen: '', plays: 0, onCap: null, words: [], resume: null,
+};
+
+function readShell(dataset) {
+  const data = dataset || {};
+  let templates = [];
+  try {
+    templates = JSON.parse(data.templatesJson || '[]');
+  } catch {
+    templates = [];
+  }
+  const ms = (value, fallback) => {
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 300 && number <= 500 ? number : fallback;
+  };
+  return { templates, printName: typeof data.printName === 'string' ? data.printName : '',
+    prerollMs: ms(data.prerollMs, 400), postrollMs: ms(data.postrollMs, 300),
+    workletUrl: typeof data.worklet === 'string' ? data.worklet : '' };
+}
+
+function showUpdateNotice() {
+  page.outdated = true;
+  stopPolling();
+  const notice = $('#updateNotice');
+  if (notice) notice.hidden = false;
+}
+
+function announce(words) {
+  const status = $('#status');
+  if (status) status.textContent = words;
+}
+
+function draw(html) {
+  const main = $('#main');
+  if (main) main.innerHTML = html;
+}
+
+function showError(id, message) {
+  const element = $(`#${id}`);
+  if (!element) return;
+  element.textContent = message;
+  element.hidden = false;
+}
+
+function stopPolling() {
+  env.clearTimeout(page.poll);
+  page.poll = 0;
+}
+
+// What the doctor typed goes from the page: every box and the attestation; never a hidden field the page needs (the
+// sign-out form's CSRF value, which the idle end submits after the wipe).
+function clearTyped() {
+  for (const field of $$('input, textarea')) {
+    if (field.type === 'hidden') continue;
+    if (field.type === 'checkbox') field.checked = false;
+    else field.value = '';
+  }
+}
+
+function dropPlayer() {
+  page.player?.wipe();
+  page.player = null;
+}
+
+// Every end of the wipe list: the take ends at once, nothing more is sent, every buffer is zeroed, the microphone and
+// any playback released, the screen and its typed text cleared.
+function endAll(reason) {
+  stopPolling();
+  holdPings(false);
+  if (page.recorder) page.recorder.end(reason);
+  page.recorder = null;
+  dropPlayer();
+  page.takes.clear();
+  page.dictation = null;
+  page.words = [];
+  page.editing = null;
+  page.ask = null;
+  clearTyped();
+  draw('');
+  for (const dialog of $$('dialog')) if (dialog.open) dialog.close();
+}
+
+// A hidden tab, leaving the Dictate screen, the idle warning: the recording so far is kept and sent, the microphone off.
+function pauseRecording(reason) {
+  holdPings(false);
+  const recorder = page.recorder;
+  if (!recorder || recorder.ended || recorder.pausing) return recorder?.pausing || Promise.resolve();
+  setTalk(false);
+  recorder.pausing = recorder.pause(reason).then(() => {
+    if (recorder.dictationId) {
+      page.takes.set(recorder.dictationId, (page.takes.get(recorder.dictationId) || []).concat(recorder.takes));
+      page.resume = { dictationId: recorder.dictationId, offset: recorder.stored.bytes / 2, next: recorder.stored.segments + 1 };
+    }
+    recorder.wipe();  // a segment that could not be sent is lost, never kept in memory
+    if (page.recorder === recorder) {
+      page.recorder = null;
+      drawClock(recorder);
+      if (canArm()) maybeArm();
+    }
+  });
+  return recorder.pausing;
+}
+
+function dictationGone(id) {
+  if (!id) return;
+  if (page.dictationId === id || page.recorder?.dictationId === id) {
+    endAll('dictation-gone');
+    page.dictationId = '';
+    draw(messageView('Dictation removed', GONE_TEXT));
+  }
+}
+
+function studioGone() {
+  endAll('studio-off');
+  draw(messageView('Dictation Studio', OFF_TEXT));
+}
+
+function leaveScreen() {
+  stopPolling();
+  dropPlayer();
+  page.editing = null;
+  page.ask = null;
+  if (page.screen === 'dictate') {
+    const recorder = page.recorder;
+    if (recorder && recorder.dictationId) pauseRecording('left-screen');
+    else if (recorder) {
+      recorder.end('left-screen');
+      page.recorder = null;
+    }
+    clearTyped();
+  }
+  page.screen = '';
+}
+
+function go(hash) {
+  const now = env.hash();
+  if (now === hash || (hash === '' && now === '#')) route();
+  else env.setHash(hash);
+}
+
+async function route() {
+  leaveScreen();
+  const hash = env.hash();
+  const match = /^#d\/([0-9a-f-]{36})$/.exec(hash);
+  if (hash === '#new') return showDictate(null);
+  if (match && UUID.test(match[1])) return openDictation(match[1]);
+  return showList();
+}
+
+async function showList() {
+  page.screen = 'list';
+  page.dictationId = '';
+  try {
+    const data = await api(API);
+    if (page.screen !== 'list') return;
+    draw(listView(data));
+    if (items(data.dictations).some(row => row.state === 'transcribing' || row.state === 'writing')) {
+      page.poll = env.setTimeout(() => { if (page.screen === 'list') refreshList(); }, POLL_MS);
+    }
+  } catch (error) {
+    if (error.status !== 401 && error.status !== 404) draw(messageView('Your dictations', error.message));
+  }
+}
+
+async function refreshList() {
+  try {
+    const data = await api(API, { poll: true });
+    if (page.screen !== 'list') return;
+    draw(listView(data));
+    if (items(data.dictations).some(row => row.state === 'transcribing' || row.state === 'writing')) {
+      page.poll = env.setTimeout(() => { if (page.screen === 'list') refreshList(); }, POLL_MS);
+    }
+  } catch {
+    // the list stands; a 401 has already ended the page
+  }
+}
+
+async function openDictation(id, { poll = false } = {}) {
+  page.dictationId = id;
+  let detail;
+  try {
+    detail = await api(`${API}/${id}`, { poll });
+  } catch (error) {
+    if (error.status !== 401 && error.status !== 404) draw(messageView('Dictation', error.message));
+    return;
+  }
+  if (page.dictationId !== id) return;
+  page.dictation = detail;
+  const state = detail.state;
+  if (state === 'recording') return showDictate(detail);
+  if (state === 'transcribing' || state === 'writing') {
+    page.screen = 'status';
+    draw(statusView(detail, state === 'writing' ? 'Writing the note' : 'Transcribing'));
+    page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'status') openDictation(id, { poll: true }); }, POLL_MS);
+    return;
+  }
+  if (state === 'transcribed') return showWords(detail);
+  if (state === 'review') return showNote(detail);
+  if (state === 'signed') {
+    page.screen = 'signed';
+    draw(signedView(detail));
+    return;
+  }
+  page.screen = 'failed';
+  draw(refusalView(detail));
+}
+
+// --- Dictate -----------------------------------------------------------------------------------------------------------
+function chosenTemplate() {
+  return templatesOf(page.shell).find(t => t.id === page.chosen) || null;
+}
+
+function showDictate(detail) {
+  page.screen = 'dictate';
+  page.dictation = detail;
+  page.dictationId = detail ? detail.id : '';
+  if (!detail) page.resume = null;
+  page.startKey = '';
+  page.starting = null;
+  page.chosen = detail ? text(detail.template_id) : '';
+  draw(dictateView(page.shell, { resume: detail, name: page.printName, editingName: page.editingName, chosen: page.chosen }));
+  maybeArm();
+}
+
+function canArm() {
+  if (page.screen !== 'dictate' || page.leaving || idle.gone || idle.warned) return false;
+  if (env.document()?.hidden) return false;
+  // inside the session cap's warning the page sends what it has and lets the sign-out come; the cap never moves
+  if (capFirst() && idle.capEnd - env.wall() <= idle.warningMs) return false;
+  if (page.dictation) return true;
+  return Boolean($('#attest')?.checked) && Boolean(chosenTemplate()) && Boolean(page.printName);
+}
+
+function setTalk(on) {
+  const talk = $('#talk');
+  if (talk) {
+    talk.disabled = !on;
+    if (!on) talk.setAttribute('aria-pressed', 'false');
+  }
+}
+
+function drawClock(recorder) {
+  const clock = $('#clock');
+  if (clock && recorder) clock.textContent = `${durationText(recorder.offset)} of 15:00`;
+  const finish = $('#finishButton');
+  if (finish && recorder) finish.disabled = !(recorder.offset > 0 || recorder.stored.bytes > 0);
+}
+
+function recorderChanged(recorder) {
+  if (page.recorder !== recorder) return;
+  setTalk(recorder.armed && recorder.ready && !recorder.stopped);
+  drawClock(recorder);
+  if (recorder.failed) showError('dictateError', recorder.failed.message);
+}
+
+async function maybeArm() {
+  if (!canArm()) return;
+  if (page.recorder && (page.recorder.armed || page.recorder.arming)) return;
+  const detail = page.dictation;
+  const resumed = page.resume && page.resume.dictationId && page.resume.dictationId === page.dictationId ? page.resume : null;
+  const stored = resumed ? { offset: resumed.offset, next: resumed.next }
+    : detail ? { offset: Number.isSafeInteger(detail.bytes) ? detail.bytes / 2 : 0,
+      next: (Number.isSafeInteger(detail.segments) ? detail.segments : 0) + 1 } : null;
+  const recorder = page.recorder && !page.recorder.stopped ? page.recorder : new Recorder({
+    dictationId: page.dictationId, startOffset: stored ? stored.offset : 0, nextIndex: stored ? stored.next : 1,
+    prerollMs: page.shell.prerollMs, postrollMs: page.shell.postrollMs, workletUrl: page.shell.workletUrl,
+    onChange: () => recorderChanged(recorder),
+  });
+  page.recorder = recorder;
+  recorder.arming = true;
+  try {
+    await recorder.arm();
+  } catch (error) {
+    if (page.recorder === recorder) page.recorder = null;
+    showError('dictateError', error.message);
+  } finally {
+    recorder.arming = false;
+  }
+  if (page.screen !== 'dictate' && page.recorder === recorder) {
+    recorder.end('left-screen');
+    page.recorder = null;
+  }
+}
+
+function typedValues() {
+  const values = {};
+  for (const [key] of TYPED_FIELDS) {
+    const field = $(`[data-typed="${key}"]`);
+    values[key] = field ? String(field.value || '') : '';
+  }
+  return values;
+}
+
+// The dictation starts at the first press (the attestation, the template and the typed fields), before any audio leaves
+// the browser: the take is recorded meanwhile, and its segments wait for the dictation's id.
+function ensureStarted(recorder) {
+  if (recorder.dictationId) return Promise.resolve(recorder.dictationId);
+  if (page.starting) return page.starting;
+  const template = chosenTemplate();
+  if (!page.startKey) page.startKey = env.uuid();
+  page.starting = (async () => {
+    try {
+      const answer = await api(API, { method: 'POST', json: {
+        client_key: page.startKey, template_id: template.id, template_version: template.version, typed: typedValues(),
+        attested: true, mic_settings: recorder.settings } });
+      const id = typeof answer.id === 'string' && UUID.test(answer.id) ? answer.id : '';
+      if (!id) throw new ApiError(UNREADABLE_TEXT);
+      recorder.dictationId = id;
+      page.dictationId = id;
+      for (const field of $$('[data-typed], #template, #attest')) field.disabled = true;
+      recorder.pump();
+      return id;
+    } catch (error) {
+      if (page.recorder === recorder) {
+        recorder.end('refused');
+        page.recorder = null;
+      }
+      showError('dictateError', error.message);
+      throw error;
+    } finally {
+      page.starting = null;
+    }
+  })();
+  return page.starting;
+}
+
+function startable() {
+  return Boolean($('#attest')?.checked) && Boolean(chosenTemplate()) && Boolean(page.printName);
+}
+
+function talkDown() {
+  const recorder = page.recorder;
+  if (!recorder || page.screen !== 'dictate') return;
+  if (!recorder.dictationId && !page.dictation && !startable()) return;
+  if (!recorder.press()) return;
+  $('#talk')?.setAttribute('aria-pressed', 'true');
+  announce('Recording');
+  holdPings(true);
+  ensureStarted(recorder).catch(() => {});
+}
+
+function talkUp() {
+  const recorder = page.recorder;
+  holdPings(false);
+  if (!recorder || !recorder.held) return;
+  recorder.release();
+  $('#talk')?.setAttribute('aria-pressed', 'false');
+  announce('Not recording');
+}
+
+async function finishDictation() {
+  const recorder = page.recorder;
+  if (!recorder) {
+    if (page.dictation && page.dictationId) return sendFinish(page.dictationId, { segments: page.dictation.segments, bytes: page.dictation.bytes }, { drift: 0, clipped: 0 });
+    return;
+  }
+  holdPings(false);
+  setTalk(false);
+  announce(SENDING_TEXT);
+  const finish = $('#finishButton');
+  if (finish) finish.disabled = true;
+  try {
+    await recorder.finish();
+    if (!recorder.dictationId) await ensureStarted(recorder);
+    await recorder.sent();
+    await sendFinish(recorder.dictationId, recorder.stored, recorder.capture);
+    page.takes.set(recorder.dictationId, (page.takes.get(recorder.dictationId) || []).concat(recorder.takes));
+    if (page.recorder === recorder) page.recorder = null;
+    recorder.wipe();
+    clearTyped();
+    go('');
+  } catch (error) {
+    if (finish) finish.disabled = false;
+    showError('dictateError', error.message);
+  }
+}
+
+function sendFinish(id, stored, capture) {
+  return api(`${API}/${id}/finish`, { method: 'POST', json: { segment_count: stored.segments, byte_total: stored.bytes },
+    headers: { 'X-Dictation-Capture': `${capture.drift},${capture.clipped}` } });
+}
+
+async function discardDictation() {
+  const id = page.dictationId || page.recorder?.dictationId || '';
+  if (page.recorder) {
+    page.recorder.end('discard');
+    page.recorder = null;
+  }
+  holdPings(false);
+  dropPlayer();
+  clearTyped();
+  if (!id) {
+    go('');
+    return undefined;
+  }
+  try {
+    await api(`${API}/${id}/discard`, { method: 'POST', json: {} });
+    page.takes.delete(id);
+    go('');
+  } catch (error) {
+    if (error.status !== 401 && error.status !== 404) {
+      showError(page.screen === 'note' ? 'noteError' : page.screen === 'words' ? 'wordsError' : 'dictateError', error.message);
+      announce(error.message);
+    }
+  }
+}
+
+async function saveName() {
+  const field = $('#printName');
+  const name = String(field?.value || '').normalize('NFC').replace(/\s+/gu, ' ').trim();
+  try {
+    await api(PRINT_NAME_URL, { method: 'POST', json: { name } });
+    page.printName = name;
+    page.editingName = false;
+    if (field) field.value = '';
+    const holder = $('#signerHolder');
+    if (holder) holder.innerHTML = signerView(page.printName, false);
+    maybeArm();
+  } catch (error) {
+    showError('nameError', error.message);
+  }
+}
+
+page.onCap = recorder => {
+  if (page.recorder !== recorder) return;
+  showError('dictateError', CAP_TEXT);
+  announce(CAP_TEXT);
+  setTalk(false);
+};
+
+// --- Review: the words ---------------------------------------------------------------------------------------------------
+function machineWords(detail) {
+  return items(detail?.transcript?.machine?.words).filter(word => typeof word.text === 'string');
+}
+
+function showWords(detail) {
+  page.screen = 'words';
+  page.words = machineWords(detail);
+  page.player = new Player(detail.id, detail.audio_parts);
+  const typed = text(detail?.transcript?.machine?.text) || page.words.map(word => word.text).join(' ');
+  draw(wordsView(detail, typed, page.words));
+}
+
+function redrawWords() {
+  const box = $('#fixText');
+  const holder = $('#words');
+  if (!box || !holder) return;
+  const words = timedWords(page.words, box.value);
+  holder.innerHTML = words.map((word, i) => `<button type="button" class="word${word.kept ? '' : ' typed'}" data-action="hear" data-i="${i}">${escapeHtml(word.text)}</button>`).join(' ');
+}
+
+function hear(index) {
+  const box = $('#fixText');
+  const words = box ? timedWords(page.words, box.value) : page.words;
+  const range = hearRange(words[index]);
+  page.plays += 1;
+  page.player?.play(range ? range.from : 0, range ? range.to : null).catch(error => announce(error.message));
+}
+
+function confirmCounts(id, typedText) {
+  const counts = { words_changed: wordsChanged(page.words, typedText), plays: page.plays };
+  const prerollFull = page.shell.prerollMs * SAMPLES_PER_MS;
+  const capture = page.dictation?.capture;
+  const stored = capture && Array.isArray(capture.segments)
+    ? storedTakes(capture.segments, (Number.isSafeInteger(page.dictation?.bytes) ? page.dictation.bytes : 0) / 2, prerollFull) : null;
+  const takes = stored || page.takes.get(id) || null;
+  if (takes && takes.length) Object.assign(counts, edgeCounts(takes, page.words, prerollFull));
+  return counts;
+}
+
+async function confirmWords() {
+  const id = page.dictationId;
+  const box = $('#fixText');
+  if (!id || !box) return;
+  const typedText = box.value;
+  try {
+    await api(`${API}/${id}/transcript`, { method: 'POST', json: { text: typedText, counts: confirmCounts(id, typedText) } });
+    page.takes.delete(id);
+    dropPlayer();
+    openDictation(id);
+  } catch (error) {
+    if (error.status !== 401 && error.status !== 404) showError('wordsError', error.message);
+  }
+}
+
+// --- Review: the note ----------------------------------------------------------------------------------------------------
+function showNote(detail) {
+  page.screen = 'note';
+  if (!page.player || page.player.dictationId !== detail.id) {
+    dropPlayer();
+    page.player = new Player(detail.id, detail.audio_parts);
+  }
+  page.words = machineWords(detail);
+  draw(noteView(page.shell, detail, page));
+}
+
+async function noteAct(op) {
+  const id = page.dictationId;
+  if (!id) return;
+  try {
+    await api(`${API}/${id}/note`, { method: 'POST', json: op });
+    page.editing = null;
+    page.ask = null;
+  } catch (error) {
+    if (error.status === 401 || error.status === 404) return;
+    page.editing = null;
+    page.ask = null;
+    await openDictation(id);
+    showError('noteError', error.message);
+    return;
+  }
+  await openDictation(id);
+}
+
+function entryById(review, id) {
+  return items(review?.entries).find(entry => entry.id === id) || null;
+}
+
+function decide(entryId, choice, sentence) {
+  const entry = entryById(page.dictation?.review, entryId);
+  if (!entry) return;
+  const op = { op: 'decide', entry: entry.id, start: entry.start, end: entry.end, choice };
+  if (sentence) op.sentence = sentence;
+  noteAct(op);
+}
+
+// A held sentence's Edit, Delete and keep-as-own first offer the choices of each undecided entry holding it.
+function offerHolders(sentence) {
+  const held = holders(page.dictation?.review, sentence);
+  if (!held.length) return false;
+  page.ask = { sentence, entries: held };
+  showNote(page.dictation);
+  return true;
+}
+
+function startLineEdit(index, value, target) {
+  page.editing = { line: index, value, target };
+  showNote(page.dictation);
+}
+
+function lineIndexOf(review, predicate) {
+  return noteLines(review).findIndex(predicate);
+}
+
+// A gap's or a flag's answer: a fixed choice is sent at once; Type it opens a box in the item, sent by Save.
+function answerItem(itemId, choice, needsText) {
+  const item = items(page.dictation?.review?.items).find(entry => entry.id === itemId);
+  if (!item) return;
+  // a mark on a sentence an undecided entry holds (its Edit, Delete or keep as your own): the entries' choices first
+  if (typeof item.sentence === 'string' && offerHolders(item.sentence)) return;
+  if (needsText) {
+    page.editing = { line: -1, value: '', target: { kind: 'item', item: item.id, choice } };
+    showNote(page.dictation);
+    $('#lineEdit')?.focus?.();
+    return;
+  }
+  noteAct({ op: 'answer', item: item.id, choice });
+}
+
+async function signNote() {
+  const review = page.dictation?.review;
+  if (!review || !openCount(review).signable) return;
+  const dialog = $('#signDialog');
+  const words = $('#signText');
+  if (words) words.textContent = signBoxText(review);
+  if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+}
+
+async function signGo() {
+  const id = page.dictationId;
+  const review = page.dictation?.review;
+  const dialog = $('#signDialog');
+  if (dialog?.open) dialog.close();
+  if (!id || !review || !openCount(review).signable) return;
+  const button = $('#signButton');
+  if (button) button.disabled = true;
+  try {
+    await api(`${API}/${id}/sign`, { method: 'POST', json: { shown_sha256: textDigest(shownText(review)) } });
+    dropPlayer();
+    await openDictation(id);
+  } catch (error) {
+    if (error.status === 401 || error.status === 404) return;
+    await openDictation(id);
+    showError('noteError', error.message);
+  }
+}
+
+async function writeAgain(templateId) {
+  const id = page.dictationId;
+  const template = templatesOf(page.shell).find(t => t.id === templateId)
+    || templatesOf(page.shell).find(t => t.id === page.dictation?.template_id);
+  if (!id || !template) return;
+  try {
+    await api(`${API}/${id}/write-again`, { method: 'POST', json: { template_id: template.id, template_version: template.version } });
+    dropPlayer();
+    await openDictation(id);
+  } catch (error) {
+    if (error.status !== 401 && error.status !== 404) showError(page.screen === 'failed' ? 'failedError' : 'noteError', error.message);
+  }
+}
+
+function playEntry(entryId) {
+  const entry = entryById(page.dictation?.review, entryId);
+  const range = entry && entry.play && typeof entry.play === 'object' ? hearRange(entry.play) : null;
+  page.player?.play(range ? range.from : 0, range ? range.to : null).catch(error => announce(error.message));
+}
+
+// --- events ------------------------------------------------------------------------------------------------------------
+const NOT_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
+
+// A box that takes typed text (or a select, which Space opens): Space stays the box's own there.
+function editable(target) {
+  if (!target || typeof target !== 'object') return false;
+  const tag = String(target.tagName || '').toUpperCase();
+  if (tag === 'INPUT') return !NOT_TEXT_INPUTS.has(String(target.type || 'text').toLowerCase());
+  return tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+}
+
+function isSpace(event) {
+  return event.code === 'Space' || event.key === ' ';
+}
+
+function onClick(event) {
+  const button = event.target?.closest?.('[data-action]');
+  if (!button) return;
+  const action = button.dataset.action;
+  const data = button.dataset;
+  const review = page.dictation?.review;
+  if (action === 'new') go('#new');
+  else if (action === 'list') go('');
+  else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
+  else if (action === 'change-name') {
+    page.editingName = true;
+    const holder = $('#signerHolder');
+    if (holder) holder.innerHTML = signerView(page.printName, true);
+  } else if (action === 'save-name') saveName();
+  else if (action === 'finish') finishDictation();
+  else if (action === 'discard') discardDictation();
+  else if (action === 'play-all') page.player?.play(0, null).catch(error => announce(error.message));
+  else if (action === 'hear') hear(Number(data.i));
+  else if (action === 'confirm-words') confirmWords();
+  else if (action === 'decide') decide(data.entry, data.choice, data.sentence);
+  else if (action === 'play-entry') playEntry(data.entry);
+  else if (action === 'cancel-ask') {
+    page.ask = null;
+    showNote(page.dictation);
+  } else if (action === 'edit-sentence' || action === 'delete-sentence') {
+    const sentence = data.sentence;
+    if (offerHolders(sentence)) return;
+    const index = lineIndexOf(review, line => line.sentence === sentence);
+    if (action === 'delete-sentence') noteAct({ op: 'delete', sentence });
+    else if (index >= 0) startLineEdit(index, noteLines(review)[index].text, { kind: 'sentence', sentence });
+  } else if (action === 'edit-typed') {
+    const index = lineIndexOf(review, line => line.field === data.field);
+    if (index >= 0) startLineEdit(index, text(noteLines(review)[index].value) || '', { kind: 'typed', field: data.field });
+  } else if (action === 'save-line') {
+    const box = $('#lineEdit');
+    const target = page.editing?.target;
+    if (!box || !target) return;
+    if (target.kind === 'sentence') noteAct({ op: 'edit', sentence: target.sentence, text: box.value });
+    else if (target.kind === 'typed') noteAct({ op: 'typed', field: target.field, value: box.value });
+    else if (target.kind === 'item') noteAct({ op: 'answer', item: target.item, choice: target.choice, text: box.value });
+  } else if (action === 'cancel-line') {
+    page.editing = null;
+    showNote(page.dictation);
+  } else if (action === 'answer') answerItem(data.item, data.choice, data.text === '1');
+  else if (action === 'write-again') writeAgain(data.template);
+  else if (action === 'try-again') writeAgain(page.dictation?.template_id);
+  else if (action === 'sign') signNote();
+  else if (action === 'sign-go') signGo();
+  else if (action === 'sign-cancel') $('#signDialog')?.close();
+  else if (action === 'stay-signed-in') {
+    sendActivity();
+    hideIdleWarning();
+  } else if (action === 'idle-close') {
+    idle.capClosed = idle.capEnd;
+    hideIdleWarning();
+  } else if (action === 'reload') globalThis.location?.reload();
+}
+
+function onChange(event) {
+  const target = event.target;
+  if (!target) return;
+  if (target.id === 'template') {
+    page.chosen = String(target.value || '');
+    const holder = $('#cues');
+    if (holder) holder.innerHTML = cuesView(chosenTemplate());
+  }
+  if (target.id === 'template' || target.id === 'attest') {
+    const recorder = page.recorder;
+    if (recorder && !recorder.dictationId && !page.dictation && !startable()) {
+      recorder.end('unready');  // nothing started: the microphone is released and nothing was kept
+      page.recorder = null;
+      setTalk(false);
+      return;
+    }
+    maybeArm();
+  }
+}
+
+function onInput(event) {
+  if (event.target?.id === 'fixText') redrawWords();
+}
+
+// Hold Space (or a foot switch that sends it) to talk, once the microphone is armed: anywhere on the Dictate screen
+// but a text box, and never as a click on another button (Finish, Discard).
+function onKeyDown(event) {
+  if (!isSpace(event) || page.screen !== 'dictate' || !page.recorder?.armed || editable(event.target)) return;
+  event.preventDefault?.();
+  if (!event.repeat) talkDown();
+}
+
+function onKeyUp(event) {
+  if (!isSpace(event) || page.screen !== 'dictate' || editable(event.target)) return;
+  event.preventDefault?.();
+  talkUp();
+}
+
+function onVisibility() {
+  const doc = env.document();
+  if (doc?.hidden) {
+    talkUp();
+    pauseRecording('hidden');
+    page.player?.stop();
+  } else {
+    maybeArm();
+  }
+}
+
+// Every listener the page needs, on the document and the window.
+function wire(doc) {
+  doc.addEventListener('click', onClick);
+  doc.addEventListener('change', onChange);
+  doc.addEventListener('input', onInput);
+  doc.addEventListener('keydown', onKeyDown);
+  doc.addEventListener('keyup', onKeyUp);
+  doc.addEventListener('visibilitychange', onVisibility);
+  doc.addEventListener('pointerdown', event => { if (event.target?.id === 'talk') { event.target.setPointerCapture?.(event.pointerId); talkDown(); } });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) doc.addEventListener(type, event => { if (event.target?.id === 'talk') talkUp(); });
+  env.listen('blur', talkUp);
+  env.listen('pagehide', () => endAll('pagehide'));
+  // a page restored from the back-forward cache was wiped when it was left: it reads the server again
+  env.listen('pageshow', event => { if (event?.persisted && !idle.gone) route(); });
+  env.listen('hashchange', route);
+}
+
+function boot() {
+  const doc = env.document();
+  if (!doc) return;
+  page.shell = readShell(doc.body?.dataset);
+  page.printName = page.shell.printName;
+  wire(doc);
+  startIdleWatch(doc.body?.dataset);
+  route();
+}
+
+if (typeof module === 'object' && module.exports) {
+  module.exports = {
+    CLIENT_HEADER, CLIENT_VERSION, POLL_HEADER, ACTIVITY_URL, ACTIVITY_EVERY_MS, ACTIVITY_INPUTS, SESSION_CHANNEL,
+    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, BROWSER_TEXT,
+    SYNTHETIC_TEXT, REFUSAL_TEXT, CAP_TEXT, env, idle, page, escapeHtml, textDigest, pageSession, armFromPage, shareSession,
+    receiveSession, openSessionChannel, adoptDeadline, applySessionAnswer, sendActivity, checkSession, noteInput, holdPings,
+    scheduleIdle, showIdleWarning, hideIdleWarning, leaveSignedOut, sessionEnded, signOutIdle, goToLogin, goToAccount,
+    startIdleWatch, idleStep, api, apiBytes, call, ApiError, errorText, readCookie, captureFlags, storedTakes, edgeCounts,
+    offsetsOf, Segmenter, segmentHeaders, sendSegment, appliedSettings, Recorder, Player, hearRange, wordKey, alignWords,
+    timedWords, wordsChanged, listView, dictateView, dictateLines, cuesView, signerView, statusView, wordsView, noteView,
+    noteLines, shownText, holders, openCount, entryView, entryChoices, notInNoteView, itemView, fitView, signBoxText,
+    refusalView, signedView, messageView, readShell, endAll, pauseRecording, dictationGone, studioGone, route, showList,
+    openDictation, showDictate, maybeArm, ensureStarted, talkDown, talkUp, finishDictation, sendFinish, discardDictation,
+    confirmCounts, confirmWords, signGo, signNote, writeAgain, onClick, onChange, onKeyDown, onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE,
+    saveName, canArm, clearTyped, CANNOT_RECORD_TEXT,
+    durationText, TYPED_FIELDS,
+  };
+}
+if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

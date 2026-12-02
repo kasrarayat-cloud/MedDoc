@@ -183,10 +183,14 @@ def index(request):
     # the page's own timer, armed at load from the session's limits and its tag (studio.sessions.page_config)
     # release 2 (R2-17, D-R2-8): GET /api/session's payload, from the same function, carried in <body data-session-json>
     # (autoescaped), so the page routes at once with no session request; it names no document, so nothing is recorded
+    # Dictation Studio's sidebar link (DS-28): shown only when the gate would admit this member (dictation.access.on_for),
+    # imported here so nothing of Dictation's is loaded before a doctor's page asks
+    from dictation.access import on_for as dictation_on_for
     response = render(request, 'studio/index.html', {'release': settings.RELEASE_SHA,
                                                      'specialty': membership.workspace.category.name,
                                                      'session_json': json.dumps(customer.session_json(request.user,
                                                                                                       membership)),
+                                                     'dictation': dictation_on_for(membership),
                                                      **getattr(request, 'cpt_page', {})})
     response.headers['Content-Security-Policy'] = INDEX_CSP
     return response
