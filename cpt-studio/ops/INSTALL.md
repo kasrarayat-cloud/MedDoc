@@ -1389,7 +1389,9 @@ and the new worker, or both of a swap), beside the price:
 | `CPT_STUDIO_BILLING` | `--billing`, always named (`app` refuses without it) | `off` (release 3.2's behaviour for everything billing does: no billing row written, nothing refused for money, every hook reads nothing; the four `/api/billing` addresses keep the API's gates - 401 signed out, 405 the other method, 409 another page build - and otherwise answer 404 `{"error": "Not found."}`, reading and recording nothing, where release 3.2 has no such address); `record` (every row written, nothing refused); `enforce` (also the refusals: uploads, and retries of documents not yet charged, pause when what is available cannot pay for one more document, or when a monthly bill is 15 days past its due date) |
 | `CPT_STUDIO_DOCUMENT_PRICE_CENTS` | the revision's `cptstudio/settings.py` default, read with `ast` (`billing_figures`, as the coder's two figures are); a switch-back's earlier pair with billing on: its own revision's (below) | whole US cents, at least 1 |
 
-Release 4 installs `--billing enforce` (lane S0's contract, S0-1).
+Release 4's first install runs `--billing off` (the lead's R4-26 (3), DECISIONS D526: the money rounds did not end on
+an all-LOW round), the new look live and billing dormant; billing is switched to `enforce` later by its own declared
+same-revision `app` (lane S0's contract, S0-1, names `enforce` as the mode billing runs in).
 `cptstudio/settings.py`'s default stays `off`, so every pin holds on every head.
 
 - **`app` always names `--billing`**, as it names `--coding-mode` (the plan's
