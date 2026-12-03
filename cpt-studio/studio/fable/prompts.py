@@ -164,7 +164,9 @@ procedure done on both sides whose code takes the bilateral modifier is listed a
 "List each code once." byte for byte, and the checker, which disagreed with both merged lines, is not told it. D-R41-2 (_BILATERAL) and D-R41-3 (_INTERPRETATION): a paragraph of their own in both DX texts,
 after the claim paragraph and before the ICD-10-CM one - a procedure done on both sides whose code takes the bilateral
 modifier, an add-on code too, is one line with it unless the practice has said its payer wants a line per side, a
-unit never standing for a side; and a radiological supervision and interpretation is billed apart from the procedure
+unit never standing for a side, each unit of that line one site done on both sides and a site done on one side only a
+line of its own (the lead's D597, after round 2 of the refutation); and a radiological supervision and interpretation
+is billed apart from the procedure
 only when the document states what the images showed. No code reads any of them: the coder is unchanged otherwise
 (D358). And the ICD-10 follow-up (the lead's D569, on the owner's D568: Fable decides, code only retrieves official
 data): the checker of a round coded with ICD10=checker is given the Official Guidelines' sections and the Tabular
@@ -242,10 +244,16 @@ _SITES = ("List each code once, but when one unit of a code covers one site and 
           "length or a quantity summed across them, stays one line, and a procedure done on both sides whose code "
           "takes the bilateral modifier is listed as said above.")
 # D-R41-2, a procedure on both sides (NEU-227: an add-on code done on both sides billed as two units with no side,
-# by both reads): in both DX texts, a paragraph of its own with D-R41-3's after the claim paragraph.
+# by both reads): in both DX texts, a paragraph of its own with D-R41-3's after the claim paragraph. Amended by the
+# lead's D597 (round 2 of the refutation, SENT-1): a bilateral line is one unit per pair of matching sites, never more
+# units than pairs, and an unpaired site is its own line with its site's or side's modifier - unequal sites per side
+# (two toes of one foot, one of the other) were sent to one line, a site unbilled or one never treated billed; said
+# here, in the sentence both reads are sent, so the checker gets the precedence the reader's site sentence yields to.
 _BILATERAL = ("A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line "
               "with that modifier unless the practice has said its payer wants a line per side; a unit never stands "
-              "for a side.")
+              "for a side. Each unit of that line is one site done on both sides, the same site on each, so it never "
+              "has more units than such sites, and a site done on one side only is a line of its own with the "
+              "modifier naming its site or side.")
 # D-R41-3, an interpretation billed apart (GI-227: a supervision and interpretation billed ready on "images interpreted
 # by me" with no findings): in both DX texts, after _BILATERAL in its paragraph.
 _INTERPRETATION = ("Bill a radiological supervision and interpretation apart from the procedure only when the document "

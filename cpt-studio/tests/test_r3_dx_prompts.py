@@ -591,9 +591,12 @@ SITES = ("List each code once, but when one unit of a code covers one site and t
          "modifiers apply to every unit on it. A code whose unit can cover several sites, counting an area, a length or "
          "a quantity summed across them, stays one line, and a procedure done on both sides whose code takes the "
          "bilateral modifier is listed as said above.")
+# (BILATERAL amended by the lead's D597 after round 2 of the refutation: one unit per pair of matching sites)
 BILATERAL = ("A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line "
              "with that modifier unless the practice has said its payer wants a line per side; a unit never stands for "
-             "a side.")
+             "a side. Each unit of that line is one site done on both sides, the same site on each, so it never has "
+             "more units than such sites, and a site done on one side only is a line of its own with the modifier "
+             "naming its site or side.")
 INTERPRETATION = ("Bill a radiological supervision and interpretation apart from the procedure only when the document "
                   "states what the images showed.")
 LINES_R41 = f'{BILATERAL} {INTERPRETATION}'  # the paragraph D-R41-2 and D-R41-3 make
@@ -642,7 +645,10 @@ GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8476, 1325, 1390), 'CHECKER_SYSTEM_DX
 # (the reader's re-measured 2026-12-03 when SITES was narrowed after the refutation, D-R41-1 as amended, OVR-1 and
 # OVR-2: 9,016 -> 9,275 characters and 1,489 -> 1,537 words - +799 characters over release 3.2's, so the relative
 # bound moved on purpose from a fifteenth to a tenth, the size of release 3.2's own; the checker's unchanged)
-GROWTH_BOUND_R41 = {'READER_SYSTEM_DX': (8476, 9275, 1390, 1537), 'CHECKER_SYSTEM_DX': (10059, 10407, 1654, 1714)}
+# (both re-measured 2026-12-03 when BILATERAL gained the pairing, the lead's D597 after round 2 of the refutation: the
+# reader's 9,275 -> 9,494 characters and 1,537 -> 1,585 words, the checker's 10,407 -> 10,626 and 1,714 -> 1,762 - the
+# reader +1,018 characters over release 3.2's, so the relative bound moved on purpose from a tenth to an eighth)
+GROWTH_BOUND_R41 = {'READER_SYSTEM_DX': (8476, 9494, 1390, 1585), 'CHECKER_SYSTEM_DX': (10059, 10626, 1654, 1762)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -1783,7 +1789,8 @@ class GrowthBoundTests(SimpleTestCase):
 
     def test_release_4_1_grows_each_dx_text_by_its_pinned_bound_alone(self):
         # release 4.1 (D497 again): over release 3.2's texts - the 3.2 rebuild, checked by its sha256 - each DX text grows
-        # by at most its measured bound, under a tenth in characters (a fifteenth until SITES was narrowed)
+        # by at most its measured bound, under an eighth in characters (a fifteenth until SITES was narrowed, a tenth
+        # until BILATERAL gained the pairing, D597)
         for name, base, replaced, inserted, sha256 in (
                 ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED,
                  READER_SYSTEM_DX_R32_SHA256),
@@ -1797,7 +1804,7 @@ class GrowthBoundTests(SimpleTestCase):
                 self.assertEqual((len(release_32), len(release_32.split())), (chars, words))
                 self.assertLessEqual(len(text), char_bound)
                 self.assertLessEqual(len(text.split()), word_bound)
-                self.assertLess(len(text) - chars, chars // 10)
+                self.assertLess(len(text) - chars, chars // 8)
 
 
 class AcceptanceFileTests(SimpleTestCase):

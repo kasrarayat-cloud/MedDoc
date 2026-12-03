@@ -154,7 +154,11 @@ class LinesParagraphTests(SimpleTestCase):
         found = constant('_BILATERAL') or ''
         for words in ('done on both sides', 'whose code takes the bilateral modifier', 'an add-on code too',
                       'is one line with that modifier', 'unless the practice has said its payer wants a line per side',
-                      'a unit never stands for a side'):
+                      'a unit never stands for a side',
+                      # the lead's D597 (round 2, SENT-1): one unit per pair of matching sites, an unpaired site apart
+                      'Each unit of that line is one site done on both sides, the same site on each',
+                      'so it never has more units than such sites',
+                      'a site done on one side only is a line of its own with the modifier naming its site or side'):
             with self.subTest(words=words):
                 self.assertIn(words, found)
 
@@ -167,12 +171,12 @@ class LinesParagraphTests(SimpleTestCase):
         self.assertNotIn('guidance', found)  # imaging guidance is no supervision and interpretation: untouched
 
     def test_they_name_no_code_hold_no_digit_give_no_example_and_ask_nothing(self):
-        for name in ('_BILATERAL', '_INTERPRETATION'):
+        for name, count in (('_BILATERAL', 2), ('_INTERPRETATION', 1)):  # (the bilateral sentence two since D597)
             found = constant(name) or ''
             with self.subTest(name=name):
                 self.assertTrue(found)
                 self.assertEqual(codes_or_digits(found), [])
-                self.assertEqual(len(sentences(found)), 1)
+                self.assertEqual(len(sentences(found)), count)
                 for words in EXAMPLE_WORDS + (' ask', 'question'):
                     self.assertNotIn(words, found.lower())
 
@@ -183,10 +187,11 @@ class OnlyRelease41SentencesTests(SimpleTestCase):
 
     def test_each_text_gains_release_4_1_s_sentences_and_loses_only_what_they_replace(self):
         for name, sha256, gained, lost in (
-                # (the narrowed site sentence is two sentences, D-R41-1 as amended)
-                ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256, [BILATERAL, INTERPRETATION, *sentences(SITES)],
-                 [STATUS_ONCE]),
-                ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256, [BILATERAL, INTERPRETATION], [])):
+                # (the narrowed site sentence is two sentences, D-R41-1 as amended; the bilateral one two since the
+                # lead's D597)
+                ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256,
+                 [*sentences(BILATERAL), INTERPRETATION, *sentences(SITES)], [STATUS_ONCE]),
+                ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256, [*sentences(BILATERAL), INTERPRETATION], [])):
             text_32 = release_32(name)
             old, new = sentences(text_32), sentences(getattr(prompts, name))
             with self.subTest(name=name):
@@ -408,6 +413,81 @@ class NarrowedSitesTests(RoundCase):
                 self.assertEqual(reader_system.count(BILATERAL), 1)
                 self.assertEqual(checker_system.count(BILATERAL), 1)
                 self.assertNotIn('A code whose unit can cover several sites', checker_system)
+                # no code acts on the sentence (D358): the round holds the replayed lines, all ready
+                self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
+                                 [(code, list(modifiers), units) for code, modifiers, units in held])
+                self.assertEqual({row['status'] for row in round_.codes}, {'ready'})
+
+
+# Round 2 of the refutation, SENT-1, and the lead's D597 (D-R41-2 as amended): a code that takes the bilateral modifier
+# done on both sides with unequal sites per side - the lens's shapes (its synthetic notes, refute-2/sentences) - and the
+# controls that must stay right: (category, insurance, the replayed lines as the amended sentence directs them - one
+# unit per pair of matching sites on the bilateral line, an unpaired site its own line with its modifier -, what the
+# round must hold: code, modifiers, units)
+PAIRED = {
+    'hammertoe: the left 2nd and 3rd toes and the right 2nd toe (one pair, one toe alone)': (
+        f.ORTHOPEDICS, 'medicare',
+        [synthetic_code('28285', modifiers=('50',)), synthetic_code('28285', modifiers=('T2',))],
+        [('28285', ['50'], 1), ('28285', ['T2'], 1)]),
+    'tendon sheaths: the right middle and ring fingers and the left middle finger': (
+        f.ORTHOPEDICS, 'commercial',
+        [synthetic_code('20550', modifiers=('50',)), synthetic_code('20550', modifiers=('F8',))],
+        [('20550', ['50'], 1), ('20550', ['F8'], 1)]),
+    'puncta: the right lower, the left lower and the right upper': (
+        f.SYNTHETIC_CATEGORY, 'medicare',
+        [synthetic_code('68761', modifiers=('50',)), synthetic_code('68761', modifiers=('E3',))],
+        [('68761', ['50'], 1), ('68761', ['E3'], 1)]),
+    'an additional level on both sides and another on the right alone': (
+        f.NEUROSURGERY, 'commercial',
+        [synthetic_code('64483', modifiers=('50',)), synthetic_code('64484', modifiers=('50',)),
+         synthetic_code('64484', modifiers=('RT',))],
+        [('64483', ['50'], 1), ('64484', ['50'], 1), ('64484', ['RT'], 1)]),
+    'control: NEU-227, a bilateral primary and its add-on at two levels on both sides': (
+        f.NEUROSURGERY, 'commercial',
+        [synthetic_code('64483', modifiers=('50',)), synthetic_code('64484', units=2, modifiers=('50',))],
+        [('64483', ['50'], 1), ('64484', ['50'], 2)]),
+    'control: equal pairs, the 2nd and 3rd toes of both feet': (
+        f.ORTHOPEDICS, 'medicare', [synthetic_code('28285', units=2, modifiers=('50',))], [('28285', ['50'], 2)]),
+}
+
+
+class PairedSitesTests(RoundCase):
+    """Round 2's SENT-1 and the lead's D597: a line with the bilateral modifier is one unit per pair of matching sites
+    (the same site on each side), never more units than pairs, and a site done on one side only is a line of its own with
+    the modifier naming its site or side - said by principle (no code, modifier name or example) in the bilateral
+    sentence, which both reads are sent, so the checker gets the precedence the reader's site sentence yields to."""
+
+    def test_the_bilateral_sentence_pairs_sites_in_both_texts_and_the_site_sentence_yields_to_it(self):
+        found = constant('_BILATERAL') or ''
+        for words in ('Each unit of that line is one site done on both sides, the same site on each',
+                      'so it never has more units than such sites',
+                      'a site done on one side only is a line of its own with the modifier naming its site or side'):
+            with self.subTest(words=words):
+                self.assertIn(words, found)
+        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+            with self.subTest(text=name):
+                self.assertEqual(getattr(prompts, name).count(found), 1)  # the checker is told what the reader is
+        reader = prompts.READER_SYSTEM_DX
+        sites = constant('_SITES') or ''
+        self.assertIn('a procedure done on both sides whose code takes the bilateral modifier is listed as said above',
+                      sites)
+        self.assertLess(reader.index(found), reader.index(sites))  # "as said above" names this sentence
+        self.assertEqual(codes_or_digits(found), [])
+
+    def test_the_lens_s_shapes_and_the_controls_are_told_it_by_both_reads_and_kept_as_replayed(self):
+        for case, (slug, insurance, codes, held) in PAIRED.items():
+            reader = f.reader_result(codes, diagnoses=[f.diagnosis('Z00.00', 'ready')])
+            checker = f.checker_result([synthetic_review(f'L{n}', item['code'], units=item['units'],
+                                                         modifiers=item['modifiers'])
+                                        for n, item in enumerate(codes, start=1)],
+                                       diagnosis_reviews=[f.dx_review('D1', 'Z00.00')])
+            with self.subTest(case=case), LIVE:
+                round_, fake = self.round_of(slug, insurance, reader, checker)
+                self.assertEqual(round_.state, models.CodingRound.DONE)
+                (_, reader_system, _), (_, checker_system, _) = self.texts(fake)
+                for system in (reader_system, checker_system):
+                    self.assertIn('Each unit of that line is one site done on both sides', system)
+                    self.assertIn('a site done on one side only is a line of its own', system)
                 # no code acts on the sentence (D358): the round holds the replayed lines, all ready
                 self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
                                  [(code, list(modifiers), units) for code, modifiers, units in held])

@@ -611,6 +611,10 @@ release3_pins=(
   # sentence says - and the refutation's cases are told it through the job path
   tests.test_r41_accuracy.NarrowedSitesTests.test_the_sentence_states_its_two_limits_and_yields_to_the_bilateral_sentence
   tests.test_r41_accuracy.NarrowedSitesTests.test_the_refutation_s_cases_reads_are_told_it_and_the_round_holds_one_line_each
+  # REPAIR-2 (D-R41-2 as amended by the lead's D597; round 2's SENT-1): a bilateral line one unit per pair of matching
+  # sites, an unpaired site its own line, in both DX texts; the lens's unequal shapes and the controls told it
+  tests.test_r41_accuracy.PairedSitesTests.test_the_bilateral_sentence_pairs_sites_in_both_texts_and_the_site_sentence_yields_to_it
+  tests.test_r41_accuracy.PairedSitesTests.test_the_lens_s_shapes_and_the_controls_are_told_it_by_both_reads_and_kept_as_replayed
   # release 4.1, the ICD-10 follow-up (the lead's D569, on the owner's D568: code only retrieves official data), as
   # D-R41-6 stands after the lead's D592 and REPAIR-1: with ICD10 checker the second check is given the Official
   # Guidelines' sections and the Tabular List's notes on every code the first coder proposed that the release's list
