@@ -39,8 +39,11 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # practice, its pace, the polls) - 10,551 B at 63682b1b9, 13,952 B with the repair (bulk.css 1,344 -> 1,394 B); and
 # 15,000 -> 17,000 B with repair 2 (REFUTE-2 and the owner's D566: the readings' words and sources, the list kept
 # under the person while the view refreshes, the batch's new stops, one kept batch a person) - 15,526 B by gzip -9 at
-# repair 2 (bulk.css 1,394 -> 1,537 B).
-BUDGETS = {'bulk.js': 17000, 'bulk.css': 2000}
+# repair 2 (bulk.css 1,394 -> 1,537 B); and 17,000 -> 24,000 B with repair 3 (REFUTE-3, wf_f321f7d2-988: a read applied
+# only when it is the newest, Confirm reading the rows on the page, the upper part drawn in parts and the list kept in its
+# place, focus kept, the list's errors, insurance, the batches waiting, read again, files already in the practice) -
+# 21,712 B at the HIGH's commit, from 15,626 B at 5f43c91eb, the same instrument.
+BUDGETS = {'bulk.js': 24000, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
     "names every file not uploaded",
@@ -70,6 +73,10 @@ NAMED_TESTS = (
     "a full batch's rest goes as another batch, with the same keys",
     # my own attack on repair 2 (AT-2)
     "a batch is kept only for the person who started it, never under a second sign-in's name",
+    # refutation 3 (wf_f321f7d2-988): the HIGH, PAGE-1
+    'PAGE-1: a late answer never replaces what the person typed - Confirm sends the date the box shows at the click',
+    'PAGE-1: a late answer never undoes a Leave out the person ticked - Confirm leaves the file out',
+    'PAGE-1: Confirm sends what the rows on the page show, read from the page itself at the click',
 )
 
 
@@ -95,7 +102,9 @@ class ScriptRuleTests(SimpleTestCase):
         for call in ('fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'EventSource', 'import(', 'importScripts',
                      'Worker('):
             self.assertNotIn(call, script)
-        self.assertEqual(len(re.findall(r'state\.registry\.api\(', script)), 4)  # the batch, the list, a file, the dates
+        # the reads (each batch the view sent files in, and the list: one call, the answers applied only when newest -
+        # REFUTE-3's PAGE-1), a file, the dates
+        self.assertEqual(len(re.findall(r'state\.registry\.api\(', script)), 3)
         addresses = set(re.findall(r"""['"`](/[^'"`$\s]*)""", script))
         self.assertEqual(addresses, BULK_ADDRESSES)
 

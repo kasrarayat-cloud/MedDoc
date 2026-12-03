@@ -9,7 +9,12 @@
 .bulk-check { display: flex; align-items: flex-start; gap: 8px; margin: 12px 20px 0; font-size: .9375rem; }
 .bulk-confirm .bulk-check { margin: 0; }
 .bulk-view .card { padding-bottom: 16px; }
-.bulk-view .card > :not(.section-heading) { margin-left: 20px; margin-right: 20px; }
+.bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 20px;
+  margin-right: 20px; }
+/* the view's parts (bulk.js draws each part again alone): no box of their own, and the upper part never the place the
+   page keeps steady while it changes - the list below is (REFUTE-3's PAGE-7) */
+.bulk-part { display: contents; }
+#bulkTop { overflow-anchor: none; }
 .bulk-view .section-heading p { flex-basis: 100%; margin: 0; color: var(--muted, #5b665f); font-size: .9375rem; }
 .bulk-drop { margin-top: 12px; }
 .bulk-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 20px; padding: 0; border: 0; }
@@ -57,5 +62,6 @@
 .bulk-restored p { margin: 0 0 8px; font-size: .9375rem; }
 @media (max-width: 640px) {
   .bulk-pending-row { grid-template-columns: minmax(0, 1fr); }
-  .bulk-view .card > :not(.section-heading) { margin-left: 14px; margin-right: 14px; }
+  .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 14px;
+    margin-right: 14px; }
 }

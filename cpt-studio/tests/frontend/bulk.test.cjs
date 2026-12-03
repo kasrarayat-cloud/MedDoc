@@ -152,10 +152,10 @@ test('a row of the list is read defensively; where a date came from is said with
 });
 
 test('why a document waits is said in plain words, never its reason\'s word - and never calls a date it offers another event\'s', () => {
-  for (const reason of ['unsure', 'no_date', 'stopped', 'billing', 'not_started']) {
+  for (const reason of ['unsure', 'no_date', 'old', 'stopped', 'billing', 'not_started', 'hold']) {
     assert.equal(bulk.reasonText(reason), bulk.REASONS[reason], reason);
   }
-  for (const reason of ['hold', 'busy', 'unknown', 'not_run', 'sent_before', 'storage', 'unconfirmed', 'other_event']) {
+  for (const reason of ['busy', 'unknown', 'not_run', 'sent_before', 'storage', 'unconfirmed', 'other_event']) {
     assert.equal(bulk.reasonText(reason), bulk.NOT_READ_TEXT, reason);
   }
   // OC7: no sentence says anything of a date it offers but what the readings said
@@ -431,10 +431,12 @@ test('a kept batch is this person\'s and this practice\'s alone, a day at most, 
   assert.deepEqual(JSON.parse(raw), { v: 1, user: 'u1', practice: WORKSPACE, batch: ID(90), at: 5_000,
     files: [{ h, key: ID(91), status: 'pending', id: '', insurance: 'medicare' }] });
   assert.equal(bulk.readRecord(raw, 'u1', WORKSPACE, 6_000).files.get(h).key, ID(91));
-  for (const [name, user, practice, now] of [['another person', 'u2', WORKSPACE, 6_000], ['another practice', 'u1', ID(99), 6_000],
+  for (const [name, user, practice, now] of [['another person', 'u2', WORKSPACE, 6_000],
     ['older than a day', 'u1', WORKSPACE, 5_000 + bulk.STORE_MS + 1], ['from the future', 'u1', WORKSPACE, 4_000]]) {
     assert.equal(bulk.readRecord(raw, user, practice, now), null, name);
   }
+  // another practice's (REFUTE-3's PAGE-9): read as that practice's, to be kept - never offered in this one
+  assert.deepEqual([bulk.readRecord(raw, 'u1', ID(99), 6_000).other, bulk.readRecord(raw, 'u1', WORKSPACE, 6_000).other], [true, undefined]);
   for (const bad of ['', '{', 'null', JSON.stringify({ ...JSON.parse(raw), files: [{ h: 'x', key: ID(91), status: 'pending' }] }),
     JSON.stringify({ ...JSON.parse(raw), files: [{ h, key: ID(91), status: 'uploaded', id: '' }] })]) {
     assert.equal(bulk.readRecord(bad, 'u1', WORKSPACE, 6_000), null, bad);
@@ -881,4 +883,112 @@ test('a full batch\'s rest goes as another batch, with the same keys', async () 
   assert.notEqual(rest[0][0], first[0][0], 'another batch');
   assert.deepEqual(rest.map(([, key]) => key), [first[2][1], page.state.ui.entries[3].key], 'the same keys');
   assert.deepEqual(page.state.ui.entries.map(entry => entry.status), ['uploaded', 'uploaded', 'uploaded', 'uploaded']);
+});
+
+// --- refutation 3 (the multi-lens workflow on 5f43c91eb, wf_f321f7d2-988) --------------------------------------------
+// The page in a small live DOM (tests/frontend/live_dom.cjs): drawn, queried and changed as a person changes it, so a
+// Confirm can be held to what the rows on the page show, and a redraw can be seen to replace an element or not.
+
+const live = require('./live_dom.cjs');
+
+// A view in a live page: ``answers`` (path, init) -> {status, body} or a promise of one; its timers kept to fire by hand
+function liveView(answers, { canReview = true, session = null, store = null, height = 720 } = {}) {
+  const doc = live.page({ height });
+  const timers = [];
+  const reg = registry(answers, { canReview });
+  if (session) reg.session = session;
+  const page = bulk.createBulk({ registry: reg, location: { hash: '#bulk' }, random: RANDOM, Form: FakeForm, store,
+    setTimer: fn => { timers.push(fn); return timers.length; }, clearTimer: () => {}, screen: doc.screen });
+  page.start(null);
+  return { doc, timers, reg, page };
+}
+
+const box = (doc, id) => doc.slot.querySelector(`input[data-bulk-date="${id}"]`);
+const leaveBox = (doc, id) => doc.slot.querySelector(`input[data-bulk-leave="${id}"]`);
+const reading = n => row(n, { state: 'reading_date', state_label: 'Reading the date of service',
+  date: { source: null, quote: null, page: null, reads: [], reason: null, found: [], suggested: null } });
+const suggesting = (n, date, quote) => row(n, { date: { source: null, quote: null, page: null, reads: [], reason: 'unsure',
+  found: [], suggested: { date, quote, page: 1, read: 'c', why: 'The pages show it.' } } });
+
+// The late answer (PAGE-1): W waits, its date suggested; X and Y of the batch read their dates. A 5 s read of the list is
+// made while X still reads, and its answer comes back late; X's read ends just after it (X waits, the surgery's date
+// suggested). The person confirms W, the list is drawn again with X in it, and the person types X's date (or ticks its
+// Leave out) - then the late answer lands, then Confirm
+async function lateAnswer(act) {
+  let open;
+  const gate = new Promise(resolve => { open = resolve; });
+  const server = { phase: 1, wConfirmed: false, sent: [], gated: false };
+  const W = ID(50);
+  const X = ID(101);
+  const answers = (path, init) => {
+    if (path === bulk.DATES_URL) {
+      server.sent.push(init.json.items);
+      for (const item of init.json.items) if (item.id === W) server.wConfirmed = true;
+      return { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: item.leave_out ? 'left_out' : 'started' })), workspace: WORKSPACE } };
+    }
+    const x = server.phase === 1 ? reading(101) : suggesting(101, '2026-09-16', 'Date of surgery: 09/16/2026');
+    const rows = [...(server.wConfirmed ? [] : [suggesting(50, '2026-09-10', 'Seen in clinic 09/10/2026')]), x, reading(102)];
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([x, reading(102)]);
+    if (init.poll && server.phase === 1 && !server.gated) {  // read while X still reads; its answer comes back late
+      server.gated = true;
+      server.phase = 2;  // X's read ends just after this read was made
+      return gate.then(() => listOf(rows));
+    }
+    return listOf(rows);
+  };
+  const { doc, timers, page } = liveView(answers);
+  page.state.ui.batch = BATCH_ID;  // the batch this page uploaded: its rows move, so the view reads them every 5 s
+  await page.renderView(doc.slot);
+  assert.ok(box(doc, W) && !box(doc, X), 'control: W is listed, X still reads');
+  timers[timers.length - 1]();  // the 5 s read, whose list answer comes back late
+  await settle();
+  await page.confirm();  // the person confirms W with one click
+  assert.deepEqual(server.sent[0], [{ id: W, service_date: '2026-09-10' }]);
+  assert.ok(box(doc, X), 'the list is drawn again with X in it');
+  act(doc, page, X);
+  const shownBefore = [box(doc, X).value, leaveBox(doc, X).checked];
+  open();  // the late answer lands
+  await settle();
+  await settle();
+  const shownAtConfirm = [box(doc, X).value, leaveBox(doc, X).checked];
+  const notice = doc.slot.innerHTML.includes(bulk.CHANGED_TEXT);
+  await page.confirm();
+  return { sent: server.sent[1], shownBefore, shownAtConfirm, notice, X };
+}
+
+test('PAGE-1: a late answer never replaces what the person typed - Confirm sends the date the box shows at the click', async () => {
+  const typed = await lateAnswer((doc, page, X) => {
+    const input = box(doc, X);
+    input.value = '2026-10-14';  // the person types the visit's date
+    page.onChange({ target: input });
+  });
+  assert.deepEqual(typed.shownAtConfirm, ['2026-10-14', false], 'the box still shows the date typed');
+  assert.deepEqual(typed.sent, [{ id: typed.X, service_date: '2026-10-14' }],
+    `Confirm sent ${JSON.stringify(typed.sent)}: not what the person sees and chose`);
+  assert.equal(typed.notice, false, 'a late answer says nothing of a list it did not change');
+});
+
+test('PAGE-1: a late answer never undoes a Leave out the person ticked - Confirm leaves the file out', async () => {
+  const left = await lateAnswer((doc, page, X) => {
+    const tick = leaveBox(doc, X);
+    tick.checked = true;  // the person leaves the file out
+    page.onChange({ target: tick });
+  });
+  assert.deepEqual(left.sent, [{ id: left.X, leave_out: true }],
+    `Confirm sent ${JSON.stringify(left.sent)}: a file the person left out on the screen would be coded and charged`);
+  assert.equal(left.shownAtConfirm[1], true, 'Leave out still ticked');
+});
+
+test('PAGE-1: Confirm sends what the rows on the page show, read from the page itself at the click', async () => {
+  // the page's memory and the page disagree (a value the memory never heard of): the page wins, as the person sees it
+  const { doc, page, reg } = liveView((path, init) => (path === bulk.DATES_URL
+    ? { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } }
+    : listOf([suggesting(1, '2026-09-15', 'Seen 09/15/2026'), suggesting(2, '2026-09-16', 'Seen 09/16/2026'), row(3)])));
+  await page.renderView(doc.slot);
+  box(doc, ID(1)).value = '';  // emptied on the screen, no event heard: nothing is sent for it
+  box(doc, ID(3)).value = '2026-09-20';  // typed, no event heard
+  page.state.ui.typed.set(ID(2), { date: '2026-01-01', leave: false });  // a value only the memory holds
+  await page.confirm();
+  const sent = reg.calls.find(call => call.path === bulk.DATES_URL).json.items;
+  assert.deepEqual(sent, [{ id: ID(2), service_date: '2026-09-16' }, { id: ID(3), service_date: '2026-09-20' }]);
 });
