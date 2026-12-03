@@ -698,8 +698,10 @@ class ExcelAmaLineTests(ExportCase):
     earlier and the next request makes it again with the new words; the earlier copy is served exactly as stored."""
 
     def cells(self, row):
+        """Every worksheet's XML the stored file holds, in order."""
         with zipfile.ZipFile(io.BytesIO(self.download(row).content)) as archive:
-            return [archive.read(f'xl/worksheets/sheet{n}.xml').decode('utf-8') for n in (1, 2, 3)]
+            return [archive.read(name).decode('utf-8') for name in sorted(archive.namelist())
+                    if name.startswith('xl/worksheets/')]
 
     def listed(self):
         return [(item['id'], item['current']) for item in self.client.get(f'/api/encounters/{self.enc.pk}').json()['reports']]
@@ -708,8 +710,10 @@ class ExcelAmaLineTests(ExportCase):
         self.approve('45385')
         made = self.export('approved', 'xlsx').json()
         line = ama.AMA_LINE
-        for sheet in self.cells(made):
+        sheets = self.cells(made)
+        for sheet in sheets:
             self.assertEqual(sheet.count(f'>{line}<'), 1)
+        self.assertEqual(len(sheets), 3)
         self.assertEqual(self.export('approved', 'xlsx').json()['id'], made['id'])  # the control: current, answered
         words = 'CPT® is a registered trademark of the American Medical Association. CPT © 2027 (synthetic new words).'
         with mock.patch.object(ama, 'AMA_LINE', words):
