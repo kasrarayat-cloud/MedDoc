@@ -4113,7 +4113,7 @@
       "title": "Radiofrequency ablation of the right great saphenous vein and, through a separate access, the right anterior accessory saphenous vein; office, tumescent local anesthesia",
       "kind": "realistic",
       "source": "documents/vn-04-radiofrequency-ablation-right-gsv-and-accessory-vein.txt",
-      "source_sha256": "b7e3000125a0124266bd6fd94832d5e29882950ebe597435e875e2e51ab40808",
+      "source_sha256": "7827331cea6ca21bb7276ee8229af353b7bd6b511bbb0c86f39834a1049e4b30",
       "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
       "delivery": {
         "format": "txt",
@@ -4754,7 +4754,7 @@
       "title": "Weekly wound visit for a left medial ankle venous ulcer with selective debridement of 13.1 sq cm; the patient's own compression kit; no separate visit",
       "kind": "realistic",
       "source": "documents/vn-13-venous-ulcer-visit-left-ankle-selective-debridement.txt",
-      "source_sha256": "4429621460aea05176194a978a0862c8b6de3b6d75ccad45ff3e75eb80c500ed",
+      "source_sha256": "3f6284e316cb566ad62f3c21282fd7b55577def38a93af126a77501ba816cfee",
       "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
       "delivery": {
         "format": "txt",
@@ -4930,7 +4930,7 @@
       "title": "Medicare intensive behavioral therapy for obesity by the primary care physician: 17 minutes face to face, BMI 33.8",
       "kind": "short",
       "source": "documents/ba-02-medicare-obesity-behavioral-counseling-17-minutes.txt",
-      "source_sha256": "3631572a17b30a4bc18d8fe0fc4a4d56970e88c32337b1a0a0d1759181452c2b",
+      "source_sha256": "2031983f3e695b8da7361a207b0fb15d7adbf5f5846901c3b097ef52e0cff1b5",
       "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
       "delivery": {
         "format": "txt",

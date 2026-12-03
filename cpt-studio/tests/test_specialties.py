@@ -182,3 +182,50 @@ class ReportNamesEachNewSpecialtyTests(r.CustomerCase, TestCase):
                 text = flat(text_of(client.get(made.json()['download_url']).content))
                 self.assertIn(name, text)
                 self.assertNotIn('Gastroenterology', text)
+
+
+class NewPracticesPeopleStayInTheirPracticeTests(r.CustomerCase, TestCase):
+    """D558's practices as the installer provisions them (manage.py provision, an owner and a review agent each): each
+    account lists and opens its own practice's documents alone, and answers 404 for another practice's - the GI test
+    practice's, the other new practice's - as every practice's people do (studio.customer, active_membership)."""
+
+    def provision(self, slug, owner, agent):
+        import io
+        import tempfile
+        from pathlib import Path
+
+        from django.core.management import call_command
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name in (owner, agent):
+            (Path(folder.name) / name).write_text(f'{name}-Synthetic-Pass-0rd-7351\n', encoding='utf-8')
+        call_command('provision', '--specialty', slug, '--owner-username', owner, '--owner-password-file',
+                     str(Path(folder.name) / owner), '--agent-username', agent, '--agent-password-file',
+                     str(Path(folder.name) / agent), stdout=io.StringIO())
+        return models.Workspace.objects.get(category__slug=slug)
+
+    def test_each_new_practices_people_see_their_own_documents_alone(self):
+        own = {self.reviewer: self.encounter()}  # the GI test practice's reviewer and document
+        for slug, owner, agent in (('vascular-surgery-vein', 'owner-vein', 'review-agent-vein'),
+                                   ('bariatrics-weight-loss', 'owner-bariatrics', 'review-agent-bariatrics')):
+            workspace = self.provision(slug, owner, agent)
+            by = models.User.objects.get(username=owner)
+            enc = r.f.encounter(workspace, by, service_date='2026-11-09', insurance='commercial',
+                                title=f'Synthetic {slug} note')
+            r.f.upload(enc, by)
+            for username in (owner, agent):
+                own[models.User.objects.get(username=username)] = enc
+        documents = set(own.values())
+        self.assertEqual(len(documents), 3)
+        for user, mine in own.items():
+            with self.subTest(user=user.username):
+                client = self.client_for(user)
+                header = {'HTTP_X_CPT_STUDIO_CLIENT': client_contract.VERSION}
+                listed = client.get('/api/encounters', **header).json()['encounters']
+                self.assertEqual([row['id'] for row in listed], [str(mine.pk)])
+                self.assertEqual(client.get(f'/api/encounters/{mine.pk}', **header).status_code, 200)
+                for other in documents - {mine}:
+                    self.assertEqual(client.get(f'/api/encounters/{other.pk}', **header).status_code, 404)
+                    self.assertEqual(client.get(f'/api/encounters/{other.pk}/original').status_code, 404)
+                session = client.get('/api/session', **header).json()
+                self.assertEqual(session['workspace']['id'], str(mine.workspace_id))
