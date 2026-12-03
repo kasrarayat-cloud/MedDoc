@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-11-30 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-03 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -163,8 +163,8 @@ async function withPage({ elements = {}, answers = [] } = {}, fn) {
   global.location = { hash: '', assign(url) { calls.push({ assign: url }); } };
   global.window = { scrollY: 0, scrollTo() {}, matchMedia: () => ({ matches: false }) };
   const kept = ['doc', 'session', 'route', 'routeSerial', 'review', 'answers', 'leaving', 'outdated', 'docKey', 'viewerKey', 'selectedQuote', 'clock', 'reconnecting', 'ack',
-    'exporting', 'making', 'made', 'madeRead', 'rereading', 'rereadAfter', 'sessionReadAt', 'standbyOn', 'standbyFails', 'pdfStandby', 'standbyFrame', 'standbyIdle',
-    'pdfStarted', 'list', 'picks', 'changes', 'rejects', 'dateDraft', 'dateOpen', 'sendNote'];
+    'exporting', 'making', 'saving', 'made', 'madeRead', 'rereading', 'rereadAfter', 'sessionReadAt', 'standbyOn', 'standbyFails', 'pdfStandby', 'standbyFrame',
+    'standbyIdle', 'pdfStarted', 'list', 'picks', 'changes', 'rejects', 'dateDraft', 'dateOpen', 'sendNote'];
   const before = Object.fromEntries(kept.map(key => [key, app.state[key]]));
   const idleBefore = { ...app.idle };  // the idle timer's state is the page's too (B5)
   try {
@@ -275,7 +275,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-11-30');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-03');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -2468,9 +2468,9 @@ test('the tally and the export dialog never claim an approval the server did not
   assert.equal(app.tallyText(fixture('encounter-no-codes.json')), 'No codes found', 'a finished review with no codes says so');
   assert.equal(app.tallyText(fixture('encounter-reading.json')), 'No codes yet');
   const options = doc => dom(app.exportOptions(doc)).all('[data-export-kind]').map(option => [option.attr('data-export-kind'), option.attr('data-export-fmt'), option.attr('disabled') === null]);
-  assert.deepEqual(options(fixture('encounter-ready.json')), [['draft', 'pdf', true], ['approved', 'pdf', false]]);
-  assert.deepEqual(options(fixture('encounter-reviewed.json')), [['draft', 'pdf', true], ['approved', 'pdf', true]]);
-  assert.deepEqual(options(fixture('encounter-reading.json')).map(option => option[2]), [false, false]);
+  assert.deepEqual(options(fixture('encounter-ready.json')), [['draft', 'pdf', true], ['approved', 'pdf', false], ['approved', 'xlsx', false]]);
+  assert.deepEqual(options(fixture('encounter-reviewed.json')), [['draft', 'pdf', true], ['approved', 'pdf', true], ['approved', 'xlsx', true]]);
+  assert.deepEqual(options(fixture('encounter-reading.json')).map(option => option[2]), [false, false, false]);
   assert.deepEqual(dom(app.exportOptions(fixture('encounter-ready.json'))).all('.export-blockers li').map(item => item.text), ['No code has been approved.']);
   for (const name of ENCOUNTERS) {
     const doc = fixture(name);
@@ -2491,6 +2491,14 @@ test('the tally and the export dialog never claim an approval the server did not
   assert.equal(dom(app.reportItem({ filename: 'x.txt', download_url: 'javascript:alert(1)', current: true })).one('a'), null);
 });
 
+test('X1-10 (page-3): readinessText is the review bar\'s line, and its comment says so; the export dialog says exportStatusText', () => {
+  const source = fs.readFileSync(BUNDLE, 'utf8');
+  assert.ok(source.includes('// What the review bar says can be downloaded now.\nfunction readinessText(doc) {'));
+  assert.ok(!source.includes('What the export dialog says can be downloaded now.'));
+  assert.match(source, /function reviewBar\([^)]*\) \{[\s\S]*?readinessText\(/);
+  assert.equal((source.match(/readinessText\(/g) || []).length, 2, 'defined, and drawn by the review bar alone');
+});
+
 test('the page offers a download whenever the server allows one: a finished review with no codes can still be downloaded as a draft', () => {
   const doc = fixture('encounter-no-codes.json');
   assert.deepEqual([doc.codes.length, doc.reports.length, doc.readiness.draft, doc.readiness.approved], [0, 0, true, false]);
@@ -2502,7 +2510,7 @@ test('the page offers a download whenever the server allows one: a finished revi
   assert.equal(page.one('.results-empty').text, 'The coding review found no CPT® code to report for this document.');
   // the dialog it opens offers the draft, and the approved download stays closed until a code is approved
   assert.deepEqual(dom(app.exportOptions(doc)).all('[data-export-kind]').map(option => [option.attr('data-export-kind'), option.attr('data-export-fmt'), option.attr('disabled') === null]),
-    [['draft', 'pdf', true], ['approved', 'pdf', false]]);
+    [['draft', 'pdf', true], ['approved', 'pdf', false], ['approved', 'xlsx', false]]);
   // nothing the server allows and nothing made earlier: no button
   for (const name of ['encounter-reading.json', 'encounter-checking.json', 'encounter-failed.json', 'encounter-earlier.json']) {
     assert.equal(dom(render(fixture(name))).all('[data-action="export"]').length, 0, name);
@@ -2528,54 +2536,69 @@ const PDF_NOTES = {
 const controlsOf = html => dom(html).all('[data-export-kind]').map(item => [item.attr('data-export-kind'), item.attr('data-export-fmt'),
   item.attr('disabled') !== null, item.attr('aria-busy') === 'true', (item.one('small') || item).text.trim()]);
 
-test('the export dialog offers each group its PDF, the report for the doctor and the only one made, as the primary button; no data file follows', () => {
+test('the export dialog offers each group its PDF, the report for the doctor, as the primary button, and the approved group its Excel file beside it (D437); a draft no data file', () => {
   assert.equal(PDF_NOT_MADE, 'The PDF could not be made. Nothing was saved. Try again.');
-  assert.equal(FORMAT_REQUIRED, 'Choose a draft or an approved PDF report.');
+  assert.equal(FORMAT_REQUIRED, 'Choose a draft or an approved PDF report, or the approved Excel file.');
   const page = dom(app.exportOptions(fixture('encounter-ready.json')));
   const groups = page.all('.export-group');
   assert.deepEqual(groups.map(group => group.one('.evidence-label').text), ['Draft report', 'Approved report']);
   for (const [group, kind] of [[groups[0], 'draft'], [groups[1], 'approved']]) {
-    // the group's one control is its PDF, a primary button (owner direction 2026-11-21: no TXT or CSV is made)
+    // the group's first control is its PDF, a primary button; the approved group's second its Excel file, a secondary
+    // one (owner direction D437: a draft is never a spreadsheet; no TXT or CSV is made)
     const controls = group.all('[data-export-kind]');
     assert.deepEqual(controls.map(item => [item.tag, item.attr('type'), item.attr('class'), item.attr('data-export-kind'), item.attr('data-export-fmt')]), [
-      ['button', 'button', 'button primary export-pdf', kind, 'pdf']]);
+      ['button', 'button', 'button primary export-pdf', kind, 'pdf'],
+      ...(kind === 'approved' ? [['button', 'button', 'button secondary export-xlsx', 'approved', 'xlsx']] : [])]);
     assert.equal(controls[0].text.trim(), 'Download PDF');
-    // the line under it says what that PDF holds, and is the button's description
+    // the line under each says what it holds, and is the button's description
     const note = group.one(`p#${controls[0].attr('aria-describedby')}`);
     assert.equal(note?.attr('class'), 'export-pdf-note', kind);
     assert.equal(note.text, PDF_NOTES[kind]);
-    // no "Other formats": nothing beside the PDF offers the codes as a data file
+    // no "Other formats": no TXT, CSV or plain text is offered
     assert.deepEqual([group.all('.export-other').length, group.all('.export-option').length, group.all('.export-format').length], [0, 0, 0], kind);
-    assert.doesNotMatch(group.text, /Other formats|CSV|TXT|spreadsheet|plain text/, kind);
+    assert.doesNotMatch(group.text, /Other formats|CSV|TXT|plain text/, kind);
   }
-  assert.deepEqual(page.all('[data-export-fmt]').map(item => item.attr('data-export-fmt')), ['pdf', 'pdf'], 'the dialog offers no format but the PDF');
+  assert.doesNotMatch(groups[0].text, /spreadsheet|Excel/, 'the draft group offers no spreadsheet');
+  const excel = groups[1].one('.export-xlsx');
+  assert.deepEqual([excel.text.trim(), excel.attr('aria-label'), excel.attr('aria-describedby')], ['Download Excel', 'Download Excel (approved report)', 'exportXlsxNote']);
+  const line = groups[1].one('p#exportXlsxNote');
+  assert.deepEqual([line?.attr('class'), line?.text], ['export-pdf-note', 'The same approved codes as the PDF, in a spreadsheet (.xlsx).']);
+  assert.deepEqual(page.all('[data-export-fmt]').map(item => item.attr('data-export-fmt')), ['pdf', 'pdf', 'xlsx'], 'the PDFs and the approved Excel file, nothing else');
   assert.notEqual(groups[0].one('.export-pdf').attr('aria-describedby'), groups[1].one('.export-pdf').attr('aria-describedby'));
-  // in order: the label, the PDF, its line, then why the approved report waits (when it does), and nothing after
+  // in order: the label, the PDF, its line, the approved group's Excel file and its line, then why the approved report
+  // waits (when it does), one list for both, and nothing after
   const order = group => group.children.filter(child => typeof child !== 'string').map(child => child.attr('class'));
   assert.deepEqual(order(groups[0]), ['evidence-label', 'button primary export-pdf', 'export-pdf-note']);
-  assert.deepEqual(order(groups[1]), ['evidence-label', 'button primary export-pdf', 'export-pdf-note', 'export-blockers']);
-  // the enable rules are the readiness's: the draft PDF now, the approved PDF once a code is approved
+  assert.deepEqual(order(groups[1]), ['evidence-label', 'button primary export-pdf', 'export-pdf-note', 'button secondary export-xlsx', 'export-pdf-note', 'export-blockers']);
+  // the enable rules are the readiness's: the draft PDF now, the approved PDF and its Excel file once a code is approved
   assert.deepEqual(controlsOf(app.exportOptions(fixture('encounter-ready.json'))).map(([kind, fmt, disabled]) => [kind, fmt, disabled]), [
-    ['draft', 'pdf', false], ['approved', 'pdf', true]]);
+    ['draft', 'pdf', false], ['approved', 'pdf', true], ['approved', 'xlsx', true]]);
   assert.deepEqual(order(dom(app.exportOptions(fixture('encounter-reviewed.json'))).all('.export-group')[1]),
-    ['evidence-label', 'button primary export-pdf', 'export-pdf-note'], 'nothing waits once a code is approved');
-  // the walk's hook (ops/walk.cjs exportPdf): each report is an .export-pdf of #exportOptions, by its kind and the format pdf
+    ['evidence-label', 'button primary export-pdf', 'export-pdf-note', 'button secondary export-xlsx', 'export-pdf-note'], 'nothing waits once a code is approved');
+  // the walk's hooks (ops/walk.cjs exportPdf, exportXlsx): each report is an .export-pdf of #exportOptions by its kind
+  // and the format pdf, and the approved Excel file the one .export-xlsx
   for (const kind of ['draft', 'approved']) {
     assert.equal(page.all(`.export-pdf[data-export-kind="${kind}"][data-export-fmt="pdf"]`).length, 1, kind);
   }
+  assert.equal(page.all('.export-xlsx[data-export-kind="approved"][data-export-fmt="xlsx"]').length, 1);
+  assert.equal(page.all('.export-pdf[data-export-fmt="xlsx"]').length + page.all('.export-xlsx[data-export-kind="draft"]').length, 0);
 });
 
 test('while a file is made every option waits, and the one chosen says it is being prepared', () => {
   const doc = fixture('encounter-reviewed.json');
   const pdf = (kind, busy) => [kind, 'pdf', true, busy, busy ? 'Preparing PDF…' : 'Download PDF'];
+  const xlsx = busy => ['approved', 'xlsx', true, busy, busy ? 'Preparing Excel…' : 'Download Excel'];
   // the draft PDF: every option disabled, that one busy and saying so
-  assert.deepEqual(controlsOf(app.exportOptions(doc, { kind: 'draft', fmt: 'pdf' })), [pdf('draft', true), pdf('approved', false)]);
+  assert.deepEqual(controlsOf(app.exportOptions(doc, { kind: 'draft', fmt: 'pdf' })), [pdf('draft', true), pdf('approved', false), xlsx(false)]);
   // the approved PDF: every option disabled, that one busy and saying so
-  assert.deepEqual(controlsOf(app.exportOptions(doc, { kind: 'approved', fmt: 'pdf' })), [pdf('draft', false), pdf('approved', true)]);
+  assert.deepEqual(controlsOf(app.exportOptions(doc, { kind: 'approved', fmt: 'pdf' })), [pdf('draft', false), pdf('approved', true), xlsx(false)]);
+  // the approved Excel file: the same, and only it says it is being prepared
+  assert.deepEqual(controlsOf(app.exportOptions(doc, { kind: 'approved', fmt: 'xlsx' })), [pdf('draft', false), pdf('approved', false), xlsx(true)]);
+  assert.equal(dom(app.exportOptions(doc, { kind: 'approved', fmt: 'xlsx' })).one('.export-xlsx').attr('aria-label'), 'Preparing Excel… (approved report)');
   // another document's file: everything waits and nothing here is named
-  assert.deepEqual(controlsOf(app.exportOptions(doc, { kind: null, fmt: null })).map(([, , disabled, busy]) => [disabled, busy]), Array(2).fill([true, false]));
+  assert.deepEqual(controlsOf(app.exportOptions(doc, { kind: null, fmt: null })).map(([, , disabled, busy]) => [disabled, busy]), Array(3).fill([true, false]));
   // nothing being made: as the readiness allows
-  assert.deepEqual(controlsOf(app.exportOptions(doc)).map(([, , disabled, busy]) => [disabled, busy]), Array(2).fill([false, false]));
+  assert.deepEqual(controlsOf(app.exportOptions(doc)).map(([, , disabled, busy]) => [disabled, busy]), Array(3).fill([false, false]));
   // the earlier downloads stay links while a file is made
   assert.equal(dom(app.exportOptions(doc, { kind: 'draft', fmt: 'pdf' })).all('.report-item a[download]').length, doc.reports.length);
 });
@@ -2587,6 +2610,7 @@ test('an earlier download names its format beside its kind and time; one served 
   assert.equal(meta({ ...base, fmt: 'pdf' }), 'Approved codes · PDF · 21 Nov 2026, 09:00 UTC');
   assert.equal(meta({ ...base, kind: 'draft', fmt: 'csv' }), 'Codes (draft) · CSV · 21 Nov 2026, 09:00 UTC');
   assert.equal(meta({ ...base, fmt: 'txt' }), 'Approved codes · TXT · 21 Nov 2026, 09:00 UTC');
+  assert.equal(meta({ ...base, fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261121T090000.xlsx' }), 'Approved codes · Excel · 21 Nov 2026, 09:00 UTC');
   assert.equal(meta({ ...base, fmt: 'pdf', current: false }),
     'Approved codes · PDF · 21 Nov 2026, 09:00 UTC · Earlier: made before a later decision or coding review; it may not show the current codes');
   // an old download served without a format, or with one the page does not know, keeps its kind, time and link
@@ -2603,13 +2627,14 @@ test('an earlier download names its format beside its kind and time; one served 
     ['/api/reports/f6100000-0000-4000-8000-000000000001/download', 'Codes (draft) · TXT']]);
 });
 
-test('the export dialog\'s copy presents the PDF as the doctor\'s report, the only one made; its status is announced', () => {
+test('the export dialog\'s copy presents the PDF as the doctor\'s report, and the approved one also as an Excel file; its status is announced', () => {
   const dialog = dom(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8')).one('dialog#exportDialog');
   const copy = dialog.one('p.dialog-copy').text;
   assert.match(copy, /^The PDF is the report for the doctor, made on the server from the saved codes and decisions/);
-  // it promises no data file beside the PDF (owner direction 2026-11-21: no TXT or CSV is made), and says every report is
-  // marked synthetic
+  // it promises no TXT or CSV (owner direction 2026-11-21) and the approved report's Excel file beside its PDF (D437), and
+  // says every report is marked synthetic
   assert.doesNotMatch(copy, /CSV|TXT|data files?/);
+  assert.match(copy, /the approved report lists approved codes only, and also comes as an Excel file with the same lines\./);
   // round 1's CU-r1-1-6: as the footer and About say it, never "not for billing" beside a price
   assert.match(copy, /Every report is marked as synthetic data, not for insurance claims\.$/);
   assert.deepEqual([dialog.one('#exportStatus').attr('role'), dialog.one('#exportError').attr('role')], ['status', 'alert']);
@@ -2766,7 +2791,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-11-30', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-03', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });
@@ -3159,7 +3184,7 @@ test('Download PDF posts {kind, fmt: "pdf", round}; it is said to be prepared un
     assert.deepEqual(calls.filter(call => call.download), []);
     assert.equal(element('#exportStatus').textContent, 'Your PDF is being prepared. The download starts when it is ready.');
     const waiting = controlsOf(element('#exportOptions').innerHTML);
-    assert.deepEqual(waiting.map(([, , disabled]) => disabled), Array(2).fill(true), 'every option waits');
+    assert.deepEqual(waiting.map(([, , disabled]) => disabled), Array(3).fill(true), 'every option waits');
     assert.deepEqual(waiting.filter(([, , , busy]) => busy), [['draft', 'pdf', true, true, 'Preparing PDF…']]);
     // another choice meanwhile sends nothing
     click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'pdf' });
@@ -3172,7 +3197,7 @@ test('Download PDF posts {kind, fmt: "pdf", round}; it is said to be prepared un
     // but the PDF just made, which waits a moment so one gesture makes one file (L5-1)
     await settle(() => (element('#exportOptions').innerHTML || '').includes(report.filename));
     const page = dom(element('#exportOptions').innerHTML);
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), [[true, false], [false, false]]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), [[true, false], [false, false], [false, false]]);
     const first = page.one('.report-item');
     assert.deepEqual([first.one('a').attr('href'), first.one('a').text, first.one('small').text], [report.download_url, report.filename, 'Codes (draft) · PDF · 21 Nov 2026, 09:00 UTC']);
     assert.equal(page.all('.report-item').length, 3);
@@ -3183,7 +3208,126 @@ test('Download PDF posts {kind, fmt: "pdf", round}; it is said to be prepared un
     assert.equal(app.state.making, null);
     t.mock.timers.tick(app.MADE_HOLD_MS);
     await settle(() => false);
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), Array(2).fill([false, false]), 'then it is offered again');
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), Array(3).fill([false, false]), 'then it is offered again');
+  });
+});
+
+test('Download Excel posts {kind: "approved", fmt: "xlsx", round} once, says the Excel file\'s sentences, and only it waits once made', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const address = `/api/encounters/${reviewed.id}`;
+  const report = { id: 'f6100000-0000-4000-8000-0000000000c7', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261126T184000.xlsx',
+    generated_at: '2026-11-26T18:40:00Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000c7/download', current: true };
+  const after = { ...clone(reviewed), reports: [report, ...clone(reviewed.reports)] };
+  await withPage({ answers: [
+    { match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 201, body: report },
+    { match: (method, url) => method === 'GET' && url === address, status: 200, body: after },
+  ] }, async ({ calls, element }) => {
+    Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 32, docKey: '', viewerKey: app.viewerKey(reviewed) });
+    click('[data-action]', { action: 'export' });
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML)[2], ['approved', 'xlsx', false, false, 'Download Excel']);
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    // posted once, with the round shown; nothing is downloaded or said to be ready while it runs
+    assert.deepEqual(posted(calls), [{ url: `${address}/reports`, body: { kind: 'approved', fmt: 'xlsx', round: 2 } }]);
+    assert.deepEqual(calls.filter(call => call.download), []);
+    assert.equal(element('#exportStatus').textContent, 'Your Excel file is being prepared. The download starts when it is ready.');
+    const waiting = controlsOf(element('#exportOptions').innerHTML);
+    assert.deepEqual(waiting.map(([, , disabled]) => disabled), Array(3).fill(true), 'every option waits');
+    assert.deepEqual(waiting.filter(([, , , busy]) => busy), [['approved', 'xlsx', true, true, 'Preparing Excel…']]);
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    assert.equal(posted(calls).length, 1, 'a second click meanwhile sends nothing');
+    await settle(() => calls.some(call => call.download));
+    assert.deepEqual(calls.filter(call => call.download).map(call => [call.download, call.filename]), [[report.download_url, report.filename]]);
+    assert.equal(element('#exportStatus').textContent, `Your Excel file is ready. Downloading ${report.filename}.`);
+    await settle(() => (element('#exportOptions').innerHTML || '').includes(report.filename));
+    // the hold is by kind and format: only the Excel file just made waits a moment, and both PDFs are free
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]), [
+      ['draft', 'pdf', false], ['approved', 'pdf', false], ['approved', 'xlsx', true]]);
+    const item = dom(element('#exportOptions').innerHTML).one('.report-item');
+    assert.deepEqual([item.one('a').text, item.one('small').text], [report.filename, 'Approved codes · Excel · 26 Nov 2026, 18:40 UTC']);
+    t.mock.timers.tick(app.MADE_HOLD_MS);
+    await settle(() => false);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled]) => disabled), Array(3).fill(false), 'then it is offered again');
+    assert.equal(posted(calls).length, 1);
+  });
+});
+
+// A fetch that holds the bytes of `address`, a file the page saves, until the test releases them: held[0]() lets them
+// through.
+function holdDownload(address) {
+  const reply = global.fetch;
+  const held = [];
+  global.fetch = (url, init = {}) => {
+    const answer = reply(url, init);
+    return url === address ? new Promise(resolve => { held.push(() => resolve(answer)); }) : answer;
+  };
+  return held;
+}
+
+test('X1-6 (page-0): while a file just made downloads every option waits and the status says so; then the other approved file is offered, and pressed it posts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const address = `/api/encounters/${reviewed.id}`;
+  const made = fmt => {
+    const id = `f6100000-0000-4000-8000-0000000000${fmt === 'pdf' ? 'e1' : 'e2'}`;
+    return { id, kind: 'approved', fmt, filename: `CPT-Studio-approved-r2-20261126T18400${fmt === 'pdf' ? 1 : 2}.${fmt}`,
+      generated_at: '2026-11-26T18:40:01Z', download_url: `/api/reports/${id}/download`, current: true };
+  };
+  const reports = (method, url) => method === 'POST' && url === `${address}/reports`;
+  const states = element => controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [`${kind} ${fmt}`, disabled]);
+  const words = { pdf: 'PDF', xlsx: 'Excel file' };
+  for (const [first, second] of [['pdf', 'xlsx'], ['xlsx', 'pdf']]) {
+    await withPage({ answers: [{ match: reports, status: 201, body: made(first) }, { match: reports, status: 201, body: made(second) }] }, async ({ calls, element }) => {
+      const held = holdDownload(made(first).download_url);
+      Object.assign(app.state, { session, doc: reviewed, route: null });
+      click('[data-action]', { action: 'export' });
+      click('[data-export-kind]', { exportKind: 'approved', exportFmt: first });
+      await settle(() => held.length === 1);
+      // made (201), its bytes on the way: both approved buttons wait, and the draft's, the status saying the file is
+      // ready and downloading - so no option is drawn free whose press the running download would drop
+      assert.deepEqual(states(element), [['draft pdf', true], ['approved pdf', true], ['approved xlsx', true]], `${first}: every option waits`);
+      assert.equal(element('#exportStatus').textContent, `Your ${words[first]} is ready. Downloading ${made(first).filename}.`);
+      assert.deepEqual(calls.filter(call => call.download), []);
+      held[0]();
+      await settle(() => calls.some(call => call.download) && !states(element)[first === 'pdf' ? 2 : 1][1]);
+      // the download has ended: the other approved file is offered, the one just made waits a moment (L5-1)
+      assert.deepEqual(states(element), [['draft pdf', false], ['approved pdf', first === 'pdf'], ['approved xlsx', first === 'xlsx']]);
+      assert.equal(element('#exportError').hidden, true);
+      click('[data-export-kind]', { exportKind: 'approved', exportFmt: second });
+      await settle(() => calls.filter(call => call.download).length === 2);
+      assert.deepEqual(posted(calls).map(call => call.body), [{ kind: 'approved', fmt: first, round: 2 }, { kind: 'approved', fmt: second, round: 2 }]);
+      assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [made(first).filename, made(second).filename]);
+      assert.equal(element('#exportStatus').textContent, `Your ${words[second]} is ready. Downloading ${made(second).filename}.`);
+    });
+  }
+  // a download that fails: the options come back all the same (the file just made waits a moment), the dialog saying why
+  await withPage({ answers: [{ match: reports, status: 201, body: made('pdf') },
+    { match: (method, url) => url === made('pdf').download_url, status: 429, type: 'text/html', body: '<html>429</html>', headers: { 'Retry-After': '60' } }] }, async ({ element }) => {
+    Object.assign(app.state, { session, doc: reviewed, route: null });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'pdf' });
+    await settle(() => element('#exportError').hidden === false && !states(element)[2][1]);
+    assert.deepEqual(states(element), [['draft pdf', false], ['approved pdf', true], ['approved xlsx', false]]);
+    assert.equal(app.state.pending.has('export'), false);
+  });
+});
+
+test('an Excel file asked of a server of another build is the update notice in the dialog: nothing is made, read again or downloaded', async () => {
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const address = `/api/encounters/${reviewed.id}`;
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 409, body: { error_code: 'client_outdated' } }] }, async ({ calls, element }) => {
+    Object.assign(app.state, { session, doc: reviewed, route: null, outdated: false });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    await settle(() => element('#exportError').textContent !== '');
+    assert.equal(element('#exportError').textContent, app.OUTDATED_TEXT);
+    assert.deepEqual([app.state.outdated, element('#updateNotice').hidden, element('#exportDialog').open], [true, false, true]);
+    assert.deepEqual(posted(calls).map(call => call.body), [{ kind: 'approved', fmt: 'xlsx', round: 2 }]);
+    assert.deepEqual(calls.filter(call => call.download), []);
+    assert.equal(calls.filter(call => call.method === 'GET').length, 0, 'nothing is read again');
   });
 });
 
@@ -3204,7 +3348,7 @@ test('a PDF the server could not make: its sentence shows in the dialog, nothing
     assert.equal(element('#exportDialog').open, true, 'the dialog stays open');
     assert.deepEqual(calls.filter(call => call.download), [], 'nothing is downloaded');
     assert.equal(element('#exportStatus').textContent, app.exportStatusText(reviewed), 'nothing is said to be prepared or ready');
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), Array(2).fill([false, false]), 'the options are back');
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), Array(3).fill([false, false]), 'the options are back');
     assert.equal(controlsOf(element('#exportOptions').innerHTML)[1][4], 'Download PDF');
     // the retry posts again; its 201 downloads the file and clears the sentence
     click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'pdf' });
@@ -3228,7 +3372,7 @@ test('a PDF the server could not make: its sentence shows in the dialog, nothing
     await settle(() => element('#exportError').textContent !== '');
     assert.equal(element('#exportError').textContent, 'The approved export is not available yet. No code has been approved.');
     assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]), [
-      ['draft', 'pdf', false], ['approved', 'pdf', true]]);
+      ['draft', 'pdf', false], ['approved', 'pdf', true], ['approved', 'xlsx', true]]);
     click('[data-export-kind]', { exportKind: 'draft', exportFmt: 'pdf' });
     assert.equal(element('#exportStatus').textContent, 'Your PDF is being prepared. The download starts when it is ready.');
     assert.equal(controlsOf(element('#exportOptions').innerHTML)[0][4], 'Preparing PDF…');
@@ -3261,9 +3405,9 @@ test('the export dialog opened again while a file is made says so and waits; on 
       if (elsewhere) app.state.doc = ready;
       click('[data-action]', { action: 'export' });
       const waiting = controlsOf(element('#exportOptions').innerHTML);
-      assert.deepEqual(waiting.map(([, , disabled]) => disabled), Array(2).fill(true), 'every option waits');
+      assert.deepEqual(waiting.map(([, , disabled]) => disabled), Array(3).fill(true), 'every option waits');
       if (elsewhere) {
-        assert.equal(element('#exportStatus').textContent, 'Another download is still being prepared. Wait a moment, then choose again.');
+        assert.equal(element('#exportStatus').textContent, 'Another download is still on its way. Wait a moment, then choose again.');
         assert.deepEqual(waiting.filter(([, , , busy]) => busy), [], 'no option here is said to be prepared');
       } else {
         assert.equal(element('#exportStatus').textContent, 'Your PDF is being prepared. The download starts when it is ready.');
@@ -3276,12 +3420,12 @@ test('the export dialog opened again while a file is made says so and waits; on 
       await settle(() => controlsOf(element('#exportOptions').innerHTML).every(([, , , busy]) => !busy) && app.state.making === null);
       const back = controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]);
       // on its own document the PDF just made waits a moment (L5-1); the other document's options are its own
-      assert.deepEqual(back.map(([, , disabled]) => disabled), elsewhere ? [false, true] : [true, false]);
+      assert.deepEqual(back.map(([, , disabled]) => disabled), elsewhere ? [false, true, true] : [true, false, false]);
       assert.equal(element('#exportStatus').textContent, elsewhere ? app.exportStatusText(ready) : `Your PDF is ready. Downloading ${report.filename}.`);
       assert.equal(posted(calls).length, 1);
       t.mock.timers.tick(app.MADE_HOLD_MS);
       await settle(() => false);
-      assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled]) => disabled), elsewhere ? [false, true] : Array(2).fill(false));
+      assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled]) => disabled), elsewhere ? [false, true, true] : Array(3).fill(false));
     });
   }
 });
@@ -3333,7 +3477,7 @@ test('a refusal that comes after the dialog was closed is a notice; one for a do
         // the other document's dialog is drawn again for its own document, its options as its readiness allows
         assert.equal(element('#exportStatus').textContent, app.exportStatusText(ready));
         assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]),
-          [[false, false], [true, false]]);
+          [[false, false], [true, false], [true, false]]);
       }
     });
   }
@@ -3388,12 +3532,12 @@ test('L5-1: one gesture makes one download - a double click\'s second click is i
     await settle(() => false);
     assert.equal(posted(calls).length, 1, 'one gesture made more than one file');
     assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [made(1).filename]);
-    assert.deepEqual(states(element), [['draft pdf', true, false], ['approved pdf', false, false]]);
+    assert.deepEqual(states(element), [['draft pdf', true, false], ['approved pdf', false, false], ['approved xlsx', false, false]]);
     assert.equal(element('#exportStatus').textContent, `Your PDF is ready. Downloading ${made(1).filename}.`);
     // a moment later it is offered again, and a deliberate second download (here by a key: detail 0) is made
     t.mock.timers.tick(app.MADE_HOLD_MS);
     await settle(() => false);
-    assert.deepEqual(states(element).map(([, disabled]) => disabled), Array(2).fill(false));
+    assert.deepEqual(states(element).map(([, disabled]) => disabled), Array(3).fill(false));
     press('[data-export-kind]', option, 0);
     await settle(() => calls.filter(call => call.download).length === 2);
     assert.deepEqual(posted(calls).map(call => call.body), [{ kind: 'draft', fmt: 'pdf', round: 2 }, { kind: 'draft', fmt: 'pdf', round: 2 }]);
@@ -3415,7 +3559,7 @@ test('L5-1: one gesture makes one download - a double click\'s second click is i
     assert.deepEqual(states(element)[0], ['draft pdf', true, false]);
     holds[0]();
     await settle(() => (element('#exportOptions').innerHTML || '').includes(made(3).filename) && !states(element)[0][1]);
-    assert.deepEqual(states(element).map(([, disabled]) => disabled), Array(2).fill(false), 'offered again once drawn from the new read');
+    assert.deepEqual(states(element).map(([, disabled]) => disabled), Array(3).fill(false), 'offered again once drawn from the new read');
     assert.equal(posted(calls).length, 1);
   });
 });
@@ -3442,11 +3586,11 @@ test('R2-4-2: the option of a file just made is offered again once the hold has 
     await app.refreshDocument();
     t.mock.timers.tick(app.MADE_HOLD_MS);
     await settle(() => !states(element)[0][1]);
-    assert.deepEqual(states(element).map(([, disabled]) => disabled), Array(2).fill(false), 'the option waited on for a read that stalled');
+    assert.deepEqual(states(element).map(([, disabled]) => disabled), Array(3).fill(false), 'the option waited on for a read that stalled');
     // the stalled read, answering last, is older than what the page shows and changes nothing
     holds[0]();
     await settle(() => false);
-    assert.deepEqual(states(element).map(([, disabled]) => disabled), Array(2).fill(false));
+    assert.deepEqual(states(element).map(([, disabled]) => disabled), Array(3).fill(false));
     assert.equal(posted(calls).length, 1);
   });
 });
@@ -3472,7 +3616,7 @@ test('R2-4-1: a dialog waiting for the latest after a refused download is drawn 
     await settle(() => app.state.exporting?.round === 2);
     assert.equal(app.state.rereading, null);
     assert.equal(element('#exportStatus').textContent, app.exportStatusText(later));
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled]) => disabled), [false, true]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled]) => disabled), [false, true, true]);
     // the stalled read, answering last, is older than what the page shows and changes nothing
     holds[0]();
     await settle(() => false);
@@ -3497,7 +3641,7 @@ test('L5-2: an open export dialog follows each read of its document - an approva
   approved.readiness = { draft: true, approved: true, blockers: [] };
   approved.state = 'reviewed';
   const offered = element => controlsOf(element('#exportOptions').innerHTML).filter(([, , disabled]) => !disabled).map(([kind, fmt]) => `${kind} ${fmt}`);
-  const all = ['draft pdf', 'approved pdf'];
+  const all = ['draft pdf', 'approved pdf', 'approved xlsx'];
   // (1) the member approves a code and chooses "Review and download" while the page reads the document again
   await withPage({ answers: [
     { match: (method, url) => method === 'POST' && url === `${address}/decisions`, status: 201, body: { line: 'L1', code: ready.codes[0].code, action: 'approve' } },
@@ -3568,7 +3712,7 @@ test('L5-2: an open export dialog follows each read of its document - an approva
     assert.equal(app.state.doc, approved);
     assert.equal(element('#exportStatus').textContent, 'Your PDF is being prepared. The download starts when it is ready.');
     assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]),
-      [[true, true], [true, false]]);
+      [[true, true], [true, false], [true, false]]);
     release();
     await settle(() => calls.some(call => call.download) && (element('#exportOptions').innerHTML || '').includes(pdf.filename));
     assert.equal(element('#exportStatus').textContent, `Your PDF is ready. Downloading ${pdf.filename}.`, 'the status keeps saying the file is ready');
@@ -3623,7 +3767,7 @@ test('L5-3: a dialog opened while the page reads the document again after a refu
     assert.equal(element('#exportDialog').open, true);
     assert.equal(element('#exportStatus').textContent, app.LOADING_LATEST_TEXT, 'the reopened dialog does not say the page is loading the latest');
     assert.equal(element('#exportStatus').classList.contains('reviewed'), false);
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), Array(2).fill([true, false]));
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), Array(3).fill([true, false]));
     click('[data-export-kind]', { exportKind: 'draft', exportFmt: 'pdf' });
     await settle(() => false);
     assert.equal(posted(calls).length, 1, 'nothing is sent for a coding review the page is still loading');
@@ -3633,7 +3777,7 @@ test('L5-3: a dialog opened while the page reads the document again after a refu
     assert.equal(app.state.doc.round.number, 2);
     assert.equal(element('#exportStatus').textContent, app.exportStatusText(later));
     assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]), [
-      ['draft', 'pdf', false], ['approved', 'pdf', true]]);
+      ['draft', 'pdf', false], ['approved', 'pdf', true], ['approved', 'xlsx', true]]);
     click('[data-export-kind]', { exportKind: 'draft', exportFmt: 'pdf' });
     await settle(() => calls.some(call => call.download));
     assert.deepEqual(posted(calls).map(call => call.body), [{ kind: 'draft', fmt: 'pdf', round: 1 }, { kind: 'draft', fmt: 'pdf', round: 2 }]);
@@ -3680,7 +3824,7 @@ test('L5-3: a dialog opened while the page reads the document again after a refu
     await settle(() => element('#exportStatus').textContent !== app.LOADING_LATEST_TEXT);
     assert.equal(element('#exportStatus').textContent, app.exportStatusText(ready));
     assert.match(element('#toast').textContent, /^The review could not be refreshed\./);
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled]) => disabled), [false, true]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled]) => disabled), [false, true, true]);
     assert.equal(posted(calls).length, 1);
   });
   // a route reads the document afresh: a dialog opened after it is drawn from that read, though the read asked for after
@@ -3722,8 +3866,14 @@ test('L5-4: the two "Download PDF" buttons are told apart by name, each name sta
     ['group', 'Draft report'], ['group', 'Approved report'], ['group', 'Earlier downloads']]);
   const ids = page.all('[id]').map(item => item.attr('id'));
   assert.equal(new Set(ids).size, ids.length, 'every id in the dialog is its own');
-  // every option the dialog offers is one of the two named PDF buttons: no data file is offered beside them
-  assert.deepEqual(page.all('[data-export-kind]').map(item => item.attr('aria-label')), ['Download PDF (draft report)', 'Download PDF (approved report)']);
+  // every option the dialog offers is one of the two named PDF buttons or the approved report's Excel file, D437's
+  // deliberate addition beside them (a D388 pin, changed on purpose); its name, too, starts with its words, busy or not
+  assert.deepEqual(page.all('[data-export-kind]').map(item => item.attr('aria-label')), ['Download PDF (draft report)', 'Download PDF (approved report)',
+    'Download Excel (approved report)']);
+  for (const making of [null, { kind: 'approved', fmt: 'xlsx' }]) {
+    const excel = dom(app.exportOptions(doc, making)).one('.export-xlsx');
+    assert.ok(excel.attr('aria-label').startsWith(excel.text.trim()), excel.attr('aria-label'));
+  }
 });
 
 test('L5-5: reads of the document are applied in the order asked - an older read that answers last changes nothing', async () => {
@@ -3877,6 +4027,22 @@ test('the preview server answers downloads as the server does: by the round show
   assert.deepEqual([file.type, file.filename], ['application/pdf', pdf.filename]);
   assert.match(file.content.subarray(0, 9).toString('latin1'), /^%PDF-1\.\d\n/);
   assert.match(file.content.subarray(-6).toString('latin1'), /^%%EOF\n$/);
+  // the approved report's Excel file (D437), as the server answers it: named by the server's pattern, served as the
+  // spreadsheet type, a workbook laid out as the server's first sheet - the walk's own reader finds nothing wrong in it,
+  // its column B the fixture's approved codes - and a draft never one, refused before the round is read, as there
+  const [madeXlsx, xlsx] = preview.reportAnswer(reviewed, { kind: 'approved', fmt: 'xlsx', round: 2 });
+  assert.equal(madeXlsx, 201);
+  assert.deepEqual([xlsx.kind, xlsx.fmt, xlsx.current, app.safeDownloadUrl(xlsx.download_url) === xlsx.download_url], ['approved', 'xlsx', true, true]);
+  assert.match(xlsx.filename, /^CPT-Studio-approved-r2-\d{8}T\d{6}\.xlsx$/);
+  const workbook = preview.reportFile(xlsx.id);
+  assert.deepEqual([workbook.type, workbook.filename], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsx.filename]);
+  assert.equal(workbook.content.subarray(0, 4).toString('latin1'), 'PK\x03\x04');
+  const walk = require('../../ops/walk.cjs');
+  assert.deepEqual(walk.xlsxProblems(workbook.content, reviewed), []);
+  assert.deepEqual(reviewed.codes.filter(code => code.decision?.action === 'approve').map(code => code.code), ['43239', '45385']);
+  for (const body of [{ kind: 'draft', fmt: 'xlsx', round: 2 }, { kind: 'draft', fmt: 'xlsx', round: 1 }, { kind: 'approved', fmt: 'XLSX', round: 2 }]) {
+    assert.deepEqual(preview.reportAnswer(reviewed, body), [400, { error: FORMAT_REQUIRED, details: {} }], JSON.stringify(body));
+  }
   // CSV and TXT are no longer made (owner direction 2026-11-21): a request the PDF would answer 201 is refused for them
   // with the server's own sentence
   for (const fmt of ['csv', 'txt']) {
@@ -5754,6 +5920,499 @@ test('R2-18: a forced password change met at a download the page saves - the ori
     } finally {
       app.forgetMemory();
     }
+  });
+});
+
+test('X1-7 (phileak-4, page-1): a forced password change met at a download lets go of every file the page saved before it; the front door\'s 429 keeps them', async () => {
+  const address = `/api/reports/${UUID}/download`;
+  const saved = ['blob:https://cpt.test/excel-1', 'blob:https://cpt.test/pdf-1'];
+  const cases = [[{ status: 403, body: { error: 'password_change_required' } }, saved],
+    [{ status: 429, type: 'text/html', body: '<html>429 Too Many Requests</html>', headers: { 'Retry-After': '60' } }, []]];
+  for (const [answer, gone] of cases) {
+    await withPage({ answers: [{ match: (method, url) => url === address, ...answer }] }, async ({ calls }) => {
+      const revoked = [];
+      URL.revokeObjectURL = value => revoked.push(value);
+      app.state.objectUrls = new Set(saved);
+      try {
+        await assert.rejects(app.saveDownload(address, ''), { status: answer.status });
+        assert.deepEqual(revoked.sort(), gone, `${answer.status}: the addresses let go`);
+        assert.deepEqual([...app.state.objectUrls], answer.status === 403 ? [] : saved);
+        assert.deepEqual(calls.filter(call => call.download || call.assign), [], `${answer.status}: nothing saved, the page stays`);
+      } finally {
+        app.state.objectUrls = new Set();
+        app.forgetMemory();
+      }
+    });
+  }
+});
+
+test('X1-7 (page-1): bytes that arrive once the page has ended are never made a file - no address, no download - whether its own read ended it or another tab did', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const address = `/api/reports/${UUID}/download`;
+  for (const end of ['leaving', 'gone', 'none']) {
+    await withPage({}, async ({ calls }) => {
+      const made = [];
+      URL.createObjectURL = blob => { made.push(blob); return 'blob:test'; };
+      const held = holdDownload(address);
+      const saving = app.saveDownload(address, 'CPT-Studio-approved-r2-20261126T184005.xlsx');
+      await settle(() => held.length === 1);
+      if (end === 'leaving') app.state.leaving = true;
+      if (end === 'gone') app.idle.gone = true;
+      held[0]();
+      if (end === 'none') {  // the control: bytes that arrive before any end are saved
+        await saving;
+        assert.equal(made.length, 1);
+        assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), ['CPT-Studio-approved-r2-20261126T184005.xlsx']);
+      } else {
+        await assert.rejects(saving, { status: 401 });
+        assert.deepEqual([made, calls.filter(call => call.download)], [[], []], `${end}: nothing made, nothing given to the browser`);
+      }
+      app.state.objectUrls = new Set();
+    });
+  }
+  // through the dialog: the Excel file is made (201), the page's own read is answered 401 and the page leaves, then the
+  // bytes arrive
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const report = { id: 'f6100000-0000-4000-8000-0000000000e7', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261126T184007.xlsx',
+    generated_at: '2026-11-26T18:40:07Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000e7/download', current: true };
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${reviewed.id}/reports`, status: 201, body: report },
+    { match: (method, url) => method === 'GET' && url === `/api/encounters/${reviewed.id}`, status: 401, body: { error: 'Sign in to continue.' } }] }, async ({ calls }) => {
+    const made = [];
+    URL.createObjectURL = blob => { made.push(blob); return 'blob:test'; };
+    const held = holdDownload(report.download_url);
+    Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 97, docKey: '', viewerKey: app.viewerKey(reviewed) });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    await settle(() => held.length === 1 && app.state.leaving === true);
+    assert.ok(calls.some(call => typeof call.assign === 'string' && call.assign.startsWith('/login/')), 'the page left for the sign-in');
+    held[0]();
+    await settle(() => !app.state.pending.has('export'));
+    assert.deepEqual([made, calls.filter(call => call.download)], [[], []]);
+    app.state.objectUrls = new Set();
+  });
+});
+
+test('X1-12: every R2-18 end lets go of the files the page saved - the viewer\'s download refused (401, 403), a refused document, a late 404 to a route left, a refused frame, pagehide, the idle end, another tab, the API\'s 401 and 403, the sign-out form - and any other answer keeps them', async () => {
+  const saved = ['blob:https://cpt.test/excel-1', 'blob:https://cpt.test/pdf-1'];
+  const doc = fixture('encounter-ready.json');
+  const view = `/api/encounters/${doc.id}/original?view=1`;
+  const frame = status => ({ tagName: 'IFRAME', id: 'quoteFrame', dataset: {}, contentWindow: { performance: { getEntriesByType: () => [{ responseStatus: status }] } } });
+  const download = () => app.downloadDocument(view, new AbortController().signal, () => {}).catch(() => {});
+  const viewAnswered = (status, body) => [{ match: (method, url) => url === view, status, body }];
+  const refusedDocument = () => [{ match: (method, url) => url === `/api/encounters/${doc.id}`, status: 404, body: { error: 'Not found.' } }];
+  const cases = [
+    ['a 401 at the viewer\'s download', true, viewAnswered(401, { error: 'signed_out', reason: 'idle' }), download],
+    ['a forced password change at the viewer\'s download (403)', true, viewAnswered(403, { error: 'password_change_required' }), download],
+    ['a refused document (404)', true, refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: doc.id }, routeSerial: 61 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a late 404 to a route left, which spares the view the route shown opens', true, refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: OTHER_ID }, routeSerial: 62 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a refused frame (401)', true, [], () => app.noteRefusedFrame(frame(401))],
+    ['a refused frame (403)', true, [], () => app.noteRefusedFrame(frame(403))],
+    ['pagehide', true, [], () => app.forgetMemory(new Event('pagehide'))],
+    ['the idle end', true, [], () => { Object.assign(app.idle, { deadline: Date.now() - 1, gone: false }); app.scheduleIdle(); }],
+    ['another tab\'s sign-out', true, [], () => { Object.assign(app.idle, { gone: false, session: 'tag-a' }); app.receiveSession({ type: 'signed-out', reason: 'idle', session: 'tag-a' }); }],
+    ['a 401 met through the API', true, [{ match: () => true, status: 401, body: { error: 'signed_out', reason: 'idle' } }],
+      () => { app.idle.gone = false; return app.api('/api/encounters').catch(() => {}); }],
+    ['a forced password change met through the API', true, [{ match: () => true, status: 403, body: { error: 'password_change_required' } }],
+      () => app.api('/api/encounters').catch(() => {})],
+    ['the viewer\'s download answered 503: no end', false, viewAnswered(503, { error: 'Unavailable.' }), download],
+    ['a frame refused at the front door (429): no end', false, [], () => app.noteRefusedFrame(frame(429))],
+  ];
+  for (const [what, end, answers, run] of cases) {
+    await withSignedInPage({ answers }, async () => {
+      const revoked = [];
+      URL.revokeObjectURL = value => revoked.push(value);
+      app.state.objectUrls = new Set(saved);
+      app.state.leaving = false;
+      try {
+        await run();
+        await settle(() => false);
+        assert.deepEqual([revoked.sort(), [...app.state.objectUrls]], end ? [saved, []] : [[], saved], what);
+      } finally {
+        app.state.objectUrls = new Set();
+        app.forgetMemory();
+      }
+    });
+  }
+  // the sign-out form, sent by the member: its listener is an end too
+  await withTimerPage({}, PAGE_SECONDS, async ({ element }) => {
+    const listeners = {};
+    element('#signoutForm').addEventListener = (type, fn) => { listeners[type] = fn; };
+    app.startIdleWatch();
+    const revoked = [];
+    URL.revokeObjectURL = value => revoked.push(value);
+    app.state.objectUrls = new Set(saved);
+    listeners.submit();
+    assert.deepEqual([revoked.sort(), [...app.state.objectUrls]], [saved, []], 'the sign-out form');
+  });
+});
+
+test('X2-7 (round 2, page-0): a dialog opened again while a file just made downloads says so - its own document\'s that the file is ready and downloading, past the page\'s own read and the hold; another document\'s that a download is on its way - then each says its own sentence and offers its options', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const ready = fixture('encounter-ready.json');
+  const address = `/api/encounters/${reviewed.id}`;
+  const made = { id: 'f6100000-0000-4000-8000-0000000000f1', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261127T040001.xlsx',
+    generated_at: '2026-11-27T04:00:01Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000f1/download', current: true };
+  const after = { ...clone(reviewed), reports: [made, ...clone(reviewed.reports)] };
+  const disabled = element => controlsOf(element('#exportOptions').innerHTML).map(([, , off]) => off);
+  for (const elsewhere of [false, true]) {
+    await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 201, body: made },
+      ...[1, 2, 3].map(() => ({ match: (method, url) => method === 'GET' && url === address, status: 200, body: after }))] }, async ({ calls, element }) => {
+      const held = holdDownload(made.download_url);
+      Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 77, docKey: '', viewerKey: app.viewerKey(reviewed) });
+      click('[data-action]', { action: 'export' });
+      click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+      await settle(() => held.length === 1 && calls.some(call => call.method === 'GET' && call.url === address));
+      element('#exportDialog').close();
+      if (elsewhere) Object.assign(app.state, { exporting: null, doc: ready, route: null });
+      click('[data-action]', { action: 'export' });
+      const sentence = elsewhere ? 'Another download is still on its way. Wait a moment, then choose again.'
+        : `Your Excel file is ready. Downloading ${made.filename}.`;
+      assert.equal(element('#exportStatus').textContent, sentence, `${elsewhere ? 'another' : 'its own'} document's dialog says why its options wait`);
+      assert.deepEqual(disabled(element), [true, true, true]);
+      if (!elsewhere) await app.loadDocument(reviewed.id, 77, false);  // a read of the document shown, in the window
+      t.mock.timers.tick(app.MADE_HOLD_MS);
+      await settle(() => false);
+      assert.equal(element('#exportStatus').textContent, sentence, 'still so, past the read and the hold');
+      assert.deepEqual([disabled(element), calls.filter(call => call.download)], [[true, true, true], []]);
+      held[0]();
+      await settle(() => calls.some(call => call.download) && !app.state.pending.has('export'));
+      // the download has ended: the dialog says its own sentence again and offers what its document allows
+      assert.equal(element('#exportStatus').textContent, app.exportStatusText(elsewhere ? ready : app.state.doc));
+      assert.deepEqual(disabled(element), elsewhere ? [false, true, true] : [false, false, false]);
+      assert.equal(app.state.saving, null);
+    });
+  }
+  // another document's dialog opened while the file is still made stays open into its download: on its way, then its own
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 201, body: made }] }, async ({ calls, element }) => {
+    const held = holdDownload(made.download_url);
+    const reply = global.fetch;
+    let release = null;
+    global.fetch = (url, init = {}) => (init.method === 'POST' ? new Promise(resolve => { release = () => resolve(reply(url, init)); }) : reply(url, init));
+    Object.assign(app.state, { session, doc: reviewed, route: null });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    element('#exportDialog').close();
+    Object.assign(app.state, { exporting: null, doc: ready });
+    click('[data-action]', { action: 'export' });
+    assert.equal(element('#exportStatus').textContent, 'Another download is still on its way. Wait a moment, then choose again.', 'while it is made');
+    release();
+    await settle(() => held.length === 1 && app.state.making === null);
+    assert.equal(element('#exportStatus').textContent, 'Another download is still on its way. Wait a moment, then choose again.', 'made, downloading');
+    assert.deepEqual(disabled(element), [true, true, true]);
+    held[0]();
+    await settle(() => calls.some(call => call.download) && !app.state.pending.has('export'));
+    assert.equal(element('#exportStatus').textContent, app.exportStatusText(ready));
+    assert.deepEqual(disabled(element), [false, true, true]);
+  });
+});
+
+test('X2-7 (round 2, page-1): bytes on their way when any of R2-18\'s other ends is met are never made a file - no address, no download, nothing said of a session ended - and with no end, or a 429 at another download, the file is saved', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const address = `/api/reports/${UUID}/download`;
+  const another = '/api/reports/f6100000-0000-4000-8000-0000000000f9/download';
+  const doc = fixture('encounter-ready.json');
+  const view = `/api/encounters/${doc.id}/original?view=1`;
+  const frame = status => ({ tagName: 'IFRAME', id: 'quoteFrame', dataset: {}, contentWindow: { performance: { getEntriesByType: () => [{ responseStatus: status }] } } });
+  const download = () => app.downloadDocument(view, new AbortController().signal, () => {}).catch(() => {});
+  const viewAnswered = (status, body) => [{ match: (method, url) => url === view, status, body }];
+  const refusedDocument = () => [{ match: (method, url) => url === `/api/encounters/${doc.id}`, status: 404, body: { error: 'Not found.' } }];
+  const cases = [
+    ['a forced password change at another download (403)', true, [{ match: (method, url) => url === another, status: 403, body: { error: 'password_change_required' } }],
+      () => app.saveDownload(another, '').catch(() => {})],
+    ['a refused document (404)', true, refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: doc.id }, routeSerial: 61 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a late 404 to a route left, which spares the view the route shown opens', true, refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: OTHER_ID }, routeSerial: 62 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a 401 at the viewer\'s download', true, viewAnswered(401, { error: 'signed_out', reason: 'idle' }), download],
+    ['a forced password change at the viewer\'s download (403)', true, viewAnswered(403, { error: 'password_change_required' }), download],
+    ['a refused frame (401)', true, [], () => app.noteRefusedFrame(frame(401))],
+    ['a refused frame (403)', true, [], () => app.noteRefusedFrame(frame(403))],
+    ['pagehide', true, [], () => app.forgetMemory(new Event('pagehide'))],
+    ['no end', false, [], () => {}],
+    ['a 429 at another download: no end', false, [{ match: (method, url) => url === another, status: 429, type: 'text/html', body: '<html>429</html>', headers: { 'Retry-After': '60' } }],
+      () => app.saveDownload(another, '').catch(() => {})],
+  ];
+  for (const [what, end, answers, run] of cases) {
+    await withSignedInPage({ answers }, async ({ calls }) => {
+      const made = [];
+      URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
+      app.state.leaving = false;
+      app.state.objectUrls = new Set();
+      try {
+        const held = holdDownload(address);
+        const saving = app.saveDownload(address, 'CPT-Studio-approved-r2-20261127T040005.xlsx');
+        await settle(() => held.length === 1);
+        await run();
+        await settle(() => false);
+        held[0]();
+        if (end) {
+          await assert.rejects(saving, error => error.message === 'The download could not be started. Try again.' && error.status !== 401, what);
+          assert.deepEqual([made.length, calls.filter(call => call.download).map(call => call.filename), [...app.state.objectUrls]], [0, [], []],
+            `${what}: no address, no download`);
+        } else {
+          await saving;
+          assert.deepEqual([made.length, calls.filter(call => call.download).map(call => call.filename)],
+            [1, ['CPT-Studio-approved-r2-20261127T040005.xlsx']], what);
+        }
+      } finally {
+        app.state.objectUrls = new Set();
+        app.forgetMemory();
+      }
+    });
+  }
+  // through the dialog: the Excel file is made (201), the page's own read of the document is refused (404), an end, and
+  // then the bytes arrive: nothing is made or downloaded, and nothing says the session ended
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const report = { id: 'f6100000-0000-4000-8000-0000000000f8', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261127T040008.xlsx',
+    generated_at: '2026-11-27T04:00:08Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000f8/download', current: true };
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${reviewed.id}/reports`, status: 201, body: report },
+    { match: (method, url) => method === 'GET' && url === `/api/encounters/${reviewed.id}`, status: 404, body: { error: 'Not found.' } }] }, async ({ calls, element }) => {
+    const made = [];
+    URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
+    const held = holdDownload(report.download_url);
+    const wipes = app.state.wipes;
+    Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 98, docKey: '', viewerKey: app.viewerKey(reviewed) });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    await settle(() => held.length === 1 && app.state.wipes > wipes);
+    held[0]();
+    await settle(() => !app.state.pending.has('export'));
+    assert.deepEqual([made.length, calls.filter(call => call.download)], [0, []]);
+    assert.equal(app.state.leaving, false);
+    for (const id of ['#exportError', '#toast', '#exportStatus']) assert.doesNotMatch(element(id).textContent || '', /session has ended/i, id);
+    app.state.objectUrls = new Set();
+  });
+});
+
+// X3-5: a fetch of `address`, a file the page saves, that records the signal the page gives it and counts every read of
+// its body. `answer`: 'held' holds the answer until the test releases it (held[i]()), whatever the signal says - a
+// network that answers all the same; 'browser' rejects it with an AbortError once that signal is aborted, as a browser
+// does before the answer. `body`: 'free' reads it at once; 'browser' holds it as bytes still arriving (bodies[i]()) and
+// rejects with an AbortError once the signal is aborted, as a browser does; 'deaf' holds it and lets it through when
+// released, aborted or not. Each read is counted before anything is read.
+function watchDownload(address, { answer = 'held', body = 'free' } = {}) {
+  const reply = global.fetch;
+  const watch = { held: [], bodies: [], signals: [], reads: 0 };
+  const aborted = signal => new Promise((_, fail) => {
+    const stop = () => fail(new DOMException('This operation was aborted', 'AbortError'));
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop);
+  });
+  global.fetch = (url, init = {}) => {
+    const answered = reply(url, init);
+    if (url !== address) return answered;
+    watch.signals.push(init.signal);
+    const arrives = new Promise(resolve => {
+      watch.held.push(() => resolve(answered.then(got => {
+        const read = got.blob;
+        return Object.assign(got, {
+          blob: () => {
+            watch.reads += 1;
+            if (body === 'free') return read();
+            const released = new Promise(resolve2 => watch.bodies.push(() => resolve2(read())));
+            return body === 'browser' ? Promise.race([released, aborted(init.signal)]) : released;
+          },
+        });
+      })));
+    });
+    return answer === 'browser' ? Promise.race([arrives, aborted(init.signal)]) : arrives;
+  };
+  return watch;
+}
+
+test('X3-5 (round 3, file-0): every R2-18 end aborts the fetch of a file the page saves, so bytes that arrive after it are never read - met before the answer, the body is never read; met while the body arrives, that read is aborted - and no Blob address or download is made; with no end, or begun after one, the file is read and saved', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const address = `/api/reports/${UUID}/download`;
+  const another = '/api/reports/f6100000-0000-4000-8000-0000000000f9/download';
+  const doc = fixture('encounter-ready.json');
+  const view = `/api/encounters/${doc.id}/original?view=1`;
+  const frame = status => ({ tagName: 'IFRAME', id: 'quoteFrame', dataset: {}, contentWindow: { performance: { getEntriesByType: () => [{ responseStatus: status }] } } });
+  const download = () => app.downloadDocument(view, new AbortController().signal, () => {}).catch(() => {});
+  const viewAnswered = (status, body) => [{ match: (method, url) => url === view, status, body }];
+  const refusedDocument = () => [{ match: (method, url) => url === `/api/encounters/${doc.id}`, status: 404, body: { error: 'Not found.' } }];
+  // X2-7's ends, every one of which lets go of the saved files (releaseObjectUrls)
+  const ends = [
+    ['a forced password change at another download (403)', [{ match: (method, url) => url === another, status: 403, body: { error: 'password_change_required' } }],
+      () => app.saveDownload(another, '').catch(() => {})],
+    ['a refused document (404)', refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: doc.id }, routeSerial: 61 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a late 404 to a route left, which spares the view the route shown opens', refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: OTHER_ID }, routeSerial: 62 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a 401 at the viewer\'s download', viewAnswered(401, { error: 'signed_out', reason: 'idle' }), download],
+    ['a forced password change at the viewer\'s download (403)', viewAnswered(403, { error: 'password_change_required' }), download],
+    ['a refused frame (401)', [], () => app.noteRefusedFrame(frame(401))],
+    ['a refused frame (403)', [], () => app.noteRefusedFrame(frame(403))],
+    ['pagehide', [], () => app.forgetMemory(new Event('pagehide'))],
+  ];
+  // when the end is met, and how the network and the browser behave then; the body reads each leaves
+  const timings = [
+    ['before the answer, which arrives all the same', { answer: 'held' }, 0],
+    ['before the answer, which the browser then rejects', { answer: 'browser' }, 0],
+    ['while the body arrives, which the browser then stops', { body: 'browser' }, 1],
+    ['while the body arrives, which arrives all the same', { body: 'deaf' }, 1],
+  ];
+  const refusal = error => error.message === 'The download could not be started. Try again.' && error.status !== 401;
+  const name = 'CPT-Studio-approved-r2-20261128T010005.xlsx';
+  // each timing its own copy of the end's answers, checked given: the page's fetch takes an answer once (withPage), so one
+  // array shared by the four timings met the end in the first alone
+  for (const [what, answers, end] of ends) {
+    for (const [when, mode, reads] of timings) {
+      const given = [...answers];
+      await withSignedInPage({ answers: given }, async ({ calls }) => {
+        const made = [];
+        URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
+        app.state.leaving = false;
+        app.state.objectUrls = new Set();
+        try {
+          const watch = watchDownload(address, mode);
+          const saving = app.saveDownload(address, name);
+          saving.catch(() => {});  // its refusal is asserted below; where the browser answers the end at once, it comes first
+          await settle(() => watch.held.length === 1);
+          if (mode.body) {
+            watch.held[0]();
+            await settle(() => watch.reads === 1);
+          }
+          assert.ok(watch.signals[0] instanceof AbortSignal && !watch.signals[0].aborted, `${what}, ${when}: the fetch carries a signal no end has aborted`);
+          await end();
+          await settle(() => false);
+          assert.equal(given.length, 0, `${what}, ${when}: the end's own answer was given`);
+          assert.equal(watch.signals[0].aborted, true, `${what}, ${when}: the end aborted the fetch`);
+          if (mode.answer === 'held') watch.held[0]();
+          if (mode.body === 'deaf') watch.bodies[0]();
+          await assert.rejects(saving, refusal, `${what}, ${when}`);
+          assert.deepEqual([watch.reads, made.length, calls.filter(call => call.download).length, [...app.state.objectUrls]], [reads, 0, 0, []],
+            `${what}, ${when}: ${reads ? 'the read stopped' : 'the body never read'}, no Blob address, no download`);
+        } finally {
+          app.state.objectUrls = new Set();
+          app.forgetMemory();
+        }
+      });
+    }
+  }
+  // the page's own flags of an end (the session's end, met elsewhere first): refused before the body is read, 401
+  for (const flag of ['leaving', 'gone']) {
+    await withPage({}, async ({ calls }) => {
+      const watch = watchDownload(address);
+      const saving = app.saveDownload(address, name);
+      await settle(() => watch.held.length === 1);
+      if (flag === 'leaving') app.state.leaving = true;
+      else app.idle.gone = true;
+      watch.held[0]();
+      await assert.rejects(saving, { status: 401 });
+      assert.deepEqual([watch.reads, calls.filter(call => call.download).length], [0, 0], `${flag}: the body never read`);
+      app.idle.gone = false;
+      app.state.objectUrls = new Set();
+    });
+  }
+  // the controls: with no end, or a 429 at another download (no end), each timing's file is read once and saved
+  const quiet = [['no end', [], () => {}],
+    ['a 429 at another download: no end', [{ match: (method, url) => url === another, status: 429, type: 'text/html', body: '<html>429</html>', headers: { 'Retry-After': '60' } }],
+      () => app.saveDownload(another, '').catch(() => {})]];
+  for (const [what, answers, run] of quiet) {
+    for (const [when, mode] of timings) {
+      const given = [...answers];
+      await withSignedInPage({ answers: given }, async ({ calls }) => {
+        const made = [];
+        URL.createObjectURL = blob => { made.push(blob); return 'blob:saved'; };
+        app.state.leaving = false;
+        app.state.objectUrls = new Set();
+        try {
+          const watch = watchDownload(address, mode);
+          const saving = app.saveDownload(address, name);
+          await settle(() => watch.held.length === 1);
+          await run();
+          assert.equal(given.length, 0, `${what}, ${when}: the control's own answer was given`);
+          watch.held[0]();
+          if (mode.body) {
+            await settle(() => watch.reads === 1);
+            watch.bodies[0]();
+          }
+          await saving;
+          assert.deepEqual([watch.signals[0].aborted, watch.reads, made.length, calls.filter(call => call.download).map(call => call.filename)],
+            [false, 1, 1, [name]], `${what}, ${when}`);
+        } finally {
+          app.state.objectUrls = new Set();
+          app.forgetMemory();
+        }
+      });
+    }
+  }
+  // a download begun after an end is not stopped by it: its fetch carries a signal of its own, and it is saved
+  await withSignedInPage({}, async ({ calls }) => {
+    const watch = watchDownload(address);
+    app.state.objectUrls = new Set();
+    const before = app.saveDownload(another, '').catch(() => {});  // a download under way at the end, aborted by it
+    app.forgetMemory(new Event('pagehide'));
+    await before;
+    const saving = app.saveDownload(address, name);
+    await settle(() => watch.held.length === 1);
+    assert.equal(watch.signals[0].aborted, false, 'a later download\'s signal is its own');
+    watch.held[0]();
+    await saving;
+    assert.deepEqual([watch.reads, calls.filter(call => call.download).map(call => call.filename)], [1, [name]]);
+    app.state.objectUrls = new Set();
+  });
+  // two downloads under way: one end aborts both; one that finishes aborts neither the other nor itself
+  const second = '/api/reports/f6100000-0000-4000-8000-0000000000fa/download';
+  for (const ending of [true, false]) {
+    await withSignedInPage({}, async ({ calls }) => {
+      app.state.objectUrls = new Set();
+      try {
+        const first = watchDownload(address);
+        const next = watchDownload(second);
+        const one = app.saveDownload(address, 'first.xlsx');
+        const two = app.saveDownload(second, 'second.pdf');
+        await settle(() => first.held.length === 1 && next.held.length === 1);
+        if (ending) {
+          app.forgetMemory(new Event('pagehide'));
+          assert.deepEqual([first.signals[0].aborted, next.signals[0].aborted], [true, true], 'one end aborts every download under way');
+          first.held[0]();
+          next.held[0]();
+          await assert.rejects(one, refusal);
+          await assert.rejects(two, refusal);
+          assert.deepEqual([first.reads, next.reads, calls.filter(call => call.download).length], [0, 0, 0]);
+        } else {
+          first.held[0]();
+          await one;
+          assert.equal(next.signals[0].aborted, false, 'the first, saved, aborts nothing');
+          next.held[0]();
+          await two;
+          assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), ['first.xlsx', 'second.pdf']);
+        }
+      } finally {
+        app.state.objectUrls = new Set();
+        app.forgetMemory();
+      }
+    });
+  }
+  // through the dialog: the Excel file is made (201), the page's own read of it is refused (404), an end that aborts
+  // the download under way; its answer then arrives, and its body is never read
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const report = { id: 'f6100000-0000-4000-8000-0000000000fb', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261128T010008.xlsx',
+    generated_at: '2026-11-28T01:00:08Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000fb/download', current: true };
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${reviewed.id}/reports`, status: 201, body: report },
+    { match: (method, url) => method === 'GET' && url === `/api/encounters/${reviewed.id}`, status: 404, body: { error: 'Not found.' } }] }, async ({ calls, element }) => {
+    const made = [];
+    URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
+    const watch = watchDownload(report.download_url);
+    const wipes = app.state.wipes;
+    Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 99, docKey: '', viewerKey: app.viewerKey(reviewed) });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    await settle(() => watch.held.length === 1 && app.state.wipes > wipes);
+    assert.equal(watch.signals[0].aborted, true, 'the refused document aborted the Excel file\'s download');
+    watch.held[0]();
+    await settle(() => !app.state.pending.has('export'));
+    assert.deepEqual([watch.reads, made.length, calls.filter(call => call.download)], [0, 0, []]);
+    for (const id of ['#exportError', '#toast', '#exportStatus']) assert.doesNotMatch(element(id).textContent || '', /session has ended/i, id);
+    app.state.objectUrls = new Set();
   });
 });
 
@@ -8973,7 +9632,7 @@ test('R2-19, R2-20, R2-24: the dev preview pages its list and answers the search
   assert.equal(preview.searchAnswer(many, { text: 'é'.repeat(240), before: null })[0], 200, '240 characters are words');
 });
 
-test('R3 (D-X-71), R4: the page script and the stylesheet stay under their early gates, a warning ahead of the binding gate (WhiteNoise\'s own gzip, tests/test_static_weight.py, over the same record)', () => {
+test('R3 (D-X-71), R4: the page script and the stylesheet stay under their early gates, a warning ahead of the binding gate (WhiteNoise\'s own gzip, tests/test_static_weight.py, over the same record)', t => {
   // node bundles Chromium's zlib, whose level-9 deflate stream differs from Python's (WhiteNoise's compress_gzip):
   // measured -13..+3 B on styles.css and +148..+197 B on app.js (release 2), +100 B on release 3's app.js and -6 B on its
   // styles.css, so app.js's early gate sits 200 B under its binding gate and styles.css's at 99% of its own; a baseline
@@ -8981,6 +9640,9 @@ test('R3 (D-X-71), R4: the page script and the stylesheet stay under their early
   const weights = JSON.parse(fs.readFileSync(path.join(__dirname, 'static-weight.json'), 'utf8'));
   const gzipped = file => zlib.gzipSync(fs.readFileSync(file), { level: 9 }).length;
   assert.deepEqual(Object.keys(weights.files), ['app.js', 'styles.css']);
+  // the figures themselves, so a run on another node (CI's is not pinned) shows its own margin (EXCEL-SPEC 3.3, C3-15);
+  // tests/test_frontend.py BrowserLogicTests echoes this line
+  t.diagnostic(`static weight: app.js ${gzipped(BUNDLE)} B, styles.css ${gzipped(STYLES)} B gzipped by node ${process.version}`);
   for (const [name, file] of [['app.js', BUNDLE], ['styles.css', STYLES]]) {
     const item = weights.files[name];
     assert.ok(Number.isInteger(item.whitenoise_gzip) && item.whitenoise_gzip > 0, `${name}: release 3's baseline (blob ${item.blob}) is not recorded in static-weight.json; the gate stays closed (D-X-71)`);
@@ -10001,14 +10663,16 @@ test('R4 (CU): the record bundle waits while a file is made or the latest loads,
     click('[data-action]', { action: 'export' });
     const running = app.downloadBundle(bundleOf(element));
     await settle(() => holds.length === 1);
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled, busy]) => [kind, disabled, busy]), [['draft', true, false], ['approved', true, false]]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled, busy]) => [kind, fmt, disabled, busy]),
+      [['draft', 'pdf', true, false], ['approved', 'pdf', true, false], ['approved', 'xlsx', true, false]]);  // the Excel button waits too (D437)
     assert.equal(element('#exportStatus').textContent, 'Your record bundle is being prepared. The download starts when it is ready.');
     assert.equal(app.generateReport('draft', 'pdf'), undefined, 'and no PDF starts beside it');
     assert.equal(calls.filter(call => call.method === 'POST').length, 0);
     holds[0]();
     await running;
     assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [`cpt-studio-document-${ready.id}.zip`]);
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]),
+      [['draft', 'pdf', false], ['approved', 'pdf', true], ['approved', 'xlsx', true]]);
     assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading cpt-studio-document-${ready.id}.zip.`);
   });
 });
@@ -10703,8 +11367,8 @@ test('R4 (CU): the record bundle, once made, is said ready and its button waits 
     assert.deepEqual([bundles(), calls.filter(call => call.download).map(call => call.filename)], [1, [name]]);
     assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading ${name}.`, 'said ready, as a PDF is');
     assert.equal(bundle.disabled, true, 'its button waits a moment, as a PDF\'s option just made');
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]],
-      'a bundle just made holds no PDF option');
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]),
+      [['draft', 'pdf', false], ['approved', 'pdf', true], ['approved', 'xlsx', true]], 'a bundle just made holds no PDF option');
     // a second press, and a double click's second click, make nothing meanwhile
     assert.equal(app.downloadBundle(bundle), undefined);
     press('[data-action]', { action: 'bundle' }, 1);
@@ -10885,7 +11549,7 @@ test('R4 (CU): the export dialog that offers the record bundle never says nothin
       assert.equal(app.exportOffered(doc), true, `${doc.state}: the heading offers the export dialog`);
       click('[data-action]', { action: 'export' });
       assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => `${kind} ${fmt} ${disabled ? 'waits' : 'offered'}`),
-        ['draft pdf waits', 'approved pdf waits'], `${doc.state}: no report can be made`);
+        ['draft pdf waits', 'approved pdf waits', 'approved xlsx waits'], `${doc.state}: no report can be made`);
       assert.equal(element('#exportDialog [data-action="bundle"]').disabled, false, `${doc.state}: the bundle is offered`);
       const said = element('#exportStatus').textContent;
       assert.doesNotMatch(said, /Nothing can be downloaded/, `${doc.state}: ${said}`);

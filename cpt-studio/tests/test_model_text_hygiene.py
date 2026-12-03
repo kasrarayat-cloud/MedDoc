@@ -2,8 +2,8 @@
 note on the encounter, a documentation problem kept as its JSON text, a reason written as a list and a list of questions
 all pass the vendor-name filter (customer.shown) on the page and in the draft report, like every other text the coding
 review wrote. On the page a modifier is never rewritten: it is part of the code line Fable returned (FIX-SPEC-2 section
-7), so a name written there is shown as written and left to the scanners. The PDF report, the only report since
-2026-11-21, prints a line's modifiers through the same filter as one list (physician_report._modifier_words), so a name
+7), so a name written there is shown as written and left to the scanners. The PDF report (and the approved report's
+Excel file, which takes its words) prints a line's modifiers through the same filter as one list (physician_report._modifier_words), so a name
 written there reads "the system" in the report. Synthetic data only; nothing reaches the network."""
 from django.test import TestCase
 

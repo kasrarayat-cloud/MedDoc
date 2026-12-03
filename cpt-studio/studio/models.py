@@ -1362,11 +1362,13 @@ class CodeDecision(ImmutableModel):
 
 
 class ExportArtifact(ImmutableModel):
-    """An export of one round (draft or approved; pdf, csv or txt), stored as generated; downloads serve these bytes.
+    """An export of one round (draft or approved; pdf, xlsx, csv or txt), stored as generated; downloads serve these
+    bytes.
 
-    fmt also holds 'pdf' (exports.PDF, the physician report of 2026-11-21). The choices below are the column's original
-    declaration and are not a database constraint; widening them would be a field migration the installer refuses, so
-    exports.FORMATS is what a request may name."""
+    fmt also holds 'pdf' (exports.PDF, the physician report of 2026-11-21) and 'xlsx' (exports.XLSX, the approved
+    report's Excel file, D437). The choices below are the column's original declaration and are not a database
+    constraint; widening them would be a field migration the installer refuses, so exports.makes is what a request may
+    name."""
     DRAFT, APPROVED = 'draft', 'approved'
     TXT, CSV = 'txt', 'csv'
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -966,7 +966,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-11-30`), which the server pins (specification 3.6), so that
+  customer-2026-12-03`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -978,8 +978,10 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   tree). Run that pair's own tools instead, from a checkout of its revision
   (for example `git worktree add <dir> <its revision>`): its
   `ops/verify_login.py` and `ops/scan_customer.py` send its own client version
-  and read its own contract, and pass against it (measured in round 2 against
-  the pair before release 1 serving a database release 1 had migrated). Its
+  and read its own contract, and pass against it on a database that holds no
+  Excel export (measured in round 2 against the pair before release 1 serving
+  a database release 1 had migrated; with one stored, see **Excel files and an
+  earlier pair's own scan** under **Switching back**). Its
   `ops/walk.cjs` speaks its version too but has no `--release` (it predates B7)
   and reads that revision's own operator credentials file, which release 1
   writes none of; it was not run against that pair, so read what it reports
@@ -1568,6 +1570,24 @@ parked pair says which revision runs next. Neither a closure nor a destruction
 is ever undone, so once the first one has run the way back is gone for good:
 the owner's path is a fix forward (a revision with disposal, by its `app`). A
 `switch-back` to a revision that has disposal is not affected.
+
+**Excel files and an earlier pair's own scan** (EXCEL-SPEC 3.7; the Excel lane's
+refutation round 1, rollback-1). Once the release after release 4, which ships
+the Excel download (owner D437, D544), has stored an approved Excel file, a
+switch-back to release 4 or an earlier release serves it as stored - listed,
+downloadable, `application/octet-stream` under its `.xlsx` name - and that
+pair's own `ops/scan_customer.py`, which holds every document to its own
+contract (report formats `txt`, `csv` and `pdf`), fails
+`customer.contract.<id>` hard for each document holding one. By design: the
+reason holds exactly one difference, `$.reports[<n>].fmt: "xlsx" is not one of
+txt|csv|pdf` (`<n>` moves with the order the reports were made in), and every
+other check passes, `report.<id>.approved.xlsx` and `scan.file` included; the
+walk is not affected (it reads only the documents it uploads). The
+switch-back's evidence lists, before the switch, the ids of the documents that
+hold an Excel export, and accepts each such failure only when its reason reads
+`1 difference(s)` and names that one difference: a second difference in the
+same check, a failure on a document not listed, or any other failed check is a
+finding.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
