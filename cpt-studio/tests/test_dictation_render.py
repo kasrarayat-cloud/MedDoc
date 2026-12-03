@@ -706,6 +706,52 @@ class ShownTextTests(RenderCase):
                 note_text.shown_text({**composition(), **change})
 
 
+class OneTextLayoutTests(RenderCase):
+    """The sign repair (DICT-R-2, DICT-R-3): note_text.shown_lines is the shown text line by line, laid out by the
+    _layout render prints, each body line naming the composition blocks it prints by note_document.runs - the one
+    grouping rule - so lane N's review payload can carry the lines with their sentences' ids without a second layout;
+    and a draft still holding a must-act item is laid out without the printable rule, never refused."""
+
+    def test_the_shown_lines_are_the_shown_text_and_the_coding_text_above_its_signature_line(self):
+        made = composition()
+        lines = note_text.shown_lines(made)
+        self.assertEqual('\n'.join(line.text for line in lines), note_text.shown_text(made))
+        text = note_text.render(note_document.build(made, signature()))
+        self.assertEqual([line.text for line in lines if line.kind != 'identity'], text.split('\n')[:-1])
+        self.assertEqual([line.kind for line in lines[:8]],
+                         ['identity', 'identity', 'title', 'header', 'header', 'header', 'header', 'blank'])
+        findings = [line for line in lines if line.section == 3]
+        self.assertEqual([(line.kind, line.item, line.blocks) for line in findings],
+                         [('sentence', 0, (0, 1)), ('sentence', 1, (0,)), ('fixed', 1, (1,))])
+        self.assertEqual(findings[2].text, '   Retrieval: not done.')
+        self.assertEqual(next(line for line in lines if line.kind == 'heading' and line.key == 'findings').text,
+                         'FINDINGS')
+
+    def test_runs_is_the_one_grouping_rule(self):
+        self.assertEqual(note_document.runs(['sentence', 'sentence', 'fixed', 'sentence', 'fixed', 'fixed']),
+                         [('sentence', [0, 1]), ('fixed', [2]), ('sentence', [3]), ('fixed', [4]), ('fixed', [5])])
+
+    def test_a_draft_with_a_must_act_item_is_laid_out_as_it_would_print_and_build_still_refuses_it(self):
+        made = composition(patient='', sections=[section('findings', 'Findings', [sentence('A 1\u202e5 mm polyp.')],
+                                                          shape='numbered')])
+        with self.assertRaises(note_document.NotPrintable):
+            note_text.shown_text(made)
+        with self.assertRaises(note_document.NotPrintable):
+            note_document.build(made, signature())
+        lines = note_text.shown_lines(made, strict=False)
+        self.assertEqual([line.text for line in lines][:2], ['Patient: ', f'Date of birth: {BIRTH}'])
+        self.assertIn('1. A 1\u202e5 mm polyp.', [line.text for line in lines])
+        empty = note_text.shown_lines({**composition(), 'sections': []}, strict=False)
+        self.assertEqual([line.kind for line in empty], ['identity', 'identity', 'title', 'header', 'header', 'header',
+                                                          'header', 'blank'])
+        with self.assertRaises(note_document.NotPrintable):
+            note_text.shown_text({**composition(), 'sections': []})
+        for change in ({'identity_lines': composition()['identity_lines'][:1]},
+                       {'sections': [section('findings', 'Findings', [sentence('A polyp.')], shape='by_organ')]}):
+            with self.subTest(change=sorted(change)), self.assertRaises(note_document.NotPrintable):
+                note_text.shown_lines({**composition(), **change}, strict=False)  # the structure is never relaxed
+
+
 class GoldenTests(RenderCase):
     maxDiff = None
 

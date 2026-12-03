@@ -18,14 +18,38 @@ as the printed body (SPEC 3.8). The signature line is appended last (SPEC:1470-1
 
 The text is canonical as made - render asserts canonical_text(text) == text - so the coded document's sha256 (the
 coder's own hash of a paste, studio.fable.document) equals the sha256 of the text signed (N13, the hand-off).
+
+The ONE text (the sign repair's DICT-R-2 and DICT-R-3): the review page's lines (shown_lines, which lane N's review
+payload carries line by line) are the identity lines and then exactly these lines above the signature line, made by the
+same _layout render prints, so what the doctor saw, what is signed and coded, and what both files print cannot drift.
 """
 from __future__ import annotations
+
+import dataclasses
+from dataclasses import dataclass
 
 from studio.fable.document import canonical_text
 
 from . import note_document
 
 VERSION = 'note-text@1'
+IDENTITY, TITLE, HEADER, BLANK, HEADING = 'identity', 'title', 'header', 'blank', 'heading'
+
+
+@dataclass(frozen=True)
+class ShownLine:
+    """One line of the shown text (shown_lines): ``text`` exactly as it prints, and what the line is - ``kind`` one of
+    'identity', 'title', 'header', 'blank', 'heading', 'sentence' (a run of the doctor's sentences, one paragraph) or
+    'fixed' (a fixed line: "Not documented.", a fixed answer line, V1-D-26's line); ``key`` an identity or header line's
+    key, or a heading's section key; for a body line, ``section`` and ``item`` its section's and item's 0-based places
+    in the composition and ``blocks`` the places, in that item, of the blocks it prints (note_document.runs). Never part
+    of the note document: the renderings print text alone."""
+    kind: str
+    text: str
+    key: str = ''
+    section: int = -1
+    item: int = -1
+    blocks: tuple = ()
 
 
 def lines(document) -> list:
@@ -37,33 +61,69 @@ def _lines(document) -> list:
     return _body(document.title, document.header, document.sections) + [document.signature_line]
 
 
+def shown_lines(composition, *, strict=True) -> list:
+    """The lines the review page shows above the signature, each a ShownLine (DICT-R-2, DICT-R-3): the identity lines,
+    then exactly the coding text's lines above its signature line - the same _layout render prints - each body line
+    naming the composition's blocks it prints. ``strict`` False lays out a draft that still holds a must-act item
+    (note_document.parts); the text of what can be signed is the same either way."""
+    title, identity, header, sections = note_document.parts(composition, strict=strict)
+    shown = [ShownLine(IDENTITY, line.printed, key=line.key) for line in identity] + _layout(title, header, sections)
+    grouped = {}
+    for s_index, raw_section in enumerate(composition['sections']):  # parts() has checked the shape
+        for i_index, raw_item in enumerate(raw_section['items']):
+            grouped[(s_index, i_index)] = [indexes for _kind, indexes in
+                                           note_document.runs([block['kind'] for block in raw_item['blocks']])]
+    out, taken = [], {}
+    for line in shown:
+        if line.kind in (note_document.SENTENCE, note_document.FIXED):
+            place = (line.section, line.item)
+            at = taken.get(place, 0)
+            taken[place] = at + 1
+            blocks = grouped[place][at]
+            texts = [composition['sections'][line.section]['items'][line.item]['blocks'][index]['text']
+                     for index in blocks]
+            if not line.text.endswith(' '.join(texts)):  # by construction never: one grouping rule
+                raise note_document.NotPrintable('a shown line is not the blocks it names')
+            line = dataclasses.replace(line, blocks=tuple(blocks))
+        out.append(line)
+    return out
+
+
 def shown_text(composition) -> str:
-    """The text the review page shows above the signature and N12's sha256 may cover (V1-D-19): the identity lines,
-    then exactly the coding text's lines above its signature line (the title, the header lines, the body), made by the
-    same function render uses, so the two cannot drift. Optional for lane N; it makes no file and prints no time."""
-    title, identity, header, sections = note_document.parts(composition)
-    text = '\n'.join([line.printed for line in identity] + _body(title, header, sections))
+    """The text the review page shows above the signature, and the text N12's sha256 covers (V1-D-19; DICT-R-3): the
+    identity lines, then exactly the coding text's lines above its signature line (the title, the header lines, the
+    body), made by the same function render uses, so the two cannot drift. It makes no file and prints no time."""
+    text = '\n'.join(line.text for line in shown_lines(composition))
     if canonical_text(text) != text:
         raise note_document.NotPrintable('the shown text is not canonical')
     return text
 
 
-def _body(title, header, sections) -> list:
-    out = [title]
-    out += [line.printed for line in header]
-    out.append('')
-    for section in sections:
-        out.append(section.heading)
-        for item in section.items:
+def _layout(title, header, sections) -> list:
+    """The coding text's lines above its signature line, as ShownLines (render prints their text; shown_lines puts the
+    identity lines before them): the title; each header line, "<label>: <text>"; a blank line; then each section's
+    heading in capitals and its items - each paragraph on its own line, a numbered item's first led by "1. " and its
+    later ones indented by as many spaces - and a blank line after each section (DICT-R-2)."""
+    out = [ShownLine(TITLE, title)]
+    out += [ShownLine(HEADER, line.printed, key=line.key) for line in header]
+    out.append(ShownLine(BLANK, ''))
+    for s_index, section in enumerate(sections):
+        out.append(ShownLine(HEADING, section.heading, key=section.key))
+        for i_index, item in enumerate(section.items):
             for index, paragraph in enumerate(item.paragraphs):
                 if not item.number:
-                    out.append(paragraph.text)
+                    text = paragraph.text
                 elif index == 0:
-                    out.append(f'{item.number} {paragraph.text}')
+                    text = f'{item.number} {paragraph.text}'
                 else:
-                    out.append(' ' * (len(item.number) + 1) + paragraph.text)
-        out.append('')
+                    text = ' ' * (len(item.number) + 1) + paragraph.text
+                out.append(ShownLine(paragraph.kind, text, section=s_index, item=i_index))
+        out.append(ShownLine(BLANK, ''))
     return out
+
+
+def _body(title, header, sections) -> list:
+    return [line.text for line in _layout(title, header, sections)]
 
 
 def render(document) -> str:

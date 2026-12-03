@@ -928,35 +928,79 @@ function unescapeHtml(value) {
   return value.replace(/&(amp|lt|gt|quot|#x27|#x60);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'", '#x60': '`' }[name]));
 }
 
-const REVIEW = () => ({
-  patient: 'ZZPATIENTZZ Synthetic', date_of_birth: '1 Jan 1970', print_name: 'Dr Synthetic Signer',
-  lines: [
-    { kind: 'identity', text: 'Patient: ZZPATIENTZZ Synthetic', field: 'patient', value: 'ZZPATIENTZZ Synthetic' },
-    { kind: 'identity', text: 'Date of birth: 1 Jan 1970', field: 'date_of_birth', value: '1970-01-01' },
-    { kind: 'header', text: 'Colonoscopy Report' },
-    { kind: 'header', text: 'Date of service: 14 Jan 2027', field: 'date_of_service', value: '2027-01-14' },
-    { kind: 'heading', text: 'FINDINGS' },
-    { kind: 'sentence', text: '1. There was perforation.', sentence: 's1' },
-    { kind: 'sentence', text: 'The polyp was removed.', sentence: 's2' },
-  ],
-  entries: [
-    { id: 'e1', start: 12, end: 12, reason: 'filler', before: 'There was', words: 'no', after: 'perforation.', decided: null,
-      play: { start: 3.1, end: 3.3 }, put_back: [{ sentence: 's1', section: 'Findings', item: 1, words: 'There was perforation.' },
-        { sentence: 's2', section: 'Findings', item: 1, words: 'The polyp was removed.' }],
-      choices: [{ choice: 'put_back' }, { choice: 'leave_out' }] },
-    { id: 'e2', start: 20, end: 21, reason: 'repetition', before: 'a fourteen', words: 'fourteen', after: 'millimeter polyp',
-      decided: null, put_back: [], choices: [{ choice: 'put_back' }, { choice: 'leave_out' }, { choice: 'keep_this_one' }] },
-    { id: 'e3', start: 30, end: 33, reason: 'other', by_edit: true, before: '', words: 'await the pathology', after: '', decided: null },
-  ],
-  items: [
-    { id: 'f1', kind: 'flag', label: 'Start and stop time of sedation?', decided: null, choices: [
-      { choice: 'type', label: 'Type it', text: true }, { choice: 'not_done', label: 'Not done' },
-      { choice: 'not_applicable', label: 'Not applicable' },
-      { choice: 'other_note', label: 'My moderate sedation is documented in the upper endoscopy note of this session' }] },
-  ],
-  fit: null,
-  open: 3,
-});
+// Lane N's review payload, in its real shape (dictation/note/checks.py review(), dictation/note/compose.py; lane A's
+// contract types.review): the sign repair's DICT-R-4. `lines` is the shown text line by line, every line every key.
+const reviewLine = (kind, text, more = {}) => ({ kind, text, field: '', value: '', section: '', item: '', sentences: [], ...more });
+const reviewWord = (position, text, entry = '') => ({ position, text, printed: !entry, entry });
+const reviewChoice = (name, label, op, typed = '') => ({ choice: name, label, text: typed, op });
+const REVIEW = () => {
+  const lines = [
+    reviewLine('identity', 'Patient: ZZPATIENTZZ Synthetic', { field: 'patient', value: 'ZZPATIENTZZ Synthetic' }),
+    reviewLine('identity', 'Date of birth: 1 Jan 1970', { field: 'date_of_birth', value: '1970-01-01' }),
+    reviewLine('title', 'Colonoscopy Report'),
+    reviewLine('header', 'Date of service: 14 Jan 2027', { field: 'date_of_service', value: '2027-01-14' }),
+    reviewLine('header', 'Endoscopist: Dr Synthetic Signer'),
+    reviewLine('blank', ''),
+    reviewLine('heading', 'FINDINGS', { section: 'findings' }),
+    reviewLine('sentence', '1. There was perforation. The polyp was removed.', { section: 'findings', item: 'i1', sentences: [
+      { id: 's1', text: 'There was perforation.', held_by: ['12:13'] },
+      { id: 's2', text: 'The polyp was removed.', held_by: ['12:13'] }] }),
+    reviewLine('fixed', '   Retrieval: not done.', { section: 'findings', item: 'i1' }),
+    reviewLine('blank', ''),
+  ];
+  const shown = lines.map(each => each.text).join('\n');
+  return {
+    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 7, signed: false, readable: true, reason: '',
+    template: { id: 'gi.colonoscopy', version: 1, title: 'Colonoscopy', print_title: 'Colonoscopy Report' },
+    identity_lines: ['Patient: ZZPATIENTZZ Synthetic', 'Date of birth: 1 Jan 1970'],
+    header_lines: ['Colonoscopy Report', 'Date of service: 14 Jan 2027', 'Endoscopist: Dr Synthetic Signer'],
+    lines,
+    transcript: [
+      { label: 'S1', words: [reviewWord(10, 'There'), reviewWord(11, 'was'), reviewWord(12, 'no', '12:13'), reviewWord(13, 'perforation.')] },
+      { label: 'S2', words: [reviewWord(18, 'a'), reviewWord(19, 'fourteen'), reviewWord(20, 'fourteen', '20:21'), reviewWord(21, 'millimeter'), reviewWord(22, 'polyp')] },
+      { label: 'S3', words: [reviewWord(30, 'await', '30:33'), reviewWord(31, 'the', '30:33'), reviewWord(32, 'pathology', '30:33')] },
+    ],
+    not_in_note: [
+      { id: '12:13', start: 12, end: 13, positions: [12], words: 'no', kind: 'set_aside', reason: 'filler', reason_label: 'Filler',
+        decided: false, decision: '', choices: [{ choice: 'put_back', label: 'Put it back' }, { choice: 'leave_out', label: 'Leave it out' }],
+        offers: [{ sentence: 's1', section: 'findings', section_title: 'Findings', item: 'i1', item_number: 1, text: 'There was perforation.' },
+          { sentence: 's2', section: 'findings', section_title: 'Findings', item: 'i1', item_number: 1, text: 'The polyp was removed.' }],
+        kept_as: [], kept_as_words: '', used_positions: [] },
+      { id: '20:21', start: 20, end: 21, positions: [20], words: 'fourteen', kind: 'set_aside', reason: 'repetition', reason_label: 'Repetition',
+        decided: false, decision: '', choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' },
+          { choice: 'keep_this_one', label: 'Keep this one' }],
+        offers: [{ sentence: 's2', section: 'findings', section_title: 'Findings', item: 'i1', item_number: 1, text: 'The polyp was removed.' }],
+        kept_as: [19], kept_as_words: 'fourteen', used_positions: [] },
+      { id: '30:33', start: 30, end: 33, positions: [30, 31, 32], words: 'await the pathology', kind: 'edit', reason: 'edit',
+        reason_label: 'Removed by your edit', decided: true, decision: 'edit', choices: [], offers: [], kept_as: [],
+        kept_as_words: '', used_positions: [] },
+    ],
+    not_in_note_count: 3,
+    used_and_set_aside: [],
+    items: [
+      { id: 'fact:sedation_time:', kind: 'flag', label: 'Start and stop time of sedation?', detail: 'Not in your dictation',
+        decided: '', sentence: '', sentences: [], choices: [
+          reviewChoice('typed', 'Type it', { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed' }, 'text'),
+          reviewChoice('not_done', 'Not done', { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' }),
+          reviewChoice('not_applicable', 'Not applicable', { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_applicable' }),
+          reviewChoice('sedation_elsewhere', 'My moderate sedation is documented in the upper endoscopy note of this session',
+            { op: 'fact', fact: 'sedation_time', item: '', answer: 'sedation_elsewhere' })] },
+    ],
+    sections: [{ key: 'findings', title: 'Findings', shape: 'numbered' }], facts: [],
+    fit: { fits: true, better_template: '', misfit: false, kind: '', sentence: '' },
+    open: [{ id: 'entry:12:13' }, { id: 'entry:20:21' }, { id: 'fact:sedation_time:' }], open_count: 3, can_sign: false,
+    shown_text: shown, shown_sha256: crypto.createHash('sha256').update(shown, 'utf8').digest('hex'),
+    sign_box: { patient: 'ZZPATIENTZZ Synthetic', date_of_birth: '1 Jan 1970', name_to_print: 'Dr Synthetic Signer' },
+  };
+};
+
+// Every entry decided and every item answered, as the server then answers the review
+function resolved(review, open = 0) {
+  review.not_in_note.forEach(entry => { if (entry.decision === '') Object.assign(entry, { decided: true, decision: 'leave_out', choices: [], offers: [] }); });
+  review.items = [];
+  review.open_count = open;
+  return review;
+}
 
 test('"Not in the note" shows every entry struck through at its place in its line, never folded behind a count', () => {
   const html = D.notInNoteView(REVIEW());
@@ -966,17 +1010,19 @@ test('"Not in the note" shows every entry struck through at its place in its lin
   assert.match(html, /<p class="entry-line">a fourteen <s class="set-aside">fourteen<\/s> millimeter polyp<\/p>/);
   assert.match(html, /<p class="entry-line"><s class="set-aside">await the pathology<\/s><\/p>/, 'removed by an edit: struck too');
   // each undecided entry carries its own choices; Put it back offers both sentences, by section, item and words, neither chosen
-  const e1 = html.slice(html.indexOf('id="entry-e1"'), html.indexOf('id="entry-e2"'));
+  const e1 = html.slice(html.indexOf('id="entry-12:13"'), html.indexOf('id="entry-20:21"'));
   assert.equal((e1.match(/data-choice="put_back"/g) || []).length, 2);
   assert.match(e1, /Put it back into Findings, item 1: “There was perforation\.”/);
   assert.match(e1, /Put it back into Findings, item 1: “The polyp was removed\.”/);
   assert.match(e1, />Leave it out</);
   assert.doesNotMatch(e1, /aria-pressed="true"|checked|selected/);
-  const e2 = html.slice(html.indexOf('id="entry-e2"'), html.indexOf('id="entry-e3"'));
-  assert.match(e2, />Keep both</);
+  const e2 = html.slice(html.indexOf('id="entry-20:21"'), html.indexOf('id="entry-30:33"'));
+  // Keep both puts the copy back into a sentence he picks, as every put-back of listed words does (lane N refuses one
+  // that names none)
+  assert.match(e2, /data-choice="put_back" data-sentence="s2">Keep both into Findings, item 1: “The polyp was removed\.”</);
   assert.match(e2, />Keep the printed one</);
   assert.match(e2, />Keep this one</);
-  const e3 = html.slice(html.indexOf('id="entry-e3"'));
+  const e3 = html.slice(html.indexOf('id="entry-30:33"'));
   assert.match(e3, /Removed by your edit/);
   assert.doesNotMatch(e3, /data-action="decide"/, 'an edit decided it');
   const identifier = D.entryView({ id: 'e9', reason: 'identifier', before: 'patient', words: 'ZZNAMEZZ', after: 'was', decided: null,
@@ -987,14 +1033,12 @@ test('"Not in the note" shows every entry struck through at its place in its lin
 
 test('Sign stays off while any must-act item remains, and its box names the patient, the birth date and the signer', () => {
   reset();
-  const detail = { id: DICTATION_ID, state: 'review', template_id: 'gi.colonoscopy', title: 'Colonoscopy', review: REVIEW() };
+  const detail = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: REVIEW() };
   assert.match(D.noteView(SHELL, detail, D.page), /id="signButton" disabled>Sign</);
-  const done = REVIEW();
-  done.entries.forEach(entry => { entry.decided = 'leave_out'; });
-  done.items.forEach(item => { item.decided = 'not_done'; });
-  done.open = 1;
+  assert.deepEqual(D.openCount(REVIEW()), { page: 3, server: 3, shown: 3, signable: false });
+  const done = resolved(REVIEW(), 1);
   assert.match(D.noteView(SHELL, { ...detail, review: done }, D.page), /id="signButton" disabled>Sign</, 'the server still counts one');
-  done.open = 0;
+  done.open_count = 0;
   const html = D.noteView(SHELL, { ...detail, review: done }, D.page);
   assert.match(html, /id="signButton">Sign</);
   assert.equal(D.signBoxText(done), 'Sign this note for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.');
@@ -1007,11 +1051,8 @@ test('Sign stays off while any must-act item remains, and its box names the pati
 
 test('the sign request carries the digest of exactly the lines the page drew', async () => {
   reset();
-  const review = REVIEW();
-  review.entries.forEach(entry => { entry.decided = 'leave_out'; });
-  review.items.forEach(item => { item.decided = 'not_done'; });
-  review.open = 0;
-  D.page.dictation = { id: DICTATION_ID, state: 'review', template_id: 'gi.colonoscopy', review };
+  const review = resolved(REVIEW());
+  D.page.dictation = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review };
   D.page.dictationId = DICTATION_ID;
   D.page.screen = 'note';
   respond = (url) => (url.endsWith('/sign') ? { status: 200, body: { id: DICTATION_ID, state: 'signed' } }
@@ -1021,7 +1062,8 @@ test('the sign request carries the digest of exactly the lines the page drew', a
   const drawn = [...D.noteView(SHELL, { id: DICTATION_ID, review }, D.page).matchAll(/<span class="line-text">([^<]*)<\/span>/g)]
     .map(match => unescapeHtml(match[1])).join('\n');
   const expected = crypto.createHash('sha256').update(drawn, 'utf8').digest('hex');
-  assert.equal(JSON.parse(sign.body).shown_sha256, expected);
+  assert.deepEqual(JSON.parse(sign.body), { shown_sha256: expected });  // DICT-R-5: that key and no other
+  assert.equal(expected, review.shown_sha256, 'the drawn text is the server\'s shown text');
 });
 
 test('the page\'s digest is the standard one for any text', () => {
@@ -1030,37 +1072,139 @@ test('the page\'s digest is the standard one for any text', () => {
   for (const sample of samples) assert.equal(D.textDigest(sample), crypto.createHash('sha256').update(sample, 'utf8').digest('hex'), JSON.stringify(sample.slice(0, 20)));
 });
 
+test("every act the page sends is lane N's: {draft, op}, a choice's op exactly as the server gave it", async () => {
+  reset();
+  const review = REVIEW();
+  D.page.dictation = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review };
+  D.page.dictationId = DICTATION_ID;
+  D.page.screen = 'note';
+  respond = url => (url.endsWith('/note') ? { status: 200, body: { dictation: DICTATION_ID, draft: 7, edits: 1, decisions: 0, open: 2 } }
+    : { status: 200, body: D.page.dictation });
+  const box = { value: '', focus() {} };
+  doc = { cookie: '', querySelector: selector => (selector === '#lineEdit' ? box : null), querySelectorAll: () => [] };
+  const click = dataset => D.onClick({ target: { closest: () => ({ dataset }) } });
+  const sent = async (dataset, typed) => {
+    requests.length = 0;
+    click(dataset);
+    await settle();
+    if (typed !== undefined) {
+      box.value = typed;
+      click({ action: 'save-line' });
+      await settle();
+    }
+    const posts = requests.filter(request => request.method === 'POST');
+    assert.equal(posts.length, 1, JSON.stringify(dataset));
+    assert.equal(posts[0].url, `/api/dictations/${DICTATION_ID}/note`);
+    return JSON.parse(posts[0].body);
+  };
+  assert.deepEqual(await sent({ action: 'decide', entry: '12:13', choice: 'put_back', sentence: 's1' }),
+    { draft: 7, op: { op: 'decide', start: 12, end: 13, choice: 'put_back', sentence: 's1' } });
+  assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'keep_this_one' }),
+    { draft: 7, op: { op: 'decide', start: 20, end: 21, choice: 'keep_this_one' } });
+  assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' }),
+    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
+  assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'sedation_elsewhere' }),
+    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'sedation_elsewhere' } });
+  assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' }, 'From 9:02 to 9:20.'),
+    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: 'From 9:02 to 9:20.' } });
+  assert.deepEqual(await sent({ action: 'edit-typed', field: 'date_of_service' }, '2027-01-15'),
+    { draft: 7, op: { op: 'field', field: 'date_of_service', value: '2027-01-15' } });
+  Object.assign(review.not_in_note[0], { decided: true, decision: 'leave_out', choices: [], offers: [] });  // s1, s2 free
+  assert.deepEqual(await sent({ action: 'delete-sentence', sentence: 's1' }), { draft: 7, op: { op: 'delete', sentence: 's1' } });
+  assert.deepEqual(await sent({ action: 'edit-sentence', sentence: 's2' }, 'The polyp was taken out.'),
+    { draft: 7, op: { op: 'edit', sentence: 's2', text: 'The polyp was taken out.' } });
+  requests.length = 0;
+  review.draft = null;  // a review with no draft id: nothing is sent
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(requests.filter(request => request.method === 'POST').length, 0);
+});
+
+test("Write it again and Try again send lane N's {template}", async () => {
+  reset();
+  const review = { ...REVIEW(), fit: { fits: false, better_template: 'gi.egd', misfit: true, kind: 'other', sentence: 'It fits Upper endoscopy better.' } };
+  D.page.dictation = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review };
+  D.page.dictationId = DICTATION_ID;
+  respond = () => ({ status: 200, body: { dictation: DICTATION_ID, job: 3, state: 'writing' } });
+  D.onClick({ target: { closest: () => ({ dataset: { action: 'write-again', template: 'gi.egd' } }) } });
+  await settle();
+  const posted = requests.find(request => request.method === 'POST');
+  assert.equal(posted.url, `/api/dictations/${DICTATION_ID}/write-again`);
+  assert.deepEqual(JSON.parse(posted.body), { template: 'gi.egd' });
+  reset();
+  D.page.dictation = { id: DICTATION_ID, state: 'failed', template: { id: 'gi.colonoscopy', version: 1 }, review: null,
+    transcript: { doctor: { text: 'w' } } };
+  D.page.dictationId = DICTATION_ID;
+  respond = () => ({ status: 200, body: { dictation: DICTATION_ID, job: 4, state: 'writing' } });
+  D.onClick({ target: { closest: () => ({ dataset: { action: 'try-again' } }) } });
+  await settle();
+  assert.deepEqual(JSON.parse(requests.find(request => request.method === 'POST').body), { template: 'gi.colonoscopy' });
+});
+
+test('a line of two sentences is drawn as one string and offers each sentence its own Edit and Delete', () => {
+  const html = D.noteView(SHELL, { id: DICTATION_ID, review: resolved(REVIEW()) }, D.page);
+  assert.match(html, /<span class="line-text">1\. There was perforation\. The polyp was removed\.<\/span>/);
+  assert.match(html, /data-action="edit-sentence" data-sentence="s1">Edit sentence 1</);
+  assert.match(html, /data-action="delete-sentence" data-sentence="s2">Delete sentence 2</);
+  assert.match(html, /<p class="note-line blank" data-line="5"><span class="line-text"><\/span><\/p>/);
+  assert.match(html, /<p class="note-line fixed" data-line="8"><span class="line-text">   Retrieval: not done\.<\/span><\/p>/);
+  assert.doesNotMatch(html, /data-field=""/, 'a line with no typed field offers no [Edit]');
+});
+
+test("words set aside and also printed are their own entry, kept where they print or left out, and counted", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'filler', reason_label: 'Filler', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  review.open_count = 4;
+  assert.equal(D.openCount(review).page, 4);
+  assert.match(D.notInNoteView(review), /data-entry="13:14" data-choice="put_back">Keep it in the note</);
+});
+
+test("an entry plays from the confirmed words' times, which lane A's detail gives in lane N's positions", () => {
+  const words = [];
+  for (let i = 0; i < 40; i++) words.push({ text: `w${i}`, segment: 'S1', start_ms: i * 100, end_ms: i * 100 + 80 });
+  const detail = { review: REVIEW(), transcript: { doctor: { words } } };
+  const [first] = D.reviewEntries(detail.review);
+  assert.deepEqual(D.entryPlay(detail, first), { start: 1.2, end: 1.28 });
+  const untimed = { transcript: { doctor: { words: words.map(each => ({ ...each, start_ms: null, end_ms: null })) } } };
+  assert.equal(D.entryPlay(untimed, first), null);
+});
+
 test('a held sentence\'s Edit, Delete and keep-as-own offer its entries\' choices first and send nothing', async () => {
   reset();
   const review = REVIEW();
-  review.items.push({ id: 'm1', kind: 'mark', sentence: 's2', label: 'Not found in your dictation', decided: null,
-    choices: [{ choice: 'keep_own', label: 'Keep as your own' }] });
-  D.page.dictation = { id: DICTATION_ID, state: 'review', template_id: 'gi.colonoscopy', review };
+  review.items.push({ id: 'n2:s2', kind: 'not_found', label: 'Not found in your dictation', detail: '', decided: '',
+    sentence: 's2', sentences: [], choices: [reviewChoice('keep_own', 'Keep as your own', { op: 'keep_own', sentence: 's2' })] });
+  D.page.dictation = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review };
   D.page.dictationId = DICTATION_ID;
   D.page.screen = 'note';
   const click = dataset => D.onClick({ target: { closest: () => ({ dataset }) } });
   for (const dataset of [{ action: 'edit-sentence', sentence: 's2' }, { action: 'delete-sentence', sentence: 's1' },
-    { action: 'answer', item: 'm1', choice: 'keep_own' }]) {
+    { action: 'answer', item: 'n2:s2', choice: 'keep_own' }]) {
     D.page.ask = null;
     click(dataset);
     await settle();
     assert.ok(D.page.ask, JSON.stringify(dataset));
-    assert.deepEqual(D.page.ask.entries.map(entry => entry.id), ['e1']);
+    assert.deepEqual(D.page.ask.entries.map(entry => entry.id), ['12:13']);
     assert.equal(D.page.editing, null);
   }
   assert.equal(requests.length, 0, 'nothing is sent for a held sentence');
-  // once the entry is decided the sentence is free
-  review.entries[0].decided = 'put_back';
+  // once the entry is decided the sentence is free, and its box starts from its own words, never its line's
+  Object.assign(review.not_in_note[0], { decided: true, decision: 'put_back', choices: [], offers: [] });
   D.page.ask = null;
   click({ action: 'edit-sentence', sentence: 's2' });
   assert.equal(D.page.ask, null);
   assert.equal(D.page.editing.target.sentence, 's2');
+  assert.equal(D.page.editing.value, 'The polyp was removed.');
 });
 
 test('the fit mark shows the writer\'s sentence verbatim with Write it again in either template and Discard', () => {
   const sentence = 'The note writer found that this dictation does not fit Colonoscopy Report and named no other note type, so it cannot be signed as Colonoscopy Report. Both procedures of one session are dictated as two notes. Write it again, or discard it.';
-  const review = { ...REVIEW(), fit: { sentence, better_template: '' } };
-  const html = D.noteView(SHELL, { id: DICTATION_ID, template_id: 'gi.colonoscopy', review }, D.page);
+  const review = { ...REVIEW(), fit: { fits: false, better_template: '', misfit: true, kind: 'none', sentence } };
+  const html = D.noteView(SHELL, { id: DICTATION_ID, template: { id: 'gi.colonoscopy', version: 1 }, review }, D.page);
+  assert.equal(D.fitView(SHELL, { review: REVIEW() }, D.reviewFit(REVIEW())), '', 'a note that fits has no mark');
   assert.ok(html.includes(D.escapeHtml(sentence)));
   assert.match(html, /data-action="write-again" data-template="gi\.egd">Write it again as Upper endoscopy</);
   assert.match(html, /data-action="write-again" data-template="gi\.colonoscopy">Write it again as Colonoscopy</);
@@ -1111,11 +1255,13 @@ test('the Dictate screen: the name to print, no template chosen, the two lines, 
 
 test('the Signed line and every list time are the server\'s text, in a browser whose zone is UTC', () => {
   assert.equal(new Date('2027-01-15T05:30:00Z').getHours(), 5, 'this process runs in UTC');
-  const detail = { id: DICTATION_ID, state: 'signed', signed_at: '2027-01-15T05:30:00Z',
-    signed: { time: '14 Jan 2027, 9:30 PM PST', recording_deleted_on: '13 Feb 2027', at: '2027-01-15T05:30:00Z' } };
+  const encounter = '7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const detail = { id: DICTATION_ID, state: 'signed', coded_document: encounter, times: { started: '14 Jan 2027, 9:02 PM PST',
+    signed: 'Signed 14 Jan 2027, 9:30 PM PST', deletion: 'The recording is deleted on 13 Feb 2027' } };  // lane A's detail
   const html = D.signedView(detail);
   assert.match(html, /<h1 id="signedTitle">Signed 14 Jan 2027, 9:30 PM PST<\/h1>/);
   assert.match(html, /The recording is deleted on 13 Feb 2027\./);
+  assert.match(html, new RegExp(`href="/#doc/${encounter}">Sent for coding: open in CPT Studio<`));
   assert.doesNotMatch(html, /15 Jan|5:30|UTC|\+00:00|2027-01-15/);
   assert.match(html, new RegExp(`href="/api/dictations/${DICTATION_ID}/files/pdf">Download PDF<`));
   const list = D.listView({ dictations: [
@@ -1130,12 +1276,13 @@ test('the Signed line and every list time are the server\'s text, in a browser w
 test('server text is escaped wherever it is drawn', () => {
   const evil = '<img src=x onerror=alert(1)>"\'`&';
   const review = REVIEW();
-  review.lines[5].text = evil;
-  review.entries[0].before = evil;
-  review.entries[0].words = evil;
+  review.lines[7].text = evil;
+  review.lines[7].sentences[0].id = evil;
+  review.transcript[0].words[0].text = evil;
+  review.not_in_note[0].words = evil;
   review.items[0].label = evil;
   const html = [D.noteView(SHELL, { id: DICTATION_ID, review }, D.page), D.listView({ dictations: [{ id: DICTATION_ID, title: evil, time: evil, deletion: evil, state: 'review' }] }),
-    D.signedView({ id: DICTATION_ID, signed: { time: evil, recording_deleted_on: evil } }), D.refusalView({ error: evil, title: evil })].join('');
+    D.signedView({ id: DICTATION_ID, times: { signed: evil, deletion: evil }, coded_document: evil }), D.refusalView({ error: evil, title: evil })].join('');
   assert.doesNotMatch(html, /<img|onerror=alert\(1\)>"/);
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;&quot;&#x27;&#x60;&amp;'));
 });

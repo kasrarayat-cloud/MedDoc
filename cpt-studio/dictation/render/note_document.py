@@ -174,6 +174,18 @@ def _printable(text, part: str) -> str:
     return text
 
 
+def _checked(text, part: str, strict: bool) -> str:
+    """``text`` as it prints: refused by the printable rule when ``strict`` (build, inside the signing transaction); else
+    only refused when it is not text at all - the review's lines (note_text.shown_lines with strict False) lay out a
+    draft exactly as build would print it while it still holds a must-act item (lane N's N11 and typed-field items keep
+    such a draft from being signed), so the page can show the doctor what to change (DICT-R-2)."""
+    if strict:
+        return _printable(text, part)
+    if not isinstance(text, str):
+        raise NotPrintable(f'{part}: not text')
+    return text
+
+
 def reference(signature_id) -> str:
     """The note's reference, "DS-" and five characters of Crockford's base32 from the first 25 bits of its id."""
     if not isinstance(signature_id, uuid.UUID):
@@ -202,25 +214,25 @@ def _sequence(value, part: str) -> Sequence:
     return value
 
 
-def _line(raw, part: str) -> Line:
+def _line(raw, part: str, strict: bool = True) -> Line:
     raw = _mapping(raw, part)
     key, label, text = raw.get('key'), raw.get('label'), raw.get('text')
     if not isinstance(key, str):
         raise NotPrintable(f'{part} has no key')
-    _printable(label, f'{part} label')
-    _printable(text, f'{part} text')
-    return Line(key=key, label=label, text=text, printed=_printable(printed_line(label, text), part))
+    _checked(label, f'{part} label', strict)
+    _checked(text, f'{part} text', strict)
+    return Line(key=key, label=label, text=text, printed=_checked(printed_line(label, text), part, strict))
 
 
-def _identity(raw) -> tuple:
-    lines = tuple(_line(item, 'an identity line') for item in _sequence(raw, 'the identity lines'))
+def _identity(raw, strict: bool = True) -> tuple:
+    lines = tuple(_line(item, 'an identity line', strict) for item in _sequence(raw, 'the identity lines'))
     if tuple(line.key for line in lines) != IDENTITY_KEYS:
         raise NotPrintable('the identity lines are not the patient and the date of birth, in that order')
     return lines
 
 
-def _header(raw) -> tuple:
-    lines = tuple(_line(item, 'a header line') for item in _sequence(raw, 'the header lines'))
+def _header(raw, strict: bool = True) -> tuple:
+    lines = tuple(_line(item, 'a header line', strict) for item in _sequence(raw, 'the header lines'))
     keys = [line.key for line in lines]
     if any(key not in HEADER_KEYS for key in keys) or len(set(keys)) != len(keys):
         raise NotPrintable('a header line is not one of the header lines, or is given twice')
@@ -229,29 +241,43 @@ def _header(raw) -> tuple:
     return lines
 
 
-def _item(raw, number: str) -> Item:
+def runs(kinds) -> list:
+    """The paragraphs an item's blocks print as, in order, from the blocks' kinds: [(kind, [block index, ...]), ...] -
+    each run of consecutive sentence blocks one paragraph (their texts joined by one space), each fixed block a
+    paragraph of its own. The one grouping rule: _item prints by it, and note_text.shown_lines names by it the blocks
+    each printed line holds."""
+    out = []
+    for index, kind in enumerate(kinds):
+        if kind == SENTENCE and out and out[-1][0] == SENTENCE:
+            out[-1][1].append(index)
+        else:
+            out.append((kind, [index]))
+    return out
+
+
+def _item(raw, number: str, strict: bool = True) -> Item:
     blocks = _sequence(_mapping(raw, 'an item').get('blocks'), "an item's blocks")
     if not blocks:
         raise NotPrintable('an item holds nothing')
-    paragraphs, run = [], []
+    kinds, texts = [], []
     for block in blocks:
         block = _mapping(block, 'a block')
-        kind, text = block.get('kind'), _printable(block.get('text'), 'a block')
-        if kind == SENTENCE:
-            run.append(text)
-        elif kind == FIXED:
-            if run:
-                paragraphs.append(Paragraph(SENTENCE, _printable(' '.join(run), 'a paragraph')))
-                run = []
-            paragraphs.append(Paragraph(FIXED, text))
-        else:
+        kind, text = block.get('kind'), _checked(block.get('text'), 'a block', strict)
+        if kind not in (SENTENCE, FIXED):
             raise NotPrintable('a block is neither a sentence nor a fixed line')
-    if run:
-        paragraphs.append(Paragraph(SENTENCE, _printable(' '.join(run), 'a paragraph')))
+        kinds.append(kind)
+        texts.append(text)
+    paragraphs = []
+    for kind, indexes in runs(kinds):
+        if kind == SENTENCE:
+            paragraphs.append(Paragraph(SENTENCE, _checked(' '.join(texts[index] for index in indexes), 'a paragraph',
+                                                           strict)))
+        else:
+            paragraphs.append(Paragraph(FIXED, texts[indexes[0]]))
     return Item(number=number, paragraphs=tuple(paragraphs))
 
 
-def _sections(raw) -> tuple:
+def _sections(raw, strict: bool = True) -> tuple:
     sections, keys = [], set()
     for entry in _sequence(raw, 'the sections'):
         entry = _mapping(entry, 'a section')
@@ -261,14 +287,15 @@ def _sections(raw) -> tuple:
         keys.add(key)
         if shape not in SHAPES:
             raise NotPrintable('a section is neither paragraphs nor numbered')
-        heading = _printable(_printable(title, 'a section title').upper(), 'a section heading')
+        heading = _checked(_checked(title, 'a section title', strict).upper(), 'a section heading', strict)
         raw_items = _sequence(entry.get('items'), "a section's items")
         if not raw_items:
             raise NotPrintable('a section holds nothing')
         numbered = shape == 'numbered'
-        items = tuple(_item(item, f'{index}.' if numbered else '') for index, item in enumerate(raw_items, start=1))
+        items = tuple(_item(item, f'{index}.' if numbered else '', strict)
+                      for index, item in enumerate(raw_items, start=1))
         sections.append(Section(key=key, heading=heading, numbered=numbered, items=items))
-    if not sections:
+    if not sections and strict:  # a draft with nothing printed yet is still shown (lane N's must-act empty_note)
         raise NotPrintable('the note has no section')
     return tuple(sections)
 
@@ -309,15 +336,17 @@ def signature_line(name: str, signed_at: datetime) -> str:
     return f'Electronically signed by {name} on {day} at {time_text}'
 
 
-def parts(composition) -> tuple:
+def parts(composition, *, strict: bool = True) -> tuple:
     """(title, identity lines, header lines, sections) of ``composition``, each checked as build checks it, with
-    nothing of a signature: what note_text.shown_text prints and build starts from."""
+    nothing of a signature: what note_text.shown_text prints and build starts from. With ``strict`` False every
+    structural rule still holds and only the printable rule is not applied (see _checked): the same objects, the same
+    text, for a draft the review must still show."""
     composition = _mapping(composition, 'the composition')
-    title = _printable(composition.get('print_title'), 'the title')
-    if len(title) > TITLE_MAX:
+    title = _checked(composition.get('print_title'), 'the title', strict)
+    if strict and len(title) > TITLE_MAX:
         raise NotPrintable('the title is too long')
-    return (title, _identity(composition.get('identity_lines')), _header(composition.get('header_lines')),
-            _sections(composition.get('sections')))
+    return (title, _identity(composition.get('identity_lines'), strict),
+            _header(composition.get('header_lines'), strict), _sections(composition.get('sections'), strict))
 
 
 def build(composition, signature) -> NoteDocument:

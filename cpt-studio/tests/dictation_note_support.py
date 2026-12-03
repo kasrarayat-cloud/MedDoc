@@ -18,10 +18,11 @@ import hashlib
 import json
 import os
 import tempfile
+import types
 import uuid
 from unittest import mock
 
-from dictation import audio_store, handoff, library
+from dictation import audio_store, handoff, library, printzone
 from dictation import models as dm
 from dictation.note import checks, schema
 from dictation.render import note_document, note_docx, note_pdf, note_text
@@ -155,11 +156,24 @@ def entry(evaluation, start, end):
 
 
 def texts_of(evaluation, section):
-    """The printed lines of ``section`` in the composition."""
-    for shown in evaluation.composition['sections']:
-        if shown['key'] == section:
-            return [block['line'] for block in shown['blocks']]
-    return []
+    """The printed lines of ``section`` in the shown text, laid out by lane R's note_text (DICT-R-2): every line after
+    its heading up to the blank line that ends it - an item's sentences one line, each fixed line its own."""
+    lines, inside = [], False
+    for line in evaluation.shown_lines:
+        if line.kind == 'heading':
+            inside = line.key == section
+        elif line.kind == 'blank':
+            inside = False
+        elif inside:
+            lines.append(line.text)
+    return lines
+
+
+def composed_lines(composition, section):
+    """The printed lines of ``section`` in a composition's `lines` (compose.compose's answer)."""
+    heading = next(shown['heading'] for shown in composition['sections'] if shown['key'] == section)
+    start = composition['lines'].index(heading) + 1
+    return composition['lines'][start:composition['lines'].index('', start)]
 
 
 def open_kinds(evaluation):
@@ -186,18 +200,26 @@ def review_dictation(membership, raw, texts, *, template=COLONOSCOPY, typed=None
 
 
 # --- fakes for lanes T, R and F ---------------------------------------------------------------------------------------
+# Each keeps lane R's real contract (note_document.build reads the NoteSignature being signed and makes a document with
+# its reference and its signature line; note_text.render is the composition's lines, a line end and that line; the
+# hand-off returns the revision and writes the one DictationLink), so lane N's sign is tested against what lane R does;
+# tests/test_dictation_sign_path.py runs the real lanes together.
 
 def signature_line(document):
-    facts = document['facts']
-    return f"Electronically signed by {facts['name_to_print']} on {facts['signed_at_text']}"
+    return document.signature_line
 
 
-def fake_build(composition, facts):
-    return {'composition': copy.deepcopy(composition), 'facts': dict(facts)}
+def fake_build(composition, signature):
+    stamp = printzone.stamp(signature.signed_at)  # "14 Jan 2027, 9:30 PM PST", as lane R's build reads the zone
+    day, time = stamp.split(', ', 1)
+    return types.SimpleNamespace(
+        composition=copy.deepcopy(composition), signature=signature, reference=note_document.reference(signature.pk),
+        note_version=note_document.NOTE_VERSION,
+        signature_line=f'Electronically signed by {signature.print_name.name} on {day} at {time}')
 
 
 def fake_text(document):
-    return '\n'.join(document['composition']['lines'] + [signature_line(document)])
+    return '\n'.join(document.composition['lines'] + [signature_line(document)])
 
 
 def fake_pdf(document):
@@ -213,7 +235,10 @@ def fake_hand_off(*, dictation, signature, text, membership, user, service_date,
                                         service_date=service_date, insurance=insurance, text=text,
                                         client_key=signature.pk)
     encounter.refresh_from_db()
-    return encounter.current_revision
+    revision = encounter.current_revision
+    dm.DictationLink.objects.create(dictation=dictation, signature=signature, revision=revision,
+                                    text_sha256=hashlib.sha256(text.encode('utf-8')).hexdigest())
+    return revision
 
 
 class FakeLanes:

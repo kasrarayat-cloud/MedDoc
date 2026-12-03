@@ -50,6 +50,7 @@ from datetime import date
 from studio import physician_pdf
 from studio.fable.document import canonical_text
 
+from ..render import note_document, note_text
 from .schema import STATUS, UNSTORABLE, WHY, fact_item_id, field
 
 DICTATED, TYPED = 'dictated', 'typed'
@@ -113,6 +114,24 @@ REFUSALS = {
     'answered': 'This question is already answered from your dictation.',
     'not_a_gap': 'This section already has text.',
 }
+
+# The review payload's `items` (DICT-R-4): the page's words for each must-act item and its choices. Fixed words only.
+FACT_CHOICE_LABELS = {ANSWER_TYPED: 'Type it', ANSWER_NOT_DONE: 'Not done', ANSWER_NOT_APPLICABLE: 'Not applicable'}
+FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
+                'not_checked': 'Not checked', 'answered_twice': 'Answered twice by the writer',
+                'fact_not_found': 'Not found in your dictation', 'fact_not_in_note': 'Its words are not in the note',
+                'found_elsewhere': 'Found in another place',
+                'not_applicable_refused': 'Marked not applicable, which this question does not allow'}
+SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined from two places in your dictation',
+                  'unprintable': 'A character the note cannot print: {name}'}
+FIELD_LABELS = dict(IDENTITY_FIELDS + HEADER_FIELDS + (REFERRING_FIELD, ('insurance', 'Insurance')))
+FIELD_REASONS = {'empty': 'not set', 'date': 'not a date', 'unprintable': 'cannot print as typed',
+                 'too_long': 'too long', 'text': 'cannot be used', 'insurance': 'not one of the choices'}
+OTHER_MARKS = {'empty_note': 'Nothing in this note would print, so it cannot be signed. Write it again, or discard it.',
+               'name_to_print': 'Set the name to print on your notes, then reload this page.',
+               'practice_name': "This practice's name cannot print on a note. Ask CPT Studio to correct it.",
+               'template_text': 'This note type holds a character the note cannot print ({name}). Ask CPT Studio to '
+                                'correct it.'}
 
 
 class Unreadable(Exception):
@@ -194,8 +213,11 @@ def _not_canonical(text: str) -> str:
 
 def unprintable(text) -> str:
     """N11 for one printed string: '' when every character prints exactly as stored - allowed in Word's XML,
-    canonical_text(text) == text, and the PDF's own filters change nothing (clean_text, displayable in each report
-    font) - else the Unicode name of the first character that does not, which the page shows."""
+    canonical_text(text) == text, the PDF's own filters change nothing (clean_text, displayable in each report font),
+    and no letter is written right to left (bidirectional classes R and AL: the PDF lays text out in its stored order,
+    so the page and the files would show it in different orders; lane R's build refuses it at signing,
+    note_document.RIGHT_TO_LEFT, so it is a must-act here before Sign, never a refusal at Sign) - else the Unicode name
+    of the first character that does not, which the page shows."""
     if not isinstance(text, str):
         return 'NOT TEXT'
     for ch in text:
@@ -210,6 +232,9 @@ def unprintable(text) -> str:
         shown = physician_pdf.displayable(text, font)
         if shown != text:
             return _char_name(_first_difference(text, shown) or text[-1])
+    for ch in text:
+        if unicodedata.bidirectional(ch) in note_document.RIGHT_TO_LEFT:
+            return _char_name(ch)
     return ''
 
 
@@ -229,6 +254,8 @@ def typed_text(raw, limit=TYPED_CHARS) -> str:
     name = unprintable(text)
     if name:
         raise OpRefused('unprintable', name=name)
+    if physician_pdf.blank(text):  # lane R's build refuses a printed string with no ink: never stored, never signed
+        raise OpRefused('text')
     return text
 
 
@@ -311,7 +338,9 @@ def field_problem(name, value) -> str:
         return 'empty'
     if len(value) > FIELD_CHARS:
         return 'too_long'
-    if value and unprintable(value):
+    # the files print it by lane R's rule (white space at an end, no ink, ... refused there), and the start route
+    # stores a typed value as typed: so what build would refuse at Sign is a must-act here, which [Edit] resolves
+    if value and (unprintable(value) or note_document.printable_problem(value) is not None):
         return 'unprintable'
     return ''
 
@@ -321,8 +350,9 @@ def field_problem(name, value) -> str:
 class TemplateView:
     """What the checks read of lane T's template record (a mapping or an object): id, version, title, print_title;
     sections (key, title, required, shape) in print order; facts (key, scope, section, label, ask, applies); and V1-D-26's
-    fixed line, `sedation_elsewhere_line` (its choice's words `sedation_elsewhere_choice`, else the line). Anything
-    missing or duplicated is Unreadable('template')."""
+    fixed line and its choice's words - lane T's `sedation_elsewhere` {fact, choice, line} when its fact is the sedation
+    time, or the flat `sedation_elsewhere_line` / `sedation_elsewhere_choice` (the choice defaulting to the line).
+    Anything missing or duplicated is Unreadable('template')."""
 
     def __init__(self, record):
         if record is None:
@@ -358,8 +388,13 @@ class TemplateView:
             self.facts.append(fact)
             self.fact[key] = fact
         line = field(record, 'sedation_elsewhere_line') or ''
-        self.sedation_line = line if isinstance(line, str) else ''
         choice = field(record, 'sedation_elsewhere_choice') or ''
+        elsewhere = field(record, 'sedation_elsewhere')
+        if not line and elsewhere is not None and field(elsewhere, 'fact') == SEDATION_TIME:
+            # lane T's record holds V1-D-26's data as one value, {fact, choice, line} (library.SedationElsewhere, the
+            # template's "sedation_elsewhere"): read it there, and only for the one fact V1-D-26 names
+            line, choice = field(elsewhere, 'line') or '', field(elsewhere, 'choice') or ''
+        self.sedation_line = line if isinstance(line, str) else ''
         self.sedation_choice = choice if isinstance(choice, str) and choice else self.sedation_line
 
 
@@ -503,7 +538,7 @@ class Evaluation:
         self.removed, self.not_kept, self.decisions = {}, {}, {}
         self.doctor_answers, self.gap_answers = {}, {}
         self.printed, self.holds, self.open = {}, {}, []
-        self.composition, self.text, self.sha256 = None, '', ''
+        self.composition, self.text, self.sha256, self.shown_lines = None, '', '', []
         self.typed, self.name_to_print, self.username, self.practice_name = {}, '', '', ''
         self.other_templates, self.writer_facts, self.slots, self.fit = {}, [], [], {}
         self.last_edit = 0
@@ -961,45 +996,49 @@ class Evaluation:
             if not blocks and section['required'] and (self.gap_answers.get(key) or (None, None))[1] == LEAVE_OUT:
                 blocks.append({'item': '', 'parts': [{'kind': 'not_documented', 'id': key, 'text': NOT_DOCUMENTED}]})
             for number, block in enumerate(blocks, start=1):
-                block['text'] = ' '.join(part['text'] for part in block['parts'])
                 block['number'] = number if section['shape'] == 'numbered' else None
-                block['line'] = f"{number}. {block['text']}" if block['number'] else block['text']
             if blocks:
-                sections.append({'key': key, 'title': section['title'], 'heading': section['title'].upper(),
-                                 'shape': section['shape'], 'blocks': blocks})
-        identity = []
-        for key, label in IDENTITY_FIELDS:
-            value = self._field_shown(key)
-            if value:
-                identity.append({'key': key, 'label': label, 'value': value, 'text': f'{label}: {value}'})
-        header = []
-        for key, label in HEADER_FIELDS:
-            value = self._field_shown(key)
-            if value:
-                header.append({'key': key, 'label': label, 'value': value, 'text': f'{label}: {value}'})
-        if self.name_to_print:
-            header.append({'key': 'endoscopist', 'label': ENDOSCOPIST, 'value': self.name_to_print,
-                           'text': f'{ENDOSCOPIST}: {self.name_to_print}'})
-        value = self._field_shown(REFERRING_FIELD[0])
-        if value:
-            header.append({'key': REFERRING_FIELD[0], 'label': REFERRING_FIELD[1], 'value': value,
-                           'text': f'{REFERRING_FIELD[1]}: {value}'})
-        lines = [template.print_title] + [line['text'] for line in header]
-        for section in sections:
-            lines += ['', section['heading']] + [block['line'] for block in section['blocks']]
-        self.text = '\n'.join([line['text'] for line in identity] + lines)
-        self.sha256 = hashlib.sha256(self.text.encode('utf-8')).hexdigest()
+                sections.append({
+                    'key': key, 'title': section['title'], 'heading': section['title'].upper(),
+                    'shape': section['shape'], 'blocks': blocks,
+                    # lane R's composition contract (note_document; DICT-R-1): each block above is one printed item,
+                    # its parts that item's blocks - a sentence (dictated or typed) or a fixed line - with their ids,
+                    # which lane R never prints and the review's lines name
+                    'items': [{'item': block['item'], 'blocks': [
+                        {'kind': note_document.SENTENCE if part['kind'] in (DICTATED, TYPED) else note_document.FIXED,
+                         'text': part['text'], 'id': part['id']} for part in block['parts']]} for block in blocks]})
+        # DICT-R-1: the lines as lane R reads them - `text` is the value a line prints after its label. Both identity
+        # lines and the required header lines are always there, an unset value shown empty (a must-act item until it is
+        # set: the page shows it with its [Edit]); an optional line with no value is left out, as lane R requires
+        identity = [{'key': key, 'label': label, 'text': self._field_shown(key)} for key, label in IDENTITY_FIELDS]
+        header = [{'key': key, 'label': label, 'text': self._field_shown(key)} for key, label in HEADER_FIELDS
+                  if key in REQUIRED_FIELDS or self._field_shown(key)]
+        header.append({'key': 'endoscopist', 'label': ENDOSCOPIST, 'text': self.name_to_print})
+        if self._field_shown(REFERRING_FIELD[0]):
+            header.append({'key': REFERRING_FIELD[0], 'label': REFERRING_FIELD[1],
+                           'text': self._field_shown(REFERRING_FIELD[0])})
         service = self.typed.get('date_of_service', '')
-        self.composition = {
+        composition = {
             'schema': 'note-composition@1',
             'template': {'id': template.id, 'version': template.version, 'title': template.title,
                          'print_title': template.print_title},
-            'title': template.print_title, 'practice_name': self.practice_name,
+            'print_title': template.print_title, 'practice_name': self.practice_name,
             'identity_lines': identity, 'header_lines': header, 'sections': sections,
-            'lines': lines, 'text': self.text, 'sha256': self.sha256,
             'service_date': service if not field_problem('date_of_service', service) else '',
             'insurance': self.typed.get('insurance', ''), 'name_to_print': self.name_to_print,
         }
+        # DICT-R-2 and DICT-R-3: the shown text is lane R's own lines - the identity lines, then exactly the coding
+        # text's lines above its signature line - laid out by the function the coding text is printed by; laid out
+        # here without the printable rule, so a draft holding a must-act item is still shown as it would print
+        try:
+            self.shown_lines = note_text.shown_lines(composition, strict=False)
+        except note_document.NotPrintable:
+            raise Unreadable('composition') from None
+        self.text = '\n'.join(line.text for line in self.shown_lines)
+        self.sha256 = hashlib.sha256(self.text.encode('utf-8')).hexdigest()
+        composition.update({'lines': [line.text for line in self.shown_lines if line.kind != note_text.IDENTITY],
+                            'text': self.text, 'sha256': self.sha256})
+        self.composition = composition
 
     def _field_shown(self, key) -> str:
         value = self.typed.get(key, '')
@@ -1030,8 +1069,10 @@ class Evaluation:
                 opened.append({'id': f'field:{key}', 'kind': 'typed_field', 'field': key, 'reason': problem})
         letterhead = self.practice_name
         if not isinstance(letterhead, str) or not letterhead.strip() or unprintable(letterhead) or \
-                physician_pdf.blank(letterhead):
+                physician_pdf.blank(letterhead) or note_document.printable_problem(letterhead) is not None:
             opened.append({'id': 'practice_name', 'kind': 'practice_name', 'reason': 'unprintable'})
+        if not self.composition['sections']:  # lane R prints no note without a section: a must-act, never a 503 at Sign
+            opened.append({'id': 'empty_note', 'kind': 'empty_note'})
         template_texts = [template.print_title] + [s['heading'] for s in self.composition['sections']]
         template_texts += [p['text'] for s in self.composition['sections'] for b in s['blocks']
                            for p in b['parts'] if p['kind'] in ('fixed', 'not_documented')]
@@ -1175,10 +1216,11 @@ class Evaluation:
             listed_id = f"{listed['key'][0]}:{listed['key'][1]}"
             shown = {'id': listed_id, 'start': listed['key'][0], 'end': listed['key'][1],
                      'positions': list(listed['positions']), 'words': self.words_of(listed['positions'])}
-            if entry is None:
+            if entry is None:  # words his own edit or his Keep this one took out: decided by that act
                 shown.update({'kind': listed['kind'], 'reason': listed['kind'],
                               'reason_label': REASON_LABELS[listed['kind']], 'decided': True,
-                              'decision': listed['kind'], 'choices': [], 'offers': []})
+                              'decision': listed['kind'], 'choices': [], 'offers': [], 'kept_as': [],
+                              'kept_as_words': '', 'used_positions': []})
             else:
                 shown.update(self._entry_shown(entry, location))
             not_in_note.append(shown)
@@ -1201,12 +1243,13 @@ class Evaluation:
                           if ANSWER_ELSEWHERE in slot['choices'] else '',
                           'elsewhere_line': self.template.sedation_line
                           if ANSWER_ELSEWHERE in slot['choices'] else ''})
-        identity = {line['key']: line['value'] for line in self.composition['identity_lines']}
+        identity = {line['key']: line['text'] for line in self.composition['identity_lines']}
         return {
             'readable': True, 'reason': '',
             'template': dict(self.composition['template']),
-            'identity_lines': [line['text'] for line in self.composition['identity_lines']],
-            'header_lines': [self.template.print_title] + [line['text'] for line in self.composition['header_lines']],
+            'identity_lines': [line.text for line in self.shown_lines if line.kind == note_text.IDENTITY],
+            'header_lines': [line.text for line in self.shown_lines if line.kind in (note_text.TITLE, note_text.HEADER)],
+            'lines': self._review_lines(), 'items': self._review_items(numbering),
             'sections': sections, 'transcript': transcript,
             'not_in_note': not_in_note, 'not_in_note_count': len(not_in_note), 'used_and_set_aside': used_only,
             'facts': facts, 'fit': dict(self.fit), 'open': list(self.open), 'open_count': len(self.open),
@@ -1214,6 +1257,105 @@ class Evaluation:
             'sign_box': {'patient': identity.get('patient', ''), 'date_of_birth': identity.get('date_of_birth', ''),
                          'name_to_print': self.name_to_print},
         }
+
+    def _review_lines(self) -> list:
+        """The shown text, line by line, as the page draws it (DICT-R-4): each {kind, text}, the texts joined by LF
+        being exactly `shown_text` (N12's text), with what the page's acts need - an identity or typed header line's
+        `field` and the typed `value` its [Edit] box starts from; a heading's `section`; a body line's `section` and
+        `item`, and on a line of sentences each sentence's `id`, its own `text` and the entries holding it (`held_by`,
+        V1-D-20 point 4). Nothing on a line is drawn but its text."""
+        lines = []
+        for line in self.shown_lines:
+            # every line carries every key ('' or [] where it has none), so lane A's contract holds the shape strictly
+            shown = {'kind': line.kind, 'text': line.text, 'field': '', 'value': '', 'section': '', 'item': '',
+                     'sentences': []}
+            if line.kind in (note_text.IDENTITY, note_text.HEADER) and line.key in FIELDS:
+                value = self.typed.get(line.key, '')
+                shown.update({'field': line.key, 'value': value if isinstance(value, str) else ''})
+            elif line.kind == note_text.HEADING:
+                shown['section'] = line.key
+            elif line.section >= 0:
+                section = self.composition['sections'][line.section]
+                item = section['items'][line.item]
+                shown.update({'section': section['key'], 'item': item['item']})
+                if line.kind == note_document.SENTENCE:
+                    shown['sentences'] = [{'id': item['blocks'][index]['id'], 'text': item['blocks'][index]['text'],
+                                           'held_by': list(self.holds.get(item['blocks'][index]['id'], ()))}
+                                          for index in line.blocks]
+            lines.append(shown)
+        return lines
+
+    def _where(self, section_key, item_id, numbering) -> str:
+        """"Findings, item 2" (or the section's title alone) for the page's labels."""
+        title = (self.template.section.get(section_key) or {}).get('title', '')
+        number = numbering.get(item_id)
+        return f'{title}, item {number}' if number else title
+
+    def _review_items(self, numbering) -> list:
+        """The must-act items the page lists under the note (DICT-R-4): every open item but the list's entries (drawn
+        in "Not in the note") and the fit (its banner), in N16's order, each {id, kind, label, detail, decided: '',
+        choices}; each choice {choice, label, op} - `op` exactly the act POST /api/dictations/<id>/note carries for it
+        (validate_op's shape), and `text` the key of `op` a box the doctor types into fills. A mark of a sentence names
+        it (`sentence`): its Edit and Delete on the sentence's line resolve it too. Fixed words; the only note text in
+        a label is a dictated word's own, quoted where it is used twice."""
+        items = []
+        slots = {slot['slot']: slot for slot in self.slots}
+
+        def choice(name, label, op, text=''):
+            return {'choice': name, 'label': label, 'text': text, 'op': op}
+        for opened in self.open:
+            kind = opened['kind']
+            if kind in ('entry', 'fit'):
+                continue
+            # every item and choice carries every key ('' or [] where it has none): lane A's contract holds it strictly
+            shown = {'id': opened['id'], 'kind': kind, 'label': '', 'detail': '', 'decided': '', 'sentence': '',
+                     'sentences': [], 'choices': []}
+            if kind == 'flag':
+                slot = slots[(opened['fact'], opened['item'])]
+                fact = slot['fact']
+                missing = slot['answers'][0]['missing'] if len(slot['answers']) == 1 else ''
+                where = self._where(fact['section'], opened['item'], numbering) if opened['item'] else ''
+                shown['label'] = fact['ask'] or fact['label']
+                shown['detail'] = ' - '.join(part for part in (where, FLAG_REASONS.get(opened['reason'], ''),
+                                                               missing) if part)
+                shown['choices'] = [choice(answer, FACT_CHOICE_LABELS.get(answer) or self.template.sedation_choice,
+                                           {'op': 'fact', 'fact': fact['key'], 'item': opened['item'], 'answer': answer},
+                                           'text' if answer == ANSWER_TYPED else '')
+                                    for answer in slot['choices']]
+            elif kind == 'gap':
+                shown['label'] = f"Nothing dictated for {self._where(opened['section'], '', numbering)}"
+                shown['choices'] = [
+                    choice(ANSWER_TYPED, 'Type it', {'op': 'gap', 'section': opened['section'], 'answer': ANSWER_TYPED},
+                           'text'),
+                    choice(LEAVE_OUT, 'Leave out', {'op': 'gap', 'section': opened['section'], 'answer': LEAVE_OUT})]
+            elif kind in ('not_found', 'joined', 'unprintable'):
+                shown['sentence'] = opened['sentence']
+                shown['label'] = SENTENCE_MARKS[kind].format(name=opened.get('character', ''))
+                if kind == 'not_found':
+                    found = self.find_sentence(opened['sentence'])
+                    if found is not None:
+                        shown['detail'] = 'The writer wrote: ' + ' '.join(canonical_text(found[2].writer_text).split())
+                    shown['choices'] = [choice('keep_own', 'Keep as your own',
+                                               {'op': 'keep_own', 'sentence': opened['sentence']})]
+            elif kind == 'used_twice':
+                shown['label'] = f"Used twice: {self.words_of(range(opened['start'], opened['end']))}"
+                shown['sentences'] = list(opened['sentences'])
+                for sentence_id in opened['sentences']:
+                    found = self.find_sentence(sentence_id)
+                    if found is not None:
+                        shown['choices'].append(choice(
+                            'place', f"Keep it in {self._where(found[0].section, found[0].id, numbering)}",
+                            {'op': 'place', 'start': opened['start'], 'end': opened['end'], 'sentence': sentence_id}))
+            elif kind == 'typed_field':
+                shown['label'] = f"{FIELD_LABELS.get(opened['field'], opened['field'])}: " \
+                                 f"{FIELD_REASONS.get(opened['reason'], 'cannot be used')}"
+                shown['choices'] = [choice(ANSWER_TYPED, 'Type it', {'op': 'field', 'field': opened['field']},
+                                           'value')]
+            else:  # name_to_print, practice_name, template_text: not the note's to change here
+                shown['label'] = OTHER_MARKS.get(kind, 'This note cannot be signed yet.').format(
+                    name=opened.get('character', ''))
+            items.append(shown)
+        return items
 
     def _entry_shown(self, entry, location) -> dict:
         labels = self.choice_labels(entry)

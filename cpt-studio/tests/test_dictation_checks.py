@@ -723,7 +723,23 @@ class SedationAnswerTests(SimpleTestCase):
         sedation = next(s for s in after.review()['sections'] if s['key'] == 'sedation')
         self.assertEqual([part['kind'] for block in sedation['blocks'] for part in block['parts']],
                          ['dictated', 'fixed'])
-        self.assertEqual(sedation['blocks'][-1]['line'], ns.COLONOSCOPY['sedation_elsewhere_line'])
+        fixed = [line for line in after.review()['lines'] if line['kind'] == 'fixed' and line['section'] == 'sedation']
+        self.assertEqual([line['text'] for line in fixed], [ns.COLONOSCOPY['sedation_elsewhere_line']])
+
+    def test_lane_ts_template_record_offers_the_third_answer_and_prints_its_line(self):
+        """Lane T's record holds V1-D-26's data as one value, sedation_elsewhere {fact, choice, line} (library.Template):
+        read there - the flat keys lane N's own fixtures use are not the record's."""
+        from dictation import library
+        for template_id, other in (('gi.colonoscopy', 'upper endoscopy'), ('gi.egd', 'colonoscopy')):
+            record = library.load(template_id, 1)
+            view = checks.TemplateView(record)
+            self.assertEqual(view.sedation_line, f'Moderate sedation: documented in the {other} note of this session.')
+            self.assertEqual(view.sedation_choice, f'My moderate sedation is documented in the {other} note of this '
+                                                   'session')
+            self.assertEqual(record.sedation_elsewhere.fact, checks.SEDATION_TIME)
+        named_otherwise = {**ns.COLONOSCOPY, 'sedation_elsewhere_line': '', 'sedation_elsewhere_choice': '',
+                           'sedation_elsewhere': {'fact': 'indication_type', 'choice': 'x', 'line': 'X line.'}}
+        self.assertEqual(checks.TemplateView(named_otherwise).sedation_line, '')  # only on the sedation time
 
     def test_not_done_and_not_applicable_print_the_facts_label(self):
         session = self.session('not_dictated')
@@ -870,3 +886,90 @@ class NameToPrintTests(SimpleTestCase):
                            ('dictator1', 'username')):
             with self.subTest(name=name):
                 self.assertEqual(checks.name_to_print_problem(name, 'dictator1'), code)
+
+
+class OneTextTests(SimpleTestCase):
+    """The sign repair (laneINT2/SIGN-REPAIR.md): the shown text is lane R's layout (DICT-R-2, DICT-R-3); what lane R's
+    build would refuse at Sign is a must-act here first, never a refusal at Sign; every choice the review offers is
+    exactly an act validate_op takes (DICT-R-4)."""
+
+    def test_the_shown_text_is_lane_rs_lines_with_every_fixed_line_its_own(self):
+        raw = ns.answer({'findings': [[S(src('S1', 'A polyp was removed.')), S(src('S2', 'It was retrieved.'))]]},
+                        facts=[ns.fact('lesion_site', 'dictated', src('S1', 'A polyp'), item=1),
+                               ns.fact('lesion_action', 'not_dictated', item=1),
+                               ns.fact('indication_type', 'not_dictated'), ns.fact('sedation_time', 'not_dictated')])
+        session = ns.Session(raw, ['A polyp was removed.', 'It was retrieved.'], template=ns.COLONOSCOPY)
+        after = session.do({'op': 'fact', 'fact': 'lesion_action', 'item': 'i1', 'answer': 'not_done'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. A polyp was removed. It was retrieved.',
+                                                          '   What was done: not done.'])
+        from dictation.render import note_text
+        self.assertEqual(after.text, note_text.shown_text(after.composition))
+        self.assertEqual(after.composition['lines'][-1], '')  # a blank line ends every section, the last too
+
+    def test_right_to_left_letters_are_a_must_act_named_by_their_character(self):
+        self.assertEqual(checks.unprintable('Polyp \u05d0 seen.'), 'HEBREW LETTER ALEF')
+        self.assertEqual(checks.unprintable('Polyp \u0627 seen.'), 'ARABIC LETTER ALEF')
+        raw = ns.answer({'procedure': [[S(src('S1'))]]})
+        evaluation = ns.Session(raw, ['Polyp \u05d0 seen.']).evaluation()
+        self.assertEqual([(item['kind'], item['character']) for item in evaluation.open if item['kind'] == 'unprintable'],
+                         [('unprintable', 'HEBREW LETTER ALEF')])
+        with self.assertRaises(checks.OpRefused):
+            checks.typed_text('A polyp \u05d0.')
+        with self.assertRaises(checks.OpRefused) as refused:  # lane R refuses a printed string with no ink
+            checks.typed_text('\u2800')
+        self.assertEqual(refused.exception.code, 'text')
+
+    def test_a_typed_value_lane_r_would_refuse_is_a_must_act(self):
+        for name, value in (('patient', ' ZZPATIENTZZ Synthetic'), ('place_of_service', 'Center '),
+                            ('referring_clinician', 'Dr \u05d0')):
+            with self.subTest(name=name):
+                self.assertEqual(checks.field_problem(name, value), 'unprintable')
+                typed = {**ns.ds.TYPED, name: value}
+                evaluation = ns.Session(ns.answer({'procedure': [[S(src('S1'))]]}, set_aside=()), ['A polyp.'],
+                                        typed=typed).evaluation()
+                self.assertIn(f'field:{name}', [item['id'] for item in evaluation.open])
+        evaluation = ns.Session(ns.answer({'procedure': [[S(src('S1'))]]}), ['A polyp.'],
+                                practice=' Synthetic practice').evaluation()
+        self.assertIn('practice_name', ns.open_kinds(evaluation))
+
+    def test_a_draft_with_nothing_printed_is_shown_and_must_act(self):
+        raw = ns.answer({}, set_aside=[ns.aside('S1', 'Um,')])
+        evaluation = ns.Session(raw, ['Um, a polyp.']).evaluation()
+        self.assertTrue(evaluation.readable)
+        self.assertIn('empty_note', ns.open_kinds(evaluation))
+        self.assertEqual(evaluation.text.split('\n')[2:], ['Colonoscopy Report', 'Date of service: 14 Jan 2027',
+                                                           'Place of service: Synthetic Endoscopy Center',
+                                                           'Endoscopist: Dr Signer Synthetic',
+                                                           'Referring clinician: Dr Referring Example', ''])
+        items = evaluation.review()['items']
+        self.assertEqual([item['kind'] for item in items if item['kind'] == 'empty_note'], ['empty_note'])
+
+    def test_every_choice_the_review_offers_is_an_act_validate_op_takes(self):
+        texts = ['Colonoscopy with cold snare polypectomy.', 'A 5 mm polyp was removed.', 'In the rectum a cyst.']
+        raw = ns.answer({'procedure': [[S(src('S1', 'Colonoscopy with hot snare polypectomy.'), text='Colonoscopy.')]],
+                         'findings': [[S(src('S2'))], [S(src('S3')), S(src('S2', 'A 5 mm polyp'))]]},
+                        facts=[ns.fact('indication_type', 'partly', missing='screening or not'),
+                               ns.fact('sedation_time', 'not_dictated'),
+                               ns.fact('lesion_site', 'dictated', src('S3', 'In the rectum'), item=2)])
+        typed = {**ns.ds.TYPED, 'patient': ''}
+        session = ns.Session(raw, texts, template=ns.COLONOSCOPY, typed=typed)
+        evaluation = session.evaluation()
+        for entry in evaluation.review()['not_in_note']:  # an undecided entry holds its sentences (V1-D-20 point 4)
+            if entry['choices']:
+                evaluation = session.do({'op': 'decide', 'start': entry['start'], 'end': entry['end'],
+                                         'choice': 'leave_out'})
+        self.assertFalse(evaluation.holds)
+        items = evaluation.review()['items']
+        kinds = {item['kind'] for item in items}
+        self.assertTrue({'flag', 'not_found', 'used_twice', 'typed_field', 'gap'} <= kinds, kinds)
+        for item in items:
+            self.assertEqual(set(item), {'id', 'kind', 'label', 'detail', 'decided', 'sentence', 'sentences', 'choices'})
+            self.assertTrue(item['label'])
+            for choice in item['choices']:
+                with self.subTest(item=item['id'], choice=choice['choice']):
+                    self.assertEqual(set(choice), {'choice', 'label', 'text', 'op'})
+                    op = dict(choice['op'])
+                    if choice['text']:
+                        op[choice['text']] = 'Synthetic Typed Words' if choice['text'] == 'value' else 'Typed words.'
+                    kind, stored = checks.validate_op(evaluation, op)  # raises OpRefused when it is not an act
+                    self.assertIn(kind, ('edit', 'decision'))

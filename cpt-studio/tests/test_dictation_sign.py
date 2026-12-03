@@ -18,7 +18,7 @@ from django.test import override_settings
 from dictation import handoff, printzone
 from dictation import models as dm
 from dictation.note import compose
-from dictation.render import note_pdf, note_text
+from dictation.render import note_document, note_docx, note_pdf, note_text
 from studio import models as house_models
 from tests import dictation_note_support as ns
 from tests import dictation_support as ds
@@ -49,7 +49,7 @@ class SignCase(NoteRouteCase):
 
     def sign(self, dictation=None, sha=None):
         dictation = dictation or self.dictation
-        return self.post(dictation, 'sign', {'sha256': sha if sha is not None else self.shown(dictation)})
+        return self.post(dictation, 'sign', {'shown_sha256': sha if sha is not None else self.shown(dictation)})
 
     def assertNothingSigned(self, dictation=None):
         dictation = dictation or self.dictation
@@ -90,7 +90,10 @@ class SignTests(SignCase):
         files = {each.fmt: each for each in dm.NoteFile.objects.filter(signature=signature)}
         self.assertEqual(sorted(files), ['docx', 'pdf'])
         self.assertEqual(sorted(each.stored_name for each in files.values()), self.lanes.files)
-        self.assertRegex(files['pdf'].download_name, r'^QuillMD-note-DS-[0-9A-Z]{7}-v1\.pdf$')
+        # lane R's reference (SPEC 3.8's "DS-7Q2K9": five Crockford characters), the one both files print
+        self.assertEqual(files['pdf'].download_name, f'QuillMD-note-{note_document.reference(signature.pk)}-v1.pdf')
+        self.assertEqual((files['pdf'].renderer_version, files['docx'].renderer_version),
+                         (note_pdf.VERSION, note_docx.VERSION))
         link = dm.DictationLink.objects.get(dictation=self.dictation)
         self.assertEqual((link.revision.pasted_text, link.text_sha256), (signature.text, signature.text_sha256))
         encounter = link.revision.encounter
@@ -109,17 +112,20 @@ class SignTests(SignCase):
         self.draft()
         sha = self.shown()
         first = self.sign(sha=sha).json()
-        second = self.post(self.dictation, 'sign', {'sha256': sha})
+        second = self.post(self.dictation, 'sign', {'shown_sha256': sha})
         self.assertEqual(second.status_code, 200)
         self.assertEqual(second.json(), first)
         self.assertEqual((dm.NoteSignature.objects.count(), dm.NoteFile.objects.count(),
                           house_models.Encounter.objects.filter(workspace=self.workspace).count()), (1, 2, 1))
 
     def test_the_sign_request_carries_the_sha256_only(self):
+        """DICT-R-5: {shown_sha256} and nothing else - the old name lane N once read included."""
         self.draft()
         payload = self.payload(self.dictation)
-        for body in ({'sha256': payload['shown_sha256'], 'text': payload['shown_text']}, {'text': 'x'},
-                     {'sha256': payload['shown_sha256'].upper()}, {'sha256': 'f' * 63}):
+        for body in ({'shown_sha256': payload['shown_sha256'], 'text': payload['shown_text']}, {'text': 'x'},
+                     {'shown_sha256': payload['shown_sha256'].upper()}, {'shown_sha256': 'f' * 63},
+                     {'sha256': payload['shown_sha256']},
+                     {'sha256': payload['shown_sha256'], 'shown_sha256': payload['shown_sha256']}):
             response = self.post(self.dictation, 'sign', body)
             self.assertEqual(response.status_code, 400, body)
         self.assertNothingSigned()
@@ -159,8 +165,7 @@ class SignTests(SignCase):
         self.act(self.dictation, {'op': 'fact', 'fact': 'lesion_site', 'item': 'i4', 'answer': 'typed',
                                   'text': 'Sigmoid colon at 25 cm.'})
         made = compose.compose(dm.Dictation.objects.get(pk=self.dictation.pk))
-        findings = next(section for section in made['sections'] if section['key'] == 'findings')
-        self.assertEqual([block['line'] for block in findings['blocks']], [
+        self.assertEqual(ns.composed_lines(made, 'findings'), [
             '1. In the sigmoid colon a 5 mm polyp was removed with a cold snare. Sigmoid colon at 25 cm.',
             '2. In the rectum a 3 mm polyp was biopsied with cold forceps.'])
         self.act(self.dictation, {'op': 'delete_item', 'item': 'i4'})
@@ -293,7 +298,7 @@ class ChangedTextRefusalTests(SignCase):
         user, membership = ds.reviewer(self.workspace, name_to_print='')
         self.client.force_login(user)
         theirs, _ = ns.review_dictation(membership, ns.clean_answer(), ns.CLEAN_TEXTS)
-        response = self.post(theirs, 'sign', {'sha256': self.shown(theirs)})
+        response = self.post(theirs, 'sign', {'shown_sha256': self.shown(theirs)})
         self.assertEqual((response.status_code, self.refusal(response)), (409, 'name_to_print'))
         self.assertNothingSigned(theirs)
 
@@ -338,8 +343,8 @@ class RollbackTests(SignCase):
         self.draft()
 
         def with_identity(document):
-            return '\n'.join(document['composition']['lines'] + ['Patient: ZZPATIENTZZ Synthetic',
-                                                                 ns.signature_line(document)])
+            return '\n'.join(document.composition['lines'] + ['Patient: ZZPATIENTZZ Synthetic',
+                                                               ns.signature_line(document)])
 
         def reworded(document):
             return ns.fake_text(document).replace('polyp', 'lesion')

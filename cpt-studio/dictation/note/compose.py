@@ -7,15 +7,19 @@ V1-D-20, V1-D-21, V1-D-26).
   to print in force (the latest PrintName row of the author's membership; never User.display_name), the draft's own
   template version (lane T's library.load: a version released since leaves the draft's in force) and the other enabled
   templates. Read-only. The sign view calls it again inside its transaction (N16).
-- compose(dictation): the composition lane R prints (note-composition@1): the identity lines (Patient, Date of birth),
-  the header lines (the print title, Date of service, Place of service, Endoscopist = the name to print, Referring
-  clinician), the body's sections and numbered blocks with every fixed answer line, `lines` (the header lines and the
-  body, which is the coding text less its signature line), `text` and `sha256` (N12: the identity lines, the header lines
-  and the body), `service_date` and `insurance` for the hand-off (V1-D-19: with every [Edit] applied).
-- review_payload(dictation): everything the review screen draws (lane A embeds it in the detail read; lane P draws it):
-  the list unfolded, each entry with its positions, reason, choices and the sentences its Put it back offers; the held
-  sentences; every flag and gap; the fit mark and its sentence; the identity and header lines as they print; the shown
-  text and its sha256, which the Sign request carries back.
+- compose(dictation): the composition lane R prints (note-composition@1, in lane R's contract: the sign repair's
+  DICT-R-1): `print_title`; the identity lines (Patient, Date of birth) and the header lines (Date of service, Place of
+  service, Endoscopist = the name to print, Referring clinician), each {key, label, text: the value printed after its
+  label}; `sections`, each with its printed `items` of `blocks` (a sentence or a fixed line, with its id) beside lane
+  N's own `blocks`; `lines` (the coding text less its signature line, laid out by lane R's note_text: DICT-R-2), `text`
+  and `sha256` (N12: the identity lines, then those lines: DICT-R-3), `service_date` and `insurance` for the hand-off
+  (V1-D-19: with every [Edit] applied).
+- review_payload(dictation): everything the review screen draws (lane A embeds it in the detail read; lane P draws it;
+  DICT-R-4): `lines`, the shown text line by line (joined by LF they are `shown_text`, whose sha256 `shown_sha256` the
+  Sign request carries back as {shown_sha256}: DICT-R-5), with the ids the page's acts name; `items`, every must-act
+  item but the list's entries and the fit, each choice with the exact act it sends; the list unfolded, each entry with
+  its positions, reason, choices and the sentences its Put it back offers; the held sentences; every flag and gap; the
+  fit mark and its sentence; the identity and header lines as they print; the Sign box's three values.
 
 Nothing here writes a row, a log line with text, or a file; a log line names a fixed code only.
 """

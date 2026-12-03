@@ -1398,8 +1398,9 @@ function wordsView(detail, typedText, machine) {
     + '<button type="button" class="button primary" data-action="confirm-words">Confirm the words</button></div></section>';
 }
 
-// The note's printed lines, each drawn exactly as the server composed it (identity lines, header lines, body); the
-// digest the Sign request carries is of these very strings, joined by line breaks.
+// The note's printed lines, each drawn exactly as the server composed it (identity lines, header lines, body; lane N's
+// review payload `lines`, laid out by lane R's own function: the sign repair's DICT-R-2 to DICT-R-4); the digest the
+// Sign request carries is of these very strings, joined by line breaks (N12).
 function noteLines(review) {
   return items(review?.lines).filter(line => typeof line.text === 'string');
 }
@@ -1412,18 +1413,80 @@ function undecided(value) {
   return value === null || value === undefined || value === '';
 }
 
-// The entries an undecided set-aside entry would put back into hold those sentences (V1-D-20 point 4).
+// Each confirmed word of lane N's transcript by its position: its text and its segment's place.
+function transcriptWords(review) {
+  const words = new Map();
+  items(review?.transcript).forEach((segment, at) => {
+    for (const word of items(segment.words)) {
+      if (Number.isSafeInteger(word.position) && typeof word.text === 'string') words.set(word.position, { text: word.text, segment: at });
+    }
+  });
+  return words;
+}
+
+// The words of the entry's line of transcript before its first word and after its last (V1-D-20: struck through at
+// its place in the line around it).
+function aroundEntry(words, positions) {
+  if (!positions.length) return { before: '', after: '' };
+  const first = words.get(positions[0]);
+  const last = words.get(positions[positions.length - 1]);
+  const before = [];
+  const after = [];
+  for (const [position, word] of words) {
+    if (first && word.segment === first.segment && position < positions[0]) before.push([position, word.text]);
+    if (last && word.segment === last.segment && position > positions[positions.length - 1]) after.push([position, word.text]);
+  }
+  const join = list => list.sort((a, b) => a[0] - b[0]).map(item => item[1]).join(' ');
+  return { before: join(before), after: join(after) };
+}
+
+// "Not in the note" (V1-D-20), read from lane N's payload: every entry of `not_in_note` and of `used_and_set_aside`
+// (words set aside and also printed, their own act), each with its words, the line of transcript around it, its
+// decision ('' while undecided), whether an edit of the doctor's decided it, the sentences its Put it back offers and
+// its choices as the server labels them.
+function reviewEntries(review) {
+  const words = transcriptWords(review);
+  return items(review?.not_in_note).concat(items(review?.used_and_set_aside))
+    .filter(entry => typeof entry.id === 'string')
+    .map(entry => {
+      const positions = (Array.isArray(entry.positions) ? entry.positions : []).filter(Number.isSafeInteger).sort((a, b) => a - b);
+      const byEdit = entry.reason === 'edit' || entry.reason === 'not_kept';
+      return {
+        id: entry.id, start: entry.start, end: entry.end, reason: text(entry.reason), reason_label: text(entry.reason_label),
+        words: text(entry.words), positions, ...aroundEntry(words, positions), by_edit: byEdit,
+        decided: byEdit ? (text(entry.decision) || text(entry.reason)) : text(entry.decision),
+        put_back: items(entry.offers).filter(offer => typeof offer.sentence === 'string').map(offer => ({
+          sentence: offer.sentence, section: text(offer.section_title), item: offer.item_number, words: text(offer.text) })),
+        choices: items(entry.choices),
+      };
+    });
+}
+
+// The sentences of the shown lines, by id: each one's own text and the entries that hold it (V1-D-20 point 4).
+function lineSentence(review, sentenceId) {
+  for (const line of noteLines(review)) {
+    for (const sentence of items(line.sentences)) if (sentence.id === sentenceId) return sentence;
+  }
+  return null;
+}
+
+// The undecided entries holding a sentence, as the server computes the hold (`held_by`).
 function holders(review, sentenceId) {
-  return items(review?.entries).filter(entry => !entry.by_edit && undecided(entry.decided)
-    && items(entry.put_back).some(target => target.sentence === sentenceId));
+  const heldBy = strings(lineSentence(review, sentenceId)?.held_by);
+  return reviewEntries(review).filter(entry => !entry.by_edit && undecided(entry.decided) && heldBy.includes(entry.id));
+}
+
+// The fit mark (V1-D-21): lane N's `fit` when it is a misfit, else nothing.
+function reviewFit(review) {
+  return review?.fit && typeof review.fit === 'object' && review.fit.misfit === true ? review.fit : null;
 }
 
 function openCount(review) {
-  const entries = items(review?.entries).filter(entry => !entry.by_edit && undecided(entry.decided)).length;
+  const entries = reviewEntries(review).filter(entry => !entry.by_edit && undecided(entry.decided)).length;
   const others = items(review?.items).filter(item => undecided(item.decided)).length;
-  const fit = review?.fit && typeof review.fit === 'object' ? 1 : 0;
+  const fit = reviewFit(review) ? 1 : 0;
   const pageCount = entries + others + fit;
-  const served = Number.isSafeInteger(review?.open) && review.open >= 0 ? review.open : null;
+  const served = Number.isSafeInteger(review?.open_count) && review.open_count >= 0 ? review.open_count : null;
   return { page: pageCount, server: served, shown: served === null ? pageCount : Math.max(pageCount, served),
     signable: pageCount === 0 && served === 0 };
 }
@@ -1442,14 +1505,18 @@ function targetWords(target) {
   return `${where}${where ? ': ' : ''}“${text(target.words)}”`;
 }
 
+// An entry's choices as buttons. Put it back names the sentence the words go into (V1-D-20: one of the sentences
+// offered, neither preselected; lane N refuses a put-back of listed words without one, whatever their reason), so it
+// is one button per offered sentence; an entry with nothing offered (words also printed: they stay where they print)
+// gets one plain button.
 function entryChoices(entry) {
   const buttons = [];
   for (const choice of items(entry.choices)) {
     const id = text(choice.choice);
     const label = text(choice.label) || entryChoiceLabel(id, entry.reason);
     if (!id || !label) continue;
-    if (id === 'put_back' && entry.reason !== 'identifier' && entry.reason !== 'self_correction' && entry.reason !== 'repetition') {
-      const targets = items(entry.put_back).filter(target => typeof target.sentence === 'string');
+    const targets = items(entry.put_back).filter(target => typeof target.sentence === 'string');
+    if (id === 'put_back' && targets.length) {
       for (const target of targets) {
         buttons.push(`<button type="button" class="button" data-action="decide" data-entry="${escapeHtml(entry.id)}" data-choice="put_back" `
           + `data-sentence="${escapeHtml(target.sentence)}">${escapeHtml(label)} into ${escapeHtml(targetWords(target))}</button>`);
@@ -1466,7 +1533,8 @@ function entryChoices(entry) {
 // reason, play, and its choices (V1-D-20): never folded behind a count.
 function entryView(entry) {
   const decided = !undecided(entry.decided);
-  const reason = entry.by_edit ? 'Removed by your edit' : REASON_LABELS[entry.reason] || 'Set aside';
+  const reason = entry.by_edit ? (text(entry.reason_label) || 'Removed by your edit')
+    : REASON_LABELS[entry.reason] || text(entry.reason_label) || 'Set aside';
   const state = entry.by_edit ? '' : decided ? '<span class="entry-done">Decided</span>' : '<span class="entry-open">Needs your choice</span>';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
     + `<p class="entry-line">${escapeHtml(text(entry.before))}${text(entry.before) ? ' ' : ''}<s class="set-aside">${escapeHtml(text(entry.words))}</s>`
@@ -1478,7 +1546,7 @@ function entryView(entry) {
 }
 
 function notInNoteView(review) {
-  const entries = items(review?.entries).filter(entry => typeof entry.id === 'string');
+  const entries = reviewEntries(review);
   return '<section class="not-in-note" aria-labelledby="notInNoteTitle">'
     + `<h2 id="notInNoteTitle">Not in the note (${entries.length})</h2>`
     + (entries.length ? `<ol class="entries">${entries.map(entryView).join('')}</ol>` : '<p class="empty">Every word you confirmed is in the note.</p>')
@@ -1500,15 +1568,20 @@ function itemView(item, editing = null) {
     + '</li>';
 }
 
+// The template the note was written in: the draft's own (lane N's review `template`), else the dictation's (lane A).
+function noteTemplateId(detail) {
+  return text(detail?.review?.template?.id) || text(detail?.template?.id);
+}
+
 function otherTemplate(shell, detail) {
-  return templatesOf(shell).find(t => t.id !== detail?.template_id) || null;
+  return templatesOf(shell).find(t => t.id !== noteTemplateId(detail)) || null;
 }
 
 // The fit mark (V1-D-21): the writer's sentence verbatim, then Write it again in either template, or Discard.
 function fitView(shell, detail, fit) {
   if (!fit || typeof fit !== 'object') return '';
   const other = otherTemplate(shell, detail);
-  const same = templatesOf(shell).find(t => t.id === detail?.template_id) || null;
+  const same = templatesOf(shell).find(t => t.id === noteTemplateId(detail)) || null;
   const better = fit.better_template && other && fit.better_template === other.id ? other : null;
   const again = template => (template ? `<button type="button" class="button" data-action="write-again" data-template="${escapeHtml(template.id)}">`
     + `Write it again as ${escapeHtml(text(template.title))}</button>` : '');
@@ -1518,18 +1591,26 @@ function fitView(shell, detail, fit) {
     + '<button type="button" class="button" data-action="discard">Discard</button></div></div>';
 }
 
+// One printed line, its text drawn exactly as sent (and nothing else inside the line's text): a heading, a blank line
+// between parts, or a line with its acts after it - an identity or header line's [Edit], and each sentence's Edit and
+// Delete on a line of sentences (a paragraph can hold several: numbered when it does).
 function lineView(line, index, review, editing) {
   const kind = text(line.kind);
   const lineText = `<span class="line-text">${escapeHtml(line.text)}</span>`;
   if (kind === 'heading') return `<h3 class="note-line heading" data-line="${index}">${lineText}</h3>`;
   let actions = '';
-  if ((kind === 'identity' || kind === 'header') && typeof line.field === 'string') {
+  if ((kind === 'identity' || kind === 'header') && text(line.field)) {
     actions = `<button type="button" class="link" data-action="edit-typed" data-field="${escapeHtml(line.field)}">Edit</button>`;
-  } else if (kind === 'sentence' && typeof line.sentence === 'string') {
-    const id = escapeHtml(line.sentence);
-    actions = `<button type="button" class="link" data-action="edit-sentence" data-sentence="${id}">Edit</button>`
-      + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${id}">Delete</button>`
-      + (holders(review, line.sentence).length ? '<span class="held">Held until you decide the words beside it</span>' : '');
+  } else if (kind === 'sentence') {
+    const sentences = items(line.sentences).filter(sentence => typeof sentence.id === 'string');
+    const many = sentences.length > 1;
+    actions = sentences.map((sentence, at) => {
+      const id = escapeHtml(sentence.id);
+      const which = many ? ` sentence ${at + 1}` : '';
+      return `<button type="button" class="link" data-action="edit-sentence" data-sentence="${id}">Edit${which}</button>`
+        + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${id}">Delete${which}</button>`;
+    }).join('') + (sentences.some(sentence => holders(review, sentence.id).length)
+      ? '<span class="held">Held until you decide the words beside it</span>' : '');
   }
   if (editing && editing.line === index) {
     return `<div class="note-line editing" data-line="${index}"><label for="lineEdit">Change this line</label>`
@@ -1550,9 +1631,9 @@ function askView(page_) {
 
 function beforeSignView(review, count) {
   const open = [];
-  for (const entry of items(review?.entries)) if (!entry.by_edit && undecided(entry.decided)) open.push(`Not in the note: “${text(entry.words)}”`);
+  for (const entry of reviewEntries(review)) if (!entry.by_edit && undecided(entry.decided)) open.push(`Not in the note: “${text(entry.words)}”`);
   for (const item of items(review?.items)) if (undecided(item.decided)) open.push(text(item.label));
-  if (review?.fit && typeof review.fit === 'object') open.push('The note type does not fit this dictation');
+  if (reviewFit(review)) open.push('The note type does not fit this dictation');
   return '<section class="before-sign" aria-labelledby="beforeSignTitle">'
     + `<h2 id="beforeSignTitle">Before you sign (<span id="openCount" role="status">${count.shown}</span>)</h2>`
     + (open.length ? `<ul>${open.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : '')
@@ -1566,7 +1647,7 @@ function noteView(shell, detail, page_) {
   return `<section class="screen note" aria-labelledby="noteTitle"><div class="screen-head"><h1 id="noteTitle">Review: the note</h1>`
     + '<button type="button" class="button" data-action="play-all">Play all</button></div>'
     + `<p class="draft-notice">${escapeHtml(DRAFT_TEXT)}</p>`
-    + fitView(shell, detail, review.fit)
+    + fitView(shell, detail, reviewFit(review))
     + askView(page_)
     + `<div class="note-lines" id="noteLines">${noteLines(review).map((line, i) => lineView(line, i, review, page_.editing)).join('')}</div>`
     + notInNoteView(review)
@@ -1578,8 +1659,10 @@ function noteView(shell, detail, page_) {
     + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable ? '' : ' disabled'}>Sign</button></div></section>`;
 }
 
+// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them.
 function signBoxText(review) {
-  return `Sign this note for ${text(review?.patient)}, born ${text(review?.date_of_birth)}, as ${text(review?.print_name)}? `
+  const box = review?.sign_box && typeof review.sign_box === 'object' ? review.sign_box : {};
+  return `Sign this note for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
     + 'It will be printed as PDF and Word and sent for coding.';
 }
 
@@ -1596,15 +1679,17 @@ function refusalView(detail) {
     + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
 }
 
-// The signed note: every time and date is the server's text, drawn as sent.
+// The signed note: every time and date is the server's text, drawn as sent (lane A's detail: `times.signed`, "Signed
+// 14 Jan 2027, 9:30 PM PST"; `times.deletion`, the recording's whole phrase; `coded_document`, the encounter's id).
 function signedView(detail) {
-  const signed = detail?.signed && typeof detail.signed === 'object' ? detail.signed : {};
+  const times = detail?.times && typeof detail.times === 'object' ? detail.times : {};
   const id = escapeHtml(detail?.id || '');
-  const coded = typeof signed.encounter === 'string' && UUID.test(signed.encounter) ? `/#doc/${escapeHtml(signed.encounter)}` : '/#documents';
-  return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle">Signed ${escapeHtml(text(signed.time))}</h1>`
+  const encounter = text(detail?.coded_document);
+  const coded = UUID.test(encounter) ? `/#doc/${escapeHtml(encounter)}` : '/#documents';
+  return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle">${escapeHtml(text(times.signed) || 'Signed')}</h1>`
     + `<p class="downloads"><a class="button" href="${API}/${id}/files/pdf">Download PDF</a> `
     + `<a class="button" href="${API}/${id}/files/docx">Download Word</a> <a class="link" href="${coded}">Sent for coding: open in CPT Studio</a></p>`
-    + (text(signed.recording_deleted_on) ? `<p class="note">The recording is deleted on ${escapeHtml(signed.recording_deleted_on)}.</p>` : '')
+    + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
     + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button></div></section>';
 }
 
@@ -2107,17 +2192,20 @@ function showNote(detail) {
   page.screen = 'note';
   if (!page.player || page.player.dictationId !== detail.id) {
     dropPlayer();
-    page.player = new Player(detail.id, detail.audio_parts);
+    page.player = new Player(detail.id, detail.audio?.parts);
   }
   page.words = machineWords(detail);
   draw(noteView(page.shell, detail, page));
 }
 
+// One act of the doctor's on the draft the page drew, as lane N's note route takes it: {draft, op} (the draft's id
+// from the review payload, so an act on a draft replaced in another tab is refused rather than applied to the new one).
 async function noteAct(op) {
   const id = page.dictationId;
-  if (!id) return;
+  const draft = page.dictation?.review?.draft;
+  if (!id || !Number.isSafeInteger(draft)) return;
   try {
-    await api(`${API}/${id}/note`, { method: 'POST', json: op });
+    await api(`${API}/${id}/note`, { method: 'POST', json: { draft, op } });
     page.editing = null;
     page.ask = null;
   } catch (error) {
@@ -2132,13 +2220,14 @@ async function noteAct(op) {
 }
 
 function entryById(review, id) {
-  return items(review?.entries).find(entry => entry.id === id) || null;
+  return reviewEntries(review).find(entry => entry.id === id) || null;
 }
 
+// A decision on an entry, by its positions [start, end) (lane N's decide act); Put it back names its sentence.
 function decide(entryId, choice, sentence) {
   const entry = entryById(page.dictation?.review, entryId);
   if (!entry) return;
-  const op = { op: 'decide', entry: entry.id, start: entry.start, end: entry.end, choice };
+  const op = { op: 'decide', start: entry.start, end: entry.end, choice };
   if (sentence) op.sentence = sentence;
   noteAct(op);
 }
@@ -2161,19 +2250,31 @@ function lineIndexOf(review, predicate) {
   return noteLines(review).findIndex(predicate);
 }
 
+// The act a must-act item's choice sends: exactly the server's `op` for it (lane N's review `items`), with the text
+// the doctor typed under the key the choice names (`text`), when it takes one.
+function itemAct(item, choiceId, typed) {
+  const choice = items(item?.choices).find(entry => entry.choice === choiceId);
+  if (!choice || !choice.op || typeof choice.op !== 'object' || Array.isArray(choice.op)) return null;
+  const op = { ...choice.op };
+  if (typeof choice.text === 'string' && choice.text) op[choice.text] = String(typed ?? '');
+  return op;
+}
+
 // A gap's or a flag's answer: a fixed choice is sent at once; Type it opens a box in the item, sent by Save.
 function answerItem(itemId, choice, needsText) {
   const item = items(page.dictation?.review?.items).find(entry => entry.id === itemId);
   if (!item) return;
-  // a mark on a sentence an undecided entry holds (its Edit, Delete or keep as your own): the entries' choices first
-  if (typeof item.sentence === 'string' && offerHolders(item.sentence)) return;
+  // a mark on a sentence an undecided entry holds (its Edit, Delete or keep as your own, or where a word used twice is
+  // kept): the entries' choices first
+  if ([item.sentence, ...strings(item.sentences)].some(sentence => text(sentence) && offerHolders(sentence))) return;
   if (needsText) {
     page.editing = { line: -1, value: '', target: { kind: 'item', item: item.id, choice } };
     showNote(page.dictation);
     $('#lineEdit')?.focus?.();
     return;
   }
-  noteAct({ op: 'answer', item: item.id, choice });
+  const op = itemAct(item, choice, '');
+  if (op) noteAct(op);
 }
 
 async function signNote() {
@@ -2204,13 +2305,15 @@ async function signGo() {
   }
 }
 
+// "Write it again" (V1-D-21) and "Try again" (V1-D-9): lane N's write-again act, {template}; the server takes the
+// enabled version of that template.
 async function writeAgain(templateId) {
   const id = page.dictationId;
   const template = templatesOf(page.shell).find(t => t.id === templateId)
-    || templatesOf(page.shell).find(t => t.id === page.dictation?.template_id);
+    || templatesOf(page.shell).find(t => t.id === noteTemplateId(page.dictation));
   if (!id || !template) return;
   try {
-    await api(`${API}/${id}/write-again`, { method: 'POST', json: { template_id: template.id, template_version: template.version } });
+    await api(`${API}/${id}/write-again`, { method: 'POST', json: { template: template.id } });
     dropPlayer();
     await openDictation(id);
   } catch (error) {
@@ -2218,9 +2321,20 @@ async function writeAgain(templateId) {
   }
 }
 
+// An entry's words played from the confirmed words' times (lane A's detail `transcript.doctor.words`, in the same
+// order as lane N's positions: each segment's words in label order); no time, no range.
+function entryPlay(detail, entry) {
+  const words = items(detail?.transcript?.doctor?.words);
+  const first = words[entry?.positions?.[0]];
+  const last = words[entry?.positions?.[entry.positions.length - 1]];
+  if (!first || !last || !Number.isFinite(first.start_ms) || !Number.isFinite(last.end_ms)) return null;
+  return { start: first.start_ms / 1000, end: last.end_ms / 1000 };
+}
+
 function playEntry(entryId) {
   const entry = entryById(page.dictation?.review, entryId);
-  const range = entry && entry.play && typeof entry.play === 'object' ? hearRange(entry.play) : null;
+  const play = entry ? entryPlay(page.dictation, entry) : null;
+  const range = play ? hearRange(play) : null;
   page.player?.play(range ? range.from : 0, range ? range.to : null).catch(error => announce(error.message));
 }
 
@@ -2266,25 +2380,29 @@ function onClick(event) {
   } else if (action === 'edit-sentence' || action === 'delete-sentence') {
     const sentence = data.sentence;
     if (offerHolders(sentence)) return;
-    const index = lineIndexOf(review, line => line.sentence === sentence);
+    const index = lineIndexOf(review, line => items(line.sentences).some(entry => entry.id === sentence));
     if (action === 'delete-sentence') noteAct({ op: 'delete', sentence });
-    else if (index >= 0) startLineEdit(index, noteLines(review)[index].text, { kind: 'sentence', sentence });
+    // the box starts from the sentence's own words, never its line's (a number, or the line's other sentences)
+    else if (index >= 0) startLineEdit(index, text(lineSentence(review, sentence)?.text), { kind: 'sentence', sentence });
   } else if (action === 'edit-typed') {
-    const index = lineIndexOf(review, line => line.field === data.field);
+    const index = lineIndexOf(review, line => text(line.field) && line.field === data.field);
     if (index >= 0) startLineEdit(index, text(noteLines(review)[index].value) || '', { kind: 'typed', field: data.field });
   } else if (action === 'save-line') {
     const box = $('#lineEdit');
     const target = page.editing?.target;
     if (!box || !target) return;
     if (target.kind === 'sentence') noteAct({ op: 'edit', sentence: target.sentence, text: box.value });
-    else if (target.kind === 'typed') noteAct({ op: 'typed', field: target.field, value: box.value });
-    else if (target.kind === 'item') noteAct({ op: 'answer', item: target.item, choice: target.choice, text: box.value });
+    else if (target.kind === 'typed') noteAct({ op: 'field', field: target.field, value: box.value });
+    else if (target.kind === 'item') {
+      const op = itemAct(items(review?.items).find(entry => entry.id === target.item), target.choice, box.value);
+      if (op) noteAct(op);
+    }
   } else if (action === 'cancel-line') {
     page.editing = null;
     showNote(page.dictation);
   } else if (action === 'answer') answerItem(data.item, data.choice, data.text === '1');
   else if (action === 'write-again') writeAgain(data.template);
-  else if (action === 'try-again') writeAgain(page.dictation?.template_id);
+  else if (action === 'try-again') writeAgain(noteTemplateId(page.dictation));
   else if (action === 'sign') signNote();
   else if (action === 'sign-go') signGo();
   else if (action === 'sign-cancel') $('#signDialog')?.close();
@@ -2385,6 +2503,7 @@ if (typeof module === 'object' && module.exports) {
     offsetsOf, Segmenter, segmentHeaders, sendSegment, appliedSettings, Recorder, Player, hearRange, wordKey, alignWords,
     timedWords, wordsChanged, listView, dictateView, dictateLines, cuesView, signerView, statusView, wordsView, noteView,
     noteLines, shownText, holders, openCount, entryView, entryChoices, notInNoteView, itemView, fitView, signBoxText,
+    reviewEntries, reviewFit, itemAct, noteTemplateId, entryPlay, lineSentence, noteAct, decide, answerItem,
     refusalView, signedView, messageView, readShell, endAll, pauseRecording, dictationGone, studioGone, route, showList,
     openDictation, showDictate, maybeArm, ensureStarted, talkDown, talkUp, finishDictation, sendFinish, discardDictation,
     confirmCounts, confirmWords, signGo, signNote, writeAgain, onClick, onChange, onKeyDown, onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE,

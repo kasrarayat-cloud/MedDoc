@@ -16,14 +16,17 @@ counts and sha256 values only (DS-D-41).
   template, which lane T's stage sends once, inside the ceiling; nothing is ever sent again automatically. Refused while
   a job is queued or running, a run is reserved or sending, or a run's outcome is unknown and not reconciled. Audit
   dictation.write_again.
-- sign: POST /api/dictations/<id>/sign {sha256}. One transaction under the dictation's lock: N16 recomputes every check
-  from the stored draft, the edit log, the decisions and the draft's template version; refused (409, nothing written)
-  while anything is open, the name to print is unset or fails a rule, the print zone cannot load (V1-D-3) or the page's
-  sha256 is not the sha256 of what the server composes now (N12: the identity lines, the header lines and the body;
-  V1-D-19); then the signature line with the server's own time in the print zone, lane R's document and its three
-  renderings, both files stored, the NoteSignature (naming the PrintName row it printed), the NoteFile rows, lane R's
-  hand-off (N13: the coded text is the signed text) and the DictationLink. A dictation is signed once: a second Sign (a
-  double click, another tab) answers the first signature.
+- sign: POST /api/dictations/<id>/sign {shown_sha256} (DICT-R-5: the sha256 the page showed, under the name the review
+  payload gives it and the signature row stores it by). One transaction under the dictation's lock: N16 recomputes
+  every check from the stored draft, the edit log, the decisions and the draft's template version; refused (409,
+  nothing written) while anything is open, the name to print is unset or fails a rule, the print zone cannot load
+  (V1-D-3) or the page's sha256 is not the sha256 of what the server composes now (N12: the identity lines, the header
+  lines and the body, laid out by lane R's own function: DICT-R-2, DICT-R-3); then, from lane R's note document of
+  that composition and the NoteSignature being signed (its id, the PrintName row it prints, the signer, the server's
+  signing time), the coding text - exactly the shown text less its identity lines, and lane R's one signature line -
+  and both files, stored; the NoteSignature, the NoteFile rows (named by lane R's reference and versioned by its
+  renderers), and lane R's hand-off, which checks N13 (the coded text is the signed text) and writes the one
+  DictationLink. A dictation is signed once: a second Sign (a double click, another tab) answers the first signature.
 """
 import hashlib
 import logging
@@ -49,7 +52,6 @@ from .render import note_document, note_docx, note_pdf, note_text
 
 log = logging.getLogger(__name__)
 _SHA256 = re.compile(r'[0-9a-f]{64}')
-_CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
 NOTE_NOT_WRITTEN = checks.REFUSALS['unreadable']  # V1-D-9, verbatim
 NOT_NOW = 'This note cannot be changed now. Reload the page.'
@@ -182,37 +184,26 @@ def write_again(request, dictation_id):
 
 # --- sign -------------------------------------------------------------------------------------------------------------
 
-def note_reference(signature_id) -> str:
-    """The note's printed reference, from its signature's UUID: "DS-" and seven Crockford base-32 characters."""
-    value = uuid.UUID(str(signature_id)).int >> (128 - 35)
-    return 'DS-' + ''.join(_CROCKFORD[(value >> shift) & 31] for shift in range(30, -1, -5))
-
-
-def _renderer_version(module) -> str:
-    version = getattr(module, 'RENDERER_VERSION', '')
-    return (version if isinstance(version, str) and version else module.__name__.rsplit('.', 1)[-1])[:40]
-
-
-def _signed_text_problem(text, evaluation, name_to_print) -> str:
-    """'' when lane R's coding text is the text the page showed less its identity lines, with one signature line
-    naming the signer appended, canonical, storable, printable and within the paste limit (N11, N12, N13; SPEC 3.8:
-    the coding text is identity-free); else a fixed code."""
+def _signed_text_problem(text, evaluation, document, name_to_print) -> str:
+    """'' when lane R's coding text is exactly the text the page showed less its identity lines, then a line end and
+    lane R's one signature line naming the signer (DICT-R-2; N11, N12, N13; SPEC 3.8: the coding text is
+    identity-free), canonical, storable, printable and within the paste limit; else a fixed code."""
     if not isinstance(text, str) or not text:
         return 'type'
     if canonical_text(text) != text or UNSTORABLE.search(text):
         return 'canonical'
     if len(text) > settings.MAX_PASTE_CHARS:
         return 'too_long'
-    shown = '\n'.join(evaluation.composition['lines'])
-    if not text.startswith(shown + '\n'):
-        return 'not_shown_text'
-    signature_line = text[len(shown) + 1:]
-    if not signature_line or '\n' in signature_line or name_to_print not in signature_line:
+    signature_line = getattr(document, 'signature_line', None)
+    if not isinstance(signature_line, str) or not signature_line or '\n' in signature_line \
+            or name_to_print not in signature_line:
         return 'signature_line'
     if checks.unprintable(signature_line):
         return 'unprintable'
+    if text != '\n'.join(evaluation.composition['lines']) + '\n' + signature_line:
+        return 'not_shown_text'
     lines = set(text.split('\n'))
-    if any(line['text'] in lines for line in evaluation.composition['identity_lines']):
+    if any(line.text in lines for line in evaluation.shown_lines if line.kind == note_text.IDENTITY):
         return 'identity'
     return ''
 
@@ -240,7 +231,8 @@ def _discard_files(stored):
 def sign(request, dictation_id):
     """Sign the note the page showed (its sha256), print both files and hand the signed text to CPT Studio's coding."""
     data = house_api._payload(request)
-    if set(data) != {'sha256'} or not isinstance(data['sha256'], str) or not _SHA256.fullmatch(data['sha256']):
+    shown = data.get('shown_sha256')
+    if set(data) != {'shown_sha256'} or not isinstance(shown, str) or not _SHA256.fullmatch(shown):
         raise _shape_error()
     membership = request.dictation_membership
     # SPEC 3.9 step 1: counted against the upload limit, so dictation is no way around it (outside the transaction)
@@ -249,7 +241,7 @@ def sign(request, dictation_id):
     stored, progress = [], {'committing': False}
     try:
         with transaction.atomic():
-            answer = _sign(request, dictation_id, membership, data['sha256'], stored)
+            answer = _sign(request, dictation_id, membership, shown, stored)
             progress['committing'] = True  # the block's last statement: whatever raises from here is the commit
     except (house_api.ApiError, Http404, DatabaseError) as failed:
         if not progress['committing']:
@@ -289,17 +281,27 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
         raise house_api.ApiError(409, CHANGED, refusal='changed')
     signed_at = timezone.now()
     try:
-        signed_at_text = printzone.stamp(signed_at)
+        printzone.stamp(signed_at)
     except printzone.ZoneUnavailable:
         raise house_api.ApiError(409, printzone.ZONE_UNAVAILABLE, refusal='zone') from None
-    signature_id = uuid.uuid4()
-    facts = {'id': signature_id, 'reference': note_reference(signature_id), 'name_to_print': loaded.print_name.name,
-             'print_name_id': loaded.print_name.pk, 'signed_at': signed_at, 'signed_at_text': signed_at_text,
-             'synthetic': membership.workspace.synthetic_only}
-    document = note_document.build(evaluation.composition, facts)
-    rendered = {'pdf': note_pdf.render(document), 'docx': note_docx.render(document)}
+    # N12 as lane R prints it: the same composition's shown text, now under the printable rule build applies. Nothing
+    # is open, so it is the text above by construction; anything else is a check of ours lane R's would refuse
+    try:
+        printed = note_text.shown_text(evaluation.composition)
+    except note_document.NotPrintable:
+        raise _SignFailed('n11') from None
+    if hashlib.sha256(printed.encode('utf-8')).hexdigest() != shown:
+        raise _SignFailed('n12')
+    # lane R's contract (note_document.build; lane R's NEEDS item 2): the NoteSignature being signed, not saved yet -
+    # its id names the note (the reference both files print and their names carry), its PrintName row the
+    # endoscopist and signature lines, its signer the username the name may not be, its time the signature line's
+    signature = dm.NoteSignature(id=uuid.uuid4(), dictation=dictation, draft=loaded.draft,
+                                 print_name=loaded.print_name, signed_by=request.user, signed_at=signed_at,
+                                 shown_sha256=shown)
+    document = note_document.build(evaluation.composition, signature)
+    rendered = {dm.NoteFile.PDF: note_pdf.render(document), dm.NoteFile.DOCX: note_docx.render(document)}
     text = note_text.render(document)
-    problem = _signed_text_problem(text, evaluation, loaded.print_name.name)
+    problem = _signed_text_problem(text, evaluation, document, loaded.print_name.name)
     if problem:
         raise _SignFailed(problem)
     files = []
@@ -310,22 +312,23 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
         made = audio_store.store_note_file(dictation, fmt, bytes(content))
         stored.append((dictation, made.name))
         files.append((fmt, made))
-    signature = dm.NoteSignature.objects.create(
-        id=signature_id, dictation=dictation, draft=loaded.draft, print_name=loaded.print_name, text=text,
-        text_sha256=hashlib.sha256(text.encode('utf-8')).hexdigest(), shown_sha256=shown, signed_by=request.user,
-        signed_at=signed_at)
+    signature.text, signature.text_sha256 = text, hashlib.sha256(text.encode('utf-8')).hexdigest()
+    signature.save(force_insert=True)
     for fmt, made in files:
         dm.NoteFile.objects.create(
             signature=signature, fmt=fmt, stored_name=made.name, sha256=made.sha256, size=made.size,
-            download_name=f"QuillMD-note-{facts['reference']}-v1.{fmt}",
-            renderer_version=_renderer_version(note_pdf if fmt == dm.NoteFile.PDF else note_docx))
+            download_name=note_document.download_name(document, fmt),
+            renderer_version=(note_pdf if fmt == dm.NoteFile.PDF else note_docx).VERSION)
+    # lane R's hand-off makes the coded document exactly as a paste of the signed text, checks N13 and writes the
+    # one DictationLink itself (its one-to-one refuses a second)
     revision = handoff.hand_off(dictation=dictation, signature=signature, text=text, membership=membership,
                                 user=request.user, service_date=evaluation.composition['service_date'],
                                 insurance=evaluation.composition['insurance'])
     if getattr(revision, 'pasted_text', None) != text:
         raise _SignFailed('n13')
-    dm.DictationLink.objects.create(dictation=dictation, signature=signature, revision=revision,
-                                    text_sha256=signature.text_sha256)
+    if not dm.DictationLink.objects.filter(dictation=dictation, signature=signature, revision=revision,
+                                           text_sha256=signature.text_sha256).exists():
+        raise _SignFailed('link')
     dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.SIGNED, signed_at=signed_at,
                                                         last_change_at=signed_at)
     audit.record(membership.workspace, 'dictation.signed', actor=request.user, dictation=str(dictation.pk),

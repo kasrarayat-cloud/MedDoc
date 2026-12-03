@@ -13,6 +13,7 @@ from django.test import override_settings
 
 from dictation import models as dm
 from dictation.note import compose, schema
+from dictation.render import note_document, note_text
 from studio import models as house_models
 from tests import dictation_note_support as ns
 from tests import dictation_support as ds
@@ -27,9 +28,19 @@ class ComposeTests(NoteRouteCase):
         self.dictation, self.draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
 
     def test_the_composition_lane_r_prints(self):
+        """In lane R's contract (DICT-R-1): print_title; lines {key, label, text: the value}; sections of items of
+        blocks; and `lines`/`text` laid out by lane R's own function (DICT-R-2, DICT-R-3)."""
         made = compose.compose(self.dictation)
-        self.assertEqual([line['text'] for line in made['identity_lines']],
-                         ['Patient: ZZPATIENTZZ Synthetic', 'Date of birth: 1 Jan 1970'])
+        self.assertEqual(made['print_title'], 'Colonoscopy Report')
+        self.assertEqual([(line['key'], line['label'], line['text']) for line in made['identity_lines']],
+                         [('patient', 'Patient', 'ZZPATIENTZZ Synthetic'), ('date_of_birth', 'Date of birth', '1 Jan 1970')])
+        self.assertEqual([(line['key'], line['text']) for line in made['header_lines']], [
+            ('date_of_service', '14 Jan 2027'), ('place_of_service', 'Synthetic Endoscopy Center'),
+            ('endoscopist', 'Dr Signer Synthetic'), ('referring_clinician', 'Dr Referring Example')])
+        findings = next(section for section in made['sections'] if section['key'] == 'findings')
+        self.assertEqual((findings['shape'], findings['items']), ('numbered', [{'item': 'i4', 'blocks': [
+            {'kind': 'sentence', 'text': 'In the sigmoid colon a 5 mm polyp was removed with a cold snare.',
+             'id': 's4'}]}]))
         self.assertEqual(made['lines'][:5], ['Colonoscopy Report', 'Date of service: 14 Jan 2027',
                                              'Place of service: Synthetic Endoscopy Center',
                                              'Endoscopist: Dr Signer Synthetic',
@@ -37,8 +48,11 @@ class ComposeTests(NoteRouteCase):
         self.assertEqual(made['lines'][5:], [
             '', 'PROCEDURE', 'Colonoscopy with cold snare polypectomy.', '', 'INDICATION', 'Screening, average risk.',
             '', 'SEDATION AND MONITORING', 'Moderate sedation from 9:02 to 9:20.', '', 'FINDINGS',
-            '1. In the sigmoid colon a 5 mm polyp was removed with a cold snare.'])
-        self.assertEqual(made['text'], '\n'.join([line['text'] for line in made['identity_lines']] + made['lines']))
+            '1. In the sigmoid colon a 5 mm polyp was removed with a cold snare.', ''])
+        self.assertEqual(made['text'], '\n'.join(['Patient: ZZPATIENTZZ Synthetic', 'Date of birth: 1 Jan 1970']
+                                                 + made['lines']))
+        self.assertEqual(made['text'], note_text.shown_text(made))  # lane R's own function, its printable rule too
+        note_document.parts(made)  # lane R reads the composition whole (it would raise NotPrintable)
         self.assertEqual(made['sha256'], hashlib.sha256(made['text'].encode()).hexdigest())
         self.assertEqual((made['service_date'], made['insurance'], made['open']), ('2027-01-14', 'commercial', 0))
         self.assertNotIn('ZZPATIENTZZ', '\n'.join(made['lines']))  # the identity lines are not the coding text's
@@ -50,8 +64,8 @@ class ComposeTests(NoteRouteCase):
         self.act(self.dictation, {'op': 'field', 'field': 'date_of_service', 'value': '2027-07-14'})
         self.act(self.dictation, {'op': 'field', 'field': 'insurance', 'value': 'medicare'})
         after = compose.compose(dm.Dictation.objects.get(pk=self.dictation.pk))
-        self.assertEqual([line['text'] for line in after['identity_lines']],
-                         ['Patient: ZZPATIENTZZ Edited', 'Date of birth: 3 Feb 1971'])
+        self.assertEqual(after['text'].split('\n')[:2], ['Patient: ZZPATIENTZZ Edited', 'Date of birth: 3 Feb 1971'])
+        self.assertEqual([line['text'] for line in after['identity_lines']], ['ZZPATIENTZZ Edited', '3 Feb 1971'])
         self.assertEqual(after['lines'][1], 'Date of service: 14 Jul 2027')
         self.assertEqual((after['service_date'], after['insurance']), ('2027-07-14', 'medicare'))
         self.assertNotEqual(after['sha256'], before['sha256'])
@@ -73,7 +87,8 @@ class ComposeTests(NoteRouteCase):
         user, membership = ds.reviewer(self.workspace, name_to_print='')
         theirs, _ = ns.review_dictation(membership, ns.clean_answer(), ns.CLEAN_TEXTS)
         evaluation = compose.load(theirs).evaluation
-        self.assertFalse(any(line.startswith('Endoscopist') for line in evaluation.composition['lines']))
+        # lane R requires the endoscopist line: shown empty, a must-act until a name to print is set
+        self.assertIn('Endoscopist: ', evaluation.composition['lines'])
         self.assertIn('name_to_print', [item['kind'] for item in evaluation.open])
 
     def test_a_template_version_released_since_leaves_the_drafts_version_in_force(self):
@@ -87,8 +102,19 @@ class ComposeTests(NoteRouteCase):
         payload = self.payload(self.dictation)
         self.assertEqual(set(payload), {
             'schema', 'dictation', 'draft', 'signed', 'readable', 'reason', 'template', 'identity_lines',
-            'header_lines', 'sections', 'transcript', 'not_in_note', 'not_in_note_count', 'used_and_set_aside',
-            'facts', 'fit', 'open', 'open_count', 'can_sign', 'shown_text', 'shown_sha256', 'sign_box'})
+            'header_lines', 'lines', 'items', 'sections', 'transcript', 'not_in_note', 'not_in_note_count',
+            'used_and_set_aside', 'facts', 'fit', 'open', 'open_count', 'can_sign', 'shown_text', 'shown_sha256',
+            'sign_box'})
+        # DICT-R-4: the shown text line by line, every line every key; the page hashes the texts joined by LF
+        self.assertEqual('\n'.join(line['text'] for line in payload['lines']), payload['shown_text'])
+        self.assertEqual({tuple(sorted(line)) for line in payload['lines']},
+                         {('field', 'item', 'kind', 'section', 'sentences', 'text', 'value')})
+        self.assertEqual(payload['lines'][0], {'kind': 'identity', 'text': 'Patient: ZZPATIENTZZ Synthetic',
+                                               'field': 'patient', 'value': 'ZZPATIENTZZ Synthetic', 'section': '',
+                                               'item': '', 'sentences': []})
+        self.assertEqual(payload['lines'][-2]['sentences'], [
+            {'id': 's4', 'text': 'In the sigmoid colon a 5 mm polyp was removed with a cold snare.', 'held_by': []}])
+        self.assertEqual(payload['items'], [])  # nothing open in a clean draft
         self.assertEqual(payload['draft'], self.draft.pk)
         self.assertEqual(payload['sign_box'], {'patient': 'ZZPATIENTZZ Synthetic', 'date_of_birth': '1 Jan 1970',
                                                'name_to_print': ns.NAME})
