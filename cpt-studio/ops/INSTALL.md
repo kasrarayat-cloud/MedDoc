@@ -91,7 +91,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
 | 7 | `passages` | — | each committed `studio/reference/data/` file imported (`PassageSource`, `ReferencePassage`); idempotent |
 | 8 | `license-note` | — | CPT Studio's own licence note on each imported reference source (`ReferenceSource.license_note`): exactly the old text replaced by the corrected one, nothing else; idempotent |
-| 9 | `provision` | `--owner-username <name> --by <person>` (optional `--specialty`, `--agent-username`, display names, `--reset-passwords`) | a specialty's workspace (Gastroenterology unless `--specialty` names neurosurgery or orthopedic-surgery), its owner (who chooses a new password at the first sign-in) and - only when `--agent-username` names one - a review agent; credentials files |
+| 9 | `provision` | `--owner-username <name> --by <person>` (optional `--specialty`, `--agent-username`, display names, `--reset-passwords`) | a specialty's workspace (Gastroenterology unless `--specialty` names neurosurgery, orthopedic-surgery, vascular-surgery-vein or bariatrics-weight-loss), its owner (who chooses a new password at the first sign-in) and - only when `--agent-username` names one - a review agent; credentials files |
 | 9a | `operators` | optional `--reset-passwords`; `--by <person> --review-by <YYYY-MM-DD>` when it grants; `--regrant <name>` for a revoked account the declaration approves (`Approved: --regrant <name>`) | the human platform-operator account (no membership, an unusable password), its grant, and a setup code kept root-only |
 | 10 | `http-vhost` | — | `quillmd-cpt` (HTTP stage) + symlink; nginx reload (a fresh host; refused while `quillmd-cpt` claims admin's :443) |
 | 11 | `cert` | — | lineage `cpt-studio` for both hosts (on a fresh host after `http-vhost`, or on a served site) |
@@ -760,10 +760,13 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   password is set or any file staged, so an operator's password never reaches a
   credentials file.
   `--specialty neurosurgery` or `--specialty orthopedic-surgery` (owner direction
-  2026-11-22, D390) provisions that specialty's own workspace (named after it
+  2026-11-22, D390), `--specialty vascular-surgery-vein` (Vascular surgery (vein))
+  or `--specialty bariatrics-weight-loss` (Bariatrics (weight loss); owner
+  direction 2026-12-03, D558) provisions that specialty's own workspace (named after it
   unless `--workspace-name` says otherwise), with a review agent when
   `--agent-username` names one (earlier installs named them `review-agent-neuro`
-  and `review-agent-ortho`), and its own pair of files, `/etc/cpt-studio/initial-credentials-<specialty>.json`
+  and `review-agent-ortho`; D558's are `review-agent-vein` and
+  `review-agent-bariatrics`, beside `owner-vein` and `owner-bariatrics`), and its own pair of files, `/etc/cpt-studio/initial-credentials-<specialty>.json`
   and `~/.cpt-studio/agent-credentials-<specialty>.json`; Gastroenterology keeps
   `initial-credentials.json` and `agent-credentials.json`, so provisioning one
   specialty never touches another's. One login serves one workspace until a
@@ -1230,7 +1233,7 @@ the worker starts with one.
 | `ICD10` | `CPT_STUDIO_ICD10` | `checker` (release 3.2, D-R32-7; release 3 installed `on`) | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
 | `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
 | `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
-| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery` and `orthopedic-surgery`, comma-separated with no spaces, each once |
+| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein` and `bariatrics-weight-loss`, comma-separated with no spaces, each once |
 
 Release 3 installs `ICD10` `checker` from release 3.2 (D-R32-7: the owner's
 D500 supersedes D-F-4's hold until I9's report for this release, and no paired
@@ -1358,7 +1361,8 @@ before it started nothing and records none).
 **Every category, and a narrower scope.** Release 3 installs the scope `all`
 (D-X-92): neurosurgery and orthopedic surgery have ICD-10 from the install, as
 gastroenterology does, and so does a category added later, with no change of
-the scope. No category has the answer step: release 3 installs `AUTO_ANSWER`
+the scope; vascular surgery (vein) and bariatrics (weight loss) (D558) have it
+from their provisioning, as the others do. No category has the answer step: release 3 installs `AUTO_ANSWER`
 `off` (D-X-140 (3)), so it starts in none of them until a reviewed change turns
 it on (**By setting**, above), and then in every category the scope holds.
 Accuracy is measured on gastroenterology's documents; the
@@ -2237,7 +2241,8 @@ recomputes every state.
   incident's record: read it, keep what the incident needs, delete it. Then
   remove the container (`docker rm`).
 - Rotating the two passwords: `--phase provision --owner-username … --reset-passwords`,
-  with `--specialty neurosurgery` or `--specialty orthopedic-surgery` (and that
+  with `--specialty neurosurgery`, `--specialty orthopedic-surgery`, `--specialty
+  vascular-surgery-vein` or `--specialty bariatrics-weight-loss` (and that
   specialty's owner and agent) for those workspaces, and `--workspace-name` for
   any workspace, Gastroenterology's included, that was given its own name. The installer keeps one
   workspace per specialty, its pair of files naming it; a second workspace of a

@@ -1,0 +1,28 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Procedure note - mechanochemical ablation, left small saphenous vein
+
+Patient: Rosalie Dumont-Achebe (fictional)
+Synthetic record: SYN-VN-0007
+Date of procedure: 2026-11-12
+Place of service: Office procedure room
+Surgeon: Dr. Corinne Valdemar, MD, Vascular Surgery (fictional)
+Anesthesia: local anesthetic at the access site only; no tumescent anesthesia; no sedation.
+
+Indication
+49-year-old woman with aching of the left posterior calf after standing and varicose veins of the back of the left calf, unchanged after three months of compression stockings. Duplex study in this office on 2026-10-29: left small saphenous vein reflux of 2.6 seconds from the saphenopopliteal junction to the lower calf, diameter 5.2 mm, running close to the sural nerve in the lower calf; great saphenous vein competent; deep veins normal. A non-thermal method was chosen on 2026-10-29 to avoid heat injury to the sural nerve.
+
+Procedure
+Mechanochemical ablation of the left small saphenous vein with a rotating-wire infusion catheter and liquid polidocanol, under ultrasound guidance. One vein treated.
+
+Description
+Prone. Under ultrasound, after 1% lidocaine at the skin, the left small saphenous vein was punctured at the lower calf and a 4 French sheath placed. The catheter was advanced and its wire tip positioned 2.0 cm below the saphenopopliteal junction. With the wire rotating, 1.5% liquid polidocanol was infused as the catheter was withdrawn at about 1.5 mm per second, 8 mL in total, over 23 cm of vein down to the access site. Ultrasound confirmed spasm and closure of the treated segment, with the popliteal vein patent and free of thrombus. Sheath removed; pressure held; adhesive strip. A thigh-high 20 to 30 mmHg stocking was applied.
+
+Estimated blood loss: minimal. Complications: none.
+
+Plan
+1. Stocking in the daytime for one week; walking encouraged.
+2. Duplex study of the left leg in one week.
+
+Electronically signed: Dr. Corinne Valdemar, MD (fictional), 2026-11-12 13:20

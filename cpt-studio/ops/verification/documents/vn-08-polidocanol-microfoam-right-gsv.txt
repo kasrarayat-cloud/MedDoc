@@ -1,0 +1,28 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Procedure note - ultrasound-guided foam sclerotherapy, right great saphenous vein
+
+Patient: Bartholomew Ashgrove-Iyer (fictional)
+Synthetic record: SYN-VN-0008
+Date of procedure: 2026-11-13
+Place of service: Office procedure room
+Surgeon: Dr. Anselm Okonjo-Price, MD, Vascular Surgery (fictional)
+Anesthesia: none; no sedation.
+
+Indication
+71-year-old man with aching and swelling of the right leg and varicose veins of the right medial thigh and calf, unchanged after three months of compression stockings. Duplex study in this office on 2026-10-30: right great saphenous vein reflux of 2.5 seconds from the saphenofemoral junction to the mid calf, a tortuous vein of 5.9 mm in the thigh, unsuitable for a straight catheter. Deep veins normal. Foam treatment was chosen on 2026-10-30.
+
+Procedure
+Injection of a manufactured (non-compounded) polidocanol 1% injectable microfoam into the right great saphenous vein, with ultrasound guidance and compression maneuvers to direct the foam. Only the great saphenous vein was cannulated and injected; no other vein was treated.
+
+Description
+Supine with the right leg raised. Under ultrasound, the great saphenous vein was cannulated at the mid calf with a 20-gauge catheter and blood return confirmed. With the leg elevated about 45 degrees and the saphenofemoral junction compressed with the ultrasound probe, the microfoam was injected slowly in two aliquots (5 mL, then 4 mL; 9 mL in all) while its filling of the thigh portion of the vein was followed on ultrasound. Spasm of the great saphenous vein was confirmed up to 3 cm below the junction. The leg was kept elevated for five minutes, the catheter removed and a thigh-high 20 to 30 mmHg stocking applied. Ultrasound at the end: no foam in the common femoral vein, no deep vein thrombus.
+
+Complications: none. No visual disturbance, cough or chest symptoms.
+
+Plan
+1. Stocking day and night for 48 hours, then daytime for two weeks; walk every day.
+2. Duplex study of the right leg in one to two weeks.
+
+Electronically signed: Dr. Anselm Okonjo-Price, MD (fictional), 2026-11-13 10:40

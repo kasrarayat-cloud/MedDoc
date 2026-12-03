@@ -1,0 +1,40 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Lantern Bay Weight and Metabolic Center (fictional practice)
+Follow-up visit - anti-obesity medication
+
+Patient: Marisol Etxeberria-Lund (fictional)
+Synthetic record: SYN-BA-0004
+Date of service: 2026-11-05
+Place of service: Office (in person)
+Clinician: Dr. Sunita Raghavan-Lowe, MD, Obesity Medicine (fictional)
+Patient status: Established patient, last seen on 2026-08-05.
+Coverage: commercial employer plan
+
+Interval history
+52-year-old woman with obesity and hypertension, treated with weekly subcutaneous tirzepatide since 2026-05-06, at 10 mg weekly since 2026-08-05. She feels full sooner and has stopped evening snacking. No nausea, vomiting, constipation, abdominal pain, heartburn or symptoms of gallbladder disease; no dizziness. She lifts weights twice a week and walks on four days. Home blood pressure readings have averaged 118/72 over the past two weeks, with two readings near 100/64 when standing up quickly.
+
+Medications
+Tirzepatide 10 mg subcutaneously once a week (self-injected at home); amlodipine 10 mg daily.
+
+Examination
+Height 167.4 cm; weight 104.2 kg (118.4 kg on 2026-05-06, a loss of 12.0 percent); BMI 37.2. BP 116/70 seated, 108/68 standing; pulse 74. Abdomen soft, non-tender.
+
+Results reviewed
+2026-10-29: A1c 5.6% (6.1% in May); comprehensive metabolic panel normal; lipids improved.
+
+Assessment
+1. Obesity, class 2, BMI 37.2, responding to tirzepatide (12 percent weight loss in six months); the medication is tolerated well.
+2. Hypertension, now with low readings on standing as weight falls.
+
+Plan
+1. Increase tirzepatide to 12.5 mg weekly; new prescription sent. Continue resistance training and at least 80 g of protein a day.
+2. Reduce amlodipine from 10 mg to 5 mg daily; keep home readings and send them in two weeks.
+3. Comprehensive metabolic panel in three months.
+4. Return in three months.
+No medication was given in the office today.
+
+Medical decision making: moderate - two chronic conditions, one improving on treatment and one needing a dose change because of the treatment's effect; prescription drug management for both.
+Time: 24 minutes.
+
+Electronically signed: Dr. Sunita Raghavan-Lowe, MD (fictional), 2026-11-05 10:15

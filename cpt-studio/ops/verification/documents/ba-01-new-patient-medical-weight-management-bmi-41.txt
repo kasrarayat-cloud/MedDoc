@@ -1,0 +1,51 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Lantern Bay Weight and Metabolic Center (fictional practice)
+New patient visit - medical weight management
+
+Patient: Delphine Okoro-Haldane (fictional)
+Synthetic record: SYN-BA-0001
+Date of service: 2026-11-02
+Place of service: Office (in person)
+Clinician: Dr. Sunita Raghavan-Lowe, MD, Obesity Medicine (fictional)
+Patient status: New patient; referred by her primary care physician, whose notes and laboratory results of 2026-10-14 were reviewed.
+Coverage: commercial employer plan
+
+Chief complaint
+Weight gain and help with weight loss.
+
+History of present illness
+47-year-old woman who has gained about 30 kg over ten years, mostly after starting a desk job and during two years of caring for her mother. Previous attempts: two commercial programs (losing 6 to 8 kg each time, regained within a year) and phentermine for three months in 2023, stopped because of palpitations. She eats one large evening meal, snacks late at night, and drinks two sweetened coffees a day. Activity is limited by knee pain: she walks about 2,500 steps a day. She sleeps with CPAP nightly. No binge eating episodes, no purging. Mood is good. She wants to try medication before considering surgery.
+
+Weight-related conditions
+- Type 2 diabetes, on metformin 1000 mg twice daily; A1c 7.1% on 2026-10-14; no known complications.
+- Hypertension, on lisinopril 20 mg daily.
+- Obstructive sleep apnea, on CPAP since 2024.
+- Osteoarthritis of both knees, limiting walking.
+
+Examination
+Height 165.0 cm; weight 112.5 kg; BMI 41.3; waist 118 cm. BP 138/86, pulse 78. Acanthosis nigricans of the neck. Thyroid not enlarged. Lungs clear; heart regular. Both knees with crepitus, no effusion. No edema.
+
+Results reviewed
+From the primary care physician (2026-10-14): A1c 7.1%, LDL cholesterol 132 mg/dL, TSH normal, creatinine and liver enzymes normal.
+
+Assessment
+1. Obesity, class 3, BMI 41.3, with weight-related conditions.
+2. Type 2 diabetes without complications, on metformin.
+3. Hypertension.
+4. Obstructive sleep apnea on CPAP.
+5. Primary osteoarthritis of both knees.
+
+Plan
+1. Start semaglutide 0.25 mg by subcutaneous injection weekly, increasing every four weeks as tolerated toward 2.4 mg; prescription sent and prior authorization submitted. Injection technique was taught with a demonstration pen; no medication was given in the office.
+2. Continue metformin and lisinopril; she will check her glucose more often while the dose is increased.
+3. Referral to our registered dietitian for medical nutrition therapy.
+4. Activity: aquatic exercise three times a week, building to 150 minutes a week.
+5. Laboratory tests ordered: fasting lipid panel, comprehensive metabolic panel and vitamin D level, to be drawn at an outside laboratory.
+6. Bariatric surgery options were explained; she will reconsider in six months if the response to medication is not enough.
+7. Return in four weeks.
+
+Medical decision making: moderate - several chronic conditions, the obesity progressing despite earlier treatment; prescription drug management; outside records reviewed and laboratory tests ordered.
+Time: total time on the date of the encounter was 52 minutes.
+
+Electronically signed: Dr. Sunita Raghavan-Lowe, MD (fictional), 2026-11-02 17:20

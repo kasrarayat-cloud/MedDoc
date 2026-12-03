@@ -5834,3 +5834,17 @@ test('release 4 (round 4, RL-r4-0-3): in a browser, page.errors fails a page who
   assert.deepEqual(walk.pageErrorChecks(scoped.errors).map(item => item.status), ['pass']);
   assert.deepEqual(await scoped.page.evaluate(() => [window.appRan === true, window.billingRan === true]), [true, true]);
 });
+
+test('D558: --workspace names a vein or a weight-loss workspace exactly, its parentheses and spaces as they are', () => {
+  for (const name of ['Vascular surgery (vein)', 'Bariatrics (weight loss)']) {
+    const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.',
+      workspace: { id: 'w1', name, specialty: name } };
+    assert.equal(walk.parseArgs([...REQUIRED, '--workspace', name]).workspace, name);
+    assert.equal(walk.parseArgs([...REQUIRED, `--workspace=${name}`]).workspace, name);
+    assert.deepEqual(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name }), []);
+    assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: 'Gastroenterology' }).join(),
+      new RegExp(`signed in to the workspace "${name.replace(/[()]/g, '\\$&')}", not "Gastroenterology"`));
+    assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name.toLowerCase() }).join(),
+      /signed in to the workspace/, 'compared exactly, as provisioning stores a name');
+  }
+});

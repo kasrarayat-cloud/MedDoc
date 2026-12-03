@@ -1,0 +1,39 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Outpatient consultation - vascular surgery (vein)
+
+Patient: Gwendolyn Harrow (fictional)
+Synthetic record: SYN-VN-0001
+Date of service: 2026-11-02
+Place of service: Office (in person)
+Clinician: Dr. Corinne Valdemar, MD, Vascular Surgery (fictional)
+Patient status: New patient; never seen before by any clinician of this practice.
+Requested by: Dr. Abigail Thistlewood, MD, Family Medicine (fictional), who asked for my opinion on painful varicose veins of the right leg. Her referral letter of 2026-10-20 and her office notes were reviewed.
+
+Reason for consultation
+Painful varicose veins of the right leg.
+
+History of present illness
+54-year-old woman with three years of aching, heaviness and evening swelling of the right leg, worse after long days standing at work (she is a hairdresser) and relieved by elevation. Bulging veins on the inner right thigh and calf have enlarged over the past year, with night cramps and itching over them. She has worn prescription thigh-high graduated compression stockings, 20 to 30 mmHg, every day since 2026-08-04, with only slight relief. No leg ulcer, bleeding from a vein, superficial phlebitis or deep vein thrombosis. Left leg: an occasional ache, no visible bulging veins.
+
+Past history
+Two uncomplicated pregnancies. Hypothyroidism on levothyroxine, managed by Dr. Thistlewood (fictional). No anticoagulant use and no known clotting disorder. Her mother had varicose veins.
+
+Examination
+BMI 27.4. Right leg: tortuous varicose veins up to 7 mm along the medial thigh and medial calf; pitting ankle edema, 1+; no skin discoloration, eczema, lipodermatosclerosis or ulcer. Left leg: scattered reticular veins on the lateral thigh, no varicose veins, no edema. Femoral, popliteal, dorsalis pedis and posterior tibial pulses normal on both sides. No calf tenderness.
+
+Assessment
+1. Symptomatic varicose veins of the right lower extremity with pain and ankle edema, clinical class C3, persisting after twelve weeks of compression; great saphenous vein reflux suspected.
+2. Asymptomatic reticular veins of the left thigh; no treatment needed.
+
+Plan
+1. Venous duplex reflux study of the right leg, ordered and scheduled for 2026-11-12 in our vascular laboratory. No imaging was done today.
+2. Continue the compression stockings daily, with leg elevation and calf exercises.
+3. If reflux is confirmed, the treatment options (thermal or non-thermal ablation, with or without phlebectomy of the calf veins) were explained today and will be decided after the study.
+4. Return after the duplex study. A copy of this consultation goes to Dr. Thistlewood (fictional).
+
+Medical decision making: moderate - a chronic condition with progressing symptoms despite conservative care, an imaging study ordered, and outside records reviewed.
+Time: total time personally spent by me on the date of the encounter was 46 minutes, including review of the referral records, history, examination, counselling, ordering and documentation.
+
+Electronically signed: Dr. Corinne Valdemar, MD (fictional), 2026-11-02 16:10

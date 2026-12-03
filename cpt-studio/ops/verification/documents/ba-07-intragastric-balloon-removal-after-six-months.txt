@@ -1,0 +1,32 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Ashgrove Regional Medical Center, Endoscopy Unit (fictional hospital)
+Procedure report - intragastric balloon removal
+
+Patient: Evangeline Strand-Oduya (fictional)
+Synthetic record: SYN-BA-0007
+Date of procedure: 2026-11-11
+Place of service: Hospital outpatient department, endoscopy procedure room
+Endoscopist: Dr. Lucian Ferreira-Vance, MD, Gastroenterology, bariatric endoscopy (fictional)
+Anesthesia: general endotracheal anesthesia by Dr. Priyanka Holloway, MD, Anesthesiology (fictional)
+
+Indication
+41-year-old woman with obesity, class 1, for planned removal of the saline-filled intragastric balloon placed on 2026-05-12, at the end of its six-month dwell time. Weight 97.8 kg at placement, 86.9 kg today (11.1 percent lost); height 167.0 cm; BMI 31.2. No vomiting, abdominal pain or signs of balloon leak.
+
+Procedure
+Upper endoscopy with removal of the intragastric balloon.
+
+Description
+After intubation, in the left lateral position, the gastroscope was passed. The balloon was seen intact in the fundus and upper body, with a small amount of retained food. The balloon was punctured with the needle catheter and about 600 mL of blue-tinged saline was aspirated until it collapsed. It was grasped with a two-prong grasper and withdrawn through the esophagus with the gastroscope, without resistance. The gastroscope was reintroduced: mild patchy erythema of the gastric body where the balloon had rested, no ulcer, no bleeding, normal esophagus and duodenum. No biopsy was taken.
+
+Findings
+1. Intact intragastric balloon, deflated and removed.
+2. Mild erythema of the gastric body at the contact area; no ulcer.
+
+Estimated blood loss: none. Complications: none.
+
+Plan
+1. Regular diet from tomorrow; continue the center's maintenance program and dietitian visits monthly.
+2. Proton pump inhibitor for two more weeks.
+
+Electronically signed: Dr. Lucian Ferreira-Vance, MD (fictional), 2026-11-11 08:55

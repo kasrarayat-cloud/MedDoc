@@ -29,6 +29,8 @@ NOTE = ('SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFinding
 # and the two that keep both features off under that default; the scope ('all',), which release 3 installs (D-X-92),
 # holds all three
 GI, NEUROSURGERY, ORTHOPEDICS = 'gastroenterology', 'neurosurgery', 'orthopedic-surgery'
+# the owner's D558 (2026-12-03): two more specialties, outside that default scope and inside ('all',) as the others are
+VEIN, BARIATRICS = 'vascular-surgery-vein', 'bariatrics-weight-loss'
 # no specialty: features.for_workspace answers ('off', 'off') under any scope of slugs, whatever the switches say -
 # inside ('all',) only, as every category is (tests/test_r3_every_category.py)
 SYNTHETIC_CATEGORY = 'synthetic-coding'

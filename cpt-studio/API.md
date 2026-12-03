@@ -102,7 +102,8 @@ reload by the client header (below) before any of these is read, so it never rea
 
 ```json
 {"user": {"id": "...", "label": "...", "initials": "AB", "actor_kind": "human|agent"},
- "workspace": {"id": "...", "name": "...", "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery"},
+ "workspace": {"id": "...", "name": "...",
+               "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery|Vascular surgery (vein)|Bariatrics (weight loss)"},
  "role": "owner|reviewer|viewer", "can_review": true, "can_manage_team": false,
  "acknowledgement": "<the exact text an approval must send back>",
  "diagnosis_acknowledgement": "<the exact text a diagnosis's approval must send back>",

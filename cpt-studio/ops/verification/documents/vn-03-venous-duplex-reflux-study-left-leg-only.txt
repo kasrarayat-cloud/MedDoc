@@ -1,0 +1,31 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates, Vascular Laboratory (fictional practice)
+Vascular laboratory report - venous duplex ultrasound with reflux study, left leg
+
+Patient: Theodora Lindqvist (fictional)
+Synthetic record: SYN-VN-0003
+Date of study: 2026-11-05
+Place of service: Office vascular laboratory of the practice; equipment and sonographer are the practice's own
+Sonographer: Mei-Lin Ashcombe, RVT (fictional)
+Interpreting physician: Dr. Rafaela Montenegro, DO, Vascular Medicine (fictional), of this practice
+
+Indication
+47-year-old woman with aching and evening swelling of the left calf and varicose veins of the left medial calf. The right leg has no symptoms and no visible varicose veins, so only the left leg was requested and studied.
+
+Examination performed
+Complete venous duplex study of the left lower extremity only, with reflux testing standing: transverse compression from the common femoral vein to the calf veins, color and spectral Doppler, Valsalva at the saphenofemoral junction and manual distal augmentation below it. The right leg was not examined.
+
+Findings
+Deep veins: common femoral, femoral, popliteal, posterior tibial and peroneal veins fully compressible with spontaneous, phasic flow; no thrombus; no deep venous reflux.
+Great saphenous vein: reflux of 2.4 seconds from the saphenofemoral junction to the mid calf. Diameter 6.6 mm at the junction and 5.7 mm in the mid thigh.
+Anterior accessory saphenous vein: competent.
+Small saphenous vein: competent, 3.0 mm.
+Perforating veins: none incompetent.
+Varicose tributaries arise from the great saphenous vein in the medial calf.
+
+Impression
+1. No deep vein thrombosis of the left leg.
+2. Left great saphenous vein reflux from the junction to the mid calf, consistent with superficial venous insufficiency, with symptomatic varicose veins of the left calf.
+
+Electronically signed: Dr. Rafaela Montenegro, DO (fictional), 2026-11-05 10:25

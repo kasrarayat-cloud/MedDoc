@@ -1,8 +1,9 @@
 """Create a specialty's workspace and its accounts, idempotently.
 
-The specialties (owner directions of 2026-10-23 and 2026-11-22, DECISIONS D390): Gastroenterology, Neurosurgery and
-Orthopedic Surgery, each a workspace category. A workspace's specialty is a label - the page and the PDF report show
-it - and nothing on the coding path reads it: Fable codes every specialty, with no engine, code list or routing (D358).
+The specialties (owner directions of 2026-10-23, 2026-11-22 and 2026-12-03, DECISIONS D390 and D558): Gastroenterology,
+Neurosurgery, Orthopedic Surgery, Vascular surgery (vein) and Bariatrics (weight loss), each a workspace category. A
+workspace's specialty is a label - the page and the PDF report show it - and nothing on the coding path reads it: Fable
+codes every specialty, with no engine, code list or routing (D358).
 One named exception, release 3's (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to
 tell whether release 3's two features (ICD-10-CM diagnoses, and answers found in the document) act in that workspace at
 all (settings.FEATURE_SPECIALTIES) - unless the scope is 'all', every workspace category, which release 3 installs (the
@@ -55,11 +56,15 @@ from studio.management.commands.grant_operator import by_label
 
 # Each specialty's category: slug -> (name, profiles_version). Gastroenterology keeps the identity studio/gi/profiles.py
 # defined (that module went with the earlier pipeline, DECISIONS D351-D352), so provisioning finds, and leaves as it is,
-# the category an installation already has. profiles_version is a label that nothing reads.
+# the category an installation already has. profiles_version is a label that nothing reads. A slug is its name's letters
+# and digits joined by hyphens (django.utils.text.slugify of the name), so the name rules below (_read) read a slug and
+# its name alike. The last two are the owner's D558 (2026-12-03), named as the lead offered them.
 SPECIALTIES = {
     'gastroenterology': ('Gastroenterology', 'gi-profiles@3'),
     'neurosurgery': ('Neurosurgery', 'fable-coding@1'),
     'orthopedic-surgery': ('Orthopedic Surgery', 'fable-coding@1'),
+    'vascular-surgery-vein': ('Vascular surgery (vein)', 'fable-coding@1'),
+    'bariatrics-weight-loss': ('Bariatrics (weight loss)', 'fable-coding@1'),
 }
 CATEGORY_SLUG = 'gastroenterology'
 CATEGORY_NAME, PROFILES_VERSION = SPECIALTIES[CATEGORY_SLUG]
