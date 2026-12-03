@@ -513,7 +513,9 @@
         + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${pick ? 'Other readings:' : 'The readings:'}</span>${chips.map(chip => (can
           ? `<button type="button" class="chip" data-bulk="pick" data-id="${escapeHtml(row.id)}" data-date="${escapeHtml(chip.date)}">${escapeHtml(chip.words)}</button>`
           : `<span class="chip">${escapeHtml(chip.words)}</span>`)).join('')}</div>` : '')
-        + (result ? `<small class="bulk-result" data-outcome="${escapeHtml(result.outcome)}">${escapeHtml(result.text)}</small>` : '')
+        // what became of the row at the person's last confirm, its place drawn always: written in place the moment the
+        // confirm is answered, whether or not the list can be read after it (R4A-2)
+        + `<small class="bulk-result" data-result="${escapeHtml(row.id)}"${result ? ` data-outcome="${escapeHtml(result.outcome)}"` : ' hidden'}>${result ? escapeHtml(result.text) : ''}</small>`
         + '</div>'
         + (can ? `<div class="bulk-confirm"><label><span>Date of service</span><input type="date" data-bulk-date="${escapeHtml(row.id)}" aria-label="Date of service of ${title}" value="${escapeHtml(typed.date)}"${typed.leave ? ' disabled' : ''}></label>`
           + `<label class="bulk-check"><input type="checkbox" data-bulk-leave="${escapeHtml(row.id)}" aria-label="Leave out ${title}"${typed.leave ? ' checked' : ''}> Leave out</label></div>` : '')
@@ -881,7 +883,9 @@
     // upper part says when the waiting list has changed (OC4: a row that arrived since is never drawn above the rows the
     // person checked, and never sent by their Confirm)
     async function refresh(poll = false, relist = false) {
-      if (relist) state.relist = true;
+      // the person's act: no 5 s read is asked while its own read goes (one due now would be newer, and draw the list
+      // seconds later under the person - my own attack on repair 4, R4A-3)
+      if (relist) { state.relist = true; stopPolling(); }
       state.reads += 1;
       const number = state.reads;
       const m = ui();
@@ -915,6 +919,21 @@
       }
       draw('top');
       schedule();
+    }
+
+    // Each drawn row's outcome at the person's confirm, written in place as soon as it is answered: a list that then
+    // cannot be read leaves no refusal unsaid (my own attack on repair 4, R4A-2: the relist that failed was drawn by no
+    // one, so a row refused was said nowhere)
+    function markResults(m) {
+      const list = find('#bulkList');
+      if (!list || typeof list.querySelectorAll !== 'function') return;
+      for (const place of list.querySelectorAll('[data-result]')) {
+        const result = m.results.get(place.getAttribute('data-result'));
+        if (!result) continue;
+        place.textContent = result.text;
+        place.setAttribute('data-outcome', result.outcome);
+        place.hidden = false;
+      }
     }
 
     // Each drawn row's mark of a change, shown or hidden in place: no row is drawn again (P-REDRAW)
@@ -1119,6 +1138,7 @@
       m.confirming = false;
       if (answer.status === 200) {
         m.results = readResults(answer.body);
+        markResults(m);
         for (const [id, result] of m.results) if (result.outcome !== 'refused') m.typed.delete(id);
         // a stop refused is said in the notice: the batch's rows have no place of their own for it (R4-QUEUE-2)
         const stops = new Set(items.filter(item => item.stop).map(item => item.id));

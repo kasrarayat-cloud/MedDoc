@@ -120,6 +120,10 @@ NAMED_TESTS = (
     'could not stop',
     "DATE4-2 (page): a reading whose outcome is unknown says so, and that it is not sent again before an operator's "
     'check',
+    # my own attack on repair 4
+    "R4A-2: a confirm answered whose list could not be read after it says each row's outcome in place - a refusal is "
+    'never unsaid',
+    "R4A-3: a 5 s read due when the person acts is never asked meanwhile - their own act's read alone draws the list",
 )
 
 

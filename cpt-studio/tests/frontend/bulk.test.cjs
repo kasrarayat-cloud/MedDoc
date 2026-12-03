@@ -1678,3 +1678,59 @@ test('DATE4-2 (page): a reading whose outcome is unknown says so, and that it is
   assert.ok(said(ID(2)).includes(bulk.AGAIN_NOTE) && !said(ID(2)).includes(bulk.CHECK_NOTE), said(ID(2)));
   assert.equal(tree.one('button[data-bulk="readagain"]').text, 'Read those 2 dates again', 'the others are read around it');
 });
+
+// --- my own attack on repair 4 --------------------------------------------------------------------------------------
+
+test('R4A-2: a confirm answered whose list could not be read after it says each row\'s outcome in place - a refusal is never unsaid', async () => {
+  let failList = false;
+  const { doc, page } = liveView((path, init) => {
+    if (path === bulk.DATES_URL) {
+      failList = true;  // the list's read after the confirm fails (a restart, a dropped connection)
+      return { status: 200, body: { results: [{ id: ID(1), outcome: 'started' },
+        { id: ID(2), outcome: 'refused', error: 'A date of service before 2000 is not one this service codes. Check the date.' }] } };
+    }
+    return failList ? { status: 503, body: { error: 'Service unavailable.' } }
+      : listOf([suggesting(1, '2026-09-14', 'Seen 09/14/2026'), suggesting(2, '2026-09-15', 'Seen 09/15/2026')]);
+  });
+  await page.renderView(doc.slot);
+  const li = doc.slot.querySelector(`li[data-pending="${ID(2)}"]`);
+  await page.confirm();
+  const said = id => doc.slot.querySelector(`[data-result="${id}"]`);
+  assert.ok(said(ID(2)) && said(ID(2)).hidden === false && said(ID(2)).text.includes('before 2000'),
+    'the refusal of row 2 is said nowhere');
+  assert.ok(said(ID(1)).text.includes('coding has started'));
+  assert.ok(doc.slot.querySelector(`li[data-pending="${ID(2)}"]`) === li, 'the rows stay as the person left them');
+});
+
+test('R4A-3: a 5 s read due when the person acts is never asked meanwhile - their own act\'s read alone draws the list', async () => {
+  const pending = [];
+  let rows = [suggesting(1, '2026-09-14', 'Seen 09/14/2026')];
+  let fail = true;  // the first poll fails, so the next one is due
+  const doc = live.page({ height: 720 });
+  const timers = [];
+  const reg = registry((path, init) => {
+    if (init.poll) return fail ? { status: 503, body: { error: 'Service unavailable.' } } : listOf(rows);
+    if (pending.length === 0 && !init.first) return new Promise(resolve => pending.push(() => resolve(listOf(rows))));
+    return listOf(rows);
+  });
+  const page = bulk.createBulk({ registry: reg, location: { hash: '#bulk' }, random: RANDOM, Form: FakeForm,
+    setTimer: fn => { const timer = { fn, cancelled: false }; timers.push(timer); return timer; },
+    clearTimer: timer => { if (timer) timer.cancelled = true; }, screen: doc.screen });
+  page.start(null);
+  pending.push(null);  // the view's first read answers at once
+  await page.renderView(doc.slot);
+  pending.length = 0;
+  await page.refresh(true);  // a poll fails: the next one is due
+  const due = timers.at(-1);
+  fail = false;
+  rows = [...rows, suggesting(2, '2026-09-15', 'Seen 09/15/2026')];
+  const li = doc.slot.querySelector(`li[data-pending="${ID(1)}"]`);
+  const show = page.refresh(false, true);  // the person's own act ("Show the new list"): its read is slow
+  if (!due.cancelled) due.fn();  // the 5 s read due meanwhile
+  await pause();
+  assert.ok(doc.slot.querySelector(`li[data-pending="${ID(1)}"]`) === li, 'a poll asked during the act drew the list');
+  pending.shift()();  // the act's own read answers
+  await show;
+  await pause();
+  assert.ok(doc.slot.querySelector(`li[data-pending="${ID(2)}"]`), 'the person\'s act draws the new list');
+});
