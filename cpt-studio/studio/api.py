@@ -71,8 +71,9 @@ NOT_SAVED = 'This change could not be saved. Reload the page and try again.'
 # Release 1 adds Lane 4's (D1): a closed practice's and a destroyed document's sentences. They are read by name, so this
 # module imports on a tree where studio.jobs does not define them yet; a name it does not define adds nothing. D572 adds
 # the specialty check's four: a person's choice only, Code it or Don't code it first, not coded, not waiting.
-JOB_REFUSAL_NAMES = ('BUSY_MESSAGE', 'RETRY_NOTHING', 'RECONCILE_FIRST', 'CLOSED_MESSAGE', 'DESTROYED_MESSAGE',
-                     'SPECIALTY_PRACTICE_ONLY', 'SPECIALTY_CHOOSE_FIRST', 'NOT_CODED_MESSAGE', 'SPECIALTY_NOT_WAITING')
+JOB_REFUSAL_NAMES = ('BUSY_MESSAGE', 'RETRY_NOTHING', 'RECONCILE_FIRST', 'SPECIALTY_PRACTICE_ONLY',
+                     'SPECIALTY_CHOOSE_FIRST', 'NOT_CODED_MESSAGE', 'SPECIALTY_NOT_WAITING', 'CLOSED_MESSAGE',
+                     'DESTROYED_MESSAGE')
 
 
 def job_refusals() -> frozenset:

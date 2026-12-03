@@ -60,9 +60,9 @@ const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'
 const STATE_LABELS = {
   processing: 'Processing', stopped: 'Stopped', failed: 'Could not finish', awaiting_answer: 'Questions for you',
   needs_review: 'Needs your review', ready: 'Ready for approval', reviewed: 'Reviewed', no_codes: 'No codes found',
-  earlier: 'Earlier review',
+  other_specialty: 'Other specialty?', not_coded: 'Not coded', earlier: 'Earlier review',
 };
-const STATE_TONES = { ready: 'green', reviewed: 'green', awaiting_answer: 'amber', needs_review: 'amber', failed: 'amber' };
+const STATE_TONES = { ready: 'green', reviewed: 'green', awaiting_answer: 'amber', needs_review: 'amber', failed: 'amber', other_specialty: 'amber' };
 // The states that wait on a member: questions to answer, codes to review or to approve.
 const QUEUE_STATES = new Set(['awaiting_answer', 'needs_review', 'ready']);
 // code status -> [label, badge tone, badge icon]
@@ -124,9 +124,13 @@ const PROGRESS_ACTIONS = [
   ['stop', 'can_stop', 'stop', 'secondary', 'Stop', 'stop', 'Stopping. A step that is already running finishes; nothing after it starts.'],
   ['resume', 'can_resume', 'resume', 'primary', 'Resume', 'arrow', 'Resumed. The coding review continues.'],
   ['retry', 'can_retry', 'retry', 'primary', 'Retry', 'arrow', 'The coding review starts again.'],
+  ['not-coded', 'can_retry', 'not-coded', 'secondary', "Don't code it", 'stop', 'Not coded. It will not be coded or charged.'],
 ];
 // An earlier review's retry: the same act (POST retry), which codes the document with the current version.
 const REVIEW_AGAIN = 'Review again';
+// D572: a document the specialty check stopped - its retry is "Code it"; "Don't code it" asks first
+const CODE_IT = 'Code it';
+const NOT_CODED_ASK = "Don't code this document? It will not be coded or charged. To code it later, upload it again.";
 // document.view_media_type -> the in-page viewer: the PDF (opened at a quoted page) or the text; anything else, none.
 const VIEW_KINDS = { 'application/pdf': 'pdf', 'text/plain': 'text' };
 const CONVERTED_NOTE = 'Shown as the PDF the coding review read (converted from the Word file).';
@@ -1467,6 +1471,15 @@ function stateTiles(states) {
   }).join('');
 }
 
+// D572: the documents the specialty check stopped (the session's counts.states), with a way into Documents at that status.
+function specialtyNotice(states) {
+  const count = record(states).other_specialty;
+  if (!Number.isInteger(count) || count < 1) return '';
+  const words = count === 1 ? "One document may belong to another specialty. It was not coded or charged. Open it to choose Code it or Don't code it."
+    : `${count} documents may belong to another specialty. They were not coded or charged. Open each one to choose Code it or Don't code it.`;
+  return `${icon('info')}<div><p>${escapeHtml(words)}</p><button type="button" class="button secondary" data-tile="other_specialty">${count === 1 ? 'Show it' : 'Show them'}</button></div>`;
+}
+
 // The reviews finished since the previous sign-in (J7's list=finished): its total, and the newest few.
 function finishedMarkup(rows, total) {
   if (!Number.isInteger(total) || total < 1) return '';
@@ -1520,7 +1533,7 @@ function stateFilter(view = null) {
 // Release 4: the design's Overview; its three steps moved to How it works.
 function overviewView() {
   return `<section class="view-entrance"><div class="heading-row home-heading"><div><span class="eyebrow">A CLEARER VIEW OF EVERY CODE</span><h1>Precision starts with the evidence.</h1><p>A focused workspace that reads clinical documentation and suggests CPT® codes, each with its reason and the passages it rests on, with the ICD-10-CM diagnoses it lists. Your team checks each one beside the original, and decides.</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div>`
-    + '<div class="overview-billing" id="overviewBilling"></div><div class="notice ok finished-since" id="finishedSince" role="status" hidden></div><div class="state-tiles" id="stateTiles" hidden></div>'
+    + '<div class="overview-billing" id="overviewBilling"></div><div class="notice ok finished-since" id="finishedSince" role="status" hidden></div><div class="notice" id="specialtyNotice" role="status" hidden></div><div class="state-tiles" id="stateTiles" hidden></div>'
     + `<div class="home-grid"><section class="upload-panel" aria-label="New document"><button type="button" class="drop-zone" id="overviewDrop" data-action="upload"><span class="upload-icon">${icon('upload')}</span><strong>Drop a document here, or choose a file</strong><span>PDF, DOCX or TXT, up to 15 MB. You can also paste text. Synthetic documents only.</span></button><div class="upload-footnote">${icon('info')}<span>Synthetic documents only. Do not upload real patient information.</span></div></section>`
     + `<aside class="recent-card" aria-label="Most recent document"><div class="sample-invite" id="recentInvite">${inviteMarkup(null)}</div></aside></div>`
     + `<section class="card list-card" aria-labelledby="recentTitle"><div class="section-heading"><h2 id="recentTitle">Newest documents</h2><a href="#documents">View all</a></div><div class="document-list" id="documentsTable">${LIST_HEADER}<p class="empty-state">Loading documents…</p></div></section></section>`;
@@ -1680,9 +1693,11 @@ function progressTime(progress, phase, busy, ui) {
 function progressButtons(doc, busy, phase) {
   if (!canReview(doc)) return '';
   const progress = record(doc?.progress);
-  return PROGRESS_ACTIONS.filter(([action, flag]) => progress[flag] === true && (action === 'stop' ? busy : !busy))
+  const stopped = doc?.state === 'other_specialty';
+  return PROGRESS_ACTIONS.filter(([action, flag]) => progress[flag] === true && (action === 'stop' ? busy : !busy)
+    && (action !== 'not-coded' || stopped))
     .map(([action, , , kind, label, iconName]) => {
-      const shown = action === 'retry' && phase === 'earlier' ? REVIEW_AGAIN : label;
+      const shown = action !== 'retry' ? label : stopped ? CODE_IT : phase === 'earlier' ? REVIEW_AGAIN : label;
       return `<button type="button" class="button ${kind}" data-action="${action}">${action === 'stop' ? `${icon(iconName)}${shown}` : `${shown} ${icon(iconName)}`}</button>`;
     }).join('');
 }
@@ -2308,6 +2323,12 @@ function renderSession(session) {
 }
 
 function drawStateTiles() {
+  const notice = state.route?.name === 'workspace' ? $('#specialtyNotice') : null;
+  if (notice) {
+    const markup = specialtyNotice(state.session?.counts?.states);
+    if (notice.innerHTML !== markup) notice.innerHTML = markup;
+    notice.hidden = !markup;
+  }
   const box = state.route?.name === 'workspace' ? $('#stateTiles') : null;
   if (!box) return;
   const html = stateTiles(state.session?.counts?.states);
@@ -5673,7 +5694,7 @@ function onClick(event) {
   }
   // the tile into Documents opens it here at its status (CU-r2-0-3); View all at every status, never at one chosen
   // earlier, the browser following the link itself
-  const tile = target.closest('button.state-tile[data-tile]');
+  const tile = target.closest('button[data-tile]');
   if (tile) {
     setListView({ state: tile.dataset.tile });
     location.hash = 'documents';
@@ -5751,6 +5772,7 @@ function onClick(event) {
     stop: () => progressAction('stop', action),
     resume: () => progressAction('resume', action),
     retry: () => progressAction('retry', action),
+    'not-coded': async () => { if (await confirmAsk(NOT_CODED_ASK, "Don't code it")) progressAction('not-coded', action); },
     reload: () => location.reload(),
     'reload-view': route,
     confirm: confirmChosen,
@@ -5908,6 +5930,8 @@ if (typeof module === 'object' && module.exports) {
     startTheme, setPasteMode, downloadBundle, jumpTo, apiPath, registryApi, notifySession, onSession, registerView, slot, confirmAsk, registry,
     STATE_TILES, QUEUE_GROUPS, FINISHED_URL, LIST_SORTS, SORT_COLUMNS, THEME_COOKIE, SLOTS, DESCRIPTOR_NOTE, DESCRIPTOR_LABEL,
     REASON_LABEL, NO_DIAGNOSES, DX_ORDER, DATE_NOTICE, NARROW, LIST_HEADER,
+    // D572
+    progressButtons, specialtyNotice, CODE_IT, NOT_CODED_ASK,
   };
 }
 if (typeof document !== 'undefined') boot();

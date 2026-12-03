@@ -407,6 +407,7 @@ class ImageCheckTests(unittest.TestCase):
 # from its own file with ast (nothing imported)
 SLOWEST_TOKENS_PER_SECOND = 100  # the slowest stream rate measured: studio.jobs' own reckoning of its stale threshold
 CODER_SENDS, ANSWER_SENDS = 2, 2  # the reader's and the checker's; the document search's finder and its checker
+SPECIALTY_SENDS = 3  # D572: the specialty check's two reads and its referee, before the coder's first send
 
 
 def module_int(path, name):
@@ -455,10 +456,35 @@ class StopBoundTests(unittest.TestCase):
         # the control: with the answer step's two sends a round does not fit, so the stopping flag read before each
         # answer send is what keeps a parked worker inside the timeout
         self.assertGreater((CODER_SENDS + ANSWER_SENDS) * send + convert, worker)
+        # D572 (the build specification's F1): nor with the specialty check's three in front of the coder's two - so
+        # the gate reads the flag before each of its sends and once more before it hands a pass to the coder, and a
+        # parked worker finishes at most one send in flight, or the coder's two, never both
+        self.assertGreater((SPECIALTY_SENDS + CODER_SENDS) * send + convert, worker)
+        self.assertLessEqual(max(1 * send, CODER_SENDS * send) + convert, worker)  # the gate's bound
 
     def test_the_stale_sweep_never_takes_a_stage_a_parked_worker_could_still_be_finishing(self):
         stale = module_int(APP_ROOT / 'studio' / 'jobs.py', 'CODE_STALE_SECONDS')
         self.assertGreaterEqual(stale, install.STOP_SECONDS['worker'])
+        # D572 (N2): and it covers a round's seven sends - the check's three, the coder's two, the answer step's two
+        send = module_int(APP_ROOT / 'studio' / 'fable' / 'client.py', 'MAX_TOKENS') / SLOWEST_TOKENS_PER_SECOND
+        convert = module_int(APP_ROOT / 'studio' / 'fable' / 'docx_package.py', 'CONVERT_SECONDS')
+        self.assertLessEqual((SPECIALTY_SENDS + CODER_SENDS + ANSWER_SENDS) * send + convert, stale)
+
+    def test_the_specialty_gate_reads_the_stopping_flag_before_each_send_and_before_the_coder(self):
+        # D572 (F1): the rule above holds only while the gate reads the worker's flag; read here from the source with
+        # ast (nothing imported): before the send of each read that is not a reuse, and after a pass is written
+        tree = ast.parse((APP_ROOT / 'studio' / 'specialty.py').read_text(encoding='utf-8'))
+        functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+
+        def lines_of(function, name):
+            return sorted(node.lineno for node in ast.walk(function) if isinstance(node, ast.Call)
+                          and isinstance(node.func, ast.Attribute) and node.func.attr == name)
+        flag, sends = lines_of(functions['_read'], 'worker_stopping'), lines_of(functions['_read'], '_send')
+        self.assertEqual((len(flag), len(sends)), (1, 1))
+        self.assertLess(flag[0], sends[0])  # read before the read's one send
+        flagged = [node for node in ast.walk(functions['gate']) if isinstance(node, ast.Call)
+                   and isinstance(node.func, ast.Attribute) and node.func.attr == 'worker_stopping']
+        self.assertEqual(len(flagged), 1)  # once more, after a pass or a record-mode decision is written
 
     def test_the_door_ceiling_is_read_as_the_door_reads_it(self):
         for value, ceiling in (('', 3600), ('abc', 3600), ('0', 3600), ('00', 3600), ('-5', 3600), ('9000', 9000),

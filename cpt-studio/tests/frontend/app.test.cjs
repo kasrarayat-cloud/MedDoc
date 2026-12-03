@@ -558,8 +558,11 @@ test('status labels: the four statuses and the two decisions keep their fixed la
   assert.equal(app.codeStatus({ status: 'held', status_label: 'Held' }).label, 'Held');
   assert.deepEqual(app.STATE_LABELS, {
     processing: 'Processing', stopped: 'Stopped', failed: 'Could not finish', awaiting_answer: 'Questions for you', needs_review: 'Needs your review',
-    ready: 'Ready for approval', reviewed: 'Reviewed', no_codes: 'No codes found', earlier: 'Earlier review',
+    ready: 'Ready for approval', reviewed: 'Reviewed', no_codes: 'No codes found', other_specialty: 'Other specialty?', not_coded: 'Not coded',
+    earlier: 'Earlier review',
   });
+  // D572: the contract's order too - the status filter lists them so
+  assert.deepEqual(Object.keys(app.STATE_LABELS), Object.keys(CONTRACT.vocabulary.states));
   assert.equal(app.stateLabel('constructor', ''), 'Unknown');
 });
 

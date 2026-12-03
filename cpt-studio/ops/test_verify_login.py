@@ -780,7 +780,9 @@ class ContractTests(unittest.TestCase):
         customer = self.read('studio', 'customer.py')
         self.assertIn("                     'actor_kind': user.actor_kind},", customer)
         self.assertIn("            'role': membership.role, 'can_review': bool(membership.can_review),", customer)
-        self.assertIn("            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': workspace.category.name},",
+        # D572 (the build specification's D11): the session names every specialty the practice codes - exactly its one
+        # name for a practice of one, so the evidence this tool keeps reads as before
+        self.assertIn("            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': specialty.label(workspace)},",
                       customer)
         models = self.read('studio', 'models.py')
         self.assertIn("    HUMAN, AGENT = 'human', 'agent'", models)

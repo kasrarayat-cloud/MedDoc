@@ -45,11 +45,13 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(vocabulary['phases'], ENCOUNTER['progress']['keys']['phase']['enum'])
         self.assertEqual(list(vocabulary['code_statuses']), types['code']['keys']['status']['enum'])
         self.assertEqual(list(vocabulary['insurance']), types['insurance']['enum'])
-        # BUILD-SPEC 5's eight states and their labels, and 'earlier': an encounter with no coding round
-        self.assertEqual(vocabulary['states'], {
+        # BUILD-SPEC 5's eight states and their labels, D572's two (the specialty check: a stop, and not coded), and
+        # 'earlier': an encounter with no coding round - in this order
+        self.assertEqual(list(vocabulary['states'].items()), list({
             'processing': 'Processing', 'stopped': 'Stopped', 'failed': 'Could not finish',
             'awaiting_answer': 'Questions for you', 'needs_review': 'Needs your review', 'ready': 'Ready for approval',
-            'reviewed': 'Reviewed', 'no_codes': 'No codes found', 'earlier': 'Earlier review'})
+            'reviewed': 'Reviewed', 'no_codes': 'No codes found', 'other_specialty': 'Other specialty?',
+            'not_coded': 'Not coded', 'earlier': 'Earlier review'}.items()))
 
     def test_every_reference_names_a_type_the_contract_defines(self):
         def refs(node):

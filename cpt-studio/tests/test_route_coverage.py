@@ -78,6 +78,9 @@ NO_PHI_ROUTES = {
     'studio.api.stop': ACT,
     'studio.api.resume': ACT,
     'studio.api.retry': ACT,
+    # D572: a member's choice not to code a document the specialty check stopped (studio.specialty.leave)
+    'studio.api.not_coded': f"{ACT} (a member's choice not to code a document the specialty check stopped; it answers "
+                            "the new state)",
     'studio.api.create_report': f'{ACT} (a report is made; its content is read through download_report, recorded)',
     'studio.api.members': 'the practice\'s people - names, roles, access and last sign-in - and no document (C4)',
     'studio.api.member_access': f'{ACT} (one person\'s access in this practice; C4)',
@@ -96,6 +99,8 @@ NO_PHI_ROUTES = {
     'studio.console.unlock_sign_in': f'{ACT} (a sign-in delay cleared; B1)',
     'studio.console.workspaces': 'the practices with their counts: no document',
     'studio.console.create_workspace': ACT,
+    # D572: a specialty added to or removed from a practice (studio.specialty.change)
+    'studio.console.specialties': f'{ACT} (a refusal answering a practice\'s page records that read first)',
     'studio.console.sign_ins': 'sign-in attempts - names of accounts, addresses and outcomes - and no document',
     'studio.second_factor_views.keys': 'the operator\'s own security keys (Lane 2, B2)',
     # the admin host's own routes

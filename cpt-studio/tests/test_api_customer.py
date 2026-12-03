@@ -944,7 +944,13 @@ class CountsByStateTests(EveryStateMixin, ApiCase):
     """
 
     def test_the_counts_are_the_states_each_list_row_shows(self):
-        docs = self.documents()  # one document in each of the nine states
+        docs = self.documents()  # one document in each of the nine states release 1's payload compares
+        # D572 (the build specification 9.2 (7)): one document in each of the specialty check's two states, added here,
+        # never to documents(), which R2DetailReadOnceTests holds to release 1's payload
+        for name, kind in ((state.OTHER_SPECIALTY, state.SPECIALTY_STOP), (state.NOT_CODED, state.SPECIALTY_NOT_CODED)):
+            enc = self.encounter(title=f'Synthetic {name} note')
+            r.write_round(enc, state_=Round.FAILED, failure_kind=kind, error='Synthetic.')
+            docs[name] = enc
         waiting_no_round = f.encounter(self.ws, self.reviewer, title='Synthetic earlier note stored as ready')
         models.Encounter.objects.filter(pk=waiting_no_round.pk).update(state=state.READY)  # no round: earlier
         tombstone = self.encounter(title='Synthetic destroyed note')
