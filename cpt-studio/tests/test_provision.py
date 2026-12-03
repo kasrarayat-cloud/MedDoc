@@ -543,3 +543,127 @@ class WorkspaceNameTests(ProvisionCommand, TestCase):
         statements = [query['sql'] for query in queries.captured_queries
                       if not query['sql'].upper().startswith(('SAVEPOINT', 'RELEASE SAVEPOINT'))]
         self.assertIn('pg_advisory_xact_lock', statements[0])
+
+
+class VeinAndBariatricsProvisionTests(ProvisionCommand, TestCase):
+    """Owner direction 2026-12-03 (D558): Vascular surgery (vein) and Bariatrics (weight loss) are workspace categories
+    beside Gastroenterology, Neurosurgery and Orthopedic Surgery, each provisioned as those are (D390): its own category
+    and workspace, an owner and a review agent, and one login serving one workspace - so a new practice's people never
+    reach another practice."""
+
+    VEIN, BARIATRICS = 'vascular-surgery-vein', 'bariatrics-weight-loss'
+    VEIN_NAME, BARIATRICS_NAME = 'Vascular surgery (vein)', 'Bariatrics (weight loss)'
+
+    def refusal(self, *argv):
+        with self.assertRaises(CommandError) as caught:
+            self.run_command(*argv)
+        return str(caught.exception)
+
+    def test_each_new_specialty_is_its_own_category_and_workspace(self):
+        self.provision('gastroenterology', 'owner1', 'agent1')
+        self.provision('neurosurgery', 'owner-neuro', 'review-agent-neuro')
+        self.provision('orthopedic-surgery', 'owner-ortho', 'review-agent-ortho')
+        out = self.provision(self.VEIN, 'owner-vein', 'review-agent-vein')
+        self.assertEqual(out, 'created human account owner-vein (owner)\n'
+                              'created agent account review-agent-vein (reviewer)\n'
+                              f'workspace {models.Workspace.objects.get(category__slug=self.VEIN).pk} '
+                              '(Vascular surgery (vein), vascular-surgery-vein) created\n')
+        out = self.provision(self.BARIATRICS, 'owner-bariatrics', 'review-agent-bariatrics')
+        self.assertIn('created human account owner-bariatrics (owner)', out)
+        self.assertIn('(Bariatrics (weight loss), bariatrics-weight-loss) created', out)
+        self.assertEqual(sorted(models.Category.objects.values_list('slug', 'name', 'profiles_version')),
+                         [('bariatrics-weight-loss', 'Bariatrics (weight loss)', 'fable-coding@1'),
+                          ('gastroenterology', 'Gastroenterology', 'gi-profiles@3'),
+                          ('neurosurgery', 'Neurosurgery', 'fable-coding@1'),
+                          ('orthopedic-surgery', 'Orthopedic Surgery', 'fable-coding@1'),
+                          ('vascular-surgery-vein', 'Vascular surgery (vein)', 'fable-coding@1')])
+        # each new workspace holds its own owner and agent and nobody else; every account serves one workspace
+        for slug, name, owner, agent in ((self.VEIN, self.VEIN_NAME, 'owner-vein', 'review-agent-vein'),
+                                         (self.BARIATRICS, self.BARIATRICS_NAME, 'owner-bariatrics',
+                                          'review-agent-bariatrics')):
+            with self.subTest(specialty=name):
+                workspace = models.Workspace.objects.get(category__slug=slug)
+                self.assertEqual(workspace.name, name)
+                self.assertTrue(workspace.synthetic_only)
+                self.assertEqual(sorted(workspace.memberships.values_list('user__username', 'role', 'active',
+                                                                          'user__actor_kind')),
+                                 [(owner, 'owner', True, 'human'), (agent, 'reviewer', True, 'agent')])
+        for user in models.User.objects.all():
+            with self.subTest(user=user.username):
+                self.assertEqual(user.memberships.count(), 1)
+        # a second run is idempotent: the accounts kept, the workspace existing, no category or workspace added
+        out = self.provision(self.VEIN, 'owner-vein', 'review-agent-vein')
+        self.assertIn('kept human account owner-vein (owner)', out)
+        self.assertIn('(Vascular surgery (vein), vascular-surgery-vein) existing', out)
+        self.assertEqual((models.Category.objects.count(), models.Workspace.objects.count()), (5, 5))
+
+    def test_a_new_specialtys_login_never_joins_another_practice(self):
+        self.provision('gastroenterology', 'owner1', 'agent1')
+        self.provision(self.VEIN, 'owner-vein', 'review-agent-vein')
+        self.provision(self.BARIATRICS, 'owner-bariatrics', 'review-agent-bariatrics')
+        before = sorted(models.Membership.objects.values_list('user__username', 'workspace__name', 'role', 'active'))
+        # the vein owner as a reviewer of the bariatrics practice; the bariatrics agent as the vein practice's agent;
+        # Gastroenterology's owner into the vein practice
+        self.assertEqual(self.refusal('--specialty', self.BARIATRICS, '--workspace-name', self.BARIATRICS_NAME,
+                                      '--reviewer-username', 'owner-vein', '--reviewer-password-file',
+                                      self.secret('r', REVIEWER_PASSWORD)),
+                         "Account owner-vein already serves the Vascular surgery (vein) workspace 'Vascular surgery "
+                         "(vein)'; this run is for the Bariatrics (weight loss) workspace 'Bariatrics (weight loss)'; "
+                         "one login serves one workspace until a workspace switcher exists (D390).")
+        self.assertEqual(self.refusal('--specialty', self.VEIN, '--owner-username', 'owner-vein',
+                                      '--owner-password-file', self.secret('o', OWNER_PASSWORD),
+                                      '--agent-username', 'review-agent-bariatrics',
+                                      '--agent-password-file', self.secret('a', AGENT_PASSWORD)),
+                         "Account review-agent-bariatrics already serves the Bariatrics (weight loss) workspace "
+                         "'Bariatrics (weight loss)'; this run is for the Vascular surgery (vein) workspace 'Vascular "
+                         "surgery (vein)'; one login serves one workspace until a workspace switcher exists (D390).")
+        self.assertEqual(self.refusal('--specialty', self.VEIN, '--owner-username', 'owner1', '--owner-password-file',
+                                      self.secret('o1', OWNER_PASSWORD)),
+                         "Account owner1 already serves the Gastroenterology workspace 'Gastroenterology'; this run is "
+                         "for the Vascular surgery (vein) workspace 'Vascular surgery (vein)'; one login serves one "
+                         "workspace until a workspace switcher exists (D390).")
+        # refused as a whole: nothing joined, nothing changed, no password set
+        self.assertEqual(sorted(models.Membership.objects.values_list('user__username', 'workspace__name', 'role',
+                                                                      'active')), before)
+        self.assertTrue(models.User.objects.get(username='owner-vein').check_password(OWNER_PASSWORD))
+
+    def test_the_new_specialty_names_are_theirs_alone(self):
+        # read by letters and digits, case aside: the slug and spelling variants name the specialty (refutation N7-1-1)
+        for name, specialty in (('Vascular surgery (vein)', self.VEIN_NAME), ('vascular-surgery-vein', self.VEIN_NAME),
+                                ('VASCULAR SURGERY VEIN', self.VEIN_NAME), ('Vascular Surgery (Vein)', self.VEIN_NAME),
+                                ('Bariatrics (weight loss)', self.BARIATRICS_NAME),
+                                ('bariatrics-weight-loss', self.BARIATRICS_NAME),
+                                ('Bariatrics Weight-Loss', self.BARIATRICS_NAME)):
+            with self.subTest(name=name):
+                self.assertEqual(self.refusal('--workspace-name', name, '--owner-username', 'drgi',
+                                              '--owner-password-file', self.secret('g', OWNER_PASSWORD)),
+                                 f"{name!r} names the {specialty} specialty, and this run is for Gastroenterology.")
+        self.assertEqual(self.refusal('--specialty', self.VEIN, '--workspace-name', 'Bariatrics (Weight Loss)',
+                                      '--owner-username', 'drv', '--owner-password-file',
+                                      self.secret('v', OWNER_PASSWORD)),
+                         "'Bariatrics (Weight Loss)' names the Bariatrics (weight loss) specialty, and this run is for "
+                         "Vascular surgery (vein).")
+        self.assertEqual(self.refusal('--specialty', self.BARIATRICS, '--workspace-name', 'Neurosurgery',
+                                      '--owner-username', 'drb', '--owner-password-file',
+                                      self.secret('b', OWNER_PASSWORD)),
+                         "'Neurosurgery' names the Neurosurgery specialty, and this run is for Bariatrics (weight "
+                         "loss).")
+        self.assertFalse(models.Workspace.objects.exists())
+        self.assertFalse(models.Category.objects.exists())
+        # a practice's own name is its own: a second vein practice under another name is a new workspace
+        out = self.run_command('--specialty', self.VEIN, '--workspace-name', 'Lakeshore Vein Clinic',
+                               '--owner-username', 'own-lv', '--owner-password-file',
+                               self.secret('lv', OWNER_PASSWORD))
+        self.assertIn('(Lakeshore Vein Clinic, vascular-surgery-vein) created', out)
+
+    def test_each_specialtys_slug_is_its_names_letters_and_digits_joined_by_hyphens(self):
+        # so provisioning's name rules (_read) and the console's read a slug and its name alike
+        from django.utils.text import slugify
+
+        from studio.management.commands import provision
+        self.assertEqual(sorted(provision.SPECIALTIES), ['bariatrics-weight-loss', 'gastroenterology', 'neurosurgery',
+                                                         'orthopedic-surgery', 'vascular-surgery-vein'])
+        for slug, (name, _) in provision.SPECIALTIES.items():
+            with self.subTest(slug=slug):
+                self.assertEqual(slugify(name), slug)
+                self.assertEqual(provision._read(slug), provision._read(name))

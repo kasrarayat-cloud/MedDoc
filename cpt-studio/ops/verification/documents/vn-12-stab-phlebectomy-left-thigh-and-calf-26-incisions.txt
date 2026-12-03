@@ -1,0 +1,40 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Operative note - stab phlebectomy, left thigh and calf
+
+Patient: Ingrid Solvang-Okoye (fictional)
+Synthetic record: SYN-VN-0012
+Date of procedure: 2026-11-19
+Place of service: Office procedure room
+Surgeon: Dr. Corinne Valdemar, MD, Vascular Surgery (fictional)
+Assistant: Joanna Petrakis, RN (fictional), circulating nurse
+Anesthesia: local tumescent anesthesia given by the surgeon; oral lorazepam 1 mg taken at home as prescribed; no sedation was given in the office.
+
+Indication
+52-year-old woman with aching and swelling of the left leg from extensive varicose veins of the left medial thigh and of the medial and lateral calf (clinical class C3). The left great saphenous vein was closed by endovenous laser ablation in this office on 2026-09-30, with the aching improved but the bulging tributaries unchanged and tender. Follow-up duplex on 2026-11-05: the ablated great saphenous vein closed; small saphenous vein competent; no deep vein thrombosis. Phlebectomy of all the remaining varicose tributaries of the left leg in one session was decided on 2026-11-05.
+
+Consent
+Risks including bruising, bleeding, infection, skin numbness, matting, residual veins and deep vein thrombosis were discussed with the benefits and alternatives (sclerotherapy, compression alone). Written consent obtained. Time-out confirmed the left leg.
+
+Procedure
+Ambulatory stab phlebectomy of varicose veins of the left thigh and calf through 26 stab incisions.
+
+Description
+The varicose veins were mapped and marked with the patient standing before the procedure; no ultrasound was used during the procedure. Supine, then with the leg rotated for the lateral calf; prepped and draped from the groin to the foot. Dilute lidocaine with epinephrine and sodium bicarbonate, 340 mL in total, was infiltrated along the marked veins.
+
+Twenty-six stab incisions of 2 to 3 mm were made with a No. 11 blade and an 18-gauge needle: 9 along the medial thigh, 11 along the medial calf and 6 along the lateral calf. Through each incision, the varicose vein was hooked with phlebectomy hooks, delivered, divided between mosquito clamps and teased out in segments, with avulsion of the connecting branches. The longest segment removed measured about 9 cm. Hemostasis was obtained with manual compression after each region was cleared.
+
+The incisions were closed with adhesive strips. Absorbent pads, a long-stretch bandage from the toes to the groin and a thigh-high 20 to 30 mmHg stocking over it were applied.
+
+Findings: tortuous varicose tributaries of 3 to 8 mm in the thigh and calf, all marked segments removed; no phlebitic or thrombosed segment.
+Estimated blood loss: about 60 mL. Complications: none.
+
+Disposition: walked for fifteen minutes in the office and went home with her husband.
+
+Plan
+1. Bandage and stocking for 48 hours, then the stocking alone in the daytime for two weeks.
+2. Walk every hour while awake; acetaminophen and ibuprofen as needed.
+3. Wound check and dressing review in one week; office review in six weeks.
+
+Electronically signed: Dr. Corinne Valdemar, MD (fictional), 2026-11-19 16:45

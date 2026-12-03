@@ -118,3 +118,45 @@ class WrittenCodeTests(SimpleTestCase):
                 found = result.citations(reader, None)
                 self.assertEqual((texts(found, 'L1'), texts(found, '_document')),
                                  (['posterolateral arthrodesis'], ['a cage was inserted']))
+
+
+class VeinAndBariatricWrittenCodeTests(SimpleTestCase):
+    """Owner direction 2026-12-03 (D558): Fable codes Vascular surgery (vein) and Bariatrics (weight loss) as it codes
+    the others, so their add-on and resequenced codes written with the CPT book's marks are read as D390's reading reads
+    any code - with no change to the reading: the endovenous add-ons ("+36476", "+36479", "+36474"), the adhesive
+    closure's resequenced pair ("#36482", "#+36483"), the balloon codes ("#43290", "#43291"), the debridement add-ons
+    ("+97598", "+11045"). A pin of the reading as it is; it decides no code (D358)."""
+
+    def test_the_new_specialties_marked_codes_are_read_as_the_codes_they_mark(self):
+        cases = {'+36476': '36476', '+36479': '36479', '+36474': '36474', '#36482': '36482', '#+36483': '36483',
+                 '+#36483': '36483', '#43290': '43290', '#43291': '43291', '+97598': '97598', '+11045': '11045',
+                 '43889': '43889', '43659': '43659', 'G0447': 'G0447', '36468': '36468'}
+        for written, read in cases.items():
+            with self.subTest(written=written):
+                self.assertEqual(result._written_code(written), read)
+        for kept in ('+ 36476', '36476-RT', '+36476-RT', '##36482', '#+#36483', '+3647', '36475 ', 'g0447'):
+            with self.subTest(kept=kept):
+                self.assertEqual(result._written_code(kept), kept)
+
+    def test_a_vein_round_with_marked_add_ons_keeps_every_line_and_its_units(self):
+        answer = f.reader_message(f.reader_result([f.code('36478'), f.code('+36479', units=2), f.code('#36482'),
+                                                   f.code('#+36483')]))
+        checker = f.message([f.text_block(f.fenced(f.checker_result([
+            r.review('L1', '36478'), r.review('L2', '+36479'), r.review('L3', '#36482'), r.review('L4', '36483')])))])
+        lines = result.combine(result.read_reader(answer), result.read_checker(checker))['codes']
+        self.assertEqual([(line['line'], line['code'], line['units'], line['status']) for line in lines],
+                         [('L1', '36478', 1, 'ready'), ('L2', '36479', 2, 'ready'), ('L3', '36482', 1, 'ready'),
+                          ('L4', '36483', 1, 'ready')])
+        # a missed add-on the second check writes with its mark is that code
+        missed = result.read_checker(f.message([f.text_block(f.fenced(f.checker_result(
+            [r.review('L1', '36475')], missed=[r.missed('+36476')])))]))
+        self.assertEqual([line['code'] for line in result.combine(result.read_reader(f.reader_message(
+            f.reader_result([f.code('36475')]))), missed)['codes']], ['36475', '36476'])
+
+    def test_a_bariatric_balloon_code_with_its_mark_files_its_citations_under_its_line(self):
+        reader = f.message([
+            f.text_block('LINE L1 #43290\n'),
+            f.text_block('Balloon placed.', [f.page_cite('the balloon was filled with 600 mL of saline', 1)]),
+            f.text_block('\nEND'),
+            f.text_block(f.fenced(f.reader_result([f.code('#43290')])))])
+        self.assertEqual(texts(result.citations(reader, None), 'L1'), ['the balloon was filled with 600 mL of saline'])
