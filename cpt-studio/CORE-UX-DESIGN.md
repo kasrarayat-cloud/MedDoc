@@ -140,16 +140,29 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   is kept in the tab's session storage, one batch a person (its id, practice and person, each file's key, state and
   insurance under a fingerprint - never a name), so after a sign-in or a reload the view offers that person to go on
   with it (`.bulk-restored`; `[data-bulk=forget]` starts a new batch instead): the same files chosen again go on in the
-  same batch with the same keys and insurance, the uploaded ones never sent again. Each uploaded file's row shows its
-  state, its date and where it came from - two readings agreed, a third reading chose it, or a person - with the note's
-  own words, read every 5 s while something moves (marked as polls: never the person's activity); a settled date is
-  corrected on its document. "Dates to confirm" (`.bulk-pending`) lists the practice's few documents the readings
-  could not settle: why; the date a third reading suggests filled in with the note's words and its reason
-  (`.bulk-read`), so one Confirm and start coding (`[data-bulk=confirm]`) confirms it; the readings' own dates to pick,
-  each named by its reading (`[data-bulk=pick]`); a date box (`[data-bulk-date]`) and Leave out (`[data-bulk-leave]`).
-  The view's refreshes never redraw that list - a date being typed and the focus stay - and say when it has changed
-  (`.bulk-changed`, `[data-bulk=show]`); a Confirm sends only the rows drawn. A member who cannot upload reads the list
-  without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
+  same batch with the same keys and insurance, the uploaded ones never sent again - whether or not the files chosen
+  match it, only Start a new batch starts another (a batch of another practice is kept for when that practice is the
+  person's again). A file the practice already holds is listed as not uploaded, its document linked, and goes again
+  only when the person chooses Upload these again anyway (`[data-bulk=again]`). Insurance the same for all keeps its
+  one select in use and the rows show it; chosen for each file, the one select is drawn out of use. Each uploaded
+  file's row shows its state, its date and where it came from - two readings agreed, a third reading chose it, a person,
+  or corrected on the document - with the note's own words, read every 5 s while something moves (each batch in the
+  practice it was started in; marked as polls: never the person's activity; a read applied only when it is the newest
+  asked); a settled date is corrected on its document. The view's upper part is drawn in parts (`#bulkTop` holds
+  `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its rows `#bulkBatchBody` and its buttons `#bulkActions` -, and
+  `#bulkNotice`), each drawn again only when it changed: Stop after this file (`[data-bulk=stop]`) is never replaced
+  while the files go; once they are sent, Stop reading these files' dates (`[data-bulk=stopreads]`) stops the reads
+  still going. "Dates to confirm" (`.bulk-pending`, in `#bulkList`, which keeps its place on the screen while the
+  parts above it change) lists the practice's documents the readings could not settle, the person's own first: why;
+  the date a third reading suggests filled in with the note's words and its reason (`.bulk-read`), so one Confirm and
+  start coding (`[data-bulk=confirm]`) confirms it; the readings' own dates to pick, each named by its reading and with
+  what the pages said of its event (`[data-bulk=pick]`); a date box (`[data-bulk-date]`) and Leave out
+  (`[data-bulk-leave]`), each named by its document; and, for dates that were not read, Read those dates again
+  (`[data-bulk=readagain]`). Where more documents wait than the list shows, it says how many and offers their batches
+  (`select[name=bulkListBatch]`). The view's refreshes never redraw that list - a date being typed and the focus stay -
+  and say when it has changed (`.bulk-changed`, `[data-bulk=show]`), or that it could not be read (the rows stay, and
+  it is read again); the person's own acts on a row change it in place, and a Confirm sends exactly what the rows drawn
+  show at the click. A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
   at run time (its markup is run
   by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
   `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.

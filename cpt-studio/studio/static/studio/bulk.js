@@ -739,13 +739,14 @@
       state.timer = setTimer(() => { state.timer = null; refresh(true); }, POLL_MS);
     }
 
-    // Read every batch this view sent files in (a full batch's rest goes as another), and the list: the answers, as
-    // they came
+    // Read every batch this view sent files in (a full batch's rest goes as another) - each in the practice it was
+    // started in, whichever is the session's now (REFUTE-3's R3-ACCESS-3) - and the list: the answers, as they came
     async function readAll(poll) {
       const m = ui();
       const asked = [...new Set([...m.batches, ...(m.batch ? [m.batch] : [])])];
       const listUrl = m.listBatch ? `${LIST_URL}?batch=${encodeURIComponent(m.listBatch)}` : LIST_URL;
-      const urls = [...asked.map(batch => `${LIST_URL}?batch=${encodeURIComponent(batch)}`), listUrl];
+      const own = UUID.test(m.batchPractice) ? `&workspace=${encodeURIComponent(m.batchPractice)}` : '';
+      const urls = [...asked.map(batch => `${LIST_URL}?batch=${encodeURIComponent(batch)}${own}`), listUrl];
       const answers = await Promise.all(urls.map(url => state.registry.api(url, { poll: poll === true })));
       return { asked, batches: answers.slice(0, asked.length), list: answers[asked.length] };
     }
@@ -754,7 +755,7 @@
       const read = new Map(m.rows.map(row => [row.id, row]));
       asked.forEach((batch, index) => {
         const list = answers[index]?.status === 200 ? readList(answers[index].body) : null;
-        if (!list) return;
+        if (!list || (UUID.test(m.batchPractice) && list.workspace && list.workspace !== m.batchPractice)) return;
         for (const row of list.rows) read.set(row.id, row);
         const here = new Set(list.rows.map(row => row.id));
         // a document of this batch no read finds any more (destroyed): it moves no longer (REFUTE-3's PAGE-12)
@@ -777,6 +778,7 @@
         m.otherPractice = true;
         return false;
       }
+      m.otherPractice = false;  // the page's own practice again: its list comes back
       m.listError = '';
       m.pendingLoaded = true;
       m.pending = list.rows;
@@ -1013,8 +1015,20 @@
         if (told) state.registry.toast(told);
       } else {
         m.confirmError = text(answer.body?.error) || (answer.status === 0 ? CONFIRM_OFFLINE : UNKNOWN_TEXT);
+        sayInList(m.confirmError);  // said now, in the list as drawn: its rows stay as the person left them (PAGE-3)
       }
       await refresh(false, true);
+    }
+
+    // A sentence under the list's rows, in its own place, the rows left as they are; the list drawn whole only where the
+    // page cannot be read
+    function sayInList(words) {
+      const place = find('#bulkConfirmError');
+      if (!place) { draw('list'); return; }
+      place.textContent = words;
+      place.hidden = false;
+      place.className = 'form-error';
+      if (typeof place.setAttribute === 'function') place.setAttribute('role', 'alert');
     }
 
     // Confirm the rows the person has in front of them (ui.listed), each as they see it now - never a row the list has
@@ -1034,8 +1048,7 @@
       const items = confirmItems(m.listed, now);
       if (!items.length) {
         m.confirmError = CONFIRM_NONE;
-        const error = find('#bulkConfirmError');
-        if (error) { error.textContent = CONFIRM_NONE; error.hidden = false; error.className = 'form-error'; error.setAttribute?.('role', 'alert'); } else draw('list');
+        sayInList(CONFIRM_NONE);
         return;
       }
       await send(items);

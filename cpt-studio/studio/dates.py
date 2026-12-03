@@ -216,9 +216,10 @@ def pdf_texts(data: bytes, *, seconds: int = PDF_TEXT_SECONDS, memory_bytes: int
 
 DATE_READER, DATE_VIEWER, DATE_REFEREE = 'date_reader', 'date_viewer', 'date_referee'  # ProviderRun.purpose (of 16)
 PURPOSES = (DATE_READER, DATE_VIEWER, DATE_REFEREE)  # A, B, C
-# a label on each run, never part of its request (@3: D567's request, the coder's own shape and effort)
+# a label on each run, never part of its request (@3: D567's request, the coder's own shape and effort; the referee's
+# @2: its question tells what each read said exactly, its words quoted - REFUTE-3's R3-DATE-1, R3-DATE-3, R3-DATE-7)
 ADAPTER_VERSIONS = {DATE_READER: 'cptstudio-date-reader@3', DATE_VIEWER: 'cptstudio-date-viewer@1',
-                    DATE_REFEREE: 'cptstudio-date-referee@1'}
+                    DATE_REFEREE: 'cptstudio-date-referee@2'}
 ADAPTER_VERSION = ADAPTER_VERSIONS[DATE_READER]
 SYSTEM = ('You read one clinical note and report its date of service: the date on which the encounter, visit or '
           'procedure the note documents took place. You report only what the note itself says, in its own words, and '

@@ -43,6 +43,8 @@ class LiveEl extends El {
 
   get id() { return this.attrs.id || ''; }
 
+  get name() { return this.attrs.name || ''; }
+
   get value() { return this.typed !== undefined ? this.typed : (this.attrs.value ?? ''); }
 
   set value(value) { this.typed = String(value); }

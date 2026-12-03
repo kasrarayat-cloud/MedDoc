@@ -77,6 +77,25 @@ NAMED_TESTS = (
     'PAGE-1: a late answer never replaces what the person typed - Confirm sends the date the box shows at the click',
     'PAGE-1: a late answer never undoes a Leave out the person ticked - Confirm leaves the file out',
     'PAGE-1: Confirm sends what the rows on the page show, read from the page itself at the click',
+    # refutation 3: the MEDIUMs of the page and the page halves of the others, the LOWs repaired
+    "PAGE-2: the insurance sent is the insurance each row shows - the one select out of use while each file has its own",
+    'PAGE-3: a list that cannot be read keeps the rows drawn, says so above them, and is read again',
+    'PAGE-4: Stop after this file is never replaced while the files go, so a press on it is never lost',
+    'PAGE-5 (page): a list that shows fewer documents than wait says so, and reaches the others by their batch',
+    'PAGE-6 (page): a date offered beside the box carries what the pages said of its event',
+    'PAGE-7: the list keeps its place on the screen while the batch above it grows',
+    "PAGE-8: each row's date box and Leave out are named by their document, and the person's acts keep the focus",
+    'PAGE-9: another practice mid-batch leaves the batch on the screen, sending; a batch of another practice is kept',
+    'PAGE-10: files chosen after a kept batch is offered go on in it, whether or not their fingerprints match',
+    "PAGE-12: a full batch's first rows keep their state after the rest goes as another batch, and the reads end once "
+    "nothing moves",
+    'PAGE-13: a kept batch taken up again counts only the files it sends',
+    'PAGE-14: a box the person emptied stays empty through Leave out ticked and unticked',
+    'MONEY-1 (page): a file the practice already holds is named, never sent again by itself, and goes again only when '
+    'chosen',
+    'MONEY-3 and MONEY-4: no word of billing says uploads stop where billing refuses nothing',
+    'R3-DATE-2 and Q3-T1 (page): the dates not read are read again in one act, never a row the person answered',
+    "Q3-S1 (page): the reads of a batch's dates are stopped in one act from the batch",
 )
 
 

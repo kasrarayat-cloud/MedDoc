@@ -60,6 +60,8 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Case, Count, IntegerField, Max, Min, Value, When
+from django.db.models.fields.json import KT
 from django.utils import timezone
 
 from . import audit, billing, dates, jobs, models
@@ -148,6 +150,11 @@ BATCH_OTHER_PRACTICE_TEXT = 'This batch was started in another practice. Choose 
 BATCH_PERSON_TEXT = ('This batch was started by another person, so no file of it is uploaded under your name. Reload '
                      'the page and choose the files again to start your own batch.')
 BATCH_FULL_TEXT = 'A batch takes at most {limit} files. Upload the rest as another batch.'
+# a file the practice already holds (MONEY-1): not uploaded again unless the person chooses to (the page's "Upload these
+# again anyway" sends it with again=yes)
+UPLOADED_EARLIER_TEXT = ('This file is already among this practice\'s documents (uploaded earlier), so it was not '
+                         'uploaded again. Upload it again anyway to code it once more.')
+UPLOADED_EARLIER = 'uploaded_earlier'  # details.bulk of such a file, with details.document: the document it is
 BATCH_FULL = 'batch_full'  # details.bulk of a file refused because its batch holds the most files a batch takes
 BATCH_PERSON = 'batch_person'  # details.bulk of a file of another person's batch (REFUTE-2's P-PERSON)
 BATCH_CLOSED = 'closed'  # details.bulk of a file refused because its practice is closed (REFUTE-2's L1: the page stops)
@@ -655,7 +662,7 @@ def read_held_again(limit: int = 500) -> int:
     refused read ended every practice's queued date reads for good, and its release read none again). How many."""
     if jobs.standing_holds().exists():
         return 0
-    found = (Encounter.objects.filter(state=NEEDS_DATE, destroyed_at__isnull=True,
+    found = (Encounter.objects.filter(state=NEEDS_DATE, destroyed_at__isnull=True, workspace__closed_at__isnull=True,
                                       **{f'user_values__{DATE_READ_KEY}__reason': 'hold'})
              .order_by('created_at', 'pk'))
     queued = 0
@@ -723,16 +730,41 @@ def batch_documents(batch):
     return Encounter.objects.filter(**{f'user_values__{BATCH_KEY}': str(batch)})
 
 
-def batch_elsewhere(batch, workspace_id) -> bool:
-    """Whether the batch already holds a document of another practice than ``workspace_id`` (one batch, one practice:
-    X1)."""
-    return batch_documents(batch).exclude(workspace_id=workspace_id).exists()
+def batch_elsewhere(batch, workspace_id, user) -> bool:
+    """Whether the batch already holds a document ``user`` uploaded in another practice than ``workspace_id`` (one
+    batch, one practice: X1). Another person's documents are never read here: a batch is its practice's and its
+    person's own, so an id another practice uses tells this caller nothing (REFUTE-3's R3-ACCESS-5)."""
+    return batch_documents(batch).filter(created_by=user).exclude(workspace_id=workspace_id).exists()
 
 
-def batch_other_person(batch, user) -> bool:
-    """Whether the batch already holds a document another person uploaded (one batch, one person: REFUTE-2's P-PERSON
-    - a second sign-in on the same browser must never put its person's name on the first person's batch)."""
-    return batch_documents(batch).exclude(created_by=user).exists()
+def batch_other_person(batch, user, workspace_id) -> bool:
+    """Whether the batch already holds a document another person uploaded in this practice (one batch, one person:
+    REFUTE-2's P-PERSON - a second sign-in on the same browser must never put its person's name on the first person's
+    batch)."""
+    return batch_documents(batch).filter(workspace_id=workspace_id).exclude(created_by=user).exists()
+
+
+def lock_batch(batch) -> None:
+    """The batch's own lock, in the caller's transaction (a two-key advisory lock: its first key the bulk upload's own,
+    apart from every one-key lock of studio.jobs and studio.maintenance): two files of one batch are taken one after
+    the other, so two people's first files of one batch at one moment never both join it (REFUTE-3's R3-ACCESS-6)."""
+    from django.db import connection
+
+    value = uuid.UUID(str(batch)).int
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT pg_advisory_xact_lock(%s, %s)', [BATCH_LOCK_KEY, (value % 2_147_483_647)])
+
+
+BATCH_LOCK_KEY = 0x42554C4B  # 'BULK': the first key of a batch's lock (lock_batch)
+
+
+def practice_duplicate(workspace_id, digest):
+    """A document of the practice - not destroyed, not left out - whose first file has the sha256 ``digest``: the same
+    bytes the practice already holds, uploaded in an earlier batch or on their own (REFUTE-3's MONEY-1: a file already
+    coded was made, coded and charged again when it came back in another batch), or None."""
+    return (Encounter.objects.filter(workspace_id=workspace_id, destroyed_at__isnull=True, revisions__number=1,
+                                     revisions__source_file__sha256=digest)
+            .exclude(state=LEFT_OUT).order_by('created_at').first())
 
 
 def batch_wait(user, batch, now=None) -> int:
@@ -842,26 +874,54 @@ def row_json(encounter, shown_state: str, label: str) -> dict:
             'date': date_read_json(encounter)}
 
 
-def list_rows(membership, batch=None) -> list:
+def list_rows(membership, batch=None, *, user=None) -> list:
     """The practice's bulk documents the page shows: with ``batch`` (a UUID), that batch's - every state, oldest first;
-    else those waiting (READING, NEEDS_DATE), oldest first. At most LIST_LIMIT. A document with a round shows its
-    stored state, as the documents list does."""
+    else those waiting for a person's date (NEEDS_DATE: Dates to confirm) - ``user``'s own first, then the others,
+    oldest first (REFUTE-3's R3-ACCESS-1: a person's own waiting documents sat behind a colleague's 200). At most
+    LIST_LIMIT. A document with a round shows its stored state, as the documents list does."""
     from . import customer  # here: studio.customer imports this module
 
-    found = (Encounter.objects.filter(workspace_id=membership.workspace_id, destroyed_at__isnull=True)
-             .only('pk', 'title', 'state', 'user_values', 'created_at', 'workspace_id'))
+    found = (Encounter.objects.filter(workspace_id=membership.workspace_id, destroyed_at__isnull=True,
+                                      user_values__has_key=BATCH_KEY)
+             .only('pk', 'title', 'state', 'user_values', 'created_at', 'workspace_id', 'created_by_id'))
     if batch is not None:
-        found = found.filter(**{f'user_values__{BATCH_KEY}': str(batch)})
+        found = found.filter(**{f'user_values__{BATCH_KEY}': str(batch)}).order_by('created_at', 'pk')
     else:
-        found = found.filter(state__in=WAITING)
-    rows = [encounter for encounter in found.order_by('created_at', 'pk')[:LIST_LIMIT] if is_bulk(encounter)]
+        found = found.filter(state=NEEDS_DATE).annotate(theirs=1 - _mine(user)).order_by('theirs', 'created_at', 'pk')
+    rows = [encounter for encounter in found[:LIST_LIMIT] if is_bulk(encounter)]
     coded = set(Round.objects.filter(encounter_id__in=[row.pk for row in rows]).order_by()
                 .values_list('encounter_id', flat=True))
     out = []
     for encounter in rows:
         shown = customer.stored_state(encounter, encounter.pk in coded)
-        out.append(row_json(encounter, shown, customer.ROW_STATE_LABELS.get(shown, shown)))
+        row = row_json(encounter, shown, customer.ROW_STATE_LABELS.get(shown, shown))
+        row['mine'] = user is not None and encounter.created_by_id == user.pk
+        out.append(row)
     return out
+
+
+BATCHES_LISTED = 50  # the batches with documents waiting that one read of the list names (waiting)
+
+
+def waiting(membership, user) -> tuple:
+    """(how many of the practice's documents wait for a person's date, [each batch they are in: {'batch', 'waiting',
+    'mine', 'since'} - ``user``'s own batches first, then the oldest; at most BATCHES_LISTED]): so a list that shows
+    fewer than wait says so, and the person reaches the others by their batch (REFUTE-3's PAGE-5: a second batch hid
+    behind the first's 200 rows, and nothing said there were more)."""
+    found = Encounter.objects.filter(workspace_id=membership.workspace_id, destroyed_at__isnull=True, state=NEEDS_DATE,
+                                     user_values__has_key=BATCH_KEY)
+    groups = list(found.values(batch=KT(f'user_values__{BATCH_KEY}')).annotate(
+        count=Count('pk'), since=Min('created_at'),
+        mine=Max(_mine(user))).order_by('-mine', 'since')[:BATCHES_LISTED])
+    total = found.count()
+    return total, [{'batch': group['batch'], 'waiting': group['count'], 'mine': bool(group['mine']),
+                    'since': _iso(group['since'])} for group in groups if batch_id(group['batch'])]
+
+
+def _mine(user):
+    """1 for a document ``user`` uploaded, else 0."""
+    return Case(When(created_by_id=getattr(user, 'pk', None), then=Value(1)), default=Value(0),
+                output_field=IntegerField())
 
 
 def batch_id(value):

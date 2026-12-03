@@ -377,7 +377,8 @@ class ReadAgainTests(ReadAgainCase):
         self.assertEqual(response.status_code, 200, f'read A\'s paid date neither offered nor reused: '
                                                     f'{response.content[:300]}')
         self.assertEqual(response.json()['results'][0]['outcome'], 'reading')
-        self.assertTrue(self.row(enc)['date'].get('again') is False)  # reading again: nothing to offer meanwhile
+        batch_rows = self.client.get(f'/api/bulk?batch={enc.user_values["batch"]}').json()['documents']
+        self.assertEqual([(row['state'], row['date']['again']) for row in batch_rows], [(bulk.READING, False)])
         self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.REFEREE})
         self.assertEqual(coder.reads, ['c'], 'A read as it stands, B (its outcome unknown) never sent again')
         self.assertEqual(self.date_read(enc)['reads'], ['c', 'a'])
@@ -647,3 +648,218 @@ class SwitchBackTests(QueueCase):
         self.assertEqual(Job.objects.filter(kind=jobs.CODE, state=Job.QUEUED).exclude(encounter=single).count(), 0)
         # the batch's documents read stopped, each resumable, as a single upload's round stopped by a close is
         self.assertEqual(Round.objects.filter(state=Round.CANCELLED).count(), 280)
+
+
+# --- access: the list, the batch's practice, what an answer tells (R3-ACCESS-1, PAGE-5, R3-ACCESS-3, -5, -6) ---------
+
+import threading  # noqa: E402
+
+from django.db import connections  # noqa: E402
+from django.test import TransactionTestCase  # noqa: E402
+
+from tests.support import rounds as r  # noqa: E402
+
+NOT_FOUND = {'date': None, 'quote': None, 'page': None}
+
+
+class ListCase(RefuteCase):
+    def waiting_docs(self, client, count, title, *, batch=None):
+        """``count`` documents of one batch (``client``'s person) left waiting for a person: their reads found no date."""
+        batch = batch or uuid.uuid4()
+        made = [self.uploaded(b.note(f'{title} {index} (synthetic)', 'Seen in clinic.'), client=client, batch=batch)
+                for index in range(count)]
+        self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
+        while (job := jobs.claim_next()) is not None:
+            jobs.run_job(job)
+        return made
+
+
+class SharedListTests(ListCase):
+    """R3-ACCESS-1 (MEDIUM): Dates to confirm listed the practice's waiting documents oldest first, every person's, cut at
+    200 - a colleague's full batch hid my own waiting document, while its page sent me to that list. PAGE-5 (MEDIUM,
+    its server half): the list said needs_date 200 of the rows it showed, and nothing of the documents beyond them."""
+
+    def test_my_own_waiting_documents_come_first_whatever_a_colleague_s_older_batch_holds(self):
+        colleague = self.client_for(f.member(self.ws))
+        with mock.patch.object(bulk, 'LIST_LIMIT', 3):  # 200 in the code: 3 stands for a colleague's batch of 200
+            theirs = self.waiting_docs(colleague, 3, 'COLLEAGUE NOTE')
+            mine = self.waiting_docs(self.client, 1, 'MY NOTE')
+            listed = self.client.get('/api/bulk').json()
+        ids = [row['id'] for row in listed['documents']]
+        self.assertEqual(ids[0], str(mine[0].pk), f'my waiting document is not listed first: {ids}')
+        self.assertEqual(ids[1:], [str(doc.pk) for doc in theirs[:2]])
+        self.assertEqual([row['mine'] for row in listed['documents']], [True, False, False])
+
+    def test_the_list_says_how_many_wait_and_in_which_batches(self):
+        colleague = self.client_for(f.member(self.ws))
+        with mock.patch.object(bulk, 'LIST_LIMIT', 3):
+            first = self.waiting_docs(colleague, 3, 'BATCH ONE NOTE')
+            second = self.waiting_docs(colleague, 2, 'BATCH TWO NOTE')
+            reading = self.uploaded(b.note('STILL READING (synthetic)', 'Seen.'), batch=uuid.uuid4())
+            listed = self.client.get('/api/bulk').json()
+        self.assertEqual((len(listed['documents']), listed['needs_date']), (3, 5),
+                         'the list must say that 5 wait, 3 shown')
+        self.assertNotIn(str(reading.pk), [row['id'] for row in listed['documents']], 'a document still read is no '
+                                                                                       'date to confirm')
+        self.assertEqual([(item['batch'], item['waiting'], item['mine']) for item in listed['batches']],
+                         [(first[0].user_values['batch'], 3, False), (second[0].user_values['batch'], 2, False)])
+        by_batch = self.client.get(f'/api/bulk?batch={second[0].user_values["batch"]}').json()
+        self.assertEqual(sorted(row['id'] for row in by_batch['documents']), sorted(str(doc.pk) for doc in second))
+
+
+class BatchPracticeTests(ListCase):
+    """R3-ACCESS-3 (LOW): the batch's own person, whose session moved to their older practice mid-batch, read 0 of the
+    batch's documents (the read used the session's practice, the batch is in the other)."""
+
+    def test_a_batch_is_read_in_the_practice_it_was_started_in(self):
+        person = self.reviewer
+        models.Membership.objects.create(user=person, workspace=self.other_ws, role=models.Membership.REVIEWER)
+        models.Membership.objects.filter(user=person, workspace=self.ws).update(active=False)  # the session: B
+        batch = uuid.uuid4()
+        made = [self.uploaded(b.note(f'B NOTE {i} (synthetic)', 'Seen.'), batch=batch, workspace=self.other_ws.pk)
+                for i in range(2)]
+        models.Membership.objects.filter(user=person, workspace=self.ws).update(active=True)  # A again: the session's
+        self.assertEqual(self.client.get('/api/session').json()['workspace']['id'], str(self.ws.pk))
+        progress = self.client.get(f'/api/bulk?batch={batch}&workspace={self.other_ws.pk}').json()
+        self.assertEqual((progress['workspace'], sorted(row['id'] for row in progress['documents'])),
+                         (str(self.other_ws.pk), sorted(str(doc.pk) for doc in made)))
+        outsider = self.client_for(self.outsider).get(f'/api/bulk?batch={batch}&workspace={self.ws.pk}')
+        self.assertEqual(outsider.status_code, 403, 'a practice the member has no membership of is never read')
+
+
+class OracleTests(RefuteCase):
+    """R3-ACCESS-5 (LOW): a member of practice B could tell whether a UUID is a batch of practice A (409 'started in
+    another practice', against 201 for a fresh id; a viewer, 409 against 403), with no trace."""
+
+    def test_another_practice_s_batch_is_answered_as_a_fresh_one(self):
+        batch = uuid.uuid4()
+        self.uploaded(b.note('PRACTICE A NOTE (synthetic)'), batch=batch)
+        outsider = self.client_for(self.outsider)
+        known = b.upload(outsider, b.note('PRACTICE B NOTE 1 (synthetic)'), batch=batch, workspace=self.other_ws.pk)
+        fresh = b.upload(outsider, b.note('PRACTICE B NOTE 2 (synthetic)'), batch=uuid.uuid4(), workspace=self.other_ws.pk)
+        self.assertEqual((known.status_code, fresh.status_code), (201, 201), known.content[:200])
+        viewer = self.client_for(f.member(self.other_ws, role=models.Membership.VIEWER))
+        v_known = b.upload(viewer, b.note('PRACTICE B NOTE 3 (synthetic)'), batch=batch, workspace=self.other_ws.pk)
+        v_fresh = b.upload(viewer, b.note('PRACTICE B NOTE 4 (synthetic)'), batch=uuid.uuid4(), workspace=self.other_ws.pk)
+        self.assertEqual((v_known.status_code, v_known.json()), (v_fresh.status_code, v_fresh.json()))
+        self.assertEqual(v_known.status_code, 403)
+
+
+@override_settings(BULK_BATCH_IDLE_SECONDS=60)
+class OnePersonAtOnceTests(r.CustomerCase, TransactionTestCase):
+    """R3-ACCESS-6 (LOW): two people's first files of one batch at one moment both joined it ([201, 201])."""
+
+    def test_two_people_s_first_files_of_one_batch_at_once(self):
+        colleague = f.member(self.ws)
+        batch = uuid.uuid4()
+        barrier, out = threading.Barrier(2), [None, None]
+
+        def post(index, user, words):
+            try:
+                client = self.client_for(user)
+                barrier.wait(timeout=30)
+                out[index] = b.upload(client, b.note(words), batch=batch, workspace=self.ws.pk).status_code
+            except Exception as exc:  # noqa: BLE001 - reported as the result
+                out[index] = repr(exc)
+            finally:
+                connections.close_all()
+        threads = [threading.Thread(target=post, args=(0, self.reviewer, 'X FIRST (synthetic)')),
+                   threading.Thread(target=post, args=(1, colleague, 'Y FIRST (synthetic)'))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=120)
+        people = set(Encounter.objects.filter(**{'user_values__batch': str(batch)}).values_list('created_by', flat=True))
+        self.assertEqual(len(people), 1, f'one batch holds {len(people)} people\'s documents: {out}')
+        self.assertEqual(sorted(out, key=str), [201, 409])
+
+
+# --- money (MONEY-1, MONEY-2) ----------------------------------------------------------------------------------------
+
+from studio import billing, billing_console  # noqa: E402
+from tests.test_bulk_flow import BulkCase  # noqa: E402
+
+Ledger = models.LedgerEntry
+
+
+def labelled(i):
+    """A distinct note (its own bytes) whose reads A and B agree on SEEN."""
+    return b.note(f'OPERATIVE REPORT {i} (synthetic)', 'Patient DOB: 01/02/1960', f'DOS: {SEEN_US}', 'Findings.')
+
+
+class MoneyCase(BulkCase):
+    def pay(self, cents):
+        account = billing.account_for(self.ws, create=True)
+        return billing.record_payment(account, amount_cents=cents, paid_by=billing.CHECK, reference='Check 3003',
+                                      received_on=timezone.now().date(), requested_by='Dr Synthetic, by phone',
+                                      by=f.user(f'synthetic-billing-operator-{uuid.uuid4().hex[:6]}'),
+                                      nonce=str(uuid.uuid4()))
+
+    def run_all(self):
+        """Every date read (A and B agree), then every round coded through the real stage, then billing's sweep."""
+        from tests.support import rounds as rounds_
+        self.use(agreeing_coder())
+        while (job := Job.objects.filter(kind=jobs.DATE, state=Job.QUEUED).first()) is not None:
+            jobs.run_job(jobs.claim_next())
+        self.use(f.FakeCoder(reader=f.succeeded(rounds_.reader_message(rounds_.READER)),
+                             checker=f.succeeded(rounds_.checker_message(rounds_.CHECKER))))
+        while Job.objects.filter(kind=jobs.CODE, state=Job.QUEUED).exists():
+            jobs.run_job(jobs.claim_next())
+        billing.sweep()
+
+    def charges_per_file(self, files):
+        import hashlib
+        out = []
+        for data in files:
+            encs = Encounter.objects.filter(revisions__number=1, revisions__source_file__sha256=hashlib.sha256(data).hexdigest())
+            out.append(Ledger.objects.filter(encounter__in=encs, kind=billing.DOCUMENT_CHARGE).count())
+        return out
+
+
+@override_settings(BILLING='enforce')
+class AlreadyInThePracticeTests(MoneyCase):
+    """MONEY-1 (MEDIUM): a batch stopped by billing, the payment recorded days later, the same files chosen again in a
+    new tab - a new batch - and the files already coded were made, held, read, coded and charged again ([1, 2, 2])."""
+
+    def test_a_file_the_practice_already_holds_is_never_made_or_charged_again_by_itself(self):
+        files = [labelled(i) for i in range(3)]
+        first = [self.upload(data, again=None) for data in files]  # nothing paid: the first tier's $16
+        self.assertEqual([answer.status_code for answer in first], [201, 201, 409])
+        self.run_all()
+        self.pay(4000)
+        again = [self.upload(data, batch=uuid.uuid4(), again=None) for data in files]  # the page's next batch
+        self.assertEqual([answer.status_code for answer in again], [409, 409, 201], [a.content[:200] for a in again])
+        for answer, doc in zip(again[:2], first[:2]):
+            details = answer.json()['details']
+            self.assertEqual((details['bulk'], details['document']), (bulk.UPLOADED_EARLIER, doc.json()['id']))
+        self.run_all()
+        self.assertEqual(self.charges_per_file(files), [1, 1, 1], 'a file already coded and charged was charged again')
+
+    def test_the_person_may_upload_it_again_anyway_and_a_left_out_one_comes_back(self):
+        data = labelled(9)
+        self.pay(4000)
+        first = self.upload(data, again=None)
+        self.assertEqual(first.status_code, 201)
+        chosen = self.upload(data, batch=uuid.uuid4(), again='yes')  # "Upload these again anyway"
+        self.assertEqual(chosen.status_code, 201, 'the person\'s own choice makes the document')
+        left = self.upload(labelled(10), batch=uuid.uuid4(), again=None)
+        enc = Encounter.objects.get(pk=left.json()['id'])
+        Encounter.objects.filter(pk=enc.pk).update(state=bulk.LEFT_OUT)
+        self.assertEqual(self.upload(labelled(10), batch=uuid.uuid4(), again=None).status_code, 201,
+                         'a file left out is uploaded again to code it')
+
+
+class ConsoleLineTests(MoneyCase):
+    """MONEY-2 (LOW): the console's "Charged to the practice" read 'Not charged yet' for a waiting batch document
+    holding $8.00, and for one left out - never coded, its hold ended."""
+
+    @override_settings(BILLING='enforce')
+    def test_a_waiting_document_reads_held_and_a_left_out_one_not_charged(self):
+        self.pay(4000)
+        waiting = self.uploaded(b.note('OFFICE NOTE 1 (synthetic)', 'Seen.'), again=None)
+        left = self.uploaded(b.note('OFFICE NOTE 2 (synthetic)', 'Seen.'), batch=uuid.uuid4(), again=None)
+        Encounter.objects.filter(pk=left.pk).update(state=bulk.LEFT_OUT)
+        lines = {name: billing_console.encounter_line(self.read(enc))['text']
+                 for name, enc in (('waiting', waiting), ('left_out', left))}
+        self.assertEqual(lines, {'waiting': '$8.00 held until its date of service is known and its coding review finishes',
+                                 'left_out': 'Not charged: left out when its date of service was asked for'})

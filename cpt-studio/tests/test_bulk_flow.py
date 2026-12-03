@@ -59,6 +59,11 @@ class BulkCase(r.CustomerCase, TestCase):
         self.client = self.client_for(self.reviewer)
 
     def upload(self, data=LABELLED, *, client=None, **kwargs):
+        # a test makes a document of each upload, whatever bytes an earlier one had: sent as the page sends a file the
+        # person chose to upload again anyway (REFUTE-3's MONEY-1) - again=None sends the plain file, as the page does
+        again = kwargs.pop('again', 'yes')
+        if again is not None:
+            kwargs['again'] = again
         return b.upload(client or self.client, data, batch=kwargs.pop('batch', self.batch),
                         workspace=kwargs.pop('workspace', self.ws.pk), **kwargs)
 
@@ -256,7 +261,7 @@ class AgreedTests(BulkCase):
         self.assertEqual([(run.purpose, run.requested_model, run.adapter_version) for run in runs],
                          [(bulk.DATE_READER, 'claude-fable-5-2', 'cptstudio-date-reader@3'),
                           (bulk.DATE_VIEWER, 'claude-fable-5-2', 'cptstudio-date-viewer@1'),
-                          (bulk.DATE_REFEREE, 'claude-fable-5-2', 'cptstudio-date-referee@1')])
+                          (bulk.DATE_REFEREE, 'claude-fable-5-2', 'cptstudio-date-referee@2')])
 
     def test_reads_that_disagree_ask_the_referee_whose_sure_pick_of_one_of_them_settles_it(self):
         enc = self.uploaded(b.note('POST-OPERATIVE VISIT (synthetic)', 'Seen on 10/14/2026, four weeks after surgery.',

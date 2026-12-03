@@ -401,6 +401,7 @@ def encounters(request):
             raise ApiError(400, BATCH_FORM)
         membership = _batch_membership(request.user, request.POST.get('workspace'), batch)
     _require_reviewer(membership)
+    again = batch is not None and request.POST.get('again') == 'yes'  # a file the practice holds, sent again (MONEY-1)
     if request.POST.get('synthetic_attestation') not in ('yes', 'true', 'on'):
         raise ApiError(400, 'Confirm that the document is synthetic and contains no real patient information.')
     upload = request.FILES.get('file')
@@ -436,11 +437,16 @@ def encounters(request):
         if encounter is None:
             encounter = intake.create_encounter(
                 membership=membership, user=request.user, title=title, service_date=service_date,
-                insurance=insurance, data=data, filename=filename, text=pasted, client_key=client_key, batch=batch)
+                insurance=insurance, data=data, filename=filename, text=pasted, client_key=client_key, batch=batch,
+                again=again)
     except intake.DuplicateUpload as exc:
         encounter = exc.encounter
     except intake.BatchDuplicate as exc:  # X3: the batch already holds these bytes - its document, nothing made again
         return JsonResponse({'id': str(exc.encounter.pk), 'already_uploaded': True}, status=200)
+    except intake.EarlierDuplicate as exc:  # REFUTE-3's MONEY-1: the practice holds these bytes - its document named
+        raise ApiError(409, bulk.UPLOADED_EARLIER_TEXT, bulk=bulk.UPLOADED_EARLIER, document=str(exc.encounter.pk))
+    except intake.BatchPerson:  # another person's first file of this batch came first (REFUTE-3's R3-ACCESS-6)
+        raise ApiError(409, bulk.BATCH_PERSON_TEXT, bulk=bulk.BATCH_PERSON)
     except intake.BatchFull:
         raise ApiError(409, bulk.BATCH_FULL_TEXT.format(limit=settings.BULK_FILES_PER_BATCH), bulk=bulk.BATCH_FULL)
     except intake.AccessEnded as exc:
@@ -465,9 +471,11 @@ BATCH_DATE = 'A file of a batch carries no date of service: it is read from the 
 def _batch_membership(user, value, batch):
     """The member's active membership of the practice a batch file names (``value``: the practice the page started the
     batch in) - never another practice's, whichever is active now (the lead's ruling D555, X1): 400 when it names none,
-    403 when the member has no active membership of it (their access there ended mid-batch), 409 when the batch holds a
-    document of another practice or another person's document (REFUTE-2's P-PERSON: a colleague signing in on the same
-    browser while a batch runs never has its files put under their name)."""
+    403 when the member has no active membership of it (their access there ended mid-batch) or cannot upload there -
+    read before anything of the batch is (REFUTE-3's R3-ACCESS-5: a viewer was told another practice's batch apart from
+    a new one) - 409 when the batch holds a document of theirs in another practice, or another person's document in this
+    one (REFUTE-2's P-PERSON: a colleague signing in on the same browser while a batch runs never has its files put under
+    their name). Another practice's documents are never read: a batch id used there tells this caller nothing."""
     practice = bulk.practice_id(value)
     if practice is None:
         raise ApiError(400, bulk.BATCH_PRACTICE_TEXT)
@@ -475,9 +483,10 @@ def _batch_membership(user, value, batch):
                   .filter(user=user, workspace_id=practice, active=True).first())
     if membership is None:
         raise ApiError(403, bulk.BATCH_ACCESS_TEXT)
-    if bulk.batch_elsewhere(batch, practice):
+    _require_reviewer(membership)
+    if bulk.batch_elsewhere(batch, practice, user):
         raise ApiError(409, bulk.BATCH_OTHER_PRACTICE_TEXT)
-    if bulk.batch_other_person(batch, user):  # REFUTE-2's P-PERSON: one batch, one person
+    if bulk.batch_other_person(batch, user, practice):  # REFUTE-2's P-PERSON: one batch, one person
         raise ApiError(409, bulk.BATCH_PERSON_TEXT, bulk=bulk.BATCH_PERSON)
     return membership
 

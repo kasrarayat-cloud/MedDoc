@@ -3,13 +3,16 @@ with a batch: studio.api.encounters). Session auth, the client contract, CSRF on
 caller's active membership - another practice's document is refused as one no longer waiting, never told apart - and
 every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_view).
 
-    GET  /api/bulk[?batch=<uuid>]   any member: the practice's bulk documents - with batch, that batch's in every state
-                                    (its progress), else those still waiting for their date (READING, NEEDS_DATE: the
-                                    compact list) - oldest first, at most bulk.LIST_LIMIT, each with where its date came
-                                    from or what the reading found (bulk.row_json). A read of PHI (titles, the note's
-                                    quotes): recorded as member.list, naming the documents shown, before it is served.
-                                    Documents left in READING with no date job are first moved to NEEDS_DATE
-                                    (bulk.sweep, this practice's only).
+    GET  /api/bulk[?batch=<uuid>[&workspace=<uuid>]]
+                                    any member: the practice's bulk documents - with batch, that batch's in every state
+                                    (its progress; workspace: the practice it was started in, the member's own), else
+                                    those waiting for a person's date (NEEDS_DATE: the compact list, the member's own
+                                    first) with how many wait in all (needs_date) and the batches they are in - oldest
+                                    first, at most bulk.LIST_LIMIT, each with where its date came from or what the
+                                    reading found (bulk.row_json). A read of PHI (titles, the note's quotes): recorded as
+                                    member.list, naming the documents shown, before it is served. Documents left in
+                                    READING with no date job are first moved to NEEDS_DATE (bulk.sweep, this practice's
+                                    only).
     POST /api/bulk/dates            an owner or reviewer, a person (an automated account is refused 403: these are
                                     the dates the reads could not settle): {items: [{id, service_date: "YYYY-MM-DD"} | {id,
                                     leave_out: true} | {id, read_again: true} | {id, stop: true}]}, each on its own
@@ -36,6 +39,20 @@ ITEMS_REQUIRED = ('Send items: a list of {"id", "service_date"}, {"id", "leave_o
 FLAGS = ('leave_out', 'read_again', 'stop')  # an item's one act besides a date (REFUTE-3's R3-DATE-2 and Q3-S1)
 
 
+def _member_of(user, value):
+    """The member's active membership of the practice ``value`` names (a batch's own practice, which the page sends
+    with a batch's read: REFUTE-3's R3-ACCESS-3 - a person whose active practice moved mid-batch still reads the batch
+    they started), any role; 400 for no practice, 403 for none of the member's."""
+    practice = bulk.practice_id(value)
+    if practice is None:
+        raise ApiError(400, bulk.BATCH_PRACTICE_TEXT)
+    membership = (models.Membership.objects.select_related('workspace', 'workspace__category')
+                  .filter(user=user, workspace_id=practice, active=True).first())
+    if membership is None:
+        raise ApiError(403, bulk.BATCH_ACCESS_TEXT)
+    return membership
+
+
 @require_GET
 @api_view
 @read_audit.phi_read(read_audit.MEMBER_LIST)
@@ -48,17 +65,26 @@ def bulk_list(request):
         batch = bulk.batch_id(asked[0]) if len(asked) == 1 else None
         if batch is None:
             raise ApiError(400, BATCH_UNREADABLE)
+    named = request.GET.getlist('workspace')
+    if named:  # a batch's read in the practice it was started in
+        if batch is None or len(named) != 1:
+            raise ApiError(400, BATCH_UNREADABLE)
+        membership = _member_of(request.user, named[0])
     bulk.sweep(membership.workspace_id)
     as_of = timezone.now()
-    rows = bulk.list_rows(membership, batch)
+    rows = bulk.list_rows(membership, batch, user=request.user)
     shown = [row['id'] for row in rows]
     filters = {'list': BULK_LIST}
     if batch is not None:
         filters['batch'] = str(batch)
     _recorded(request, read_audit.MEMBER_LIST, workspace_id=membership.workspace_id, encounter_ids=shown,
               count=len(shown), as_of=as_of, filters=filters)
-    waiting = sum(1 for row in rows if row['state'] == bulk.NEEDS_DATE)
-    return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'limit': bulk.LIST_LIMIT,
+    if batch is None:  # every document waiting in the practice, and the batches they are in (REFUTE-3's PAGE-5)
+        waiting, batches = bulk.waiting(membership, request.user)
+    else:
+        waiting, batches = sum(1 for row in rows if row['state'] == bulk.NEEDS_DATE), []
+    return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'batches': batches,
+                                           'limit': bulk.LIST_LIMIT,
                                            'batch': str(batch) if batch is not None else None}, membership))
 
 

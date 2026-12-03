@@ -86,6 +86,20 @@ class BatchFull(Exception):
     """A file of a batch that already holds the most files a batch takes (settings.BULK_FILES_PER_BATCH)."""
 
 
+class EarlierDuplicate(Exception):
+    """A file of a batch whose bytes the practice already holds in a document not left out (REFUTE-3's MONEY-1), sent
+    with no ``again``: its document is named, and nothing is made, held, read, coded or charged."""
+
+    def __init__(self, encounter):
+        super().__init__(str(encounter.pk))
+        self.encounter = encounter
+
+
+class BatchPerson(Exception):
+    """A file of a batch another person's file joined first, read again under the batch's own lock (REFUTE-3's
+    R3-ACCESS-6: two people's first files of one batch at one moment both joined it)."""
+
+
 def _same_document(encounter, data, text):
     first = encounter.revisions.select_related('source_file').order_by('number').first()
     if first is None:
@@ -113,7 +127,7 @@ def find_upload(*, user, workspace, client_key, data=None, text=''):
 
 
 def create_encounter(*, membership, user, title, service_date='', insurance='unknown', data=None, filename='', text='',
-                     client_key=None, batch=None):
+                     client_key=None, batch=None, again=False):
     """Create encounter + revision 1 and queue its first coding round (trigger
     upload) in the same transaction.
 
@@ -129,7 +143,9 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
     practice the batch was started in (studio.api), read again here under its row lock: no longer active, AccessEnded
     and nothing stored (X1); a file the batch already holds in that practice (the same bytes), BatchDuplicate - its
     document - before billing holds anything (X3); a batch already holding settings.BULK_FILES_PER_BATCH files,
-    BatchFull.
+    BatchFull. The batch's own lock (bulk.lock_batch) is taken first, and another person's file of the batch read again
+    under it (BatchPerson); a file whose bytes the practice already holds in a document not left out is
+    EarlierDuplicate - its document - unless ``again`` (the person chose to upload it again anyway: MONEY-1).
     """
     if (data is None) == (not text.strip()):
         raise ValidationError('Provide either a file or pasted text.')
@@ -150,7 +166,7 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
     stored = _Stored()
     try:
         return _create(membership, user, title, service_date, insurance, data, filename, text, media_type, now,
-                       client_key, stored, batch)
+                       client_key, stored, batch, again)
     except IntegrityError:
         # refused inside the transaction, or by its commit (a deferred constraint): rolled back either way. The
         # database's one row per member and key (Encounter.client_key's unique index): the first POST of this attempt
@@ -189,7 +205,7 @@ def _discard(stored):
 
 
 def _create(membership, user, title, service_date, insurance, data, filename, text, media_type, now, client_key,
-            stored, batch=None):
+            stored, batch=None, again=False):
     values = {'service_date': service_date, 'insurance': insurance} if service_date else {'insurance': insurance}
     if batch is not None:  # the bulk upload: its date is read before round 1 (studio.bulk)
         values = bulk.upload_values(insurance, batch)
@@ -209,9 +225,16 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
             wait = bulk.batch_wait(user, batch)  # one batch at a time, read again here (K1: two first files at once)
             if wait:
                 raise BatchWait(wait)
-            existing = bulk.batch_duplicate(membership.workspace_id, batch, hashlib.sha256(data).hexdigest())
+            bulk.lock_batch(batch)  # and a batch's files one at a time, whoever sends them (R3-ACCESS-6)
+            if bulk.batch_other_person(batch, user, membership.workspace_id):
+                raise BatchPerson()
+            digest = hashlib.sha256(data).hexdigest()
+            existing = bulk.batch_duplicate(membership.workspace_id, batch, digest)
             if existing is not None:
                 raise BatchDuplicate(existing)
+            earlier = None if again else bulk.practice_duplicate(membership.workspace_id, digest)
+            if earlier is not None:
+                raise EarlierDuplicate(earlier)
             if bulk.batch_full(membership.workspace_id, batch):
                 raise BatchFull()
         # Release 4 (lane S0's hook; studio.billing is lane BC's): the practice's billing, under its billing account's
