@@ -1247,9 +1247,12 @@ worker's sweep of orphaned runs, as any run is, and the check counts it as no
 answer rather than send it again. From `record` back to `on`: a document whose
 check ran under `record` but whose coding had not finished (queued again by the
 install's parked worker, stopped by a member, or failed and retried later) is
-decided again from the reads it already paid for, with nothing sent, and stops
-when they named another specialty or could not tell; a document coded under
-`record` stays coded. A `switch-back` to release 4.1 shows a document the check
+decided again from the reads it already paid for, and stops when they named
+another specialty or could not tell; a document coded under `record` stays
+coded. A read is sent again there only as anywhere else: one of unknown outcome
+that an operator has since reconciled may be sent again, and when the
+practice's specialties changed meanwhile the reads are made afresh for the new
+set (which may then pass the document). A `switch-back` to release 4.1 shows a document the check
 stopped, and one its practice chose not to code, as "Could not finish", with its
 Retry - which codes it unchecked and charges it once. Nothing on 4.1 refuses
 that Retry: any member may press it, the practice's review agent included, and

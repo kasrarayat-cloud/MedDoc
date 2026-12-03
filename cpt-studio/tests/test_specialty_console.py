@@ -250,6 +250,27 @@ class NameRuleTests(r.CustomerCase, TestCase):
         # another specialty's whole name, alone, stays refused as before
         self.assertEqual(self.create('Orthopedic Surgery', GI).status_code, 409)
 
+    def test_the_console_and_provisioning_read_a_name_alike(self):
+        # REPAIR-2, L4 (the re-check): the console read the rule with accents set aside and provisioning with them
+        # kept, so 'Véin Clinic' was refused by one and made by the other, and 'Gastroentérology Vein Center' the
+        # other way round. One function now applies the rule for both (console.specialty_named).
+        vein, bariatrics = 'Vascular surgery (vein)', 'Bariatrics (weight loss)'
+        corpus = ((GI, 'Véin Clinic', vein), (GI, 'Gastroentérology Vein Center', ''), (GI, 'VEIN CLINIC', vein),
+                  (GI, 'Wéight-Loss Center', bariatrics), (GI, 'Bariatrïcs Partners', bariatrics),
+                  (VEIN, 'Vein and Wéight Loss Center', ''),
+                  (BARIATRICS, 'GASTROENTEROLOGY Associates', 'Gastroenterology'),
+                  (BARIATRICS, 'Weight Loss and Gastroentérology', ''),
+                  (ORTHO, 'Orthopédic Surgery and Vein Center', ''), (GI, 'Synthetic Surgery Center', ''),
+                  (GI, 'Résumé Health', ''))
+        named = re.compile(r"names the (.+) specialty, and this")
+        for slug, name, expected in corpus:
+            with self.subTest(name=name):
+                category = self.categories[slug]
+                found = [named.search(problem or '') for problem in (console.workspace_name_problem(name, category),
+                                                                     provision._new_name_problem(name, slug, category))]
+                self.assertEqual([match.group(1) if match else '' for match in found], [expected, expected])
+                self.assertEqual(console.specialty_named(name, slug, category.name), expected)
+
 
 class SessionTests(r.CustomerCase, TestCase):
     def member_of(self, slug, added=None):

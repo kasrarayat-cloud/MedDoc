@@ -139,9 +139,24 @@ class QuoteTests(SimpleTestCase):
                                document=pdf())
                 self.assertEqual(found.quote_ok, verified)
         # folded characters: white space runs count once
-        spaced = 'ab      c'  # 4 folded characters
-        self.assertTrue(answer(f.specialty_message('other', other=ORTHO, quote=spaced, cite='ab c')).quote_ok)
+        spaced = 'abc      d'  # 5 folded characters, a word of three in them
+        self.assertTrue(answer(f.specialty_message('other', other=ORTHO, quote=spaced, cite='abc d')).quote_ok)
         self.assertFalse(answer(f.specialty_message('other', other=ORTHO, quote=' a  ', cite='a b')).quote_ok)
+
+    def test_a_quote_needs_a_word_of_care(self):
+        # REPAIR-2, L2 (the re-check): the floor of three counted marks, so '...' and a two-letter word with its
+        # period ('up.') verified. The three now count in one word of letters or digits (EGD, TKA): marks make no word.
+        note = ('SYNTHETIC PROCEDURE NOTE\nProcedure: EGD with biopsy. TKA 2019.\nFindings: tricompartmental '
+                'osteoarthritis...\nPlan: to be followed up.\n')
+        cases = (('...', False), ('up.', False), ('. . .', False), ('--- ---', False), ('a b c', False),
+                 ('EGD', True), ('TKA 2019', True), ('osteoarthritis...', True), ('be followed up.', True))
+        for quote, verified in cases:
+            with self.subTest(quote=quote):
+                found = answer(f.specialty_message('other', other=ORTHO, quote=quote), document=paste(note))
+                self.assertEqual(found.quote_ok, verified)
+                cited = answer(f.specialty_message('other', other=ORTHO, quote=quote, cite=note.split('\n', 2)[1]
+                                                   + ' ' + quote))
+                self.assertEqual(cited.quote_ok, verified)
 
     def test_a_one_word_procedure_quote_is_verified_as_whole_words(self):
         note = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy\nFindings: normal mucosa to the cecum.\n'

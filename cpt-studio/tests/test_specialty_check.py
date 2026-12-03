@@ -742,6 +742,79 @@ class RecordThenOnTests(CheckCase):
         self.assertEqual((round_.state, round_.specialty_check['mode'], round_.specialty_check['outcome']),
                          (Round.DONE, 'record', 'other'))
 
+    def test_a_reconciled_unknown_read_is_sent_again_and_install_md_says_so(self):
+        # REPAIR-2, L3: the record-to-on decision reuses the reads already paid for, but DESIGN 4.7 lets a read of
+        # unknown outcome that an operator reconciled be sent again (and a changed set reads afresh, 3.4); INSTALL.md
+        # said "with nothing sent"
+        enc = self.document(KNEE_NOTE)
+        referee = f.succeeded(f.specialty_message('other', other=ORTHO, quote=KNEE, cite=KNEE, text=KNEE_NOTE,
+                                                  sure=True))
+        with override_settings(SPECIALTY_CHECK='record'):
+            self.record_mode(raising(), other(cited=False), reader=failed(BUSY, 529, 'overloaded_error'), c=referee)
+            self.run_next()  # A unknown (missing), B other, a sure referee other: recorded; the reader busy
+        a_run = Run.objects.get(encounter=enc, purpose=fs.TEXT)
+        self.assertEqual(a_run.state, Run.UNKNOWN)
+        self.assertTrue(jobs.reconcile(enc, a_run, f.user('synthetic-reconciling-operator'),
+                                       'Synthetic: the vendor shows no such request.'))
+        self.assertEqual(self.post(enc, 'retry', user=self.agent).status_code, 201)
+        fake = self.use(f.FakeCoder(specialty_text=ours(), specialty_ref=referee))
+        self.run_next()
+        self.assertEqual(fake.roles(), ['specialty_text', 'specialty_ref'])  # the reconciled read and a new referee
+        self.assertEqual((self.round_of(enc).state, self.state_of(enc)), (Round.FAILED, state.OTHER_SPECIALTY))
+        said = ' '.join((ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8').split())
+        start = said.index('From `record` back to `on`')
+        paragraph = said[start:said.index('A `switch-back` to release 4.1', start)]
+        self.assertNotIn('with nothing sent', paragraph)
+        for words in ('reconciled', 'sent again', "practice's specialties changed"):
+            self.assertIn(words, paragraph)
+
+
+class ShownQuoteTests(CheckCase):
+    """REPAIR-2, L1 (the re-check): the check's fold sets Unicode's format characters aside, so a quote a read wrote
+    with a right-to-left override, a zero-width space, a word joiner or a soft hyphen inside it verified - and the page,
+    the API's progress text and the console's card drew it as written: the words after a bidirectional override drawn
+    reversed, as no document's words. Every surface now shows the verified words with such characters removed (one
+    rule, studio.fable.specialty.shown_quote), and the round's record keeps them so."""
+
+    MARKS = ('‮', '⁦', '​', '⁠', '­', '﻿', '‏')
+
+    def test_the_quote_shown_never_carries_a_format_character(self):
+        console = ops.admin_client(f.user('platform-operator-quotes'))
+        for mark in self.MARKS:
+            with self.subTest(mark=f'U+{ord(mark):04X}'):
+                enc = self.document(KNEE_NOTE)
+                quote = f'right total knee{mark} arthroplasty'
+                self.answers(f.succeeded(f.specialty_message('other', other=ORTHO, quote=quote, cite=KNEE,
+                                                             text=KNEE_NOTE)), other(cited=False))
+                self.run_next()
+                round_ = self.round_of(enc)
+                self.assertEqual((round_.failure_kind, round_.specialty_check['reads']['a']['quote_ok']),
+                                 (state.SPECIALTY_STOP, True))
+                shown = 'right total knee arthroplasty'
+                self.assertEqual(round_.specialty_check['quote'], shown)  # the record keeps the shown words
+                text = self.page(enc)['progress']['error']['text']
+                self.assertTrue(text.endswith(f'The document says: «{shown}».'), text[-80:])
+                self.assertNotIn(mark, text)
+                self.assertEqual(specialty.quote_of(round_), (shown, None))
+                opened = console.post(f'/ops/encounters/{enc.pk}/content',
+                                      {'reason': 'practice_check', 'reference': 'Ticket 5523'})
+                self.assertEqual(opened.status_code, 303)
+                card = console.get(f'/ops/encounters/{enc.pk}').content.decode()
+                self.assertIn(f'«{shown}»', card)
+                card_row = card[card.index("The document's words"):]
+                self.assertNotIn(mark, card_row[:card_row.index('</tr>')])
+
+    def test_a_stored_quote_written_before_is_shown_by_the_same_rule(self):
+        # a record kept from before this repair (the raw quote stored) is drawn by the same rule on every surface
+        enc = self.stopped()  # a PDF: the cited words on page 1
+        round_ = self.round_of(enc)
+        raw = 'right total knee‮ arthroplasty, cemented​'
+        Round.objects.filter(pk=round_.pk).update(specialty_check={**round_.specialty_check, 'quote': raw})
+        round_.refresh_from_db()
+        self.assertEqual(specialty.quote_of(round_), (KNEE, 1))
+        self.assertTrue(self.page(enc)['progress']['error']['text'].endswith(f'The document says: «{KNEE}» (page 1).'))
+        self.assertEqual(specialty.card([round_], content=True)['quote'], KNEE)
+
 
 class ChoiceTests(CheckCase):
     def test_code_it_records_who_and_when_and_is_not_checked(self):
@@ -964,6 +1037,60 @@ class ChoiceTests(CheckCase):
         self.assertEqual(self.state_of(enc), state.OTHER_SPECIALTY)
         refused = self.post(enc, 'retry', user=self.agent)  # the choice is still a person's
         self.assertEqual((refused.status_code, refused.json()['error']), (409, jobs.SPECIALTY_PRACTICE_ONLY))
+
+    def begun_past_start_round(self, enc, number):
+        """Round ``number`` made past start_round (release 4.1's Retry, which has no D5 refusal) and begun there: the
+        coder's reader answered, then a member's Stop before the checker (4.1 runs no check: modelled as 'off')."""
+        first = self.round_of(enc, 1)
+        made = Round.objects.create(encounter=enc, revision=first.revision, number=number, trigger=Round.RETRY,
+                                    context=first.context)
+        jobs.enqueue(jobs.CODE, encounter=enc, revision=first.revision, key=f'{jobs.CODE}:{made.pk}',
+                     requested_by=self.reviewer)
+
+        def reader_then_stop(request):
+            jobs.stop_encounter(enc, self.reviewer)
+            return f.succeeded(r.reader_message(r.READER))
+        with override_settings(SPECIALTY_CHECK='off'):
+            self.use(f.FakeCoder(reader=reader_then_stop))
+            self.run_next()
+        made.refresh_from_db()
+        self.assertEqual(made.state, Round.CANCELLED)
+        self.assertIsNotNone(made.reader_run_id)  # begun: its reader paid
+        return made
+
+    def test_a_round_begun_past_start_round_after_dont_code_it_is_never_coded(self):
+        # REPAIR-2, R1 (the re-check's residual): step 3 let a round an earlier release made and began after Don't code
+        # it return before the backstop, so its Resume - the review agent's - coded and charged a not-coded document.
+        # Step 3 now declines after an earlier stopped or not-coded round, and the backstop copies it.
+        for mode in ('on', 'record'):
+            with self.subTest(mode=mode):
+                enc = self.stopped(KNEE_NOTE)
+                self.assertEqual(self.post(enc, 'not-coded', user=self.owner).status_code, 200)
+                self.begun_past_start_round(enc, 2)
+                with override_settings(SPECIALTY_CHECK=mode):
+                    self.assertEqual(self.post(enc, 'resume', user=self.agent).status_code, 201)
+                    fake = self.answers()
+                    self.run_next()
+                self.assertEqual(fake.calls, [])  # no check read, no checker: nothing sent
+                second = self.round_of(enc)
+                self.assertEqual((second.number, second.state, second.failure_kind, second.error),
+                                 (2, Round.FAILED, state.SPECIALTY_NOT_CODED, specialty.NOT_CODED_TEXT))
+                self.assertEqual((second.specialty_check['settled_by'], second.specialty_check['repeated_from']),
+                                 ('repeated', 1))
+                self.assertEqual(self.state_of(enc), state.NOT_CODED)
+
+    def test_a_round_begun_past_start_round_after_a_waiting_stop_repeats_it(self):
+        enc = self.stopped(KNEE_NOTE)
+        first = self.round_of(enc)
+        self.begun_past_start_round(enc, 2)
+        self.assertEqual(self.post(enc, 'resume', user=self.agent).status_code, 201)
+        fake = self.answers()
+        self.run_next()
+        self.assertEqual(fake.calls, [])
+        second = self.round_of(enc)
+        self.assertEqual((second.number, second.state, second.failure_kind, second.error),
+                         (2, Round.FAILED, state.SPECIALTY_STOP, first.error))
+        self.assertEqual(self.state_of(enc), state.OTHER_SPECIALTY)
 
 
 class SeveralSpecialtiesTests(CheckCase):

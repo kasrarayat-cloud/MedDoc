@@ -693,6 +693,24 @@ def name_words(name: str) -> list:
     return [*words, word] if word else words
 
 
+def specialty_named(name: str, slug: str, own_name: str) -> str:
+    """TEN-1's rule, the one function the console (workspace_name_problem) and provisioning
+    (provision._new_name_problem) both apply (REPAIR-2, L4: the two had read accents differently): the name of another
+    specialty than ``slug`` that a new practice's ``name`` holds - its whole name or a part of it
+    (provision.specialty_names), as consecutive whole words by either reading, the console's (accents, marks and case
+    aside: name_reading) or provisioning's (letters and digits, case aside: provision._read) - unless ``name`` also
+    holds one of its own specialty's (``own_name``); '' when it names none."""
+    word_lists = ((name_words(name), name_reading), (provision._words(name), provision._read))
+
+    def holds(specialty_name):
+        names = provision.specialty_names(specialty_name)
+        return any(provision.names_any(words, names, read) for words, read in word_lists)
+    if holds(own_name):
+        return ''
+    return next((other_name for other, (other_name, _) in provision.SPECIALTIES.items()
+                 if other != slug and holds(other_name)), '')
+
+
 def name_reading(name: str) -> str:
     """How two workspace names are compared (refutations r2-r7): every mark dropped (NFKD) before case folding and after
     it, so no mark becomes a letter (r7-1: case folding turns COMBINING GREEK YPOGEGRAMMENI into an iota); then letters
@@ -754,18 +772,12 @@ def workspace_name_problem(name: str, category) -> str:
     # another specialty's name, by either reading of the stored name, the console's and provisioning's (r4, r4-2; r5,
     # r5-3); the stored name is exactly what was typed (plain_name_problem)
     readings = {reading, provision._read(name)} - {''}
-    # REPAIR-1, TEN-1: a specialty's name or a part of it (provision.specialty_names) held in the name as whole words,
-    # by either reading, names it - another's refuses the name unless it holds one of its own specialty's names too
-    word_lists = ((name_words(name), name_reading), (provision._words(name), provision._read))
-
-    def holds(specialty_name):
-        names = provision.specialty_names(specialty_name)
-        return any(provision.names_any(words, names, read) for words, read in word_lists)
-    own = holds(category.name)
     for other, (other_name, _) in provision.SPECIALTIES.items():
-        if other != category.slug and (readings & {name_reading(other_name), provision._read(other_name)}
-                                       or (not own and holds(other_name))):
+        if other != category.slug and readings & {name_reading(other_name), provision._read(other_name)}:
             return f'{name!r} names the {other_name} specialty, and this workspace is {category.name}.'
+    named = specialty_named(name, category.slug, category.name)  # REPAIR-1, TEN-1; REPAIR-2, L4: provisioning's too
+    if named:
+        return f'{name!r} names the {named} specialty, and this workspace is {category.name}.'
     alike = sorted((each.name, each.category.name) for each in Workspace.objects.select_related('category')
                    if name_reading(each.name) == reading)
     if alike:

@@ -129,14 +129,18 @@ def _new_name_problem(workspace_name: str, slug: str, category) -> str:
     if not workspace_name.split():
         return 'A new workspace needs a name.'
     reading = _read(workspace_name)
-    # REPAIR-1, TEN-1: another specialty's name or a part of it, held as whole words, names that specialty - unless
-    # the name holds one of its own specialty's names too (a practice may code several and be named after them all)
-    words = _words(workspace_name)
-    own = names_any(words, specialty_names(SPECIALTIES[slug][0] if slug in SPECIALTIES else category.name), _read)
     for other, (other_name, _) in SPECIALTIES.items():
-        if other != slug and (_read(other_name) == reading
-                              or (not own and names_any(words, specialty_names(other_name), _read))):
+        if other != slug and _read(other_name) == reading:
             return f'{workspace_name!r} names the {other_name} specialty, and this run is for {category.name}.'
+    # REPAIR-1, TEN-1: another specialty's name or a part of it, held as whole words, names that specialty - unless
+    # the name holds one of its own specialty's names too. REPAIR-2, L4: the console's own function
+    # (console.specialty_named), so the two read a name alike - accents and case included; imported here, as the
+    # console imports this module
+    from studio import console
+    own_name = SPECIALTIES[slug][0] if slug in SPECIALTIES else category.name
+    named = console.specialty_named(workspace_name, slug, own_name)
+    if named:
+        return f'{workspace_name!r} names the {named} specialty, and this run is for {category.name}.'
     same = sorted(each.category.name for each in models.Workspace.objects.filter(name=workspace_name)
                   .exclude(category=category).select_related('category'))
     if same:

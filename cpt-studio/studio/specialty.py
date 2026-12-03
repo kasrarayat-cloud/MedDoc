@@ -297,8 +297,8 @@ def quote_of(round_):
     if round_ is None or round_.state != Round.FAILED or round_.failure_kind != state.SPECIALTY_STOP:
         return None
     record = _stored(round_)
-    quote = record.get('quote')
-    if record.get('outcome') not in (OTHER, MIXED) or not isinstance(quote, str) or not quote.strip():
+    quote = fable_specialty.shown_quote(record.get('quote'))  # REPAIR-2, L1: never an invisible or reordering mark
+    if record.get('outcome') not in (OTHER, MIXED) or quote is None:
         return None
     page = record.get('page')
     return quote, (page if type(page) is int else None)
@@ -396,12 +396,15 @@ def gate(job, round_, document, coder):
     # 3. begun before the switch: it already has a reader run - unless the switch reads on and a decision made in record
     # mode, on this round or an earlier one, waits to be applied: the check ran on this document (REPAIR-1, V-1)
     begun = round_.reader_run_id is not None
-    if begun and (current != ON or (round_.number == 1 and not _recorded_stop(own))):
+    if begun and round_.number == 1 and (current != ON or not _recorded_stop(own)):
         return
     earlier = list(Round.objects.filter(encounter_id=round_.encounter_id, number__lt=round_.number)
                    .order_by('-number').values('number', 'state', 'failure_kind', 'error', 'specialty_check'))
     if begun and not _recorded_stop(own) and not any(_recorded_stop(row['specialty_check']) for row in earlier):
-        return
+        if not any(row['state'] == Round.FAILED and row['failure_kind'] in (state.SPECIALTY_STOP,
+                                                                             state.SPECIALTY_NOT_CODED)
+                   for row in earlier):
+            return  # (REPAIR-2, R1: after a stop or Don't code it, step 5 copies it whatever began the round)
     if (any(row['state'] == Round.DONE for row in earlier)
             or any(_passed(row['specialty_check'], current) for row in earlier)):
         return  # 4. coded before, or a pass, a person's choice or the doctor's note type before
@@ -441,7 +444,7 @@ def gate(job, round_, document, coder):
         decision = fable_specialty.decide(a, b, c)
     record = _record(current, decision.outcome, decision.settled_by, slugs, specialty=decision.specialty,
                      found=decision.found if decision.outcome in (OTHER, MIXED) else (),
-                     quote=decision.quote if decision.outcome in (OTHER, MIXED) else None,
+                     quote=fable_specialty.shown_quote(decision.quote) if decision.outcome in (OTHER, MIXED) else None,
                      page=decision.page if decision.outcome in (OTHER, MIXED) else None, why=decision.why,
                      reads={'a': fable_specialty.answer_json(a), 'b': fable_specialty.answer_json(b),
                             'c': fable_specialty.answer_json(c)})
@@ -604,7 +607,7 @@ def card(rounds, *, content: bool):
                      'verified': bool(entry.get('quote_ok')), 'why': entry.get('why') or '',
                      'sure': entry.get('sure')})
     asked = [fable_specialty.SUBJECTS.get(slug, (slug,))[0] for slug in record.get('practice') or ()]
-    quote = shown.get('quote') if isinstance(shown.get('quote'), str) else None
+    quote = fable_specialty.shown_quote(shown.get('quote'))  # REPAIR-2, L1: the same rule as the page's
     return {'round': newest.number, 'stop_round': stop_round.number if stop_round is not newest else None,
             'checked_against': joined(asked), 'outcome': _outcome_line(record, people),
             'stop_outcome': _outcome_line(shown, people) if stop_round is not newest else None,

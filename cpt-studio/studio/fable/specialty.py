@@ -41,8 +41,9 @@ TITLE = 'Document'  # the document block's title on all three reads: never the f
 OURS, OTHER, MIXED, UNSURE = 'ours', 'other', 'mixed', 'unsure'
 VERDICTS = (OURS, OTHER, MIXED, UNSURE)
 NONE = 'none'  # other_specialty: another specialty, none of CPT Studio's
-# a verified quote's length, in folded characters: at least a word of care (REPAIR-1, V-2: twelve refused a one-word
-# procedure such as 'colonoscopy', eleven), at most a passage a page can show
+# a verified quote's length: at least one word of care - QUOTE_MIN letters or digits in a row (REPAIR-1, V-2: twelve
+# folded characters refused a one-word procedure such as 'colonoscopy', eleven; REPAIR-2, L2: marks make no word, so
+# '...' and 'up.' never verify) - and at most QUOTE_MAX folded characters, a passage a page can show
 QUOTE_MIN, QUOTE_MAX = 3, 300
 KEYS = ('verdict', 'practice_specialty', 'other_specialty', 'quote', 'page')
 REFEREE_KEYS = KEYS + ('sure',)
@@ -148,6 +149,28 @@ def fold(text: str) -> str:
             continue
         kept.append('-' if kind == 'Pd' else "'" if kind in ('Pi', 'Pf') or ch in '"\'' else ch)
     return ' '.join(''.join(kept).split())
+
+
+def _has_word(folded: str) -> bool:
+    """Whether ``folded`` holds one word of care: QUOTE_MIN letters or digits in a row (REPAIR-2, L2)."""
+    run = 0
+    for ch in folded:
+        run = run + 1 if ch.isalnum() else 0
+        if run >= QUOTE_MIN:
+            return True
+    return False
+
+
+def shown_quote(text) -> Optional[str]:
+    """The verified words as every surface shows them - the page, the API's progress text and the console's card, and
+    the round's record (REPAIR-2, L1): the quote as the read wrote it, with the characters the check's fold set aside
+    removed - Unicode's format characters (Cf: a bidirectional override or isolate, a zero-width space, a word joiner,
+    a soft hyphen) and every other control character - and each run of white space one space. So nothing invisible or
+    reordering is drawn as the document's words; None when nothing is left."""
+    if not isinstance(text, str):
+        return None
+    kept = ''.join(ch for ch in text if ch.isspace() or unicodedata.category(ch) not in ('Cf', 'Cc'))
+    return ' '.join(kept.split()) or None
 
 
 def _within(quote: str, text: str) -> bool:
@@ -287,7 +310,7 @@ def _verified(quote: str, message, document):
     folded text of a text document, or inside the folded cited_text of one of this answer's own citations that
     fable_answers.located places in the document - the page that citation names (None for text). Else (False, None)."""
     folded = fold(quote)
-    if not QUOTE_MIN <= len(folded) <= QUOTE_MAX:
+    if len(folded) > QUOTE_MAX or not _has_word(folded):
         return False, None
     source = document.stored_block.get('source') if isinstance(document.stored_block, dict) else None
     if isinstance(source, dict) and source.get('type') == 'text':
