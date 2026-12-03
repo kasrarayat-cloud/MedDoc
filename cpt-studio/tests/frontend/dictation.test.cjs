@@ -1566,7 +1566,11 @@ function liveDocument(extra = {}) {
     get hidden() { return el.attr('hidden') !== null; }, set hidden(value) { if (value) el.attrs.hidden = ''; else delete el.attrs.hidden; },
     value: el.attrs.value || '', focus() {}, setAttribute(name, value) { el.attrs[name] = String(value); },
   } : null);
-  const find = selector => { try { return root.all(selector); } catch { return []; } };
+  // the page's own selectors scoped to #main ('#main button, #main textarea') read the drawing, which is #main's content
+  // (repair 3: they matched nothing here before, so the page's read-only drawing was never seen by a test)
+  // (mini_dom reads one selector at a time: a list is read part by part, in its order)
+  const one = part => { try { return root.all(part.trim().replace(/^#main\s+/, '')); } catch { return []; } };
+  const find = selector => selector.split(',').flatMap(one);
   const doc_ = { hidden: false, cookie: '', body: { dataset: {} }, addEventListener() {},
     querySelector: selector => (selector === '#main' ? main : extra[selector] || wrap(find(selector)[0])),
     querySelectorAll: selector => [...find(selector).map(wrap), ...Object.entries(extra).filter(([key]) => key === selector).map(([, el]) => el)] };
@@ -3652,11 +3656,12 @@ test('D609-2: Sign first asks for the check of the chosen lines, the review is r
   assert.equal(dialog.open, false, 'no Sign box before the check');
   assert.match(screen.main.innerHTML, /<p class="checking" id="lineCheck" role="status">Checking the lines you chose against your dictation…<\/p>/);
   assert.equal(screen.find('#signButton')[0].attr('disabled'), '', 'Sign is off while the check is out');
-  assert.ok(screen.find('#main button').every(button => button.attr('disabled') !== null), 'read only while the check is out');
+  const drawnButtons = screen.find('button');
+  assert.ok(drawnButtons.length > 3 && drawnButtons.every(button => button.attr('disabled') !== null), 'read only while the check is out');
   click({ action: 'delete-sentence', sentence: 's1' });
   await settle();
   assert.equal(requests.filter(request => request.url.endsWith('/note')).length, 0, 'no act is sent while the check is out');
-  assert.equal(screen.state.error.noteError, D.CHECKING_TEXT, 'and that is said, never swallowed');
+  assert.equal(screen.state.error.noteError, 'Checking the lines you chose against your dictation…', 'and that is said, never swallowed');
   state = 'done';
   timers.advance(3000);  // the poll reads the check's end
   await settle(20);
@@ -3719,4 +3724,269 @@ test('D609-4: a poll that fails while the check is out keeps the review and read
   assert.doesNotMatch(screen.main.innerHTML, /Checking the lines you chose/, 'read again: the check has ended');
   assert.equal(screen.find('#signButton')[0].attr('disabled'), null);
   D.endAll('test');
+});
+
+// --- repair 3: round 3's page findings (SIGN3-1, R3PG-1 to R3PG-5), each ported from its verified reproduction ---------
+// A document whose screens' boxes exist only while their screen is drawn, each drawn anew hidden and empty (the real
+// DOM), and whose status line follows the drawn markup (the status screen's own "same step" reading).
+const R3_BOXES = ['dictateError', 'statusError', 'listError', 'messageError', 'noteError', 'wordsError', 'signedError', 'failedError'];
+function r3Screen(patient = '') {
+  const screen = formDocument(patient);
+  const els = screen.els;
+  for (const id of R3_BOXES) els[`#${id}`] = element({ tagName: 'P', hidden: true, textContent: '' });
+  els['#statusWords'] = element({ tagName: 'P', textContent: '' });
+  const drawn = new Set();
+  let html = '';
+  let words = null;
+  Object.defineProperty(els['#main'], 'innerHTML', { configurable: true, get() { return html; }, set(value) {
+    html = String(value);
+    drawn.clear();
+    for (const id of R3_BOXES) if (html.includes(`id="${id}"`)) { drawn.add(id); Object.assign(els[`#${id}`], { textContent: '', hidden: true }); }
+    const match = /id="statusWords"[^>]*>([^<]*)</.exec(html);
+    words = match ? match[1] : null;
+    els['#statusWords'].textContent = words || '';
+    if (html.includes('id="talk"')) els['#talk'].disabled = true;
+    if (html.includes('id="finishButton"')) els['#finishButton'].disabled = true;
+  } });
+  const inner = screen.doc.querySelector;
+  screen.doc.querySelector = selector => {
+    const id = selector.startsWith('#') ? selector.slice(1) : '';
+    if (R3_BOXES.includes(id)) return drawn.has(id) ? els[selector] : null;
+    if (selector === '#statusWords') return words === null ? null : els[selector];
+    if (selector === '#statusPaused') return null;
+    return inner(selector);
+  };
+  screen.shown = () => R3_BOXES.filter(id => drawn.has(id) && !els[`#${id}`].hidden && String(els[`#${id}`].textContent || ''))
+    .map(id => `${id}: ${els[`#${id}`].textContent}`);
+  return screen;
+}
+const NOT_AVAILABLE = { status: 400, body: { error: 'That note type is not available. Choose another.' } };
+const BUSY_503 = { status: 503, body: { error: 'The server could not do this just now. Try again in a moment.' } };
+
+async function startFailedOnce(screen) {
+  // a new dictation's first take, its start failing for a passing reason: "kept on this page"
+  model.ids = [DICTATION_ID];
+  let sent = 0;
+  model.hold = (url, init) => (init.method === 'POST' && url === '/api/dictations' && ++sent === 1 ? 'before' : false);
+  hash.value = '#new';
+  await D.route();
+  await chooseAndTick(screen.els);
+  const node = FakeNode.made.at(-1);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, 20));
+  D.talkUp();
+  node.feed(tone(48000, 0.5));
+  await settle(20);
+  held.shift().release({ status: 503, body: { error: 'Try again later.' } });
+  await settle(20);
+}
+
+test('R3PG-1: a Discard the server refuses never leaves "The recording reached the server" said of a take it let go, and says the loss', async () => {
+  reset();
+  useModel();
+  const row = modelRow(DICTATION_ID, START_KEY);
+  model.rows.set(DICTATION_ID, row);
+  const screen = r3Screen('');
+  doc = screen.doc;
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle(20);
+  await takeOn(FakeNode.made.at(-1), 3);
+  model.segmentsDown = true;
+  doc.hidden = true;
+  D.onVisibility();
+  await settle(20);
+  doc.hidden = false;
+  D.onVisibility();
+  await settle(20);
+  const serve = respond;
+  respond = (url, init) => (url.endsWith('/discard') ? BUSY_503 : serve(url, init));
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  model.segmentsDown = false;
+  for (let i = 0; i < 40; i++) { timers.advance(1000); await settle(10); }
+  assert.equal(row.segments.size, 0, 'the take was let go by the Discard');
+  assert.ok(!screen.shown().some(line => line.includes(D.SENT_AGAIN_TEXT)), '"reached the server" is not said of it');
+  assert.ok(screen.shown().some(line => line.includes('What you recorded since it last reached the server was not kept.')),
+    'the refused Discard says what it let go');
+  D.endAll('test');
+});
+
+test('R3PG-2: a loss landing while his list could not be read is shown in the screen drawn, not only the hidden live region', async () => {
+  reset();
+  useModel();
+  const screen = r3Screen('ZZPATIENTZZ Alpha');
+  doc = screen.doc;
+  await startFailedOnce(screen);
+  const serve = respond;
+  respond = (url, init) => ((init.method || 'GET') === 'GET' && url === '/api/dictations' ? BUSY_503 : serve(url, init));
+  hash.value = '';
+  await D.route();
+  await settle(20);
+  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations' ? NOT_AVAILABLE : serve(url, init));
+  for (let i = 0; i < 70; i++) { timers.advance(1000); await settle(10); }
+  assert.ok(screen.shown().some(line => /not kept/.test(line)), screen.shown().join(' | '));
+  D.endAll('test');
+});
+
+test('R3PG-3: a loss said on another dictation\'s Transcribing screen is still said after that screen moves to its next step', async () => {
+  reset();
+  useModel();
+  model.rows.set(SECOND_ID, modelRow(SECOND_ID, KEY_B, { state: 'transcribing' }));
+  const screen = r3Screen('ZZPATIENTZZ Alpha');
+  doc = screen.doc;
+  await startFailedOnce(screen);
+  hash.value = '';
+  await D.route();
+  await settle(20);
+  hash.value = `#d/${SECOND_ID}`;
+  await D.route();
+  await settle(20);
+  const serve = respond;
+  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations' ? NOT_AVAILABLE : serve(url, init));
+  for (let i = 0; i < 70 && !screen.shown().length; i++) { timers.advance(1000); await settle(10); }
+  assert.ok(screen.shown().some(line => /not kept/.test(line)), 'said on the Transcribing screen');
+  model.rows.get(SECOND_ID).state = 'writing';
+  timers.advance(3500);
+  await settle(20);
+  assert.equal(screen.els['#statusWords'].textContent, 'Writing the note', 'the screen moved on');
+  assert.ok(screen.shown().some(line => /not kept/.test(line)), 'and the loss is still said there');
+  D.endAll('test');
+});
+
+test('R3PG-4: Finish pressed twice while it waits for a pause sends one Finish, drawn off, and arms nothing while it is out', async () => {
+  reset();
+  useModel();
+  const row = modelRow(DICTATION_ID, START_KEY);
+  model.rows.set(DICTATION_ID, row);
+  const screen = r3Screen('');
+  doc = screen.doc;
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle(20);
+  await takeOn(FakeNode.made.at(-1), 3);
+  model.hold = url => (url.endsWith('/segments') || url.endsWith('/finish') ? 'before' : false);
+  doc.hidden = true;
+  D.onVisibility();
+  await settle(20);
+  doc.hidden = false;
+  D.onVisibility();
+  await settle(20);
+  const first = D.finishDictation();
+  await settle(10);
+  assert.equal(screen.els['#finishButton'].disabled, true, 'Finish is drawn off while it waits for the pause');
+  const second = D.finishDictation();
+  await settle(10);
+  letGo();  // the piece is stored; one /finish goes out
+  await settle(30);
+  assert.deepEqual(held.map(entry => entry.url), [`/api/dictations/${DICTATION_ID}/finish`], 'one Finish, not two');
+  held.shift().release(BUSY_503);
+  await settle(30);
+  await first;
+  await second;
+  assert.equal(screen.els['#finishButton'].disabled, false, 'its failure gives Finish back');
+  D.endAll('test');
+});
+
+test('R3PG-5: a start in flight when its dictation is discarded on another screen leaves nothing on the server, its answer lost', async () => {
+  reset();
+  useModel();
+  model.ids = [DICTATION_ID, SECOND_ID, '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d'];
+  let mode = 'lose';
+  model.hold = (url, init) => {
+    if (!(init.method === 'POST' && url === '/api/dictations')) return false;
+    return mode === 'lose' ? 'after' : mode === 'slow' ? 'before' : false;
+  };
+  const serve = respond;
+  respond = (url, init) => {
+    const answer = serve(url, init);
+    const discarded = /^\/api\/dictations\/([0-9a-f-]{36})\/discard$/.exec(url);
+    if (discarded && answer.status === 200) model.rows.delete(discarded[1]);
+    return answer;
+  };
+  const screen = r3Screen('ZZPATIENTZZ Alpha');
+  doc = screen.doc;
+  hash.value = '#new';
+  await D.route();
+  await chooseAndTick(screen.els);
+  const node = FakeNode.made.at(-1);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, 2));
+  D.talkUp();
+  node.feed(tone(48000, 0.5));
+  await settle(20);
+  mode = 'slow';
+  letGo('lost');  // made; its answer lost
+  await settle(20);
+  timers.advance(2500);  // sent again, slowly
+  await settle(20);
+  mode = 'pass';
+  hash.value = '';
+  await D.route();
+  await settle(20);
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle(20);
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  letGo('lost');  // the slow start reaches the server after the Discard; its answer is lost
+  await settle(20);
+  for (let i = 0; i < 300; i++) { timers.advance(1000); await settle(5); }
+  assert.deepEqual([...model.rows.values()].filter(row => !row.discarded).map(row => row.id), [],
+    'nothing he discarded is on the server');
+  D.endAll('test');
+});
+
+test('SIGN3-1: a note whose Sign is answering, opened again meanwhile, is read only and says so; its answer redraws it; another note acts freely', async () => {
+  for (const other of [false, true]) {
+    reset();
+    const review = resolved(REVIEW());
+    const second = resolved(REVIEW());
+    const detailOf = (id, state) => ({ id, state, template: { id: 'gi.colonoscopy', version: 1 }, review: id === DICTATION_ID ? review : second,
+      transcript: { machine: null, doctor: { text: 'w' } }, times: { signed: 'Signed 14 Jan 2027, 9:30 PM PST' } });
+    let signed = false;
+    const dialog = dialogElement();
+    const screen = liveDocument({ '#signDialog': dialog, '#signText': element({ tagName: 'P' }) });
+    doc = screen.doc;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST' && url.endsWith('/sign')) return { hold: true };
+      if ((init.method || 'GET') === 'POST') return { status: 200, body: { dictation: SECOND_ID, draft: 7, edits: 1, decisions: 0, open: 0 } };
+      if (url === '/api/dictations') return { status: 200, body: { dictations: [] } };
+      const id = url.endsWith(SECOND_ID) ? SECOND_ID : DICTATION_ID;
+      return { status: 200, body: detailOf(id, id === DICTATION_ID && signed ? 'signed' : 'review') };
+    };
+    hash.value = `#d/${DICTATION_ID}`;
+    await D.route();
+    await settle(20);
+    click({ action: 'sign' });
+    click({ action: 'sign-go' });
+    await settle(20);
+    hash.value = '';  // Back to his list while the Sign answers
+    await D.route();
+    await settle(20);
+    hash.value = `#d/${other ? SECOND_ID : DICTATION_ID}`;
+    await D.route();
+    await settle(20);
+    const before = requests.filter(request => request.url.endsWith('/note')).length;
+    click({ action: 'delete-sentence', sentence: 's1' });
+    await settle(20);
+    const deletes = requests.filter(request => request.url.endsWith('/note')).length - before;
+    if (other) {
+      assert.equal(deletes, 1, 'another note\'s act is not held by this Sign');
+    } else {
+      const reopened = screen.find('button');
+      assert.ok(reopened.length > 3 && reopened.every(button => button.attr('disabled') !== null), 'the reopened note is read only');
+      assert.equal(deletes, 0, 'its Delete is not sent');
+      assert.equal(screen.state.error.noteError, 'This note is being signed. Wait for the signature to finish.', 'and that is said');
+      signed = true;
+      held.shift().release({ status: 200, body: { dictation: DICTATION_ID, signature: 'x', state: 'signed', text_sha256: 'y', files: [] } });
+      await settle(30);
+      assert.equal(D.page.screen, 'signed', 'the Sign\'s answer redraws the note opened again');
+    }
+    D.endAll('test');
+  }
 });

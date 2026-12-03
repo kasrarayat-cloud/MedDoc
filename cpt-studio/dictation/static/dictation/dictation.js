@@ -72,6 +72,10 @@ const LEFT_NOT_KEPT_TEXT = 'What you recorded for the dictation you left was not
 const CHECKING_TEXT = 'Checking the lines you chose against your dictation…';
 const CHECK_NOTE_TEXT = 'Sign first checks the lines you chose against your dictation.';
 const CHOSEN_TEXT = 'Your one-click line';
+// SIGN3-1: a note whose Sign is answering is drawn read only wherever it is opened, and an act on it says why
+const SIGNING_TEXT = 'This note is being signed. Wait for the signature to finish.';
+// R3PG-1: a Discard the server refused, after what was recorded and not yet stored had been let go with it
+const DISCARD_LOST_TEXT = 'What you recorded since it last reached the server was not kept.';
 // PAGE-8: every Discard asks first; a discard deletes at once and for good
 const DISCARD_TEXT = 'Discard this dictation? Its recording, its words and its note are deleted at once and cannot be brought back.';
 // ID-1, PAGE-2: Sign signs exactly the lines drawn on the screen, never a line an open box hides
@@ -1944,7 +1948,7 @@ const page = {
   leaving: false, outdated: false, poll: 0, editing: null, ask: null, startKey: '', starting: null, editingName: false,
   printName: '', chosen: '', plays: 0, onCap: null, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
   acting: 0, late: [], drawnNav: 0, signing: null, discarding: null,
-  signingNow: false, notice: '', refused: new Map(),  // repair 2: a Sign answering; a loss to say; refused dictations
+  signingNow: '', notice: '', refused: new Map(),  // repair 2: the note whose Sign answers; a loss to say; refused ones
   lineCheck: null,  // D609: the check his Sign asked for ({nav, id, draft}): its end opens the Sign box
 };
 
@@ -1986,6 +1990,9 @@ function draw(html) {
   const main = $('#main');
   if (main) main.innerHTML = html;
   page.drawnNav = page.nav;  // the screen now drawn takes acts; one being left does not (PA-1)
+  // R3PG-3: a loss of a screen he left is said again by every drawing - a poll's included - until he leaves this one
+  const box = page.notice ? ERROR_BOXES[page.screen] : '';
+  if (box) showError(box, page.notice);
 }
 
 function showError(id, message) {
@@ -2058,6 +2065,7 @@ function pauseRecording(reason) {
   // page.pauses, where every release, end and Finish still reaches it
   page.pauses.add(recorder);
   if (page.recorder === recorder) page.recorder = null;
+  let wipedBefore = false;
   recorder.pausing = (async () => {
     await null;  // recorder.pausing is set before any of the pause runs (a worklet's answer may call back at once)
     await recorder.pause(reason);
@@ -2066,6 +2074,7 @@ function pauseRecording(reason) {
       if (recorder.dictationId) await recorder.sent().catch(() => {});
     }
   })().then(() => {
+    wipedBefore = recorder.wiped;
     if (recorder.dictationId) {
       // what is stored, and the capture counts of every take so far (V1-D-24: Finish sends them all, not the last arm's),
       // under its own dictation: another dictation's pause ending later never overwrites it (PA-3)
@@ -2075,7 +2084,8 @@ function pauseRecording(reason) {
         capture: { ...recorder.capture } });
     }
     // everything it recorded stored: the doctor told it was not reaching the server (FAIL-2) is told it did
-    const kept = Boolean(recorder.dictationId) && !recorder.queue.length && !recorder.failed;
+    // R3PG-1: a take a Discard let go (wiped) was not kept, whatever its emptied queue reads
+    const kept = Boolean(recorder.dictationId) && !wipedBefore && !recorder.queue.length && !recorder.failed;
     const told = recorder.told || (unsent && kept);
     recorder.wipe();  // a segment the server refused is lost, and said; nothing is kept in memory
     page.pauses.delete(recorder);
@@ -2200,6 +2210,7 @@ async function showList() {
   } catch (error) {
     // PG2-6: a list read the doctor has left (Back to his recording) draws nothing over the screen he is on
     if (page.nav === nav && page.screen === 'list' && error.status !== 401 && error.status !== 404) {
+      page.screen = 'message';  // R3PG-2: its own box says a loss that arrives while it shows (never the hidden region only)
       draw(messageView('Your dictations', error.message));
     }
   }
@@ -2236,8 +2247,8 @@ async function openDictation(id, { poll = false } = {}) {
       }, POLL_MS * 4);
       return;
     }
-    draw(messageView('Dictation', error.message));
     page.screen = 'message';  // DR2AP-7: an act's refusal said after this read lands in this screen's own box
+    draw(messageView('Dictation', error.message));
     return;
   }
   if (page.nav !== nav || page.dictationId !== id) return;  // the doctor went elsewhere meanwhile: nothing is drawn
@@ -2250,8 +2261,9 @@ async function openDictation(id, { poll = false } = {}) {
     const words = state === 'writing' ? 'Writing the note' : 'Transcribing';
     // a poll that finds the same step leaves the screen as drawn, so a refused Discard stays shown
     const same = $('#statusWords')?.textContent === words && Boolean($('#statusPaused')) === paused(detail);
-    if (!(poll && page.screen === 'status' && same)) draw(statusView(detail, words));
-    page.screen = 'status';
+    const redraw = !(poll && page.screen === 'status' && same);
+    page.screen = 'status';  // set before the drawing, which says a kept loss in this screen's own box (R3PG-3)
+    if (redraw) draw(statusView(detail, words));
     page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'status') openDictation(id, { poll: true }); }, POLL_MS);
     return;
   }
@@ -2564,8 +2576,8 @@ function startRefused(form, error) {
 // there it is kept as the notice the list says at each drawing, until the doctor leaves it.
 function tellLoss(message) {
   announce(message);
+  page.notice = message;  // R3PG-3: kept for every screen, which says it again at each drawing
   const box = ERROR_BOXES[page.screen];
-  if (page.screen === 'list' || !(box && $(`#${box}`))) page.notice = message;
   if (box) showError(box, message);
 }
 
@@ -2649,7 +2661,7 @@ async function finishDictation() {
   const recorder = page.recorder;
   const form = page.form;
   const nav = page.nav;
-  if (!form) return;
+  if (!form || form.finishing) return;  // R3PG-4: a second press while Finish is out sends nothing (its button is off)
   form.finishing = true;  // DR2AP-1: no recorder is armed while Finish is out
   let finished = false;
   try {
@@ -2666,6 +2678,8 @@ async function finishing(recorder, form, nav) {
   if (!recorder) {
     // a pause of this dictation still sending: Finish waits for it, then counts what it stored
     const pausing = [...page.pauses].find(other => other.form === form || samePause(form, other));
+    const finish = $('#finishButton');
+    if (finish) finish.disabled = true;  // R3PG-4: drawn off on this path too, as on the recorder's
     if (pausing) {
       setTalk(false);
       announce(SENDING_TEXT);
@@ -2674,12 +2688,16 @@ async function finishing(recorder, form, nav) {
     }
     // nothing armed now: Finish sends what is stored, as this page paused it or as lane A's detail lists it
     const stored = resumeOf(form.dictationId) || (page.dictation ? storedOf(page.dictation) : null);
-    if (!stored || !form.dictationId) return;
+    if (!stored || !form.dictationId) {
+      if (finish && page.nav === nav) finish.disabled = false;
+      return;
+    }
     try {
       await sendFinish(form.dictationId, stored, stored.capture, form.key);
       if (page.nav === nav) go('');
       return true;
     } catch (error) {
+      if (finish && page.nav === nav) finish.disabled = false;
       if (page.nav === nav && error.status !== 401 && error.status !== 404) showError('dictateError', error.message);
     }
     return;
@@ -2759,6 +2777,13 @@ async function discardDictation() {
   const form = page.screen === 'dictate' ? page.form : null;
   const nav = page.nav;
   const id = page.screen === 'dictate' ? (form?.dictationId || '') : page.dictationId;
+  // R3PG-1: what this Discard lets go before the server answers - audio recorded and not yet stored - is said if the
+  // server then refuses it (the dictation stays, without that audio)
+  const unsent = recorder => !recorder.wiped && (recorder.queue.length > 0 || recorder.offset * 2 > recorder.stored.bytes);
+  const letGo = [page.recorder, ...(form ? form.recorders : []), ...page.pauses].filter(Boolean);
+  const key0 = form?.key || text(page.dictation?.client_key);
+  const lost = letGo.some(recorder => (recorder.form === form || (key0 && recorder.startKey === key0) || (id && recorder.dictationId === id))
+    && unsent(recorder));
   if (page.recorder && (!form || page.recorder.form === form)) {
     page.recorder.end('discard');
     page.recorder = null;
@@ -2774,7 +2799,14 @@ async function discardDictation() {
     if (other.form === form || !((key && other.startKey === key) || (id && other.dictationId === id))) continue;
     other.end('discard');
     page.pauses.delete(other);
-    if (other.form) Object.assign(other.form, { dictationId: other.form.dictationId || id, discarded: true, startBody: null });
+    if (other.form) {
+      // R3PG-5: a start of that screen in flight now may reach the server after the deletion and make it anew: its form
+      // keeps its start, so its answer - or, lost, the start asked again - names what to discard late; a start waiting
+      // to be sent again is never sent (DR2AP-2)
+      const inFlight = Boolean(other.form.starting) && !other.form.retrying;
+      other.form.discarded = true;
+      if (!inFlight) Object.assign(other.form, { dictationId: other.form.dictationId || id, startBody: null });
+    }
   }
   holdPings(false);
   dropPlayer();
@@ -2791,8 +2823,9 @@ async function discardDictation() {
   } catch (error) {
     if (page.nav === nav && error.status !== 401 && error.status !== 404) {
       if (form) form.discarded = false;
-      showError(ERROR_BOXES[page.screen] || 'dictateError', error.message);
-      announce(error.message);
+      const said = lost ? `${error.message} ${DISCARD_LOST_TEXT}` : error.message;
+      showError(ERROR_BOXES[page.screen] || 'dictateError', said);
+      announce(said);
     }
   }
 }
@@ -2893,6 +2926,12 @@ function showNote(detail) {
   }
   page.words = machineWords(detail);
   draw(noteView(page.shell, detail, page));
+  if (page.signingNow === detail.id) {
+    // SIGN3-1: this note's Sign is answering (asked on an earlier screen of it): drawn read only, its answer redraws it
+    for (const control of $$('#main button, #main textarea')) control.disabled = true;
+    showError('noteError', SIGNING_TEXT);
+    return;
+  }
   const check = lineCheckOf(detail.review);
   if (check === 'checking') {
     // D609: read only while the check is out (its answer redraws the review), polled until it ends
@@ -2915,7 +2954,11 @@ async function noteAct(op) {
   const id = page.dictationId;
   const draft = page.dictation?.review?.draft;
   const nav = page.nav;
-  if (!id || !Number.isSafeInteger(draft) || page.signingNow) return;  // SIGN2-2: nothing is sent while a Sign answers
+  if (!id || !Number.isSafeInteger(draft)) return;
+  if (page.signingNow === id) {  // SIGN2-2, SIGN3-1: nothing of this note is sent while its Sign answers, and that is said
+    showError(ERROR_BOXES[page.screen] || 'noteError', SIGNING_TEXT);
+    return;
+  }
   if (lineCheckOf(page.dictation?.review) === 'checking') {  // D609: read only while the check is out, and said
     showError('noteError', CHECKING_TEXT);
     return;
@@ -3083,7 +3126,7 @@ async function signGo() {
     return;
   }
   page.acting += 1;
-  page.signingNow = true;  // SIGN2-2: no act of the note is sent while its Sign answers; its buttons are off
+  page.signingNow = id;  // SIGN2-2, SIGN3-1: no act of this note is sent while its Sign answers; its buttons are off
   for (const control of $$('#main button, #main textarea')) control.disabled = true;
   let refused = null;
   try {
@@ -3091,10 +3134,19 @@ async function signGo() {
   } catch (error) {
     refused = error;
   } finally {
-    page.signingNow = false;
+    page.signingNow = '';
     if (page.nav === nav) page.acting = Math.max(0, page.acting - 1);
   }
-  if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
+  if (page.nav !== nav) {
+    // SIGN3-1: the doctor went elsewhere - and when that is this same note, opened again meanwhile from a read taken
+    // before the Sign answered, it is read again now, so it shows what the Sign did (and its refusal, in its own box)
+    if (page.dictationId !== id || (refused && (refused.status === 401 || refused.status === 404))) return;
+    if (!['note', 'signed', 'message'].includes(page.screen)) return;
+    const again = page.nav;
+    await openDictation(id);
+    if (refused && page.nav === again) showError(ERROR_BOXES[page.screen] || 'noteError', refused.message);
+    return;
+  }
   if (refused && (refused.status === 401 || refused.status === 404)) return;
   if (!refused) dropPlayer();
   await openDictation(id);
@@ -3108,7 +3160,7 @@ async function checkLines() {
   const id = page.dictationId;
   const draft = page.dictation?.review?.draft;
   const nav = page.nav;
-  if (!id || !Number.isSafeInteger(draft) || page.acting || page.signingNow) return;
+  if (!id || !Number.isSafeInteger(draft) || page.acting || page.signingNow === id) return;
   page.acting += 1;
   const sign = $('#signButton');
   if (sign) sign.disabled = true;
@@ -3427,7 +3479,7 @@ if (typeof module === 'object' && module.exports) {
     NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn, startLineEdit, LEFT_NOT_KEPT_TEXT, tellLoss,
     sayPauses, refusalOf,
     // repair 3 (laneINT2/REVIEW-REPAIR-3.md; D609)
-    CHECKING_TEXT, CHECK_NOTE_TEXT, CHOSEN_TEXT, lineCheckOf, checkLines,
+    CHECKING_TEXT, CHECK_NOTE_TEXT, CHOSEN_TEXT, lineCheckOf, checkLines, SIGNING_TEXT, DISCARD_LOST_TEXT,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();
