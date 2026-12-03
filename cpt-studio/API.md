@@ -72,8 +72,10 @@ reload by the client header (below) before any of these is read, so it never rea
 
 - Encounter `state` (with `state_label`): `processing` (Processing), `stopped` (Stopped), `failed` (Could not finish),
   `awaiting_answer` (Questions for you), `needs_review` (Needs your review), `ready` (Ready for approval), `reviewed`
-  (Reviewed), `no_codes` (No codes found), and `earlier` (Earlier review: a record of the earlier system, with no
-  coding round; Review again codes it).
+  (Reviewed), `no_codes` (No codes found), `other_specialty` (Other specialty?: D572, the specialty check stopped it
+  before coding - it waits for a person at the practice to choose Code it or Don't code it), `not_coded` (Not coded:
+  the practice chose Don't code it; final, never charged), and `earlier` (Earlier review: a record of the earlier system,
+  with no coding round; Review again codes it). The session's `counts.states` carries both new states as integers.
 - `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `answering` (release 3:
   the codes and the second check are in, and the coding review looks for the answers to its questions in the
   document), `done`, `failed`, `stopped`, `earlier`.
@@ -411,6 +413,24 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 - Neither is offered, and both answer `409 "Whether the last coding finished is not known yet. It can run again once
   it has been checked."`, while a request of the round may have reached the coding service with its outcome unknown
   and no platform operator has reconciled it.
+- D572, the specialty check: before a document's first coding, two Fable reads (and a referee when they disagree)
+  decide whether it is the work of one of the practice's specialties. A document it stops reads `other_specialty`;
+  its `progress.error.text` is the stop's sentence and, when the check verified the words of another specialty's care
+  in the document, `The document says: «...» (page n).` Its `retry` is **Code it**: offered (`can_retry`) to an owner
+  or reviewer, it codes the document (never checked again), charged once like any document, recording who and when;
+  refused `409 "Only a person at the practice can choose this. Sign in as yourself to choose."` to an automated agent.
+  Answers, a date correction and Resume are refused `409 "This document was stopped before coding. Choose Code it or
+  Don't code it first."` (Resume: `409` no stopped round). For a `not_coded` document `retry`, answers and a correction
+  answer `409 "This document was not coded, by your practice's choice. To code it, upload it again."`
+
+### `POST /api/encounters/<id>/not-coded` (owner or reviewer; D572)
+
+**Don't code it** for a document the specialty check stopped: `200 {"state": "not_coded"}`. Final: the document is
+never coded or charged; to code it later, the practice uploads it again. Recorded with who and when; it moves no money,
+so a closed practice may still choose it. `403` for a viewer; `409 "Only a person at the practice can choose this. Sign
+in as yourself to choose."` for an automated agent; `409 "This document is not waiting for that choice."` for any
+document not stopped by the check (a second click included); `409` for a document busy or destroyed; `404` for another
+practice's. Reads and answers no document.
 
 ### `POST /api/encounters/<id>/reports` (any member)
 

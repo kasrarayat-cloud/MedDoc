@@ -1232,6 +1232,20 @@ the worker starts with one.
 | `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
 | `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
 | `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein` and `bariatrics-weight-loss`, comma-separated with no spaces, each once |
+| `SPECIALTY_CHECK` (D572) | `CPT_STUDIO_SPECIALTY_CHECK` | `on` | `off` (nothing sent; every request as before); `record` (the specialty check runs and is recorded, and never stops a document - the fallback if the paid check shows too many false stops); `on` (a document that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) |
+
+D572: the specialty check's own effort, `CPT_STUDIO_SPECIALTY_CHECK_EFFORT`, is
+given no value by the installer: every install runs the coder's effort
+(`CODING_EFFORT`, `high`) for the check's three reads, and a test copy sets the
+variable itself (any effort `CODING_EFFORT` allows) to weigh cost against
+accuracy. The settings' own default for `SPECIALTY_CHECK` stays `off`, so every
+pinned request holds on every head (D-X-41). The check's runs are CPT Studio's
+cost - counted on the Spending page, never against a document's coding ceiling -
+and an unknown one never blocks an undo or a `switch-back` (they are kept out of
+`studio.jobs.PURPOSES`); the worker's orphan sweep settles one left sending after
+`STALE_RUNNING_SECONDS`. A `switch-back` to release 4.1 shows a document the
+check stopped as "Could not finish", with its Retry - which codes it unchecked
+and charges it once: the switch-back's declaration counts those documents.
 
 Release 3 installs `ICD10` `checker` from release 3.2 (D-R32-7: the owner's
 D500 supersedes D-F-4's hold until I9's report for this release, and no paired
@@ -2836,11 +2850,16 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   claims nothing new. Release 3's document search adds two sends to that
   stage, the finder's and its checker's, but a worker asked to stop starts
   neither: it reads its stopping flag before each answer send and skips the
-  step, the round ending done with its questions (ruling D-X-57). The coding
-  job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
-  below the stop timeout (release 3's answer step raises it to cover a round's
-  four sends, D-F-20), so the stale sweep never settles a stage a parked worker
-  could still be finishing; a stage
+  step, the round ending done with its questions (ruling D-X-57). D572's
+  specialty check adds up to three sends in front of the coder's two (its two
+  reads and its referee); a worker asked to stop reads its stopping flag before
+  each of them and once more before a pass goes on to the coder, and queues the
+  job again for the next worker (its paid reads reused), so a parked worker
+  finishes at most one check send in flight, or the coder's two, never both. The
+  coding job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
+  below the stop timeout (release 3's answer step raised it to 5,400 s for a
+  round's four sends, D-F-20; D572 to 7,200 s for its seven), so the stale sweep
+  never settles a stage a parked worker could still be finishing; a stage
   still running when the 3,600 s pass is killed with the worker and settled as
   any stage cut short (a send in flight recorded unknown, never sent again; the
   stale sweep, or an undo's close). Parking or removing a worker that is inside a
