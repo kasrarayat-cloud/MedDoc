@@ -9150,3 +9150,42 @@ texts read, so the checker gets the same precedence the reader gets (the reader'
 already yields to it: "is listed as said above"). The sentence becomes (prompts.py `_BILATERAL`): "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side. Each unit of that line is one site done on both sides, the same site on each, so it never has more units than such sites, and a site done on one side only is a line of its own with the modifier naming its site or side."
 A two-level bilateral add-on stays one line of two units, and the equal pairs (two toes of each foot) one line of two
 units; release 2's texts are unchanged (D-X-41).
+
+### Session record, 2026-12-03 (cef75e21) — release 4.1: D-R41-2 amended by the lead's D601 (the independent re-check of the second repair, R2C-1), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (at 56c81cf4e) by the repair agent for the lead, documents only, in the
+third repair's first commit (AGENTS.md: rulings recorded by the receiving session before anything that depends on
+them). Nothing above is changed and no line is removed; D597's entry above stays as it was recorded, superseded here.
+
+**Source, read only**: the lead's D601 (2026-12-03T20:07:00Z) in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`, and the independent re-check of the second
+repair (`/home/claude/cpt-acc41-20261203/recheck-2/RECHECK.md`): R2C-1 (MEDIUM, a regression) - D597's wording counted a
+modifier-50 line's units in "sites", so a code whose one unit covers several structures on a side (plantar common
+digital nerves, genicular nerve branches, the first vein treated in an extremity, one side's neck muscles, the third and
+any additional levels) was split into a line per side or given a unit per structure, in both reads - OVR-1 and OVR-2
+back, now in the checker too (these codes carry bilateral indicator 1 and an MUE of 1). Verified through scripted reads
+only: MEDIUM, HIGH if the paid re-check shows a read taking it. Nothing HIGH; the re-check's other probes (diagnostic
+procedures, indicators 2 and 3, level add-ons, time and area units, payers wanting a line per side, ORT-230 and ORT-216,
+equal pairs) held.
+
+## D-R41-2 amended (the lead's D601) - a bilateral line's units count what the code counts
+Stated by the principle D-R41-2 already records, "units count what the code counts": each unit of a modifier-50 line is
+one of what the code counts, done on both sides - the structures one unit of the code covers on a side count as one,
+however many it covers -; what is done on one side only, beyond what pairs with the other side, is its own line with the
+modifier naming its side or site. No code, modifier or example named; both DX texts read the same sentence; the reader's
+site sentence (D-R41-1 as amended) keeps deferring to it ("is listed as said above"). D597's words ("one site done on
+both sides, the same site on each, so it never has more units than such sites") are superseded. The sentence becomes
+(prompts.py `_BILATERAL`): "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side. Its units count what the code counts, each one done on both sides (the structures one unit covers on a side count as one), and what is done on one side only, beyond what pairs with the other side, is its own line with the modifier naming its side or site."
+What it must keep: D597's shapes (the left 2nd and 3rd toes and the right 2nd toe: one bilateral unit and the 3rd toe's
+own line; three tendon sheaths; three puncta; an additional level on both sides and another on one; NEU-227's
+bilateral primary and add-on at two levels; the equal pairs, one line of two units); and the re-check's five (Morton's
+neuroma spaces, genicular branches, the first vein of each leg, neck muscles, facet levels from the third on) each one
+bilateral line of one unit. Release 2's texts are unchanged (D-X-41).
+**The last rewording of classes 1 and 2 before paid evidence (D601's pre-decided fallback).** If the next independent
+check finds another over-reach in these sentences (D-R41-1's and D-R41-2's), classes 1 and 2 revert to main's texts for
+release 4.1 and return only with paid evidence; class 3 (D-R41-3), the ICD-10 guideline text and Tabular notes, and the
+CMS facts stay. Instruction repairs of this kind have not converged here before - which is why the fallback is decided
+in advance.
+Noted, not ruled (pre-existing, the re-check's item 10): First Coast's modifier-50 page says the modifier does not go on
+an add-on code, against D-R41-2's "an add-on code too"; CMS's indicator 1 on add-ons and its article A56681 accept it
+elsewhere, so the answer is the MAC's.
