@@ -268,7 +268,8 @@ round).
   The order and the pointers are the coding review's suggestion; the biller sets the claim's.
 - `codes[].diagnoses` are a line's pointers in their written order, the primary first (the coding review's for an `L`
   line, the second check's for an `M` line); `second_check_diagnoses` are the second check's for an `L` line where they
-  differ, else null; a pointer that names no diagnosis is `{letter: null, line, code: null}`. Nothing is capped: more
+  differ, else null; a pointer that names no diagnosis is `{letter: null, line, code: null}`, its line as written but
+  that a vendor or model name in it reads "the system", as in the coding review's other words. Nothing is capped: more
   than 12 diagnoses or 4 pointers are all served. `codes[].reference.text` says that a line's code, read with its dot,
   is an ICD-10-CM code ("Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.":
   a HCPCS code can have this shape, so it never says the code is not one - the lead's D-X-101); its status is
@@ -351,7 +352,7 @@ round).
   review."); or it names none of them.
 - `codes[].diagnoses` read each pointer as the console does (white space and letter case aside; a single value is one
   pointer), so a pointer is "names no diagnosis" only where it names none; `second_check_diagnoses` differ by what they
-  name, not by how they are written.
+  name, not by how they are written (a pointer that names none, by its line as shown).
 - Reasons, questions and notes are the coding review's own words, with any vendor or model name replaced by "the
   system"; codes, modifiers, statuses and quotes are never changed.
 - `readiness`: a draft once the latest round is done; the approved export once a code of it is approved; `blockers`

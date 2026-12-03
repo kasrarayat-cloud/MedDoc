@@ -30,6 +30,8 @@ from reportlab.platypus.paragraph import split as rl_split, strip as rl_strip
 
 from studio import ama, customer, exports, jobs, models, physician_report, physician_xlsx as xlsx, state
 from studio import physician_pdf as pdf
+from studio.fable import client as fable_client
+from studio.fable import result as fable_result
 from tests.support import coding as f
 from tests.support import rounds as r
 from tests.test_physician_report_r3 import CECUM, SNARE, Scenario, decided
@@ -2204,3 +2206,91 @@ class Release3ThroughTheApiTests(XlsxCase):
                          [(('number', str(int(number)), 3), code) for number, code in pdf_codes])
         self.assertEqual([(diagnoses[n]['A'], diagnoses[n]['B'][1], diagnoses[n]['C'][1]) for n in (5, 6)],
                          [(('number', str(int(number)), 3), letter, code) for number, letter, code, _ in pdf_diagnoses])
+
+
+GI_ICD10_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
+MODEL_NAMES = re.compile(r'\b(?:claude|opus|gpt|gemini|fable|anthropic|openai)', re.IGNORECASE)
+
+
+@GI_ICD10_ON
+class PointerNameFilterTests(r.CustomerCase, TestCase):
+    """The independent refutation of the Excel download, truth-1 (release 3's since R3-17; the Excel file inherits it):
+    a diagnosis pointer that names no diagnosis was printed exactly as written - on the page, in both PDFs and in
+    column L - so a vendor or model name the coding model wrote there reached all three, where every other text the
+    coding review wrote passes the name filter (customer.shown). It passes the filter at the one place all three read it
+    (customer.pointers_json), so they print "The system names no diagnosis" alike and the shipped scan finds nothing;
+    the stored round and the operator console keep it as written. 'D9' beside it is the control, printed as written. The
+    second check's pointers, naming another model where the reader's names one, read the same and are not shown
+    beside them. Coded through the shipped job path (the fake coder answering the reader and the checker)."""
+
+    def coded(self):
+        ws = f.workspace('GI practice', slug=f.GI)
+        user = f.member(ws)
+        enc = f.encounter(ws, user, service_date='2026-10-05', insurance='medicare', title=TITLE)
+        f.upload(enc, user, filename=FILE_NAME)
+        stated = 'The note states it.'  # (the default's word "provider" is one the scan reads, softly, on any report)
+        reader = f.reader_result([f.pointed(f.code('45385'), 'D1', 'claude-3-opus', 'D9')],
+                                 diagnoses=[f.diagnosis('K63.5', reason=stated)])
+        checker = f.checker_result([{**r.review('L1', '45385'), 'correct_diagnosis_pointers': ['D1', 'gpt-4o', 'D9']}],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5', reason=stated)])
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+        round_ = jobs.start_round(enc, enc.current_revision, models.CodingRound.UPLOAD, user)
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual((round_.state, customer.round_icd10_mode(round_)), (models.CodingRound.DONE, 'on'))
+        return enc, user, round_
+
+    def made(self, client, enc, kind, fmt):
+        made = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+            {'kind': kind, 'fmt': fmt, 'round': state.latest_round(enc).number}), content_type='application/json')
+        self.assertEqual(made.status_code, 201, made.content)
+        return client.get(made.json()['download_url']).content
+
+    def test_a_pointer_naming_a_model_reads_the_system_on_the_page_in_both_pdfs_and_in_the_excel_file(self):
+        enc, user, round_ = self.coded()
+        self.assertEqual(round_.codes[0]['diagnosis_pointers'], ['D1', 'claude-3-opus', 'D9'])  # stored as written
+        dangling = {(item['whose'], item['pointer']) for item in fable_result.dangling_pointers(round_.codes,
+                                                                                               round_.diagnoses)}
+        self.assertLessEqual({('reader', 'claude-3-opus'), ('second check', 'gpt-4o')}, dangling)  # the console's
+        client = self.client_for(user)
+        page = client.get(f'/api/encounters/{enc.pk}').json()
+        draft = self.made(client, enc, 'draft', 'pdf')
+        approve = client.post(f'/api/encounters/{enc.pk}/decisions', data=json.dumps(
+            {'round': round_.number, 'line': 'L1', 'code': '45385', 'action': 'approve', 'note': '',
+             'acknowledgement': r.ACKNOWLEDGEMENTS['human']}), content_type='application/json')
+        self.assertEqual(approve.status_code, 201, approve.content)  # L1 approved, D1 left undecided
+        approved, content = self.made(client, enc, 'approved', 'pdf'), self.made(client, enc, 'approved', 'xlsx')
+        texts = {name: ' '.join(' '.join(page_.extract_text() or '' for page_ in PdfReader(io.BytesIO(data)).pages)
+                                .split()) for name, data in (('draft', draft), ('approved', approved))}
+        self.assertEqual(xlsx.problems(content), ())
+        with self.subTest(surface='page'):
+            self.assertEqual((page['codes'][0]['diagnoses'], page['codes'][0]['second_check_diagnoses']),
+                             ([{'letter': 'A', 'line': 'D1', 'code': 'K63.5'},
+                               {'letter': None, 'line': 'The system', 'code': None},
+                               {'letter': None, 'line': 'D9', 'code': None}], None))
+        with self.subTest(surface='draft.pdf'):
+            self.assertIn('Diagnoses: A K63.5 · The system names no diagnosis · D9 names no diagnosis', texts['draft'])
+        with self.subTest(surface='approved.pdf'):
+            self.assertIn('Diagnoses: not approved · The system names no diagnosis · D9 names no diagnosis',
+                          texts['approved'])
+        with self.subTest(surface='approved.xlsx'):
+            codes = rows_of(cells_of(content)['Approved codes'])
+            self.assertEqual({letter: codes[5].get(letter) for letter in 'LM'},
+                             {'L': ('text', 'not approved · The system names no diagnosis · D9 names no diagnosis', 2),
+                              'M': None})
+        for name, text in (('page', json.dumps(page)), *texts.items(),
+                           *((part, data.decode('utf-8')) for part, data in parts_of(content).items())):
+            with self.subTest(surface=name):
+                self.assertIsNone(MODEL_NAMES.search(text))
+        for name, text in texts.items():  # the second check's, naming another model, reads the same: not beside them
+            with self.subTest(second_check=name):
+                self.assertNotIn('Second check suggests:', text)
+        sc = r.scan_customer()
+        ctx = sc.scan_context(sc.quotations(page))
+        with self.subTest(scan='approved.xlsx'):
+            self.assertEqual(sc.scan_xlsx(sc.read_xlsx(content), ctx, 'approved.xlsx'), [])
+        for name, data in (('draft.pdf', draft), ('approved.pdf', approved)):
+            with self.subTest(scan=name):
+                self.assertEqual(sc.scan_pdf(sc.read_pdf(data), ctx, name), [])
