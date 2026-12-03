@@ -3508,3 +3508,94 @@ test('DR2AP-8: a take held on Space ends before the Discard dialog opens', async
   assert.equal(recorder.held, false, 'the take is released before the dialog');
   D.endAll('test');
 });
+
+// --- the self-review of the attack's repair (laneINT2/REVIEW-REPAIR-2.md section 5): three more counterexamples -------
+test('DR2AP-1b: a start refused for good during Finish leaves the microphone armed again once Finish has failed', async () => {
+  reset();
+  useModel();
+  model.ids = [DICTATION_ID];
+  let sent = 0;
+  model.hold = (url, init) => (init.method === 'POST' && url === '/api/dictations' && ++sent === 1 ? 'before' : false);
+  const { screen, node, recorder: first } = await newDictationTake(2);
+  const finishing = D.finishDictation();
+  node.feed(tone(48000, 0.5));  // Finish's post-roll
+  await settle(20);
+  assert.equal(held.length, 1, 'the start is out');
+  held.shift().release({ status: 400, body: { error: 'That note type is not available. Choose another.' } });
+  await settle(20);
+  await finishing;
+  await settle(20);
+  assert.match(String(screen.els['#dictateError'].textContent), /not kept/, 'the loss is said');
+  const again = D.page.recorder;
+  assert.ok(again && again !== first && (again.armed || again.arming), 'the microphone is armed again, as PG2-5 arms it');
+  D.endAll('test');
+});
+
+test('DR2AP-1c: "You can go on" is not said while Finish is out, whichever screen of the dictation made the pause', async () => {
+  reset();
+  useModel();
+  const screen = await reopenedDictation(modelRow(DICTATION_ID, START_KEY));
+  await takeOn(FakeNode.made.at(-1), 2);
+  model.segmentsDown = true;  // the store answers 503: the take cannot be sent
+  doc.hidden = true;  // paused, and told it is kept on this page
+  D.onVisibility();
+  await settle(20);
+  doc.hidden = false;
+  D.onVisibility();
+  await settle(20);
+  assert.equal(screen.els['#dictateError'].textContent, D.UNSENT_TEXT);
+  hash.value = '';  // his list, then the same dictation again: a screen of its own, the first screen's pause waiting
+  await D.route();
+  await settle(20);
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle(20);
+  assert.equal(D.page.pauses.size, 1);
+  model.segmentsDown = false;
+  model.hold = url => (url.endsWith('/finish') ? 'before' : false);  // a slow /finish
+  const waiting = D.finishDictation();  // Finish waits for the pause, which now sends
+  for (let i = 0; i < 40 && !held.length; i++) {
+    timers.advance(1000);
+    await settle(10);
+  }
+  assert.deepEqual(held.map(entry => entry.url), [`/api/dictations/${DICTATION_ID}/finish`], '/finish is out');
+  assert.notEqual(screen.els['#dictateError'].textContent, D.SENT_AGAIN_TEXT, '"You can go on" is not said over Finish');
+  letGo();
+  await settle(20);
+  await waiting;
+  assert.equal(model.rows.get(DICTATION_ID).state, 'transcribing');
+  D.endAll('test');
+});
+
+test('DR2AP-3b: the loss said on the list is still said after the list draws itself again', async () => {
+  reset();
+  useModel();
+  model.ids = [DICTATION_ID];
+  model.rows.set(SECOND_ID, modelRow(SECOND_ID, KEY_B, { state: 'transcribing' }));  // the list draws itself every 3 s
+  let sent = 0;
+  model.hold = (url, init) => (init.method === 'POST' && url === '/api/dictations' && ++sent === 1 ? 'before' : false);
+  const { screen } = await newDictationTake(20);
+  const listError = element({ tagName: 'P', hidden: true });
+  screen.els['#listError'] = listError;
+  // the real list's box is drawn anew, hidden and empty, each time the list is drawn
+  let html = '';
+  Object.defineProperty(screen.els['#main'], 'innerHTML', { configurable: true, get() { return html; }, set(value) {
+    html = String(value);
+    if (html.includes('id="listError"')) Object.assign(listError, { textContent: '', hidden: true });
+  } });
+  held.shift().release({ status: 503, body: { error: 'Try again later.' } });
+  await settle(20);
+  hash.value = '';  // Back to his list
+  await D.route();
+  await settle(20);
+  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations'
+    ? { status: 400, body: { error: 'That note type is not available. Choose another.' } } : modelServe(url, init));
+  for (let waited = 0; waited < 70000; waited += 1000) {  // the start's next try, refused for good; the list redrawn
+    timers.advance(1000);
+    await settle(10);
+  }
+  assert.ok(requests.filter(r => r.url === '/api/dictations' && (r.method || 'GET') === 'GET').length >= 10, 'the list drew itself again');
+  assert.match(String(listError.textContent), /not kept/, 'the loss is still said');
+  assert.equal(listError.hidden, false);
+  D.endAll('test');
+});

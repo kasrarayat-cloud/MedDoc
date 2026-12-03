@@ -2069,7 +2069,16 @@ function pauseRecording(reason) {
         announce(recorder.failed.message);
         return;
       }
-      if (told && kept && !form?.finishing) showError('dictateError', SENT_AGAIN_TEXT);
+      if (told && kept && (form?.finishing || page.form?.finishing)) {
+        // FAIL-2's sentence is no longer true, and "You can go on" is not true while a Finish is out: the box says nothing
+        const box = $('#dictateError');
+        if (box) {
+          box.textContent = '';
+          box.hidden = true;
+        }
+      } else if (told && kept) {
+        showError('dictateError', SENT_AGAIN_TEXT);
+      }
     }
     // the Dictate screen now shown arms again: this dictation's (a reopened screen of it too: maybeArm resumes after what
     // this pause stored), or another's that waited for nothing
@@ -2525,13 +2534,14 @@ function startRefused(form, error) {
   maybeArm();
 }
 
-// A loss of a screen the doctor left (DR2AP-3): said in the box of the screen drawn now - the list's waits for its next
-// drawing - and announced, never dropped.
+// A loss of a screen the doctor left (DR2AP-3): said in the box of the screen drawn now, and announced, never dropped.
+// The list draws itself again every few seconds while a dictation transcribes, and a screen not yet drawn has no box:
+// there it is kept as the notice the list says at each drawing, until the doctor leaves it.
 function tellLoss(message) {
   announce(message);
   const box = ERROR_BOXES[page.screen];
-  if (box && $(`#${box}`)) showError(box, message);
-  else page.notice = message;
+  if (page.screen === 'list' || !(box && $(`#${box}`))) page.notice = message;
+  if (box) showError(box, message);
 }
 
 // The started dictation's id given to every live recorder of its form, whose waiting segments then go.
@@ -2616,11 +2626,15 @@ async function finishDictation() {
   const nav = page.nav;
   if (!form) return;
   form.finishing = true;  // DR2AP-1: no recorder is armed while Finish is out
+  let finished = false;
   try {
-    await finishing(recorder, form, nav);
+    finished = await finishing(recorder, form, nav);
   } finally {
     form.finishing = false;
   }
+  // a Finish that did not finish, its takes ended under it (a start refused for good: PG2-5) or nothing to send: the
+  // microphone is armed again as it would have been, now that Finish is no longer out
+  if (!finished && page.nav === nav && page.form === form && !page.recorder) maybeArm();
 }
 
 async function finishing(recorder, form, nav) {
@@ -2639,6 +2653,7 @@ async function finishing(recorder, form, nav) {
     try {
       await sendFinish(form.dictationId, stored, stored.capture, form.key);
       if (page.nav === nav) go('');
+      return true;
     } catch (error) {
       if (page.nav === nav && error.status !== 401 && error.status !== 404) showError('dictateError', error.message);
     }
@@ -2662,6 +2677,7 @@ async function finishing(recorder, form, nav) {
       clearTyped();
       go('');
     }
+    return true;
   } catch (error) {
     if (page.nav !== nav) return;
     if (finish) finish.disabled = false;

@@ -40,9 +40,9 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # than two templates, a letter's Sign box and signed screen, and since its refutation the Dictate screen's lines as the
 # chosen template's own - so 84 when the two met; 86 since the merge's own two, laneINT2/MERGE-TEMPLATES.md: the signed
 # screen of a letter and of a waiting note, and an item's Write it again among more than two templates - 88 tests run;
-# 101 since repair 2's fifteen, laneINT2/REVIEW-REPAIR-2.md: round 2's page findings; 109 since its own attack's eight
-# - 111 tests run)
-MIN_DECLARED = 109
+# 101 since repair 2's fifteen, laneINT2/REVIEW-REPAIR-2.md: round 2's page findings; 112 since its own attack's eight
+# and the three its self-review found - 114 tests run)
+MIN_DECLARED = 112
 NAMED_TESTS = (
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',
