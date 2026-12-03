@@ -309,10 +309,23 @@
       "kind": "coding",
       "scope": "note",
       "section": "team",
-      "applies": "only when an assistant or a co-surgeon took part",
-      "ask": "Who assisted you or operated with you?",
-      "label": "Assistants and co-surgeons",
-      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own.",
+      "applies": "only when an assistant took part",
+      "ask": "Who assisted you?",
+      "label": "Assistants",
+      "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "co_surgeons",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when a co-surgeon took part",
+      "ask": "Who operated with you as a co-surgeon?",
+      "label": "Co-surgeons",
+      "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
       "answers": [
         "not_applicable"
       ]

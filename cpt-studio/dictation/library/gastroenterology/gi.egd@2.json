@@ -407,12 +407,10 @@
       "scope": "note",
       "section": "photos",
       "applies": "",
-      "ask": "Were the landmarks photographed?",
+      "ask": "Which landmarks were photographed?",
       "label": "Landmark photographs",
       "why": "Photographs of the landmarks are a priority quality indicator.",
-      "answers": [
-        "not_done"
-      ]
+      "answers": []
     },
     {
       "key": "plans",

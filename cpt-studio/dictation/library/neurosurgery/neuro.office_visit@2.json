@@ -218,9 +218,37 @@
       "scope": "note",
       "section": "hpi",
       "applies": "only for a spine or nerve problem",
-      "ask": "Were bowel or bladder change, saddle numbness and worsening weakness asked about?",
-      "label": "Warning symptom screen",
-      "why": "These symptoms change the urgency of a spine or nerve problem.",
+      "ask": "Was a change in bowel or bladder control asked about?",
+      "label": "Bowel or bladder change screen",
+      "why": "This symptom changes the urgency of a spine or nerve problem.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "warning_saddle",
+      "kind": "quality",
+      "scope": "note",
+      "section": "hpi",
+      "applies": "only for a spine or nerve problem",
+      "ask": "Was saddle numbness asked about?",
+      "label": "Saddle numbness screen",
+      "why": "This symptom changes the urgency of a spine or nerve problem.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "warning_weakness",
+      "kind": "quality",
+      "scope": "note",
+      "section": "hpi",
+      "applies": "only for a spine or nerve problem",
+      "ask": "Was worsening weakness asked about?",
+      "label": "Worsening weakness screen",
+      "why": "This symptom changes the urgency of a spine or nerve problem.",
       "answers": [
         "not_done",
         "not_applicable"

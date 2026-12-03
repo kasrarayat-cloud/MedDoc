@@ -200,8 +200,8 @@
     {
       "template": "gi.egd@2",
       "file": "gastroenterology/gi.egd@2.json",
-      "sha256": "d58ff7cb0eae5557e4441592ad944e0669bddc8ae1a348c7c488ad276b1158c5",
-      "file_sha256": "b87e58300cf8e138db8b37c267feaa493ac466f6d768a6404ac5d2bce0edb2fe",
+      "sha256": "2fbb7399f9cb431c5ff996f129508650beaf4389f69df656d521633d0c37c492",
+      "file_sha256": "608019226f8e1cb4057c3a9231f2d315c5d54969b4de4b7b9adfd5deb3dc2135",
       "released": "2026-12-03"
     },
     {
@@ -242,50 +242,50 @@
     {
       "template": "neuro.lumbar_spine@2",
       "file": "neurosurgery/neuro.lumbar_spine@2.json",
-      "sha256": "f30c461e6857e26516dcc8138adf845108025eef299b6aeb4b22f179b8822cda",
-      "file_sha256": "a9473ffd432807f17edba2dd3112d0ec2972c6e1d3a4345e1e842d328c60b68c",
+      "sha256": "1c44111c6df4be7269054f5a2d02c7feb76d4f35b7ff58fae38b7937668a1782",
+      "file_sha256": "28327792c8761b4401becf346ce2788a28babab0d73fee6e27c78dc85285b79e",
       "released": "2026-12-03"
     },
     {
       "template": "neuro.acdf@2",
       "file": "neurosurgery/neuro.acdf@2.json",
-      "sha256": "f18d7acb4f67bf561337194473b6b0e3bb80f622c59acf5c23812fab8e1c3229",
-      "file_sha256": "a64fd934722e989040f0169deb5f0de2b5187d9a51a727a161f4d6989c23fb87",
+      "sha256": "695cb765787bcef0ff7492a918d8f2fae88c8310ed2ae0211ba1b975d86c5c4f",
+      "file_sha256": "876f9547e27b3e59f8aba9738b4ecd70c824557be7cfd1d038475ace8bb179d0",
       "released": "2026-12-03"
     },
     {
       "template": "neuro.cranial@2",
       "file": "neurosurgery/neuro.cranial@2.json",
-      "sha256": "cff415925690b11c630a7000af6597dfc90f5019205e9539cc577fbdfa25f9d9",
-      "file_sha256": "1f0d3a124e8ca62319a6c90110563d14a0186085b4d4a3110743bbb0ec89997a",
+      "sha256": "e6be5ceb79e9380bacb537cbe80e8ce1afdf59759c030114f1e2f7fd7f590e9c",
+      "file_sha256": "1642a024510010fcf8a53744feabb01fb1ca1502d2a9fc0a1ebd27b05e489346",
       "released": "2026-12-03"
     },
     {
       "template": "neuro.office_visit@2",
       "file": "neurosurgery/neuro.office_visit@2.json",
-      "sha256": "b8c500f0a68b6accfd48adfb4a5f836186d0b6f9589c968858239f021618f0d6",
-      "file_sha256": "9c8edc45c2203db3555cb28a56911b07de71caa6e3ec1edcfe64c599de7c3aa9",
+      "sha256": "b1b80ac1498babc13fc666cff47851e90c6af8b29323f4f75d2e8584c0c57ddd",
+      "file_sha256": "9ad304ffe16614be249f0349f8633cdeac885803ee26f4b0bc9c4db1b46c56c5",
       "released": "2026-12-03"
     },
     {
       "template": "ortho.arthroscopy@2",
       "file": "orthopedic-surgery/ortho.arthroscopy@2.json",
-      "sha256": "4d90981eefed718c3f28afcfa1fd930c02b69e09c5c69d27fbe239d1a22926a7",
-      "file_sha256": "265a85520d72dfaa471cc4a8a6bce81d052677a56bf045ad7e232cc3061e8d83",
+      "sha256": "d3c16e48ae32088cc5f7d60105c4f1db4cd05663d6dde1c2bab93dcf701c35fb",
+      "file_sha256": "d0431dd9786f66582d873805cf12576927a6d5a4967f3d2265914fd8e4ab4f65",
       "released": "2026-12-03"
     },
     {
       "template": "ortho.arthroplasty@2",
       "file": "orthopedic-surgery/ortho.arthroplasty@2.json",
-      "sha256": "f4951696d65e89ef4dd0915242307cafd3234fd902e93b9b76aa3b3255fd66f4",
-      "file_sha256": "7a215014075a24e6a2da76dbcc36e3f72d1662448cfac037de75d660e95741b1",
+      "sha256": "bd03aabdd76afd4dd4e5c64658815088e9f30bfd25f93a89f51ab9172bff6616",
+      "file_sha256": "2bd3f8f6a852e4561485ed8a09de28068dfe79d05055edea7254f353d88226e0",
       "released": "2026-12-03"
     },
     {
       "template": "ortho.fracture_fixation@2",
       "file": "orthopedic-surgery/ortho.fracture_fixation@2.json",
-      "sha256": "728a51bbe65fddf97380fd5d2686a536c678c6f9144767826b89ca7da017ad16",
-      "file_sha256": "05a251fdbcbf87a9bb870453d3f74dd9e336cf7bd8f759efa4818193a93eb031",
+      "sha256": "296331f43efee4c3571c0823020dff7506269a9ad1e45cd17b8faad6bd405e41",
+      "file_sha256": "2be44d0318ef603ba8fec582b2b18434a1f6ce3b7eb41d73ac6b1d523630373f",
       "released": "2026-12-03"
     },
     {
@@ -361,15 +361,15 @@
     {
       "template": "bariatric.sleeve_gastrectomy@2",
       "file": "bariatrics-weight-loss/bariatric.sleeve_gastrectomy@2.json",
-      "sha256": "b77af73f46ca37d414e2ecb2b37085984851098b80b7f50a0fa83ce3575e21ce",
-      "file_sha256": "bc9334227eb325f9f0d54708eebb1a42ff05eb509beb36e360bf89d14c10f092",
+      "sha256": "bb4c6789a04e7b5ad74e823051a82b06d0fb7f0bb1607c98972e2bd3ca482d0f",
+      "file_sha256": "962e013b4ba5f4d1c53afff5afef2cff610caec91b21026e570b4a606619fa68",
       "released": "2026-12-03"
     },
     {
       "template": "bariatric.gastric_bypass@2",
       "file": "bariatrics-weight-loss/bariatric.gastric_bypass@2.json",
-      "sha256": "431c4e295c946c6a30907747bb9244e81fc55348f1118d27cca482deb4b19cb1",
-      "file_sha256": "6843dea2eac391f67365635a30cdb458748de8c880c0bf2dd63d428ada8f7df0",
+      "sha256": "4ae2558aabf04830b4370c16d632c6d2e233c4ebe3c27c8c33f53c27d012c3a8",
+      "file_sha256": "f2439596ca7492e2d047d8a8d389d69c217a9be727617baf018ffb261bbf11be",
       "released": "2026-12-03"
     },
     {

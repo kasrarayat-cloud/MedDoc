@@ -45,9 +45,16 @@ def offered_pairs() -> list:
     return pairs
 
 
+FIELDS = ('key', 'kind', 'scope', 'section', 'ask', 'label', 'applies', 'answers', 'why')  # every field of a question
+
+
 def asked(template) -> list:
-    return [{'key': fact.key, 'ask': fact.ask, 'label': fact.label, 'applies': fact.applies,
-             'answers': list(fact.answers) if fact.answers is not None else None} for fact in template.facts]
+    """Each question of ``template`` whole (DR2AT-2 of this repair's attack: a pin of five fields let a question's scope
+    move unpinned - a per-finding question asked once per note)."""
+    return [{'key': fact.key, 'kind': fact.kind, 'scope': fact.scope, 'section': fact.section, 'ask': fact.ask,
+             'label': fact.label, 'applies': fact.applies,
+             'answers': list(fact.answers) if fact.answers is not None else None, 'why': fact.why}
+            for fact in template.facts]
 
 
 class LibraryCase(SimpleTestCase):
@@ -66,8 +73,7 @@ class ReviewPinTests(LibraryCase):
             with self.subTest(template=template.ref):
                 self.assertEqual(template.format, library.FORMAT_3, 'every question offered carries its answers')
                 rows = [row for row in PIN['templates'][template.ref] if not row.get('dropped')]
-                self.assertEqual(asked(template), [{name: row[name] for name in ('key', 'ask', 'label', 'applies',
-                                                                                  'answers')} for row in rows])
+                self.assertEqual(asked(template), [{name: row[name] for name in FIELDS} for row in rows])
 
     def test_every_offered_question_asks_one_thing_named_by_its_label_and_offers_only_fixed_answers_that_read_true(self):
         for ref, rows in PIN['templates'].items():
@@ -128,6 +134,25 @@ class ReviewPinTests(LibraryCase):
                          ('general.letter@2', 'subject'), ('general.letter@2', 'next_step')):
             with self.subTest(template=ref, question=key):
                 self.assertEqual(answers(ref, key), [])
+        # DR2AT-1 (this repair's own attack): the same class in five more shapes - each part its own question now
+        for ref in ('bariatric.gastric_bypass@2', 'bariatric.sleeve_gastrectomy@2', 'neuro.acdf@2', 'neuro.cranial@2',
+                    'neuro.lumbar_spine@2', 'ortho.arthroplasty@2', 'ortho.arthroscopy@2', 'ortho.fracture_fixation@2'):
+            with self.subTest(template=ref):
+                self.assertEqual((fact(ref, 'assistants').label, fact(ref, 'co_surgeons').label),
+                                 ('Assistants', 'Co-surgeons'))
+                self.assertEqual((answers(ref, 'assistants'), answers(ref, 'co_surgeons')), ([NA], [NA]))
+        for ref in ('neuro.lumbar_spine@2', 'ortho.arthroplasty@2'):
+            self.assertEqual((fact(ref, 'navigation').label, fact(ref, 'robot').label), ('Navigation', 'Robotic assistance'))
+        self.assertEqual([fact('neuro.office_visit@2', key).label for key in ('warning_symptoms', 'warning_saddle',
+                                                                               'warning_weakness')],
+                         ['Bowel or bladder change screen', 'Saddle numbness screen', 'Worsening weakness screen'])
+        self.assertEqual((answers('bariatric.gastric_bypass@2', 'mesenteric_defects'), answers('gi.egd@2', 'photo_landmarks')),
+                         ([], []))
+        for ref, rows in PIN['templates'].items():
+            for row in rows:
+                with self.subTest(template=ref, question=row.get('key')):
+                    self.assertNotIn(row.get('label'), ('Assistants and co-surgeons', 'Navigation or robot',
+                                                        'Warning symptom screen'))
         # "Tests and records" was two acts under one line: each is its own question, and "not done" reads true of each
         self.assertEqual((answers('general.consultation@2', 'data_reviewed'),
                           answers('general.consultation@2', 'data_ordered')), ([ND], [ND]))

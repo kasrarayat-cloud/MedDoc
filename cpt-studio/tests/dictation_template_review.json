@@ -4,10 +4,14 @@
   "gi.colonoscopy@2": [
    {
     "key": "indication_type",
+    "kind": "coding",
+    "scope": "note",
+    "section": "indication",
     "ask": "Was this a screening, surveillance or diagnostic colonoscopy?",
     "label": "Indication type",
     "applies": "",
     "answers": [],
+    "why": "Screening, surveillance and diagnostic colonoscopies are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -32,12 +36,16 @@
    },
    {
     "key": "screening_risk",
+    "kind": "coding",
+    "scope": "note",
+    "section": "indication",
     "ask": "For screening: average risk or high risk?",
     "label": "Screening risk",
     "applies": "only for a screening colonoscopy",
     "answers": [
      "not_applicable"
     ],
+    "why": "High risk decides between the two kinds of screening colonoscopy.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -62,12 +70,16 @@
    },
    {
     "key": "screening_risk_reason",
+    "kind": "coding",
+    "scope": "note",
+    "section": "indication",
     "ask": "Why is the patient at high risk?",
     "label": "High risk reason",
     "applies": "only for a high risk screening colonoscopy",
     "answers": [
      "not_applicable"
     ],
+    "why": "High risk decides between the two kinds of screening colonoscopy.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -92,10 +104,14 @@
    },
    {
     "key": "stool_test_follow_on",
+    "kind": "coding",
+    "scope": "note",
+    "section": "indication",
     "ask": "Did this colonoscopy follow a positive stool-based test?",
     "label": "Follow-on to a stool test",
     "applies": "",
     "answers": [],
+    "why": "A colonoscopy after a positive stool-based test is reported differently, and is a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -120,12 +136,16 @@
    },
    {
     "key": "prior_colonoscopy",
+    "kind": "quality",
+    "scope": "note",
+    "section": "indication",
     "ask": "The date of the last colonoscopy?",
     "label": "Prior colonoscopy date",
     "applies": "only for a surveillance colonoscopy",
     "answers": [
      "not_applicable"
     ],
+    "why": "The dates and findings of prior colonoscopies are documented with the indication.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -150,12 +170,16 @@
    },
    {
     "key": "prior_colonoscopy_findings",
+    "kind": "quality",
+    "scope": "note",
+    "section": "indication",
     "ask": "The findings of the last colonoscopy?",
     "label": "Prior colonoscopy findings",
     "applies": "only for a surveillance colonoscopy",
     "answers": [
      "not_applicable"
     ],
+    "why": "The dates and findings of prior colonoscopies are documented with the indication.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -180,10 +204,14 @@
    },
    {
     "key": "planned_procedure",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which exam was planned: a full colonoscopy or a limited exam?",
     "label": "Planned exam",
     "applies": "",
     "answers": [],
+    "why": "An incomplete colonoscopy is reported as one only when a total colonoscopy was planned and prepared for.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -208,10 +236,14 @@
    },
    {
     "key": "extent_reached",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "How far was the scope advanced?",
     "label": "Extent reached",
     "applies": "",
     "answers": [],
+    "why": "A complete and an incomplete colonoscopy are reported differently; the cecal landmarks are a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -236,12 +268,16 @@
    },
    {
     "key": "cecal_landmarks",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "How was the cecum, the ileum or the anastomosis identified?",
     "label": "Cecal landmarks",
     "applies": "only when the exam reached the cecum, the ileum or an anastomosis",
     "answers": [
      "not_applicable"
     ],
+    "why": "A complete and an incomplete colonoscopy are reported differently; the cecal landmarks are a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -266,12 +302,16 @@
    },
    {
     "key": "incomplete_reason",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Why did the exam stop before the cecum?",
     "label": "Reason the exam stopped early",
     "applies": "only when the exam did not reach the cecum, the ileum or an anastomosis",
     "answers": [
      "not_applicable"
     ],
+    "why": "An incomplete exam needs its reason documented.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -296,10 +336,14 @@
    },
    {
     "key": "prep_quality",
+    "kind": "quality",
+    "scope": "note",
+    "section": "preparation",
     "ask": "How was the preparation: Boston score per segment, or adequate or inadequate?",
     "label": "Preparation quality",
     "applies": "",
     "answers": [],
+    "why": "Adequate preparation is a priority quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -324,10 +368,14 @@
    },
    {
     "key": "sedation_by",
+    "kind": "coding",
+    "scope": "note",
+    "section": "sedation",
     "ask": "Who gave sedation: you with a trained observer, an anesthesia professional, or none?",
     "label": "Sedation given by",
     "applies": "",
     "answers": [],
+    "why": "Moderate sedation is reported by the endoscopist only when he gives it, with an independent trained observer.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -352,12 +400,16 @@
    },
    {
     "key": "sedation_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "sedation",
     "ask": "Start and stop time of sedation?",
     "label": "Sedation times",
     "applies": "only when the endoscopist gave moderate sedation",
     "answers": [
      "not_applicable"
     ],
+    "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -382,10 +434,14 @@
    },
    {
     "key": "lesion_site",
+    "kind": "coding",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Where was it: which segment, or how many cm from the anal verge?",
     "label": "Site",
     "applies": "",
     "answers": [],
+    "why": "Separate lesions are reported separately, and each lesion's location is a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -410,12 +466,16 @@
    },
    {
     "key": "lesion_size",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Its size in mm?",
     "label": "Size",
     "applies": "only for a polyp, mass or other lesion",
     "answers": [
      "not_applicable"
     ],
+    "why": "A lesion's size drives surveillance; \"small\" alone is discouraged.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -440,12 +500,16 @@
    },
    {
     "key": "lesion_shape",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Its shape (Paris class, or sessile, flat or pedunculated)?",
     "label": "Shape",
     "applies": "only for a polyp, mass or other lesion",
     "answers": [
      "not_applicable"
     ],
+    "why": "A lesion's shape is a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -470,6 +534,9 @@
    },
    {
     "key": "lesion_action",
+    "kind": "coding",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Was it left alone, sampled or removed?",
     "label": "Sampling or removal",
     "applies": "only for a polyp, mass or other lesion",
@@ -477,6 +544,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "The tool used decides how a removal or a sampling is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -501,12 +569,16 @@
    },
    {
     "key": "lesion_tool",
+    "kind": "coding",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Which tool was used: cold forceps, hot forceps, cold snare, hot snare, EMR or ablation?",
     "label": "Tool",
     "applies": "only when the lesion was sampled, removed or ablated",
     "answers": [
      "not_applicable"
     ],
+    "why": "The tool used decides how a removal or a sampling is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -531,6 +603,9 @@
    },
    {
     "key": "lesion_retrieval",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Was the tissue retrieved?",
     "label": "Retrieval",
     "applies": "only when tissue was removed or sampled",
@@ -538,6 +613,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Specimen retrieval is a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -562,12 +638,16 @@
    },
    {
     "key": "lesion_jar",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Which jar was it put in?",
     "label": "Specimen jar",
     "applies": "only when tissue was retrieved",
     "answers": [
      "not_applicable"
     ],
+    "why": "Specimen retrieval is a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -592,12 +672,16 @@
    },
    {
     "key": "same_or_separate_lesion",
+    "kind": "coding",
+    "scope": "note",
+    "section": "findings",
     "ask": "Were the biopsy and the removal on the same lesion or on different lesions?",
     "label": "Same or separate lesion",
     "applies": "only when both a biopsy and a removal were done",
     "answers": [
      "not_applicable"
     ],
+    "why": "A biopsy and a removal on separate lesions are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -622,12 +706,16 @@
    },
    {
     "key": "other_interventions",
+    "kind": "coding",
+    "scope": "note",
+    "section": "findings",
     "ask": "Which other interventions were done: injection, tattoo, clip, dilation, stent, decompression or control of bleeding?",
     "label": "Other interventions",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Each intervention is its own service; why a clip was placed may change how it is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -652,12 +740,16 @@
    },
    {
     "key": "clip_reason",
+    "kind": "coding",
+    "scope": "note",
+    "section": "findings",
     "ask": "Why was the clip placed?",
     "label": "Reason for the clip",
     "applies": "only when a clip was placed",
     "answers": [
      "not_applicable"
     ],
+    "why": "Each intervention is its own service; why a clip was placed may change how it is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -682,12 +774,16 @@
    },
    {
     "key": "antithrombotics",
+    "kind": "quality",
+    "scope": "note",
+    "section": "recommendations",
     "ask": "What was done with the blood thinners before the procedure?",
     "label": "Blood thinners before the procedure",
     "applies": "only when the patient takes blood thinners",
     "answers": [
      "not_applicable"
     ],
+    "why": "The blood thinner plan is a priority quality indicator for every procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -712,12 +808,16 @@
    },
    {
     "key": "antithrombotics_restart",
+    "kind": "quality",
+    "scope": "note",
+    "section": "recommendations",
     "ask": "When should blood thinners be restarted?",
     "label": "Blood thinner restart",
     "applies": "only when the patient takes blood thinners and they were held",
     "answers": [
      "not_applicable"
     ],
+    "why": "The blood thinner plan is a priority quality indicator for every procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -765,10 +865,14 @@
    },
    {
     "key": "withdrawal_time",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The withdrawal time in minutes?",
     "label": "Withdrawal time",
     "applies": "",
     "answers": [],
+    "why": "The withdrawal time is a quality indicator that should be measured and recorded.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -793,6 +897,9 @@
    },
    {
     "key": "ibd_score",
+    "kind": "quality",
+    "scope": "note",
+    "section": "findings",
     "ask": "The disease activity score (for example Mayo or UCEIS; SES-CD or Rutgeerts)?",
     "label": "Disease activity score",
     "applies": "only for ulcerative colitis or Crohn's disease",
@@ -800,6 +907,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A disease activity score is a quality indicator for inflammatory bowel disease.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -824,10 +932,14 @@
    },
    {
     "key": "follow_up_interval",
+    "kind": "quality",
+    "scope": "note",
+    "section": "recommendations",
     "ask": "The next colonoscopy interval, if you gave one?",
     "label": "Next colonoscopy interval",
     "applies": "",
     "answers": [],
+    "why": "The recommended interval is a quality indicator; it is never worked out for you.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -854,10 +966,14 @@
   "gi.egd@2": [
    {
     "key": "indication",
+    "kind": "quality",
+    "scope": "note",
+    "section": "indication",
     "ask": "Why was the endoscopy done?",
     "label": "Indication",
     "applies": "",
     "answers": [],
+    "why": "The indication is documented for every procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -882,10 +998,14 @@
    },
    {
     "key": "extent_reached",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "How far was the scope advanced: the esophagus, the stomach, or which part of the duodenum?",
     "label": "Extent reached",
     "applies": "",
     "answers": [],
+    "why": "An exam that stops in the esophagus, or does not examine the duodenum, is reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -910,12 +1030,16 @@
    },
    {
     "key": "incomplete_reason",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Why did the exam stop before the second part of the duodenum?",
     "label": "Reason the exam stopped early",
     "applies": "only when the second part of the duodenum was not reached",
     "answers": [
      "not_applicable"
     ],
+    "why": "Whether a repeat is planned decides how an incomplete exam is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -940,12 +1064,16 @@
    },
    {
     "key": "repeat_planned",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Is a repeat endoscopy planned?",
     "label": "Repeat endoscopy plan",
     "applies": "only when the second part of the duodenum was not reached",
     "answers": [
      "not_applicable"
     ],
+    "why": "Whether a repeat is planned decides how an incomplete exam is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -970,10 +1098,14 @@
    },
    {
     "key": "sedation_by",
+    "kind": "coding",
+    "scope": "note",
+    "section": "sedation",
     "ask": "Who gave sedation: you with a trained observer, an anesthesia professional, or none?",
     "label": "Sedation given by",
     "applies": "",
     "answers": [],
+    "why": "Moderate sedation is reported by the endoscopist only when he gives it, with an independent trained observer.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -998,12 +1130,16 @@
    },
    {
     "key": "sedation_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "sedation",
     "ask": "Start and stop time of sedation?",
     "label": "Sedation times",
     "applies": "only when the endoscopist gave moderate sedation",
     "answers": [
      "not_applicable"
     ],
+    "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1028,10 +1164,14 @@
    },
    {
     "key": "finding_site",
+    "kind": "coding",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Where: cm from the incisors, or which part of the stomach or duodenum?",
     "label": "Site",
     "applies": "",
     "answers": [],
+    "why": "What was done is reported by where it was done.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1056,12 +1196,16 @@
    },
    {
     "key": "finding_class",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "The grade or class: Los Angeles grade, Prague C and M, ulcer stigmata, EoE reference score?",
     "label": "Grade or class",
     "applies": "only for esophagitis, Barrett's esophagus, an ulcer or eosinophilic esophagitis",
     "answers": [
      "not_applicable"
     ],
+    "why": "The grade or class of these findings is a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1086,6 +1230,9 @@
    },
    {
     "key": "finding_action",
+    "kind": "coding",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Which intervention was done on it: biopsy, snare, hot forceps, dilation, banding, injection, bleeding control, ablation, foreign body removal, stent or tube?",
     "label": "Intervention",
     "applies": "only when a tool or treatment was used on the finding",
@@ -1093,6 +1240,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Each intervention is reported differently; biopsies count once however many were taken.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1117,12 +1265,16 @@
    },
    {
     "key": "biopsies",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "How many biopsies were taken from it?",
     "label": "Number of biopsies",
     "applies": "only when biopsies were taken",
     "answers": [
      "not_applicable"
     ],
+    "why": "The number and site of biopsies are quality indicators for several conditions.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1147,12 +1299,16 @@
    },
    {
     "key": "biopsy_sites",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "From where were the biopsies taken?",
     "label": "Biopsy sites",
     "applies": "only when biopsies were taken",
     "answers": [
      "not_applicable"
     ],
+    "why": "The number and site of biopsies are quality indicators for several conditions.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1177,12 +1333,16 @@
    },
    {
     "key": "biopsy_jar",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "In which jar were the biopsies put?",
     "label": "Biopsy jar",
     "applies": "only when biopsies were taken",
     "answers": [
      "not_applicable"
     ],
+    "why": "The number and site of biopsies are quality indicators for several conditions.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1207,12 +1367,16 @@
    },
    {
     "key": "dilation_detail",
+    "kind": "coding",
+    "scope": "note",
+    "section": "findings",
     "ask": "Was the dilation done with a balloon or with a bougie over a wire?",
     "label": "Dilation method",
     "applies": "only when a dilation was done",
     "answers": [
      "not_applicable"
     ],
+    "why": "Dilations are reported by method and size.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1237,12 +1401,16 @@
    },
    {
     "key": "dilation_sizes",
+    "kind": "coding",
+    "scope": "note",
+    "section": "findings",
     "ask": "Which dilator sizes were used?",
     "label": "Dilator sizes",
     "applies": "only when a dilation was done",
     "answers": [
      "not_applicable"
     ],
+    "why": "Dilations are reported by method and size.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1267,6 +1435,9 @@
    },
    {
     "key": "dilation_fluoroscopy",
+    "kind": "coding",
+    "scope": "note",
+    "section": "findings",
     "ask": "Was fluoroscopy used for the dilation?",
     "label": "Fluoroscopy for the dilation",
     "applies": "only when a dilation was done",
@@ -1274,6 +1445,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Dilations are reported by method and size.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1298,12 +1470,16 @@
    },
    {
     "key": "hemostasis_result",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Was hemostasis achieved?",
     "label": "Hemostasis result",
     "applies": "only when bleeding was treated",
     "answers": [
      "not_applicable"
     ],
+    "why": "Whether hemostasis was achieved is a priority quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1328,12 +1504,16 @@
    },
    {
     "key": "antithrombotics",
+    "kind": "quality",
+    "scope": "note",
+    "section": "recommendations",
     "ask": "What was done with the blood thinners before the procedure?",
     "label": "Blood thinners before the procedure",
     "applies": "only when the patient takes blood thinners",
     "answers": [
      "not_applicable"
     ],
+    "why": "The blood thinner plan is a priority quality indicator for every procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1358,12 +1538,16 @@
    },
    {
     "key": "antithrombotics_restart",
+    "kind": "quality",
+    "scope": "note",
+    "section": "recommendations",
     "ask": "When should blood thinners be restarted?",
     "label": "Blood thinner restart",
     "applies": "only when the patient takes blood thinners and they were held",
     "answers": [
      "not_applicable"
     ],
+    "why": "The blood thinner plan is a priority quality indicator for every procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1411,17 +1595,19 @@
    },
    {
     "key": "photo_landmarks",
-    "ask": "Were the landmarks photographed?",
+    "kind": "quality",
+    "scope": "note",
+    "section": "photos",
+    "ask": "Which landmarks were photographed?",
     "label": "Landmark photographs",
     "applies": "",
-    "answers": [
-     "not_done"
-    ],
+    "answers": [],
+    "why": "Photographs of the landmarks are a priority quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
      "presence_question": false,
-     "not_done_reads_true": true,
+     "not_done_reads_true": false,
      "not_applicable_reads_true": false
     },
     "from": {
@@ -1436,17 +1622,21 @@
       "not_applicable_reads_true": false
      }
     },
-    "source": "review",
-    "reason": "The label names the act, so 'Landmark photographs: not done.' is a plain statement."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; the landmarks photographed are a list: typed"
    },
    {
     "key": "plans",
+    "kind": "quality",
+    "scope": "note",
+    "section": "recommendations",
     "ask": "Which follow-up is planned for the finding: H. pylori treatment, a repeat endoscopy or surveillance?",
     "label": "Follow-up plan for the finding",
     "applies": "only for H. pylori, Los Angeles grade C or D esophagitis, Barrett's esophagus or a premalignant gastric change",
     "answers": [
      "not_applicable"
     ],
+    "why": "The plan for these findings is a quality indicator.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1473,10 +1663,14 @@
   "general.consultation@2": [
    {
     "key": "visit_type",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "Was this a consultation requested by another clinician, or a new patient visit?",
     "label": "Visit type",
     "applies": "",
     "answers": [],
+    "why": "A consultation and a new patient visit are reported differently, and a consultation names who asked.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1501,12 +1695,16 @@
    },
    {
     "key": "requester",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "Who requested the consultation?",
     "label": "Requesting clinician",
     "applies": "only for a consultation requested by another clinician",
     "answers": [
      "not_applicable"
     ],
+    "why": "A consultation is documented with the clinician who requested it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1531,6 +1729,9 @@
    },
    {
     "key": "report_back",
+    "kind": "quality",
+    "scope": "note",
+    "section": "copy_to",
     "ask": "Will your opinion be sent back to the requesting clinician?",
     "label": "Report to the requester",
     "applies": "only for a consultation requested by another clinician",
@@ -1538,6 +1739,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A consultant's opinion is sent back in writing to the clinician who asked for it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1562,10 +1764,14 @@
    },
    {
     "key": "problems",
+    "kind": "coding",
+    "scope": "note",
+    "section": "assessment",
     "ask": "Which problems did you address?",
     "label": "Problems addressed",
     "applies": "",
     "answers": [],
+    "why": "The problems addressed are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1590,12 +1796,16 @@
    },
    {
     "key": "data_reviewed",
+    "kind": "coding",
+    "scope": "note",
+    "section": "data",
     "ask": "Which tests, records or outside notes did you review?",
     "label": "Test and record review",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "The data reviewed and ordered are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1620,12 +1830,16 @@
    },
    {
     "key": "data_ordered",
+    "kind": "coding",
+    "scope": "note",
+    "section": "data",
     "ask": "Which tests did you order?",
     "label": "Test orders",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "The data reviewed and ordered are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1650,10 +1864,14 @@
    },
    {
     "key": "risk",
+    "kind": "coding",
+    "scope": "note",
+    "section": "plan",
     "ask": "What management did you decide on?",
     "label": "Management decisions",
     "applies": "",
     "answers": [],
+    "why": "The risk of the management chosen is one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1678,12 +1896,16 @@
    },
    {
     "key": "total_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "time",
     "ask": "If you report by time: the total minutes on the date of the visit?",
     "label": "Total time",
     "applies": "only when the visit is reported by time",
     "answers": [
      "not_applicable"
     ],
+    "why": "A visit reported by time needs the total time spent on the date of the encounter.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1710,10 +1932,14 @@
   "general.follow_up@2": [
    {
     "key": "patient_status",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "Is the patient established with you or your group, seen by the same specialty in the past three years?",
     "label": "Patient status",
     "applies": "",
     "answers": [],
+    "why": "An established patient's visit is reported differently from a new patient's.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1738,10 +1964,14 @@
    },
    {
     "key": "problems",
+    "kind": "coding",
+    "scope": "note",
+    "section": "assessment",
     "ask": "Which problems did you address?",
     "label": "Problems addressed",
     "applies": "",
     "answers": [],
+    "why": "The problems addressed are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1766,12 +1996,16 @@
    },
    {
     "key": "data_reviewed",
+    "kind": "coding",
+    "scope": "note",
+    "section": "data",
     "ask": "Which tests, records or outside notes did you review?",
     "label": "Test and record review",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "The data reviewed and ordered are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1796,12 +2030,16 @@
    },
    {
     "key": "data_ordered",
+    "kind": "coding",
+    "scope": "note",
+    "section": "data",
     "ask": "Which tests did you order?",
     "label": "Test orders",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "The data reviewed and ordered are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1826,10 +2064,14 @@
    },
    {
     "key": "risk",
+    "kind": "coding",
+    "scope": "note",
+    "section": "plan",
     "ask": "What management did you decide on?",
     "label": "Management decisions",
     "applies": "",
     "answers": [],
+    "why": "The risk of the management chosen is one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1854,12 +2096,16 @@
    },
    {
     "key": "total_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "time",
     "ask": "If you report by time: the total minutes on the date of the visit?",
     "label": "Total time",
     "applies": "only when the visit is reported by time",
     "answers": [
      "not_applicable"
     ],
+    "why": "A visit reported by time needs the total time spent on the date of the encounter.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1886,12 +2132,16 @@
   "general.procedure@2": [
    {
     "key": "side",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which side: left, right or both?",
     "label": "Side",
     "applies": "only for a procedure with a side",
     "answers": [
      "not_applicable"
     ],
+    "why": "The side decides how a procedure on one side or both is reported, and is checked against the site marking.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1916,12 +2166,16 @@
    },
    {
     "key": "guidance",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Which imaging guidance was used, if any: ultrasound, fluoroscopy or CT?",
     "label": "Imaging guidance",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Imaging guidance is often reported separately or changes how the procedure is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1946,10 +2200,14 @@
    },
    {
     "key": "sedation_by",
+    "kind": "coding",
+    "scope": "note",
+    "section": "anesthesia",
     "ask": "Who gave sedation, if any: you with a trained observer, an anesthesia professional, or none?",
     "label": "Sedation given by",
     "applies": "",
     "answers": [],
+    "why": "Moderate sedation is reported by the clinician doing the procedure only when he gives it, with an independent trained observer.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -1974,12 +2232,16 @@
    },
    {
     "key": "sedation_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "anesthesia",
     "ask": "Start and stop time of the moderate sedation?",
     "label": "Sedation times",
     "applies": "only when you gave moderate sedation",
     "answers": [
      "not_applicable"
     ],
+    "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2004,12 +2266,16 @@
    },
    {
     "key": "consent",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was informed consent obtained?",
     "label": "Informed consent",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Informed consent is documented before every invasive procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2034,12 +2300,16 @@
    },
    {
     "key": "time_out",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was a time-out done before the procedure?",
     "label": "Time-out",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2064,12 +2334,16 @@
    },
    {
     "key": "assistants",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
     "ask": "Who assisted you?",
     "label": "Assistants",
     "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work may be reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2096,12 +2370,16 @@
   "general.postoperative@2": [
    {
     "key": "wound",
+    "kind": "quality",
+    "scope": "note",
+    "section": "exam",
     "ask": "What did the check of the wound or incision show?",
     "label": "Wound check",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "The wound is the core of the post-operative examination.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2126,6 +2404,9 @@
    },
    {
     "key": "pathology",
+    "kind": "quality",
+    "scope": "note",
+    "section": "data",
     "ask": "Was the pathology result reviewed with the patient?",
     "label": "Pathology result review",
     "applies": "only when tissue was sent for pathology",
@@ -2133,6 +2414,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A pathology result is told to the patient and documented.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2159,10 +2441,14 @@
   "general.letter@2": [
    {
     "key": "subject",
+    "kind": "letter",
+    "scope": "note",
+    "section": "purpose",
     "ask": "Which visit, procedure or test is this letter about?",
     "label": "Visit, procedure or test",
     "applies": "",
     "answers": [],
+    "why": "A letter names the visit or test it reports, so its reader can match it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2187,10 +2473,14 @@
    },
    {
     "key": "next_step",
+    "kind": "letter",
+    "scope": "note",
+    "section": "recommendations",
     "ask": "What is the next step?",
     "label": "Next step",
     "applies": "",
     "answers": [],
+    "why": "A referral reply or a results letter says what happens next.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2217,10 +2507,14 @@
   "neuro.lumbar_spine@2": [
    {
     "key": "levels",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which levels were operated on?",
     "label": "Levels",
     "applies": "",
     "answers": [],
+    "why": "The number of levels and interspaces decides how a spine operation is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2245,10 +2539,14 @@
    },
    {
     "key": "side",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which side was operated on: left, right or both?",
     "label": "Side",
     "applies": "",
     "answers": [],
+    "why": "A decompression is reported by side, and the side is checked against the site marking.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2273,10 +2571,14 @@
    },
    {
     "key": "approach",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which approach: posterior, transforaminal, anterior or lateral?",
     "label": "Approach",
     "applies": "",
     "answers": [],
+    "why": "The approach changes how a fusion or a decompression is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2301,6 +2603,9 @@
    },
    {
     "key": "decompression",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which decompression was done: laminectomy, laminotomy, foraminotomy or facetectomy?",
     "label": "Decompression",
     "applies": "only when a decompression was done",
@@ -2308,6 +2613,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "The kind of decompression decides how it is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2332,6 +2638,9 @@
    },
    {
     "key": "discectomy",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "At which levels was a disc removed?",
     "label": "Discectomy",
     "applies": "only when a decompression was done",
@@ -2339,6 +2648,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Whether a disc was removed with the decompression changes how it is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2363,6 +2673,9 @@
    },
    {
     "key": "fusion",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which fusion was done: posterolateral, interbody or both?",
     "label": "Fusion",
     "applies": "only when a fusion was done",
@@ -2370,6 +2683,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A posterolateral and an interbody fusion are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2394,6 +2708,9 @@
    },
    {
     "key": "revision",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Is this a revision or a re-exploration at these levels?",
     "label": "Revision or re-exploration",
     "applies": "only for a revision or a re-exploration",
@@ -2401,6 +2718,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A revision or a re-exploration is reported differently from a first operation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2425,12 +2743,16 @@
    },
    {
     "key": "instrumentation",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which instrumentation was placed?",
     "label": "Instrumentation",
     "applies": "only when instrumentation was placed",
     "answers": [
      "not_applicable"
     ],
+    "why": "Instrumentation is reported by its kind and the number of vertebral segments it spans.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2455,12 +2777,16 @@
    },
    {
     "key": "instrumentation_span",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "From which level to which does the instrumentation span?",
     "label": "Instrumentation span",
     "applies": "only when instrumentation was placed",
     "answers": [
      "not_applicable"
     ],
+    "why": "Instrumentation is reported by its kind and the number of vertebral segments it spans.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2485,12 +2811,16 @@
    },
    {
     "key": "interbody_device",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which interbody device or spacer was placed?",
     "label": "Interbody device",
     "applies": "only when an interbody device was placed",
     "answers": [
      "not_applicable"
     ],
+    "why": "An interbody device is reported for each interspace.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2515,12 +2845,16 @@
    },
    {
     "key": "interbody_interspaces",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "At which interspaces was an interbody device placed?",
     "label": "Interbody device interspaces",
     "applies": "only when an interbody device was placed",
     "answers": [
      "not_applicable"
     ],
+    "why": "An interbody device is reported for each interspace.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2545,12 +2879,16 @@
    },
    {
     "key": "graft",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which bone graft: local autograft, autograft through a separate incision, morselized or structural allograft, marrow aspirate, or a substitute?",
     "label": "Bone graft",
     "applies": "only when bone graft was used",
     "answers": [
      "not_applicable"
     ],
+    "why": "Bone graft is reported by its kind and its source; autograft through a separate incision is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2575,12 +2913,16 @@
    },
    {
     "key": "level_confirmation",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "How was the correct level confirmed?",
     "label": "Level confirmation",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Confirming the level with imaging guards against wrong-level spine surgery.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2605,12 +2947,16 @@
    },
    {
     "key": "navigation",
-    "ask": "Was computer-assisted navigation or a robot used?",
-    "label": "Navigation or robot",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
+    "ask": "Was computer-assisted navigation used?",
+    "label": "Navigation",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Computer-assisted navigation may be reported in addition to the operation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2630,17 +2976,55 @@
       "not_applicable_reads_true": false
      }
     },
-    "source": "review",
-    "reason": "The label names both forms of computer assistance the ask names, so the line covers exactly what was asked."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; navigation and a robot are two tools, each done or not"
+   },
+   {
+    "key": "robot",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
+    "ask": "Was a robot used?",
+    "label": "Robotic assistance",
+    "applies": "",
+    "answers": [
+     "not_done"
+    ],
+    "why": "Whether a robot was used is recorded with the operation.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": true,
+     "not_applicable_reads_true": false
+    },
+    "from": {
+     "version": 1,
+     "key": "navigation",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": true,
+      "not_applicable_reads_true": false
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; navigation and a robot are two tools, each done or not"
    },
    {
     "key": "microscope",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Was the operating microscope used?",
     "label": "Operating microscope",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Use of the operating microscope may be reported in addition to some spine and cranial operations.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2665,12 +3049,16 @@
    },
    {
     "key": "assistants",
-    "ask": "Who assisted you or operated with you?",
-    "label": "Assistants and co-surgeons",
-    "applies": "only when an assistant or a co-surgeon took part",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who assisted you?",
+    "label": "Assistants",
+    "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2690,17 +3078,55 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "The ask covers co-surgeons, so the label names them too; the line then says nobody assisted or co-operated."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
+   },
+   {
+    "key": "co_surgeons",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who operated with you as a co-surgeon?",
+    "label": "Co-surgeons",
+    "applies": "only when a co-surgeon took part",
+    "answers": [
+     "not_applicable"
+    ],
+    "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": false,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "assistants",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": false,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
    }
   ],
   "neuro.acdf@2": [
    {
     "key": "levels",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which levels were operated on?",
     "label": "Levels",
     "applies": "",
     "answers": [],
+    "why": "Each interspace decompressed and fused is reported separately.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2725,10 +3151,14 @@
    },
    {
     "key": "approach_side",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "Which side was the approach: right or left?",
     "label": "Approach side",
     "applies": "",
     "answers": [],
+    "why": "The side of the approach matters for any later operation on the front of the neck.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2753,12 +3183,16 @@
    },
    {
     "key": "interbody_device",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which interbody device or spacer was placed?",
     "label": "Interbody device",
     "applies": "only when an interbody device was placed",
     "answers": [
      "not_applicable"
     ],
+    "why": "An interbody device is reported for each interspace.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2783,12 +3217,16 @@
    },
    {
     "key": "interbody_interspaces",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "At which interspaces was an interbody device placed?",
     "label": "Interbody device interspaces",
     "applies": "only when an interbody device was placed",
     "answers": [
      "not_applicable"
     ],
+    "why": "An interbody device is reported for each interspace.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2813,12 +3251,16 @@
    },
    {
     "key": "plate",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "From which level to which does the anterior plate span?",
     "label": "Anterior plate",
     "applies": "only when a plate was placed",
     "answers": [
      "not_applicable"
     ],
+    "why": "Anterior instrumentation is reported by the number of vertebral segments it spans.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2843,12 +3285,16 @@
    },
    {
     "key": "graft",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which bone graft: local autograft, autograft through a separate incision, morselized or structural allograft, marrow aspirate, or a substitute?",
     "label": "Bone graft",
     "applies": "only when bone graft was used",
     "answers": [
      "not_applicable"
     ],
+    "why": "Bone graft is reported by its kind and its source; autograft through a separate incision is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2873,12 +3319,16 @@
    },
    {
     "key": "level_confirmation",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "How was the correct level confirmed?",
     "label": "Level confirmation",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Confirming the level with imaging guards against wrong-level spine surgery.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2903,12 +3353,16 @@
    },
    {
     "key": "assistants",
-    "ask": "Who assisted you or operated with you?",
-    "label": "Assistants and co-surgeons",
-    "applies": "only when an assistant or a co-surgeon took part",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who assisted you?",
+    "label": "Assistants",
+    "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2928,17 +3382,55 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "The ask covers co-surgeons, so the label names them too; the line then says nobody assisted or co-operated."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
+   },
+   {
+    "key": "co_surgeons",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who operated with you as a co-surgeon?",
+    "label": "Co-surgeons",
+    "applies": "only when a co-surgeon took part",
+    "answers": [
+     "not_applicable"
+    ],
+    "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": false,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "assistants",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": false,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
    }
   ],
   "neuro.cranial@2": [
    {
     "key": "region",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which region was operated on?",
     "label": "Region",
     "applies": "",
     "answers": [],
+    "why": "The location is checked against the site marking and decides how a cranial procedure is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2963,12 +3455,16 @@
    },
    {
     "key": "side",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which side: left, right or both?",
     "label": "Side",
     "applies": "only for a region with a side",
     "answers": [
      "not_applicable"
     ],
+    "why": "The side is checked against the site marking.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -2993,10 +3489,14 @@
    },
    {
     "key": "approach",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which approach: craniotomy, craniectomy, burr hole, twist drill or endoscopic?",
     "label": "Approach",
     "applies": "",
     "answers": [],
+    "why": "The approach decides how a cranial procedure is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3021,12 +3521,16 @@
    },
    {
     "key": "navigation",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Was computer-assisted navigation used?",
     "label": "Navigation",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Navigation may be reported in addition to a cranial operation, but never with a stereotactic procedure's own code.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3051,6 +3555,9 @@
    },
    {
     "key": "bone_flap",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "Was the bone flap replaced?",
     "label": "Bone flap replacement",
     "applies": "only when a bone flap was raised",
@@ -3058,6 +3565,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Whether the bone flap was replaced or kept out matters for later care.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3082,12 +3590,16 @@
    },
    {
     "key": "resection_extent",
+    "kind": "quality",
+    "scope": "note",
+    "section": "findings",
     "ask": "How much of the lesion was removed: all that was seen, part of it, or a biopsy only?",
     "label": "Extent of resection",
     "applies": "only when a lesion was removed",
     "answers": [
      "not_applicable"
     ],
+    "why": "The extent of resection is documented for every tumor operation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3112,12 +3624,16 @@
    },
    {
     "key": "frozen_section",
+    "kind": "quality",
+    "scope": "note",
+    "section": "specimens",
     "ask": "The frozen section result?",
     "label": "Frozen section result",
     "applies": "only when a frozen section was sent",
     "answers": [
      "not_applicable"
     ],
+    "why": "An intraoperative pathology result guides the operation and is documented with it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3142,12 +3658,16 @@
    },
    {
     "key": "microscope",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Was the operating microscope used?",
     "label": "Operating microscope",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Use of the operating microscope may be reported in addition to some spine and cranial operations.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3172,12 +3692,16 @@
    },
    {
     "key": "assistants",
-    "ask": "Who assisted you or operated with you?",
-    "label": "Assistants and co-surgeons",
-    "applies": "only when an assistant or a co-surgeon took part",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who assisted you?",
+    "label": "Assistants",
+    "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3197,17 +3721,55 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "The ask covers co-surgeons, so the label names them too; the line then says nobody assisted or co-operated."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
+   },
+   {
+    "key": "co_surgeons",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who operated with you as a co-surgeon?",
+    "label": "Co-surgeons",
+    "applies": "only when a co-surgeon took part",
+    "answers": [
+     "not_applicable"
+    ],
+    "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": false,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "assistants",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": false,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
    }
   ],
   "neuro.office_visit@2": [
    {
     "key": "visit_type",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "A new patient, an established patient, or a consultation requested by another clinician?",
     "label": "Visit type",
     "applies": "",
     "answers": [],
+    "why": "New, established and consultation visits are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3232,12 +3794,16 @@
    },
    {
     "key": "requester",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "Who requested the consultation?",
     "label": "Requesting clinician",
     "applies": "only for a consultation requested by another clinician",
     "answers": [
      "not_applicable"
     ],
+    "why": "A consultation is documented with the clinician who requested it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3262,13 +3828,17 @@
    },
    {
     "key": "warning_symptoms",
-    "ask": "Were bowel or bladder change, saddle numbness and worsening weakness asked about?",
-    "label": "Warning symptom screen",
+    "kind": "quality",
+    "scope": "note",
+    "section": "hpi",
+    "ask": "Was a change in bowel or bladder control asked about?",
+    "label": "Bowel or bladder change screen",
     "applies": "only for a spine or nerve problem",
     "answers": [
      "not_done",
      "not_applicable"
     ],
+    "why": "This symptom changes the urgency of a spine or nerve problem.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3288,11 +3858,84 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "One screening act that the label names, with a premise that can fail: offers both."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; each warning symptom asked about is its own act"
+   },
+   {
+    "key": "warning_saddle",
+    "kind": "quality",
+    "scope": "note",
+    "section": "hpi",
+    "ask": "Was saddle numbness asked about?",
+    "label": "Saddle numbness screen",
+    "applies": "only for a spine or nerve problem",
+    "answers": [
+     "not_done",
+     "not_applicable"
+    ],
+    "why": "This symptom changes the urgency of a spine or nerve problem.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": true,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "warning_symptoms",
+     "verdict": "keep",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": true,
+      "presence_question": false,
+      "not_done_reads_true": true,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; each warning symptom asked about is its own act"
+   },
+   {
+    "key": "warning_weakness",
+    "kind": "quality",
+    "scope": "note",
+    "section": "hpi",
+    "ask": "Was worsening weakness asked about?",
+    "label": "Worsening weakness screen",
+    "applies": "only for a spine or nerve problem",
+    "answers": [
+     "not_done",
+     "not_applicable"
+    ],
+    "why": "This symptom changes the urgency of a spine or nerve problem.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": true,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "warning_symptoms",
+     "verdict": "keep",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": true,
+      "presence_question": false,
+      "not_done_reads_true": true,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; each warning symptom asked about is its own act"
    },
    {
     "key": "imaging_reviewed",
+    "kind": "coding",
+    "scope": "note",
+    "section": "imaging",
     "ask": "Which images did you review yourself, rather than only their reports?",
     "label": "Independent image review",
     "applies": "only when images or studies were reviewed",
@@ -3300,6 +3943,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Your own reading of an image counts differently from a report in medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3324,6 +3968,9 @@
    },
    {
     "key": "report_back",
+    "kind": "quality",
+    "scope": "note",
+    "section": "plan",
     "ask": "Will your opinion be sent back to the requesting clinician?",
     "label": "Report to the requester",
     "applies": "only for a consultation requested by another clinician",
@@ -3331,6 +3978,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A consultant's opinion is sent back in writing to the clinician who asked for it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3355,10 +4003,14 @@
    },
    {
     "key": "problems",
+    "kind": "coding",
+    "scope": "note",
+    "section": "assessment",
     "ask": "Which problems did you address?",
     "label": "Problems addressed",
     "applies": "",
     "answers": [],
+    "why": "The problems addressed are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3383,10 +4035,14 @@
    },
    {
     "key": "risk",
+    "kind": "coding",
+    "scope": "note",
+    "section": "plan",
     "ask": "What management did you decide on?",
     "label": "Management decisions",
     "applies": "",
     "answers": [],
+    "why": "The risk of the management chosen is one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3411,12 +4067,16 @@
    },
    {
     "key": "total_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "time",
     "ask": "If you report by time: the total minutes on the date of the visit?",
     "label": "Total time",
     "applies": "only when the visit is reported by time",
     "answers": [
      "not_applicable"
     ],
+    "why": "A visit reported by time needs the total time spent on the date of the encounter.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3443,10 +4103,14 @@
   "ortho.arthroscopy@2": [
    {
     "key": "joint",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which joint?",
     "label": "Joint",
     "applies": "",
     "answers": [],
+    "why": "Joint procedures are reported by the joint.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3471,10 +4135,14 @@
    },
    {
     "key": "side",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which side?",
     "label": "Side",
     "applies": "",
     "answers": [],
+    "why": "Each side done is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3499,10 +4167,14 @@
    },
    {
     "key": "compartments",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which compartments or structures did you treat?",
     "label": "Compartments or structures",
     "applies": "",
     "answers": [],
+    "why": "Work in each compartment of the knee, or on each structure of the shoulder, may be reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3527,6 +4199,9 @@
    },
    {
     "key": "finding_treatment",
+    "kind": "coding",
+    "scope": "finding",
+    "section": "findings",
     "ask": "What was done to it?",
     "label": "Treatment",
     "applies": "only when the structure was treated",
@@ -3534,6 +4209,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "What was done to each structure decides how the arthroscopy is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3558,12 +4234,16 @@
    },
    {
     "key": "cartilage_grade",
+    "kind": "quality",
+    "scope": "finding",
+    "section": "findings",
     "ask": "Its grade?",
     "label": "Cartilage grade",
     "applies": "only for a cartilage lesion",
     "answers": [
      "not_applicable"
     ],
+    "why": "A cartilage lesion's grade is documented to guide later care.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3588,6 +4268,9 @@
    },
    {
     "key": "repair",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "How was the repair or reconstruction done?",
     "label": "Repair or reconstruction",
     "applies": "only when a repair or reconstruction was done",
@@ -3595,6 +4278,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Repairs and reconstructions are reported by the structure and the technique.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3619,12 +4303,16 @@
    },
    {
     "key": "tourniquet",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "How long was the tourniquet up?",
     "label": "Tourniquet time",
     "applies": "only when a tourniquet was used",
     "answers": [
      "not_applicable"
     ],
+    "why": "The tourniquet time is documented whenever a tourniquet is used.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3649,12 +4337,16 @@
    },
    {
     "key": "assistants",
-    "ask": "Who assisted you or operated with you?",
-    "label": "Assistants and co-surgeons",
-    "applies": "only when an assistant or a co-surgeon took part",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who assisted you?",
+    "label": "Assistants",
+    "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3674,17 +4366,55 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "The ask covers co-surgeons, so the label names them too; the line then says nobody assisted or co-operated."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
+   },
+   {
+    "key": "co_surgeons",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who operated with you as a co-surgeon?",
+    "label": "Co-surgeons",
+    "applies": "only when a co-surgeon took part",
+    "answers": [
+     "not_applicable"
+    ],
+    "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": false,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "assistants",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": false,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
    }
   ],
   "ortho.arthroplasty@2": [
    {
     "key": "joint",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which joint?",
     "label": "Joint",
     "applies": "",
     "answers": [],
+    "why": "Joint procedures are reported by the joint.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3709,10 +4439,14 @@
    },
    {
     "key": "side",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which side?",
     "label": "Side",
     "applies": "",
     "answers": [],
+    "why": "Each side done is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3737,6 +4471,9 @@
    },
    {
     "key": "conversion_revision",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Is this a conversion of an earlier operation on the joint, or a revision?",
     "label": "Conversion or revision",
     "applies": "only for a conversion or a revision",
@@ -3744,6 +4481,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A conversion and a revision are each reported differently from a first replacement.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3768,12 +4506,16 @@
    },
    {
     "key": "revised_components",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which components were revised?",
     "label": "Revised components",
     "applies": "only for a revision",
     "answers": [
      "not_applicable"
     ],
+    "why": "A revision is reported by the components revised.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3798,10 +4540,14 @@
    },
    {
     "key": "approach",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "Which approach, for example anterior, posterior or medial parapatellar?",
     "label": "Approach",
     "applies": "",
     "answers": [],
+    "why": "The approach is recorded for every joint replacement and is part of the registry data.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3826,10 +4572,14 @@
    },
    {
     "key": "fixation",
+    "kind": "quality",
+    "scope": "note",
+    "section": "implants",
     "ask": "Cemented, uncemented or hybrid fixation?",
     "label": "Fixation",
     "applies": "",
     "answers": [],
+    "why": "The fixation of each component is part of the registry data.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3854,10 +4604,14 @@
    },
    {
     "key": "component_labels",
+    "kind": "quality",
+    "scope": "note",
+    "section": "implants",
     "ask": "The catalog and lot number of each component, as on its label?",
     "label": "Component labels",
     "applies": "",
     "answers": [],
+    "why": "Each implanted component is identified by its catalog and lot numbers for the registry and for any recall.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3882,12 +4636,16 @@
    },
    {
     "key": "tourniquet",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "How long was the tourniquet up?",
     "label": "Tourniquet time",
     "applies": "only when a tourniquet was used",
     "answers": [
      "not_applicable"
     ],
+    "why": "The tourniquet time is documented whenever a tourniquet is used.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3912,12 +4670,16 @@
    },
    {
     "key": "navigation",
-    "ask": "Was computer navigation or a robot used?",
-    "label": "Navigation or robot",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
+    "ask": "Was computer-assisted navigation used?",
+    "label": "Navigation",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Computer-assisted navigation may be reported in addition to the joint replacement.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3937,15 +4699,53 @@
       "not_applicable_reads_true": false
      }
     },
-    "source": "review",
-    "reason": "The label names both forms of computer assistance the ask names, so the line covers exactly what was asked."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; navigation and a robot are two tools, each done or not"
+   },
+   {
+    "key": "robot",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
+    "ask": "Was a robot used?",
+    "label": "Robotic assistance",
+    "applies": "",
+    "answers": [
+     "not_done"
+    ],
+    "why": "Whether a robot was used is recorded with the operation.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": true,
+     "not_applicable_reads_true": false
+    },
+    "from": {
+     "version": 1,
+     "key": "navigation",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": true,
+      "not_applicable_reads_true": false
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; navigation and a robot are two tools, each done or not"
    },
    {
     "key": "clot_prevention",
+    "kind": "quality",
+    "scope": "note",
+    "section": "disposition",
     "ask": "The plan to prevent blood clots after the operation?",
     "label": "Clot prevention",
     "applies": "",
     "answers": [],
+    "why": "Prevention of blood clots is planned for every hip and knee replacement.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3970,12 +4770,16 @@
    },
    {
     "key": "assistants",
-    "ask": "Who assisted you or operated with you?",
-    "label": "Assistants and co-surgeons",
-    "applies": "only when an assistant or a co-surgeon took part",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who assisted you?",
+    "label": "Assistants",
+    "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -3995,17 +4799,55 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "The ask covers co-surgeons, so the label names them too; the line then says nobody assisted or co-operated."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
+   },
+   {
+    "key": "co_surgeons",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who operated with you as a co-surgeon?",
+    "label": "Co-surgeons",
+    "applies": "only when a co-surgeon took part",
+    "answers": [
+     "not_applicable"
+    ],
+    "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": false,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "assistants",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": false,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
    }
   ],
   "ortho.fracture_fixation@2": [
    {
     "key": "classification",
+    "kind": "coding",
+    "scope": "note",
+    "section": "preop_diagnosis",
     "ask": "The fracture's classification?",
     "label": "Fracture classification",
     "applies": "",
     "answers": [],
+    "why": "The fracture's pattern and classification decide how it is coded and guide its care.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4030,12 +4872,16 @@
    },
    {
     "key": "open_grade",
+    "kind": "coding",
+    "scope": "note",
+    "section": "preop_diagnosis",
     "ask": "The open fracture's grade?",
     "label": "Open fracture grade",
     "applies": "only for an open fracture",
     "answers": [
      "not_applicable"
     ],
+    "why": "An open fracture is coded by its grade.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4060,10 +4906,14 @@
    },
    {
     "key": "treatment",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Was the treatment closed, open or percutaneous?",
     "label": "Treatment",
     "applies": "",
     "answers": [],
+    "why": "Closed, open and percutaneous treatment of a fracture are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4088,10 +4938,14 @@
    },
    {
     "key": "fixation",
+    "kind": "coding",
+    "scope": "note",
+    "section": "implants",
     "ask": "Which fixation: plate and screws, nail, pins, wires or an external fixator?",
     "label": "Fixation",
     "applies": "",
     "answers": [],
+    "why": "The kind of fixation decides how fracture care is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4116,12 +4970,16 @@
    },
    {
     "key": "debridement",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "How deep was the debridement?",
     "label": "Debridement depth",
     "applies": "only for an open fracture",
     "answers": [
      "not_applicable"
     ],
+    "why": "Debridement of an open fracture is reported by its depth.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4146,10 +5004,14 @@
    },
    {
     "key": "neurovascular",
+    "kind": "quality",
+    "scope": "note",
+    "section": "disposition",
     "ask": "The neurovascular status after the operation?",
     "label": "Neurovascular status",
     "applies": "",
     "answers": [],
+    "why": "Neurovascular status is documented around every fracture operation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4174,12 +5036,16 @@
    },
    {
     "key": "assistants",
-    "ask": "Who assisted you or operated with you?",
-    "label": "Assistants and co-surgeons",
-    "applies": "only when an assistant or a co-surgeon took part",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who assisted you?",
+    "label": "Assistants",
+    "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4199,17 +5065,55 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "The ask covers co-surgeons, so the label names them too; the line then says nobody assisted or co-operated."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
+   },
+   {
+    "key": "co_surgeons",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who operated with you as a co-surgeon?",
+    "label": "Co-surgeons",
+    "applies": "only when a co-surgeon took part",
+    "answers": [
+     "not_applicable"
+    ],
+    "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": false,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "assistants",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": false,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
    }
   ],
   "ortho.joint_injection@2": [
    {
     "key": "joint",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which joint?",
     "label": "Joint",
     "applies": "",
     "answers": [],
+    "why": "Joint injections and aspirations are reported by the size of the joint.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4234,12 +5138,16 @@
    },
    {
     "key": "side",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which side?",
     "label": "Side",
     "applies": "only for a joint with a side",
     "answers": [
      "not_applicable"
     ],
+    "why": "Each side done is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4264,12 +5172,16 @@
    },
    {
     "key": "guidance",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Which imaging guidance was used, if any: ultrasound with an image recorded, fluoroscopy, CT or MR?",
     "label": "Imaging guidance",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "An injection with ultrasound guidance and a recorded image is reported as one service; fluoroscopic, CT or MR guidance is reported in addition.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4294,12 +5206,16 @@
    },
    {
     "key": "drugs",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Each drug injected, with its dose?",
     "label": "Drugs and doses",
     "applies": "only when a drug was injected",
     "answers": [
      "not_applicable"
     ],
+    "why": "A drug injected is reported by its name and dose; a local anesthetic is usually not reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4324,12 +5240,16 @@
    },
    {
     "key": "discarded",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "How much of each single-dose vial was discarded?",
     "label": "Discarded drug amount",
     "applies": "only when a single-dose vial was used",
     "answers": [
      "not_applicable"
     ],
+    "why": "An amount discarded from a single-dose vial is reported with the drug.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4354,12 +5274,16 @@
    },
    {
     "key": "aspirate",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The volume of the fluid drawn off?",
     "label": "Aspirate volume",
     "applies": "only when fluid was drawn off",
     "answers": [
      "not_applicable"
     ],
+    "why": "The fluid drawn off is described.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4384,12 +5308,16 @@
    },
    {
     "key": "aspirate_look",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The look of the fluid drawn off?",
     "label": "Aspirate appearance",
     "applies": "only when fluid was drawn off",
     "answers": [
      "not_applicable"
     ],
+    "why": "The fluid drawn off is described.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4414,6 +5342,9 @@
    },
    {
     "key": "aspirate_tests",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "Which tests was the fluid sent for?",
     "label": "Fluid tests",
     "applies": "only when fluid was drawn off",
@@ -4421,6 +5352,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Any test the fluid is sent for is documented.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4445,12 +5377,16 @@
    },
    {
     "key": "consent",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was informed consent obtained?",
     "label": "Informed consent",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Informed consent is documented before every invasive procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4475,12 +5411,16 @@
    },
    {
     "key": "time_out",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was a time-out done before the procedure?",
     "label": "Time-out",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4507,10 +5447,14 @@
   "ortho.office_visit@2": [
    {
     "key": "visit_type",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "A new patient, an established patient, or a consultation requested by another clinician?",
     "label": "Visit type",
     "applies": "",
     "answers": [],
+    "why": "New, established and consultation visits are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4535,12 +5479,16 @@
    },
    {
     "key": "requester",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "Who requested the consultation?",
     "label": "Requesting clinician",
     "applies": "only for a consultation requested by another clinician",
     "answers": [
      "not_applicable"
     ],
+    "why": "A consultation is documented with the clinician who requested it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4565,12 +5513,16 @@
    },
    {
     "key": "injury",
+    "kind": "quality",
+    "scope": "note",
+    "section": "hpi",
     "ask": "How did the injury happen?",
     "label": "Mechanism of injury",
     "applies": "only when an injury caused the problem",
     "answers": [
      "not_applicable"
     ],
+    "why": "The mechanism of an injury is documented for its care and any claim.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4595,12 +5547,16 @@
    },
    {
     "key": "injury_date",
+    "kind": "quality",
+    "scope": "note",
+    "section": "hpi",
     "ask": "When did the injury happen?",
     "label": "Date of injury",
     "applies": "only when an injury caused the problem",
     "answers": [
      "not_applicable"
     ],
+    "why": "The date of an injury is documented for its care and any claim.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4625,6 +5581,9 @@
    },
    {
     "key": "imaging_reviewed",
+    "kind": "coding",
+    "scope": "note",
+    "section": "imaging",
     "ask": "Which images did you review yourself, rather than only their reports?",
     "label": "Independent image review",
     "applies": "only when images or studies were reviewed",
@@ -4632,6 +5591,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Your own reading of an image counts differently from a report in medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4656,6 +5616,9 @@
    },
    {
     "key": "report_back",
+    "kind": "quality",
+    "scope": "note",
+    "section": "plan",
     "ask": "Will your opinion be sent back to the requesting clinician?",
     "label": "Report to the requester",
     "applies": "only for a consultation requested by another clinician",
@@ -4663,6 +5626,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A consultant's opinion is sent back in writing to the clinician who asked for it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4687,10 +5651,14 @@
    },
    {
     "key": "problems",
+    "kind": "coding",
+    "scope": "note",
+    "section": "assessment",
     "ask": "Which problems did you address?",
     "label": "Problems addressed",
     "applies": "",
     "answers": [],
+    "why": "The problems addressed are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4715,10 +5683,14 @@
    },
    {
     "key": "risk",
+    "kind": "coding",
+    "scope": "note",
+    "section": "plan",
     "ask": "What management did you decide on?",
     "label": "Management decisions",
     "applies": "",
     "answers": [],
+    "why": "The risk of the management chosen is one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4743,12 +5715,16 @@
    },
    {
     "key": "total_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "time",
     "ask": "If you report by time: the total minutes on the date of the visit?",
     "label": "Total time",
     "applies": "only when the visit is reported by time",
     "answers": [
      "not_applicable"
     ],
+    "why": "A visit reported by time needs the total time spent on the date of the encounter.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4775,10 +5751,14 @@
   "vein.consultation@2": [
    {
     "key": "visit_type",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "A new patient, an established patient, or a consultation requested by another clinician?",
     "label": "Visit type",
     "applies": "",
     "answers": [],
+    "why": "New, established and consultation visits are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4803,12 +5783,16 @@
    },
    {
     "key": "requester",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "Who requested the consultation?",
     "label": "Requesting clinician",
     "applies": "only for a consultation requested by another clinician",
     "answers": [
      "not_applicable"
     ],
+    "why": "A consultation is documented with the clinician who requested it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4833,10 +5817,14 @@
    },
    {
     "key": "symptoms_by_leg",
+    "kind": "quality",
+    "scope": "note",
+    "section": "hpi",
     "ask": "Which symptoms, in which leg?",
     "label": "Symptoms by leg",
     "applies": "",
     "answers": [],
+    "why": "Symptoms in each leg are documented before vein treatment is planned.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4861,10 +5849,14 @@
    },
    {
     "key": "ceap",
+    "kind": "quality",
+    "scope": "note",
+    "section": "classification",
     "ask": "The clinical CEAP class of each leg?",
     "label": "CEAP class",
     "applies": "",
     "answers": [],
+    "why": "The CEAP class describes the chronic venous disease of each leg.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4889,12 +5881,16 @@
    },
    {
     "key": "compression_trial",
+    "kind": "quality",
+    "scope": "note",
+    "section": "conservative",
     "ask": "How long were compression stockings tried?",
     "label": "Compression trial",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Many payers read the compression history before they cover a vein treatment.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4919,12 +5915,16 @@
    },
    {
     "key": "duplex_reviewed",
+    "kind": "quality",
+    "scope": "note",
+    "section": "duplex",
     "ask": "Which duplex study did you review?",
     "label": "Duplex study review",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "The duplex findings that support a treatment plan are documented with it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4949,6 +5949,9 @@
    },
    {
     "key": "report_back",
+    "kind": "quality",
+    "scope": "note",
+    "section": "plan",
     "ask": "Will your opinion be sent back to the requesting clinician?",
     "label": "Report to the requester",
     "applies": "only for a consultation requested by another clinician",
@@ -4956,6 +5959,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A consultant's opinion is sent back in writing to the clinician who asked for it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -4980,10 +5984,14 @@
    },
    {
     "key": "problems",
+    "kind": "coding",
+    "scope": "note",
+    "section": "assessment",
     "ask": "Which problems did you address?",
     "label": "Problems addressed",
     "applies": "",
     "answers": [],
+    "why": "The problems addressed are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5008,10 +6016,14 @@
    },
    {
     "key": "risk",
+    "kind": "coding",
+    "scope": "note",
+    "section": "plan",
     "ask": "What management did you decide on?",
     "label": "Management decisions",
     "applies": "",
     "answers": [],
+    "why": "The risk of the management chosen is one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5036,12 +6048,16 @@
    },
    {
     "key": "total_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "time",
     "ask": "If you report by time: the total minutes on the date of the visit?",
     "label": "Total time",
     "applies": "only when the visit is reported by time",
     "answers": [
      "not_applicable"
     ],
+    "why": "A visit reported by time needs the total time spent on the date of the encounter.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5068,10 +6084,14 @@
   "vein.duplex@2": [
    {
     "key": "legs",
+    "kind": "coding",
+    "scope": "note",
+    "section": "study",
     "ask": "Both legs or one?",
     "label": "Legs studied",
     "applies": "",
     "answers": [],
+    "why": "A study of both legs and a study of one are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5096,10 +6116,14 @@
    },
    {
     "key": "extent",
+    "kind": "coding",
+    "scope": "note",
+    "section": "study",
     "ask": "A complete study or a limited one?",
     "label": "Study extent",
     "applies": "",
     "answers": [],
+    "why": "A complete study and a limited one are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5124,12 +6148,16 @@
    },
    {
     "key": "reflux_position",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "In which position was reflux tested: standing, tilted or lying flat?",
     "label": "Position for reflux testing",
     "applies": "only for a reflux study",
     "answers": [
      "not_applicable"
     ],
+    "why": "Reflux is tested standing or tilted for the result to be valid.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5154,12 +6182,16 @@
    },
    {
     "key": "reflux_times",
+    "kind": "quality",
+    "scope": "note",
+    "section": "superficial",
     "ask": "The reflux time of each refluxing superficial vein, with its unit?",
     "label": "Reflux times",
     "applies": "only for a reflux study",
     "answers": [
      "not_applicable"
     ],
+    "why": "Reflux is graded by its duration, so each time is recorded with its unit.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5184,12 +6216,16 @@
    },
    {
     "key": "diameters",
+    "kind": "quality",
+    "scope": "note",
+    "section": "superficial",
     "ask": "The diameter of each superficial vein measured, at its site?",
     "label": "Vein diameters",
     "applies": "only for a reflux study",
     "answers": [
      "not_applicable"
     ],
+    "why": "Vein diameters and where they were measured guide which veins are treated.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5214,6 +6250,9 @@
    },
    {
     "key": "clot_notified",
+    "kind": "quality",
+    "scope": "note",
+    "section": "impression",
     "ask": "Who was told of the clot?",
     "label": "Clot notification",
     "applies": "only when a clot was found",
@@ -5221,6 +6260,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A clot found on a venous study changes the plan, and who was told is documented.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5247,10 +6287,14 @@
   "vein.thermal_ablation@2": [
    {
     "key": "vein",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which vein was treated?",
     "label": "Vein",
     "applies": "",
     "answers": [],
+    "why": "The vein decides how a vein treatment is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5275,10 +6319,14 @@
    },
    {
     "key": "leg",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "In which leg?",
     "label": "Leg",
     "applies": "",
     "answers": [],
+    "why": "Each leg treated is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5303,12 +6351,16 @@
    },
    {
     "key": "other_vein",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Was another vein treated in the same leg through its own access in this session?",
     "label": "Another vein in the same leg",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Each further vein treated through its own access in the same leg is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5333,10 +6385,14 @@
    },
    {
     "key": "device",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Radiofrequency or laser?",
     "label": "Device",
     "applies": "",
     "answers": [],
+    "why": "Radiofrequency and laser ablation are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5361,10 +6417,14 @@
    },
    {
     "key": "tip_position",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "How far from the deep vein junction was the tip placed?",
     "label": "Tip position",
     "applies": "",
     "answers": [],
+    "why": "The distance from the deep vein junction is documented to guard against clot reaching the deep vein.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5389,10 +6449,14 @@
    },
    {
     "key": "energy",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The energy delivered?",
     "label": "Ablation energy",
     "applies": "",
     "answers": [],
+    "why": "The energy delivered is documented for every thermal ablation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5417,10 +6481,14 @@
    },
    {
     "key": "length",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The length of vein treated?",
     "label": "Ablation length",
     "applies": "",
     "answers": [],
+    "why": "The length treated is documented for every thermal ablation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5445,10 +6513,14 @@
    },
    {
     "key": "sedation_by",
+    "kind": "coding",
+    "scope": "note",
+    "section": "anesthesia",
     "ask": "Who gave sedation, if any: you with a trained observer, an anesthesia professional, or none?",
     "label": "Sedation given by",
     "applies": "",
     "answers": [],
+    "why": "Moderate sedation is reported by the clinician doing the procedure only when he gives it, with an independent trained observer.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5473,12 +6545,16 @@
    },
    {
     "key": "sedation_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "anesthesia",
     "ask": "Start and stop time of the moderate sedation?",
     "label": "Sedation times",
     "applies": "only when you gave moderate sedation",
     "answers": [
      "not_applicable"
     ],
+    "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5503,12 +6579,16 @@
    },
    {
     "key": "consent",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was informed consent obtained?",
     "label": "Informed consent",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Informed consent is documented before every invasive procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5533,12 +6613,16 @@
    },
    {
     "key": "time_out",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was a time-out done before the procedure?",
     "label": "Time-out",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5563,12 +6647,16 @@
    },
    {
     "key": "deep_vein_check",
+    "kind": "quality",
+    "scope": "note",
+    "section": "findings",
     "ask": "Was the deep vein junction checked with ultrasound after the ablation?",
     "label": "Deep vein check",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "An ultrasound check after ablation looks for heat-induced clot at the junction.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5595,10 +6683,14 @@
   "vein.nonthermal_ablation@2": [
    {
     "key": "vein",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which vein was treated?",
     "label": "Vein",
     "applies": "",
     "answers": [],
+    "why": "The vein decides how a vein treatment is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5623,10 +6715,14 @@
    },
    {
     "key": "leg",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "In which leg?",
     "label": "Leg",
     "applies": "",
     "answers": [],
+    "why": "Each leg treated is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5651,12 +6747,16 @@
    },
    {
     "key": "other_vein",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Was another vein treated in the same leg through its own access in this session?",
     "label": "Another vein in the same leg",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Each further vein treated through its own access in the same leg is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5681,10 +6781,14 @@
    },
    {
     "key": "method",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Cyanoacrylate adhesive or mechanochemical ablation?",
     "label": "Method",
     "applies": "",
     "answers": [],
+    "why": "Adhesive and mechanochemical ablation are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5709,10 +6813,14 @@
    },
    {
     "key": "agent_amount",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The amount of adhesive or sclerosant delivered?",
     "label": "Agent amount",
     "applies": "",
     "answers": [],
+    "why": "The amount delivered is documented for every non-thermal ablation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5737,10 +6845,14 @@
    },
    {
     "key": "tip_position",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "How far from the deep vein junction was the tip placed?",
     "label": "Tip position",
     "applies": "",
     "answers": [],
+    "why": "The distance from the deep vein junction is documented to guard against clot reaching the deep vein.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5765,10 +6877,14 @@
    },
    {
     "key": "sedation_by",
+    "kind": "coding",
+    "scope": "note",
+    "section": "anesthesia",
     "ask": "Who gave sedation, if any: you with a trained observer, an anesthesia professional, or none?",
     "label": "Sedation given by",
     "applies": "",
     "answers": [],
+    "why": "Moderate sedation is reported by the clinician doing the procedure only when he gives it, with an independent trained observer.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5793,12 +6909,16 @@
    },
    {
     "key": "sedation_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "anesthesia",
     "ask": "Start and stop time of the moderate sedation?",
     "label": "Sedation times",
     "applies": "only when you gave moderate sedation",
     "answers": [
      "not_applicable"
     ],
+    "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5823,12 +6943,16 @@
    },
    {
     "key": "consent",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was informed consent obtained?",
     "label": "Informed consent",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Informed consent is documented before every invasive procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5853,12 +6977,16 @@
    },
    {
     "key": "time_out",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was a time-out done before the procedure?",
     "label": "Time-out",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5885,10 +7013,14 @@
   "vein.sclerotherapy@2": [
    {
     "key": "legs",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which leg or legs?",
     "label": "Legs",
     "applies": "",
     "answers": [],
+    "why": "Sclerotherapy is reported for each leg treated.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5913,10 +7045,14 @@
    },
    {
     "key": "veins_per_leg",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "One vein or several veins in each leg?",
     "label": "Veins per leg",
     "applies": "",
     "answers": [],
+    "why": "Sclerotherapy of one vein and of several veins in a leg are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5941,10 +7077,14 @@
    },
    {
     "key": "sclerosant_form",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Which sclerosant was used?",
     "label": "Sclerosant",
     "applies": "",
     "answers": [],
+    "why": "Which agent and foam was used decides how sclerotherapy is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5969,10 +7109,14 @@
    },
    {
     "key": "sclerosant_state",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "In which form was it injected: liquid, physician-made foam or a manufactured foam?",
     "label": "Sclerosant form",
     "applies": "",
     "answers": [],
+    "why": "Which agent and foam was used decides how sclerotherapy is reported.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -5997,12 +7141,16 @@
    },
    {
     "key": "guidance",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "Was ultrasound guidance used?",
     "label": "Ultrasound guidance",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Ultrasound guidance of a sclerotherapy injection may be reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6027,12 +7175,16 @@
    },
    {
     "key": "consent",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was informed consent obtained?",
     "label": "Informed consent",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Informed consent is documented before every invasive procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6057,12 +7209,16 @@
    },
    {
     "key": "time_out",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was a time-out done before the procedure?",
     "label": "Time-out",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6089,10 +7245,14 @@
   "vein.phlebectomy@2": [
    {
     "key": "leg",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Which leg, or both?",
     "label": "Leg",
     "applies": "",
     "answers": [],
+    "why": "Phlebectomy is reported for each leg treated.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6117,10 +7277,14 @@
    },
    {
     "key": "incisions",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "How many stab incisions in each leg?",
     "label": "Number of incisions",
     "applies": "",
     "answers": [],
+    "why": "Phlebectomy is reported by the number of incisions in each leg.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6145,10 +7309,14 @@
    },
    {
     "key": "sedation_by",
+    "kind": "coding",
+    "scope": "note",
+    "section": "anesthesia",
     "ask": "Who gave sedation, if any: you with a trained observer, an anesthesia professional, or none?",
     "label": "Sedation given by",
     "applies": "",
     "answers": [],
+    "why": "Moderate sedation is reported by the clinician doing the procedure only when he gives it, with an independent trained observer.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6173,12 +7341,16 @@
    },
    {
     "key": "sedation_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "anesthesia",
     "ask": "Start and stop time of the moderate sedation?",
     "label": "Sedation times",
     "applies": "only when you gave moderate sedation",
     "answers": [
      "not_applicable"
     ],
+    "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6203,12 +7375,16 @@
    },
    {
     "key": "consent",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was informed consent obtained?",
     "label": "Informed consent",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Informed consent is documented before every invasive procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6233,12 +7409,16 @@
    },
    {
     "key": "time_out",
+    "kind": "quality",
+    "scope": "note",
+    "section": "consent",
     "ask": "Was a time-out done before the procedure?",
     "label": "Time-out",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6265,10 +7445,14 @@
   "bariatric.weight_management@2": [
    {
     "key": "visit_type",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "A new patient, an established patient, or a consultation requested by another clinician?",
     "label": "Visit type",
     "applies": "",
     "answers": [],
+    "why": "New, established and consultation visits are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6293,12 +7477,16 @@
    },
    {
     "key": "requester",
+    "kind": "coding",
+    "scope": "note",
+    "section": "reason",
     "ask": "Who requested the consultation?",
     "label": "Requesting clinician",
     "applies": "only for a consultation requested by another clinician",
     "answers": [
      "not_applicable"
     ],
+    "why": "A consultation is documented with the clinician who requested it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6323,10 +7511,14 @@
    },
    {
     "key": "bmi",
+    "kind": "coding",
+    "scope": "note",
+    "section": "exam",
     "ask": "The BMI today?",
     "label": "BMI",
     "applies": "",
     "answers": [],
+    "why": "The BMI is recorded at every weight management visit, and its class decides how the obesity is coded.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6351,10 +7543,14 @@
    },
    {
     "key": "conditions",
+    "kind": "quality",
+    "scope": "note",
+    "section": "comorbidities",
     "ask": "Which weight-related conditions does the patient have?",
     "label": "Weight-related conditions",
     "applies": "",
     "answers": [],
+    "why": "Weight-related conditions decide the treatment options, including whether surgery is indicated.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6379,12 +7575,16 @@
    },
    {
     "key": "weight_medicine",
+    "kind": "coding",
+    "scope": "note",
+    "section": "plan",
     "ask": "Which weight loss medicine was started, changed or stopped, if any?",
     "label": "Weight loss medicine change",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Prescription drug management is part of the visit's medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6409,12 +7609,16 @@
    },
    {
     "key": "counseling_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "counseling",
     "ask": "How many minutes of behavioral counseling?",
     "label": "Counseling time",
     "applies": "only when behavioral counseling was given",
     "answers": [
      "not_applicable"
     ],
+    "why": "Intensive behavioral counseling for obesity is reported by its time; some payers cover it only in primary care.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6439,6 +7643,9 @@
    },
    {
     "key": "report_back",
+    "kind": "quality",
+    "scope": "note",
+    "section": "plan",
     "ask": "Will your opinion be sent back to the requesting clinician?",
     "label": "Report to the requester",
     "applies": "only for a consultation requested by another clinician",
@@ -6446,6 +7653,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A consultant's opinion is sent back in writing to the clinician who asked for it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6470,10 +7678,14 @@
    },
    {
     "key": "problems",
+    "kind": "coding",
+    "scope": "note",
+    "section": "assessment",
     "ask": "Which problems did you address?",
     "label": "Problems addressed",
     "applies": "",
     "answers": [],
+    "why": "The problems addressed are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6498,12 +7710,16 @@
    },
    {
     "key": "data_reviewed",
+    "kind": "coding",
+    "scope": "note",
+    "section": "data",
     "ask": "Which tests, records or outside notes did you review?",
     "label": "Test and record review",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "The data reviewed and ordered are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6528,12 +7744,16 @@
    },
    {
     "key": "data_ordered",
+    "kind": "coding",
+    "scope": "note",
+    "section": "data",
     "ask": "Which tests did you order?",
     "label": "Test orders",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "The data reviewed and ordered are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6558,12 +7778,16 @@
    },
    {
     "key": "total_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "time",
     "ask": "If you report by time: the total minutes on the date of the visit?",
     "label": "Total time",
     "applies": "only when the visit is reported by time",
     "answers": [
      "not_applicable"
     ],
+    "why": "A visit reported by time needs the total time spent on the date of the encounter.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6590,10 +7814,14 @@
   "bariatric.endoscopic_sleeve@2": [
    {
     "key": "bmi",
+    "kind": "quality",
+    "scope": "note",
+    "section": "indication",
     "ask": "The BMI?",
     "label": "BMI",
     "applies": "",
     "answers": [],
+    "why": "The BMI is part of the indication for an endoscopic bariatric procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6618,10 +7846,14 @@
    },
    {
     "key": "sutures",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "How many sutures were placed?",
     "label": "Number of sutures",
     "applies": "",
     "answers": [],
+    "why": "The number of sutures describes the sleeve that was made.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6646,10 +7878,14 @@
    },
    {
     "key": "extent",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "From where to where was the sleeve made?",
     "label": "Extent",
     "applies": "",
     "answers": [],
+    "why": "The extent of the sleeve describes the restriction that was made.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6674,12 +7910,16 @@
    },
    {
     "key": "antithrombotics",
+    "kind": "quality",
+    "scope": "note",
+    "section": "recommendations",
     "ask": "When should blood thinners be restarted?",
     "label": "Blood thinner restart",
     "applies": "only when the patient takes blood thinners",
     "answers": [
      "not_applicable"
     ],
+    "why": "The blood thinner plan is a priority quality indicator for every endoscopic procedure.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6706,10 +7946,14 @@
   "bariatric.sleeve_gastrectomy@2": [
    {
     "key": "approach",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Was the operation laparoscopic, robotic or open?",
     "label": "Approach",
     "applies": "",
     "answers": [],
+    "why": "Laparoscopic and open bariatric operations are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6734,6 +7978,9 @@
    },
    {
     "key": "conversion",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Was the operation converted to open?",
     "label": "Conversion to open",
     "applies": "only for a laparoscopic or robotic operation",
@@ -6741,6 +7988,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "An operation converted to open is reported as an open one.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6765,6 +8013,9 @@
    },
    {
     "key": "revision",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Is this a revision or a conversion of an earlier bariatric operation?",
     "label": "Revision or conversion",
     "applies": "only for a revision or a conversion",
@@ -6772,6 +8023,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A revision or a conversion is reported differently from a first bariatric operation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6796,10 +8048,14 @@
    },
    {
     "key": "bougie",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The bougie size?",
     "label": "Bougie size",
     "applies": "",
     "answers": [],
+    "why": "The bougie size shapes the sleeve and is documented with it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6824,10 +8080,14 @@
    },
    {
     "key": "pylorus_distance",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "How far from the pylorus did the stapling start?",
     "label": "Distance from the pylorus",
     "applies": "",
     "answers": [],
+    "why": "Where the stapling started shapes the sleeve and is documented with it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6852,12 +8112,16 @@
    },
    {
     "key": "staple_line",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "Was the staple line reinforced, by a buttress or by oversewing?",
     "label": "Staple line reinforcement",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "How the staple line was finished is documented for every sleeve gastrectomy.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6882,12 +8146,16 @@
    },
    {
     "key": "leak_test",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "Was a leak test done?",
     "label": "Leak test",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "An intraoperative leak test is documented for every stapled bariatric operation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6912,12 +8180,16 @@
    },
    {
     "key": "leak_result",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The leak test's result?",
     "label": "Leak test result",
     "applies": "only when a leak test was done",
     "answers": [
      "not_applicable"
     ],
+    "why": "The result of the leak test is documented with it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6942,6 +8214,9 @@
    },
    {
     "key": "hiatal_hernia",
+    "kind": "quality",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Was the hiatal hernia repaired at the same operation?",
     "label": "Hiatal hernia repair",
     "applies": "only when a hiatal hernia was found",
@@ -6949,6 +8224,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A hiatal hernia repaired at the same operation is documented with it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6973,12 +8249,16 @@
    },
    {
     "key": "assistants",
-    "ask": "Who assisted you or operated with you?",
-    "label": "Assistants and co-surgeons",
-    "applies": "only when an assistant or a co-surgeon took part",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who assisted you?",
+    "label": "Assistants",
+    "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -6998,17 +8278,55 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "The ask covers co-surgeons, so the label names them too; the line then says nobody assisted or co-operated."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
+   },
+   {
+    "key": "co_surgeons",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who operated with you as a co-surgeon?",
+    "label": "Co-surgeons",
+    "applies": "only when a co-surgeon took part",
+    "answers": [
+     "not_applicable"
+    ],
+    "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": false,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "assistants",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": false,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
    }
   ],
   "bariatric.gastric_bypass@2": [
    {
     "key": "approach",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Was the operation laparoscopic, robotic or open?",
     "label": "Approach",
     "applies": "",
     "answers": [],
+    "why": "Laparoscopic and open bariatric operations are reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7033,6 +8351,9 @@
    },
    {
     "key": "conversion",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Was the operation converted to open?",
     "label": "Conversion to open",
     "applies": "only for a laparoscopic or robotic operation",
@@ -7040,6 +8361,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "An operation converted to open is reported as an open one.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7064,6 +8386,9 @@
    },
    {
     "key": "revision",
+    "kind": "coding",
+    "scope": "note",
+    "section": "procedure",
     "ask": "Is this a revision or a conversion of an earlier bariatric operation?",
     "label": "Revision or conversion",
     "applies": "only for a revision or a conversion",
@@ -7071,6 +8396,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "A revision or a conversion is reported differently from a first bariatric operation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7095,10 +8421,14 @@
    },
    {
     "key": "roux_limb",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "The length of the Roux limb?",
     "label": "Roux limb length",
     "applies": "",
     "answers": [],
+    "why": "Limb lengths are recorded for every gastric bypass, and a long limb may be reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7123,10 +8453,14 @@
    },
    {
     "key": "bp_limb",
+    "kind": "coding",
+    "scope": "note",
+    "section": "technique",
     "ask": "The length of the biliopancreatic limb?",
     "label": "Biliopancreatic limb length",
     "applies": "",
     "answers": [],
+    "why": "Limb lengths are recorded for every gastric bypass, and a long limb may be reported differently.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7151,10 +8485,14 @@
    },
    {
     "key": "pouch",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The size of the gastric pouch?",
     "label": "Pouch size",
     "applies": "",
     "answers": [],
+    "why": "The pouch size is documented for every gastric bypass.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7179,17 +8517,19 @@
    },
    {
     "key": "mesenteric_defects",
-    "ask": "Were the mesenteric defects closed?",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
+    "ask": "Which mesenteric defects were closed?",
     "label": "Mesenteric defect closure",
     "applies": "",
-    "answers": [
-     "not_done"
-    ],
+    "answers": [],
+    "why": "Closing the mesenteric defects lowers the risk of internal hernia and is documented.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
      "presence_question": false,
-     "not_done_reads_true": true,
+     "not_done_reads_true": false,
      "not_applicable_reads_true": false
     },
     "from": {
@@ -7204,17 +8544,21 @@
       "not_applicable_reads_true": false
      }
     },
-    "source": "review",
-    "reason": "One act that may not have been done: offers Not done only."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; the defects closed are a list every bypass answers: typed"
    },
    {
     "key": "leak_test",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "Was a leak test done?",
     "label": "Leak test",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "An intraoperative leak test is documented for every stapled bariatric operation.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7239,12 +8583,16 @@
    },
    {
     "key": "leak_result",
+    "kind": "quality",
+    "scope": "note",
+    "section": "technique",
     "ask": "The leak test's result?",
     "label": "Leak test result",
     "applies": "only when a leak test was done",
     "answers": [
      "not_applicable"
     ],
+    "why": "The result of the leak test is documented with it.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7269,12 +8617,16 @@
    },
    {
     "key": "assistants",
-    "ask": "Who assisted you or operated with you?",
-    "label": "Assistants and co-surgeons",
-    "applies": "only when an assistant or a co-surgeon took part",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who assisted you?",
+    "label": "Assistants",
+    "applies": "only when an assistant took part",
     "answers": [
      "not_applicable"
     ],
+    "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7294,17 +8646,55 @@
       "not_applicable_reads_true": true
      }
     },
-    "source": "review",
-    "reason": "The ask covers co-surgeons, so the label names them too; the line then says nobody assisted or co-operated."
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
+   },
+   {
+    "key": "co_surgeons",
+    "kind": "coding",
+    "scope": "note",
+    "section": "team",
+    "ask": "Who operated with you as a co-surgeon?",
+    "label": "Co-surgeons",
+    "applies": "only when a co-surgeon took part",
+    "answers": [
+     "not_applicable"
+    ],
+    "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+    "judgment": {
+     "one_thing": true,
+     "label_names_exactly_it": true,
+     "presence_question": false,
+     "not_done_reads_true": false,
+     "not_applicable_reads_true": true
+    },
+    "from": {
+     "version": 1,
+     "key": "assistants",
+     "verdict": "change",
+     "review": {
+      "one_thing": true,
+      "label_names_exactly_it": false,
+      "presence_question": false,
+      "not_done_reads_true": false,
+      "not_applicable_reads_true": true
+     }
+    },
+    "source": "override",
+    "reason": "FID2R-1's class, found again by this repair's own attack (DR2AT-1): one line covered several things; an assistant and a co-surgeon are two roles, each not applicable on its own"
    }
   ],
   "bariatric.follow_up@2": [
    {
     "key": "operation",
+    "kind": "quality",
+    "scope": "note",
+    "section": "reason",
     "ask": "Which bariatric operation was done?",
     "label": "Operation",
     "applies": "",
     "answers": [],
+    "why": "The operation sets what is expected at this visit and which tests are due.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7329,10 +8719,14 @@
    },
    {
     "key": "weight_change",
+    "kind": "quality",
+    "scope": "note",
+    "section": "exam",
     "ask": "The weight change since the operation?",
     "label": "Weight change",
     "applies": "",
     "answers": [],
+    "why": "Weight loss since the operation is measured at every bariatric follow-up visit.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7357,10 +8751,14 @@
    },
    {
     "key": "supplements_taken",
+    "kind": "quality",
+    "scope": "note",
+    "section": "supplements",
     "ask": "Which vitamins and supplements are taken?",
     "label": "Supplements",
     "applies": "",
     "answers": [],
+    "why": "Lifelong vitamin and mineral supplements are checked at every visit after bariatric surgery.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7385,12 +8783,16 @@
    },
    {
     "key": "nutrition_labs",
+    "kind": "quality",
+    "scope": "note",
+    "section": "data",
     "ask": "Which nutrition labs were reviewed?",
     "label": "Nutrition lab review",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Nutrition labs are checked on a schedule after bariatric surgery.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7415,12 +8817,16 @@
    },
    {
     "key": "nutrition_labs_ordered",
+    "kind": "quality",
+    "scope": "note",
+    "section": "data",
     "ask": "Which nutrition labs were ordered?",
     "label": "Nutrition lab orders",
     "applies": "",
     "answers": [
      "not_done"
     ],
+    "why": "Nutrition labs are checked on a schedule after bariatric surgery.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7445,6 +8851,9 @@
    },
    {
     "key": "contraception",
+    "kind": "quality",
+    "scope": "note",
+    "section": "plan",
     "ask": "Was contraception discussed?",
     "label": "Contraception discussion",
     "applies": "only for a patient who could become pregnant",
@@ -7452,6 +8861,7 @@
      "not_done",
      "not_applicable"
     ],
+    "why": "Pregnancy is put off and contraception discussed in the first year or more after bariatric surgery.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7476,10 +8886,14 @@
    },
    {
     "key": "problems",
+    "kind": "coding",
+    "scope": "note",
+    "section": "assessment",
     "ask": "Which problems did you address?",
     "label": "Problems addressed",
     "applies": "",
     "answers": [],
+    "why": "The problems addressed are one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7504,10 +8918,14 @@
    },
    {
     "key": "risk",
+    "kind": "coding",
+    "scope": "note",
+    "section": "plan",
     "ask": "What management did you decide on?",
     "label": "Management decisions",
     "applies": "",
     "answers": [],
+    "why": "The risk of the management chosen is one element of medical decision making.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,
@@ -7532,12 +8950,16 @@
    },
    {
     "key": "total_time",
+    "kind": "coding",
+    "scope": "note",
+    "section": "time",
     "ask": "If you report by time: the total minutes on the date of the visit?",
     "label": "Total time",
     "applies": "only when the visit is reported by time",
     "answers": [
      "not_applicable"
     ],
+    "why": "A visit reported by time needs the total time spent on the date of the encounter.",
     "judgment": {
      "one_thing": true,
      "label_names_exactly_it": true,

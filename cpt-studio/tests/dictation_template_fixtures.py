@@ -219,7 +219,8 @@ fixture('neuro.office_visit', 'neurosurgery', [
     ('imaging', 'imaging', 'I reviewed the MRI images myself, which show an L5-S1 disc herniation on the left.'),
     ('assessment', 'assessment', 'Left S1 radiculopathy from a disc herniation.'),
     ('plan', 'plan', 'Physical therapy and an epidural injection referral.'),
-], {'visit_type': D('reason'), 'requester': NA('reason'), 'warning_symptoms': D('hpi'),
+], {'visit_type': D('reason'), 'requester': NA('reason'), 'warning_symptoms': D('hpi'), 'warning_saddle': D('hpi'),
+    'warning_weakness': D('hpi'),
     'imaging_reviewed': D('imaging'), 'report_back': NA('reason'), 'problems': D('assessment'), 'risk': D('plan')})
 
 # --- orthopedic surgery ----------------------------------------------------------------------------------------------
