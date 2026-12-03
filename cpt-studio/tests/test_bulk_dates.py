@@ -396,9 +396,57 @@ class RefutationTests(SimpleTestCase):
         message = b.answer_message({'date': '2026-09-20', 'quote': '09/20/2026'}, cite='Printed 09/20/2026 10:41')
         verdict = dates.verify(dates.read_answer(message), message, texts_of(''), strict, today=TODAY)
         self.assertEqual((verdict['accepted'], verdict['reason']), (False, 'other_event'))
-        # a bare date whose own line names nothing else is still believed
-        page = 'Operative report\n09/14/2026\nThe procedure was performed.'
+        # (a bare date whose own line names nothing else was believed here; the refutation's R8 showed the words that
+        # name its event can stand on the line above, so it waits for a person: test_r8_...)
+
+    def test_r8_a_quote_must_say_what_took_place_on_its_date(self):
+        # found on 1a29240b6 (refute/probe_r8.py): a quote of a bare date - the words naming its event on the line above
+        # it or in a table's header, or beside it a weekday or a page number - was believed: the print date, a child's
+        # birth date. Each now waits for a person ('no_evidence'), not offered the date: what it is was never shown.
+        for page, date, quote in (
+                ('Operative report\nPrinted:\n09/20/2026\nThe procedure was performed without complication.',
+                 '2026-09-20', '09/20/2026'),
+                ('Patient Name     DOB          Printed\nJohn Doe         03/15/1960   09/20/2026\n'
+                 'Operative report: the procedure was performed.', '2026-09-20', '09/20/2026'),
+                ('Newborn circumcision note\nInfant DOB:\n03/15/2025\nThe procedure was performed.', '2025-03-15',
+                 '03/15/2025'),
+                ('Operative report\nPrinted:\nMonday, 09/21/2026\nThe procedure was performed.', '2026-09-21',
+                 'Monday, 09/21/2026'),
+                ('Page 1 of 2   09/20/2026\nThe procedure was performed.', '2026-09-20', 'Page 1 of 2 09/20/2026'),
+                ('Operative report\n09/14/2026\nThe procedure was performed.', '2026-09-14', '09/14/2026')):
+            with self.subTest(quote=quote):
+                strict = dates.service_date([page], today=TODAY)
+                self.assertEqual(strict['reason'], 'no_label')
+                message = b.answer_message({'date': date, 'quote': quote})
+                verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
+                self.assertEqual((verdict['accepted'], verdict['reason'], verdict['date']),
+                                 (False, 'no_evidence', None))
+        # a quote that says what took place on its date is believed (its words in any case, a soft hyphen in them)
+        for page, date, quote in (
+                ('Operative report\nThe patient was taken to the operating room on 09/14/2026.\n', '2026-09-14',
+                 'taken to the operating room on 09/14/2026'),
+                ('Clinic note\nSeen in clinic on 09/14/2026.\n', '2026-09-14', 'Seen in clinic on 09/14/2026'),
+                ('Colonoscopy\nPER\u00adFORMED 09/14/2026\n', '2026-09-14', 'PER\u00adFORMED 09/14/2026')):
+            with self.subTest(quote=quote):
+                strict = dates.service_date([page], today=TODAY)
+                message = b.answer_message({'date': date, 'quote': quote})
+                verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
+                self.assertTrue(verdict['accepted'], verdict)
+        # an event word beside a word of intent names a date that is not the service's: the order, the request, the plan
+        page = 'Colonoscopy note\nProcedure ordered 09/10/2026 by the referring office\nThe procedure was performed.'
+        for date, quote in (('2026-09-10', 'Procedure ordered 09/10/2026'),):
+            message = b.answer_message({'date': date, 'quote': quote})
+            verdict = dates.verify(dates.read_answer(message), message, texts_of(page),
+                                   dates.service_date([page], today=TODAY), today=TODAY)
+            self.assertEqual((verdict['accepted'], verdict['reason']), (False, 'other_event'))
+        for word in ('ordered', 'requested', 'planned', 'recommended', 'referred', 'referral', 'booked', 'cancelled',
+                     'canceled', 'rescheduled', 'pending', 'proposed'):
+            self.assertTrue(dates.OTHER_EVENT.search(f'Procedure {word} 09/10/2026'), word)
+        # and a bare quote of a date the strict reader read under a service label (one of its candidates) is believed:
+        # the label is the evidence
+        page = 'Date of service: 09/14/2026\nProcedure date: 09/13/2026\nThe procedure was performed.'
+        strict = dates.service_date([page], today=TODAY)
+        self.assertEqual(sorted(strict['candidates']), ['2026-09-13', '2026-09-14'])
         message = b.answer_message({'date': '2026-09-14', 'quote': '09/14/2026'})
-        verdict = dates.verify(dates.read_answer(message), message, texts_of(page),
-                               dates.service_date([page], today=TODAY), today=TODAY)
+        verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
         self.assertTrue(verdict['accepted'], verdict)

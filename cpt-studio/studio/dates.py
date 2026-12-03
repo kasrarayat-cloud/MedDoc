@@ -25,7 +25,9 @@ Three steps, each stricter than the next would be alone:
    DATE_READER, spend-checked, audited), asked for the date of service and the words of the note that state it.
    Its answer is believed only when (verify): its JSON is strict and names a real date inside the window; its quote
    is the note's own words - found in a passage the API itself cited from the document in that answer, or in the
-   PDF's own text - and holds that date and no other, and names no date of birth; and, when the strict reader read
+   PDF's own text - and holds that date and no other; neither it nor the lines it stands on (or the passage the API
+   cited) names a date of birth or another event (R4, R7); its own words say what took place on that date, unless
+   the date is one the strict reader read under a service label (R8: EVIDENCE); and, when the strict reader read
    labelled dates, its date is one of them (else they disagree), and when the strict reader doubted a date (a label
    in words), it is not that date.
 3. **A person** confirms every other document, in one list (studio.bulk.confirm), before it is coded.
@@ -359,7 +361,9 @@ INSTRUCTION = (
     'First write one sentence that quotes, word for word, the passage of the note that states the date of service, '
     'citing it. Then end your reply with the answer as one JSON block and nothing after it:\n'
     '```json\n{"date": "YYYY-MM-DD", "quote": "the exact words of the note that state that date", "page": 1}\n```\n'
-    'The quote is copied exactly as the note writes it, and it holds the date as the note writes it. If the note does '
+    'The quote is copied exactly as the note writes it. It holds the date as the note writes it and the words that say '
+    'what took place on that date - a label such as "Date of service", or the words saying the visit, examination or '
+    'procedure took place - never the date alone. If the note does '
     'not state its date of service, or states more than one date that could be it and does not make clear which, '
     'answer {"date": null, "quote": null, "page": null}.')
 QUOTE_MIN_CHARS = 6  # a quote shorter than this proves nothing about where its date stands
@@ -370,15 +374,26 @@ BIRTH = re.compile(r'(?i)(?<![a-z])(?:birth|born|d\.?o\.?b\.?)(?![a-z])')
 OTHER_EVENT = re.compile(
     r'(?i)(?<![a-z])(?:print(?:ed)?|signed|signature|dictated|transcribed|typed|faxed|sent|received|reviewed|'
     r'admit(?:ted)?|admission|discharged?|injury|injured|onset|accident|next|prior|previous|last|scheduled|'
-    r'follow[- ]?up|due|expir\w*|effective|reported|report\s+date|date\s+of\s+report)(?![a-z])')
+    r'follow[- ]?up|due|expir\w*|effective|reported|report\s+date|date\s+of\s+report|'
+    # the refutation's R8: a word of intent beside an event word names the order, request or plan, not the service
+    r'ordered|requested|planned|recommended|referred|referral|booked|cancell?ed|rescheduled|pending|proposed)(?![a-z])')
 # The refutation's R3: the label families - two dates under labels of one family (two 'date of service', or a date of
 # surgery beside a procedure date) are two services, or one PDF holding two notes: the AI's choice of one is never enough
 FAMILIES = {'service': 'service', 'dos': 'service', 'procedure': 'procedure', 'surgery': 'procedure',
             'encounter': 'encounter'}
+# The refutation's R8: an AI read is believed only when its quote itself says what took place on its date - a service
+# label, or the words of a visit, an examination or a procedure taking place - or when its date is one the strict
+# reader read under a service label (a candidate). A bare date, or one beside words that say nothing of the encounter
+# (a weekday, a page number, a time zone), proves nothing about which event it is: the words that would say so may
+# stand on the line above it or in a table's header, where R7's lines do not reach. An inclusion list, so it fails
+# closed: a quote in words it lacks waits for a person, who is not offered its date (what it is was never shown).
+EVIDENCE = re.compile(
+    r'(?i)(?<![a-z])(?:service|d\.?o\.?s\.?|visit(?:ed|s)?|seen|encounter|procedures?|performed|surger(?:y|ies)|'
+    r'surgical|operations?|operative|operated|operating|underwent|exam(?:ination|ined)?|evaluat(?:ed|ion))(?![a-z])')
 # why an AI read is not believed (verify's 'reason'), each a fixed word
 VERIFY_REASONS = ('no_answer', 'no_date', 'not_a_date', 'outside_window', 'no_quote', 'quote_not_found',
                   'quote_without_the_date', 'quote_with_other_dates', 'birth_date', 'other_event', 'day_first',
-                  'disagrees', 'doubted', 'several_services')
+                  'disagrees', 'doubted', 'several_services', 'no_evidence')
 
 
 def build_read_request(document):
@@ -525,8 +540,11 @@ def verify(answer: dict, message, texts: dict, strict: dict, *, today: Optional[
     if ambiguous(quote) and day_first(evidence_text(message, texts)):
         out['reason'] = 'day_first'
         return out
-    out['date'] = real
     candidates, doubted = strict.get('candidates') or [], strict.get('doubted') or []
+    if real not in candidates and not EVIDENCE.search(norm(quote)):  # the refutation's R8
+        out['reason'] = 'no_evidence'  # what the date is was never shown: not offered to the person either
+        return out
+    out['date'] = real
     if candidates and real not in candidates:
         out['reason'] = 'disagrees'
         return out
