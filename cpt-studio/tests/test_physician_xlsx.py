@@ -1221,9 +1221,10 @@ class RowNumberTests(XlsxCase):
                 scenario = Scenario()
                 if agent:
                     scenario.current['L1'] = decided(kind=models.User.AGENT)
-                if forbid:
-                    scenario.round.codes[0]['modifiers'] = ['x\ufffey']
-                snap, report = scenario.report('approved')
+                snap = scenario.snapshot('approved')
+                if forbid:  # planted in the snapshot's item, as the forbidden() change above plants it
+                    snap['items'][0]['modifiers'] = ['x\ufffey']
+                report = physician_report.build(snap, encounter=scenario.encounter, round_=scenario.round, all_lines=3)
                 content = xlsx.write(report, snap['items'], snap['release_3'])
                 self.assertEqual(xlsx.problems(content), ())
                 codes, notes, diagnoses = self.numbers_of(content)
