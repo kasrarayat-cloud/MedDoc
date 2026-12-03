@@ -655,6 +655,9 @@ release3_pins=(
   tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_the_archive_present_on_both_passes_gives_the_request_first_built
   tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_an_archive_installed_between_the_passes_leaves_the_request_first_built
   tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_an_archive_the_round_kept_and_gone_fails_the_round_before_its_checker
+  # REPAIR-2 (round 2's BLK-R2-1): a Resume that reuses the paid checker sends nothing and never fails on the archive
+  tests.test_r41_icd_official.ReusedCheckerSendsNothingTests.test_a_resume_that_sends_nothing_ends_done_with_the_kept_archive_gone
+  tests.test_r41_icd_official.ReusedCheckerSendsNothingTests.test_a_resume_that_sends_nothing_ends_done_when_the_archive_reads_badly_once
 )
 require_release3_pins() {  # <log>
   local pinned

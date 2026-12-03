@@ -34,6 +34,8 @@ The refutation's repair (REPAIR-1), each test failing first on 73ede8cab:
 - ResumeKeepsTheBlockTests (ID-2, INST-3; R3-6): a round keeps whether its block was given the Tabular notes, and from
   which archive, so a Resume sends the request first built whatever was installed between the passes; an archive it
   kept that is gone fails the round before its checker is sent.
+- ReusedCheckerSendsNothingTests (round 2's BLK-R2-1): a Resume that reuses the paid checker sends nothing, so it never
+  fails on an archive it would not send - gone, or unreadable once.
 
 The Table-and-Index archive is a subset of CMS's FY2026-April one - its Tabular List alone (tests/fixtures/icd10cm_tables,
 whole elements, MANIFEST.json naming the source's sha256) -, zipped here under the official member name and pinned for
@@ -745,3 +747,77 @@ class ResumeKeepsTheBlockTests(OfficialRoundCase):
         self.assertFalse(models.ProviderRun.objects.filter(scope__round=str(round_.pk), purpose=jobs.CHECKER,
                                                            request_sha256__isnull=False)
                          .exclude(request_sha256=first.sha256).exists())
+
+
+class ReusedCheckerSendsNothingTests(OfficialRoundCase):
+    """Round 2's BLK-R2-1: the reader and the checker both answered, then the worker died before the round was written
+    (inside _diagnosis_fields); the startup sweep and a member's Resume. The resumed pass reuses both paid reads and
+    sends nothing, so it never reads, keeps or refuses the official block's archive: gone, or unreadable once, the round
+    ends done with its answers - never failed for an archive no checker will be sent."""
+
+    DIAGNOSES = ['K64.4', 'K64.1']
+
+    def archive(self) -> Path:
+        return Path(settings.STATE_DIR) / 'reference' / f"{self.pin['sha256']}.zip"
+
+    def answers(self):
+        reader = f.reader_result([f.pointed(f.code('99213'), 'D1')],
+                                 diagnoses=[f.diagnosis(code, 'ready') for code in self.DIAGNOSES])
+        checker = f.checker_result([r.review('L1', '99213')],
+                                   diagnosis_reviews=[f.dx_review(f'D{n}', code)
+                                                      for n, code in enumerate(self.DIAGNOSES, start=1)])
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+
+    def paid_then_dies(self):
+        ws = f.workspace(f'Practice reused {models.Workspace.objects.count()}', slug=f.GI)
+        self.user = f.member(ws)
+        self.enc = f.encounter(ws, self.user, service_date=DAY, insurance='commercial')
+        coder = self.answers()
+        with override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',)):
+            round_ = jobs.start_round(self.enc, f.upload(self.enc, self.user), models.CodingRound.UPLOAD, self.user)
+            with mock.patch.object(fable_client, 'coder', return_value=coder), \
+                    mock.patch.object(jobs, '_diagnosis_fields', side_effect=_Dies()):
+                with self.assertRaises(_Dies):
+                    jobs.run_job(jobs.claim_next())
+            self.assertEqual([role for role, _ in coder.calls], ['reader', 'checker'])
+            round_.refresh_from_db()
+            self.assertEqual(round_.diagnosis_reference.get('official'), {'tables': self.pin['sha256']})
+            jobs.mark_stale(startup=True)
+            round_.refresh_from_db()
+            self.assertEqual(round_.state, models.CodingRound.CANCELLED)
+            self.assertIsNotNone(jobs.resume(self.enc, self.user))
+        return round_
+
+    def resumed(self, round_):
+        self.module.tables.cache_clear()  # a new worker process
+        fake = self.answers()
+        with override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',)), \
+                mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        return fake, round_
+
+    def test_a_resume_that_sends_nothing_ends_done_with_the_kept_archive_gone(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        round_ = self.paid_then_dies()
+        self.archive().rename(self.archive().with_suffix('.gone'))
+        fake, round_ = self.resumed(round_)
+        self.assertEqual(fake.calls, [])  # both paid reads reused: nothing sent
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertEqual([row['code'] for row in round_.diagnoses if row['line'].startswith('D')], self.DIAGNOSES)
+
+    def test_a_resume_that_sends_nothing_ends_done_when_the_archive_reads_badly_once(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        round_ = self.paid_then_dies()
+        real_read, failed = Path.read_bytes, []
+
+        def flaky(path):
+            if path == self.archive() and not failed:
+                failed.append(path)
+                raise OSError(errno.EIO, 'Input/output error')
+            return real_read(path)
+        with mock.patch.object(Path, 'read_bytes', flaky):
+            fake, round_ = self.resumed(round_)
+        self.assertEqual(fake.calls, [])
+        self.assertEqual(round_.state, models.CodingRound.DONE)
