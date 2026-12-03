@@ -36,8 +36,11 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # DICT-R-7 to DICT-R-9: the page on lane A's list, start, segments, resume, words screen and status screen; 71 since the
 # review repair, laneINT2/REVIEW-REPAIR-1.md: each finding of the note path's refutation the page carries; 81 since the
 # repair's own attack, its section 4: each counterexample its page and sign lenses reproduced - 83 tests run, PA-4's two
-# declared once, in a loop)
-MIN_DECLARED = 81
+# declared once, in a loop; the templates branch, D562, declared 3 more on the walk repair's 57: the fit mark among more
+# than two templates, a letter's Sign box and signed screen, and since its refutation the Dictate screen's lines as the
+# chosen template's own - so 84 when the two met; 86 since the merge's own two, laneINT2/MERGE-TEMPLATES.md: the signed
+# screen of a letter and of a waiting note, and an item's Write it again among more than two templates - 88 tests run)
+MIN_DECLARED = 86
 NAMED_TESTS = (
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',
@@ -60,6 +63,14 @@ NAMED_TESTS = (
     "PA-4: a 404 of one dictation never wipes another dictation's unsent audio",
     'PA-8: the Sign box asked on one note signs that note or nothing, never one drawn after a navigation',
     "SG-1: the Sign box signs the drawing it named - a redraw behind it signs nothing - and Sign waits for an act's redraw",
+    # D562's templates (templates/TEMPLATES.md)
+    'with more than two templates offered, the fit mark offers the one the writer named, or each other one',
+    'a letter is signed and printed and its Sign box and signed screen say it is not sent for coding',
+    "the Dictate screen shows the chosen template's own two lines, and before a choice only the lines all share",
+    # the templates merge (laneINT2/MERGE-TEMPLATES.md): the page hunks both branches changed
+    "MERGE: a signed letter never reads as waiting for coding, and a coded note keeps both FAIL-1's lines",
+    "MERGE: an item whose sentence says Write it again offers the note's template and each other one the practice is "
+    'offered',
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

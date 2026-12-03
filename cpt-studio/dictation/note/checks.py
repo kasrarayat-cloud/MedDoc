@@ -356,9 +356,12 @@ def field_problem(name, value) -> str:
 
 class TemplateView:
     """What the checks read of lane T's template record (a mapping or an object): id, version, title, print_title;
-    sections (key, title, required, shape) in print order; facts (key, scope, section, label, ask, applies); and V1-D-26's
-    fixed line and its choice's words - lane T's `sedation_elsewhere` {fact, choice, line} when its fact is the sedation
-    time, or the flat `sedation_elsewhere_line` / `sedation_elsewhere_choice` (the choice defaulting to the line).
+    the clinician line's label (`clinician_label`: lane T's record gives "Endoscopist" for gastroenterology's @1 templates
+    and the template's own label for a @2 one, D562; a record without one is read as ENDOSCOPIST); whether it is coded
+    (`goes_to_coding`: only a false value, a letter's, is not); sections (key, title, required, shape) in print order;
+    facts (key, scope, section, label, ask, applies); and V1-D-26's fixed line and its choice's words - lane T's
+    `sedation_elsewhere` {fact, choice, line} when its fact is the sedation time (a @2 template without that question
+    holds none), or the flat `sedation_elsewhere_line` / `sedation_elsewhere_choice` (the choice defaulting to the line).
     Anything missing or duplicated is Unreadable('template')."""
 
     def __init__(self, record):
@@ -370,6 +373,9 @@ class TemplateView:
         self.print_title = field(record, 'print_title') or self.title
         if not isinstance(self.id, str) or not self.id or not isinstance(self.print_title, str):
             raise Unreadable('template')
+        label = field(record, 'clinician_label')
+        self.clinician_label = label if isinstance(label, str) and label else ENDOSCOPIST
+        self.goes_to_coding = field(record, 'goes_to_coding') is not False
         self.sections, self.section = [], {}
         for entry in field(record, 'sections') or ():
             key = field(entry, 'key')
@@ -1020,7 +1026,8 @@ class Evaluation:
         identity = [{'key': key, 'label': label, 'text': self._field_shown(key)} for key, label in IDENTITY_FIELDS]
         header = [{'key': key, 'label': label, 'text': self._field_shown(key)} for key, label in HEADER_FIELDS
                   if key in REQUIRED_FIELDS or self._field_shown(key)]
-        header.append({'key': 'endoscopist', 'label': ENDOSCOPIST, 'text': self.name_to_print})
+        # the clinician line (lane R's key 'endoscopist': the name to print, V1-D-3) under the template's own label
+        header.append({'key': 'endoscopist', 'label': template.clinician_label, 'text': self.name_to_print})
         if self._field_shown(REFERRING_FIELD[0]):
             header.append({'key': REFERRING_FIELD[0], 'label': REFERRING_FIELD[1],
                            'text': self._field_shown(REFERRING_FIELD[0])})

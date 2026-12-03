@@ -42,6 +42,12 @@ transaction - and the signature and its files commit with no document yet. hand_
 loop's every tick, hands each such signed note off once billing admits it: the same checks, the same paste of the
 signature's own text, its service date and insurance re-derived from the immutable typed form and [Edit]s exactly as
 lane N composed them (coding_context); intake writes its billable row as for any upload, so it is charged like one.
+
+A LETTER IS NEVER CODED (D562; SPEC 3.7, 1.4): lane N's sign calls hand_off only for a template whose goes_to_coding is
+not false (dictation.note.checks.TemplateView), so a signed letter has no DictationLink - and it is not a note whose
+coding waits. coded() reads the same goes_to_coding, the same way, for the signed draft's template; waiting_notes() and
+lane A's detail (`coding_waits`) take only a coded template's notes, so the dictation loop never hands a letter to
+coding and the page never says a letter's coding waits.
 """
 from __future__ import annotations
 
@@ -60,8 +66,9 @@ from studio import audit, billing, intake, jobs
 from studio import models as studio_models
 from studio.fable import document as fable_document
 
-from . import access, printzone
+from . import access, library, printzone
 from .models import Dictation, DictationLink, NoteEdit, NoteSignature
+from .note.schema import field
 from .render import note_document
 
 log = logging.getLogger(__name__)
@@ -203,17 +210,37 @@ def coding_context(dictation, signature) -> tuple:
     return (service if not checks.field_problem('date_of_service', service) else ''), typed.get('insurance', '')
 
 
+def coded(template_id, version) -> bool:
+    """Whether a note signed in the template ``template_id`` at ``version`` is handed off to coding: lane T's
+    goes_to_coding as lane N's sign reads it (dictation.note.checks.TemplateView: only a false value is not coded - a
+    letter's, signed and printed and never coded: SPEC 3.7, D562). A template that cannot be loaded reads False: no note
+    is handed off on a guess that its template is coded."""
+    try:
+        record = library.load(template_id, version)
+    except Exception:  # noqa: BLE001 - lane T's TemplateUnavailable, or anything else that stops the read
+        return False
+    return field(record, 'goes_to_coding') is not False
+
+
 def waiting_notes():
     """The signed notes whose coding waits (no DictationLink) and can be handed off now but for billing: the practice
-    open, and the dictating doctor still a member of it who may dictate - access.may_dictate's rule, the one _parties
-    checks, read here in SQL (tests/test_dictation_repair.py holds the two readers to each other). A closed practice's
-    note, or one whose doctor left or may no longer dictate, waits outside the pass and is handed off if that changes."""
+    open, the note's template one that is coded (a letter is never coded, so it never waits: coded(), read for the
+    signed draft's template), and the dictating doctor still a member of it who may dictate - access.may_dictate's rule,
+    the one _parties checks, read here in SQL (tests/test_dictation_repair.py holds the two readers to each other). A
+    closed practice's note, or one whose doctor left or may no longer dictate, waits outside the pass and is handed off
+    if that changes."""
     able = studio_models.Membership.objects.filter(
         user_id=OuterRef('author_id'), workspace_id=OuterRef('workspace_id'), active=True,
         role__in=(studio_models.Membership.OWNER, studio_models.Membership.REVIEWER),
         user__actor_kind=studio_models.User.HUMAN, user__is_active=True)
-    return Dictation.objects.filter(state=Dictation.SIGNED, link__isnull=True,
-                                    workspace__closed_at__isnull=True).filter(Exists(able))
+    notes = Dictation.objects.filter(state=Dictation.SIGNED, link__isnull=True,
+                                     workspace__closed_at__isnull=True).filter(Exists(able))
+    templates = set(notes.values_list('signature__draft__template_id', 'signature__draft__template_version'))
+    for template_id, version in templates:
+        if not coded(template_id, version):
+            notes = notes.exclude(signature__draft__template_id=template_id,
+                                  signature__draft__template_version=version)
+    return notes
 
 
 def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:

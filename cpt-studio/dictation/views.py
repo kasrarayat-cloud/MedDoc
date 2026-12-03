@@ -42,9 +42,9 @@ from studio import jobs as house_jobs
 from studio.fable.document import canonical_text
 from studio.models import Membership, User
 
-from . import audio_store, library, printzone, reads, sweeps
-from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteDraft, NoteFile, PrintName,
-                     TranscriptVersion)
+from . import audio_store, handoff, library, printzone, reads, sweeps
+from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteDraft, NoteFile,
+                     NoteSignature, PrintName, TranscriptVersion)
 from .note import compose
 from .note.request import LINE_ENDS
 
@@ -347,11 +347,11 @@ def _record_field(record, name):
     return getattr(record, name, None)
 
 
-def enabled_template(template_id, version):
-    """(id, version, sha256) of the enabled template ``template_id`` at ``version`` (dictation.library, lane T), or None
-    for one that is not enabled - or whose record does not give its sha256 (a start never stores a template it cannot
-    name exactly)."""
-    for record in library.enabled_templates():
+def enabled_template(template_id, version, category):
+    """(id, version, sha256) of the template ``template_id`` at ``version`` that a practice of the category ``category``
+    is offered (dictation.library.offered, lane T; D562), or None for one it is not offered - or whose record does not
+    give its sha256 (a start never stores a template it cannot name exactly)."""
+    for record in library.enabled_templates(category):
         if _record_field(record, 'id') == template_id and _record_field(record, 'version') == version:
             digest = _record_field(record, 'sha256')
             if isinstance(digest, str) and _SHA256.fullmatch(digest):
@@ -391,7 +391,7 @@ def start(request, membership):
         printzone.zone()
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
-    chosen = enabled_template(template_id, version)
+    chosen = enabled_template(template_id, version, membership.workspace.category.slug)
     if chosen is None:
         _refuse(400, 'template_unavailable')
     now = timezone.now()
@@ -484,6 +484,13 @@ def _detail_payload(request, dictation) -> dict:
     machine = _latest_transcript(dictation, TranscriptVersion.MACHINE)
     files = set(NoteFile.objects.filter(signature__dictation=dictation).values_list('fmt', flat=True))
     link = DictationLink.objects.filter(dictation=dictation).select_related('revision').first()
+    # FAIL-1: signed while its practice's uploads were paused, a coded note's coding waits; a letter is never coded
+    # (D562: dictation.handoff.coded, read for the signed draft's template), so its coding never waits
+    waits = False
+    if dictation.state == Dictation.SIGNED and link is None:
+        signed = NoteSignature.objects.filter(dictation=dictation).values_list(
+            'draft__template_id', 'draft__template_version').first()
+        waits = signed is not None and handoff.coded(*signed)
     return {
         'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
         # the start's key, which every upload and Finish names again (PAGE-1: X-Dictation-Start)
@@ -505,8 +512,8 @@ def _detail_payload(request, dictation) -> dict:
         'files': {NoteFile.PDF: NoteFile.PDF in files, NoteFile.DOCX: NoteFile.DOCX in files},
         'coded_document': None if link is None else str(link.revision.encounter_id),
         # FAIL-1: signed while its practice's uploads were paused, its coding waits (dictation.handoff, the worker's
-        # hand-off of waiting notes starts it when they start again)
-        'coding_waits': dictation.state == Dictation.SIGNED and link is None,
+        # hand-off of waiting notes starts it when they start again); never a letter's
+        'coding_waits': waits,
         'print_name': print_name_payload(membership, request.user),
     }
 

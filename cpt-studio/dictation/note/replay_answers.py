@@ -56,6 +56,7 @@ class FixedDictation:
     template: tuple  # (id, version)
     segments: tuple  # the confirmed transcript's segments, S1..Sn
     answer: dict  # the hand-written answer
+    category: str = 'gastroenterology'  # the practice's category: what it is offered is what the request names (D562)
 
 
 COLONOSCOPY = FixedDictation(
@@ -261,14 +262,15 @@ def segment_rows(name: str) -> list:
 
 def request_for(name: str):
     """The request the product builds for fixed dictation ``name``: dictation.note.request.build over its template,
-    the other enabled templates and lane N's answer schema (the same three for_draft takes)."""
+    the other templates its practice's category is offered and lane N's answer schema (the same three for_draft
+    takes)."""
     from dictation import library
     from dictation.note import request as note_request
     from dictation.note import schema as note_schema
 
     fixed = FIXED[name]
     template = library.load(*fixed.template)
-    others = library.other_templates(template)
+    others = library.other_templates(template, fixed.category)
     answer_schema = note_schema.answer_schema(template, tuple(other.id for other in others))
     return note_request.build(template, others, segment_rows(name), answer_schema)
 

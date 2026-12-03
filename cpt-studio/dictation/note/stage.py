@@ -146,11 +146,12 @@ def confirmed_transcript(dictation):
 
 def _template_for(job, dictation):
     """The template this job writes in: the job's own (Write it again as another template) or the dictation's; None
-    when it is not enabled, cannot be loaded, or is the dictation's own but not the version it recorded at start."""
+    when its practice's category is not offered it (D562), it cannot be loaded, or it is the dictation's own but not
+    the version it recorded at start."""
     params = job.params if isinstance(job.params, dict) else {}
     template_id = params.get('template_id', dictation.template_id)
     version = params.get('template_version', dictation.template_version)
-    if not library.is_enabled(template_id, version):
+    if not library.is_enabled(template_id, version, dictation.workspace.category.slug):
         return None
     try:
         template = library.load(template_id, version)

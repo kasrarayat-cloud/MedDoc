@@ -163,12 +163,12 @@ def build(template, others, segments, schema) -> NoteRequest:
 
 def for_draft(dictation, transcript, template) -> NoteRequest:
     """The production request for ``dictation``'s confirmed ``transcript`` (a TranscriptVersion of kind doctor) under
-    ``template``: the other enabled templates and lane N's answer schema for them. Only the transcript's segments are
-    read from the dictation's rows; nothing typed is."""
+    ``template``: the other templates its practice's category is offered (D562) and lane N's answer schema for them.
+    Only the transcript's segments and the practice's category are read from the rows; nothing typed is."""
     from dictation import library
     from dictation.note import schema as note_schema
 
-    others = library.other_templates(template)
+    others = library.other_templates(template, dictation.workspace.category.slug)
     answer_schema = note_schema.answer_schema(template, tuple(other.id for other in others))
     return build(template, others, transcript.segments, answer_schema)
 

@@ -1428,10 +1428,17 @@ function cuesView(template) {
     + '</ol></div>';
 }
 
-function dictateLines(shell) {
-  const lines = [];
-  for (const template of templatesOf(shell)) for (const line of strings(template.lines)) if (!lines.includes(line)) lines.push(line);
-  return lines;
+// The Dictate screen's two lines (V1-D-21, V1-D-26) are the chosen template's own; before one is chosen, only the lines
+// every offered template shares: once a practice is offered more than one kind of note (D562), their lines differ, and
+// an operation's would contradict a procedure's.
+function dictateLines(shell, template = null) {
+  if (template) return strings(template.lines);
+  const all = templatesOf(shell).map(each => strings(each.lines));
+  return all.length ? all[0].filter(line => all.every(lines => lines.includes(line))) : [];
+}
+
+function dictateLinesView(shell, template = null) {
+  return dictateLines(shell, template).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('');
 }
 
 function dictateView(shell, { resume = null, name = '', editingName = false, chosen = '' } = {}) {
@@ -1444,7 +1451,7 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
     + '<div class="field"><label for="template">Template</label><select id="template"><option value="" selected>Choose a template</option>'
     + templates.map(t => `<option value="${escapeHtml(t.id)}"${t.id === chosen ? ' selected' : ''}>${escapeHtml(text(t.title))}</option>`).join('')
     + '</select></div>'
-    + dictateLines(shell).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
+    + `<div id="dictateLines">${dictateLinesView(shell, chosenTemplate)}</div>`
     + '<fieldset class="typed"><legend>Typed, never spoken</legend>'
     + TYPED_FIELDS.map(([key, label, kind]) => {
       if (kind === 'select') {
@@ -1686,29 +1693,32 @@ function noteTemplateId(detail) {
   return text(detail?.review?.template?.id) || text(detail?.template?.id);
 }
 
-function otherTemplate(shell, detail) {
-  return templatesOf(shell).find(t => t.id !== noteTemplateId(detail)) || null;
-}
-
-// The fit mark (V1-D-21): the writer's sentence verbatim, then Write it again in either template, or Discard.
+// The fit mark (V1-D-21): Write it again as the template the writer named, when the practice is offered it; when it
+// named none, as each other template the practice is offered (the doctor picks; with more than two offered, D562, no
+// one of them is "the other"); or as the same one; or Discard.
 function fitView(shell, detail, fit) {
   if (!fit || typeof fit !== 'object') return '';
-  const other = otherTemplate(shell, detail);
-  const same = templatesOf(shell).find(t => t.id === noteTemplateId(detail)) || null;
-  const better = fit.better_template && other && fit.better_template === other.id ? other : null;
+  const noteId = noteTemplateId(detail);
+  const offered = templatesOf(shell);
+  const same = offered.find(t => t.id === noteId) || null;
+  const named = text(fit.better_template);
+  const better = named && named !== noteId ? offered.find(t => t.id === named) || null : null;
+  const others = better ? [better] : offered.filter(t => t.id !== noteId);
   const again = template => (template ? `<button type="button" class="button" data-action="write-again" data-template="${escapeHtml(template.id)}">`
     + `Write it again as ${escapeHtml(text(template.title))}</button>` : '');
   return `<div class="fit" role="status"><p>${escapeHtml(text(fit.sentence))}</p>`
     + '<p class="note">Writing it again is a new note: your changes to this one are lost.</p>'
-    + `<div class="choices">${again(better || other)}${again(same)}`
+    + `<div class="choices">${others.map(again).join('')}${again(same)}`
     + '<button type="button" class="button" data-action="discard">Discard</button></div></div>';
 }
 
-// Write it again in this note's template and in the other one (the fit mark's two buttons, without the fit's own).
+// Write it again in this note's template and in each other one the practice is offered (the fit mark's buttons when the
+// writer named none, without the fit's own: with more than two templates offered, D562, no one of them is "the other").
 function writeAgainButtons(shell, detail) {
-  const same = templatesOf(shell).find(t => t.id === noteTemplateId(detail)) || null;
-  const other = otherTemplate(shell, detail);
-  return [same, other].filter(Boolean).map(template => `<button type="button" class="button" data-action="write-again" `
+  const noteId = noteTemplateId(detail);
+  const offered = templatesOf(shell);
+  const same = offered.find(t => t.id === noteId) || null;
+  return [same, ...offered.filter(t => t.id !== noteId)].filter(Boolean).map(template => `<button type="button" class="button" data-action="write-again" `
     + `data-template="${escapeHtml(template.id)}">Write it again as ${escapeHtml(text(template.title))}</button>`).join('');
 }
 
@@ -1826,11 +1836,17 @@ function noteView(shell, detail, page_) {
     + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable && !page_.editing && !page_.acting ? '' : ' disabled'}>Sign</button></div></section>`;
 }
 
-// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them.
-function signBoxText(review) {
+// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them; a
+// note whose template is not coded (a letter: the shell's `coded` false, SPEC 3.7) is printed and never sent for coding.
+function signBoxText(review, coded = true) {
   const box = review?.sign_box && typeof review.sign_box === 'object' ? review.sign_box : {};
   return `Sign this note for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
-    + 'It will be printed as PDF and Word and sent for coding.';
+    + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.');
+}
+
+// Whether the note of ``detail`` is sent for coding: false only when the shell names its template not coded (a letter).
+function noteCoded(shell, detail) {
+  return templatesOf(shell).find(t => t.id === noteTemplateId(detail))?.coded !== false;
 }
 
 // A dictation that failed: after the note writer (its words were confirmed) V1-D-9's refusal and its two actions, Try
@@ -1863,12 +1879,15 @@ function signedView(detail) {
   const id = escapeHtml(detail?.id || '');
   const encounter = text(detail?.coded_document);
   const coded = UUID.test(encounter) ? `/#doc/${escapeHtml(encounter)}` : '/#documents';
-  // FAIL-1: a note signed while its practice's uploads were paused waits for its coding (lane A's `coding_waits`)
-  const waits = detail?.coding_waits === true && !UUID.test(encounter);
+  // a letter is never coded (SPEC 3.7): no encounter, and the screen says so rather than point to coding; a coded note
+  // signed while its practice's uploads were paused waits for its coding (FAIL-1: lane A's `coding_waits`)
+  const letter = !noteCoded(page.shell, detail);
+  const waits = !letter && detail?.coding_waits === true && !UUID.test(encounter);
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle">${escapeHtml(text(times.signed) || 'Signed')}</h1>`
     + `<p class="downloads"><a class="button" href="${API}/${id}/files/pdf">Download PDF</a> `
     + `<a class="button" href="${API}/${id}/files/docx">Download Word</a>`
-    + (waits ? `</p><p class="note" id="codingWaits">${escapeHtml(CODING_WAITS_TEXT)}</p>`
+    + (letter ? ' <span class="note">A letter is not sent for coding.</span></p>'
+      : waits ? `</p><p class="note" id="codingWaits">${escapeHtml(CODING_WAITS_TEXT)}</p>`
       : ` <a class="link" href="${coded}">Sent for coding: open in CPT Studio</a></p>`)
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
     + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button></div></section>';
@@ -2784,7 +2803,7 @@ async function signNote() {
   page.signing = { nav: page.nav, id: page.dictationId, draft: review.draft, digest: textDigest(shown) };
   const dialog = $('#signDialog');
   const words = $('#signText');
-  if (words) words.textContent = signBoxText(review);
+  if (words) words.textContent = signBoxText(review, noteCoded(page.shell, page.dictation));
   if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
 }
 
@@ -3005,6 +3024,8 @@ function onChange(event) {
     page.chosen = String(target.value || '');
     const holder = $('#cues');
     if (holder) holder.innerHTML = cuesView(chosenTemplate());
+    const lines = $('#dictateLines');
+    if (lines) lines.innerHTML = dictateLinesView(page.shell, chosenTemplate());
   }
   if (target.id === 'template' || target.id === 'attest') {
     const recorder = page.recorder;
@@ -3097,8 +3118,8 @@ if (typeof module === 'object' && module.exports) {
     scheduleIdle, showIdleWarning, hideIdleWarning, leaveSignedOut, sessionEnded, signOutIdle, goToLogin, goToAccount,
     startIdleWatch, idleStep, api, apiBytes, call, ApiError, errorText, readCookie, captureFlags, storedTakes, edgeCounts,
     offsetsOf, Segmenter, segmentHeaders, sendSegment, appliedSettings, Recorder, Player, hearRange, wordKey, alignWords,
-    timedWords, wordsChanged, listView, dictateView, dictateLines, cuesView, signerView, statusView, wordsView, noteView,
-    noteLines, shownText, holders, openCount, entryView, entryChoices, notInNoteView, itemView, fitView, signBoxText,
+    timedWords, wordsChanged, listView, dictateView, dictateLines, dictateLinesView, cuesView, signerView, statusView, wordsView, noteView,
+    noteLines, shownText, holders, openCount, entryView, entryChoices, notInNoteView, itemView, fitView, signBoxText, noteCoded,
     reviewEntries, reviewFit, itemAct, noteTemplateId, entryPlay, lineSentence, noteAct, decide, answerItem,
     refusalView, signedView, messageView, readShell, endAll, pauseRecording, dictationGone, studioGone, route, showList,
     openDictation, showDictate, maybeArm, ensureStarted, talkDown, talkUp, finishDictation, sendFinish, discardDictation,

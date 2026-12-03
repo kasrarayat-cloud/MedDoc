@@ -26,12 +26,14 @@ counts and sha256 values only (DS-D-41).
   signing time), the coding text - exactly the shown text less its identity lines, and lane R's one signature line -
   and both files, stored; the NoteSignature, the NoteFile rows (named by lane R's reference and versioned by its
   renderers), and lane R's hand-off, which checks N13 (the coded text is the signed text) and writes the one
-  DictationLink. A dictation is signed once: a second Sign (a double click, another tab) answers the first signature.
-  Billing never refuses a signature (FAIL-1 of the review repair; the owner's told default, D551): while the practice's
-  uploads are paused the hand-off writes nothing and the note is signed with its coding waiting (dictation.coding_waits,
-  the billing reason), which the dictation loop hands off, charged like an upload, once they start again. Each of the
-  three routes first goes through lane A's one scope (dictation.reads.scoped), so another member's or practice's probe
-  is the missing one's 404 with its refused AccessRecord (ACC-5).
+  DictationLink - for every template but a letter, which is never coded (goes_to_coding false: SPEC 3.7, D562) and so
+  writes no encounter and no link, and whose coding never waits. A dictation is signed once: a second Sign (a double
+  click, another tab) answers the first signature. Billing never refuses a signature (FAIL-1 of the review repair; the
+  owner's told default, D551): while the practice's uploads are paused the hand-off writes nothing and the note is
+  signed with its coding waiting (dictation.coding_waits, the billing reason), which the dictation loop hands off,
+  charged like an upload, once they start again. Each of the three routes first goes through lane A's one scope
+  (dictation.reads.scoped), so another member's or practice's probe is the missing one's 404 with its refused
+  AccessRecord (ACC-5).
 """
 import hashlib
 import logging
@@ -143,10 +145,11 @@ def note_edit(request, dictation_id):
 
 # --- write_again ------------------------------------------------------------------------------------------------------
 
-def _enabled(template_id):
-    """Lane T's record of the enabled template ``template_id``, or None."""
+def _enabled(template_id, category):
+    """Lane T's record of the template ``template_id`` a practice of the category ``category`` is offered (D562), or
+    None."""
     try:
-        enabled = list(library.enabled_templates())
+        enabled = list(library.enabled_templates(category))
     except Exception as refused:  # no template list: nothing can be written again
         log.warning('the enabled note templates could not be read (%s)', type(refused).__name__)
         return None
@@ -160,7 +163,7 @@ def write_again(request, dictation_id):
     data = house_api._payload(request)
     if set(data) != {'template'} or not isinstance(data['template'], str):
         raise _shape_error()
-    record = _enabled(data['template'])
+    record = _enabled(data['template'], request.dictation_membership.workspace.category.slug)
     version = field(record, 'version') if record is not None else None
     if record is None or type(version) is not int or version < 1:
         raise house_api.ApiError(409, NO_TEMPLATE, refusal='template')
@@ -354,16 +357,19 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
             download_name=note_document.download_name(document, fmt),
             renderer_version=(note_pdf if fmt == dm.NoteFile.PDF else note_docx).VERSION)
     # lane R's hand-off makes the coded document exactly as a paste of the signed text, checks N13 and writes the
-    # one DictationLink itself (its one-to-one refuses a second). Billing never blocks the signature (FAIL-1; the
-    # owner's told default, D551): while the practice's uploads are paused, the hand-off writes nothing and its coding
-    # waits - the dictation loop hands it off, charged like an upload, once they start again
-    try:
-        revision = handoff.hand_off(dictation=dictation, signature=signature, text=text, membership=membership,
-                                    user=request.user, service_date=evaluation.composition['service_date'],
-                                    insurance=evaluation.composition['insurance'])
-        waits = ''
-    except handoff.CodingWaits as paused:
-        revision, waits = None, paused.code
+    # one DictationLink itself (its one-to-one refuses a second). A letter is never coded (SPEC 3.7; the template's
+    # goes_to_coding false, D562): it is signed and printed the same way, no encounter or link is written, and its
+    # coding never waits. Billing never blocks the signature (FAIL-1; the owner's told default, D551): while the
+    # practice's uploads are paused, the hand-off writes nothing and its coding waits - the dictation loop hands it off,
+    # charged like an upload, once they start again
+    revision, waits = None, None
+    if evaluation.template.goes_to_coding:
+        try:
+            revision = handoff.hand_off(dictation=dictation, signature=signature, text=text, membership=membership,
+                                        user=request.user, service_date=evaluation.composition['service_date'],
+                                        insurance=evaluation.composition['insurance'])
+        except handoff.CodingWaits as paused:
+            waits = paused.code
     if revision is not None:
         if getattr(revision, 'pasted_text', None) != text:
             raise _SignFailed('n13')
@@ -377,7 +383,7 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     if revision is not None:
         audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter, actor=request.user,
                      dictation=str(dictation.pk), signature=str(signature.pk), revision=str(revision.pk))
-    else:
+    elif waits is not None:
         audit.record(membership.workspace, 'dictation.coding_waits', actor=request.user, dictation=str(dictation.pk),
                      signature=str(signature.pk), billing=waits)
     return _answer(dictation, signature)

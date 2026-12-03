@@ -321,7 +321,9 @@ class SignPathTests(TestCase):
                                                           types=CONTRACT['types']), [])
         return dictation, template, detail, page, json.loads(sign['body']), response.json()
 
-    def assertShownSignedCodedPrinted(self, dictation, template, detail, page, body, answer):
+    def assertShownSignedCodedPrinted(self, dictation, template, detail, page, body, answer, coded=True):
+        """The byte identity of the walk's note. ``coded`` False (a letter, never coded: SPEC 3.7, D562): the same
+        identity of what was shown, signed and printed, and nothing handed off - no link, no encounter."""
         shown = '\n'.join(page['lines'])
         signature = dm.NoteSignature.objects.get(dictation=dictation)
         # N12: the page's Sign carries the sha256 of exactly what it drew, and the signature stores it
@@ -331,8 +333,10 @@ class SignPathTests(TestCase):
         # the shown text: the two identity lines, the title, the header lines, a blank line, the body
         identity, rest = page['lines'][:2], page['lines'][2:]
         self.assertEqual(identity, ['Patient: ZZPATIENTZZ Synthetic', 'Date of birth: 1 Jan 1970'])
+        # the clinician line under the template's own label (lane T's record: "Endoscopist" for gi.*; D562)
         self.assertEqual(rest[:6], [template.print_title, 'Date of service: 14 Jan 2027', f'Place of service: {PLACE}',
-                                    f'Endoscopist: {NAME}', 'Referring clinician: Dr Referring Example', ''])
+                                    f'{template.clinician_label}: {NAME}', 'Referring clinician: Dr Referring Example',
+                                    ''])
         # the signed text: the shown text less its identity lines, a line end, lane R's one signature line
         signed = signature.text
         signature_line = signed.split('\n')[-1]
@@ -342,17 +346,22 @@ class SignPathTests(TestCase):
         self.assertNotIn('1 Jan 1970', signed)
         self.assertEqual(signature.text_sha256, hashlib.sha256(signed.encode('utf-8')).hexdigest())
         self.assertEqual(answer['text_sha256'], signature.text_sha256)
-        # N13: the coded document is the signed text - what the coder is sent, and its sha256
-        link = dm.DictationLink.objects.get(dictation=dictation)
-        revision = link.revision
-        self.assertEqual((link.signature_id, revision.kind, revision.number), (signature.pk, 'paste', 1))
-        self.assertEqual(revision.pasted_text, signed)
-        coded = fable_document.prepare(revision)
-        self.assertEqual(coded.block['source']['data'], signed)
-        self.assertEqual(coded.data, signed.encode('utf-8'))
-        self.assertEqual((coded.sha256, link.text_sha256), (signature.text_sha256, signature.text_sha256))
-        encounter = house.Encounter.objects.get(workspace=self.practice)
-        self.assertEqual((encounter.pk, encounter.client_key), (revision.encounter_id, signature.pk))
+        if coded:
+            # N13: the coded document is the signed text - what the coder is sent, and its sha256
+            link = dm.DictationLink.objects.get(dictation=dictation)
+            revision = link.revision
+            self.assertEqual((link.signature_id, revision.kind, revision.number), (signature.pk, 'paste', 1))
+            self.assertEqual(revision.pasted_text, signed)
+            document = fable_document.prepare(revision)
+            self.assertEqual(document.block['source']['data'], signed)
+            self.assertEqual(document.data, signed.encode('utf-8'))
+            self.assertEqual((document.sha256, link.text_sha256), (signature.text_sha256, signature.text_sha256))
+            encounter = house.Encounter.objects.get(workspace=self.practice)
+            self.assertEqual((encounter.pk, encounter.client_key), (revision.encounter_id, signature.pk))
+        else:  # a letter is never coded: no link, no encounter, no hand-off's audit row
+            self.assertFalse(dm.DictationLink.objects.filter(dictation=dictation).exists())
+            self.assertFalse(house.Encounter.objects.filter(workspace=self.practice).exists())
+            self.assertFalse(house.AuditEvent.objects.filter(event='dictation.handed_off').exists())
         # both files, as stored and served: named by lane R's reference, versioned by its renderers
         reference = note_document.reference(signature.pk)
         files = {row.fmt: row for row in dm.NoteFile.objects.filter(signature=signature)}
@@ -389,10 +398,15 @@ class SignPathTests(TestCase):
         signed_detail = self.detail(dictation)
         self.assertEqual(signed_detail['state'], dm.Dictation.SIGNED)
         self.assertEqual(self.contract_problems(signed_detail['review'], 'review_signed'), [])
-        self.assertEqual(signed_detail['coded_document'], str(encounter.pk))
         shown_signed = self.page(signed_detail, {'kind': 'signed'})['html']
         self.assertIn(f'>{signed_detail["times"]["signed"]}</h1>', shown_signed)
-        self.assertIn(f'href="/#doc/{encounter.pk}"', shown_signed)
+        if coded:
+            self.assertEqual(signed_detail['coded_document'], str(encounter.pk))
+            self.assertIn(f'href="/#doc/{encounter.pk}"', shown_signed)
+        else:
+            self.assertIsNone(signed_detail['coded_document'])
+            self.assertIn('A letter is not sent for coding.', shown_signed)
+            self.assertNotIn('Sent for coding', shown_signed)
         # the audit rows name ids, never a word of the note or a typed field
         for event in house.AuditEvent.objects.filter(event__in=('dictation.signed', 'dictation.handed_off')):
             recorded = json.dumps(event.data)

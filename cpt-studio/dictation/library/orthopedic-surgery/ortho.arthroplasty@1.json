@@ -1,0 +1,306 @@
+{
+  "schema": "dictation-template@2",
+  "id": "ortho.arthroplasty",
+  "version": 1,
+  "specialty": "orthopedic-surgery",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Joint arthroplasty (total or partial)",
+  "print_title": "Joint Arthroplasty Operative Report",
+  "goes_to_coding": true,
+  "standards": [
+    "TJC-RC.02.01.03",
+    "CMS-482.51",
+    "TJC-UNIVERSAL-PROTOCOL",
+    "AAOS-AJRR",
+    "AAOS-VTE-2011"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "preop_diagnosis",
+      "title": "Preoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis before the operation, with sides and levels.",
+      "instruct": "Write the preoperative diagnosis as dictated, with every side and level as said."
+    },
+    {
+      "key": "postop_diagnosis",
+      "title": "Postoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis after the operation, or say that it is the same.",
+      "instruct": "Write the postoperative diagnosis as dictated. If the doctor said it is the same as before, write that in his words; never copy the preoperative diagnosis into it yourself."
+    },
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The joint replaced, the side, and whether it is a first replacement, a conversion or a revision.",
+      "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
+    },
+    {
+      "key": "team",
+      "title": "Surgeons and assistants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
+      "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
+    },
+    {
+      "key": "anesthesia",
+      "title": "Anesthesia",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The type of anesthesia, who gave it, and any nerve block.",
+      "instruct": "Write the type of anesthesia, who gave it and any nerve block, as dictated."
+    },
+    {
+      "key": "indications",
+      "title": "Indications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
+      "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
+    },
+    {
+      "key": "technique",
+      "title": "Description of the procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Position, approach, tourniquet, bone preparation, trials, closure.",
+      "instruct": "Write the procedure in the order dictated: positioning, the approach, any tourniquet, the bone preparation, the trials, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "What you found in the joint.",
+      "instruct": "Write the operative findings as dictated, keeping sides, levels, sizes and grades as said. Describe a normal structure only as dictated."
+    },
+    {
+      "key": "implants",
+      "title": "Implants",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each component: its maker, type, size and fixation, as on its label.",
+      "instruct": "Write each component with its maker, type, size and fixation exactly as said. Add no component, maker or size that was not said."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each specimen and where it was sent, or say there were none.",
+      "instruct": "Write each specimen and where it was sent, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "ebl",
+      "title": "Estimated blood loss",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The estimated blood loss, and any transfusion or cell saver.",
+      "instruct": "Write the estimated blood loss, and any transfusion or cell saver, exactly as said."
+    },
+    {
+      "key": "drains",
+      "title": "Drains",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Drains placed and where, if any.",
+      "instruct": "Write each drain and where it was placed, only as said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any intraoperative complication, and what was done.",
+      "instruct": "Write any complication and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Condition, plan to prevent blood clots, weight bearing, and where the patient went.",
+      "instruct": "Write the condition, the plan to prevent blood clots, weight bearing and the destination only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "joint_side",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which joint, on which side?",
+      "label": "Joint and side",
+      "why": "The joint and side decide how a joint replacement is reported and are checked against the site marking."
+    },
+    {
+      "key": "conversion_revision",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only for a conversion or a revision",
+      "ask": "Is this a conversion of an earlier operation on the joint, or a revision?",
+      "label": "Conversion or revision",
+      "why": "A conversion and a revision are each reported differently from a first replacement."
+    },
+    {
+      "key": "revised_components",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only for a revision",
+      "ask": "Which components were revised?",
+      "label": "Revised components",
+      "why": "A revision is reported by the components revised."
+    },
+    {
+      "key": "approach",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Which approach, for example anterior, posterior or medial parapatellar?",
+      "label": "Approach",
+      "why": "The approach is recorded for every joint replacement and is part of the registry data."
+    },
+    {
+      "key": "fixation",
+      "kind": "quality",
+      "scope": "note",
+      "section": "implants",
+      "applies": "",
+      "ask": "Cemented, uncemented or hybrid fixation?",
+      "label": "Fixation",
+      "why": "The fixation of each component is part of the registry data."
+    },
+    {
+      "key": "component_labels",
+      "kind": "quality",
+      "scope": "note",
+      "section": "implants",
+      "applies": "",
+      "ask": "The catalog and lot number of each component, as on its label?",
+      "label": "Component labels",
+      "why": "Each implanted component is identified by its catalog and lot numbers for the registry and for any recall."
+    },
+    {
+      "key": "tourniquet",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when a tourniquet was used",
+      "ask": "How long was the tourniquet up?",
+      "label": "Tourniquet time",
+      "why": "The tourniquet time is documented whenever a tourniquet is used."
+    },
+    {
+      "key": "navigation",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Was computer navigation or a robot used?",
+      "label": "Navigation",
+      "why": "Computer-assisted navigation may be reported in addition to the joint replacement."
+    },
+    {
+      "key": "clot_prevention",
+      "kind": "quality",
+      "scope": "note",
+      "section": "disposition",
+      "applies": "",
+      "ask": "The plan to prevent blood clots after the operation?",
+      "label": "Clot prevention",
+      "why": "Prevention of blood clots is planned for every hip and knee replacement."
+    },
+    {
+      "key": "assistants",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
+    }
+  ],
+  "clinician_label": "Surgeon"
+}

@@ -118,10 +118,10 @@ class StartTests(DictationCase):
 
     def test_a_template_record_that_does_not_name_its_sha256_is_never_started(self):
         before = self.counts()
-        with mock.patch('dictation.library.enabled_templates', lambda: [{'id': 'gi.colonoscopy', 'version': 1}]):
+        with mock.patch('dictation.library.enabled_templates', lambda category: [{'id': 'gi.colonoscopy', 'version': 1}]):
             self.assertRefusedWith(self.post_json('/api/dictations', start_body()), 400, 'template_unavailable')
         with mock.patch('dictation.library.enabled_templates',
-                        lambda: [{'id': 'gi.colonoscopy', 'version': 1, 'sha256': 'not-a-sha'}]):
+                        lambda category: [{'id': 'gi.colonoscopy', 'version': 1, 'sha256': 'not-a-sha'}]):
             self.assertRefusedWith(self.post_json('/api/dictations', start_body()), 400, 'template_unavailable')
         self.assertNothingWritten(before)
 

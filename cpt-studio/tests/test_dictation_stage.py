@@ -552,7 +552,9 @@ class WhoAndWhenTests(StageCase):
         outcome = self.run_stage(writer, job)
         self.assertEqual(outcome.state, dm.DictationJob.SUCCEEDED)
         [request] = writer.sends
-        self.assertEqual((request.template_ref, request.other_template_ids), ('gi.egd@1', ('gi.colonoscopy',)))
+        # the other templates its gastroenterology practice is offered: GI's other one, then the general set (D562)
+        self.assertEqual((request.template_ref, request.other_template_ids),
+                         ('gi.egd@1', ('gi.colonoscopy',) + tuple(i for i, _ in library.GENERAL_SET)))
         draft = dm.NoteDraft.objects.get(pk=outcome.draft_id)
         self.assertEqual((draft.template_id, draft.template_sha256), ('gi.egd', library.load('gi.egd', 1).sha256))
 

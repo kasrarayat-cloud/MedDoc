@@ -196,7 +196,7 @@ class DictationCase(TestCase):
         self.user, self.membership = ds.reviewer(self.ws)
         self.client = doctor_client(self.user)
         self.store = FakeStore().install(self)
-        for target, name, value in ((library, 'enabled_templates', lambda: [COLONOSCOPY, EGD]),
+        for target, name, value in ((library, 'enabled_templates', lambda category: [COLONOSCOPY, EGD]),
                                     (compose, 'review_payload', review_payload)):
             patcher = mock.patch.object(target, name, value)
             patcher.start()

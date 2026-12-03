@@ -252,7 +252,7 @@ class FakeLanes:
         self.enabled = list(enabled) if enabled is not None else [COLONOSCOPY, EGD]
         self.removed = []
         for target, name, value in (
-                (library, 'load', self.load), (library, 'enabled_templates', lambda: list(self.enabled)),
+                (library, 'load', self.load), (library, 'enabled_templates', lambda category: list(self.enabled)),
                 (note_document, 'build', fake_build), (note_pdf, 'render', fake_pdf),
                 (note_docx, 'render', fake_docx), (note_text, 'render', fake_text),
                 (handoff, 'hand_off', fake_hand_off), (audio_store, 'store_note_file', self.store),
