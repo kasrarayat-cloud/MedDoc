@@ -136,6 +136,10 @@ DX_CPT_LINE_STATES = ('valid', 'header', 'not_in_release', 'date_unknown', 'not_
 # lists held any release when it read them (None: the lookup failed); a round coded with ICD10=checker gives its checker
 # the official facts only when it is True
 DX_LISTS_INSTALLED = 'installed'
+# Release 4.1 (D-R41-6 as amended, the refutation's ID-1): the states of the first lookup's fact under which a
+# diagnosis's code is one the release in force's list holds - the only codes that enter the checker's official
+# ICD-10-CM block (_official_rows)
+DX_LISTED_STATES = ('valid', 'header')
 # a date of service as the lists and the page read it (YYYY-MM-DD: studio.reference.icd10cm, studio.customer)
 _DX_DATE_SHAPE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 PROVIDER_LOCK_KEY = 0x435054535455  # 'CPTSTU': slot n is the advisory lock PROVIDER_LOCK_KEY + n
@@ -1449,15 +1453,16 @@ def _with_cms_facts(facts: str, round_, reader) -> str:
 
 
 def _with_official(facts: str, round_, reader, icd10, lookup: dict) -> str:
-    """Release 4.1 (D569; the owner's D568): the checker's facts slot for a round coded with ICD10=checker ends with the
-    official ICD-10-CM text studio.reference.icd10cm_official retrieves - the Official Guidelines' sections, and for
-    each of the reader's diagnoses the Tabular List's notes on its code and the Index entry the reader named - after a
-    blank line. Its release and date are the ones the round keeps: the release its first lookup (``lookup``, kept on the
-    round: _first_lookup) found in force, and the date that lookup used - so a later pass of the round, after a
-    release was installed between them (the April update), rebuilds the request first built (R3-6). ``facts`` exactly
-    for a round coded with 'on', one whose first lookup found no release or more than one, or one whose release has no
-    guidelines file. Retrieved, never ruled: nothing here reads the note or touches a line, and a file error leaves the
-    block out (logged), as _lookup does for the lists."""
+    """Release 4.1 (D569; the owner's D568; D-R41-6 as amended by the lead's D592): the checker's facts slot for a round
+    coded with ICD10=checker ends with the official ICD-10-CM text studio.reference.icd10cm_official retrieves - the
+    Official Guidelines' sections, and for each of the reader's diagnoses whose code the release's list holds the
+    Tabular List's notes on its code (_official_rows) - after a blank line. Its release and date are the ones the round
+    keeps: the release its first lookup (``lookup``, kept on the round: _first_lookup) found in force, and the date
+    that lookup used - so a later pass of the round, after a release was installed between them (the April update),
+    rebuilds the request first built (R3-6). ``facts`` exactly for a round coded with 'on', one whose first lookup
+    found no release or more than one, or one whose release has no guidelines file. Retrieved, never ruled: nothing
+    here reads the note or touches a line, and a file error leaves the block out (logged), as _lookup does for the
+    lists."""
     if icd10 != ICD10_CHECKER or not isinstance(lookup, dict) or lookup.get(DX_LISTS_INSTALLED) is not True:
         return facts
     releases = {fact.get('release') for fact in _references(lookup).values() if isinstance(fact, dict)}
@@ -1466,33 +1471,53 @@ def _with_official(facts: str, round_, reader, icd10, lookup: dict) -> str:
     day = stored.get('service_date_used')
     if len(releases) != 1 or not isinstance(day, str) or not _DX_DATE_SHAPE.fullmatch(day):
         return facts
-    block = _icd10_official(_official_rows(reader), releases.pop(), date.fromisoformat(day))
+    release = releases.pop()
+    rows = _official_rows(reader, lookup, release)
+    block = _icd10_official(rows, release, date.fromisoformat(day), _icd10_tables(release) if rows else None)
     return '\n\n'.join(part for part in (facts, block) if part)
 
 
-def _official_rows(reader) -> list:
-    """[(D<n>, the code, the index entry its reader named or None)] of the reader's diagnoses, each as written: the n-th
-    item of its "diagnoses" list, an item that is no object with a string code left out (its line is read so by
-    result as well); an index entry that is no string is None."""
-    items = reader.get('diagnoses') if isinstance(reader, dict) else None
+def _official_rows(reader, lookup: dict, release: str) -> list:
+    """[(D<n>, its code as the reader wrote it, the code's dotted reading)] of the reader's diagnosis lines as
+    studio.fable.result reads them (reader_diagnoses: an item that is no object with a code left out, a single object
+    read as a list of one) whose code the list of ``release`` holds, by the round's first lookup (``lookup``): the
+    fact of the line's code valid or a header (DX_LISTED_STATES) in that release. Nothing else the reader wrote enters
+    the official block (D-R41-6 as amended; the refutation's ID-1: a code written with line breaks was laid out as
+    lines of the block headed as CMS's own words) - a diagnosis whose code the list does not hold, another release's,
+    none, no code shape or not checked, is left out, and the list's facts before the block say what the list says of
+    it; the code itself is written as the lists' facts write a written code (icd10cm._shown, in checker_block)."""
+    references = _references(lookup)
     rows = []
-    for number, item in enumerate(items if isinstance(items, list) else (), start=1):
-        if isinstance(item, dict) and isinstance(item.get('code'), str) and item['code'].strip():
-            entry = item.get('index_entry')
-            rows.append((f'D{number}', item['code'].strip(), entry if isinstance(entry, str) and entry.strip() else None))
+    for row in fable_result.reader_diagnoses(reader):
+        fact = references.get(row['line'])
+        if (isinstance(fact, dict) and fact.get('state') in DX_LISTED_STATES and fact.get('release') == release
+                and fact.get('written') == row['code'] and isinstance(fact.get('dotted'), str)):
+            rows.append((row['line'], row['code'], fact['dotted']))
     return rows
 
 
-def _icd10_official(rows: list, version: str, service_date) -> str:
-    """studio.reference.icd10cm_official.checker_block for ``rows`` under the release ``version`` on ``service_date``:
-    '' on an error reading the archive (logged)."""
+def _icd10_tables(version: str):
+    """The Table-and-Index archive of the release ``version`` as studio.reference.icd10cm_official.tables reads it -
+    the Tabular List's chains and the archive's sha256 - or None: none installed or not the pinned file (it logs
+    which), or an error reading it (logged here)."""
     import xml.etree.ElementTree as ET
     import zipfile
 
     from .reference import icd10cm_official
     try:
-        return icd10cm_official.checker_block(rows, version, service_date)
+        return icd10cm_official.tables(version)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        log.warning('the ICD-10-CM Table-and-Index archive of %s was not read (%s)', version, type(exc).__name__)
+        return None
+
+
+def _icd10_official(rows: list, version: str, service_date, found=None) -> str:
+    """studio.reference.icd10cm_official.checker_block for ``rows`` under the release ``version`` on ``service_date``,
+    with the release's archive ``found`` (_icd10_tables) or none: '' on an error reading the guidelines (logged)."""
+    from .reference import icd10cm_official
+    try:
+        return icd10cm_official.checker_block(rows, version, service_date, found)
+    except (OSError, ValueError, KeyError) as exc:
         log.warning('the official ICD-10-CM text was not given (%s)', type(exc).__name__)
         return ''
 

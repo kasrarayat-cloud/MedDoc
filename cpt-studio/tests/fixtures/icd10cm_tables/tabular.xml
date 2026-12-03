@@ -397,6 +397,41 @@
          Other diseases of the digestive system
       </sectionRef>
     </sectionIndex>
+    <section id="K20-K31">
+      <desc>Diseases of esophagus, stomach and duodenum (K20-K31)</desc>
+      <excludes2>
+        <note>hiatus hernia (K44.-)</note>
+      </excludes2>
+      <diag>
+        <name>K21</name>
+        <desc>Gastro-esophageal reflux disease</desc>
+        <excludes1>
+          <note>newborn esophageal reflux (P78.83)</note>
+        </excludes1>
+        <diag>
+          <name>K21.0</name>
+          <desc>Gastro-esophageal reflux disease with esophagitis</desc>
+          <diag>
+            <name>K21.00</name>
+            <desc>Gastro-esophageal reflux disease with esophagitis, without bleeding</desc>
+            <inclusionTerm>
+              <note>Reflux esophagitis</note>
+            </inclusionTerm>
+          </diag>
+          <diag>
+            <name>K21.01</name>
+            <desc>Gastro-esophageal reflux disease with esophagitis, with bleeding</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K21.9</name>
+          <desc>Gastro-esophageal reflux disease without esophagitis</desc>
+          <inclusionTerm>
+            <note>Esophageal reflux NOS</note>
+          </inclusionTerm>
+        </diag>
+      </diag>
+      </section>
     <section id="K35-K38">
       <desc>Diseases of appendix (K35-K38)</desc>
       <diag>
@@ -519,6 +554,298 @@
       </section>
     <section id="K55-K64">
       <desc>Other diseases of intestines (K55-K64)</desc>
+      <diag>
+        <name>K57</name>
+        <desc>Diverticular disease of intestine</desc>
+        <codeAlso>
+          <note>if applicable peritonitis K65.-</note>
+        </codeAlso>
+        <excludes1>
+          <note>congenital diverticulum of intestine (Q43.8)</note>
+          <note>Meckel's diverticulum (Q43.0)</note>
+        </excludes1>
+        <excludes2>
+          <note>diverticulum of appendix (K38.2)</note>
+        </excludes2>
+        <diag>
+          <name>K57.0</name>
+          <desc>Diverticulitis of small intestine with perforation and abscess</desc>
+          <excludes1>
+            <note>diverticulitis of both small and large intestine with perforation and abscess (K57.4-)</note>
+          </excludes1>
+          <diag>
+            <name>K57.00</name>
+            <desc>Diverticulitis of small intestine with perforation and abscess without bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.01</name>
+            <desc>Diverticulitis of small intestine with perforation and abscess with bleeding</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K57.1</name>
+          <desc>Diverticular disease of small intestine without perforation or abscess</desc>
+          <excludes1>
+            <note>diverticular disease of both small and large intestine without perforation or abscess (K57.5-)</note>
+          </excludes1>
+          <diag>
+            <name>K57.10</name>
+            <desc>Diverticulosis of small intestine without perforation or abscess without bleeding</desc>
+            <inclusionTerm>
+              <note>Diverticular disease of small intestine NOS</note>
+            </inclusionTerm>
+          </diag>
+          <diag>
+            <name>K57.11</name>
+            <desc>Diverticulosis of small intestine without perforation or abscess with bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.12</name>
+            <desc>Diverticulitis of small intestine without perforation or abscess without bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.13</name>
+            <desc>Diverticulitis of small intestine without perforation or abscess with bleeding</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K57.2</name>
+          <desc>Diverticulitis of large intestine with perforation and abscess</desc>
+          <excludes1>
+            <note>diverticulitis of both small and large intestine with perforation and abscess (K57.4-)</note>
+          </excludes1>
+          <diag>
+            <name>K57.20</name>
+            <desc>Diverticulitis of large intestine with perforation and abscess without bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.21</name>
+            <desc>Diverticulitis of large intestine with perforation and abscess with bleeding</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K57.3</name>
+          <desc>Diverticular disease of large intestine without perforation or abscess</desc>
+          <excludes1>
+            <note>diverticular disease of both small and large intestine without perforation or abscess (K57.5-)</note>
+          </excludes1>
+          <diag>
+            <name>K57.30</name>
+            <desc>Diverticulosis of large intestine without perforation or abscess without bleeding</desc>
+            <inclusionTerm>
+              <note>Diverticular disease of colon NOS</note>
+            </inclusionTerm>
+          </diag>
+          <diag>
+            <name>K57.31</name>
+            <desc>Diverticulosis of large intestine without perforation or abscess with bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.32</name>
+            <desc>Diverticulitis of large intestine without perforation or abscess without bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.33</name>
+            <desc>Diverticulitis of large intestine without perforation or abscess with bleeding</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K57.4</name>
+          <desc>Diverticulitis of both small and large intestine with perforation and abscess</desc>
+          <diag>
+            <name>K57.40</name>
+            <desc>Diverticulitis of both small and large intestine with perforation and abscess without bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.41</name>
+            <desc>Diverticulitis of both small and large intestine with perforation and abscess with bleeding</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K57.5</name>
+          <desc>Diverticular disease of both small and large intestine without perforation or abscess</desc>
+          <diag>
+            <name>K57.50</name>
+            <desc>Diverticulosis of both small and large intestine without perforation or abscess without bleeding</desc>
+            <inclusionTerm>
+              <note>Diverticular disease of both small and large intestine NOS</note>
+            </inclusionTerm>
+          </diag>
+          <diag>
+            <name>K57.51</name>
+            <desc>Diverticulosis of both small and large intestine without perforation or abscess with bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.52</name>
+            <desc>Diverticulitis of both small and large intestine without perforation or abscess without bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.53</name>
+            <desc>Diverticulitis of both small and large intestine without perforation or abscess with bleeding</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K57.8</name>
+          <desc>Diverticulitis of intestine, part unspecified, with perforation and abscess</desc>
+          <diag>
+            <name>K57.80</name>
+            <desc>Diverticulitis of intestine, part unspecified, with perforation and abscess without bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.81</name>
+            <desc>Diverticulitis of intestine, part unspecified, with perforation and abscess with bleeding</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K57.9</name>
+          <desc>Diverticular disease of intestine, part unspecified, without perforation or abscess</desc>
+          <diag>
+            <name>K57.90</name>
+            <desc>Diverticulosis of intestine, part unspecified, without perforation or abscess without bleeding</desc>
+            <inclusionTerm>
+              <note>Diverticular disease of intestine NOS</note>
+            </inclusionTerm>
+          </diag>
+          <diag>
+            <name>K57.91</name>
+            <desc>Diverticulosis of intestine, part unspecified, without perforation or abscess with bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.92</name>
+            <desc>Diverticulitis of intestine, part unspecified, without perforation or abscess without bleeding</desc>
+          </diag>
+          <diag>
+            <name>K57.93</name>
+            <desc>Diverticulitis of intestine, part unspecified, without perforation or abscess with bleeding</desc>
+          </diag>
+        </diag>
+      </diag>
+      <diag>
+        <name>K63</name>
+        <desc>Other diseases of intestine</desc>
+        <diag>
+          <name>K63.0</name>
+          <desc>Abscess of intestine</desc>
+          <excludes1>
+            <note>abscess of intestine with Crohn's disease (K50.014, K50.114, K50.814, K50.914,)</note>
+            <note>abscess of intestine with diverticular disease (K57.0, K57.2, K57.4, K57.8)</note>
+            <note>abscess of intestine with ulcerative colitis (K51.014, K51.214, K51.314, K51.414, K51.514, K51.814, K51.914)</note>
+          </excludes1>
+          <excludes2>
+            <note>abscess of anal and rectal regions (K61.-)</note>
+            <note>abscess of appendix (K35.3-)</note>
+          </excludes2>
+        </diag>
+        <diag>
+          <name>K63.1</name>
+          <desc>Perforation of intestine (nontraumatic)</desc>
+          <inclusionTerm>
+            <note>Perforation (nontraumatic) of rectum</note>
+          </inclusionTerm>
+          <excludes1>
+            <note>perforation (nontraumatic) of duodenum (K26.-)</note>
+            <note>perforation (nontraumatic) of intestine with diverticular disease (K57.0, K57.2, K57.4, K57.8)</note>
+          </excludes1>
+          <excludes2>
+            <note>perforation (nontraumatic) of appendix (K35.2-, K35.3-)</note>
+          </excludes2>
+        </diag>
+        <diag>
+          <name>K63.2</name>
+          <desc>Fistula of intestine</desc>
+          <codeAlso>
+            <note>, if applicable, disruption of internal operation (surgical) wound (T81.32-)</note>
+          </codeAlso>
+          <excludes1>
+            <note>fistula of duodenum (K31.6)</note>
+            <note>fistula of intestine with Crohn's disease (K50.013, K50.113, K50.813, K50.913,)</note>
+            <note>fistula of intestine with ulcerative colitis (K51.013, K51.213, K51.313, K51.413, K51.513, K51.813, K51.913)</note>
+          </excludes1>
+          <excludes2>
+            <note>fistula of anal and rectal regions (K60.-)</note>
+            <note>fistula of appendix (K38.3)</note>
+            <note>intestinal-genital fistula, female (N82.2-N82.4)</note>
+            <note>vesicointestinal fistula (N32.1)</note>
+          </excludes2>
+        </diag>
+        <diag>
+          <name>K63.3</name>
+          <desc>Ulcer of intestine</desc>
+          <inclusionTerm>
+            <note>Primary ulcer of small intestine</note>
+          </inclusionTerm>
+          <excludes1>
+            <note>duodenal ulcer (K26.-)</note>
+            <note>gastrointestinal ulcer (K28.-)</note>
+            <note>gastrojejunal ulcer (K28.-)</note>
+            <note>jejunal ulcer (K28.-)</note>
+            <note>peptic ulcer, site unspecified (K27.-)</note>
+            <note>ulcer of intestine with perforation (K63.1)</note>
+            <note>ulcer of anus or rectum (K62.6)</note>
+            <note>ulcerative colitis (K51.-)</note>
+          </excludes1>
+        </diag>
+        <diag>
+          <name>K63.4</name>
+          <desc>Enteroptosis</desc>
+        </diag>
+        <diag>
+          <name>K63.5</name>
+          <desc>Polyp of colon</desc>
+          <excludes2>
+            <note>adenomatous polyp of colon (D12.-)</note>
+            <note>inflammatory polyp of colon (K51.4-)</note>
+            <note>polyposis of colon (D12.6)</note>
+          </excludes2>
+        </diag>
+        <diag>
+          <name>K63.8</name>
+          <desc>Other specified diseases of intestine</desc>
+          <diag>
+            <name>K63.81</name>
+            <desc>Dieulafoy lesion of intestine</desc>
+            <excludes2>
+              <note>Dieulafoy lesion of stomach and duodenum (K31.82)</note>
+            </excludes2>
+          </diag>
+          <diag>
+            <name>K63.82</name>
+            <desc>Intestinal microbial overgrowth</desc>
+            <diag>
+              <name>K63.821</name>
+              <desc>Small intestinal bacterial overgrowth</desc>
+              <diag>
+                <name>K63.8211</name>
+                <desc>Small intestinal bacterial overgrowth, hydrogen-subtype</desc>
+              </diag>
+              <diag>
+                <name>K63.8212</name>
+                <desc>Small intestinal bacterial overgrowth, hydrogen sulfide-subtype</desc>
+              </diag>
+              <diag>
+                <name>K63.8219</name>
+                <desc>Small intestinal bacterial overgrowth, unspecified</desc>
+              </diag>
+            </diag>
+            <diag>
+              <name>K63.822</name>
+              <desc>Small intestinal fungal overgrowth</desc>
+            </diag>
+            <diag>
+              <name>K63.829</name>
+              <desc>Intestinal methanogen overgrowth, unspecified</desc>
+            </diag>
+          </diag>
+          <diag>
+            <name>K63.89</name>
+            <desc>Other specified diseases of intestine</desc>
+          </diag>
+        </diag>
+        <diag>
+          <name>K63.9</name>
+          <desc>Disease of intestine, unspecified</desc>
+        </diag>
+      </diag>
       <diag>
         <name>K64</name>
         <desc>Hemorrhoids and perianal venous thrombosis</desc>

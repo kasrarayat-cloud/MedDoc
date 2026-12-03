@@ -165,10 +165,11 @@ modifier, an add-on code too, is one line with it unless the practice has said i
 unit never standing for a side; and a radiological supervision and interpretation is billed apart from the procedure
 only when the document states what the images showed. No code reads any of them: the coder is unchanged otherwise
 (D358). And the ICD-10 follow-up (the lead's D569, on the owner's D568: Fable decides, code only retrieves official
-data): each diagnosis of READER_SYSTEM_DX's JSON names its "index_entry", the Alphabetic Index entry it was coded from,
-which studio.reference.icd10cm_official looks up - with the Tabular List's notes on its code and the Official
-Guidelines' sections - for the checker of a round coded with ICD10=checker (studio.jobs._with_official); the checker's
-texts are unchanged.
+data): the checker of a round coded with ICD10=checker is given the Official Guidelines' sections and the Tabular
+List's notes on each listed code the release's list holds (studio.reference.icd10cm_official, studio.jobs.
+_with_official); the texts are unchanged for it. The reader's "index_entry" - the Alphabetic Index entry a diagnosis
+was coded from, for an Index lookup - was asked for and taken out again: the lookup is deferred from release 4.1 (the
+lead's D592, after the mandatory refutation), so READER_SYSTEM_DX's JSON is the classes' text again.
 """
 from __future__ import annotations
 
@@ -352,7 +353,6 @@ Write your analysis first, citing the document for every fact you rely on. Write
   "diagnoses": [
     {
       "code": "ICD-10-CM code, with its dot",
-      "index_entry": "the Alphabetic Index entry you coded it from: its main term, then each subterm, comma-separated, as the Index writes them",
       "status": "ready | needs_answer | not_supported",
       "reason": "one to three plain sentences",
       "evidence": [{"quote": "exact words from the document", "page": 1}],

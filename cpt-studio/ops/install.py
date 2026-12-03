@@ -8766,7 +8766,8 @@ def phase_cms_facts(ctx) -> dict:
 
 # Release 4.1 (the lead's D569, on the owner's D568): CMS's ICD-10-CM Table-and-Index archive of each release the
 # icd10cm phase installs - the Tabular List, the Alphabetic Index, the External Cause Index and the Neoplasm Table, as
-# XML - which studio.reference.icd10cm_official reads (its TABLES: the same pins, held equal by
+# XML; studio.reference.icd10cm_official reads its Tabular List alone, the Index lookup deferred (the lead's D592) -
+# (its TABLES: the same pins, held equal by
 # ops/test_install_icd10cm_tables.py) for the official text a round coded with ICD10=checker gives its checker. Each URL
 # is the file's own link on CMS's release pages; the hashes are of the copies on this host
 # (/opt/meddoc-pro/rebuild/.runtime/coding-release-20261014/terminology-review, downloaded 2026-10-14).

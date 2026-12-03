@@ -2496,9 +2496,11 @@ A round coded with `ICD10` `checker` gives its checker, after the list's facts a
 ICD-10-CM text the owner's D568 asks for - retrieved, never ruled (`studio.reference.icd10cm_official`): the Official
 Guidelines' sections D569 names, word for word from CMS's PDF of the release's fiscal year (committed under
 `studio/reference/guidelines/`, each file naming its source by url and sha256); and, for every diagnosis the first coder
-proposed, the Tabular List's notes on its code's chain and the Alphabetic Index entry it was coded from, as the first
-coder named it (its JSON's `index_entry`). The last two come from CMS's Table-and-Index archive of the release in
-force, which the `icd10cm-tables` phase places in the files volume as `reference/<sha256>.zip`, **before `app`**:
+proposed whose code the release's list holds, the Tabular List's notes on its code's chain. The Alphabetic Index entry a
+diagnosis was coded from is not given - its lookup is deferred from release 4.1 (the lead's D592, D-R41-6 as amended),
+and the reader names none. The Tabular notes come from CMS's Table-and-Index archive of the release in force (its
+Tabular List alone is read), which the `icd10cm-tables` phase places in the files volume as `reference/<sha256>.zip`,
+**before `app`**:
 
 ```bash
 python3 -B cpt-studio/ops/install.py --phase icd10cm-tables --revision "$REV" --receipts "$RECEIPTS" \
