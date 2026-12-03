@@ -18,8 +18,9 @@ Release 3's approved report (R3-17), the second writer (WRITER, D-X-29; columns 
 D-X-26): each code row also holds, in columns L to N, the lines the PDF prints under it - its diagnoses as pointers
 (letter and code, "not approved", or the line that names none), the second check's where they differ, and the claim's
 limit, its CPT-line fact and a chosen answer's sentence; a third sheet, "Approved diagnoses", lists the approved
-diagnoses in the PDF's order - letter, code, official title, line, release, who approved and when, the official list's
-note - and the PDF's sentence on the order and the pointers; About adds the corrected date of service and, where the PDF
+diagnoses in the PDF's order, each under the number the PDF gives its row (numbered on from the code rows, as its
+evidence is) - letter, code, official title, line, release, who approved and when, the official list's note - and the
+PDF's sentence on the order and the pointers; About adds the corrected date of service and, where the PDF
 lists the answers this coding review used, that they are in the PDF, with its addendum sentence. The answers' questions,
 passages and typed words, like quotations and reasons, are the PDF's alone. A report with none of release 3's content
 gives the same file with columns L to N empty and the third sheet saying it lists no diagnosis.
@@ -76,8 +77,9 @@ HEADERS = ('No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approv
            'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes')
 WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60)  # None: D's width follows its values (units_width)
 ABOUT_WIDTHS = (34, 100)
-# The third sheet (release 3, R3-17): one row per approved diagnosis, as the PDF's Diagnoses section lists it
-DX_HEADERS = ('No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
+# The third sheet (release 3, R3-17): one row per approved diagnosis, as the PDF's Diagnoses section lists it; its No.
+# is the PDF's number of that row, which continues the code rows' (a report of three codes numbers its diagnoses 4, 5..)
+DX_HEADERS =('No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
               'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter')
 DX_WIDTHS = (6, 8, 15, 50, 7, 18, 28, 22, 56, 60, 11)
 DX_TITLE = 'Approved diagnoses (ICD-10-CM)'
@@ -460,7 +462,10 @@ class _Layout:
         sheet.row((1, 'text', f'{DX_TITLE} · {report.header_suffix} · Prepared {report.scope[3][1]}', TEXT))
         sheet.skip()  # as on the first sheet (C1-4)
         sheet.row(*[(column, 'text', header, BOLD) for column, header in enumerate(DX_HEADERS, start=1)])
-        for number, dx in enumerate(self.diagnoses, start=1):
+        # No. is the PDF's number of the row: the PDF numbers its Diagnoses rows, and their evidence, on from the code
+        # rows (physician_pdf._diagnoses_flow, _evidence_flow; check() holds each row's Evidence NN to it), so the
+        # number names the same row in both files (refutation of the second writer, truth-0: it counted from 1 here)
+        for number, dx in enumerate(self.diagnoses, start=len(report.rows) + 1):
             decision = dx['decided']
             agent = physician_report.AGENT_LINE if decision.reviewer_kind == models.User.AGENT else None
             sheet.row((1, 'number', str(number), NUMBER), (2, 'text', dx.get('letter'), TEXT),

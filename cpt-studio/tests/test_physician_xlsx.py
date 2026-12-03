@@ -277,7 +277,8 @@ def expected_cells(report, items) -> dict:
     for letter, header in zip('ABCDEFGHIJK', DX_HEADERS):
         text(diagnoses, f'{letter}4', header, 1)
     for number, row in enumerate(report.diagnosis_rows, start=1):
-        diagnoses[f'A{number + 4}'] = ('number', str(number), 3)
+        # No. is the PDF's number of the row, which continues the code rows' (refutation of the second writer, truth-0)
+        diagnoses[f'A{number + 4}'] = ('number', str(len(report.rows) + number), 3)
         for letter, value in diagnosis_values(row).items():
             text(diagnoses, f'{letter}{number + 4}', value)
         text(diagnoses, f'K{number + 4}', present(strip['Encounter']))
@@ -1997,10 +1998,12 @@ class Release3Tests(TestCase):
     def test_the_third_sheet_lists_the_approved_diagnoses_in_the_pdfs_order_and_its_sentence(self):
         rows = rows_of(cells_of(self.made())['Approved diagnoses'])
         self.assertEqual(sorted(rows), [1, 2, 4, 5, 6, 8, 9, 10])
+        # No. is the PDF's number of each row: after the three code rows, 4 and 5 (truth-0), as its evidence is numbered
         self.assertEqual([(rows[n]['A'][1], rows[n]['B'][1], rows[n]['C'][1], rows[n]['E'][1]) for n in (5, 6)],
-                         [('1', 'A', 'K63.5', 'D1'), ('2', 'B', 'Z12.11', 'D2')])
+                         [('4', 'A', 'K63.5', 'D1'), ('5', 'B', 'Z12.11', 'D2')])
         pdf_rows_ = self.report.diagnosis_rows
         self.assertEqual([row.code for row in pdf_rows_], ['A K63.5', 'B Z12.11'])
+        self.assertEqual(pdf_rows_[0].evidence_ref, 'Evidence 04')  # the PDF's number of A's row, its evidence's too
         self.assertEqual(rows[5]['D'][1], 'Polyp of colon')
         self.assertIn('Official title: Polyp of colon', pdf_rows_[0].details)  # the PDF prints it so
         self.assertEqual(rows[5]['F'][1], 'FY2027')
@@ -2119,7 +2122,8 @@ class Release3ThroughTheApiTests(XlsxCase):
     line pointing to a diagnosis, both approved - gets its approved Excel file through POST reports, made and stored,
     the pointer in column L and the diagnosis on the third sheet, as its approved PDF prints them. The first writer
     (xlsx-writer@1), carried onto release 3's reports unchanged, answered this request 503: the PDF's pointer line made
-    every such row a shape it did not know (agent-marking-differs)."""
+    every such row a shape it did not know (agent-marking-differs). And each diagnosis carries the number its approved
+    PDF gives its row and its evidence (the independent refutation's truth-0)."""
 
     def test_an_approved_excel_file_of_a_document_coded_with_icd10_on_is_made_with_its_diagnosis(self):
         code_row = {**r.row('45385', 'ready'), 'diagnosis_pointers': ['D1']}
@@ -2154,3 +2158,49 @@ class Release3ThroughTheApiTests(XlsxCase):
             models.ExportArtifact.objects.get(pk=pdf_made.json()['id']).content))).pages)
         self.assertIn('Diagnoses: A K63.5', words(text))
         self.assertIn('K63.5', words(text))
+
+    def approved_files(self, codes, diagnoses, citations=None):
+        """(the approved Excel file's bytes, the approved PDF's text) of a round written with ICD-10 on and every line
+        and diagnosis approved, both files made through POST reports with no decision between them."""
+        round_ = r.write_round(self.enc, codes=codes, diagnoses=diagnoses, citations=citations)
+        models.CodingRound.objects.filter(pk=round_.pk).update(context={**round_.context, jobs.ICD10_KEY: 'on'})
+        round_.refresh_from_db()
+        for row in round_.codes:
+            self.approve(round_, row['line'], self.reviewer)
+        for row in round_.diagnoses:
+            models.CodeDecision.objects.create(encounter=self.enc, round=round_, line=row['line'], code=row['code'],
+                                               action=models.CodeDecision.APPROVE, reviewer=self.reviewer,
+                                               reviewer_kind=self.reviewer.actor_kind)
+        client = self.client_for(self.reviewer)
+        made = {}
+        for fmt in ('xlsx', 'pdf'):
+            made[fmt] = client.post(f'/api/encounters/{self.enc.pk}/reports', data=json.dumps(
+                {'kind': 'approved', 'fmt': fmt, 'round': round_.number}), content_type='application/json')
+            self.assertEqual(made[fmt].status_code, 201, made[fmt].content)
+        self.assertEqual(models.CodeDecision.objects.filter(round=round_).count(),
+                         len(round_.codes) + len(round_.diagnoses))  # no decision between the two files
+        content = bytes(models.ExportArtifact.objects.get(pk=made['xlsx'].json()['id']).content)
+        data = bytes(models.ExportArtifact.objects.get(pk=made['pdf'].json()['id']).content)
+        return content, ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+
+    def test_each_diagnosis_is_numbered_as_the_approved_pdf_numbers_its_row_and_its_evidence(self):
+        """Refutation of the second writer, truth-0: three approved codes and two approved diagnoses. The approved PDF
+        of the same saved state numbers its Diagnoses rows on from the code rows - 04 and 05 - and their evidence with
+        them ("Evidence 04"), so the third sheet's No. is that number: read from the PDF's own text, never from the
+        writer. The second writer counted the third sheet from 1, so No. 1 named a CPT code's row and evidence in the
+        PDF and a diagnosis in the file."""
+        cited = {'L1': [{'text': 'removed with a cold snare', 'page': 2, 'source': 'reader'}]}
+        content, text = self.approved_files(
+            [{**r.row('45385', 'ready'), 'diagnosis_pointers': ['D1']}, r.row('45380', 'ready'), r.row('43239', 'ready')],
+            [r.diagnosis_row('D1', 'K63.5', 'ready'), r.diagnosis_row('D2', 'Z12.11', 'ready')], cited)
+        self.assertEqual(xlsx.problems(content), ())
+        pdf_codes = re.findall(r'(?<!\S)(\d\d) (\d{5}) Approved code', text)
+        pdf_diagnoses = re.findall(r'(?<!\S)(\d\d) ([A-L]) (\S+) ICD-10-CM diagnosis .*?(Evidence \d\d|No excerpt)', text)
+        self.assertEqual(pdf_codes, [('01', '45385'), ('02', '45380'), ('03', '43239')])  # the control: 01 to 03
+        self.assertEqual(pdf_diagnoses, [('04', 'A', 'K63.5', 'Evidence 04'), ('05', 'B', 'Z12.11', 'Evidence 05')])
+        cells = cells_of(content)
+        codes, diagnoses = rows_of(cells['Approved codes']), rows_of(cells['Approved diagnoses'])
+        self.assertEqual([(codes[n]['A'], codes[n]['B'][1]) for n in (5, 6, 7)],
+                         [(('number', str(int(number)), 3), code) for number, code in pdf_codes])
+        self.assertEqual([(diagnoses[n]['A'], diagnoses[n]['B'][1], diagnoses[n]['C'][1]) for n in (5, 6)],
+                         [(('number', str(int(number)), 3), letter, code) for number, letter, code, _ in pdf_diagnoses])

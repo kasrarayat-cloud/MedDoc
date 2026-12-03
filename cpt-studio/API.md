@@ -501,10 +501,10 @@ the latest round offers of the answers found only with the answer step on for th
   "Date of service correction", the report format "Excel · cpt-studio-customer-export@3" or "@4", the report
   reference), where the answers this coding review used are, with the PDF's addendum sentence, when it lists any, and a
   sentence on where the evidence is. Sheet 3, "Approved diagnoses" (release 3): one row per approved diagnosis in the
-  PDF's order - No., Letter, ICD-10-CM code, Official title, Line, ICD-10-CM release, Approved by, Approved at (UTC),
-  Review type, Official list note, Encounter - then the PDF's sentence on the order and the pointers (or that the
-  report lists no diagnosis). Every sheet ends with the AMA's line and the marker. Every text cell is a string, never a
-  formula; dates and times are the PDF's words. It holds no document title, uploaded file name, quotation, reason, or
+  PDF's order - No. (the number the PDF gives its row and its evidence, on from the codes'), Letter, ICD-10-CM code,
+  Official title, Line, ICD-10-CM release, Approved by, Approved at (UTC), Review type, Official list note, Encounter -
+  then the PDF's sentence on the order and the pointers (or that the report lists no diagnosis). Every sheet ends with
+  the AMA's line and the marker. Every text cell is a string, never a formula; dates and times are the PDF's words. It holds no document title, uploaded file name, quotation, reason, or
   answer's question, passage or typed words: its report reference and its lines tie it to its PDF (every approved PDF
   that prints the same reference and names the same lines in the same order numbers its evidence as column K does). A
   report the sheet cannot carry exactly, or a cell over 32,767 characters, is refused (the 503 above), never cut or

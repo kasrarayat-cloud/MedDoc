@@ -1317,7 +1317,8 @@ const DX_SHEET_HEADERS = ['No.', 'Letter', 'ICD-10-CM code', 'Official title', '
 // The preview's Excel file: the server's layout (studio/physician_xlsx.py, its second writer) - on the first sheet its
 // marker in A1, a title in A2, row 3 empty, the fourteen headers in row 4, from row 5 the document's codes whose decision
 // is approve, in order, their codes in B, then an empty row, the AMA's line (studio/ama.py, as the site prints it) and
-// the marker; on the third, the diagnoses whose decision is approve, their codes in C from row 5 - every cell an inline
+// the marker; on the third, the diagnoses whose decision is approve, their codes in C from row 5, each numbered in A on
+// from the codes, as the PDF numbers them (the independent refutation's truth-0) - every cell an inline
 // string, its entries stored (storedZip). So the walk's reader (ops/walk.cjs xlsxProblems) meets here the layout it
 // meets from the server. A mock, not the server's file.
 function previewWorkbook(doc) {
@@ -1339,7 +1340,7 @@ function previewWorkbook(doc) {
   const diagnoses = (Array.isArray(doc.diagnoses) ? doc.diagnoses : []).filter(dx => dx?.decision?.action === 'approve');
   const third = sheet([row(1, [cell('A1', PREVIEW_MARKER)]), row(2, [cell('A2', 'Approved diagnoses (ICD-10-CM) · CPT Studio preview mock download')]),
     row(4, DX_SHEET_HEADERS.map((header, index) => cell(`${'ABCDEFGHIJK'[index]}4`, header))),
-    ...diagnoses.map((dx, index) => row(index + 5, [cell(`A${index + 5}`, index + 1), cell(`C${index + 5}`, dx.code), cell(`E${index + 5}`, dx.line ?? '')])),
+    ...diagnoses.map((dx, index) => row(index + 5, [cell(`A${index + 5}`, approved.length + index + 1), cell(`C${index + 5}`, dx.code), cell(`E${index + 5}`, dx.line ?? '')])),
     row(diagnoses.length + 6, [cell(`A${diagnoses.length + 6}`, diagnoses.length ? 'The order of the diagnoses is the coding review\'s suggestion.' : 'This report lists no diagnosis.')]),
     ...close(diagnoses.length + 8)]);
   const override = name => `<Override PartName="/xl/worksheets/${name}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`;
