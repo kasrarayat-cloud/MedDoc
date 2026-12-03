@@ -1242,10 +1242,13 @@ accuracy. The settings' own default for `SPECIALTY_CHECK` stays `off`, so every
 pinned request holds on every head (D-X-41). The check's runs are CPT Studio's
 cost - counted on the Spending page, never against a document's coding ceiling -
 and an unknown one never blocks an undo or a `switch-back` (they are kept out of
-`studio.jobs.PURPOSES`); the worker's orphan sweep settles one left sending after
-`STALE_RUNNING_SECONDS`. A `switch-back` to release 4.1 shows a document the
-check stopped as "Could not finish", with its Retry - which codes it unchecked
-and charges it once: the switch-back's declaration counts those documents.
+`studio.jobs.PURPOSES`); one a dead worker left sending is settled by the
+worker's sweep of orphaned runs, as any run is, and the check counts it as no
+answer rather than send it again. A `switch-back` to release 4.1 shows a
+document the check stopped, and one its practice chose not to code, as "Could
+not finish", with its Retry - which codes it unchecked and charges it once: the
+switch-back's declaration counts the documents in both states
+(`other_specialty` and `not_coded`).
 
 Release 3 installs `ICD10` `checker` from release 3.2 (D-R32-7: the owner's
 D500 supersedes D-F-4's hold until I9's report for this release, and no paired

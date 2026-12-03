@@ -639,6 +639,58 @@ class ChoiceTests(CheckCase):
                           made.specialty_check['outcome'], made.specialty_check['quote']), ('repeated', 1, 'other', KNEE))
         self.assertEqual(self.state_of(enc), state.OTHER_SPECIALTY)
 
+    def made_past_start_round(self, enc, number):
+        """Round ``number`` made past start_round (an older release's Retry, say), with its code job queued."""
+        first = self.round_of(enc, 1)
+        made = Round.objects.create(encounter=enc, revision=first.revision, number=number, trigger=Round.RETRY,
+                                    context=first.context)
+        jobs.enqueue(jobs.CODE, encounter=enc, revision=first.revision, key=f'{jobs.CODE}:{made.pk}',
+                     requested_by=self.reviewer)
+        return made
+
+    def test_a_repeated_stop_is_never_a_pass_in_record_mode(self):
+        # refutation R1: the backstop's copy written in record mode was read as a pass (its mode 'record'), so the next
+        # round made past start_round was coded and charged - for a document its practice chose not to code
+        enc = self.stopped()
+        self.assertEqual(self.post(enc, 'not-coded').status_code, 200)
+        fake = self.answers()
+        with override_settings(SPECIALTY_CHECK='record'):
+            for number in (2, 3):
+                made = self.made_past_start_round(enc, number)
+                self.run_next()
+                made.refresh_from_db()
+                self.assertEqual((made.state, made.failure_kind, made.error),
+                                 (Round.FAILED, state.SPECIALTY_NOT_CODED, specialty.NOT_CODED_TEXT), number)
+                self.assertEqual((made.specialty_check['settled_by'], made.specialty_check['mode'],
+                                  made.specialty_check['repeated_from']), ('repeated', 'record', number - 1))
+        self.assertEqual(fake.calls, [])  # no read and no coder: nothing sent
+        self.assertEqual(self.state_of(enc), state.NOT_CODED)
+
+    def test_a_crash_after_a_repeated_record_repeats_the_stop_it_copied(self):
+        # refutation R1, its second half: a backstop round that died between its copy and its fail was failed again by
+        # step 2 as a stop waiting for a choice - reopening Code it on a document its practice chose not to code
+        enc = self.stopped()
+        self.assertEqual(self.post(enc, 'not-coded').status_code, 200)
+        first = self.round_of(enc, 1)
+        made = self.made_past_start_round(enc, 2)
+        job = jobs.claim_next()  # the worker took the job...
+        copied = {**first.specialty_check, 'settled_by': specialty.REPEATED, 'repeated_from': 1}
+        Round.objects.filter(pk=made.pk).update(state=Round.RUNNING, started_at=timezone.now(),
+                                                specialty_check=copied)  # ...wrote the backstop's copy, and died
+        self.assertEqual(job.state, models.Job.RUNNING)
+        jobs.mark_stale(startup=True)
+        made.refresh_from_db()
+        self.assertEqual(made.state, Round.CANCELLED)  # nothing it sent is unsettled: a Resume
+        fake = self.answers()
+        self.assertEqual(self.post(enc, 'resume').status_code, 201)
+        self.run_next()
+        self.assertEqual(fake.calls, [])  # nothing sent
+        made.refresh_from_db()
+        self.assertEqual((made.state, made.failure_kind, made.error),
+                         (Round.FAILED, state.SPECIALTY_NOT_CODED, specialty.NOT_CODED_TEXT))
+        self.assertEqual(self.state_of(enc), state.NOT_CODED)
+        self.assertEqual(self.post(enc, 'retry').status_code, 409)  # the choice stays made: no Code it
+
 
 class SeveralSpecialtiesTests(CheckCase):
     def setUp(self):

@@ -424,7 +424,8 @@ class CustomerFixtureTests(SimpleTestCase):
                 self.assertTrue(doc['title'].startswith('Synthetic '))
                 for code in doc['codes']:
                     self.assertEqual(set(code), CODE_KEYS)
-        self.assertEqual({doc['state'] for doc in docs.values()}, STATES - {'stopped'})
+        # D572's two states have no hand-made fixture: the page's own tests build their documents (app.test.cjs)
+        self.assertEqual({doc['state'] for doc in docs.values()}, STATES - {'stopped', 'other_specialty', 'not_coded'})
         # a Word document viewed as the PDF it was converted to, and the earlier review of one never converted
         self.assertEqual([(doc['document']['view_media_type'], doc['document']['converted'])
                           for doc in (docs['encounter-word.json'], docs['encounter-earlier.json'])],

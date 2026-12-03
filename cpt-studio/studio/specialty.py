@@ -115,9 +115,11 @@ def _added(workspace) -> list:
     """The specialties ``workspace`` codes beside its first, in the order added: each a slug CPT Studio codes, never the
     first's, never twice (change() writes nothing else; anything else is read as not added)."""
     value = getattr(workspace, 'added_specialties', None)
+    if not isinstance(value, list):
+        return []  # the first alone, and nothing more of the row read (a category's name is all a one-specialty needs)
     first = workspace.category.slug
     out = []
-    for slug in value if isinstance(value, list) else ():
+    for slug in value:
         if isinstance(slug, str) and slug in fable_specialty.SUBJECTS and slug != first and slug not in out:
             out.append(slug)
     return out
@@ -228,8 +230,10 @@ def _stored(round_) -> dict:
 
 def _passed(record) -> bool:
     """Whether a round's record lets its document be coded without another check: a pass, a person's "Code it", the
-    note type a doctor chose, or a decision made in record mode (which never stops)."""
-    return isinstance(record, dict) and (record.get('outcome') in PASSED or record.get('mode') == RECORD)
+    note type a doctor chose, or a decision made in record mode (which never stops). Never the backstop's copy of a stop
+    (settled_by REPEATED), whatever the mode it was written in: it repeats a stop and decides nothing (refutation R1)."""
+    return (isinstance(record, dict) and record.get('settled_by') != REPEATED
+            and (record.get('outcome') in PASSED or record.get('mode') == RECORD))
 
 
 def stop_text(record, workspace) -> str:
@@ -337,7 +341,9 @@ def gate(job, round_, document, coder):
     if current == OFF:
         return  # 1. off: every request is release 4's
     own = _stored(round_)
-    if own:  # 2. the round's own record: a Resume or a requeue after it was written
+    # 2. the round's own record: a Resume or a requeue after it was written - but a backstop's own copy (REPEATED) is
+    # repeated by step 5, with the kind it copied (a not-coded document stays not coded: refutation R1)
+    if own and own.get('settled_by') != REPEATED:
         if _passed(own):
             return
         if own.get('outcome') in STOPS and own.get('mode') == ON and current == ON:
