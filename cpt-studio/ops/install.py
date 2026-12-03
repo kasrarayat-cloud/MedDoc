@@ -3392,7 +3392,8 @@ def billing_settings_env(mode=None, price=None) -> dict[str, str]:
 
 
 def feature_settings_env() -> dict[str, str]:
-    """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
+    """{'CPT_STUDIO_<name>': value} of the five feature settings - release 3's four and release 4.1's CMS_FACTS
+    (FEATURES-SPEC R3-1, D-R41-5; FEATURE_SETTINGS_ENV names them):
     the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
     its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
     (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
@@ -3413,7 +3414,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), the five feature settings
     (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
     figures (CODING_FIGURES, at the revision's settings values). Release 4: every container is given billing's mode
     (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env:
@@ -3441,7 +3442,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
-    values.update(feature_settings_env())  # release 3's four settings, given wherever the effort is (R3-1)
+    values.update(feature_settings_env())  # the five feature settings, given wherever the effort is (R3-1, D-R41-5)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
@@ -6476,7 +6477,7 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the four settings this switch starts
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the five settings this switch starts
     # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
     # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
     # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
@@ -8029,9 +8030,9 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the four settings the new pair was started with, by environment name,
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the five settings the new pair was started with, by environment name,
     # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
-    # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
+    # coder's mode and effort; the post-check reads the same five names from the running containers. The receipt of a
     # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
     features = feature_settings_env()
     # Release 4 (S0-1, S0-2): billing's mode and the price the new pair was started with, by environment name, from the
@@ -8380,7 +8381,7 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the four settings this switch-back
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the five settings this switch-back
     # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
     # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
     # before B2 started nothing and records none
@@ -8764,9 +8765,10 @@ def phase_cms_facts(ctx) -> dict:
     answer held to the pin (cms_facts_answer_problem). Each import is one transaction: every stop from the first copy on
     - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names the files imported
     before it and the file it stopped at, which may have committed if the stop came after its import began (a rerun
-    answers it 'already loaded' if so), in its message and its details (INST-5); a rerun finds the imported ones
-    already loaded and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE table, if the
-    reference phase imported it) is answered 'already loaded'."""
+    answers it 'already loaded' if so): in its details always ('imported', 'stopped_at'; the phase's own stops also
+    'failed'), and in its message too but for an interrupt, whose message main writes (INST-5, R2-INST-3); a rerun finds
+    the imported ones already loaded and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE
+    table, if the reference phase imported it) is answered 'already loaded'."""
     image_id = installed_image(ctx)
     require_db()
     files = cms_facts_files(ctx.args.cms_facts_dir)
@@ -8795,11 +8797,13 @@ def phase_cms_facts(ctx) -> dict:
             if imported.returncode:
                 raise CmsFactsStop(f'import_reference {pinned["name"]} failed (exit {imported.returncode}); see {log}. '
                                    f'Imported before it: {done}; a rerun finds them already loaded.',
-                                   details={'imported': imported_before(), 'failed': pinned['name']})
+                                   details={'imported': imported_before(), 'stopped_at': step,
+                                            'failed': pinned['name']})
             problem = cms_facts_answer_problem(pinned, imported.stdout)
             if problem:
                 raise CmsFactsStop(f'import_reference {pinned["name"]}: {problem}; see {log}. Imported before it: '
-                                   f'{done}.', details={'imported': imported_before(), 'failed': pinned['name']})
+                                   f'{done}.', details={'imported': imported_before(), 'stopped_at': step,
+                                                        'failed': pinned['name']})
             results.append({'name': pinned['name'], 'kind': pinned['kind'], 'release': pinned['release'],
                             'sha256': pinned['sha256'], 'effective_start': pinned['effective_start'],
                             'effective_end': pinned['effective_end'], 'retrieved_at': retrieved_at,
@@ -8856,26 +8860,62 @@ def pinned_files_in(folder, files, what) -> list:
     CMS's own, or a copy's (this host keeps the archives as cms-historical-..., the refutation's INST-1) - among the
     regular files, no link followed, in ``folder`` (an absolute directory, no link) and in the folders directly inside
     it; only a file of a pinned size is read. Several files holding one pin's bytes are one file: the first by path is
-    used. All of them found before the caller copies anything; InstallError naming the first pin no file holds."""
+    used. A folder or a file this user cannot list, stat or read is skipped (round 2's R2-INST-1), and named in the
+    refusal when a pin is held by no readable file. All of them found before the caller copies anything; InstallError
+    naming the first pin no file holds."""
     root = Path(folder)
     if not root.is_absolute() or root.is_symlink() or not root.is_dir():
         raise InstallError(f'--{what} must be an absolute path to a directory (no link).')
-    children = sorted(root.iterdir())
-    candidates = [*children, *(item for child in children if child.is_dir() and not child.is_symlink()
-                               for item in sorted(child.iterdir()))]
+    unreadable = {}  # {path: the error's name}: a folder or a file this user cannot list, stat or read - skipped, named
+
+    def listed(directory):
+        try:
+            return sorted(directory.iterdir())
+        except OSError as error:
+            unreadable.setdefault(directory, type(error).__name__)
+            return []
+
+    def folder(path):
+        try:
+            return path.is_dir() and not path.is_symlink()
+        except OSError as error:
+            unreadable.setdefault(path, type(error).__name__)
+            return False
+    children = listed(root)
+    candidates = [*children, *(item for child in children if folder(child) for item in listed(child))]
     sizes = {pinned['size'] for pinned in files}
-    digests = {path: sha256(path.read_bytes()) for path in candidates
-               if not path.is_symlink() and path.is_file() and path.stat().st_size in sizes}
+    digests = {}
+    for path in candidates:
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            size = path.stat().st_size
+            if size in sizes:
+                digests[path] = (size, sha256(path.read_bytes()))
+        except OSError as error:  # round 2's R2-INST-1: skipped and named, never an unexpected PermissionError
+            unreadable.setdefault(path, type(error).__name__)
     found = []
     for pinned in files:
-        paths = [path for path, digest in digests.items()
-                 if digest == pinned['sha256'] and path.stat().st_size == pinned['size']]
+        paths = [path for path, (size, digest) in digests.items()
+                 if digest == pinned['sha256'] and size == pinned['size']]
         if not paths:
+            skipped = '; '.join(f'{path} ({name})' for path, name in unreadable.items())
             raise InstallError(f"{pinned['name']}: no regular file in --{what} or its folders holds the pinned archive "
-                               f"({pinned['size']} bytes, sha256 {pinned['sha256'][:16]}...; a link is not followed). "
-                               'Nothing was copied.')
+                               f"({pinned['size']} bytes, sha256 {pinned['sha256'][:16]}...; a link is not followed)"
+                               + (f'; not read, this user cannot read them: {skipped}' if skipped else '')
+                               + '. Nothing was copied.')
         found.append((pinned, paths[0]))
     return found
+
+
+def require_files_volume():
+    """The files volume the db phase creates (FILES_VOLUME, CPT Studio's own labels) is present - InstallError naming
+    the db phase otherwise (round 2's R2-INST-2): a helper mounting the volume before it exists would make docker create
+    an unlabelled volume of that name, which the db phase then refuses until it is removed by hand."""
+    volume = inspect('volume', FILES_VOLUME)
+    if volume is None or not owned(volume, 'files'):
+        raise InstallError(f'{FILES_VOLUME} is not present as CPT Studio\'s files volume; run --phase db first. '
+                           'Nothing was copied.')
 
 
 def phase_icd10cm_tables(ctx) -> dict:
@@ -8885,6 +8925,7 @@ def phase_icd10cm_tables(ctx) -> dict:
     found first, by its pinned size and sha256 whatever its name (pinned_files_in), so a refusal copies nothing; nothing
     is imported and no table changes. A copy already there is left as it is (the helper copies only a missing file)."""
     require_receipt(ctx, 'image')
+    require_files_volume()  # the db phase's volume first, as every phase writing it requires the db phase (R2-INST-2)
     copied = []
     for pinned, path in pinned_files_in(ctx.args.icd10cm_tables_dir, ICD10CM_TABLES_FILES, 'icd10cm-tables-dir'):
         copy = files_volume_helper({'sha256': pinned['sha256']}, [f'type=bind,src={path},dst=/in/source.zip,readonly'])

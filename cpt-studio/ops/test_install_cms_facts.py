@@ -343,6 +343,20 @@ class StopTests(PhaseCase):
         self.assertIn('may be imported too', message)
         self.assertEqual(error.details['stopped_at'], f"import_reference {self.pins[2]['name']}")
 
+    def test_the_phase_s_own_stop_names_its_step_in_its_details_as_the_runbook_says(self):
+        # round 2's R2-INST-3: every stop's details carry 'imported' and 'stopped_at'; the phase's own add 'failed'
+        failed = SimpleNamespace(returncode=1, stdout=b'', stderr=b'CommandError: synthetic')
+        for answer in (failed, answered({**self.pins[2], 'sha256': 'f' * 64})):
+            with self.subTest(answer=answer.returncode):
+                details, error, _ = self.run_phase({self.pins[2]['name']: answer})
+                self.assertEqual(error.details, {'imported': [self.pins[0]['name'], self.pins[1]['name']],
+                                                 'stopped_at': f"import_reference {self.pins[2]['name']}",
+                                                 'failed': self.pins[2]['name']})
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        self.assertIn("receipt's details the files imported before it (`imported`) and the step it stopped at "
+                      '(`stopped_at`', ' '.join(text.split()))
+        self.assertIn('every one but an interrupt names them in its message too', ' '.join(text.split()))
+
     def test_an_interrupt_carries_what_was_imported_in_its_details(self):
         with self.assertRaises(install.Interrupted) as caught:
             self.run_phase({self.pins[1]['name']: install.Interrupted('SIGTERM')})
@@ -404,6 +418,26 @@ class RunbookTests(unittest.TestCase):
         self.assertEqual(phases.count('`cms-facts`'), 1, phases)
         self.assertLess(phases.index('`cms-facts`'), phases.index('`app`'))
         self.assertIn('`--cms-facts-dir <abs>`', rows[phases.index('`cms-facts`')])
+
+    def test_the_feature_settings_procedure_counts_every_setting_the_installer_writes(self):
+        # round 2's R2-INST-4: the installer writes FEATURE_SETTINGS_ENV's keys (five since D-R41-5); the procedure a
+        # settings change is declared and post-checked by counts them all, so none passes unnoticed
+        words = {3: 'three', 4: 'four', 5: 'five', 6: 'six'}
+        count = len(install.FEATURE_SETTINGS_ENV)
+        self.assertEqual(count, 5)
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        start = text.index("## Release 3's features: on, off, and a specialty added")
+        section = ' '.join(text[start:text.index('\n## ', start + 1)].split())
+        every, others = words[count], words[count - 1]
+        for phrase in (f'records the {every} as `features`', f'same {every} names from the running web and worker',
+                       f'the other {others} as they were', f'post-check reads the {every} from the running containers',
+                       f'the {every} as it gives every container', f'records the {every} it gave the earlier pair'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+        for stale in ('records the four', 'same four names', 'the other three as they were', 'reads the four',
+                      'the four as it gives', 'records the four it gave'):
+            with self.subTest(stale=stale):
+                self.assertNotIn(stale, section)
 
     def test_the_sources_keys_the_runbook_names_are_the_importer_s(self):
         # INST-7: the keys a declaration and a post-check are written from are the importer's own (source_key, read
