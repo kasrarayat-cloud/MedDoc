@@ -519,7 +519,9 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
             'pasted_chars': len(revision.pasted_text or '') if revision is not None and source is None else None,
             'rounds': [round_view(round_, content=content) for round_ in rounds],
             'can_retry': failed and not chosen_by_practice and not jobs.busy(encounter) and not waits,
-            'retry_waits': waits, 'practice_chooses': chosen_by_practice,
+            # REPAIR-1, STATES-1: a stop still waits for the practice's choice; Don't code it, once chosen, is final
+            'retry_waits': waits, 'practice_chooses': failed and latest.failure_kind == state.SPECIALTY_STOP,
+            'practice_chose': failed and latest.failure_kind == state.SPECIALTY_NOT_CODED,
             # D572: the Specialty check card (its verified words only with the content open) and the check's runs
             'specialty_card': specialty.card(rounds, content=content),
             'specialty_runs': [run_view(run, content=content) for run in specialty.runs_of(encounter)],

@@ -77,6 +77,26 @@ ADDED_DONE = ("The specialty was added. Documents checked from now on may be of 
               "waiting for the practice's choice.")
 REMOVED_DONE = ('The specialty was removed. Documents already coded keep their codes. Documents checked from now on are '
                 'stopped if they are of it.')
+# REPAIR-1, TEN-3: what the check does on this installation, as the switch reads it - the Specialties card's closing
+# line and the act's notice under 'record' and 'off' (under 'on', ADDED_DONE and REMOVED_DONE: the specification, 7.6)
+CHECK_LINES = {
+    ON: ("Documents are checked before coding against every specialty listed here. Adding or removing one changes no "
+         "document already checked: a stopped document keeps waiting for the practice's choice."),
+    RECORD: ('The specialty check only records on this installation: documents are checked against every specialty '
+             'listed here, and none is stopped.'),
+    OFF: 'The specialty check is off on this installation: no document is checked against these specialties.',
+}
+_ONLY_RECORDS = 'The specialty check only records on this installation, so no document is stopped.'
+_IS_OFF = 'The specialty check is off on this installation, so no document is checked.'
+_KEEP_WAITING = "Documents stopped before keep waiting for the practice's choice."
+_KEEP_CODES = 'Documents already coded keep their codes.'
+DONE_NOTICES = {
+    'specialty-added': {ON: ADDED_DONE, RECORD: f'The specialty was added. {_ONLY_RECORDS} {_KEEP_WAITING}',
+                        OFF: f'The specialty was added. {_IS_OFF} {_KEEP_WAITING}'},
+    'specialty-removed': {ON: REMOVED_DONE,
+                          RECORD: f'The specialty was removed. {_KEEP_CODES} {_ONLY_RECORDS}',
+                          OFF: f'The specialty was removed. {_KEEP_CODES} {_IS_OFF}'},
+}
 CHOOSE_SPECIALTY = 'Choose a specialty.'
 ALREADY_CODES = 'This practice already codes {name}.'
 FIRST_STAYS = "{name} is this practice's first specialty, so it stays."
@@ -206,7 +226,14 @@ def workspace_card(workspace) -> dict:
     return {'first': workspace.category.name,
             'added': [(slug, fable_specialty.SUBJECTS[slug][0]) for slug in added],
             'addable': [(slug, name) for slug, (name, _subjects) in fable_specialty.SUBJECTS.items() if slug not in taken],
-            'closed': workspace.closed_at is not None}
+            'closed': workspace.closed_at is not None,
+            'check': CHECK_LINES[mode()]}  # REPAIR-1, TEN-3: what the check does here, as the switch reads it
+
+
+def done_notice(key):
+    """The console act's notice ``key`` ('specialty-added' or 'specialty-removed') as the switch reads it - the
+    specification's 7.6 sentence under 'on' - or None for any other key (REPAIR-1, TEN-3)."""
+    return DONE_NOTICES[key][mode()] if key in DONE_NOTICES else None
 
 
 # --- the record of a round's check ----------------------------------------------------------------------------------
@@ -310,6 +337,13 @@ def _never_again(run) -> bool:
     return run.state == Run.FAILED and bool(run.sent) and bool(run.usage)
 
 
+def _missing_why(run) -> str:
+    """Why a run that is never sent again counts as no answer: an outcome never known (unknown, or still marked
+    sending), or a send that ended paid and unusable (declined, too long) - the same reason on the pass that sent it and
+    on every pass that reuses it (REPAIR-1, V-5: a reused declined read was recorded 'unknown')."""
+    return fable_specialty.UNKNOWN_RUN if run.state in (Run.UNKNOWN, Run.SENDING) else fable_specialty.UNUSABLE
+
+
 def _read(job, round_, purpose, request, document, coder, slugs) -> Read:
     """One read: a paid one reused, an unknown one never sent again, else sent through jobs._send (after the worker's
     stopping is read: F1). A read whose send was refused before it answered fails the round with that run's own kind
@@ -318,7 +352,7 @@ def _read(job, round_, purpose, request, document, coder, slugs) -> Read:
     if kept is not None and kept.state == Run.SUCCEEDED:
         run = kept
     elif kept is not None and _never_again(kept):
-        return Read.missing(kept, fable_specialty.UNKNOWN_RUN)
+        return Read.missing(kept, _missing_why(kept))
     else:
         if jobs.worker_stopping():
             raise jobs.Requeue(STOPPING)
@@ -333,8 +367,7 @@ def _read(job, round_, purpose, request, document, coder, slugs) -> Read:
             return Read.missing(run, fable_specialty.UNREADABLE)
         return fable_specialty.read_answer(message, purpose=purpose, practice_slugs=slugs, document=document, run=run)
     if _never_again(run):
-        return Read.missing(run, fable_specialty.UNKNOWN_RUN if run.state in (Run.UNKNOWN, Run.SENDING)
-                            else fable_specialty.UNUSABLE)
+        return Read.missing(run, _missing_why(run))
     jobs._settled(round_, run, document)  # fails the round with the run's own kind
     raise jobs.StageFailure(jobs.failure_text(jobs.FAILED))  # never reached: _settled fails a run that did not succeed
 

@@ -5,6 +5,7 @@ and one it does not code, writing nothing; its card and the workspaces list name
 two and three names; the session names them all at no statement more (the shell's gate) and reads exactly as before for
 a practice of one; the report prints them; the console's Specialty check card shows the document's words only with the
 content open, and the check's runs labelled and costed. Synthetic data only."""
+import html
 import re
 import time
 from unittest import mock
@@ -14,8 +15,9 @@ from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
-from studio import console, customer, models, request_meta, specialty
+from studio import console, customer, jobs, models, request_meta, specialty
 from studio.fable import specialty as fs
+from studio.management.commands import provision
 from tests.support import coding as f
 from tests.support import operator as ops
 from tests.support import rounds as r
@@ -41,6 +43,7 @@ class ConsoleTests(r.CustomerCase, TestCase):
     def added(self):
         return models.Workspace.objects.get(pk=self.practice.pk).added_specialties
 
+    @override_settings(SPECIALTY_CHECK='on')  # REPAIR-1, TEN-3: the done notices are the switch's; 'on' says 7.6's
     def test_add_and_remove(self):
         taken = []
         original = console._lock
@@ -136,6 +139,117 @@ class ConsoleTests(r.CustomerCase, TestCase):
         self.assertEqual(specialty.practice(practice), [(GI, 'Gastroenterology'), (VEIN, 'Vascular surgery (vein)'),
                                                         (BARIATRICS, 'Bariatrics (weight loss)')])  # SUBJECTS order
 
+    def test_every_console_page_names_every_specialty(self):
+        # REPAIR-1, TEN-2: the People row, the People page's add-person choice and Spending by workspace named the
+        # practice's first specialty alone
+        self.assertEqual(self.act('add', BARIATRICS).status_code, 303)
+        member = f.member(self.practice)
+        people = self.console.get('/ops/people').content.decode()
+        self.assertIn(f'Synthetic vein clinic</a><br><span class="muted">{TWO}</span>', people)
+        self.assertIn(f'>Synthetic vein clinic · {TWO}</option>', people)
+        enc = f.encounter(self.practice, member, service_date='2026-11-02', insurance='medicare', title='Synthetic')
+        revision = f.paste(enc, member, text='SYNTHETIC NOTE\nProcedure: venous duplex study of the left leg.\n')
+        models.ProviderRun.objects.create(
+            encounter=enc, revision=revision, provider=jobs.PROVIDER, adapter_version=jobs.ADAPTER_VERSION,
+            request_sha256='0' * 64, request_body={}, contexts=[], state=models.ProviderRun.SUCCEEDED, sent=True,
+            purpose=jobs.READER, response_bytes=b'{}', scope={}, usage=f.usage())
+        spending = self.console.get('/ops/spending').content.decode()
+        self.assertIn(f'Synthetic vein clinic</a></td><td>{TWO}</td>', spending)
+        with CaptureQueriesContext(connection) as seen:
+            console.spending()
+        one_specialty = len(seen.captured_queries)
+        models.Workspace.objects.filter(pk=self.practice.pk).update(added_specialties=None)
+        with CaptureQueriesContext(connection) as seen:
+            console.spending()
+        self.assertEqual(len(seen.captured_queries), one_specialty)  # the label costs no statement
+
+    def test_the_card_and_the_notices_say_what_the_switch_does(self):
+        # REPAIR-1, TEN-3: under 'off' or 'record' the card said documents are checked and the notice that they are
+        # stopped; with 'off' nothing is checked, with 'record' nothing is stopped
+        on_line = ("Documents are checked before coding against every specialty listed here. Adding or removing one "
+                   "changes no document already checked: a stopped document keeps waiting for the practice's choice.")
+        expected = {
+            'on': (on_line, specialty.ADDED_DONE, specialty.REMOVED_DONE),
+            'record': ("The specialty check only records on this installation: documents are checked against every "
+                       "specialty listed here, and none is stopped.",
+                       "The specialty was added. The specialty check only records on this installation, so no "
+                       "document is stopped. Documents stopped before keep waiting for the practice's choice.",
+                       "The specialty was removed. Documents already coded keep their codes. The specialty check only "
+                       "records on this installation, so no document is stopped."),
+            'off': ("The specialty check is off on this installation: no document is checked against these "
+                    "specialties.",
+                    "The specialty was added. The specialty check is off on this installation, so no document is "
+                    "checked. Documents stopped before keep waiting for the practice's choice.",
+                    "The specialty was removed. Documents already coded keep their codes. The specialty check is off "
+                    "on this installation, so no document is checked."),
+        }
+        for mode, (line, added, removed) in expected.items():
+            with self.subTest(mode=mode), override_settings(SPECIALTY_CHECK=mode):
+                practice = f.workspace(f'Synthetic vein clinic {mode}', slug=VEIN)
+                self.assertEqual(self.act('add', BARIATRICS, practice=practice).status_code, 303)
+                page = html.unescape(self.console.get(f'/ops/workspaces/{practice.pk}?done=specialty-added')
+                                     .content.decode())
+                self.assertIn(line, page)
+                self.assertIn(added, page)
+                self.assertEqual(self.act('remove', BARIATRICS, practice=practice).status_code, 303)
+                page = html.unescape(self.console.get(f'/ops/workspaces/{practice.pk}?done=specialty-removed')
+                                     .content.decode())
+                self.assertIn(line, page)
+                self.assertIn(removed, page)
+                for other_mode, texts in expected.items():
+                    if other_mode != mode:
+                        self.assertNotIn(texts[0], page)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class NameRuleTests(r.CustomerCase, TestCase):
+    """REPAIR-1, TEN-1 (D575's F1-1, left to this work): a Gastroenterology practice could be created as 'Bariatrics',
+    'Vein', 'Vascular Surgery' or 'Weight Loss Center' - only another specialty's whole name was refused. The rule,
+    decided by principle and not by a list of words (D568): a specialty's names are its whole name and each part of it
+    - the words before its bracket and the words inside - read word by word; a new practice's name that holds another
+    specialty's name as whole words is refused unless it also holds one of its own specialty's names, so a practice of
+    several specialties may still be named after them all. The console and provisioning read it alike."""
+
+    def setUp(self):
+        super().setUp()
+        self.console = ops.admin_client(f.user('platform-operator'))
+        self.categories = {slug: f.workspace(f'Synthetic seed {index}', slug=slug).category
+                           for index, slug in enumerate((GI, VEIN, BARIATRICS, ORTHO))}
+
+    def create(self, name, slug):
+        return self.console.post('/ops/workspaces/new', {'name': name, 'category': str(self.categories[slug].pk),
+                                                         'requested_by': 'Synthetic practice contact, ticket 4412'})
+
+    def test_another_specialtys_short_name_is_refused(self):
+        for name, slug, named in (('Bariatrics', GI, 'Bariatrics (weight loss)'),
+                                  ('Vein', GI, 'Vascular surgery (vein)'),
+                                  ('Vascular Surgery', GI, 'Vascular surgery (vein)'),
+                                  ('Weight Loss Center', GI, 'Bariatrics (weight loss)'),
+                                  ('West Vein Clinic', GI, 'Vascular surgery (vein)'),
+                                  ('Vascular-Surgery Partners', BARIATRICS, 'Vascular surgery (vein)'),
+                                  ('Gastroenterology Associates', BARIATRICS, 'Gastroenterology'),
+                                  ('North Orthopedic Surgery Group', VEIN, 'Orthopedic Surgery')):
+            with self.subTest(name=name):
+                refused = self.create(name, slug)
+                self.assertEqual(refused.status_code, 409)
+                category = self.categories[slug]
+                sentence = f'{name!r} names the {named} specialty, and this workspace is {category.name}.'
+                self.assertIn(sentence.replace("'", '&#x27;'), refused.content.decode())
+                self.assertFalse(models.Workspace.objects.filter(name=name).exists())
+                problem = provision._new_name_problem(name, slug, category)
+                self.assertEqual(problem, f'{name!r} names the {named} specialty, and this run is for {category.name}.')
+
+    def test_a_name_that_names_its_own_specialty_too_or_none_is_allowed(self):
+        for name, slug in (('Vein and Weight Loss Center', VEIN), ('Gastroenterology and Bariatrics Partners', GI),
+                           ('Synthetic Surgery Center', GI), ('Lakeside Endoscopy', GI),
+                           # the names CPT Studio writes, not every form of them: a written limit of the principle
+                           ('Bariatric Surgery Partners', GI), ('Spine Care', VEIN)):
+            with self.subTest(name=name):
+                self.assertEqual(provision._new_name_problem(name, slug, self.categories[slug]), '')
+                self.assertEqual(self.create(name, slug).status_code, 303)
+        # another specialty's whole name, alone, stays refused as before
+        self.assertEqual(self.create('Orthopedic Surgery', GI).status_code, 409)
+
 
 class SessionTests(r.CustomerCase, TestCase):
     def member_of(self, slug, added=None):
@@ -221,6 +335,19 @@ class CardTests(r.CustomerCase, TestCase):
                                             content_type='application/json')
         chosen = self.page()
         self.assertIn(f"<tr><th>Outcome</th><td>Not coded: {self.reviewer.label()} chose Don&#x27;t code it, ", chosen)
+
+    def test_the_console_says_the_choice_is_made_once_the_practice_chose(self):
+        # REPAIR-1, STATES-1: after Don't code it the console still said a person "chooses Code it or Don't code it"
+        waiting = self.page()
+        self.assertIn("The specialty check stopped this document: a person at the practice chooses Code it or Don't "
+                      "code it, and an operator's retry is refused.", waiting)
+        self.client_for(self.reviewer).post(f'/api/encounters/{self.enc.pk}/not-coded',
+                                            content_type='application/json')
+        chosen = self.page()
+        self.assertNotIn("chooses Code it or Don't code it", chosen)
+        self.assertIn("The practice chose Don't code it for this document: that choice is final, and an operator's "
+                      "retry is refused.", chosen)
+        self.assertNotIn(f'action="/ops/encounters/{self.enc.pk}/retry"', chosen)
 
     def test_the_runs_are_labelled_and_costed(self):
         page = self.page()

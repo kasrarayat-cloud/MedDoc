@@ -79,6 +79,35 @@ def _read(name: str) -> str:
     return ''.join(ch for ch in name.casefold() if ch.isalnum())
 
 
+def _words(name: str) -> list:
+    """The words of ``name`` as _read reads it: each run of its letters and digits, letter case aside."""
+    words, word = [], ''
+    for ch in name.casefold():
+        if ch.isalnum():
+            word += ch
+        elif word:
+            words.append(word)
+            word = ''
+    return [*words, word] if word else words
+
+
+def specialty_names(name: str) -> list:
+    """A specialty's names as the name rules read them (REPAIR-1, TEN-1; D575's F1-1): its whole name and each part of
+    it - the words before its bracket and the words inside ('Vascular surgery (vein)': 'Vascular surgery' and 'vein';
+    'Bariatrics (weight loss)': 'Bariatrics' and 'weight loss') - so a short name counts as the specialty's name. Read
+    from the name CPT Studio writes for it, never from a list of words (D568)."""
+    parts = (part.strip() for part in name.replace(')', '(').split('('))
+    return [name, *(part for part in parts if part and part != name)]
+
+
+def names_any(words: list, names, read) -> bool:
+    """Whether a run of consecutive ``words``, joined, reads (by ``read``) as one of ``names``: a specialty's name held
+    in a workspace's name as whole words, its spacing and punctuation aside (REPAIR-1, TEN-1)."""
+    readings = {read(name) for name in names} - {''}
+    return any(''.join(words[start:end]) in readings
+               for start in range(len(words)) for end in range(start + 1, len(words) + 1))
+
+
 def _named_alike(workspace_name: str) -> str:
     """" Named alike: ..." - every workspace, of any specialty, whose name reads the same as ``workspace_name`` (_read),
     named as stored with its specialty, sorted - or nothing. Facts for the operator; never a command."""
@@ -100,8 +129,13 @@ def _new_name_problem(workspace_name: str, slug: str, category) -> str:
     if not workspace_name.split():
         return 'A new workspace needs a name.'
     reading = _read(workspace_name)
+    # REPAIR-1, TEN-1: another specialty's name or a part of it, held as whole words, names that specialty - unless
+    # the name holds one of its own specialty's names too (a practice may code several and be named after them all)
+    words = _words(workspace_name)
+    own = names_any(words, specialty_names(SPECIALTIES[slug][0] if slug in SPECIALTIES else category.name), _read)
     for other, (other_name, _) in SPECIALTIES.items():
-        if other != slug and _read(other_name) == reading:
+        if other != slug and (_read(other_name) == reading
+                              or (not own and names_any(words, specialty_names(other_name), _read))):
             return f'{workspace_name!r} names the {other_name} specialty, and this run is for {category.name}.'
     same = sorted(each.category.name for each in models.Workspace.objects.filter(name=workspace_name)
                   .exclude(category=category).select_related('category'))

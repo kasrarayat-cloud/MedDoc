@@ -11,7 +11,7 @@
         <label>Workspace
           <select name="workspace" required>
             <option value="">Choose a workspace</option>
-            {% for item in workspaces %}<option value="{{ item.pk }}">{{ item.name }} · {{ item.category.name }}</option>{% endfor %}
+            {% for item in workspaces %}<option value="{{ item.pk }}">{{ item.name }} · {{ item.specialty_label }}</option>{% endfor %}
           </select>
         </label>
       {% endif %}

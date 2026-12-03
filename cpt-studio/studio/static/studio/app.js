@@ -1471,13 +1471,14 @@ function stateTiles(states) {
   }).join('');
 }
 
-// D572: the documents the specialty check stopped (the session's counts.states), with a way into Documents at that status.
-function specialtyNotice(states) {
+// D572: the documents the specialty check stopped (the session's counts.states), with a way into Documents at that status;
+// a viewer, who cannot choose, is not asked to (REPAIR-1).
+function specialtyNotice(states, canReview = true) {
   const count = record(states).other_specialty;
   if (!Number.isInteger(count) || count < 1) return '';
   const words = count === 1 ? "One document may belong to another specialty. It was not coded or charged. Open it to choose Code it or Don't code it."
     : `${count} documents may belong to another specialty. They were not coded or charged. Open each one to choose Code it or Don't code it.`;
-  return `${icon('info')}<div><p>${escapeHtml(words)}</p><button type="button" class="button secondary" data-tile="other_specialty">${count === 1 ? 'Show it' : 'Show them'}</button></div>`;
+  return `${icon('info')}<div><p>${escapeHtml(canReview ? words : words.replace(/ Open .*/, ''))}</p><button type="button" class="button secondary" data-tile="other_specialty">${count === 1 ? 'Show it' : 'Show them'}</button></div>`;
 }
 
 // The reviews finished since the previous sign-in (J7's list=finished): its total, and the newest few.
@@ -1511,7 +1512,7 @@ function listDescription(name, count, view = null) {
     return count ? `${count === 1 ? 'One document waits' : `${count} documents wait`} on you: questions to answer, or codes to review or approve.` : 'No document waits on you for an answer or a decision.';
   }
   const status = name === 'documents' ? lookup(STATE_LABELS, record(view).state, null) : null;
-  return `${plural(count, 'synthetic document', 'synthetic documents')} ${status === null ? 'in this workspace' : `with the status ${status}`}.`;
+  return `${plural(count, 'synthetic document', 'synthetic documents')} ${status === null ? 'in this workspace' : `with the status ${status}`}${status?.endsWith('?') ? '' : '.'}`;
 }
 
 function inviteMarkup(rows) {
@@ -2325,7 +2326,7 @@ function renderSession(session) {
 function drawStateTiles() {
   const notice = state.route?.name === 'workspace' ? $('#specialtyNotice') : null;
   if (notice) {
-    const markup = specialtyNotice(state.session?.counts?.states);
+    const markup = specialtyNotice(state.session?.counts?.states, state.session?.can_review);
     if (notice.innerHTML !== markup) notice.innerHTML = markup;
     notice.hidden = !markup;
   }

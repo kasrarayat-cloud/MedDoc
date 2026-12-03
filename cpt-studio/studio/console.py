@@ -230,6 +230,8 @@ def membership_rows(queryset, operators) -> list:
     for item in queryset.select_related('user', 'workspace', 'workspace__category').order_by(
             'workspace__name', 'workspace_id', 'user__username', 'pk'):
         rows.append({'membership': item, 'person': item.user, 'workspace': item.workspace,
+                     # REPAIR-1, TEN-2: every specialty the practice codes, from the row as read (no statement)
+                     'specialty_label': specialty.label(item.workspace),
                      'role_label': ROLES.get(item.role, item.role), 'operator': item.user_id in operators,
                      'roles': [(value, label) for value, label in Membership.ROLES
                                if not (item.user.actor_kind == User.AGENT and value == Membership.OWNER)
@@ -280,9 +282,20 @@ def _people_context(request=None, **extra) -> dict:
         every_workspace=list(Workspace.objects.filter(closed_at__isnull=True).order_by('name', 'pk')),
         unplaced=list(User.objects.exclude(pk__in=members).exclude(pk__in=operators).order_by('username')),
         operators=operator_rows(),
-        # the add form's choice: open practices only (a closed one drops out of the routine lists, D1 step 1)
-        workspaces=list(Workspace.objects.filter(closed_at__isnull=True).select_related('category').order_by('name', 'pk')),
+        # the add form's choice: open practices only (a closed one drops out of the routine lists, D1 step 1), each
+        # named with every specialty it codes (REPAIR-1, TEN-2; from the row as read)
+        workspaces=_labelled(Workspace.objects.filter(closed_at__isnull=True).select_related('category')
+                             .order_by('name', 'pk')),
         **extra)
+
+
+def _labelled(workspaces) -> list:
+    """``workspaces`` as a list, each carrying specialty_label: every specialty it codes (studio.specialty.label), read
+    from the row as loaded with its category - no statement more (REPAIR-1, TEN-2)."""
+    rows = list(workspaces)
+    for row in rows:
+        row.specialty_label = specialty.label(row)
+    return rows
 
 
 def operator_rows(today=None) -> list:
@@ -667,6 +680,19 @@ def _without_marks(text: str) -> str:
     return ''.join(ch for ch in unicodedata.normalize('NFKD', text) if not unicodedata.category(ch).startswith('M'))
 
 
+def name_words(name: str) -> list:
+    """The words of ``name`` as name_reading reads it: each run of the letters and digits it keeps, every other
+    character a break (REPAIR-1, TEN-1: the specialty rule reads a name word by word)."""
+    words, word = [], ''
+    for ch in _without_marks(_without_marks(name).casefold()):
+        if unicodedata.category(ch)[0] in 'LN' and unicodedata.category(ch) != 'Lm':
+            word += base_letter(ch)
+        elif word:
+            words.append(word)
+            word = ''
+    return [*words, word] if word else words
+
+
 def name_reading(name: str) -> str:
     """How two workspace names are compared (refutations r2-r7): every mark dropped (NFKD) before case folding and after
     it, so no mark becomes a letter (r7-1: case folding turns COMBINING GREEK YPOGEGRAMMENI into an iota); then letters
@@ -728,8 +754,17 @@ def workspace_name_problem(name: str, category) -> str:
     # another specialty's name, by either reading of the stored name, the console's and provisioning's (r4, r4-2; r5,
     # r5-3); the stored name is exactly what was typed (plain_name_problem)
     readings = {reading, provision._read(name)} - {''}
+    # REPAIR-1, TEN-1: a specialty's name or a part of it (provision.specialty_names) held in the name as whole words,
+    # by either reading, names it - another's refuses the name unless it holds one of its own specialty's names too
+    word_lists = ((name_words(name), name_reading), (provision._words(name), provision._read))
+
+    def holds(specialty_name):
+        names = provision.specialty_names(specialty_name)
+        return any(provision.names_any(words, names, read) for words, read in word_lists)
+    own = holds(category.name)
     for other, (other_name, _) in provision.SPECIALTIES.items():
-        if other != category.slug and readings & {name_reading(other_name), provision._read(other_name)}:
+        if other != category.slug and (readings & {name_reading(other_name), provision._read(other_name)}
+                                       or (not own and holds(other_name))):
             return f'{name!r} names the {other_name} specialty, and this workspace is {category.name}.'
     alike = sorted((each.name, each.category.name) for each in Workspace.objects.select_related('category')
                    if name_reading(each.name) == reading)
@@ -782,8 +817,10 @@ def workspace_page(request, workspace_id):
     """One practice's page: its people, with the acts on them, and the add form - recorded as ops.workspace."""
     workspace = _workspace(workspace_id)
     read_audit.record(request, view=read_audit.OPS_WORKSPACE, workspace_id=workspace.pk)
+    key = request.GET.get('done', '')
+    # REPAIR-1, TEN-3: a specialty act's notice says what the switch does (studio.specialty.done_notice)
     return render(request, 'studio/ops_workspace.html',
-                  _workspace_context(workspace, done=DONE.get(request.GET.get('done', ''))))
+                  _workspace_context(workspace, done=specialty.done_notice(key) or DONE.get(key)))
 
 
 @operator_view
@@ -959,7 +996,9 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
             # the document by its id alone: no title is read (release 1, C2), the page names it by its reference
             .only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at', 'encounter',
                   'encounter__destroyed_at', 'encounter__workspace', 'encounter__workspace__name',
-                  'encounter__workspace__category', 'encounter__workspace__category__name')
+                  'encounter__workspace__category', 'encounter__workspace__category__name',
+                  # REPAIR-1, TEN-2: what a practice's every specialty is named from, read with the row
+                  'encounter__workspace__added_specialties', 'encounter__workspace__category__slug')
             .order_by('created_at', 'pk'))
     total, recent = _bucket(), _bucket()
     days, workspaces_seen, documents, in_range = {}, {}, {}, []
@@ -998,7 +1037,8 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
     return {
         'total': _shown(total), 'recent': _shown(recent), 'days_window': days_window,
         'days': day_rows,
-        'workspaces': [{**_shown(entry), 'documents': len(entry['documents'])} for entry in by_workspace],
+        'workspaces': [{**_shown(entry), 'documents': len(entry['documents']),
+                        'specialty_label': specialty.label(entry['workspace'])} for entry in by_workspace],
         'documents': [_shown(item) for item in by_document[:TOP_DOCUMENTS]], 'documents_total': len(by_document),
         'top_documents': TOP_DOCUMENTS, 'other_runs': other,
         'ceiling': dollars(jobs.ceiling_usd()), 'concurrent': settings.CONCURRENT_DOCUMENTS,

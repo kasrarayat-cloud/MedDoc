@@ -7,10 +7,10 @@ bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this 
 app.js may grow by 9,200 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000 B
 moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes, to 9,100 B by D572's specialty
 check, before its page changes (a measured prototype: +568 B by node's gzip-9, rounded up to 600 B), and to 9,200 B by
-that check's REPAIR-1, before its two page repairs (measured: +92 B by node's gzip-9, rounded up to 100 B). The early warning
-is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
-two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
-own file has been measured (from its blob, never from a later tree).
+that check's REPAIR-1, before its two page repairs (measured: +92 B by node's gzip-9, rounded up to 100 B). The early
+warning is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json),
+so the two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release
+3's own file has been measured (from its blob, never from a later tree).
 """
 import json
 import re

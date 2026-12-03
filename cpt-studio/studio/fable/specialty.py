@@ -41,7 +41,9 @@ TITLE = 'Document'  # the document block's title on all three reads: never the f
 OURS, OTHER, MIXED, UNSURE = 'ours', 'other', 'mixed', 'unsure'
 VERDICTS = (OURS, OTHER, MIXED, UNSURE)
 NONE = 'none'  # other_specialty: another specialty, none of CPT Studio's
-QUOTE_MIN, QUOTE_MAX = 12, 300  # a verified quote's length, in folded characters
+# a verified quote's length, in folded characters: at least a word of care (REPAIR-1, V-2: twelve refused a one-word
+# procedure such as 'colonoscopy', eleven), at most a passage a page can show
+QUOTE_MIN, QUOTE_MAX = 3, 300
 KEYS = ('verdict', 'practice_specialty', 'other_specialty', 'quote', 'page')
 REFEREE_KEYS = KEYS + ('sure',)
 # why a read is missing (Read.why): its answer's shape, a slug no list names, an outcome never known, a stored answer
@@ -134,9 +136,32 @@ NONE_NAME = "none of CPT Studio's specialties"
 
 
 def fold(text: str) -> str:
-    """``text`` as quotes are compared: compatibility forms folded (NFKC), case folded, every run of white space one
-    space, the ends stripped."""
-    return ' '.join(unicodedata.normalize('NFKC', text).casefold().split())
+    """``text`` as quotes are compared: compatibility forms folded (NFKC), case folded, every dash a hyphen and every
+    quotation mark one apostrophe (Unicode's dash punctuation, Pd, and its opening and closing quotation marks, Pi and
+    Pf, beside the two ASCII marks), its invisible format characters dropped (Cf: a soft hyphen, a zero-width space),
+    every run of white space one space, the ends stripped - so a quote typed with plain marks is the document's words
+    printed with typographic ones, and the other way round (REPAIR-1, V-2). Unicode's own classes: no list of words."""
+    kept = []
+    for ch in unicodedata.normalize('NFKC', text).casefold():
+        kind = unicodedata.category(ch)
+        if kind == 'Cf':
+            continue
+        kept.append('-' if kind == 'Pd' else "'" if kind in ('Pi', 'Pf') or ch in '"\'' else ch)
+    return ' '.join(''.join(kept).split())
+
+
+def _within(quote: str, text: str) -> bool:
+    """Whether the folded ``quote`` lies in the folded ``text`` as whole words: at a place where a letter or digit on
+    the quote's edge never runs on into a letter or digit of the text beside it - so a short quote never verifies as a
+    piece of a longer word (REPAIR-1, V-2, with the lower floor)."""
+    start = text.find(quote)
+    while start >= 0:
+        end = start + len(quote)
+        if ((start == 0 or not (quote[0].isalnum() and text[start - 1].isalnum()))
+                and (end == len(text) or not (quote[-1].isalnum() and text[end].isalnum()))):
+            return True
+        start = text.find(quote, start + 1)
+    return False
 
 
 def variant(document, *, citations: bool):
@@ -258,21 +283,21 @@ def _text_blocks(message) -> list:
 
 
 def _verified(quote: str, message, document):
-    """(True, the page) when ``quote`` lies in ``document`` (the read's variant): inside the folded text of a text
-    document, or inside the folded cited_text of one of this answer's own citations that fable_answers.located places in
-    the document - the page that citation names (None for text). Else (False, None)."""
+    """(True, the page) when ``quote`` lies in ``document`` (the read's variant), as whole words (_within): inside the
+    folded text of a text document, or inside the folded cited_text of one of this answer's own citations that
+    fable_answers.located places in the document - the page that citation names (None for text). Else (False, None)."""
     folded = fold(quote)
     if not QUOTE_MIN <= len(folded) <= QUOTE_MAX:
         return False, None
     source = document.stored_block.get('source') if isinstance(document.stored_block, dict) else None
     if isinstance(source, dict) and source.get('type') == 'text':
         body = source.get('data')
-        return (isinstance(body, str) and folded in fold(body)), None
+        return (isinstance(body, str) and _within(folded, fold(body))), None
     for block in _text_blocks(message):
         citations = block.get('citations')
         for citation in citations if isinstance(citations, list) else ():
             place = fable_answers.located(citation, document)
-            if place is not None and folded in fold(place['text']):
+            if place is not None and _within(folded, fold(place['text'])):
                 return True, place['page']
     return False, None
 

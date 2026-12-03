@@ -340,6 +340,30 @@ class FailureTests(CheckCase):
         self.assertEqual(round_.specialty_check['reads']['a']['why'], fs.UNKNOWN_RUN)
         self.assertEqual(Run.objects.filter(encounter=enc, purpose=fs.TEXT).count(), 1)
 
+    def test_a_paid_unusable_read_reused_by_a_retry_keeps_its_reason(self):
+        # REPAIR-1, V-5: a declined or too-long read (failed, sent, with usage) reused by a later pass was recorded
+        # 'unknown' - an outcome never known - where its own pass records 'unusable'; the console card showed
+        # '(unknown)'
+        for stop in ('refusal', 'max_tokens'):
+            with self.subTest(stop=stop):
+                enc = self.document(GI_NOTE)
+                paid = fable_client.message_outcome(
+                    {**f.specialty_message('ours', practice=GI), 'stop_reason': stop,
+                     'stop_details': {'category': 'synthetic'}}, sent=True)
+                self.assertTrue((paid.state, paid.sent, bool(paid.usage)) == ('failed', True, True))
+                fake = self.answers(paid, in_turn(failed(BUSY, 529, 'overloaded_error'), ours()), ours(sure=True))
+                self.run_next()  # A paid and unusable (missing), B busy: the round fails busy, nothing decided
+                self.assertEqual(self.round_of(enc).failure_kind, BUSY)
+                self.assertEqual(self.post(enc, 'retry').status_code, 201)
+                self.run_next()  # round 2: A never sent again, B sent again, the referee sure: coded
+                round_ = self.round_of(enc)
+                self.assertEqual((round_.number, round_.state, round_.specialty_check['settled_by']),
+                                 (2, Round.DONE, 'referee'))
+                self.assertEqual(round_.specialty_check['reads']['a']['why'], fs.UNUSABLE)
+                self.assertEqual(Run.objects.filter(encounter=enc, purpose=fs.TEXT).count(), 1)
+                self.assertEqual(self.check_roles(fake), ['specialty_text', 'specialty_pages', 'specialty_pages',
+                                                          'specialty_ref'])
+
     def test_a_member_stop_during_the_reads_resumes_with_reuse(self):
         enc = self.document(GI_NOTE)
 
@@ -525,9 +549,9 @@ class RecordThenOnTests(CheckCase):
     """REPAIR-1, V-1 and MONEY-A (the independent refutation, wf_5b8e71a5-845): a decision made in record mode counts as
     a pass only while the switch still reads 'record'. Once it reads 'on', a round of a document never coded - the
     same round requeued, cancelled or resumed, or a later round a Retry made - is decided again from the reads already
-    paid for (reused by their request's sha256, nothing sent) and their verdict applied: a stop. The paths the refutation
-    showed - a coder failure then a Retry, the worker parked by the install that turns the check on, a member's Stop then
-    Resume, an unsure decision - and the one it did not: the reader already sent under 'record'."""
+    paid for (reused by their request's sha256, nothing sent) and their verdict applied: a stop. The paths the
+    refutation showed - a coder failure then a Retry, the worker parked by the install that turns the check on, a
+    member's Stop then Resume, an unsure decision - and the one it did not: the reader already sent under 'record'."""
 
     def record_mode(self, a, b, *, reader=None, c=None):
         """The fake coder under 'record': the check's two reads (and a referee) answered, and the coder's reader."""
@@ -566,7 +590,8 @@ class RecordThenOnTests(CheckCase):
         self.assertEqual((first.state, first.failure_kind, first.specialty_check['mode'],
                           first.specialty_check['outcome']), (Round.FAILED, BUSY, 'record', 'other'))
         runs = self.check_runs(enc)
-        # the switch reads 'on' now: a reviewer's Retry of the coder's failure (a plain Retry: the latest round is no stop)
+        # the switch reads 'on' now: a reviewer's Retry of the coder's failure (a plain Retry: the latest round is no
+        # stop)
         self.assertEqual(self.post(enc, 'retry').status_code, 201)
         fake = self.no_check_answers()
         self.run_next()
@@ -973,6 +998,24 @@ class SeveralSpecialtiesTests(CheckCase):
                                        "charged. If it is your practice's document, choose Code it. If not, choose "
                                        "Don't code it.")
         self.assertTrue(self.page(enc)['progress']['error']['text'].endswith(f'The document says: «{COLONOSCOPY}».'))
+
+    def test_a_one_word_colonoscopy_quote_names_gastroenterology(self):
+        # REPAIR-1, V-2: the refutation's walk - all three reads named Gastroenterology on the word 'colonoscopy' (11
+        # folded characters), and the page said only that CPT Studio could not tell, after a referee it paid for
+        text = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy\nFindings: normal mucosa to the cecum.\n'
+        enc = self.document(text)
+        a = f.succeeded(f.specialty_message('other', other=GI, quote='colonoscopy', cite='colonoscopy', text=text))
+        c = f.succeeded(f.specialty_message('other', other=GI, quote='colonoscopy', cite='colonoscopy', text=text,
+                                            sure=True))
+        fake = self.answers(a, other(GI, 'colonoscopy', cited=False), c)
+        self.run_next()
+        self.assertEqual(fake.roles(), ['specialty_text', 'specialty_pages'])  # no referee needed
+        round_ = self.round_of(enc)
+        record = round_.specialty_check
+        self.assertEqual((record['outcome'], record['settled_by'], record['found'], record['quote']),
+                         ('other', 'agreed', [GI], 'colonoscopy'))
+        self.assertTrue(round_.error.startswith('Stopped before coding: this looks like Gastroenterology'))
+        self.assertTrue(self.page(enc)['progress']['error']['text'].endswith('The document says: «colonoscopy».'))
 
     def test_a_set_changed_between_passes_gets_fresh_reads(self):
         enc = self.document(f'SYNTHETIC NOTE\nProcedure: {SLEEVE}.\n')

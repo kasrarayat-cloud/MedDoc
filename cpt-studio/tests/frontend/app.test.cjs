@@ -11164,3 +11164,40 @@ test('D572: the Overview\'s notice of stopped documents - none, one, several - o
     }
   });
 });
+
+// REPAIR-1 (the independent refutation, wf_5b8e71a5-845): a status whose label asks a question ends the list's
+// description with it (STATES-5: "Other specialty?." was read after "Show them"), and a viewer is told of the stopped
+// documents but never asked to choose, which only an owner or a reviewer can (STATES-6).
+
+test('REPAIR-1 (STATES-5): the list description ends with the status label\'s own question mark', () => {
+  assert.equal(app.listDescription('documents', 2, { state: 'other_specialty' }), '2 synthetic documents with the status Other specialty?');
+  assert.equal(app.listDescription('documents', 1, { state: 'other_specialty' }), '1 synthetic document with the status Other specialty?');
+  assert.equal(app.listDescription('documents', 1, { state: 'not_coded' }), '1 synthetic document with the status Not coded.');
+  assert.equal(app.listDescription('documents', 7, { state: 'reviewed' }), '7 synthetic documents with the status Reviewed.');
+});
+
+test('REPAIR-1 (STATES-6): a viewer reads that documents were stopped, never an instruction to choose', async () => {
+  const one = dom(app.specialtyNotice({ other_specialty: 1 }, false));
+  assert.equal(one.one('p').text, 'One document may belong to another specialty. It was not coded or charged.');
+  assert.equal(one.one('button').text, 'Show it');
+  const three = dom(app.specialtyNotice({ other_specialty: 3 }, false));
+  assert.equal(three.one('p').text, '3 documents may belong to another specialty. They were not coded or charged.');
+  assert.equal(three.one('button').text, 'Show them');
+  assert.equal(dom(app.specialtyNotice({ other_specialty: 1 }, true)).one('p').text,
+    "One document may belong to another specialty. It was not coded or charged. Open it to choose Code it or Don't code it.");
+  assert.equal(app.specialtyNotice({ other_specialty: 0 }, false), '');
+  await withPage({}, async ({ element }) => {
+    const saved = { session: app.state.session, route: app.state.route };
+    try {
+      Object.assign(app.state, { route: { name: 'workspace' }, session: { can_review: false, counts: { states: { other_specialty: 2 } } } });
+      app.drawStateTiles();
+      assert.equal(element('#specialtyNotice').hidden, false);
+      assert.match(element('#specialtyNotice').innerHTML, /2 documents may belong to another specialty\. They were not coded or charged\.<\/p>/);
+      app.state.session = { can_review: true, counts: { states: { other_specialty: 2 } } };
+      app.drawStateTiles();
+      assert.match(element('#specialtyNotice').innerHTML, /Open each one to choose Code it or Don&#x27;t code it\.<\/p>/);
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+});

@@ -129,15 +129,54 @@ class QuoteTests(SimpleTestCase):
         self.assertEqual(fs.read_class(found, cited=True), fs.UNSURE_CLASS)  # usable, never a stop on its own
 
     def test_quote_length_bounds(self):
-        for length, verified in ((11, False), (12, True), (300, True), (301, False)):
+        # REPAIR-1, V-2: the floor is a word of care (three folded characters), no longer twelve - a one-word
+        # procedure ('colonoscopy', 11) never verified, so a stop all three reads named fell to "could not tell" and
+        # paid a referee
+        for length, verified in ((2, False), (3, True), (11, True), (300, True), (301, False)):
             text = ('k' * (length - 1)) + 'x'
             with self.subTest(length=length):
                 found = answer(f.specialty_message('other', other=ORTHO, quote=text, cite=f'{text} '),
                                document=pdf())
                 self.assertEqual(found.quote_ok, verified)
         # folded characters: white space runs count once
-        spaced = 'abcdef      ghijk'  # 12 folded characters
-        self.assertTrue(answer(f.specialty_message('other', other=ORTHO, quote=spaced, cite='abcdef ghijk')).quote_ok)
+        spaced = 'ab      c'  # 4 folded characters
+        self.assertTrue(answer(f.specialty_message('other', other=ORTHO, quote=spaced, cite='ab c')).quote_ok)
+        self.assertFalse(answer(f.specialty_message('other', other=ORTHO, quote=' a  ', cite='a b')).quote_ok)
+
+    def test_a_one_word_procedure_quote_is_verified_as_whole_words(self):
+        note = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy\nFindings: normal mucosa to the cecum.\n'
+        self.assertEqual(len(fs.fold('colonoscopy')), 11)
+        found = answer(f.specialty_message('other', other=GI, quote='colonoscopy'), practice=(VEIN,),
+                       document=paste(note))
+        self.assertEqual((found.quote_ok, found.page), (True, None))
+        cited = answer(f.specialty_message('other', other=GI, quote='Colonoscopy', cite='Procedure: colonoscopy',
+                                           cite_page=2), practice=(VEIN,))
+        self.assertEqual((cited.quote_ok, cited.page), (True, 2))
+        # whole words only: never a piece of a word of the document, in its text or in a citation
+        for piece in ('olonoscopy', 'colonoscop', 'noscop', 'cecu'):
+            with self.subTest(piece=piece):
+                self.assertFalse(answer(f.specialty_message('other', other=GI, quote=piece), practice=(VEIN,),
+                                        document=paste(note)).quote_ok)
+                self.assertFalse(answer(f.specialty_message('other', other=GI, quote=piece,
+                                                            cite='Procedure: colonoscopy'), practice=(VEIN,)).quote_ok)
+        # a quote whose edge is a mark may touch a word: only a letter or digit on its edge must not run on
+        self.assertTrue(answer(f.specialty_message('other', other=GI, quote=': colonoscopy'), practice=(VEIN,),
+                               document=paste(note)).quote_ok)
+
+    def test_typographic_marks_fold_to_their_plain_forms(self):
+        # REPAIR-1, V-2: a curly apostrophe, an en dash, a soft hyphen or curly quotation marks in the document, quoted
+        # back with plain ones (and the other way round), are the same words
+        pairs = (('Crohn’s colitis with fistula', "Crohn's colitis with fistula"),
+                 ('L4–L5 posterior fusion', 'L4-L5 posterior fusion'),
+                 ('arthro­scopy of the right knee', 'arthroscopy of the right knee'),
+                 ('“sleeve” gastrectomy', '"sleeve" gastrectomy'))
+        for written, quoted in pairs:
+            with self.subTest(written=written):
+                for in_document, in_quote in ((written, quoted), (quoted, written)):
+                    found = answer(f.specialty_message('other', other=ORTHO, quote=in_quote),
+                                   document=paste(f'SYNTHETIC NOTE\nProcedure: {in_document}.\n'))
+                    self.assertTrue(found.quote_ok)
+                self.assertEqual(fs.fold(written), fs.fold(quoted))
 
     def test_b_is_never_quote_checked(self):
         found = answer(f.specialty_message('other', other=ORTHO, quote=KNEE, cite=KNEE), purpose=fs.PAGES,

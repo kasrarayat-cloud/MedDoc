@@ -85,6 +85,8 @@
 <p class="muted">Retry waits for the reconciliation of this round's unknown outcome (its run below): until then no one may send it again.</p>
 {% elif practice_chooses %}
 <p class="muted">The specialty check stopped this document: a person at the practice chooses Code it or Don't code it, and an operator's retry is refused.</p>
+{% elif practice_chose %}
+<p class="muted">The practice chose Don't code it for this document: that choice is final, and an operator's retry is refused.</p>
 {% endif %}
 
 {# D572: the specialty check of the newest round that carries one - what it was checked against, how it ended, the three reads and who chose - its verified words only with the content open; and the check's runs, which count on the Spending page and against no coding limit #}

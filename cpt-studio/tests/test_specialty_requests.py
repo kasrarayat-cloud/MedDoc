@@ -33,7 +33,8 @@ VEIN_BARIATRICS = [(f.VEIN, 'Vascular surgery (vein)'), (f.BARIATRICS, 'Bariatri
 TEXT_FILE = 'SYNTHETIC CLINIC NOTE\nReason: heartburn for six months.\nPlan: upper endoscopy.\n'
 PASTE = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFindings: none.\n'
 # the module's git blob, pinned here alone (the specification 8.3); it moves only in the commit that changes the module
-BLOBS = {'studio/fable/specialty.py': '450221d5b59b8ec23617bfee91fc9b1c05054878'}
+# (REPAIR-1 moved it with V-2's repair: the quote's floor, its fold of typographic marks and its whole-word match)
+BLOBS = {'studio/fable/specialty.py': 'fad6e25da5db359d413a34d4bd2399e0726f9b2f'}
 # sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one
 TEXT_PINS = {
     'SYSTEM_TEXT':
