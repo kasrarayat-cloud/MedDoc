@@ -121,10 +121,13 @@ STOPPING = ('stopped', 'hold', 'unavailable', 'ceiling', 'document', 'storage')
 # have them made again - a person's request (Read again, under Upload many), or, for a standing hold, by itself once the
 # hold is released (read_held_again, at every tick) - so a hold, an outage, a busy provider or a dead worker never hands
 # a batch's dates to a person for good. A read already answered is read again as it stands (never sent again); a send
-# that may have reached the vendor with no outcome known waits for an operator's reconcile, as the coding path's does;
-# a send refused before (busy, a hold's refusal, failed, declined) is sent again only at a person's request (truth rule
-# 2: no automatic resend). The others - the document itself, the ceiling, an answer given - would end the same way.
-READ_AGAIN = ('hold', 'busy', 'unavailable', 'failed', 'declined', 'not_run', 'stopped')
+# refused before (busy, a hold's refusal, failed, declined) is sent again by that request - a person's Read again, or the
+# operator's release of the hold that refused it (REFUTE-4's DATE4-1: the held re-read sent nothing, and ended its
+# document for good) - never by itself (truth rule 2); a send that may have reached the vendor with no outcome known
+# ('unknown') is never sent again before an operator's reconcile, as the coding path's is, the other reads made around
+# it, and after the reconcile it may be read again too (REFUTE-4's DATE4-2: a Read again before the reconcile closed the
+# way for good). The others - the document itself, the ceiling, an answer given - would end the same way.
+READ_AGAIN = ('hold', 'busy', 'unavailable', 'failed', 'declined', 'not_run', 'stopped', 'unknown', 'sent_before')
 AGAIN_KEY, HELD_KEY = 'again', 'held'  # a read-again date job's key: date:<encounter>:again|held:<uuid>
 ERRORS = {
     'not_waiting': 'This document is not waiting for its date of service any more. Reload the list.',
@@ -208,8 +211,9 @@ class _Reads:
     def __init__(self, job, encounter, revision):
         self.job, self.encounter, self.revision = job, encounter, revision
         self.runs, self.stopped, self.document = {}, None, None
-        # a person's Read again (its job's key): a read refused before is sent again (_ai_read)
-        self.again = job.idempotency_key.split(':')[2:3] == [AGAIN_KEY]
+        # a person's Read again, or a hold's release (its job's key): a read refused before is sent again (_ai_read;
+        # REFUTE-4's DATE4-1 - the release is an operator's act, and the refusal it lifts was its own)
+        self.again = job.idempotency_key.split(':')[2:3] in ([AGAIN_KEY], [HELD_KEY])
 
     def check(self, name, build, guard) -> dict:
         """Read ``name`` ('a', 'b' or 'c'): ``build`` makes its request of the document, ``guard`` checks its answer's
@@ -375,10 +379,12 @@ def _needs(encounter, reason: str, *, offered=None, runs=None) -> dict:
 def _ai_read(reads, purpose, build):
     """(the run, its answer's message) of one read (``purpose``) of the document, or NotRead. ``build``: the document
     (studio.fable.document.Document) -> its Request. A read the document already has - any run of ``purpose`` on its
-    revision that may have reached the vendor - is never sent again by itself: a succeeded one is read as it stands, any
-    other is NotRead('sent_before') (truth rule 2). A person's Read again (``reads.again``) sends again a read that was
-    refused or failed under an earlier job (REFUTE-3's R3-DATE-2 and Q3-T1, as the coding path's Review again sends a
-    failed round's reads again) - never one sending, nor one whose outcome is unknown until an operator reconciled it."""
+    revision that may have reached the vendor - is never sent again by itself: a succeeded one is read as it stands, one
+    of unknown outcome not reconciled is NotRead('unknown') (an operator's reconcile first: REFUTE-4's DATE4-2), any
+    other NotRead('sent_before') (truth rule 2). A person's Read again or a hold's release (``reads.again``) sends again
+    a read that was refused or failed under an earlier job (REFUTE-3's R3-DATE-2 and Q3-T1, as the coding path's Review
+    again sends a failed round's reads again; REFUTE-4's DATE4-1) - never one sending, nor one whose outcome is unknown
+    until an operator reconciled it."""
     from .fable import client as fable_client  # here: the web never loads the SDK (R2-4)
     from .fable import document as fable_document
 
@@ -388,6 +394,8 @@ def _ai_read(reads, purpose, build):
     resend = (earlier is not None and reads.again and (earlier.scope or {}).get('job') != str(job.pk)
               and (earlier.state == Run.FAILED or (earlier.state == Run.UNKNOWN and earlier.reconciled_at is not None)))
     if earlier is not None and not resend:
+        if earlier.state in (Run.UNKNOWN, Run.SENDING, Run.RESERVED) and earlier.reconciled_at is None:
+            raise NotRead('unknown', earlier)  # sent, its outcome not known: read again once an operator reconciled it
         if earlier.state != Run.SUCCEEDED:
             raise NotRead('sent_before', earlier)
         try:
@@ -622,9 +630,11 @@ def read_again(encounter, user=None, *, automatic=False, membership=None) -> dic
     """Have a document in NEEDS_DATE whose reads were not made, or not answered (READ_AGAIN), read again: back to
     READING with a fresh date job, kept in the queue as the batch's work is - a person's request (``user``: its job's
     key AGAIN_KEY, so a read refused before is sent again; a Stop the person had asked for is lifted, as a Resume lifts
-    one) or, for a hold released, the worker's own (``automatic``: HELD_KEY, nothing refused before sent again, the date
-    job's own requester kept). Refused while a hold stands (the hold's release reads them again), in a closed practice,
-    or for a document no longer waiting. Its audit row names who asked and why it waited - never a date."""
+    one) or, for a hold released, the worker's own (``automatic``: HELD_KEY, the reads the hold refused sent again - the
+    operator's release is the act that asks for them - and the date job's own requester kept). Refused while a hold stands (the hold's release reads them again), in a closed practice,
+    or for a document no longer waiting. A read of it sent with no outcome known is not sent again before an operator
+    reconciled it (_ai_read); the others are made around it. Its audit row names who asked and why it waited - never a
+    date."""
     with transaction.atomic():
         if membership is not None and not _reviewer_now(membership.pk):
             return {'outcome': 'refused', 'error': ERRORS['access']}
@@ -654,6 +664,24 @@ def read_again(encounter, user=None, *, automatic=False, membership=None) -> dic
         audit.record(locked.workspace, AGAIN_EVENT, encounter=locked, actor=user, reason=read.get('reason'),
                      automatic=automatic)
     return {'outcome': 'reading'}
+
+
+def awaiting_check(encounter, waiting=None) -> bool:
+    """Whether a date read of the document was sent with no outcome known and no operator has reconciled it (or one is
+    left sending or reserved by a worker that stopped): that read is not sent again before someone has looked, as the
+    coding path's Resume waits, and the page says so (REFUTE-4's DATE4-2). ``waiting``: the set of such documents'
+    ids, read once for a whole list (checking_ids)."""
+    if waiting is not None:
+        return encounter.pk in waiting
+    return Run.objects.filter(encounter_id=encounter.pk, purpose__in=DATE_PURPOSES, reconciled_at__isnull=True,
+                              state__in=(Run.UNKNOWN, Run.SENDING, Run.RESERVED)).exists()
+
+
+def checking_ids(ids) -> set:
+    """The documents among ``ids`` awaiting an operator's check of a date read (awaiting_check), in one query."""
+    return set(Run.objects.filter(encounter_id__in=list(ids), purpose__in=DATE_PURPOSES, reconciled_at__isnull=True,
+                                  state__in=(Run.UNKNOWN, Run.SENDING, Run.RESERVED))
+               .order_by().values_list('encounter_id', flat=True).distinct())
 
 
 def read_held_again(limit: int = 500) -> int:
@@ -844,11 +872,13 @@ def _item(value, keys) -> dict:
     return out
 
 
-def date_read_json(encounter) -> dict:
+def date_read_json(encounter, waiting=None) -> dict:
     """What the practice is told of a bulk document's date: once settled, where it came from (the reads that agreed,
     a referee siding with one of them, or a person) with the words that state it; while it waits, why, and what is
     offered - the referee's pick, or the date both reads gave, to confirm with one click (``suggested``), and the reads'
-    own dates with their words (``found``: 'a' the note's text, 'b' the pages as printed)."""
+    own dates with their words (``found``: 'a' the note's text, 'b' the pages as printed); whether the person may have
+    its reads made again (``again``), and whether a read of it sent with no outcome known waits for an operator's check
+    first, never sent again before (``checking``: REFUTE-4's DATE4-2). ``waiting``: awaiting_check's set for a list."""
     from .customer import shown  # here: studio.customer imports this module
 
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
@@ -862,19 +892,22 @@ def date_read_json(encounter) -> dict:
     if suggested is not None and isinstance(suggested.get('why'), str):  # the referee's own sentence, likewise
         suggested = {**suggested, 'why': shown(suggested['why'])}
     reads = [name for name in read.get('reads') or [] if name in READS] if source in (AGREED, REFEREE) else []
+    reason = read.get('reason') if isinstance(read.get('reason'), str) and source is None else None
+    checking = reason in READ_AGAIN and reason != 'hold' and awaiting_check(encounter, waiting)
     return {'source': source,
             'quote': read.get('quote') if isinstance(read.get('quote'), str) and source != PERSON else None,
             'page': read.get('page') if type(read.get('page')) is int and source != PERSON else None,
             'reads': reads,
-            'reason': read.get('reason') if isinstance(read.get('reason'), str) and source is None else None,
+            'reason': reason,
             # whether the person may have the reads made again (READ_AGAIN; a hold's are read again by themselves)
-            'again': source is None and read.get('reason') in READ_AGAIN and read.get('reason') != 'hold',
+            'again': reason in READ_AGAIN and reason != 'hold',
+            'checking': checking,
             'found': found if source is None else [],
             'suggested': (_item(suggested, ('date', 'quote', 'page', 'read', 'why'))
                           if suggested and isinstance(suggested.get('date'), str) and source is None else None)}
 
 
-def row_json(encounter, shown_state: str, label: str) -> dict:
+def row_json(encounter, shown_state: str, label: str, waiting=None) -> dict:
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     corrected = values.get(jobs.CORRECTED_DATE_KEY)  # release 3's correction on the document: the date coding uses
@@ -884,7 +917,7 @@ def row_json(encounter, shown_state: str, label: str) -> dict:
             'service_date_corrected': corrected if dates.real_date(corrected) else None,  # REFUTE-3's PAGE-11
             'insurance': insurance if insurance in jobs.INSURANCE else 'unknown',
             'created_at': _iso(encounter.created_at),
-            'date': date_read_json(encounter)}
+            'date': date_read_json(encounter, waiting)}
 
 
 def list_rows(membership, batch=None, *, user=None) -> list:
@@ -904,10 +937,11 @@ def list_rows(membership, batch=None, *, user=None) -> list:
     rows = [encounter for encounter in found[:LIST_LIMIT] if is_bulk(encounter)]
     coded = set(Round.objects.filter(encounter_id__in=[row.pk for row in rows]).order_by()
                 .values_list('encounter_id', flat=True))
+    waiting = checking_ids(row.pk for row in rows if row.state == NEEDS_DATE)  # one query for the list (DATE4-2)
     out = []
     for encounter in rows:
         shown = customer.stored_state(encounter, encounter.pk in coded)
-        row = row_json(encounter, shown, customer.ROW_STATE_LABELS.get(shown, shown))
+        row = row_json(encounter, shown, customer.ROW_STATE_LABELS.get(shown, shown), waiting)
         row['mine'] = user is not None and encounter.created_by_id == user.pk
         out.append(row)
     return out

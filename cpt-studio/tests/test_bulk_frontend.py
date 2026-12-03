@@ -118,7 +118,8 @@ NAMED_TESTS = (
     'R4-PAGE-7: a year typed short as three digits (10/14/202) stops the Confirm as any year not typed whole does',
     "R4-QUEUE-2 and R4-MONEY-1 (page): the batch's Stop reaches every file still read, coded or held, and says what it "
     'could not stop',
-    "DATE4-2 (page): a reading whose outcome is unknown says it waits for an operator's check - no Read again until then",
+    "DATE4-2 (page): a reading whose outcome is unknown says so, and that it is not sent again before an operator's "
+    'check',
 )
 
 

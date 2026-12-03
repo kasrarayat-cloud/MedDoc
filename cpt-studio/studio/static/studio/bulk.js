@@ -117,9 +117,9 @@
   };
   const NOT_READ_TEXT = 'The date could not be read automatically this time.';
   const AGAIN_NOTE = 'It can be read again.';
-  // a reading whose outcome is unknown waits for an operator's check before anything is read again (REFUTE-4's DATE4-2:
-  // Read again was offered, sent nothing, and then closed the way for good)
-  const CHECK_NOTE = 'It can be read again once an operator has checked that reading.';
+  // a reading whose outcome is unknown is not sent again before an operator's check; the others are read again around it
+  // (REFUTE-4's DATE4-2: a Read again before the check sent nothing and closed the way for good)
+  const CHECK_NOTE = 'A reading whose outcome is not known is not sent again before an operator has checked it.';
   // a drawn row the server now has otherwise, marked in place (REFUTE-4's R4-PAGE-3)
   const ROW_CHANGED_TEXT = 'Changed since this list was drawn: Show the new list to see it as it is now.';
 
@@ -507,7 +507,7 @@
         + `${text(pick.quote) ? ` from <q>${escapeHtml(text(pick.quote))}</q>` : ''}${text(pick.why) ? `<small>${escapeHtml(text(pick.why))}</small>` : ''}</p>` : '';
       const title = escapeHtml(row.title);
       return `<li class="bulk-pending-row" data-pending="${escapeHtml(row.id)}"><div><a href="#doc/${escapeHtml(encodeURIComponent(row.id))}">${title}</a>`
-        + `<small>${escapeHtml(reasonText(row.reason))}${row.again ? ` ${escapeHtml(AGAIN_NOTE)}` : row.checking ? ` ${escapeHtml(CHECK_NOTE)}` : ''}</small>`
+        + `<small>${escapeHtml(reasonText(row.reason))}${row.again ? ` ${escapeHtml(AGAIN_NOTE)}` : ''}${row.checking ? ` ${escapeHtml(CHECK_NOTE)}` : ''}</small>`
         + `<small class="bulk-row-changed" data-changed="${escapeHtml(row.id)}"${ui.changedRows?.has(row.id) ? '' : ' hidden'}>${escapeHtml(ROW_CHANGED_TEXT)}</small>`
         + read
         + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${pick ? 'Other readings:' : 'The readings:'}</span>${chips.map(chip => (can

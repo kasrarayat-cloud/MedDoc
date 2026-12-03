@@ -690,8 +690,10 @@ its words, A's and B's dates beside it with what B said of their event, a typed 
 (`bulk.LEFT_OUT`, never coded) - or, for a document whose reads were not made or not answered (`bulk.READ_AGAIN`: a
 busy provider, a hold, a refusal, a dead worker, a Stop), Read again (`bulk.read_again`: a fresh date job; a read
 answered is read as it stands, one refused sent again at the person's request, never one of unknown outcome before an
-operator's reconcile). A hold standing when a date is read sends the document to the person, and once no hold stands
-`studio.maintenance`'s tick reads it again by itself (`bulk.read_held_again`: REFUTE-3's R3-DATE-2). A file still read
+operator's reconcile - the others made around it, the row saying so (`checking`), and after the reconcile it too:
+REFUTE-4's DATE4-2). A hold standing when a date is read sends the document to the person, and once no hold stands
+`studio.maintenance`'s tick reads it again by itself (`bulk.read_held_again`: REFUTE-3's R3-DATE-2), the reads the hold
+refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1). A file still read
 for its date offers its Stop (`bulk.stop_read`, `bulk.stopped_now`: Q3-S1). Each read is a `ProviderRun` of its purpose, under
 `jobs._send`'s discipline with its own primitives (`bulk._send`: the Stop, a slot, a standing hold, the count's audit row
 then the ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded), never sent

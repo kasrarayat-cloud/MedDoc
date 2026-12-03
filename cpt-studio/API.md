@@ -266,8 +266,10 @@ state it. Else a person gives it. While it waits: why (`reason`: `unsure`, `no_d
 gave older than two years before the upload, so no referee was asked -, or why a read was not made or the date did
 not start: `stopped`, `hold`, `busy`, `ceiling`, `unavailable`, `unknown`, `failed`, `declined`, `too_long`,
 `document`, `storage`, `not_run`, `sent_before`, `billing`, `not_started`), whether its reads can be made again
-(`again`: a read not made or not answered - `busy`, `unavailable`, `failed`, `declined`, `not_run`, `stopped`;
-`hold` is read again by itself once no hold stands), the referee's pick (or the date both reads gave, both their guards
+(`again`: a read not made or not answered - `busy`, `unavailable`, `failed`, `declined`, `not_run`, `stopped`,
+`unknown`, `sent_before`; `hold` is read again by itself once no hold stands), whether a read of it sent with no
+outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), the
+referee's pick (or the date both reads gave, both their guards
 passed, `b` not naming it another event's) to confirm with one click (`suggested`, with its words and `why`), and the
 reads' own dates with their words (`found`: `read` `a`, `b`, or `ab` for a date both gave; `event` and
 `this_encounter`, what `b` said of its date's event). A batch id that is not one UUID, or a `workspace` without one,
@@ -286,8 +288,9 @@ a date (a real day, not later than tomorrow UTC, not before 2000) settles a docu
 starts its round 1 (inside billing's restart guard: a billing refusal names its code); Leave out ends it as `left_out` -
 never coded, its billing hold ended; Read again has a document whose reads were not made or not answered read again
 (`reading`: a fresh read, a read refused before sent again at the person's request, one of unknown outcome never before
-an operator's reconcile; refused while a hold stands - its documents are read again by themselves once it is
-released: REFUTE-3's R3-DATE-2 and Q3-T1); Stop stops the read of a document still `reading_date` (`stopped`: it waits
+an operator's reconcile - the others made around it, and after the reconcile it too; refused while a hold stands - its
+documents are read again by themselves once it is released, the reads the hold refused sent again by that release:
+REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop stops the read of a document still `reading_date` (`stopped`: it waits
 for the person, Q3-S1 - the document's own Stop, `POST /api/encounters/<id>/stop`, is offered too). A document of
 another practice, or one not in the state the act needs, is refused by itself. A body of any other shape answers `400`
 before anything is read.

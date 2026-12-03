@@ -1668,13 +1668,13 @@ test('R4-QUEUE-2 and R4-MONEY-1 (page): the batch\'s Stop reaches every file sti
   assert.ok(bulk.actionsMarkup(ui).includes('data-bulk="stopreads"'));
 });
 
-test('DATE4-2 (page): a reading whose outcome is unknown says it waits for an operator\'s check - no Read again until then', () => {
-  const blocked = bulk.readRow(row(1, { date: { reason: 'unknown', again: false, checking: true, found: [], suggested: null } }));
-  const open = bulk.readRow(row(2, { date: { reason: 'unknown', again: true, found: [], suggested: null } }));
-  const ui = Object.assign(bulk.freshUi(), { canReview: true, pendingLoaded: true, pending: [blocked, open], listed: [blocked, open] });
+test('DATE4-2 (page): a reading whose outcome is unknown says so, and that it is not sent again before an operator\'s check', () => {
+  const checking = bulk.readRow(row(1, { date: { reason: 'unknown', again: true, checking: true, found: [], suggested: null } }));
+  const checked = bulk.readRow(row(2, { date: { reason: 'unknown', again: true, checking: false, found: [], suggested: null } }));
+  const ui = Object.assign(bulk.freshUi(), { canReview: true, pendingLoaded: true, pending: [checking, checked], listed: [checking, checked] });
   const tree = dom(bulk.pendingMarkup(ui));
   const said = id => tree.one(`li[data-pending="${id}"]`).text;
-  assert.ok(said(ID(1)).includes(bulk.REASONS.unknown) && said(ID(1)).includes(bulk.CHECK_NOTE) && !said(ID(1)).includes(bulk.AGAIN_NOTE));
-  assert.ok(said(ID(2)).includes(bulk.AGAIN_NOTE) && !said(ID(2)).includes(bulk.CHECK_NOTE));
-  assert.equal(tree.one('button[data-bulk="readagain"]').text, 'Read that date again', 'only the row that can be read again counts');
+  assert.ok(said(ID(1)).includes(bulk.REASONS.unknown) && said(ID(1)).includes(bulk.CHECK_NOTE), said(ID(1)));
+  assert.ok(said(ID(2)).includes(bulk.AGAIN_NOTE) && !said(ID(2)).includes(bulk.CHECK_NOTE), said(ID(2)));
+  assert.equal(tree.one('button[data-bulk="readagain"]').text, 'Read those 2 dates again', 'the others are read around it');
 });

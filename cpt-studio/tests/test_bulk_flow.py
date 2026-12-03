@@ -739,7 +739,7 @@ class CustomerTests(BulkCase):
         self.assertEqual(batch['documents'][1]['state'], state.PROCESSING)
         self.assertEqual(batch['documents'][1]['date'], {'source': bulk.AGREED, 'quote': f'DOS: {SEEN_US}', 'page': 1,
                                                          'reads': ['a', 'b'], 'reason': None, 'again': False,
-                                                         'found': [], 'suggested': None})
+                                                         'checking': False, 'found': [], 'suggested': None})
         for bad in ('?batch=x', f'?batch={self.batch}&batch={self.batch}'):
             with self.subTest(query=bad):
                 self.assertEqual(self.client.get(f'/api/bulk{bad}').status_code, 400)
