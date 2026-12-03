@@ -1149,6 +1149,8 @@ test('a line of two sentences is drawn as one string and offers each sentence it
   assert.match(html, /<p class="note-line blank" data-line="5"><span class="line-text"><\/span><\/p>/);
   assert.match(html, /<p class="note-line fixed" data-line="8"><span class="line-text">   Retrieval: not done\.<\/span><\/p>/);
   assert.doesNotMatch(html, /data-field=""/, 'a line with no typed field offers no [Edit]');
+  // what the doctor sees keeps every space the signed text holds: an item's indent, a doubled space (DICT-R-4)
+  assert.match(fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8'), /\.line-text\{white-space:pre-wrap\}/);
 });
 
 test("words set aside and also printed are their own entry, kept where they print or left out, and counted", () => {
