@@ -102,12 +102,14 @@ class InStreamOverloadTests(stage_tests.StageCase):
         self.assertLess(units, note_request.usd_units(note_request.worst_case_usd(5000)) // 20)
         self.assertEveryRunHolds(units, reported, 'the usage the stream reported before its error event')
 
-    def test_an_overload_after_streamed_text_counts_the_output_reported_so_far(self):
-        kinds, calls = self.attempts(streamed([START, BLOCK, DELTA, OVERLOAD]))
-        self.assertEqual(kinds, [stage.BUSY] * 4)
-        reported = {'input_tokens': 5000, 'output_tokens': 1}  # the stream's last count: no message_delta came
-        self.assertEveryRunHolds(note_request.usd_units(pricing.cost_usd(reported)), reported,
-                                 'the usage the stream reported before its error event')
+    def test_an_overload_after_streamed_text_holds_its_worst_case_its_output_being_unreported(self):
+        # a text delta moves no usage count: what the writer wrote before the error is not known, so the run counts
+        # at its worst case (SPEC 3.10's reading of an unknown cost) - the one shape still held whole (named residual)
+        kinds, calls = self.attempts(streamed([START, BLOCK, DELTA, OVERLOAD]), count=1)
+        self.assertEqual(kinds, [stage.BUSY])
+        [run] = self.note_runs()
+        self.assertEqual((run.usage, run.cost_units), ({}, None))
+        self.assertEqual(dictation_jobs.held_units(run), run.worst_case_units)
 
     def test_an_error_event_before_anything_was_streamed_holds_nothing(self):
         kinds, calls = self.attempts(streamed([OVERLOAD]))

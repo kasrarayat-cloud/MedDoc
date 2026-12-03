@@ -242,15 +242,18 @@ NOTHING_STREAMED = {'input_tokens': 0, 'output_tokens': 0}
 
 
 def _reported_usage(stream) -> dict:
-    """The usage an errored stream reported before its error event, as the API reports usage: the message snapshot's
-    (message_start's input count, message_delta's output count so far); NOTHING_STREAMED when no message_start arrived;
-    {} when the snapshot's usage cannot be read (the run then counts at its worst case, as an unpriced run does)."""
+    """The usage an errored stream reported before its error event, as the API reports usage: NOTHING_STREAMED when no
+    message_start arrived; the message snapshot's (message_start's input count) when nothing was written yet; {} - not
+    known, so the run counts at its worst case, as an unpriced run does - once any content was streamed (a text delta
+    moves no usage count, so the output written so far is not reported) or when the snapshot's usage cannot be read."""
     try:
         snapshot = stream.current_message_snapshot
     except AssertionError:  # the SDK asserts a snapshot: none means no message_start arrived
         snapshot = None
     if snapshot is None:
         return dict(NOTHING_STREAMED)
+    if getattr(snapshot, 'content', None):  # the writer had begun: what it wrote is not counted anywhere
+        return {}
     try:
         usage = snapshot.usage.model_dump(mode='json', exclude_none=True)
     except Exception:  # noqa: BLE001 - an unreadable usage is priced as none: the worst case stands
