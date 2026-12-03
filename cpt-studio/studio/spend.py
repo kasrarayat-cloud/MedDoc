@@ -87,22 +87,26 @@ def window_runs(days, now=None):
         start = datetime.combine(first, dt_time.min, tzinfo=dt_timezone.utc)
         runs = runs.filter(Q(started_at__gte=start) | Q(started_at__isnull=True, created_at__gte=start))
     return runs.only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at',
-                     'encounter').order_by('created_at', 'pk')
+                     'encounter', 'purpose').order_by('created_at', 'pk')
 
 
 def document_costs(days, now=None) -> list:
     """The AI cost of each document with a coding run in the window of ``days`` days ending today (UTC; None: every run),
-    from recorded runs only: the sum of the known costs of its runs in the window (run_spend), for the documents every one
-    of whose runs there has a known cost - a document with a run of unknown cost is left out, never counted as less
-    than it may cost. A list of Decimals, in no order."""
-    known, unknown = {}, set()
+    from recorded runs only: the sum of the known costs of its runs in the window (run_spend) - its date reads (the bulk
+    upload's) with its coding runs - for the documents every one of whose runs there has a known cost - a document with a
+    run of unknown cost is left out, never counted as less than it may cost. A document with date reads and no coding
+    run there (one left out, or waiting for its date) is no document coded: never counted (REFUTE-3's R3-DATE-8 - it
+    halved the average beside the price). A list of Decimals, in no order."""
+    known, unknown, coded = {}, set(), set()
     for run in window_runs(days, now).iterator(chunk_size=500):
+        if run.purpose in jobs.PURPOSES:
+            coded.add(run.encounter_id)
         cost, _worst = run_spend(run)
         if cost is None:
             unknown.add(run.encounter_id)
         else:
             known[run.encounter_id] = known.get(run.encounter_id, Decimal(0)) + cost
-    return [cost for key, cost in known.items() if key not in unknown]
+    return [cost for key, cost in known.items() if key in coded and key not in unknown]
 
 
 def average_document_cost(days, now=None):

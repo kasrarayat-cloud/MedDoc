@@ -172,7 +172,7 @@ class F6PickTests(RefuteCase):
         row = self.row(enc)
         self.assertEqual((enc.state, row['date']['reason'], row['date']['suggested']), (bulk.NEEDS_DATE, 'unsure', None))
         self.assertEqual(row['date']['found'], [{'date': '2026-09-16', 'quote': 'the date of surgery 09/16/2026',
-                                                 'read': 'a'}])
+                                                 'read': 'a', 'event': None, 'this_encounter': None}])
 
 
 class F7CutDateTests(RefuteCase):

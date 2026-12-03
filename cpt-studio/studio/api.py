@@ -596,7 +596,9 @@ def stop(request, encounter_id):
     _require_reviewer(membership)
     if not jobs.busy(encounter):
         raise ApiError(409, 'Nothing is running to stop.')
-    return JsonResponse({'stopped': jobs.stop_encounter(encounter, request.user)})
+    stopped = jobs.stop_encounter(encounter, request.user)
+    bulk.stopped_now(encounter)  # a bulk document's date read stopped while queued waits for the person now (Q3-S1)
+    return JsonResponse({'stopped': stopped})
 
 
 @require_POST

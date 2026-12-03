@@ -12,9 +12,10 @@ every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_
                                     (bulk.sweep, this practice's only).
     POST /api/bulk/dates            an owner or reviewer, a person (an automated account is refused 403: these are
                                     the dates the reads could not settle): {items: [{id, service_date: "YYYY-MM-DD"} | {id,
-                                    leave_out: true}]}, each on its own (bulk.confirm) -> 200 {results: [{id, outcome:
-                                    started | left_out | refused, error?, billing?}]}; the body's shape is refused 400
-                                    before anything is read or written.
+                                    leave_out: true} | {id, read_again: true} | {id, stop: true}]}, each on its own
+                                    (bulk.confirm; the person's role read again for each) -> 200 {results: [{id, outcome:
+                                    started | left_out | reading | stopped | refused, error?, billing?}]}; the body's
+                                    shape is refused 400 before anything is read or written.
 """
 from __future__ import annotations
 
@@ -30,7 +31,9 @@ from .api import ApiError, _payload, _recorded, _require_reviewer, _page_in_prac
 
 BULK_LIST = 'bulk'  # the list a member.list record of GET /api/bulk names (filters.list)
 BATCH_UNREADABLE = 'That batch could not be read. Open Upload many again.'
-ITEMS_REQUIRED = 'Send items: a list of {"id", "service_date"} or {"id", "leave_out": true}.'
+ITEMS_REQUIRED = ('Send items: a list of {"id", "service_date"}, {"id", "leave_out": true}, {"id", "read_again": true} '
+                  'or {"id", "stop": true}.')
+FLAGS = ('leave_out', 'read_again', 'stop')  # an item's one act besides a date (REFUTE-3's R3-DATE-2 and Q3-S1)
 
 
 @require_GET
@@ -77,8 +80,8 @@ def _items(data) -> list:
             raise ApiError(400, ITEMS_REQUIRED)
         seen.add(ident)
         keys = set(item) - {'id'}
-        if keys == {'leave_out'} and item['leave_out'] is True:
-            out.append({'id': ident, 'leave_out': True})
+        if len(keys) == 1 and next(iter(keys)) in FLAGS and item[next(iter(keys))] is True:
+            out.append({'id': ident, next(iter(keys)): True})
         elif keys == {'service_date'} and isinstance(item['service_date'], str):
             out.append({'id': ident, 'service_date': item['service_date']})
         else:

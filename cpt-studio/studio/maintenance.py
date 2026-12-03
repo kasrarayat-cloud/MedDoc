@@ -417,10 +417,13 @@ def billing_sweep(now=None):
 
 def bulk_sweep():
     """The bulk upload's sweep (studio.bulk.sweep), at every tick: a document of a batch left reading its date of
-    service with no date job to read it is moved to wait for a person. A failure is logged by its class alone and
-    never stops the tick."""
+    service with no date job to read it is moved to wait for a person; and, once no hold stands, every document left
+    waiting because a hold stood when its date was read is read again (studio.bulk.read_held_again: REFUTE-3's
+    R3-DATE-2). A failure is logged by its class alone and never stops the tick."""
     try:
-        return bulk.sweep()
+        moved = bulk.sweep()
+        bulk.read_held_again()
+        return moved
     except Exception as exc:  # noqa: BLE001 - logged; the next tick tries again
         log.error('the bulk upload sweep failed (%s)', type(exc).__name__)
         return None

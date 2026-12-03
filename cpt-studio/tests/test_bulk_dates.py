@@ -156,7 +156,7 @@ class RequestTests(SimpleTestCase):
         text = dates.referee_instruction({'answered': None}, {'answered': '2026-10-14', 'words': 'Seen 10/14/2026',
                                                               'event': 'a surgery', 'this_encounter': False})
         self.assertIn('Reading 1, from the note\'s text: found no date of service.', text)
-        self.assertIn('It said that date belongs to: a surgery, and that this is not the encounter the note documents.',
+        self.assertIn('It said that date belongs to: "a surgery", and that this is not the encounter the note documents.',
                       text)
 
 

@@ -2026,15 +2026,26 @@ def _bulk_work():
                 default=Value(0), output_field=IntegerField())
 
 
+def _batch_running():
+    """How many jobs of the outer job's batch are running now (0 for a job of no batch): the claim's third key (REFUTE-3's
+    Q3-W1: within one practice every person's batch work was one line, oldest first, so a colleague's one-file batch
+    waited behind another colleague's batch of 200 - 142 minutes for its round), so within a practice's batch work the
+    batch with the fewest jobs running is taken first, and within one batch the order stays the oldest first."""
+    running = (Job.objects.filter(state=Job.RUNNING, **{f'encounter__user_values__{BATCH_KEY}': OuterRef(
+        f'encounter__user_values__{BATCH_KEY}')}).order_by().values('state').annotate(count=Count('pk'))
+               .values('count')[:1])
+    return Coalesce(Subquery(running), 0)
+
+
 def claim_next():
     """Claim the next runnable job of a kind this worker runs - the oldest job of the practice with the fewest jobs
-    running (_practice_running), a practice's batch work after its other work (_bulk_work) - expiring or cancelling
-    as needed. Only the job's own row is locked."""
+    running (_practice_running), a practice's batch work after its other work (_bulk_work), and among its batches the
+    one with the fewest running (_batch_running) - expiring or cancelling as needed. Only the job's own row is locked."""
     with transaction.atomic():
         job = (Job.objects.select_for_update(skip_locked=True, of=('self',))
                .filter(state=Job.QUEUED, kind__in=list(STAGES))
-               .annotate(practice_running=_practice_running(), bulk_work=_bulk_work())
-               .order_by('practice_running', 'bulk_work', 'created_at').first())
+               .annotate(practice_running=_practice_running(), bulk_work=_bulk_work(), batch_running=_batch_running())
+               .order_by('practice_running', 'bulk_work', 'batch_running', 'created_at').first())
         if job is None:
             return None
         now = timezone.now()

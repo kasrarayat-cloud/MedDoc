@@ -100,7 +100,7 @@
   const REASONS = {
     unsure: 'A third reading could not settle the date of service. Check it.',
     no_date: 'No reading found the date of service in this note. Enter it, or leave the file out.',
-    old: 'Both readings gave a date more than two years before the upload. Check it.',
+    old: 'The readings found no date in the two years before the upload. Check it.',
     stopped: 'Reading the date was stopped.',
     billing: 'The date was read, but coding could not start for billing. Confirm it once billing allows it.',
     not_started: 'The date was read, but coding could not start. Confirm it to start coding.',
@@ -474,7 +474,7 @@
       const typed = chosenDate(row, ui.typed);
       const result = ui.results.get(row.id);
       const chips = row.found.map(item => ({ date: item.date,
-        words: `${READS[item.read] ? `${READS[item.read]}: ` : ''}${dayText(item.date)}, “${text(item.quote)}”${text(item.event) ? ` (the pages say: ${text(item.event)}${item.this_encounter === false ? ', not this visit' : ''})` : ''}` }));
+        words: `${READS[item.read] ? `${READS[item.read]}: ` : ''}${dayText(item.date)}, “${text(item.quote)}”${text(item.event) ? ` (the pages say: ${text(item.event)}${item.this_encounter === false ? ', not the visit of this note' : ''})` : ''}` }));
       const pick = row.suggested;
       const read = pick ? `<p class="bulk-read">Suggested by ${pick.read === 'ab' ? 'both readings' : 'a third reading'}: <strong>${escapeHtml(dayText(pick.date))}</strong>`
         + `${text(pick.quote) ? ` from <q>${escapeHtml(text(pick.quote))}</q>` : ''}${text(pick.why) ? `<small>${escapeHtml(text(pick.why))}</small>` : ''}</p>` : '';

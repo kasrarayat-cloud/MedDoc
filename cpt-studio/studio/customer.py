@@ -2290,7 +2290,7 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'permissions': {'can_review': can_review},
         'document': document_json(encounter),
         'context': {'service_date': service_date(encounter), 'insurance': insurance(encounter)},
-        'progress': (bulk.progress_block(encounter, now) if waiting else
+        'progress': (bulk.progress_block(encounter, now, can_review) if waiting else
                      progress_json(encounter, round_, can_review, now, running=running,
                                    withdrawn=withdrawn_stop(round_, found))),
         'round': round_json(round_, marks=read.marks) if round_ is not None else None,

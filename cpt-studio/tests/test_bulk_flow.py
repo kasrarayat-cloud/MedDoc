@@ -309,19 +309,25 @@ class AgreedTests(BulkCase):
                                      referee=b.ruled(None, sure=False, reason='The visit\'s own date is not shown.')))
         self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unsure'})
         self.assertEqual(coder.reads, ['a', 'b', 'c'])
-        self.assertIn('It said that date belongs to: the knee surgery, and that this is not the encounter',
+        self.assertIn('It said that date belongs to: "the knee surgery", and that this is not the encounter',
                       coder.sent[2].params['messages'][0]['content'][1]['text'])
-        self.assertEqual(self.date_read(enc)['suggested'], {'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026',
-                                                            'page': 1, 'read': 'ab'})
+        # REFUTE-3's PAGE-6: never prefilled as "suggested by both readings" over B's own word that the date is another
+        # event's - offered beside the box, with what B said
+        read = self.date_read(enc)
+        self.assertNotIn('suggested', read)
+        self.assertEqual(read['found'], [{'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026', 'read': 'ab',
+                                          'event': 'the knee surgery', 'this_encounter': False}])
 
     def test_a_date_older_than_the_window_never_settles_and_is_prefilled_for_a_person(self):
         old = (dates.today_utc() - timedelta(days=800))
         written = old.strftime('%m/%d/%Y')
         enc = self.uploaded(b.note('OFFICE VISIT (synthetic)', f'DOS: {written}'))
-        self.use(b.DateCoder(b.answered({'date': old.isoformat(), 'quote': f'DOS: {written}'}),
-                             view=b.seen(old.isoformat(), f'DOS: {written}'),
-                             referee=b.ruled(old.isoformat(), f'DOS: {written}')))
-        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unsure'})
+        coder = self.use(b.DateCoder(b.answered({'date': old.isoformat(), 'quote': f'DOS: {written}'}),
+                                     view=b.seen(old.isoformat(), f'DOS: {written}'),
+                                     referee=b.ruled(old.isoformat(), f'DOS: {written}')))
+        # REFUTE-3's R3-DATE-6: no referee is asked - no answer of it could settle an old date - and the reason says so
+        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'old'})
+        self.assertEqual(coder.reads, ['a', 'b'])
         self.assertEqual(self.date_read(enc)['suggested']['date'], old.isoformat())
 
     def test_a_document_no_longer_reading_is_left_alone(self):
@@ -466,9 +472,10 @@ class AiReadTests(BulkCase):
         self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'Date of service 09/15/2026'}),
                              view=b.seen('2026-09-15', 'Date of service 09/15/2026', where='the scanned page'),
                              referee=b.ruled('2026-09-15', 'Date of service 09/15/2026', where='the scanned page')))
-        # A's quote is in no text the PDF has (a scan): A's guard refuses it; B places it by page; the referee settles
+        # A's quote is in no text the PDF has (a scan): A's guard refuses it; B places it by page; the referee settles -
+        # and the reads named as agreeing are those whose guard passed (REFUTE-3's R3-DATE-3)
         self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.REFEREE})
-        self.assertEqual(self.date_read(enc)['reads'], ['c', 'a', 'b'])
+        self.assertEqual(self.date_read(enc)['reads'], ['c', 'b'])
         Job.objects.filter(kind=jobs.CODE, state=Job.QUEUED).update(state=Job.CANCELLED)  # its round 1's code job
         enc2 = self.uploaded(b.blank_pdf(), batch=uuid.uuid4())
         self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'Date of service 09/15/2026'},
@@ -597,7 +604,8 @@ class SweepTests(BulkCase):
         self.assertEqual(maintenance.bulk_sweep(), 2)
         self.assertEqual([self.read(enc).state for enc in (stopped, expired, running)],
                          [bulk.NEEDS_DATE, bulk.NEEDS_DATE, bulk.READING])
-        self.assertEqual(self.date_read(stopped)['reason'], 'not_run')
+        # a member's Stop says so (REFUTE-3's Q3-S1: it offers Read again); an expired queue is 'not_run'
+        self.assertEqual((self.date_read(stopped)['reason'], self.date_read(expired)['reason']), ('stopped', 'not_run'))
 
     def test_the_tick_runs_the_sweep_and_a_failure_never_stops_it(self):
         with mock.patch.object(bulk, 'sweep', side_effect=RuntimeError('synthetic')) as sweep, \
@@ -688,7 +696,9 @@ class CustomerTests(BulkCase):
         self.assertEqual((reading['state'], reading['state_label']), (bulk.READING, bulk.LABELS[bulk.READING]))
         self.assertEqual((reading['progress']['phase'], reading['progress']['busy'], reading['progress']['message']),
                          ('queued', True, bulk.MESSAGES[bulk.READING]))
-        self.assertEqual([reading['progress'][key] for key in ('can_stop', 'can_resume', 'can_retry')], [False] * 3)
+        # REFUTE-3's Q3-S1: its read is offered to be stopped, as a one-file upload's queued round is
+        self.assertEqual([reading['progress'][key] for key in ('can_stop', 'can_resume', 'can_retry')],
+                         [True, False, False])
         self.assertEqual(reading['readiness'], {'draft': False, 'approved': False,
                                                 'blockers': [bulk.BLOCKERS[bulk.READING]]})
         self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
@@ -723,8 +733,8 @@ class CustomerTests(BulkCase):
         self.assertEqual([row['id'] for row in batch['documents']], [str(waiting.pk), str(settled.pk)])
         self.assertEqual(batch['documents'][1]['state'], state.PROCESSING)
         self.assertEqual(batch['documents'][1]['date'], {'source': bulk.AGREED, 'quote': f'DOS: {SEEN_US}', 'page': 1,
-                                                         'reads': ['a', 'b'], 'reason': None, 'found': [],
-                                                         'suggested': None})
+                                                         'reads': ['a', 'b'], 'reason': None, 'again': False,
+                                                         'found': [], 'suggested': None})
         for bad in ('?batch=x', f'?batch={self.batch}&batch={self.batch}'):
             with self.subTest(query=bad):
                 self.assertEqual(self.client.get(f'/api/bulk{bad}').status_code, 400)
