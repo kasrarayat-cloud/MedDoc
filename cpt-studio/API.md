@@ -505,13 +505,15 @@ the latest round offers of the answers found only with the answer step on for th
   PDF's order - No. (the number the PDF gives its row and its evidence, on from the codes'), Letter, ICD-10-CM code,
   Official title, Line, ICD-10-CM release, Approved by, Approved at (UTC), Review type, Official list note, Encounter -
   then the PDF's sentence on the order and the pointers (or that the report lists no diagnosis). Every sheet ends with
-  the AMA's line and the marker. Every text cell is a string, never a formula; dates and times are the PDF's words. It holds no document title, uploaded file name, quotation, reason, or
-  answer's question, passage or typed words: its report reference and its lines tie it to its PDF (every approved PDF
-  that prints the same reference and names the same lines in the same order numbers its evidence as column K does). A
-  report the sheet cannot carry exactly, or a cell over 32,767 characters, is refused (the 503 above), never cut or
-  guessed. Its `export.created` row names its writer (`xlsx-writer@2`) beside the state it was made from, and a stored
-  Excel file is reused only while that is the current writer and the state is the state now, so a writer fix - or the
-  AMA line's new words - reaches every stored file on its next request.
+  the AMA's line and the marker. Every text cell is a string, never a formula; dates and times are the PDF's words. A
+  value the file always fills - About's values, a code row's date of service and encounter, a diagnosis's code - reads
+  "Not recorded" when it prints nothing, where the PDF may print nothing at all. It holds no document title, uploaded
+  file name, quotation, reason, or answer's question, passage or typed words: its report reference and its lines tie
+  it to its PDF (every approved PDF that prints the same reference and names the same lines in the same order numbers
+  its evidence as column K does). A report the sheet cannot carry exactly, or a cell over 32,767 characters, is
+  refused (the 503 above), never cut or guessed. Its `export.created` row names its writer (`xlsx-writer@2`) beside
+  the state it was made from, and a stored Excel file is reused only while that is the current writer and the state
+  is the state now, so a writer fix - or the AMA line's new words - reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
   their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
 

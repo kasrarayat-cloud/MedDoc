@@ -209,6 +209,18 @@ def cell_text(value) -> str:
     return xml_safe(words(pdf.clean_text(value)))
 
 
+def prints_nothing(value) -> bool:
+    """``value`` prints nothing where the PDF prints it: None; ink to none of the report's fonts (pdf.blank); or laid
+    out as nothing at all - only characters a ReportLab Paragraph reads as white space, by its own strip and split
+    (cell_text). Of ReportLab's white space, U+1680 is the one character pdf.blank calls ink on the report's fonts
+    (they draw it) - and a Paragraph never draws it, so a value of it alone prints nothing in the PDF and its cell would
+    be empty. The one test of an empty value
+    (refutation of the second writer, inject-1): _shown gives the not-recorded words for exactly these, so every value
+    it keeps makes a cell, and the writer never leaves out a cell the gate requires; a value pdf.blank calls blank
+    reads the not-recorded words here as in the PDF."""
+    return value is None or pdf.blank(value) or not cell_text(value)
+
+
 def utf16_units(text: str) -> int:
     return len(text) + sum(1 for ch in text if ord(ch) > 0xFFFF)
 
@@ -230,9 +242,9 @@ def logged_name(exc) -> str:
 # --- the shape check: the file is exact or it is not made -------------------------------------------------------------
 
 def _shown(value, report) -> str:
-    """A labelled value as the PDF prints it (physician_pdf._value_or_absent): the not-recorded words when it holds
-    nothing or prints no ink."""
-    return value if value is not None and not pdf.blank(value) else report.not_recorded
+    """A value the gate requires, as the PDF prints it (physician_pdf._value_or_absent): the not-recorded words when it
+    prints nothing (prints_nothing) - a labelled value of the strip or the record, and a diagnosis's code."""
+    return report.not_recorded if prints_nothing(value) else value
 
 
 def release_3(snapshot_part) -> tuple:
@@ -468,8 +480,11 @@ class _Layout:
         for number, dx in enumerate(self.diagnoses, start=len(report.rows) + 1):
             decision = dx['decided']
             agent = physician_report.AGENT_LINE if decision.reviewer_kind == models.User.AGENT else None
+            # the code is the coding review's, which can print nothing and still be approved (a decision tests it with
+            # Python's strip, which keeps U+200B): then the not-recorded words, never a missing cell (inject-1)
             sheet.row((1, 'number', str(number), NUMBER), (2, 'text', dx.get('letter'), TEXT),
-                      (3, 'text', dx['code'], TEXT), (4, 'text', dx.get('title'), TEXT), (5, 'text', dx['line'], TEXT),
+                      (3, 'text', _shown(dx['code'], report), TEXT), (4, 'text', dx.get('title'), TEXT),
+                      (5, 'text', dx['line'], TEXT),
                       (6, 'text', dx.get('release'), TEXT),
                       (7, 'text', physician_report._label(decision.reviewer), TEXT),
                       (8, 'text', physician_report.when(decision.created_at), TEXT), (9, 'text', agent, TEXT),
@@ -674,12 +689,12 @@ _BOLD_CELL, _TEXT_CELL, _NUMBER_CELL = ('inlineStr', str(BOLD)), ('inlineStr', s
 _CODE_CELLS = {'A': (_NUMBER_CELL,), 'D': (_NUMBER_CELL, _TEXT_CELL),
                **{column: (_TEXT_CELL,) for column in 'BCEFGHIJKLMN'}}
 # What the writer always writes there (refutation round 2, gate-0): every column of a code row but C, F and H, whose
-# text is saved free text that can print nothing; and About's row whose value it may leave out (_row_cells).
+# text is saved free text that can print nothing. About's values are all always there: the strip's and the record's
+# read the not-recorded words when they print nothing (_shown, prints_nothing; inject-1), Approved by among them.
 _CODE_ROW_ALWAYS = frozenset('ABDEGIJK')  # L to N (release 3) hold a line's pointers and notes, which it may not have
-_APPROVED_BY = 11
-# A diagnosis row of the third sheet (release 3): its number, then text; always its number, code, line, approval time
-# and encounter - its letter (none from the 13th on), title, release, member's name, agent marking and note may print
-# nothing
+# A diagnosis row of the third sheet (release 3): its number, then text; always its number, code (the not-recorded words
+# when the coding review's code prints nothing: inject-1), line, approval time and encounter - its letter (none from the
+# 13th on), title, release, member's name, agent marking and note may print nothing
 _DX_CELLS = {'A': (_NUMBER_CELL,), **{column: (_TEXT_CELL,) for column in 'BCDEFGHIJK'}}
 _DX_ROW_ALWAYS = frozenset('ACEHK')
 LAST_COLUMNS = {CODES: 'N', ABOUT: 'B', DIAGNOSES: 'K'}
@@ -825,11 +840,13 @@ def _row_cells(kind: str, count: int, index: int) -> tuple:
     cell out only when its text prints nothing, which only saved free text can do (U+1680 is ink to pdf.blank and white
     space to ReportLab's strip and split): a code row's modifiers (C), its member's name (F) and its agent marking,
     which a human's approval leaves empty (H) - and release 3's L to N, a line's pointers and notes, which it may not
-    have; About's Approved by value, members' names (row 12, after the marker, the three report pairs, the strip's four,
-    the two counts and the latest approval); a diagnosis's letter, title, release, member's name, agent marking and
-    note. Every other cell it writes is always there - the constants, the codes, the times, the lines, the references,
-    the counts, the AMA's line - so the gate requires it (refutation round 2, gate-0: a file with no CPT codes was
-    stored and served)."""
+    have; a diagnosis's letter, title, release, member's name, agent marking and note. Every other cell it writes is
+    always there - the constants, the codes, the times, the lines, the references, the counts, the AMA's line, and
+    every value About pairs with a label - so the gate requires it (refutation round 2, gate-0: a file with no CPT codes
+    was stored and served). A value the gate requires that can print nothing - the strip's and the record's (a
+    category name, members' names) and a diagnosis's code, the coding review's - reads the not-recorded words instead
+    (_shown, prints_nothing): the second writer kept one pdf.blank calls ink and left its cell out, and the gate
+    refused its own writer's file for that saved state every time (the independent refutation, inject-1)."""
     if index in (0, count - 1):  # the markers, whose text the marker check reads
         return {'A': (_BOLD_CELL,)}, {'A'}
     if index == count - 2:  # the AMA's line (release 3.1), whose text the line check reads
@@ -849,7 +866,7 @@ def _row_cells(kind: str, count: int, index: int) -> tuple:
         return {'A': (_TEXT_CELL,)}, {'A'}
     if index in (8, 9):  # the two counts
         return {'A': (_BOLD_CELL,), 'B': (_NUMBER_CELL,)}, {'A', 'B'}
-    return {'A': (_BOLD_CELL,), 'B': (_TEXT_CELL,)}, {'A'} if index == _APPROVED_BY else {'A', 'B'}  # label, value
+    return {'A': (_BOLD_CELL,), 'B': (_TEXT_CELL,)}, {'A', 'B'}  # a label and its value
 
 
 def _shaped(element, shape, add) -> None:

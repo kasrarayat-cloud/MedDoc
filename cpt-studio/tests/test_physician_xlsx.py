@@ -17,6 +17,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timedelta, timezone as dt_timezone
@@ -26,9 +27,10 @@ from zoneinfo import ZoneInfo
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from pypdf import PdfReader
+from reportlab.platypus import Paragraph
 from reportlab.platypus.paragraph import split as rl_split, strip as rl_strip
 
-from studio import ama, customer, exports, jobs, models, physician_report, physician_xlsx as xlsx, state
+from studio import ama, customer, decisions, exports, jobs, models, physician_report, physician_xlsx as xlsx, state
 from studio import physician_pdf as pdf
 from studio.fable import client as fable_client
 from studio.fable import result as fable_result
@@ -242,7 +244,8 @@ def expected_cells(report, items) -> dict:
             cells[ref] = ('text', shown, style)
 
     def present(value):
-        return value if value is not None and not pdf.blank(value) else report.not_recorded
+        # the not-recorded words for a value that prints nothing: ink to no font, or laid out as nothing (inject-1)
+        return value if value is not None and not pdf.blank(value) and printed(value) else report.not_recorded
     strip = {item.label: item.value for item in report.strip}
     scope = {label: value for label, value, _ in report.scope}
     text(codes, 'A1', report.footer_note, 1)
@@ -282,7 +285,7 @@ def expected_cells(report, items) -> dict:
         # No. is the PDF's number of the row, which continues the code rows' (refutation of the second writer, truth-0)
         diagnoses[f'A{number + 4}'] = ('number', str(len(report.rows) + number), 3)
         for letter, value in diagnosis_values(row).items():
-            text(diagnoses, f'{letter}{number + 4}', value)
+            text(diagnoses, f'{letter}{number + 4}', present(value) if letter == 'C' else value)  # a code: always there
         text(diagnoses, f'K{number + 4}', present(strip['Encounter']))
     count = len(report.diagnosis_rows)
     note = NO_DIAGNOSES if not report.diagnoses_heading else (
@@ -1303,7 +1306,8 @@ class RowCellTests(XlsxCase):
     markers bold - so a cell the writer never puts in its row, or one of another type or style, is refused for that
     alone. And every cell the writer always writes is required (refutation round 2, gate-0: a file with no CPT codes was
     stored and served): only a cell whose saved free text can print nothing may be absent - a code row's modifiers (C),
-    its member's name (F) and its agent marking (H), and About's Approved by value - as the writer leaves one out then.
+    its member's name (F) and its agent marking (H) - as the writer leaves one out then. About's values are all
+    required: one that prints nothing (Approved by, a member named U+1680) reads the not-recorded words (inject-1).
     Which values a row holds is the agreement tests' to hold (5.3), not the gate's."""
 
     def test_a_cell_the_writer_never_puts_in_its_row_or_never_so_is_refused_for_that_alone(self):
@@ -1354,14 +1358,14 @@ class RowCellTests(XlsxCase):
 
     def test_every_cell_left_out_alone_is_refused_but_saved_free_text_the_writer_leaves_out_too(self):
         """Each cell of the writer's own file left out on its own (round 2, gate-0): refused, but for the cells the
-        writer itself leaves out when their saved text prints nothing, which pass."""
+        writer itself leaves out when their saved text prints nothing, which pass. About's Approved by value is no
+        longer one of them: the writer never leaves it out (inject-1), so the gate requires it."""
         self.standard()
         good, _, _ = self.made()
         cells = cells_of(good)
         about = rows_of(cells['About this file'])
         self.assertEqual(about[12]['A'][1], 'Approved by')  # list index 11: after the marker and eleven fixed rows
-        optional = {('About this file', 'B12')} | {('Approved codes', f'{letter}{number}')
-                                                   for number in range(5, 10) for letter in 'CFH'}
+        optional = {('Approved codes', f'{letter}{number}') for number in range(5, 10) for letter in 'CFH'}
         parts = dict(zip(xlsx.SHEET_NAMES, SHEET_PARTS))
         passed = []
         for sheet, sheet_cells in cells.items():
@@ -1373,8 +1377,9 @@ class RowCellTests(XlsxCase):
                         passed.append(ref)
                     else:
                         self.assertIn('cell-unexpected', found)
-        # every optional cell the file holds was tried: Approved by, C and F on five rows, H on the agent's two
-        self.assertEqual(sorted(passed), sorted(['B12', *[f'{letter}{n}' for n in range(5, 10) for letter in 'CF'],
+        # every optional cell the file holds was tried: C and F on five rows, H on the agent's two (and About's
+        # Approved by, B12, was refused above with every other About value)
+        self.assertEqual(sorted(passed), sorted([*[f'{letter}{n}' for n in range(5, 10) for letter in 'CF'],
                                                  'H6', 'H8']))
 
     def test_cells_the_writer_always_writes_left_out_together_are_refused_for_that_alone(self):
@@ -1413,7 +1418,9 @@ class RowCellTests(XlsxCase):
     def test_the_writers_own_files_that_leave_saved_free_text_out_pass(self):
         """The saved states in which the writer itself leaves a cell out (round 2, gate-0's re-test): a modifier the
         coding review wrote that prints nothing - U+1680 between zero-width spaces, kept by the real stage - and a
-        member whose name prints nothing - U+1680 three times, which only an operator can set. The gate passes both."""
+        member whose name prints nothing - U+1680 three times, which only an operator can set: the code row's F is
+        left out, and About's Approved by, which the gate requires, reads the not-recorded words (inject-1). The gate
+        passes both."""
         ogham, zero_width = ' ', '​'
         modifier = zero_width + ogham + zero_width
         enc = self.started(title=TITLE)
@@ -1432,7 +1439,7 @@ class RowCellTests(XlsxCase):
         content, _, _ = self.made(enc)
         about = rows_of(cells_of(content)['About this file'])
         self.assertEqual(''.join(sorted(rows_of(cells_of(content)['Approved codes'])[5])), 'ABCDEGIJK')  # no F
-        self.assertEqual((about[12]['A'][1], sorted(about[12])), ('Approved by', ['A']))  # the label, no value
+        self.assertEqual((about[12]['A'][1], about[12].get('B')), ('Approved by', ('text', 'Not recorded', 2)))
         self.assertEqual(xlsx.problems(content), ())
 
     def test_through_the_api_a_writer_that_leaves_every_code_out_makes_nothing(self):
@@ -2294,3 +2301,136 @@ class PointerNameFilterTests(r.CustomerCase, TestCase):
         for name, data in (('draft.pdf', draft), ('approved.pdf', approved)):
             with self.subTest(scan=name):
                 self.assertEqual(sc.scan_pdf(sc.read_pdf(data), ctx, name), [])
+
+
+ZERO_WIDTH = chr(0x200B)
+
+
+class PrintsNothingTests(TestCase):
+    """The independent refutation of the second writer, inject-1: a value made only of characters a ReportLab Paragraph
+    reads as white space - U+1680, which pdf.blank calls ink - passed _shown, but its cell text was empty, so the
+    writer left out a cell the gate requires (About's Specialty; the third sheet's code, which a decision lets through:
+    Python's strip keeps U+200B) and every request for that saved state answered 503. One test of an empty value now
+    (physician_xlsx.prints_nothing: None, ink to no font, or laid out as nothing), held against two oracles that are not
+    the writer - the PDF's own blank() and a real Paragraph's line break - for every Unicode space separator (Zs, Zl,
+    Zp) and every character Python's str.strip and ReportLab's strip treat differently, each alone, three times, after
+    and between zero-width spaces and inside a code-like word. The Scenario's report with the value as its specialty
+    and as its first diagnosis's code is made and passes the gate, and both cells hold the text the PDF lays out or,
+    where that prints nothing, the not-recorded words: as the PDF prints them where blank() says so; where only the
+    Paragraph prints nothing (U+1680: the difference EXCEL-SPEC section 1 lists), the PDF prints nothing there."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        python = {point for point in range(0x110000) if not chr(point).strip()}
+        cls.reportlab = {point for point in range(0x110000) if not rl_strip(chr(point))}
+        separators = {point for point in range(0x110000) if unicodedata.category(chr(point)) in ('Zs', 'Zl', 'Zp')}
+        cls.differ = python ^ cls.reportlab
+        cls.points = sorted(separators | cls.differ)
+        pdf.register_fonts()
+        cls.style = pdf._styles()['strip_value']  # the strip's values, where the PDF prints the specialty
+
+    def laid_out_nothing(self, value) -> bool:
+        """A real Paragraph, given ``value`` as the PDF marks it up, lays out no line: read from its own line break."""
+        para = Paragraph(pdf.markup(value), self.style)
+        para.wrap(1000, 1000)
+        return not para.blPara.lines
+
+    def test_the_characters_are_every_separator_and_the_two_strips_differences(self):
+        self.assertEqual(self.differ, {0xA0, 0x200B})  # Python's strip alone takes U+00A0, ReportLab's U+200B
+        self.assertEqual(len(self.points), 20)  # Zs (17), U+2028, U+2029 and U+200B
+        self.assertIn(0x1680, self.points)
+
+    def values(self):
+        for point in self.points:
+            ch = chr(point)
+            for value in (ch, ch * 3, ch + ZERO_WIDTH, ZERO_WIDTH + ch + ZERO_WIDTH, f'K6{ch}3.5'):
+                yield point, value
+
+    def test_one_test_of_an_empty_value_the_pdfs_blank_or_laid_out_as_nothing(self):
+        differences = set()
+        for point, value in self.values():
+            with self.subTest(point=f'U+{point:04X}', value=ascii(value)):
+                nothing = pdf.blank(value) or self.laid_out_nothing(value)
+                self.assertEqual(xlsx.prints_nothing(value), nothing)
+                self.assertEqual(xlsx.prints_nothing(value), xlsx.cell_text(value) == '' or pdf.blank(value))
+                if nothing and not pdf.blank(value):
+                    differences.add(point)
+        self.assertIn(0x1680, differences)  # the finding's character: ink to the fonts, laid out as nothing
+        self.assertLessEqual(differences, self.reportlab)  # only ever a character a Paragraph reads as white space
+
+    def test_every_file_made_passes_the_gate_and_holds_what_the_pdf_prints_or_the_not_recorded_words(self):
+        for point, value in self.values():
+            with self.subTest(point=f'U+{point:04X}', value=ascii(value)):
+                nothing = pdf.blank(value) or self.laid_out_nothing(value)  # the oracles, never the writer's test
+                scenario = Scenario()
+                scenario.encounter.workspace.category.name = value
+                scenario.diagnoses[0]['code'] = value
+                snap, report = scenario.report('approved')
+                content = xlsx.write(report, snap['items'], snap['release_3'])
+                self.assertEqual(xlsx.problems(content), ())
+                want = ('text', report.not_recorded if nothing else printed(value), 2)
+                cells = cells_of(content)
+                about = {row['A'][1]: row.get('B') for row in rows_of(cells['About this file']).values()}
+                self.assertEqual(about['Specialty'], want)
+                listed = {row['E'][1]: row for number, row in rows_of(cells['Approved diagnoses']).items()
+                          if number >= 5 and 'E' in row}
+                decided = bool(value.strip())  # what a decision tests (state.decidable_code): Python's strip
+                self.assertEqual('D1' in listed, decided)
+                if decided:
+                    self.assertEqual(listed['D1']['C'], want)
+
+
+@GI_ICD10_ON
+class PrintsNothingThroughTheApiTests(r.CustomerCase, TestCase):
+    """End to end (inject-1, both of its inputs): a GI practice whose category name an operator set to U+1680 in the
+    database (provision refuses it; nothing else sets it), and a document coded through the shipped job path whose
+    model wrote its diagnosis's code as U+1680 U+200B - kept as written by the reader stage and decidable, Python's
+    strip keeping U+200B - its line and its diagnosis approved through the decisions API. Both files are made: the
+    Excel file passes the gate with the not-recorded words as the Specialty and as the code, where the approved PDF
+    prints nothing (the difference EXCEL-SPEC section 1 lists). The second writer answered the Excel request 503
+    (cell-unexpected) and stored nothing."""
+
+    def test_a_specialty_and_an_approved_code_that_print_nothing_make_a_file_reading_not_recorded(self):
+        ws = f.workspace('GI practice', slug=f.GI)
+        models.Category.objects.filter(pk=ws.category_id).update(name=chr(0x1680))
+        user = f.member(ws)
+        enc = f.encounter(ws, user, service_date='2026-10-05', insurance='medicare', title=TITLE)
+        f.upload(enc, user, filename=FILE_NAME)
+        code, stated = chr(0x1680) + ZERO_WIDTH, 'The note states it.'
+        reader = f.reader_result([f.pointed(f.code('45385'), 'D1')], diagnoses=[f.diagnosis(code, reason=stated)])
+        checker = f.checker_result([r.review('L1', '45385')], diagnosis_reviews=[f.dx_review('D1', code, reason=stated)])
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+        round_ = jobs.start_round(enc, enc.current_revision, models.CodingRound.UPLOAD, user)
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual((round_.state, customer.round_icd10_mode(round_)), (models.CodingRound.DONE, 'on'))
+        self.assertEqual((round_.diagnoses[0]['code'], state.decidable_code(round_.diagnoses[0])), (code, code))
+        client = self.client_for(user)
+        for line, row_code, ack in (('L1', '45385', r.ACKNOWLEDGEMENTS['human']),
+                                    ('D1', code, decisions.diagnosis_acknowledgement_for(user))):
+            done = client.post(f'/api/encounters/{enc.pk}/decisions', data=json.dumps(
+                {'round': round_.number, 'line': line, 'code': row_code, 'action': 'approve', 'note': '',
+                 'acknowledgement': ack}), content_type='application/json')
+            self.assertEqual(done.status_code, 201, done.content)
+        made = {}
+        for fmt in ('xlsx', 'pdf'):
+            made[fmt] = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+                {'kind': 'approved', 'fmt': fmt, 'round': round_.number}), content_type='application/json')
+        self.assertEqual(made['xlsx'].status_code, 201, made['xlsx'].content)
+        self.assertEqual(made['pdf'].status_code, 201, made['pdf'].content)
+        content = bytes(models.ExportArtifact.objects.get(pk=made['xlsx'].json()['id']).content)
+        self.assertEqual(xlsx.problems(content), ())
+        cells = cells_of(content)
+        about = {row['A'][1]: row.get('B') for row in rows_of(cells['About this file']).values()}
+        self.assertEqual(about['Specialty'], ('text', 'Not recorded', 2))
+        diagnosis = rows_of(cells['Approved diagnoses'])[5]
+        self.assertEqual({letter: diagnosis.get(letter) for letter in 'ABCE'},
+                         {'A': ('number', '2', 3), 'B': ('text', 'A', 2), 'C': ('text', 'Not recorded', 2),
+                          'E': ('text', 'D1', 2)})
+        data = bytes(models.ExportArtifact.objects.get(pk=made['pdf'].json()['id']).content)
+        text = ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+        self.assertRegex(text, r'(?<!\S)02 A ICD-10-CM diagnosis')  # the PDF prints the letter and no code
+        self.assertNotIn('Not recorded', text)  # nor the not-recorded words: the specialty prints nothing
