@@ -1,0 +1,527 @@
+{
+  "schema": "dictation-template@3",
+  "id": "gi.colonoscopy",
+  "version": 2,
+  "specialty": "gastroenterology",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Colonoscopy",
+  "print_title": "Colonoscopy Report",
+  "goes_to_coding": true,
+  "standards": [
+    "QI-ALL-2024",
+    "QI-COLO-2024",
+    "MST-3.0"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One procedure per dictation. Both in one session? Dictate each as its own note.",
+    "Two procedures in one session? Give the sedation times in one note only, and say so in the other."
+  ],
+  "sedation_elsewhere": {
+    "fact": "sedation_time",
+    "choice": "My moderate sedation is documented in the upper endoscopy note of this session",
+    "line": "Moderate sedation: documented in the upper endoscopy note of this session."
+  },
+  "sections": [
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The procedure planned, and what was done.",
+      "instruct": "Name the procedure that was planned and the procedure that was done, with each intervention, in the doctor's words."
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why: screening, surveillance or symptoms. The last colonoscopy, if any.",
+      "instruct": "Write the reason as dictated. Keep the words screening, surveillance or diagnostic, and any risk the doctor gave. Keep a prior colonoscopy's date and findings, and any positive stool test, as dictated."
+    },
+    {
+      "key": "consent",
+      "title": "Consent",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent and the team pause."
+    },
+    {
+      "key": "history",
+      "title": "History and examination",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Relevant history, ASA class, exam.",
+      "instruct": "Write the relevant history and examination as dictated. Do not add an ASA class or an exam finding that was not said."
+    },
+    {
+      "key": "sedation",
+      "title": "Sedation and monitoring",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Who gave sedation; drugs and doses; start and stop times if you gave it.",
+      "instruct": "Write who gave sedation, each drug with its dose and route, and any times, exactly as dictated. If an anesthesia professional gave it, keep that."
+    },
+    {
+      "key": "preparation",
+      "title": "Bowel preparation",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The prep and its quality: Boston score per segment, or adequate or inadequate.",
+      "instruct": "Write the preparation and its quality as dictated. Keep a Boston Bowel Preparation Scale score for each segment, and the total, as said. Never turn a score into a word or a word into a score."
+    },
+    {
+      "key": "technique",
+      "title": "Technique and extent",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "How far the scope went, the landmarks, ileum, withdrawal time, retroflexion, limits.",
+      "instruct": "Write how far the scope was advanced and how the end point was identified, as dictated. Keep the withdrawal time, retroflexion and any limit of the exam as said. If the exam stopped early, keep where and why, in the doctor's words."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each finding: where, size in mm, shape, and what you did with which tool.",
+      "instruct": "Write one numbered item per finding, in the order dictated. For each lesion keep its site, its size with the unit, its shape, what was done and with which tool, whether removal was complete, whether it was retrieved, and its jar, exactly as said. Group polyps only if the doctor grouped them. Describe normal segments only as dictated."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": false,
+      "movable": true,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Jars and what is in each, if you list them.",
+      "instruct": "Write one numbered item per jar the doctor named, in the order dictated. Keep the jar, the site, the method and the number of pieces only as said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any adverse event, and what was done.",
+      "instruct": "Write any adverse event and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "impression",
+      "title": "Impression",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Your impression, one point at a time.",
+      "instruct": "Write the impression as numbered items in the doctor's words. Add no item the doctor did not say."
+    },
+    {
+      "key": "recommendations",
+      "title": "Recommendations",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Plan: pathology, next colonoscopy, blood thinners, diet, follow-up.",
+      "instruct": "Write the plan as numbered items in the doctor's words. Never work out a surveillance interval; write one only if the doctor said it."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Discharge and condition, if you record them here.",
+      "instruct": "Write the disposition only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "indication_type",
+      "kind": "coding",
+      "scope": "note",
+      "section": "indication",
+      "applies": "",
+      "ask": "Was this a screening, surveillance or diagnostic colonoscopy?",
+      "label": "Indication type",
+      "why": "Screening, surveillance and diagnostic colonoscopies are reported differently.",
+      "answers": []
+    },
+    {
+      "key": "screening_risk",
+      "kind": "coding",
+      "scope": "note",
+      "section": "indication",
+      "applies": "only for a screening colonoscopy",
+      "ask": "For screening: average risk or high risk?",
+      "label": "Screening risk",
+      "why": "High risk decides between the two kinds of screening colonoscopy.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "screening_risk_reason",
+      "kind": "coding",
+      "scope": "note",
+      "section": "indication",
+      "applies": "only for a high risk screening colonoscopy",
+      "ask": "Why is the patient at high risk?",
+      "label": "High risk reason",
+      "why": "High risk decides between the two kinds of screening colonoscopy.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "stool_test_follow_on",
+      "kind": "coding",
+      "scope": "note",
+      "section": "indication",
+      "applies": "",
+      "ask": "Did this colonoscopy follow a positive stool-based test?",
+      "label": "Follow-on to a stool test",
+      "why": "A colonoscopy after a positive stool-based test is reported differently, and is a quality indicator.",
+      "answers": []
+    },
+    {
+      "key": "prior_colonoscopy",
+      "kind": "quality",
+      "scope": "note",
+      "section": "indication",
+      "applies": "only for a surveillance colonoscopy",
+      "ask": "The date of the last colonoscopy?",
+      "label": "Prior colonoscopy date",
+      "why": "The dates and findings of prior colonoscopies are documented with the indication.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "prior_colonoscopy_findings",
+      "kind": "quality",
+      "scope": "note",
+      "section": "indication",
+      "applies": "only for a surveillance colonoscopy",
+      "ask": "The findings of the last colonoscopy?",
+      "label": "Prior colonoscopy findings",
+      "why": "The dates and findings of prior colonoscopies are documented with the indication.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "planned_procedure",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which exam was planned: a full colonoscopy or a limited exam?",
+      "label": "Planned exam",
+      "why": "An incomplete colonoscopy is reported as one only when a total colonoscopy was planned and prepared for.",
+      "answers": []
+    },
+    {
+      "key": "extent_reached",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "How far was the scope advanced?",
+      "label": "Extent reached",
+      "why": "A complete and an incomplete colonoscopy are reported differently; the cecal landmarks are a quality indicator.",
+      "answers": []
+    },
+    {
+      "key": "cecal_landmarks",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when the exam reached the cecum, the ileum or an anastomosis",
+      "ask": "How was the cecum, the ileum or the anastomosis identified?",
+      "label": "Cecal landmarks",
+      "why": "A complete and an incomplete colonoscopy are reported differently; the cecal landmarks are a quality indicator.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "incomplete_reason",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when the exam did not reach the cecum, the ileum or an anastomosis",
+      "ask": "Why did the exam stop before the cecum?",
+      "label": "Reason the exam stopped early",
+      "why": "An incomplete exam needs its reason documented.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "prep_quality",
+      "kind": "quality",
+      "scope": "note",
+      "section": "preparation",
+      "applies": "",
+      "ask": "How was the preparation: Boston score per segment, or adequate or inadequate?",
+      "label": "Preparation quality",
+      "why": "Adequate preparation is a priority quality indicator.",
+      "answers": []
+    },
+    {
+      "key": "sedation_by",
+      "kind": "coding",
+      "scope": "note",
+      "section": "sedation",
+      "applies": "",
+      "ask": "Who gave sedation: you with a trained observer, an anesthesia professional, or none?",
+      "label": "Sedation given by",
+      "why": "Moderate sedation is reported by the endoscopist only when he gives it, with an independent trained observer.",
+      "answers": []
+    },
+    {
+      "key": "sedation_time",
+      "kind": "coding",
+      "scope": "note",
+      "section": "sedation",
+      "applies": "only when the endoscopist gave moderate sedation",
+      "ask": "Start and stop time of sedation?",
+      "label": "Sedation times",
+      "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "lesion_site",
+      "kind": "coding",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "",
+      "ask": "Where was it: which segment, or how many cm from the anal verge?",
+      "label": "Site",
+      "why": "Separate lesions are reported separately, and each lesion's location is a quality indicator.",
+      "answers": []
+    },
+    {
+      "key": "lesion_size",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only for a polyp, mass or other lesion",
+      "ask": "Its size in mm?",
+      "label": "Size",
+      "why": "A lesion's size drives surveillance; \"small\" alone is discouraged.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "lesion_shape",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only for a polyp, mass or other lesion",
+      "ask": "Its shape (Paris class, or sessile, flat or pedunculated)?",
+      "label": "Shape",
+      "why": "A lesion's shape is a quality indicator.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "lesion_action",
+      "kind": "coding",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only for a polyp, mass or other lesion",
+      "ask": "Was it left alone, sampled or removed?",
+      "label": "Sampling or removal",
+      "why": "The tool used decides how a removal or a sampling is reported.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "lesion_tool",
+      "kind": "coding",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when the lesion was sampled, removed or ablated",
+      "ask": "Which tool was used: cold forceps, hot forceps, cold snare, hot snare, EMR or ablation?",
+      "label": "Tool",
+      "why": "The tool used decides how a removal or a sampling is reported.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "lesion_retrieval",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when tissue was removed or sampled",
+      "ask": "Was the tissue retrieved?",
+      "label": "Retrieval",
+      "why": "Specimen retrieval is a quality indicator.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "lesion_jar",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when tissue was retrieved",
+      "ask": "Which jar was it put in?",
+      "label": "Specimen jar",
+      "why": "Specimen retrieval is a quality indicator.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "same_or_separate_lesion",
+      "kind": "coding",
+      "scope": "note",
+      "section": "findings",
+      "applies": "only when both a biopsy and a removal were done",
+      "ask": "Were the biopsy and the removal on the same lesion or on different lesions?",
+      "label": "Same or separate lesion",
+      "why": "A biopsy and a removal on separate lesions are reported differently.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "other_interventions",
+      "kind": "coding",
+      "scope": "note",
+      "section": "findings",
+      "applies": "",
+      "ask": "Which other interventions were done: injection, tattoo, clip, dilation, stent, decompression or control of bleeding?",
+      "label": "Other interventions",
+      "why": "Each intervention is its own service; why a clip was placed may change how it is reported.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "clip_reason",
+      "kind": "coding",
+      "scope": "note",
+      "section": "findings",
+      "applies": "only when a clip was placed",
+      "ask": "Why was the clip placed?",
+      "label": "Reason for the clip",
+      "why": "Each intervention is its own service; why a clip was placed may change how it is reported.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "antithrombotics",
+      "kind": "quality",
+      "scope": "note",
+      "section": "recommendations",
+      "applies": "only when the patient takes blood thinners",
+      "ask": "What was done with the blood thinners before the procedure?",
+      "label": "Blood thinners before the procedure",
+      "why": "The blood thinner plan is a priority quality indicator for every procedure.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "antithrombotics_restart",
+      "kind": "quality",
+      "scope": "note",
+      "section": "recommendations",
+      "applies": "only when the patient takes blood thinners and they were held",
+      "ask": "When should blood thinners be restarted?",
+      "label": "Blood thinner restart",
+      "why": "The blood thinner plan is a priority quality indicator for every procedure.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "withdrawal_time",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "The withdrawal time in minutes?",
+      "label": "Withdrawal time",
+      "why": "The withdrawal time is a quality indicator that should be measured and recorded.",
+      "answers": []
+    },
+    {
+      "key": "ibd_score",
+      "kind": "quality",
+      "scope": "note",
+      "section": "findings",
+      "applies": "only for ulcerative colitis or Crohn's disease",
+      "ask": "The disease activity score (for example Mayo or UCEIS; SES-CD or Rutgeerts)?",
+      "label": "Disease activity score",
+      "why": "A disease activity score is a quality indicator for inflammatory bowel disease.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "follow_up_interval",
+      "kind": "quality",
+      "scope": "note",
+      "section": "recommendations",
+      "applies": "",
+      "ask": "The next colonoscopy interval, if you gave one?",
+      "label": "Next colonoscopy interval",
+      "why": "The recommended interval is a quality indicator; it is never worked out for you.",
+      "answers": []
+    }
+  ],
+  "clinician_label": "Endoscopist"
+}

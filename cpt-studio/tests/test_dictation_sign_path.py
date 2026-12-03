@@ -194,7 +194,8 @@ class SignPathTests(TestCase):
     def next_click(self, review, buttons, chosen):
         """The next button of the page's to click: each undecided entry of "Not in the note" first (the identifier put
         back into the first sentence offered, the rest left out: one per entry), then each open item's (the first flag
-        typed, V1-D-26's third answer where it is offered, else Not done; a gap typed)."""
+        typed, V1-D-26's third answer where it is offered, else Not done, else Not applicable - a question offers only the
+        fixed answers that can read true (FID2R-2 of round 2) - else typed; a gap typed)."""
         decide = [button['dataset'] for button in buttons if button['dataset'].get('action') == 'decide']
         for entry in review['not_in_note'] + review['used_and_set_aside']:
             if entry['decision'] or not entry['choices']:
@@ -213,7 +214,11 @@ class SignPathTests(TestCase):
             if 'typed' in mine and (item['kind'] == 'gap' or not chosen.get('typed')):
                 chosen['typed'] = True
                 return mine['typed'], TYPED
-            return mine.get('not_done') or mine.get('leave_out') or next(iter(mine.values())), None
+            for fixed in ('not_done', 'not_applicable', 'leave_out'):
+                if fixed in mine:
+                    return mine[fixed], None
+            self.assertIn('typed', mine, f'the open item {item["id"]} offers nothing to answer it')
+            return mine['typed'], TYPED  # a question answered by typing alone (a value every such note has)
         self.fail(f'nothing left to click while the page counts {review["open_count"]} open')
 
     def resolve(self, dictation):
@@ -418,7 +423,9 @@ class SignPathTests(TestCase):
         self.assertShownSignedCodedPrinted(dictation, template, detail, page, body, answer)
         signed = dm.NoteSignature.objects.get(dictation=dictation).text
         self.assertIn(TYPED, signed)  # the first flag's typed answer
-        self.assertIn('\n   Retrieval: not done.\n', signed)  # a finding's fixed line, under its item
+        # a finding's fixed line, under its item (version 2: the jar is its own question, which takes Not applicable
+        # alone; the walk presses the one fixed answer a question offers)
+        self.assertIn('\n   Specimen jar: not applicable.\n', signed)
         self.assertIn('the record number is nine nine one.', signed)  # the identifier the doctor kept, as he chose
 
     def test_a_replayed_upper_endoscopy_signs_v1_d_26s_line_from_lane_ts_template(self):

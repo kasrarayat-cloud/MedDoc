@@ -174,7 +174,8 @@ const drawnLines = tab => tab.$$eval('#noteLines .line-text', spans => spans.map
 
 // The next of the page's own buttons a doctor clicks, in the sign path test's order (tests/test_dictation_sign_path.py):
 // each undecided entry of "Not in the note" (the identifier put back into the first sentence offered, the rest left
-// out), then each open item (V1-D-26's third answer where offered; the first flag and every gap typed; else Not done).
+// out), then each open item (V1-D-26's third answer where offered; the first flag and every gap typed; else Not done,
+// else Not applicable - a question offers only the fixed answers that can read true, FID2R-2 of round 2 - else typed).
 function nextClick(note, buttons, chosen) {
   const decide = buttons.filter(button => button.action === 'decide');
   for (const entry of [...note.not_in_note, ...note.used_and_set_aside]) {
@@ -193,7 +194,10 @@ function nextClick(note, buttons, chosen) {
       chosen.typed = true;
       return { dataset: mine.typed, typed: true };
     }
-    return { dataset: mine.not_done || mine.leave_out || Object.values(mine)[0] };
+    const fixed = mine.not_done || mine.not_applicable || mine.leave_out;
+    if (fixed) return { dataset: fixed };
+    if (!mine.typed) throw new Error(`the open item ${item.id} offers nothing to answer it`);
+    return { dataset: mine.typed, typed: true };  // a question answered by typing alone
   }
   throw new Error(`nothing left to click while the page counts ${note.open_count} open`);
 }

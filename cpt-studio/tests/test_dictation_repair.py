@@ -567,7 +567,9 @@ class AttackSignTests(sign_path.SignPathTests):
         self.assertTrue(any(fixed in line['text'] for line in r1['review']['lines']), 'his answer prints its fixed line')
         offered = {button['dataset']['choice']: button['dataset'] for button in self.drawn(r1)['buttons']
                    if button['dataset'].get('action') == 'answer-fact' and button['dataset'].get('fact') == fact['id']}
-        self.assertEqual(sorted(offered), ['not_done', 'typed'], 'the question is offered again, his own answer aside')
+        self.assertEqual(sorted(offered), sorted(choice for choice in fact['choices'] if choice != 'not_applicable'),
+                         'the question is offered again, his own answer aside')
+        self.assertIn('typed', offered)
         # Type it: his words take the fixed line's place
         self.assertEqual(self.send(self.click(r1, offered['typed'], 'Sedation from 10:02 to 10:20.')).status_code, 200)
         r2 = self.detail(dictation)

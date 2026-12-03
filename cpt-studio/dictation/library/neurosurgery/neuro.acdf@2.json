@@ -1,0 +1,315 @@
+{
+  "schema": "dictation-template@3",
+  "id": "neuro.acdf",
+  "version": 2,
+  "specialty": "neurosurgery",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Anterior cervical discectomy and fusion",
+  "print_title": "Anterior Cervical Discectomy and Fusion Report",
+  "goes_to_coding": true,
+  "standards": [
+    "TJC-RC.02.01.03",
+    "CMS-482.51",
+    "TJC-UNIVERSAL-PROTOCOL",
+    "NASS-SMAX"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "preop_diagnosis",
+      "title": "Preoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis before the operation, with sides and levels.",
+      "instruct": "Write the preoperative diagnosis as dictated, with every side and level as said."
+    },
+    {
+      "key": "postop_diagnosis",
+      "title": "Postoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis after the operation, or say that it is the same.",
+      "instruct": "Write the postoperative diagnosis as dictated. If the doctor said it is the same as before, write that in his words; never copy the preoperative diagnosis into it yourself."
+    },
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each procedure done, with its levels: discectomy, decompression, fusion, plate, graft.",
+      "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
+    },
+    {
+      "key": "team",
+      "title": "Surgeons and assistants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
+      "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
+    },
+    {
+      "key": "anesthesia",
+      "title": "Anesthesia",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The type of anesthesia, who gave it, and any nerve block.",
+      "instruct": "Write the type of anesthesia, who gave it and any nerve block, as dictated."
+    },
+    {
+      "key": "indications",
+      "title": "Indications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
+      "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
+    },
+    {
+      "key": "technique",
+      "title": "Description of the procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Position, side of approach, level confirmation, discectomy, decompression, implants, closure.",
+      "instruct": "Write the procedure in the order dictated: positioning, the side of the approach, how the level was confirmed, the discectomy and decompression at each level, implants with their sizes, graft, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "What you found at each level.",
+      "instruct": "Write the operative findings as dictated, keeping sides, levels, sizes and grades as said. Describe a normal structure only as dictated."
+    },
+    {
+      "key": "implants",
+      "title": "Implants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each spacer, cage or plate: type, size and level, if you list them.",
+      "instruct": "Write each implant with its type, size and level, only as said."
+    },
+    {
+      "key": "neuromonitoring",
+      "title": "Neuromonitoring",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Neuromonitoring used, and any change in the signals.",
+      "instruct": "Write the neuromonitoring and any signal change only as dictated."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each specimen and where it was sent, or say there were none.",
+      "instruct": "Write each specimen and where it was sent, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "ebl",
+      "title": "Estimated blood loss",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The estimated blood loss, and any transfusion or cell saver.",
+      "instruct": "Write the estimated blood loss, and any transfusion or cell saver, exactly as said."
+    },
+    {
+      "key": "drains",
+      "title": "Drains",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Drains placed and where, if any.",
+      "instruct": "Write each drain and where it was placed, only as said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any intraoperative complication, and what was done.",
+      "instruct": "Write any complication and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Condition, voice, swallowing, airway and neurological status, and where the patient went.",
+      "instruct": "Write the condition, voice, swallowing, airway and neurological status, and the destination, only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "levels",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which levels were operated on?",
+      "label": "Levels",
+      "why": "Each interspace decompressed and fused is reported separately.",
+      "answers": []
+    },
+    {
+      "key": "approach_side",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Which side was the approach: right or left?",
+      "label": "Approach side",
+      "why": "The side of the approach matters for any later operation on the front of the neck.",
+      "answers": []
+    },
+    {
+      "key": "interbody_device",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only when an interbody device was placed",
+      "ask": "Which interbody device or spacer was placed?",
+      "label": "Interbody device",
+      "why": "An interbody device is reported for each interspace.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "interbody_interspaces",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only when an interbody device was placed",
+      "ask": "At which interspaces was an interbody device placed?",
+      "label": "Interbody device interspaces",
+      "why": "An interbody device is reported for each interspace.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "plate",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only when a plate was placed",
+      "ask": "From which level to which does the anterior plate span?",
+      "label": "Anterior plate",
+      "why": "Anterior instrumentation is reported by the number of vertebral segments it spans.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "graft",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only when bone graft was used",
+      "ask": "Which bone graft: local autograft, autograft through a separate incision, morselized or structural allograft, marrow aspirate, or a substitute?",
+      "label": "Bone graft",
+      "why": "Bone graft is reported by its kind and its source; autograft through a separate incision is reported on its own.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "level_confirmation",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "How was the correct level confirmed?",
+      "label": "Level confirmation",
+      "why": "Confirming the level with imaging guards against wrong-level spine surgery.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "assistants",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants and co-surgeons",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own.",
+      "answers": [
+        "not_applicable"
+      ]
+    }
+  ],
+  "clinician_label": "Surgeon"
+}

@@ -113,8 +113,91 @@ RELEASED = {
     'bariatric.follow_up@1': ('bariatrics-weight-loss/bariatric.follow_up@1.json',
         '03d41161607199393acab325e265c814d8b79fd489c8861435d17e725a110ec3',
         'd264b685e4d459854c378ee201ce1af5123caa634f38b16b3fe5eacddbd60474', '2026-12-03'),
+    # every template's version 2, format @3: the offline review's questions and one-click answers (FID2R-1, FID2R-2 of
+    # round 2; laneINT2/REVIEW-REPAIR-2.md); version 1's rows above unchanged, released and offered no more
+    'gi.colonoscopy@2': ('gastroenterology/gi.colonoscopy@2.json',
+        'dd1328696ed92bc45fa2de541d3afe54dd1a68dd14e4998241e7e5c140473648',
+        'e609ae771e78d5e1b5af496d1c2449f15e41667affe34219a86b38c78c37de6a', '2026-12-03'),
+    'gi.egd@2': ('gastroenterology/gi.egd@2.json',
+        'd58ff7cb0eae5557e4441592ad944e0669bddc8ae1a348c7c488ad276b1158c5',
+        'b87e58300cf8e138db8b37c267feaa493ac466f6d768a6404ac5d2bce0edb2fe', '2026-12-03'),
+    'general.consultation@2': ('general/general.consultation@2.json',
+        '98400a2bc161814328ba28408b02a23f15620fdd34cac36d6cd447af3622e1b4',
+        '634713a49df751c111ba92e1b933c14dda0f808d0b256fcf774d8e2e4974b61a', '2026-12-03'),
+    'general.follow_up@2': ('general/general.follow_up@2.json',
+        'f0b839dd45a0b5f54454cdfffc14404164b113cf66f434d22303a20e2ef7f914',
+        'f5b0e106e6d618a368fef8bfc1f536555c803670a14a5bd0632610f0b1c52024', '2026-12-03'),
+    'general.procedure@2': ('general/general.procedure@2.json',
+        'b70da640692d40cb5d327edbd614da0f52b7c64738e5e740a7bf7fdfeb6ae24d',
+        '21045ff0ca913508d3b2dc8aa568a15eaa192cb812247ef72f77180b5101c431', '2026-12-03'),
+    'general.postoperative@2': ('general/general.postoperative@2.json',
+        '5b62195f3d2446b7164bfe5f8ecd4a4149feee2ff074e3f0f01fd509d20cb69a',
+        'fa8d9b4ff876600306f0ee155ee5c477a91d92146ff38d514ce935ad69a21402', '2026-12-03'),
+    'general.letter@2': ('general/general.letter@2.json',
+        '98d83a5ecfdcd6081ace18762672e833ddf4a8d1c814e8445d2e5f41d70e08f7',
+        'ff2a4373afa97b41235f7a65c6e1d055719ebeb572eca8a21376603822045610', '2026-12-03'),
+    'neuro.lumbar_spine@2': ('neurosurgery/neuro.lumbar_spine@2.json',
+        'f30c461e6857e26516dcc8138adf845108025eef299b6aeb4b22f179b8822cda',
+        'a9473ffd432807f17edba2dd3112d0ec2972c6e1d3a4345e1e842d328c60b68c', '2026-12-03'),
+    'neuro.acdf@2': ('neurosurgery/neuro.acdf@2.json',
+        'f18d7acb4f67bf561337194473b6b0e3bb80f622c59acf5c23812fab8e1c3229',
+        'a64fd934722e989040f0169deb5f0de2b5187d9a51a727a161f4d6989c23fb87', '2026-12-03'),
+    'neuro.cranial@2': ('neurosurgery/neuro.cranial@2.json',
+        'cff415925690b11c630a7000af6597dfc90f5019205e9539cc577fbdfa25f9d9',
+        '1f0d3a124e8ca62319a6c90110563d14a0186085b4d4a3110743bbb0ec89997a', '2026-12-03'),
+    'neuro.office_visit@2': ('neurosurgery/neuro.office_visit@2.json',
+        'b8c500f0a68b6accfd48adfb4a5f836186d0b6f9589c968858239f021618f0d6',
+        '9c8edc45c2203db3555cb28a56911b07de71caa6e3ec1edcfe64c599de7c3aa9', '2026-12-03'),
+    'ortho.arthroscopy@2': ('orthopedic-surgery/ortho.arthroscopy@2.json',
+        '4d90981eefed718c3f28afcfa1fd930c02b69e09c5c69d27fbe239d1a22926a7',
+        '265a85520d72dfaa471cc4a8a6bce81d052677a56bf045ad7e232cc3061e8d83', '2026-12-03'),
+    'ortho.arthroplasty@2': ('orthopedic-surgery/ortho.arthroplasty@2.json',
+        'f4951696d65e89ef4dd0915242307cafd3234fd902e93b9b76aa3b3255fd66f4',
+        '7a215014075a24e6a2da76dbcc36e3f72d1662448cfac037de75d660e95741b1', '2026-12-03'),
+    'ortho.fracture_fixation@2': ('orthopedic-surgery/ortho.fracture_fixation@2.json',
+        '728a51bbe65fddf97380fd5d2686a536c678c6f9144767826b89ca7da017ad16',
+        '05a251fdbcbf87a9bb870453d3f74dd9e336cf7bd8f759efa4818193a93eb031', '2026-12-03'),
+    'ortho.joint_injection@2': ('orthopedic-surgery/ortho.joint_injection@2.json',
+        'fdda8d528b4cf8a718e9ffc96375f73b0e7d92dd384e16fc3bcec916320f49ed',
+        '31306c5433b3893d862934b8d1e51180ede41c94e17d2f70d30ed37ef40e7a02', '2026-12-03'),
+    'ortho.office_visit@2': ('orthopedic-surgery/ortho.office_visit@2.json',
+        'cecc8b9dbbd19d34cc2dd8f5d2e5b03d6aeb7836f601bdc1c442e3770a1f1c2d',
+        '63d7f4f0e30553bf1a4064e96a901309a5cbe6c61a014253ff9ffdee3870ca62', '2026-12-03'),
+    'vein.consultation@2': ('vascular-surgery-vein/vein.consultation@2.json',
+        '10bade05d21b675da73ed0e72e22a3427997d3a8bbfedc7500b65ba111f14e0e',
+        '7477080eaabbc582abd2f16b5bcc9c530e9d48ab56e5635bc1071baa1006f58b', '2026-12-03'),
+    'vein.duplex@2': ('vascular-surgery-vein/vein.duplex@2.json',
+        '27420605401316b6416d8351ad208b82b125bdb813f81e6e79f9a735865757f5',
+        '69c286bdb070baa8e4f88b1fc89108ac358f33fa5333c0649ddc2dea27b07620', '2026-12-03'),
+    'vein.thermal_ablation@2': ('vascular-surgery-vein/vein.thermal_ablation@2.json',
+        'bf40fb3e12cf4ee720f306b105ae7f6c4d1abbd69047afa33b02b8eb2bc12bf2',
+        '9e73666eebe25e8bf576935b9df1021078150164c6756ba62c1b096f3e2d4c67', '2026-12-03'),
+    'vein.nonthermal_ablation@2': ('vascular-surgery-vein/vein.nonthermal_ablation@2.json',
+        'f494037d09f8427d8d9a1a7fcb83dde7395650e9bcd48bb0a758d6bfdaa438bf',
+        '57237f6355c10c36c8cc23eb27b06d6b45719fdcf605a78d9147f4c911ab2eb1', '2026-12-03'),
+    'vein.sclerotherapy@2': ('vascular-surgery-vein/vein.sclerotherapy@2.json',
+        'b6be6698430daf89e183d0bd95c60577619b5e035d64a0ad7fa782ba45e1b516',
+        'fc895a28067d05d1b98264878010b44ed7d744c6f0150bfdd1b18da319e56fae', '2026-12-03'),
+    'vein.phlebectomy@2': ('vascular-surgery-vein/vein.phlebectomy@2.json',
+        '82976d7733bde609a10432d92c9706eedebae0c7e4e342b122e649cee4f76d8c',
+        'a1184c764fad8073fd6204d1b48c0c249709b12ab183a44e533474964258da73', '2026-12-03'),
+    'bariatric.weight_management@2': ('bariatrics-weight-loss/bariatric.weight_management@2.json',
+        '705577447bd02847e64e40346819fe6b497bfd3aff31fec6acfe8ee3f4834b08',
+        '62aafd83a36b4994964dbaacfeb1dd861df771c538dce5d1218a7af8a2e8dc07', '2026-12-03'),
+    'bariatric.endoscopic_sleeve@2': ('bariatrics-weight-loss/bariatric.endoscopic_sleeve@2.json',
+        '6ab4e6b9cf052ae10c8d83b6447200566a4e35505e255cca4018a63d451af9e1',
+        '7b381078018bd9c8b73974ed3df65391223f0c4c09347deae1c4517cb3ce9ff7', '2026-12-03'),
+    'bariatric.sleeve_gastrectomy@2': ('bariatrics-weight-loss/bariatric.sleeve_gastrectomy@2.json',
+        'b77af73f46ca37d414e2ecb2b37085984851098b80b7f50a0fa83ce3575e21ce',
+        'bc9334227eb325f9f0d54708eebb1a42ff05eb509beb36e360bf89d14c10f092', '2026-12-03'),
+    'bariatric.gastric_bypass@2': ('bariatrics-weight-loss/bariatric.gastric_bypass@2.json',
+        '431c4e295c946c6a30907747bb9244e81fc55348f1118d27cca482deb4b19cb1',
+        '6843dea2eac391f67365635a30cdb458748de8c880c0bf2dd63d428ada8f7df0', '2026-12-03'),
+    'bariatric.follow_up@2': ('bariatrics-weight-loss/bariatric.follow_up@2.json',
+        'c0b41188f9f3105ae2a5cdea17880975c14ad3a966ec194ab362233cd8e17559',
+        'c402610b008b38d6aeb4acb7290801646e90e2840b467d42ad13a0ad662a10bd', '2026-12-03'),
 }
-GI_TWO = (('gi.colonoscopy', 1), ('gi.egd', 1))
+GI_TWO = (('gi.colonoscopy', 1), ('gi.egd', 1))  # revision 5's two, as released (their words are held below)
 # Revision 5's words, verbatim: the Dictate screen's two lines (V1-D-21, V1-D-26 point 3), upper endoscopy's Findings
 # cue (V1-D-8) and the fixed line of the third sedation-time answer, with the other procedure named (V1-D-26 point 1).
 DICTATE_LINES = ('One procedure per dictation. Both in one session? Dictate each as its own note.',
@@ -152,7 +235,7 @@ class TheTwoTemplatesTests(LibraryCase):
         # a gastroenterology practice is offered its own two first, then the general set every category is (D562)
         enabled = library.enabled_templates('gastroenterology')
         general = [f'{template_id}@{version}' for template_id, version in library.GENERAL_SET]
-        self.assertEqual([template.ref for template in enabled], ['gi.colonoscopy@1', 'gi.egd@1'] + general)
+        self.assertEqual([template.ref for template in enabled], ['gi.colonoscopy@2', 'gi.egd@2'] + general)
         self.assertEqual([template.title for template in enabled[:2]], ['Colonoscopy', 'Upper endoscopy'])
         for template in enabled:
             library.validate(template.as_data())  # the record's own data passes the validator again
@@ -246,7 +329,9 @@ class TheLedgerTests(LibraryCase):
                          if path.name != library.LEDGER_NAME)
         self.assertEqual(on_disk, sorted(row[0] for row in RELEASED.values()))
         offered = {pair for category in library.OFFERED for pair in library.offered(category)}
-        self.assertEqual(sorted(offered), sorted((ref.split('@')[0], int(ref.split('@')[1])) for ref in RELEASED))
+        # every version 2 is offered and no version 1 is: a released file is never edited, and a change is a version
+        self.assertEqual(sorted(offered), sorted((ref.split('@')[0], int(ref.split('@')[1])) for ref in RELEASED
+                                                 if ref.endswith('@2')))
         for ref, (path, content_sha, file_sha, _) in RELEASED.items():
             raw = (library.LIBRARY / path).read_bytes()
             self.assertEqual(library.sha256_hex(raw), file_sha, ref)
@@ -409,7 +494,7 @@ class TheValidatorRefusesTests(LibraryCase):
             'mode': (lambda d: d['sections'][0].update(mode='loose'), 'mode is'),
             'fact kind': (lambda d: d['facts'][0].update(kind='billing'), 'kind is'),
             'fact scope': (lambda d: d['facts'][0].update(scope='specimen'), 'scope is'),
-            'schema': (lambda d: d.update(schema='dictation-template@3'), 'schema is not'),
+            'schema': (lambda d: d.update(schema='dictation-template@4'), 'schema is not'),
             'id': (lambda d: d.update(id='Colonoscopy'), 'id is not of the form'),
             'version zero': (lambda d: d.update(version=0), 'version is not a whole number'),
             'version true': (lambda d: d.update(version=True), 'version is not a whole number'),
@@ -579,24 +664,25 @@ class InsideDictationOnlyTests(LibraryCase):
         self.addCleanup(folder.cleanup)
         broken = Path(folder.name) / 'library'
         shutil.copytree(library.LIBRARY, broken)
-        (broken / RELEASED['gi.egd@1'][0]).write_text('{"schema": "broken"}', encoding='utf-8')
+        (broken / RELEASED['gi.egd@2'][0]).write_text('{"schema": "broken"}', encoding='utf-8')
         with mock.patch.object(library, 'LIBRARY', broken):
             call_command('check', verbosity=0)  # CPT Studio's own check runs to the end
             with self.assertRaises(library.TemplateUnavailable) as caught:
-                library.load('gi.egd', 1)
+                library.load('gi.egd', 2)
             with self.assertRaises(library.TemplateUnavailable):
                 library.enabled_templates('gastroenterology')  # no list with one template silently missing
         self.assertEqual(str(caught.exception), library.UNAVAILABLE)
         self.assertIn('its bytes changed', caught.exception.reason)
 
     def test_an_unknown_template_is_refused_with_the_sentence_and_no_template_text(self):
-        for template_id, version in (('gi.flexsig', 1), ('gi.egd', 2), ('gi.egd', '1'), ('../gi.egd', 1)):
+        for template_id, version in (('gi.flexsig', 1), ('gi.egd', 3), ('gi.egd', '1'), ('../gi.egd', 1)):
             with self.subTest(template=(template_id, version)):
                 with self.assertRaises(library.TemplateUnavailable) as caught:
                     library.load(template_id, version)
                 self.assertEqual(str(caught.exception), library.UNAVAILABLE)
         self.assertFalse(library.is_enabled('gi.flexsig', 1, 'gastroenterology'))
-        self.assertTrue(library.is_enabled('gi.egd', 1, 'gastroenterology'))
+        self.assertTrue(library.is_enabled('gi.egd', 2, 'gastroenterology'))
+        self.assertFalse(library.is_enabled('gi.egd', 1, 'gastroenterology'))  # released, and offered no more
 
     def test_a_loaded_template_is_validated_once_and_a_callers_copy_reaches_no_one(self):
         first = library.load('gi.colonoscopy', 1)

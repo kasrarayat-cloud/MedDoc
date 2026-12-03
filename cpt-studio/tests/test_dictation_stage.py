@@ -233,7 +233,7 @@ class TheSendDisciplineTests(StageCase):
         self.assertEqual((self.dictation.state, self.dictation.failure_kind), (dm.Dictation.REVIEW, ''))
         [draft] = dm.NoteDraft.objects.filter(dictation=self.dictation)
         self.assertEqual((draft.run_id, draft.transcript_id, draft.template_id, draft.template_version,
-                          draft.template_sha256), (run.pk, self.transcript.pk, 'gi.colonoscopy', 1,
+                          draft.template_sha256), (run.pk, self.transcript.pk, 'gi.colonoscopy', self.template.version,
                                                    self.template.sha256))
         self.assertEqual(outcome.draft_id, draft.pk)
         self.assertEqual(outcome.run_id, str(run.pk))
@@ -531,8 +531,9 @@ class WhoAndWhenTests(StageCase):
         with override_settings(NOTE_MODE='disabled'):
             self.assert_failed(stage.write_note(self.job, now=NOW), stage.UNAVAILABLE)
         writer = FakeWriter(self.dictation, [answered()])
+        # a template never released, and a released version no longer offered (gi.egd@1, after version 2)
         for params in ({'template_id': 'gi.flexsig', 'template_version': 1},
-                       {'template_id': 'gi.egd', 'template_version': 2}):
+                       {'template_id': 'gi.egd', 'template_version': 1}):
             with self.subTest(params=params):
                 self.back_to_writing()
                 self.assert_failed(self.run_stage(writer, self.job_for(self.dictation, params=params)),
@@ -548,15 +549,15 @@ class WhoAndWhenTests(StageCase):
 
     def test_write_it_again_as_the_other_template(self):
         writer = FakeWriter(self.dictation, [answered('upper_endoscopy')])
-        job = self.job_for(self.dictation, params={'template_id': 'gi.egd', 'template_version': 1})
+        job = self.job_for(self.dictation, params={'template_id': 'gi.egd', 'template_version': 2})
         outcome = self.run_stage(writer, job)
         self.assertEqual(outcome.state, dm.DictationJob.SUCCEEDED)
         [request] = writer.sends
         # the other templates its gastroenterology practice is offered: GI's other one, then the general set (D562)
         self.assertEqual((request.template_ref, request.other_template_ids),
-                         ('gi.egd@1', ('gi.colonoscopy',) + tuple(i for i, _ in library.GENERAL_SET)))
+                         ('gi.egd@2', ('gi.colonoscopy',) + tuple(i for i, _ in library.GENERAL_SET)))
         draft = dm.NoteDraft.objects.get(pk=outcome.draft_id)
-        self.assertEqual((draft.template_id, draft.template_sha256), ('gi.egd', library.load('gi.egd', 1).sha256))
+        self.assertEqual((draft.template_id, draft.template_sha256), ('gi.egd', library.load('gi.egd', 2).sha256))
 
 
 class TheRealWriterThroughTheStageTests(StageCase):

@@ -9,7 +9,7 @@ offered.
 - offered(category): the (id, version) pairs a practice of the category ``category`` (its Category slug, the one
   `manage.py dictation_access` reads) is offered, in picker order: its specialty's own templates, then the general set
   every category is offered (D562: "Dictation should be for all medical categories"). Gastroenterology's own two are
-  revision 5's, unchanged (gi.colonoscopy@1, gi.egd@1).
+  revision 5's (gi.colonoscopy, gi.egd); every template is offered at its version 2 (OFFERED: repair 2's review).
 - enabled_templates(category): those templates, each validated; is_enabled(template_id, version, category).
 - other_templates(template, category): the templates the category is offered other than ``template`` (what the note
   writer is told of, and what better_template may name).
@@ -41,6 +41,16 @@ Refused, beyond any unknown or missing key: `kind: letter`, `form: letter`, `fix
 `by_organ` and `table` shapes, a `parts` or `part` field, and a typed field outside the Dictate screen's six (V1-D-1, -2,
 -3, -8, -25; DS-D-17). A @1 template's clinician line prints "Endoscopist" (V1-D-3's endoscopist line): its format fixes
 it, so its record's clinician_label is ENDOSCOPIST and its file carries no such key.
+
+`dictation-template@3`, @2 and each question's one-click answers (FID2R-1 and FID2R-2 of Dictation's refutation round 2;
+laneINT2/REVIEW-REPAIR-2.md): every fact carries `answers`, the fixed answers the doctor may give it at review - a
+list, in this order and without a repeat, of `not_done` (lane N prints "<label>: not done.") and `not_applicable`
+("<label>: not applicable."), possibly empty (the question is answered by typing alone). Which of them can read true is
+a judgment of meaning - a choice or a value every such note has is never "not done", and a question that always
+applies is never "not applicable" - so it is the template's data, decided by a reader (the templates' offline Fable
+review, whose verdicts tests/test_dictation_template_review.py holds), never computed here. Structure only is checked:
+`not_applicable` only for a fact with an `applies` text (DS-D-16's rule for the note writer, the same for the doctor).
+@1 and @2 records carry no answers (Fact.answers None): lane N offers both on every labelled question, as it did.
 
 `dictation-template@2`, @1 widened for every category and nothing else (D562):
 - the keys of @1 and `clinician_label`, the label of the header line that prints the name to print ("Surgeon",
@@ -74,27 +84,30 @@ LIBRARY = Path(__file__).resolve().parent / 'library'
 LEDGER_NAME = 'LEDGER.json'
 FORMAT = 'dictation-template@1'
 FORMAT_2 = 'dictation-template@2'
-FORMATS = (FORMAT, FORMAT_2)
+FORMAT_3 = 'dictation-template@3'
+FORMATS = (FORMAT, FORMAT_2, FORMAT_3)
 LEDGER_FORMAT = 'dictation-template-ledger@1'
 
 GENERAL = 'general'
 # What a practice is offered, by its Category slug (provision.SPECIALTIES; D558 named the last two), in the picker's
 # order; then the general set, offered to every category (D562). No template is preselected: the page's control starts
-# empty (V1-D-21), so this order is only the order the choices are drawn in. Gastroenterology's row is revision 5's
-# ENABLED (V1-D-1), unchanged.
+# empty (V1-D-21), so this order is only the order the choices are drawn in. Every template is offered at its version
+# 2 (format @3: the questions and one-click answers of the offline Fable review, FID2R-1 and FID2R-2 of round 2;
+# laneINT2/REVIEW-REPAIR-2.md); version 1 stays released, so a note made in it still loads, and is offered no more.
+# Gastroenterology's row is revision 5's ENABLED (V1-D-1), at version 2.
 OFFERED = {
-    'gastroenterology': (('gi.colonoscopy', 1), ('gi.egd', 1)),
-    'neurosurgery': (('neuro.lumbar_spine', 1), ('neuro.acdf', 1), ('neuro.cranial', 1), ('neuro.office_visit', 1)),
-    'orthopedic-surgery': (('ortho.arthroscopy', 1), ('ortho.arthroplasty', 1), ('ortho.fracture_fixation', 1),
-                           ('ortho.joint_injection', 1), ('ortho.office_visit', 1)),
-    'vascular-surgery-vein': (('vein.consultation', 1), ('vein.duplex', 1), ('vein.thermal_ablation', 1),
-                              ('vein.nonthermal_ablation', 1), ('vein.sclerotherapy', 1), ('vein.phlebectomy', 1)),
-    'bariatrics-weight-loss': (('bariatric.weight_management', 1), ('bariatric.endoscopic_sleeve', 1),
-                               ('bariatric.sleeve_gastrectomy', 1), ('bariatric.gastric_bypass', 1),
-                               ('bariatric.follow_up', 1)),
+    'gastroenterology': (('gi.colonoscopy', 2), ('gi.egd', 2)),
+    'neurosurgery': (('neuro.lumbar_spine', 2), ('neuro.acdf', 2), ('neuro.cranial', 2), ('neuro.office_visit', 2)),
+    'orthopedic-surgery': (('ortho.arthroscopy', 2), ('ortho.arthroplasty', 2), ('ortho.fracture_fixation', 2),
+                           ('ortho.joint_injection', 2), ('ortho.office_visit', 2)),
+    'vascular-surgery-vein': (('vein.consultation', 2), ('vein.duplex', 2), ('vein.thermal_ablation', 2),
+                              ('vein.nonthermal_ablation', 2), ('vein.sclerotherapy', 2), ('vein.phlebectomy', 2)),
+    'bariatrics-weight-loss': (('bariatric.weight_management', 2), ('bariatric.endoscopic_sleeve', 2),
+                               ('bariatric.sleeve_gastrectomy', 2), ('bariatric.gastric_bypass', 2),
+                               ('bariatric.follow_up', 2)),
 }
-GENERAL_SET = (('general.consultation', 1), ('general.follow_up', 1), ('general.procedure', 1),
-               ('general.postoperative', 1), ('general.letter', 1))
+GENERAL_SET = (('general.consultation', 2), ('general.follow_up', 2), ('general.procedure', 2),
+               ('general.postoperative', 2), ('general.letter', 2))
 
 UNAVAILABLE = 'This note type cannot be used right now, so nothing was changed.'
 
@@ -107,6 +120,10 @@ TEMPLATE_KEYS = ('schema', 'id', 'version', 'specialty', 'kind', 'form', 'title'
 TEMPLATE_KEYS_2 = TEMPLATE_KEYS + ('clinician_label',)
 SECTION_KEYS = ('key', 'title', 'required', 'movable', 'shape', 'mode', 'speak', 'instruct')
 FACT_KEYS = ('key', 'kind', 'scope', 'section', 'applies', 'ask', 'label', 'why')
+FACT_KEYS_3 = FACT_KEYS + ('answers',)
+# @3's one-click answers, in the one order a fact lists them (lane N's ANSWER_NOT_DONE and ANSWER_NOT_APPLICABLE)
+NOT_DONE, NOT_APPLICABLE = 'not_done', 'not_applicable'
+ANSWERS = (NOT_DONE, NOT_APPLICABLE)
 ELSEWHERE_KEYS = ('fact', 'choice', 'line')
 LEDGER_KEYS = ('schema', 'released')
 LEDGER_ROW_KEYS = ('template', 'file', 'sha256', 'file_sha256', 'released')
@@ -224,11 +241,14 @@ class _Rules:
     fact_kinds: tuple
     not_in_keys: dict
     not_in_values: dict
+    fact_keys: tuple = FACT_KEYS
 
 
 RULES = {
     FORMAT: _Rules(TEMPLATE_KEYS, SPECIALTIES, KINDS, FACT_KINDS, NOT_IN_V1_KEYS, NOT_IN_V1_VALUES),
     FORMAT_2: _Rules(TEMPLATE_KEYS_2, SPECIALTIES_2, KINDS_2, FACT_KINDS_2, NOT_IN_V2_KEYS, NOT_IN_V2_VALUES),
+    FORMAT_3: _Rules(TEMPLATE_KEYS_2, SPECIALTIES_2, KINDS_2, FACT_KINDS_2, NOT_IN_V2_KEYS, NOT_IN_V2_VALUES,
+                     FACT_KEYS_3),
 }
 
 
@@ -254,6 +274,8 @@ class Fact:
     ask: str
     label: str
     why: str
+    # @3's one-click answers (a tuple of ANSWERS); None for a @1 or @2 record, whose labelled questions take both
+    answers: tuple | None = None
 
     @property
     def allows_not_applicable(self) -> bool:
@@ -479,15 +501,34 @@ def _names_only(value, where):
     return value
 
 
+def _answers(fact, where) -> tuple:
+    """@3's `answers` of ``fact``: a list of ANSWERS in their order, no repeat; `not_applicable` only with an applies
+    text. Structure only: which answers can read true for a question is its reviewer's judgment (see the module)."""
+    answers = fact['answers']
+    if not isinstance(answers, list) or any(not isinstance(answer, str) for answer in answers):
+        raise TemplateRefused(f'{where}.answers is not a list of the one-click answers')
+    for answer in answers:
+        if answer not in ANSWERS:
+            raise TemplateRefused(f'{where}.answers names {answer!r}, not one of {", ".join(ANSWERS)}')
+    if answers != [answer for answer in ANSWERS if answer in answers]:
+        raise TemplateRefused(f'{where}.answers repeats an answer or lists them out of order ({", ".join(ANSWERS)})')
+    if NOT_APPLICABLE in answers and not fact['applies']:
+        raise TemplateRefused(f'{where}.answers offers not_applicable on a question with no applies text: a question '
+                              f'that always applies is never not applicable (DS-D-16)')
+    return tuple(answers)
+
+
 def validate(data) -> None:
     """Refuse ``data`` (a parsed template) unless it is a valid `dictation-template@1` or `@2` (see the module); raises
     TemplateRefused naming the first rule broken. Structure only: no clinical word is read."""
-    second = isinstance(data, dict) and data.get('schema') == FORMAT_2
-    rules = RULES[FORMAT_2 if second else FORMAT]
+    schema = data.get('schema') if isinstance(data, dict) else None
+    third = schema == FORMAT_3
+    second = schema == FORMAT_2 or third  # @3 is @2 and its questions' answers: every @2 rule holds for it
+    rules = RULES[schema if second else FORMAT]
     _object(data, rules.template_keys, 'the template', rules.not_in_keys)
     _walk_text(data, 'the template')
     if data['schema'] not in FORMATS:
-        raise TemplateRefused(f'the template\'s schema is not {FORMAT} or {FORMAT_2}')
+        raise TemplateRefused(f'the template\'s schema is not {FORMAT}, {FORMAT_2} or {FORMAT_3}')
     if not isinstance(data['id'], str) or not ID_SHAPE.match(data['id']) or len(data['id']) > LIMITS['id']:
         raise TemplateRefused('the template\'s id is not of the form specialty.name')
     if type(data['version']) is not int or not 1 <= data['version'] <= MAX_VERSION:
@@ -577,7 +618,7 @@ def validate(data) -> None:
     fact_scopes = {}
     for index, fact in enumerate(facts):
         where = f'facts[{index}]'
-        _object(fact, FACT_KEYS, where, rules.not_in_keys)
+        _object(fact, rules.fact_keys, where, rules.not_in_keys)
         key = _key(fact['key'], f'{where}.key')
         if key in fact_scopes:
             raise TemplateRefused(f'two facts have the key {key!r}')
@@ -599,6 +640,8 @@ def validate(data) -> None:
         if second:
             _names_only(fact['label'], f'{where}.label')
         _text(fact['why'], 'why', f'{where}.why')
+        if third:
+            _answers(fact, where)
         fact_scopes[key] = (scope, section_key)
 
     if second and (data['sedation_elsewhere'] is None) == (SEDATION_TIME in fact_scopes):
@@ -629,7 +672,8 @@ def validate(data) -> None:
 def build(data, digest: str) -> Template:
     """The Template record of validated ``data`` whose canonical sha256 is ``digest``."""
     elsewhere = data['sedation_elsewhere']
-    second = data['schema'] == FORMAT_2
+    second = data['schema'] in (FORMAT_2, FORMAT_3)
+    third = data['schema'] == FORMAT_3
     return Template(
         id=data['id'], version=data['version'], sha256=digest, specialty=data['specialty'], kind=data['kind'],
         form=data['form'], title=data['title'], print_title=data['print_title'],
@@ -638,7 +682,8 @@ def build(data, digest: str) -> Template:
         sedation_elsewhere=None if elsewhere is None else SedationElsewhere(
             fact=elsewhere['fact'], choice=elsewhere['choice'], line=elsewhere['line']),
         sections=tuple(Section(**{key: section[key] for key in SECTION_KEYS}) for section in data['sections']),
-        facts=tuple(Fact(**{key: fact[key] for key in FACT_KEYS}) for fact in data['facts']),
+        facts=tuple(Fact(**{key: fact[key] for key in FACT_KEYS}, answers=tuple(fact['answers']) if third else None)
+                    for fact in data['facts']),
         _canonical=canonical(data), format=data['schema'],
         clinician_label=data['clinician_label'] if second else ENDOSCOPIST)
 

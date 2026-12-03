@@ -189,6 +189,195 @@
       "sha256": "03d41161607199393acab325e265c814d8b79fd489c8861435d17e725a110ec3",
       "file_sha256": "d264b685e4d459854c378ee201ce1af5123caa634f38b16b3fe5eacddbd60474",
       "released": "2026-12-03"
+    },
+    {
+      "template": "gi.colonoscopy@2",
+      "file": "gastroenterology/gi.colonoscopy@2.json",
+      "sha256": "dd1328696ed92bc45fa2de541d3afe54dd1a68dd14e4998241e7e5c140473648",
+      "file_sha256": "e609ae771e78d5e1b5af496d1c2449f15e41667affe34219a86b38c78c37de6a",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "gi.egd@2",
+      "file": "gastroenterology/gi.egd@2.json",
+      "sha256": "d58ff7cb0eae5557e4441592ad944e0669bddc8ae1a348c7c488ad276b1158c5",
+      "file_sha256": "b87e58300cf8e138db8b37c267feaa493ac466f6d768a6404ac5d2bce0edb2fe",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "general.consultation@2",
+      "file": "general/general.consultation@2.json",
+      "sha256": "98400a2bc161814328ba28408b02a23f15620fdd34cac36d6cd447af3622e1b4",
+      "file_sha256": "634713a49df751c111ba92e1b933c14dda0f808d0b256fcf774d8e2e4974b61a",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "general.follow_up@2",
+      "file": "general/general.follow_up@2.json",
+      "sha256": "f0b839dd45a0b5f54454cdfffc14404164b113cf66f434d22303a20e2ef7f914",
+      "file_sha256": "f5b0e106e6d618a368fef8bfc1f536555c803670a14a5bd0632610f0b1c52024",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "general.procedure@2",
+      "file": "general/general.procedure@2.json",
+      "sha256": "b70da640692d40cb5d327edbd614da0f52b7c64738e5e740a7bf7fdfeb6ae24d",
+      "file_sha256": "21045ff0ca913508d3b2dc8aa568a15eaa192cb812247ef72f77180b5101c431",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "general.postoperative@2",
+      "file": "general/general.postoperative@2.json",
+      "sha256": "5b62195f3d2446b7164bfe5f8ecd4a4149feee2ff074e3f0f01fd509d20cb69a",
+      "file_sha256": "fa8d9b4ff876600306f0ee155ee5c477a91d92146ff38d514ce935ad69a21402",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "general.letter@2",
+      "file": "general/general.letter@2.json",
+      "sha256": "98d83a5ecfdcd6081ace18762672e833ddf4a8d1c814e8445d2e5f41d70e08f7",
+      "file_sha256": "ff2a4373afa97b41235f7a65c6e1d055719ebeb572eca8a21376603822045610",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "neuro.lumbar_spine@2",
+      "file": "neurosurgery/neuro.lumbar_spine@2.json",
+      "sha256": "f30c461e6857e26516dcc8138adf845108025eef299b6aeb4b22f179b8822cda",
+      "file_sha256": "a9473ffd432807f17edba2dd3112d0ec2972c6e1d3a4345e1e842d328c60b68c",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "neuro.acdf@2",
+      "file": "neurosurgery/neuro.acdf@2.json",
+      "sha256": "f18d7acb4f67bf561337194473b6b0e3bb80f622c59acf5c23812fab8e1c3229",
+      "file_sha256": "a64fd934722e989040f0169deb5f0de2b5187d9a51a727a161f4d6989c23fb87",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "neuro.cranial@2",
+      "file": "neurosurgery/neuro.cranial@2.json",
+      "sha256": "cff415925690b11c630a7000af6597dfc90f5019205e9539cc577fbdfa25f9d9",
+      "file_sha256": "1f0d3a124e8ca62319a6c90110563d14a0186085b4d4a3110743bbb0ec89997a",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "neuro.office_visit@2",
+      "file": "neurosurgery/neuro.office_visit@2.json",
+      "sha256": "b8c500f0a68b6accfd48adfb4a5f836186d0b6f9589c968858239f021618f0d6",
+      "file_sha256": "9c8edc45c2203db3555cb28a56911b07de71caa6e3ec1edcfe64c599de7c3aa9",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "ortho.arthroscopy@2",
+      "file": "orthopedic-surgery/ortho.arthroscopy@2.json",
+      "sha256": "4d90981eefed718c3f28afcfa1fd930c02b69e09c5c69d27fbe239d1a22926a7",
+      "file_sha256": "265a85520d72dfaa471cc4a8a6bce81d052677a56bf045ad7e232cc3061e8d83",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "ortho.arthroplasty@2",
+      "file": "orthopedic-surgery/ortho.arthroplasty@2.json",
+      "sha256": "f4951696d65e89ef4dd0915242307cafd3234fd902e93b9b76aa3b3255fd66f4",
+      "file_sha256": "7a215014075a24e6a2da76dbcc36e3f72d1662448cfac037de75d660e95741b1",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "ortho.fracture_fixation@2",
+      "file": "orthopedic-surgery/ortho.fracture_fixation@2.json",
+      "sha256": "728a51bbe65fddf97380fd5d2686a536c678c6f9144767826b89ca7da017ad16",
+      "file_sha256": "05a251fdbcbf87a9bb870453d3f74dd9e336cf7bd8f759efa4818193a93eb031",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "ortho.joint_injection@2",
+      "file": "orthopedic-surgery/ortho.joint_injection@2.json",
+      "sha256": "fdda8d528b4cf8a718e9ffc96375f73b0e7d92dd384e16fc3bcec916320f49ed",
+      "file_sha256": "31306c5433b3893d862934b8d1e51180ede41c94e17d2f70d30ed37ef40e7a02",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "ortho.office_visit@2",
+      "file": "orthopedic-surgery/ortho.office_visit@2.json",
+      "sha256": "cecc8b9dbbd19d34cc2dd8f5d2e5b03d6aeb7836f601bdc1c442e3770a1f1c2d",
+      "file_sha256": "63d7f4f0e30553bf1a4064e96a901309a5cbe6c61a014253ff9ffdee3870ca62",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "vein.consultation@2",
+      "file": "vascular-surgery-vein/vein.consultation@2.json",
+      "sha256": "10bade05d21b675da73ed0e72e22a3427997d3a8bbfedc7500b65ba111f14e0e",
+      "file_sha256": "7477080eaabbc582abd2f16b5bcc9c530e9d48ab56e5635bc1071baa1006f58b",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "vein.duplex@2",
+      "file": "vascular-surgery-vein/vein.duplex@2.json",
+      "sha256": "27420605401316b6416d8351ad208b82b125bdb813f81e6e79f9a735865757f5",
+      "file_sha256": "69c286bdb070baa8e4f88b1fc89108ac358f33fa5333c0649ddc2dea27b07620",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "vein.thermal_ablation@2",
+      "file": "vascular-surgery-vein/vein.thermal_ablation@2.json",
+      "sha256": "bf40fb3e12cf4ee720f306b105ae7f6c4d1abbd69047afa33b02b8eb2bc12bf2",
+      "file_sha256": "9e73666eebe25e8bf576935b9df1021078150164c6756ba62c1b096f3e2d4c67",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "vein.nonthermal_ablation@2",
+      "file": "vascular-surgery-vein/vein.nonthermal_ablation@2.json",
+      "sha256": "f494037d09f8427d8d9a1a7fcb83dde7395650e9bcd48bb0a758d6bfdaa438bf",
+      "file_sha256": "57237f6355c10c36c8cc23eb27b06d6b45719fdcf605a78d9147f4c911ab2eb1",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "vein.sclerotherapy@2",
+      "file": "vascular-surgery-vein/vein.sclerotherapy@2.json",
+      "sha256": "b6be6698430daf89e183d0bd95c60577619b5e035d64a0ad7fa782ba45e1b516",
+      "file_sha256": "fc895a28067d05d1b98264878010b44ed7d744c6f0150bfdd1b18da319e56fae",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "vein.phlebectomy@2",
+      "file": "vascular-surgery-vein/vein.phlebectomy@2.json",
+      "sha256": "82976d7733bde609a10432d92c9706eedebae0c7e4e342b122e649cee4f76d8c",
+      "file_sha256": "a1184c764fad8073fd6204d1b48c0c249709b12ab183a44e533474964258da73",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "bariatric.weight_management@2",
+      "file": "bariatrics-weight-loss/bariatric.weight_management@2.json",
+      "sha256": "705577447bd02847e64e40346819fe6b497bfd3aff31fec6acfe8ee3f4834b08",
+      "file_sha256": "62aafd83a36b4994964dbaacfeb1dd861df771c538dce5d1218a7af8a2e8dc07",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "bariatric.endoscopic_sleeve@2",
+      "file": "bariatrics-weight-loss/bariatric.endoscopic_sleeve@2.json",
+      "sha256": "6ab4e6b9cf052ae10c8d83b6447200566a4e35505e255cca4018a63d451af9e1",
+      "file_sha256": "7b381078018bd9c8b73974ed3df65391223f0c4c09347deae1c4517cb3ce9ff7",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "bariatric.sleeve_gastrectomy@2",
+      "file": "bariatrics-weight-loss/bariatric.sleeve_gastrectomy@2.json",
+      "sha256": "b77af73f46ca37d414e2ecb2b37085984851098b80b7f50a0fa83ce3575e21ce",
+      "file_sha256": "bc9334227eb325f9f0d54708eebb1a42ff05eb509beb36e360bf89d14c10f092",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "bariatric.gastric_bypass@2",
+      "file": "bariatrics-weight-loss/bariatric.gastric_bypass@2.json",
+      "sha256": "431c4e295c946c6a30907747bb9244e81fc55348f1118d27cca482deb4b19cb1",
+      "file_sha256": "6843dea2eac391f67365635a30cdb458748de8c880c0bf2dd63d428ada8f7df0",
+      "released": "2026-12-03"
+    },
+    {
+      "template": "bariatric.follow_up@2",
+      "file": "bariatrics-weight-loss/bariatric.follow_up@2.json",
+      "sha256": "c0b41188f9f3105ae2a5cdea17880975c14ad3a966ec194ab362233cd8e17559",
+      "file_sha256": "c402610b008b38d6aeb4acb7290801646e90e2840b467d42ad13a0ad662a10bd",
+      "released": "2026-12-03"
     }
   ]
 }

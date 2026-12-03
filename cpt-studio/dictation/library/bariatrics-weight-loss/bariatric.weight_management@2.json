@@ -1,0 +1,301 @@
+{
+  "schema": "dictation-template@3",
+  "id": "bariatric.weight_management",
+  "version": 2,
+  "specialty": "bariatrics-weight-loss",
+  "kind": "visit",
+  "form": "report",
+  "title": "Medical weight management visit",
+  "print_title": "Medical Weight Management Visit",
+  "goes_to_coding": true,
+  "standards": [
+    "AHA-ACC-TOS-2013",
+    "AACE-OBESITY-2016",
+    "USPSTF-OBESITY-2018",
+    "AMA-EM-2023"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One visit per dictation. A procedure done at the visit is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "reason",
+      "title": "Reason for visit",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the patient is seen today: the chief complaint, or who asked you to see the patient and why.",
+      "instruct": "Write the reason for the visit as dictated. Name a requesting clinician only if the doctor named one."
+    },
+    {
+      "key": "weight_history",
+      "title": "Weight history",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Weight over time, the highest weight, earlier attempts and medicines for weight.",
+      "instruct": "Write the weight history as dictated, keeping each weight with its unit, each date and each attempt with its result as said."
+    },
+    {
+      "key": "comorbidities",
+      "title": "Weight-related conditions",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Diabetes, blood pressure, sleep apnea, cholesterol, fatty liver, joints, reflux, and their treatment.",
+      "instruct": "Write each condition and its treatment as dictated. Name only conditions the doctor said; add no condition and no negative that was not said."
+    },
+    {
+      "key": "medications",
+      "title": "Medications",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Current medicines, those for weight, and those that may cause weight gain.",
+      "instruct": "Write each medicine with its dose, route and frequency exactly as dictated. Add no medicine, dose or frequency that was not said."
+    },
+    {
+      "key": "allergies",
+      "title": "Allergies",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Allergies and their reactions, if you record them.",
+      "instruct": "Write each allergy and its reaction as dictated. Write that there are none only if the doctor said so."
+    },
+    {
+      "key": "lifestyle",
+      "title": "Diet and activity",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Eating pattern, activity, sleep and behaviors.",
+      "instruct": "Write the diet, activity, sleep and behaviors only as dictated, keeping amounts and times as said."
+    },
+    {
+      "key": "exam",
+      "title": "Examination",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Height, weight, BMI, waist, blood pressure, and the examination.",
+      "instruct": "Write each measurement with its unit and each finding as dictated. Never work out a BMI or any other number; add no normal finding that was not said."
+    },
+    {
+      "key": "data",
+      "title": "Results and records",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Labs, imaging and outside records reviewed or ordered, any discussion with another clinician, and your reading.",
+      "instruct": "Write each test, record or image the doctor reviewed or ordered, its result, and any discussion with another clinician, as dictated, with dates as said. Write only what the doctor said."
+    },
+    {
+      "key": "assessment",
+      "title": "Assessment",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each problem, its status and your impression, one at a time.",
+      "instruct": "Write one numbered item per problem in the order dictated, in the doctor's words. Add no diagnosis or status the doctor did not say."
+    },
+    {
+      "key": "plan",
+      "title": "Plan",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Diet, activity, behavior, medicines, a referral for surgery, follow-up.",
+      "instruct": "Write one numbered item per part of the plan, in the doctor's words. A treatment the doctor plans stays planned: never write it as done. Never work out a target, an interval or a date."
+    },
+    {
+      "key": "counseling",
+      "title": "Counseling",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The counseling given: what it covered and how many minutes.",
+      "instruct": "Write the counseling and its minutes exactly as said."
+    },
+    {
+      "key": "time",
+      "title": "Time",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Total time on the date of the visit, and what it included, if you report by time.",
+      "instruct": "Keep the minutes and what they covered exactly as said. Never add up or work out a time."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "visit_type",
+      "kind": "coding",
+      "scope": "note",
+      "section": "reason",
+      "applies": "",
+      "ask": "A new patient, an established patient, or a consultation requested by another clinician?",
+      "label": "Visit type",
+      "why": "New, established and consultation visits are reported differently.",
+      "answers": []
+    },
+    {
+      "key": "requester",
+      "kind": "coding",
+      "scope": "note",
+      "section": "reason",
+      "applies": "only for a consultation requested by another clinician",
+      "ask": "Who requested the consultation?",
+      "label": "Requesting clinician",
+      "why": "A consultation is documented with the clinician who requested it.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "bmi",
+      "kind": "coding",
+      "scope": "note",
+      "section": "exam",
+      "applies": "",
+      "ask": "The BMI today?",
+      "label": "BMI",
+      "why": "The BMI is recorded at every weight management visit, and its class decides how the obesity is coded.",
+      "answers": []
+    },
+    {
+      "key": "conditions",
+      "kind": "quality",
+      "scope": "note",
+      "section": "comorbidities",
+      "applies": "",
+      "ask": "Which weight-related conditions does the patient have?",
+      "label": "Weight-related conditions",
+      "why": "Weight-related conditions decide the treatment options, including whether surgery is indicated.",
+      "answers": []
+    },
+    {
+      "key": "weight_medicine",
+      "kind": "coding",
+      "scope": "note",
+      "section": "plan",
+      "applies": "",
+      "ask": "Which weight loss medicine was started, changed or stopped, if any?",
+      "label": "Weight loss medicine change",
+      "why": "Prescription drug management is part of the visit's medical decision making.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "counseling_time",
+      "kind": "coding",
+      "scope": "note",
+      "section": "counseling",
+      "applies": "only when behavioral counseling was given",
+      "ask": "How many minutes of behavioral counseling?",
+      "label": "Counseling time",
+      "why": "Intensive behavioral counseling for obesity is reported by its time; some payers cover it only in primary care.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "report_back",
+      "kind": "quality",
+      "scope": "note",
+      "section": "plan",
+      "applies": "only for a consultation requested by another clinician",
+      "ask": "Will your opinion be sent back to the requesting clinician?",
+      "label": "Report to the requester",
+      "why": "A consultant's opinion is sent back in writing to the clinician who asked for it.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "problems",
+      "kind": "coding",
+      "scope": "note",
+      "section": "assessment",
+      "applies": "",
+      "ask": "Which problems did you address?",
+      "label": "Problems addressed",
+      "why": "The problems addressed are one element of medical decision making.",
+      "answers": []
+    },
+    {
+      "key": "data_reviewed",
+      "kind": "coding",
+      "scope": "note",
+      "section": "data",
+      "applies": "",
+      "ask": "Which tests, records or outside notes did you review?",
+      "label": "Test and record review",
+      "why": "The data reviewed and ordered are one element of medical decision making.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "data_ordered",
+      "kind": "coding",
+      "scope": "note",
+      "section": "data",
+      "applies": "",
+      "ask": "Which tests did you order?",
+      "label": "Test orders",
+      "why": "The data reviewed and ordered are one element of medical decision making.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "total_time",
+      "kind": "coding",
+      "scope": "note",
+      "section": "time",
+      "applies": "only when the visit is reported by time",
+      "ask": "If you report by time: the total minutes on the date of the visit?",
+      "label": "Total time",
+      "why": "A visit reported by time needs the total time spent on the date of the encounter.",
+      "answers": [
+        "not_applicable"
+      ]
+    }
+  ],
+  "clinician_label": "Clinician"
+}

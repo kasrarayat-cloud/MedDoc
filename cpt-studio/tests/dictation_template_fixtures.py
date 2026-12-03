@@ -95,8 +95,11 @@ def NA(tag):
 FIXTURES = {}
 
 
+VERSION = 2  # every template is offered at its version 2 (format @3: the offline review's questions; repair 2)
+
+
 def fixture(template_id, category, segments, facts):
-    FIXTURES[template_id] = build(template_id, category, segments, facts)
+    FIXTURES[template_id] = build(template_id, category, segments, facts, version=VERSION)
 
 
 # --- the general set, each in another category -----------------------------------------------------------------------
@@ -171,7 +174,8 @@ fixture('neuro.lumbar_spine', 'neurosurgery', [
     ('complications', 'complications', 'No complications and no dural tear.'),
 ], {'levels': D('procedure'), 'side': D('procedure'), 'approach': D('procedure'), 'decompression': D('procedure'),
     'fusion': D('procedure'), 'revision': D('procedure'), 'instrumentation': D('procedure'),
-    'interbody_device': D('procedure'), 'graft': D('procedure'), 'level_confirmation': D('technique'),
+    'instrumentation_span': D('procedure'), 'interbody_device': D('procedure'),
+    'interbody_interspaces': D('procedure'), 'graft': D('procedure'), 'level_confirmation': D('technique'),
     'navigation': D('technique')})
 
 fixture('neuro.acdf', 'neurosurgery', [
@@ -188,7 +192,8 @@ fixture('neuro.acdf', 'neurosurgery', [
     ('ebl', 'ebl', 'Estimated blood loss twenty milliliters.'),
     ('complications', 'complications', 'There were no complications.'),
 ], {'levels': D('procedure'), 'approach_side': D('technique'), 'interbody_device': D('procedure'),
-    'plate': D('procedure'), 'graft': D('procedure'), 'level_confirmation': D('technique')})
+    'interbody_interspaces': D('procedure'), 'plate': D('procedure'), 'graft': D('procedure'),
+    'level_confirmation': D('technique')})
 
 fixture('neuro.cranial', 'neurosurgery', [
     ('preop', 'preop_diagnosis', 'Preoperative diagnosis is a left frontal mass.'),
@@ -202,7 +207,7 @@ fixture('neuro.cranial', 'neurosurgery', [
     ('specimens', 'specimens', 'The tumor was sent to pathology and the frozen section showed meningioma.'),
     ('ebl', 'ebl', 'Estimated blood loss three hundred milliliters.'),
     ('complications', 'complications', 'There were no complications.'),
-], {'side_location': D('procedure'), 'approach': D('procedure'), 'navigation': D('technique'),
+], {'region': D('procedure'), 'side': D('procedure'), 'approach': D('procedure'), 'navigation': D('technique'),
     'bone_flap': D('technique'), 'resection_extent': D('findings'), 'frozen_section': D('specimens')})
 
 fixture('neuro.office_visit', 'neurosurgery', [
@@ -231,7 +236,7 @@ fixture('ortho.arthroscopy', 'orthopedic-surgery', [
     ('specimens', 'specimens', 'No specimens.'),
     ('ebl', 'ebl', 'Minimal blood loss.'),
     ('complications', 'complications', 'No complications.'),
-], {'joint_side': D('procedure'), 'compartments': D('procedure'), 'repair': NA('procedure'),
+], {'joint': D('procedure'), 'side': D('procedure'), 'compartments': D('procedure'), 'repair': NA('procedure'),
     'tourniquet': NA('technique'), 'finding_treatment': {1: D('finding_one'), 2: NA('finding_two')},
     'cartilage_grade': {1: NA('finding_one'), 2: D('finding_two')}})
 
@@ -249,7 +254,8 @@ fixture('ortho.arthroplasty', 'orthopedic-surgery', [
     ('ebl', 'ebl', 'Estimated blood loss one hundred milliliters.'),
     ('complications', 'complications', 'No complications.'),
     ('disposition', 'disposition', 'To recovery in stable condition with aspirin twice a day to prevent clots.'),
-], {'joint_side': D('procedure'), 'conversion_revision': NA('procedure'), 'revised_components': NA('procedure'),
+], {'joint': D('procedure'), 'side': D('procedure'), 'conversion_revision': NA('procedure'),
+    'revised_components': NA('procedure'),
     'approach': D('technique'), 'fixation': D('implants'), 'tourniquet': D('technique'),
     'clot_prevention': D('disposition')})
 
@@ -277,7 +283,8 @@ fixture('ortho.joint_injection', 'orthopedic-surgery', [
     ('technique', 'technique', 'Um, a lateral approach was used with ultrasound guidance and the image was saved.'),
     ('medication', 'technique', 'Forty milligrams of triamcinolone with four milliliters of lidocaine were injected.'),
     ('complications', 'complications', 'No complications.'),
-], {'joint_side': D('procedure'), 'guidance': D('technique'), 'drugs': D('medication'), 'aspirate': NA('procedure'),
+], {'joint': D('procedure'), 'side': D('procedure'), 'guidance': D('technique'), 'drugs': D('medication'),
+    'aspirate': NA('procedure'), 'aspirate_look': NA('procedure'),
     'aspirate_tests': NA('procedure'), 'consent': D('consent'), 'time_out': D('time_out')})
 
 fixture('ortho.office_visit', 'orthopedic-surgery', [
@@ -326,7 +333,7 @@ fixture('vein.thermal_ablation', 'vascular-surgery-vein', [
                                'centimeters from the junction, and forty centimeters were treated in seven cycles.'),
     ('findings', 'findings', 'The deep vein junction was checked with ultrasound after the ablation and was clear.'),
     ('complications', 'complications', 'No complications.'),
-], {'vein_leg': D('procedure'), 'other_vein': D('procedure'), 'device': D('procedure'),
+], {'vein': D('procedure'), 'leg': D('procedure'), 'other_vein': D('procedure'), 'device': D('procedure'),
     'tip_position': D('technique'), 'length': D('technique'), 'sedation_by': D('anesthesia'),
     'sedation_time': NA('anesthesia'), 'deep_vein_check': D('findings')})
 
@@ -338,7 +345,7 @@ fixture('vein.nonthermal_ablation', 'vascular-surgery-vein', [
     ('technique', 'technique', 'Um, the catheter tip was placed five centimeters from the junction under ultrasound '
                                'and one point two milliliters of adhesive were delivered.'),
     ('complications', 'complications', 'No complications.'),
-], {'vein_leg': D('procedure'), 'other_vein': D('procedure'), 'method': D('procedure'),
+], {'vein': D('procedure'), 'leg': D('procedure'), 'other_vein': D('procedure'), 'method': D('procedure'),
     'agent_amount': D('technique'), 'tip_position': D('technique'), 'sedation_by': D('anesthesia'),
     'sedation_time': NA('anesthesia')})
 
@@ -348,7 +355,8 @@ fixture('vein.sclerotherapy', 'vascular-surgery-vein', [
     ('technique', 'technique', 'Uh, polidocanol half a percent liquid, four milliliters in total, in twelve '
                                'injections.'),
     ('complications', 'complications', 'No complications.'),
-], {'legs': D('procedure'), 'veins_per_leg': D('procedure'), 'sclerosant_form': D('technique')})
+], {'legs': D('procedure'), 'veins_per_leg': D('procedure'), 'sclerosant_form': D('technique'),
+    'sclerosant_state': D('technique')})
 
 fixture('vein.phlebectomy', 'vascular-surgery-vein', [
     ('procedure', 'procedure', 'Procedure was ambulatory phlebectomy of the right leg.'),

@@ -1,0 +1,294 @@
+{
+  "schema": "dictation-template@3",
+  "id": "ortho.arthroscopy",
+  "version": 2,
+  "specialty": "orthopedic-surgery",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Knee or shoulder arthroscopy",
+  "print_title": "Arthroscopy Operative Report",
+  "goes_to_coding": true,
+  "standards": [
+    "TJC-RC.02.01.03",
+    "CMS-482.51",
+    "TJC-UNIVERSAL-PROTOCOL"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "preop_diagnosis",
+      "title": "Preoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis before the operation, with sides and levels.",
+      "instruct": "Write the preoperative diagnosis as dictated, with every side and level as said."
+    },
+    {
+      "key": "postop_diagnosis",
+      "title": "Postoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis after the operation, or say that it is the same.",
+      "instruct": "Write the postoperative diagnosis as dictated. If the doctor said it is the same as before, write that in his words; never copy the preoperative diagnosis into it yourself."
+    },
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each procedure done in the joint, with the side.",
+      "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
+    },
+    {
+      "key": "team",
+      "title": "Surgeons and assistants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
+      "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
+    },
+    {
+      "key": "anesthesia",
+      "title": "Anesthesia",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The type of anesthesia, who gave it, and any nerve block.",
+      "instruct": "Write the type of anesthesia, who gave it and any nerve block, as dictated."
+    },
+    {
+      "key": "indications",
+      "title": "Indications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
+      "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
+    },
+    {
+      "key": "technique",
+      "title": "Description of the procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Position, portals, tourniquet, closure.",
+      "instruct": "Write the procedure in the order dictated: positioning, the portals, any tourniquet, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each compartment or structure, one at a time: what you saw and what you did to it.",
+      "instruct": "Write one numbered item per compartment or structure in the order dictated, with what was seen and what was done to it, keeping every side, size and grade as said. Describe a normal structure only as dictated."
+    },
+    {
+      "key": "implants",
+      "title": "Implants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anchors, screws or grafts, with their sizes, if any.",
+      "instruct": "Write each implant or graft with its size, only as said."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each specimen and where it was sent, or say there were none.",
+      "instruct": "Write each specimen and where it was sent, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "ebl",
+      "title": "Estimated blood loss",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The estimated blood loss, and any transfusion or cell saver.",
+      "instruct": "Write the estimated blood loss, and any transfusion or cell saver, exactly as said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any intraoperative complication, and what was done.",
+      "instruct": "Write any complication and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The patient's condition and where the patient went after the operation.",
+      "instruct": "Write the condition and destination after the operation only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "joint",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which joint?",
+      "label": "Joint",
+      "why": "Joint procedures are reported by the joint.",
+      "answers": []
+    },
+    {
+      "key": "side",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which side?",
+      "label": "Side",
+      "why": "Each side done is reported on its own.",
+      "answers": []
+    },
+    {
+      "key": "compartments",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which compartments or structures did you treat?",
+      "label": "Compartments or structures",
+      "why": "Work in each compartment of the knee, or on each structure of the shoulder, may be reported on its own.",
+      "answers": []
+    },
+    {
+      "key": "finding_treatment",
+      "kind": "coding",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when the structure was treated",
+      "ask": "What was done to it?",
+      "label": "Treatment",
+      "why": "What was done to each structure decides how the arthroscopy is reported.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "cartilage_grade",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only for a cartilage lesion",
+      "ask": "Its grade?",
+      "label": "Cartilage grade",
+      "why": "A cartilage lesion's grade is documented to guide later care.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "repair",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only when a repair or reconstruction was done",
+      "ask": "How was the repair or reconstruction done?",
+      "label": "Repair or reconstruction",
+      "why": "Repairs and reconstructions are reported by the structure and the technique.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "tourniquet",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when a tourniquet was used",
+      "ask": "How long was the tourniquet up?",
+      "label": "Tourniquet time",
+      "why": "The tourniquet time is documented whenever a tourniquet is used.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "assistants",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants and co-surgeons",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own.",
+      "answers": [
+        "not_applicable"
+      ]
+    }
+  ],
+  "clinician_label": "Surgeon"
+}

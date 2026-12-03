@@ -43,7 +43,8 @@ class TemplateDoorTests(template_sign.TemplateSignTests):
                                             json.dumps({'template': offered}), content_type='application/json')
                 self.assertEqual(response.status_code, 200, response.content[:300])
                 job = dm.DictationJob.objects.filter(dictation=dictation).order_by('-id').first()
-                self.assertEqual(job.params, {'template_id': offered, 'template_version': 1})
+                self.assertEqual(job.params, {'template_id': offered,
+                                              'template_version': dict(library.offered(fixed.category))[offered]})
                 dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.CANCELLED)
                 dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.REVIEW)
 

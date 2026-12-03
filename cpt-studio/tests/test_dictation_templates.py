@@ -12,8 +12,10 @@ Each test names the bad shape it fails on:
   sentence's end on a @2 fixed line); this test holds the words: ASSERTING below, read against every template's fixed
   lines, and shown to refuse planted ones;
 - an instruction that invites the writer to add what was not said;
-- a question that asks two things, or asks whether something was present: lane N offers "Not done" and "Not applicable"
-  on every labelled question, so one fixed answer line would speak for two things, or say what nobody said;
+- a question that asks two things, or asks whether something was present, by its marks and words (the structure the
+  question has; whether it asks one thing, its label names that thing and each one-click answer it offers can read true
+  is a judgment of meaning, held by the offline review's pin, tests/test_dictation_template_review.py - round 2's
+  FID2R-1: this file's word check passed "Which joint, on which side?" and pinned it as a control);
 - a template missing an element its standard requires (REQUIRED below: the sections, each a dictated part, and the
   questions each template must carry);
 - each rule of the format's second version broken once, from a valid @2 template;
@@ -108,8 +110,20 @@ def released():
     return [library.load(ref.split('@')[0], int(ref.split('@')[1])) for ref in library.read_ledger()]
 
 
+def offered_templates():
+    """Every template a practice is offered (each category's list, the general set once), as offered: version 2, format
+    @3 (repair 2: the offline review's questions and one-click answers; version 1 stays released, offered no more)."""
+    seen = []
+    for category in CATEGORIES:
+        for pair in library.offered(category):
+            if pair not in seen:
+                seen.append(pair)
+    return [library.load(*pair) for pair in seen]
+
+
 def d562():
-    return [template for template in released() if template.format == library.FORMAT_2]
+    """D562's twenty-five, as offered (every one but gastroenterology's own two)."""
+    return [template for template in offered_templates() if template.specialty != GI]
 
 
 def fixed_lines(template) -> list:
@@ -137,12 +151,17 @@ class LibraryCase(SimpleTestCase):
 class EveryTemplateLoadsTests(LibraryCase):
     def test_every_released_template_loads_validates_and_builds_its_schema_and_text_in_each_category_it_is_offered(self):
         templates = released()
-        self.assertEqual(len(templates), 27)  # gastroenterology's two and D562's twenty-five
+        self.assertEqual(len(templates), 54)  # gastroenterology's two and D562's twenty-five, each at versions 1 and 2
         for template in templates:
             with self.subTest(template=template.ref):
                 library.validate(template.as_data())
                 self.assertEqual(template.sha256, library.sha256_hex(library.canonical(template.as_data())))
-                categories = [category for category in CATEGORIES if (template.id, 1) in library.offered(category)]
+                categories = [category for category in CATEGORIES
+                              if (template.id, template.version) in library.offered(category)]
+                if template.version == 1:  # released, never edited, and offered no more (repair 2)
+                    self.assertEqual(categories, [], 'version 1 is offered')
+                    continue
+                self.assertEqual(template.format, library.FORMAT_3)
                 self.assertTrue(categories, 'offered to no category')
                 for category in categories:
                     others = library.other_templates(template, category)
@@ -201,7 +220,7 @@ class OfferedByCategoryTests(LibraryCase):
                     continue
                 for template_id in OWN[other]:
                     with self.subTest(category=category, template=template_id):
-                        self.assertFalse(library.is_enabled(template_id, 1, category))
+                        self.assertFalse(library.is_enabled(template_id, 2, category))
                         self.assertNotIn(template_id, [t.id for t in library.enabled_templates(category)])
 
     def test_the_offer_names_the_categories_provisioning_makes(self):
@@ -216,7 +235,7 @@ class OfferedByCategoryTests(LibraryCase):
 
     def test_a_category_with_no_list_of_its_own_gets_the_general_set_and_no_category_gets_nothing(self):
         self.assertEqual([template_id for template_id, _ in library.offered('cardiology')], GENERAL)
-        self.assertFalse(library.is_enabled('gi.colonoscopy', 1, 'cardiology'))
+        self.assertFalse(library.is_enabled('gi.colonoscopy', 2, 'cardiology'))
         for nothing in (None, '', 7):
             with self.subTest(category=nothing):
                 with self.assertRaises(library.TemplateUnavailable):
@@ -325,21 +344,21 @@ REQUIRED = {
                    ('levels', 'approach_side', 'interbody_device', 'plate', 'graft', 'level_confirmation',
                     'assistants')),
     'neuro.cranial': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants', 'neuromonitoring', 'drains'),
-                      ('side_location', 'approach', 'navigation', 'bone_flap', 'resection_extent', 'frozen_section',
+                      ('region', 'side', 'approach', 'navigation', 'bone_flap', 'resection_extent', 'frozen_section',
                        'microscope', 'assistants')),
     'neuro.office_visit': (VISIT + ('hpi', 'exam'), ('spine_exam', 'imaging', 'scores', 'data', 'time'),
                            CONSULT + MDM + ('warning_symptoms', 'imaging_reviewed')),
     'ortho.arthroscopy': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants',),
-                          ('joint_side', 'compartments', 'finding_treatment', 'cartilage_grade', 'repair',
+                          ('joint', 'side', 'compartments', 'finding_treatment', 'cartilage_grade', 'repair',
                            'tourniquet', 'assistants')),
     'ortho.arthroplasty': (OPERATIVE + ('implants',), OPERATIVE_OPTIONAL + ('drains',),
-                           ('joint_side', 'conversion_revision', 'revised_components', 'approach', 'fixation',
+                           ('joint', 'side', 'conversion_revision', 'revised_components', 'approach', 'fixation',
                             'component_labels', 'tourniquet', 'navigation', 'clot_prevention', 'assistants')),
     'ortho.fracture_fixation': (OPERATIVE + ('implants',), OPERATIVE_OPTIONAL + ('imaging', 'drains'),
                                 ('classification', 'open_grade', 'treatment', 'fixation', 'debridement',
                                  'neurovascular', 'assistants')),
     'ortho.joint_injection': (('procedure', 'indication', 'technique', 'complications'), ('consent', 'instructions'),
-                              ('joint_side', 'guidance', 'drugs', 'discarded', 'aspirate', 'aspirate_tests')
+                              ('joint', 'side', 'guidance', 'drugs', 'discarded', 'aspirate', 'aspirate_tests')
                               + SAFETY),
     'ortho.office_visit': (VISIT + ('hpi', 'exam'), ('imaging', 'data', 'time'),
                            CONSULT + MDM + ('injury', 'injury_date', 'imaging_reviewed')),
@@ -351,11 +370,11 @@ REQUIRED = {
                     ('legs', 'extent', 'reflux_position', 'reflux_times', 'diameters', 'clot_notified')),
     'vein.thermal_ablation': (('procedure', 'indication', 'anesthesia', 'technique', 'complications'),
                               ('consent', 'findings', 'aftercare'),
-                              ('vein_leg', 'other_vein', 'device', 'tip_position', 'energy', 'length', 'sedation_by',
+                              ('vein', 'leg', 'other_vein', 'device', 'tip_position', 'energy', 'length', 'sedation_by',
                                'sedation_time', 'deep_vein_check') + SAFETY),
     'vein.nonthermal_ablation': (('procedure', 'indication', 'anesthesia', 'technique', 'complications'),
                                  ('consent', 'findings', 'aftercare'),
-                                 ('vein_leg', 'other_vein', 'method', 'agent_amount', 'tip_position', 'sedation_by',
+                                 ('vein', 'leg', 'other_vein', 'method', 'agent_amount', 'tip_position', 'sedation_by',
                                   'sedation_time') + SAFETY),
     'vein.sclerotherapy': (('procedure', 'indication', 'technique', 'complications'), ('consent', 'aftercare'),
                            ('legs', 'veins_per_leg', 'sclerosant_form', 'guidance') + SAFETY),
@@ -455,8 +474,10 @@ class QuestionsTests(LibraryCase):
                     'Did any complication occur?', 'The bougie size'):
             with self.subTest(ask=ask):
                 self.assertTrue(asks_two(ask))
+        # the controls; round 2's FID2R-1 showed this list's "Which joint, on which side?" asks two things - a comma
+        # joins them, which no word check reads; the review pin holds the class (test_dictation_template_review)
         for ask in ('Was informed consent obtained?', 'Was a time-out done before the procedure?',
-                    'Which joint, on which side?', 'Who assisted you or operated with you?'):  # the controls
+                    'Who assisted you or operated with you?'):
             with self.subTest(control=ask):
                 self.assertFalse(asks_two(ask))
 
@@ -598,7 +619,7 @@ class CategoryRouteTests(TestCase):
         return practice, user, doctor_client(user)
 
     def start(self, client, template_id):
-        body = {'client_key': str(uuid.uuid4()), 'template_id': template_id, 'template_version': 1, 'typed': typed(),
+        body = {'client_key': str(uuid.uuid4()), 'template_id': template_id, 'template_version': 2, 'typed': typed(),
                 'synthetic_attestation': True}
         return client.post('/api/dictations', json.dumps(body), content_type='application/json')
 
@@ -619,7 +640,7 @@ class CategoryRouteTests(TestCase):
                 else:
                     made = dm.Dictation.objects.get(pk=response.json()['id'])
                     self.assertEqual((made.template_id, made.template_sha256),
-                                     (template_id, library.load(template_id, 1).sha256))
+                                     (template_id, library.load(template_id, 2).sha256))
 
     def test_the_page_shell_offers_exactly_the_categorys_templates_and_says_which_are_coded(self):
         for slug in ('neurosurgery', 'orthopedic-surgery'):

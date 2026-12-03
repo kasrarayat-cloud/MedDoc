@@ -1,0 +1,432 @@
+{
+  "schema": "dictation-template@3",
+  "id": "gi.egd",
+  "version": 2,
+  "specialty": "gastroenterology",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Upper endoscopy",
+  "print_title": "Upper Endoscopy (EGD) Report",
+  "goes_to_coding": true,
+  "standards": [
+    "QI-ALL-2024",
+    "QI-EGD-2025",
+    "MST-3.0"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One procedure per dictation. Both in one session? Dictate each as its own note.",
+    "Two procedures in one session? Give the sedation times in one note only, and say so in the other."
+  ],
+  "sedation_elsewhere": {
+    "fact": "sedation_time",
+    "choice": "My moderate sedation is documented in the colonoscopy note of this session",
+    "line": "Moderate sedation: documented in the colonoscopy note of this session."
+  },
+  "sections": [
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The procedure planned, and what was done.",
+      "instruct": "Name the procedure that was planned and the procedure that was done, with each intervention, in the doctor's words."
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why; for Barrett's or bleeding, the history.",
+      "instruct": "Write the reason as dictated. Keep earlier findings and dates as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent and time-out, if here.",
+      "instruct": "Write only what was said about informed consent and the team pause."
+    },
+    {
+      "key": "history",
+      "title": "History and examination",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Relevant history, exam.",
+      "instruct": "Write the relevant history and examination as dictated. Do not add an ASA class or an exam finding that was not said."
+    },
+    {
+      "key": "sedation",
+      "title": "Sedation and monitoring",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Who gave sedation; drugs and doses; times.",
+      "instruct": "Write who gave sedation, each drug with its dose and route, and any times, exactly as dictated. If an anesthesia professional gave it, keep that."
+    },
+    {
+      "key": "technique",
+      "title": "Technique and extent",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Route, how far, retroflexion, view, limits.",
+      "instruct": "Write the route, how far the scope was advanced (for example the second part of the duodenum), retroflexion, the quality of the view and any limits, as dictated. If the exam stopped early, keep where and why."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each finding: the organ and where, what, size, grade, what you did.",
+      "instruct": "Write one numbered item per finding, in the order dictated. Keep each finding's organ and site (cm from the incisors in the esophagus), its size, its grade or class (Los Angeles, Prague C and M, ulcer stigmata, EoE reference score) and what was done with which tool, the number of biopsies and the jar, exactly as said. Call an organ normal only if the doctor did."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": false,
+      "movable": true,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Jars, if you list them.",
+      "instruct": "Write one numbered item per jar the doctor named, in the order dictated. Keep the jar, the site, the method and the number of pieces only as said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any adverse event.",
+      "instruct": "Write any adverse event and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "impression",
+      "title": "Impression",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Your impression.",
+      "instruct": "Write the impression as numbered items in the doctor's words. Add no item the doctor did not say."
+    },
+    {
+      "key": "recommendations",
+      "title": "Recommendations",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Plan: pathology, medicines, H. pylori, repeat scope, follow-up.",
+      "instruct": "Write the plan as numbered items in the doctor's words. Never work out an interval or a drug dose."
+    },
+    {
+      "key": "photos",
+      "title": "Photodocumentation",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Landmarks photographed, if you record it.",
+      "instruct": "Write only what was dictated about the photographs taken."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Discharge, if here.",
+      "instruct": "Write the disposition only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "indication",
+      "kind": "quality",
+      "scope": "note",
+      "section": "indication",
+      "applies": "",
+      "ask": "Why was the endoscopy done?",
+      "label": "Indication",
+      "why": "The indication is documented for every procedure.",
+      "answers": []
+    },
+    {
+      "key": "extent_reached",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "How far was the scope advanced: the esophagus, the stomach, or which part of the duodenum?",
+      "label": "Extent reached",
+      "why": "An exam that stops in the esophagus, or does not examine the duodenum, is reported differently.",
+      "answers": []
+    },
+    {
+      "key": "incomplete_reason",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when the second part of the duodenum was not reached",
+      "ask": "Why did the exam stop before the second part of the duodenum?",
+      "label": "Reason the exam stopped early",
+      "why": "Whether a repeat is planned decides how an incomplete exam is reported.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "repeat_planned",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when the second part of the duodenum was not reached",
+      "ask": "Is a repeat endoscopy planned?",
+      "label": "Repeat endoscopy plan",
+      "why": "Whether a repeat is planned decides how an incomplete exam is reported.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "sedation_by",
+      "kind": "coding",
+      "scope": "note",
+      "section": "sedation",
+      "applies": "",
+      "ask": "Who gave sedation: you with a trained observer, an anesthesia professional, or none?",
+      "label": "Sedation given by",
+      "why": "Moderate sedation is reported by the endoscopist only when he gives it, with an independent trained observer.",
+      "answers": []
+    },
+    {
+      "key": "sedation_time",
+      "kind": "coding",
+      "scope": "note",
+      "section": "sedation",
+      "applies": "only when the endoscopist gave moderate sedation",
+      "ask": "Start and stop time of sedation?",
+      "label": "Sedation times",
+      "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "finding_site",
+      "kind": "coding",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "",
+      "ask": "Where: cm from the incisors, or which part of the stomach or duodenum?",
+      "label": "Site",
+      "why": "What was done is reported by where it was done.",
+      "answers": []
+    },
+    {
+      "key": "finding_class",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only for esophagitis, Barrett's esophagus, an ulcer or eosinophilic esophagitis",
+      "ask": "The grade or class: Los Angeles grade, Prague C and M, ulcer stigmata, EoE reference score?",
+      "label": "Grade or class",
+      "why": "The grade or class of these findings is a quality indicator.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "finding_action",
+      "kind": "coding",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when a tool or treatment was used on the finding",
+      "ask": "Which intervention was done on it: biopsy, snare, hot forceps, dilation, banding, injection, bleeding control, ablation, foreign body removal, stent or tube?",
+      "label": "Intervention",
+      "why": "Each intervention is reported differently; biopsies count once however many were taken.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "biopsies",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when biopsies were taken",
+      "ask": "How many biopsies were taken from it?",
+      "label": "Number of biopsies",
+      "why": "The number and site of biopsies are quality indicators for several conditions.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "biopsy_sites",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when biopsies were taken",
+      "ask": "From where were the biopsies taken?",
+      "label": "Biopsy sites",
+      "why": "The number and site of biopsies are quality indicators for several conditions.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "biopsy_jar",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when biopsies were taken",
+      "ask": "In which jar were the biopsies put?",
+      "label": "Biopsy jar",
+      "why": "The number and site of biopsies are quality indicators for several conditions.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "dilation_detail",
+      "kind": "coding",
+      "scope": "note",
+      "section": "findings",
+      "applies": "only when a dilation was done",
+      "ask": "Was the dilation done with a balloon or with a bougie over a wire?",
+      "label": "Dilation method",
+      "why": "Dilations are reported by method and size.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "dilation_sizes",
+      "kind": "coding",
+      "scope": "note",
+      "section": "findings",
+      "applies": "only when a dilation was done",
+      "ask": "Which dilator sizes were used?",
+      "label": "Dilator sizes",
+      "why": "Dilations are reported by method and size.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "dilation_fluoroscopy",
+      "kind": "coding",
+      "scope": "note",
+      "section": "findings",
+      "applies": "only when a dilation was done",
+      "ask": "Was fluoroscopy used for the dilation?",
+      "label": "Fluoroscopy for the dilation",
+      "why": "Dilations are reported by method and size.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "hemostasis_result",
+      "kind": "quality",
+      "scope": "finding",
+      "section": "findings",
+      "applies": "only when bleeding was treated",
+      "ask": "Was hemostasis achieved?",
+      "label": "Hemostasis result",
+      "why": "Whether hemostasis was achieved is a priority quality indicator.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "antithrombotics",
+      "kind": "quality",
+      "scope": "note",
+      "section": "recommendations",
+      "applies": "only when the patient takes blood thinners",
+      "ask": "What was done with the blood thinners before the procedure?",
+      "label": "Blood thinners before the procedure",
+      "why": "The blood thinner plan is a priority quality indicator for every procedure.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "antithrombotics_restart",
+      "kind": "quality",
+      "scope": "note",
+      "section": "recommendations",
+      "applies": "only when the patient takes blood thinners and they were held",
+      "ask": "When should blood thinners be restarted?",
+      "label": "Blood thinner restart",
+      "why": "The blood thinner plan is a priority quality indicator for every procedure.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "photo_landmarks",
+      "kind": "quality",
+      "scope": "note",
+      "section": "photos",
+      "applies": "",
+      "ask": "Were the landmarks photographed?",
+      "label": "Landmark photographs",
+      "why": "Photographs of the landmarks are a priority quality indicator.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "plans",
+      "kind": "quality",
+      "scope": "note",
+      "section": "recommendations",
+      "applies": "only for H. pylori, Los Angeles grade C or D esophagitis, Barrett's esophagus or a premalignant gastric change",
+      "ask": "Which follow-up is planned for the finding: H. pylori treatment, a repeat endoscopy or surveillance?",
+      "label": "Follow-up plan for the finding",
+      "why": "The plan for these findings is a quality indicator.",
+      "answers": [
+        "not_applicable"
+      ]
+    }
+  ],
+  "clinician_label": "Endoscopist"
+}

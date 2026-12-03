@@ -354,12 +354,25 @@ def field_problem(name, value) -> str:
 
 # --- the template and the transcript ----------------------------------------------------------------------------------
 
+def _fact_answers(value):
+    """A question's one-click answers as lane T's record names them: None when it names none (a @1 or @2 record), else
+    a tuple of ANSWER_NOT_DONE and ANSWER_NOT_APPLICABLE; anything else is Unreadable('template')."""
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)) or any(answer not in (ANSWER_NOT_DONE, ANSWER_NOT_APPLICABLE)
+                                                    for answer in value):
+        raise Unreadable('template')
+    return tuple(value)
+
+
 class TemplateView:
     """What the checks read of lane T's template record (a mapping or an object): id, version, title, print_title;
     the clinician line's label (`clinician_label`: lane T's record gives "Endoscopist" for gastroenterology's @1 templates
     and the template's own label for a @2 one, D562; a record without one is read as ENDOSCOPIST); whether it is coded
     (`goes_to_coding`: only a false value, a letter's, is not); sections (key, title, required, shape) in print order;
-    facts (key, scope, section, label, ask, applies); and V1-D-26's fixed line and its choice's words - lane T's
+    facts (key, scope, section, label, ask, applies, and `answers`: lane T's @3 record names the one-click answers each
+    question takes - FID2R-1 and FID2R-2 of round 2 - while a @1 or @2 record names none, read as None: both on a
+    labelled question, as before); and V1-D-26's fixed line and its choice's words - lane T's
     `sedation_elsewhere` {fact, choice, line} when its fact is the sedation time (a @2 template without that question
     holds none), or the flat `sedation_elsewhere_line` / `sedation_elsewhere_choice` (the choice defaulting to the line).
     Anything missing or duplicated is Unreadable('template')."""
@@ -397,7 +410,7 @@ class TemplateView:
                 raise Unreadable('template')
             fact = {'key': key, 'scope': field(entry, 'scope') or 'note', 'section': field(entry, 'section'),
                     'label': field(entry, 'label') or '', 'ask': field(entry, 'ask') or '',
-                    'applies': field(entry, 'applies') or ''}
+                    'applies': field(entry, 'applies') or '', 'answers': _fact_answers(field(entry, 'answers'))}
             self.facts.append(fact)
             self.fact[key] = fact
         line = field(record, 'sedation_elsewhere_line') or ''
@@ -936,7 +949,11 @@ class Evaluation:
         doctor = self.doctor_answers.get((fact['key'], item_id))
         choices = [ANSWER_TYPED]
         if fact['label']:
-            choices += [ANSWER_NOT_DONE, ANSWER_NOT_APPLICABLE]
+            # FID2R-1 and FID2R-2 of round 2: a fixed line is offered only where it can read true, and which can is the
+            # template's data (@3's answers, its reviewer's judgment); a @1 or @2 record names none and takes both
+            offered = fact['answers']
+            choices += [answer for answer in (ANSWER_NOT_DONE, ANSWER_NOT_APPLICABLE)
+                        if offered is None or answer in offered]
         if (fact['key'] == SEDATION_TIME and self.template.sedation_line and len(answers) == 1
                 and answers[0]['status'] == 'not_dictated'):
             choices.append(ANSWER_ELSEWHERE)
