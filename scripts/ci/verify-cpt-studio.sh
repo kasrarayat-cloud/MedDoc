@@ -579,6 +579,31 @@ release3_pins=(
   tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_on_a_line_the_round_asks_about
   tests.test_r3_dx_result.AskedAboutTests.test_asked_about_is_every_line_the_hold_holds
   tests.test_r3_dx_result.AskedAboutTests.test_a_line_the_round_asks_about_is_listed_whatever_its_status
+  # release 4.1, the accuracy follow-up's instruction fixes (D-R41-1 to D-R41-3; the lead's D564): the reader's site-line
+  # sentence in place of "List each code once.", the bilateral and interpretation sentences a paragraph of their own in
+  # both DX texts, each from one constant, no code, digit or example, asking nothing, in neither of release 2's texts;
+  # release 3.2's texts the 3.2 rebuild by their sha256, release 4.1's growth bounded over them; the review's four cases
+  # and other members of each class sent them through the job path, every category, payer and ICD-10 mode, the lines
+  # as the replayed reads wrote them; no module but prompts.py naming them
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_release_3_2_s_texts_are_the_rebuild_without_release_4_1_s_parts
+  tests.test_r3_dx_prompts.GrowthBoundTests.test_release_4_1_grows_each_dx_text_by_its_pinned_bound_alone
+  tests.test_r41_accuracy.SitesSentenceTests.test_the_constant_is_the_decided_sentence
+  tests.test_r41_accuracy.SitesSentenceTests.test_the_reader_takes_it_from_the_one_constant_in_place_of_list_each_code_once
+  tests.test_r41_accuracy.SitesSentenceTests.test_the_checker_is_not_told_it
+  tests.test_r41_accuracy.SitesSentenceTests.test_release_2_s_texts_keep_list_each_code_once_byte_for_byte
+  tests.test_r41_accuracy.SitesSentenceTests.test_it_states_the_principle_and_names_no_modifier_code_or_example
+  tests.test_r41_accuracy.LinesParagraphTests.test_the_constants_are_the_decided_sentences
+  tests.test_r41_accuracy.LinesParagraphTests.test_both_dx_texts_take_them_from_their_constants_and_no_copy
+  tests.test_r41_accuracy.LinesParagraphTests.test_a_paragraph_of_their_own_after_the_claim_paragraph_before_the_icd10_paragraph
+  tests.test_r41_accuracy.LinesParagraphTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r41_accuracy.LinesParagraphTests.test_the_bilateral_sentence_s_reach_and_limits
+  tests.test_r41_accuracy.LinesParagraphTests.test_the_interpretation_sentence_s_reach_and_limits
+  tests.test_r41_accuracy.LinesParagraphTests.test_they_name_no_code_hold_no_digit_give_no_example_and_ask_nothing
+  tests.test_r41_accuracy.OnlyRelease41SentencesTests.test_each_text_gains_release_4_1_s_sentences_and_loses_only_what_they_replace
+  tests.test_r41_accuracy.ReviewCasesTests.test_each_review_case_s_reads_are_told_its_class_s_sentence_and_the_round_holds_what_they_answered
+  tests.test_r41_accuracy.GeneralRuleTests.test_every_member_of_each_class_in_every_category_payer_and_mode_is_told_the_same_sentences
+  tests.test_r41_accuracy.GeneralRuleTests.test_a_round_coded_with_icd10_off_is_sent_release_2_s_texts_with_none_of_them
+  tests.test_r41_accuracy.NoCodeReadsThemTests.test_no_module_but_prompts_names_the_constants_or_holds_their_words
 )
 require_release3_pins() {  # <log>
   local pinned
