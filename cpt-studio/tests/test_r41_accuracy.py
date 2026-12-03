@@ -1,44 +1,39 @@
 """Release 4.1, the accuracy follow-up's instruction fixes (D-R41-1 to D-R41-3; the lead's D564, from the review of the
-owner's second accuracy test, on his "fix the class, not the document", D497 and D358).
+owner's second accuracy test, on his "fix the class, not the document", D497 and D358), as the lead's D604 leaves them.
 
-Three sentences, each one constant of studio/fable/prompts.py that the DX texts read and neither of release 2's
-(D-X-41), each naming no modifier, code or example and asking nothing itself (D511's lesson), and no code reading any
-of them - the coder is unchanged otherwise (D358):
-- D-R41-1, a line per site (SitesSentenceTests): READER_SYSTEM_DX's "List each code once." becomes the principle that a
-  code one unit of which covers one site, done at more than one site, a modifier naming each, is listed once per site
-  with that site's modifier and its own units, since a line's modifiers apply to every unit on it. The review's
-  ORT-230 and ORT-216: two digits merged on one line of two units carrying both digits' modifiers, the second check's
-  line beside it, so approving both billed a digit twice. The checker, which disagreed with both, is not told it;
-  READER_SYSTEM keeps the sentence byte for byte. Narrowed after the mandatory refutation (D-R41-1 as amended;
-  NarrowedSitesTests, OVR-1 and OVR-2): a code whose unit can cover several sites (an area, a length or a quantity
-  summed across them) stays one line, and a procedure done on both sides whose code takes the bilateral modifier is
-  listed as D-R41-2 says - the sentence states that precedence, since the reader is sent both.
-- D-R41-2, a procedure on both sides (LinesParagraphTests): one line with the bilateral modifier when the code takes
-  it, an add-on code too, unless the practice has said its payer wants a line per side; a unit never stands for a
-  side. The review's NEU-227: an add-on code done on both sides billed as two units with no side, by both reads.
-  Amended by the lead's D597 (round 2 of the refutation; PairedSitesTests) and restated by his D601 (its re-check's
-  R2C-1; CountedUnitsTests): its units count what the code counts, each one done on both sides, the structures one unit
-  covers on a side counting as one, and what is done on one side only, beyond what pairs with the other side, is its
-  own line - never units counted in sites.
-- D-R41-3, an interpretation billed apart (LinesParagraphTests): a radiological supervision and interpretation is billed
-  apart from the procedure only when the document states what the images showed. The review's GI-227: such a line
-  billed ready on "images interpreted by me" with no findings; GI-209, held for want of an interpretation, the model.
-Against release 3.2's texts the DX texts gain exactly these three sentences and lose exactly "List each code once."
+D-R41-1 (a line per site, the reader's "List each code once." replaced) and D-R41-2 (a procedure done on both sides, one
+line with the bilateral modifier) are REVERTED for release 4.1 - D601's pre-decided fallback, after four rounds of
+refutation each found an over-reach in their wording: OVR-1 and OVR-2 (the first refutation), SENT-1 (its second
+round), R2C-1 (the re-check of the second repair), and the third repair's own named residual (different structures,
+one on each side, read as one bilateral unit). They return only after a paid probe measures the live model on the shapes
+those rounds found, with a sentence written against that evidence. RevertedSentencesTests: prompts.py holds neither
+constant and no string of it holds their words; each DX text is main 3d74dea8's byte for byte (the 3.2 rebuild, by the
+sha256 the live revisions since release 3.2's install send) with exactly D-R41-3's paragraph after the claim paragraph;
+the reader's status paragraph is main's again ("List each code once."); release 2's texts keep it byte for byte; and no
+version of either sentence, nor any of their words, reaches either read. RevertedShapesTests: the shapes the paid probe
+must measure - unequal sites per side, plural descriptors, different structures one on each side, summed areas -
+are sent neither sentence through the shipped job path, the round holding what the replayed reads wrote.
+
+D-R41-3, an interpretation billed apart (LinesParagraphTests), stays: a radiological supervision and interpretation is
+billed apart from the procedure only when the document states what the images showed - one constant of
+studio/fable/prompts.py, a paragraph of its own in both DX texts after the claim paragraph, naming no modifier, code or
+example and asking nothing (D511's lesson), in neither of release 2's texts (D-X-41); no code reads it (D358). The
+review's GI-227: such a line billed ready on "images interpreted by me" with no findings; GI-209, held for want of an
+interpretation, the model. Against release 3.2's texts the DX texts gain exactly that sentence and lose nothing
 (OnlyRelease41SentencesTests).
 
 The review's cases replayed (ReviewCasesTests): each through the shipped job path with a fake coder answering what the
-live round's reads answered (the lines' codes, modifiers, units and statuses, in synthetic answers of this module's own
-words - never the owner's documents), with the settings live runs - ICD10 'checker', the answer step off, every
-category. Each asserts what the reads are sent - the class's sentence in the very request, from its constant - and that
-the round still holds what the replayed answers say: no code splits, merges, adds a modifier or holds a line for these
-classes; only the instruction can change the reads' answers, which a paid re-check measures, never these tests. The
-class's rule beyond the review's documents (GeneralRuleTests): rounds of every category, payer and ICD-10 mode, with
-other members of each class - fingers, toes, eyelids and coronary arteries; a bilateral primary and add-on of other
-procedures; a supervision and interpretation with its findings - are sent the same three sentences, and a round coded
-with ICD-10 off release 2's texts with none of them.
+live round's reads answered (synthetic answers in this module's words - never the owner's documents), with the settings
+live runs - ICD10 'checker', the answer step off, every category: GI-227's reads are sent D-R41-3's sentence;
+ORT-230's, ORT-216's and NEU-227's are sent main's texts again, neither reverted sentence - the state release 4.1
+accepts until paid evidence - and every round holds what the replayed answers say: no code splits, merges, adds a
+modifier or holds a line for these classes. The rule beyond the review's documents (GeneralRuleTests): rounds of every category, payer and
+ICD-10 mode, other members of each class, are sent D-R41-3 and neither reverted sentence; a round coded with ICD-10 off
+release 2's texts.
 
-Failing first: on 3d74dea8 (release 4's records, the texts live sends) every test here fails - the reads are sent no
-such sentence. Synthetic data only; nothing reaches the network."""
+Failing first: on 7fa60f273 (the third repair's head) every test of RevertedSentencesTests and RevertedShapesTests,
+and each replay's absence check, fails - its texts carry both sentences. Synthetic data only; nothing reaches the
+network."""
 import hashlib
 import re
 from pathlib import Path
@@ -51,99 +46,133 @@ from studio.fable import prompts
 from tests import test_r3_dx_job as dxjob
 from tests.support import coding as f
 from tests.support import rounds as r
-from tests.test_r3_dx_prompts import (BILATERAL, CHECKER_INSERTED, CHECKER_REPLACED, CHECKER_SYSTEM_DX_R32_SHA256,
-                                      CLAIM, INTERPRETATION, LINES_R41, READER_INSERTED, READER_REPLACED,
-                                      READER_SYSTEM_DX_R32_SHA256, READER_SYSTEM_SHA256, SITES, STATUS_ONCE,
-                                      codes_or_digits, literals_holding, names_in, rebuilt, sentences)
+from tests.test_r3_dx_prompts import (CHECKER_INSERTED, CHECKER_REPLACED, CHECKER_SYSTEM_DX_R32_SHA256, CLAIM,
+                                      INTERPRETATION, LINES_R41, READER_INSERTED, READER_REPLACED,
+                                      READER_SYSTEM_DX_R32_SHA256, READER_SYSTEM_SHA256, STATUS_ONCE, codes_or_digits,
+                                      literals_holding, names_in, rebuilt, sentences)
 
 # the settings the live site runs since release 3.2's install (ops/install.py: ICD10 'checker', AUTO_ANSWER 'off',
 # FEATURE_SPECIALTIES ('all',)); CMS_FACTS as release 4 installs it, off (its switch-on changes no text)
 LIVE = override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',), CMS_FACTS='off')
 EXAMPLE_WORDS = ('for example', 'e.g.', 'such as', 'like ')
-# the lead's D601 (the re-check of the second repair, R2C-1): the bilateral line's units count what the code counts -
-# the words both reads must be sent, and D597's, which counted them in sites and must be sent to neither
-COUNTED_WORDS = ('Its units count what the code counts, each one done on both sides',
-                 '(the structures one unit covers on a side count as one)',
-                 'what is done on one side only, beyond what pairs with the other side, is its own line with the '
-                 'modifier naming its side or site')
-SITE_COUNTING_WORDS = ('one site done on both sides', 'the same site on each', 'more units than such sites',
-                       'a site done on one side only')
-CONSTANTS = {'_SITES': SITES, '_BILATERAL': BILATERAL, '_INTERPRETATION': INTERPRETATION}
+CONSTANTS = {'_INTERPRETATION': INTERPRETATION}
+# the lead's D604: the two reverted sentences, every version prompts.py sent on this branch - the build's (73ede8cab),
+# the first repair's narrowed site sentence, the second's (D597) and the third's (D601) bilateral ones; none may reach
+# either read
+REVERTED = {
+    '_SITES': (
+        "List each code once, but when a code is done at more than one site and a modifier names each site, list it "
+        "once per site, with that site's modifier and its own units: a line's modifiers apply to every unit on it.",
+        "List each code once, but when one unit of a code covers one site and the code is done at more than one site, "
+        "a modifier naming each site, list it once per site, with that site's modifier and its own units: a line's "
+        "modifiers apply to every unit on it. A code whose unit can cover several sites, counting an area, a length or "
+        "a quantity summed across them, stays one line, and a procedure done on both sides whose code takes the "
+        "bilateral modifier is listed as said above."),
+    '_BILATERAL': (
+        "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with "
+        "that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side.",
+        "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with "
+        "that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side. "
+        "Each unit of that line is one site done on both sides, the same site on each, so it never has more units than "
+        "such sites, and a site done on one side only is a line of its own with the modifier naming its site or side.",
+        "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with "
+        "that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side. "
+        "Its units count what the code counts, each one done on both sides (the structures one unit covers on a side "
+        "count as one), and what is done on one side only, beyond what pairs with the other side, is its own line with "
+        "the modifier naming its side or site."),
+}
+REVERTED_SENTENCES = tuple(part for versions in REVERTED.values() for version in versions
+                           for part in sentences(version))
+# their words, which main's DX texts never held (checked in each text, and in no string of prompts.py)
+REVERTED_WORDS = ('List each code once, but', 'once per site', 'a unit never stands', 'what the code counts',
+                  'site done on both sides', 'beyond what pairs', 'bilateral', 'both sides', 'per site',
+                  'modifier naming')
+LITERAL_WORDS = REVERTED_WORDS[:6]  # (the module docstring names the reverted classes, so not the shorter words)
 
 
 def constant(name):
-    """prompts.py's module-level ``name``, or None where it has none (the base tree: a failure, never an error)."""
+    """prompts.py's module-level ``name``, or None where it has none."""
     return vars(prompts).get(name)
 
 
 def release_32(name):
-    """Release 3.2's DX text ``name``, rebuilt from release 2's with release 3.2's parts (tests/test_r3_dx_prompts.py)."""
+    """Release 3.2's DX text ``name`` - main 3d74dea8's, what the live revisions since release 3.2's install send -
+    rebuilt from release 2's with release 3.2's parts (tests/test_r3_dx_prompts.py)."""
     parts = {'READER_SYSTEM_DX': (prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED),
              'CHECKER_SYSTEM_DX': (prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED)}[name]
     return rebuilt(*parts, AssertionError)
 
 
-class SitesSentenceTests(SimpleTestCase):
-    """D-R41-1: one constant, in READER_SYSTEM_DX's status paragraph in place of "List each code once.", nowhere else."""
+class RevertedSentencesTests(SimpleTestCase):
+    """The lead's D604 (D601's fallback): D-R41-1 and D-R41-2 out of release 4.1 - each DX text is main's, byte for
+    byte, with exactly D-R41-3's paragraph."""
 
-    def test_the_constant_is_the_decided_sentence(self):
-        self.assertEqual(constant('_SITES'), SITES)
+    def test_prompts_holds_neither_constant_and_no_string_of_it_holds_their_words(self):
+        for name in ('_SITES', '_BILATERAL'):
+            with self.subTest(name=name):
+                self.assertIsNone(constant(name))
+                for text in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+                    self.assertNotIn(name, names_in(text))
+        for words in LITERAL_WORDS:
+            with self.subTest(words=words):
+                self.assertEqual(literals_holding(words), 0)
 
-    def test_the_reader_takes_it_from_the_one_constant_in_place_of_list_each_code_once(self):
-        self.assertIn('_SITES', names_in('READER_SYSTEM_DX'))
-        self.assertEqual(literals_holding('once per site, with that site'), 1)  # the constant's own, no copy
-        self.assertEqual(prompts.READER_SYSTEM_DX.count(SITES), 1)
-        self.assertNotIn(STATUS_ONCE, sentences(prompts.READER_SYSTEM_DX))
-        # the status paragraph is release 3.2's with exactly that sentence replaced; its diagnosis sentences kept
+    def test_each_dx_text_is_main_s_byte_for_byte_with_exactly_the_interpretation_paragraph(self):
+        for name, sha256 in (('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256),
+                             ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256)):
+            main = release_32(name)
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256(main.encode('utf-8')).hexdigest(), sha256)  # main 3d74dea8's text
+                self.assertEqual(main.count(f'\n\n{CLAIM}\n\n'), 1)
+                self.assertEqual(text, main.replace(f'\n\n{CLAIM}\n\n', f'\n\n{CLAIM}\n\n{INTERPRETATION}\n\n', 1))
+                # and the other way round: the paragraph taken out, what is left is main's text, byte for byte
+                self.assertEqual(text.count(f'\n\n{INTERPRETATION}'), 1)
+                left = text.replace(f'\n\n{INTERPRETATION}', '', 1)
+                self.assertEqual(hashlib.sha256(left.encode('utf-8')).hexdigest(), sha256)
+                self.assertEqual(len(text) - len(main), len(INTERPRETATION) + 2)
+
+    def test_the_reader_lists_each_code_once_as_main_does(self):
         old = [part for part in release_32('READER_SYSTEM_DX').split('\n\n') if part.startswith('Status meanings.')]
         new = [part for part in prompts.READER_SYSTEM_DX.split('\n\n') if part.startswith('Status meanings.')]
         self.assertEqual(len(old), 1)
-        self.assertEqual(new, [old[0].replace(f' {STATUS_ONCE} ', f' {SITES} ', 1)])
-        self.assertTrue(new[0].endswith(f'{SITES} The same meanings hold for each diagnosis. List each diagnosis once.'))
-
-    def test_the_checker_is_not_told_it(self):
-        # the second check disagreed with both merged lines (ORT-230, ORT-216): its text is release 3.2's but for D-R41-2
-        # and D-R41-3's paragraph
-        self.assertNotIn('_SITES', names_in('CHECKER_SYSTEM_DX'))
-        self.assertNotIn(SITES, prompts.CHECKER_SYSTEM_DX)
-        self.assertNotIn('once per site', prompts.CHECKER_SYSTEM_DX)
+        self.assertEqual(new, old)
+        self.assertTrue(new[0].endswith(f'{STATUS_ONCE} The same meanings hold for each diagnosis. '
+                                        'List each diagnosis once.'))
+        self.assertIn(STATUS_ONCE, sentences(prompts.READER_SYSTEM_DX))
 
     def test_release_2_s_texts_keep_list_each_code_once_byte_for_byte(self):
         self.assertEqual(hashlib.sha256(prompts.READER_SYSTEM.encode('utf-8')).hexdigest(), READER_SYSTEM_SHA256)
         self.assertTrue(prompts.READER_SYSTEM.endswith(f'with the reason. {STATUS_ONCE}'))
         for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
             with self.subTest(name=name):
-                self.assertNotIn('once per site', getattr(prompts, name))
+                for words in REVERTED_WORDS:
+                    self.assertNotIn(words, getattr(prompts, name))
 
-    def test_it_states_the_principle_and_names_no_modifier_code_or_example(self):
-        found = constant('_SITES') or ''
-        for words in ('List each code once', 'when one unit of a code covers one site', 'more than one site, a modifier '
-                      'naming each site', 'once per site', "with that site's modifier and its own units",
-                      "a line's modifiers apply to every unit on it"):
-            with self.subTest(words=words):
-                self.assertIn(words, found)
-        self.assertEqual(codes_or_digits(found), [])
-        for words in EXAMPLE_WORDS + ('digit', 'finger', ' toe', 'eyelid', 'coronary', 'debridement', 'repair', ' ask'):
-            with self.subTest(absent=words):
-                self.assertNotIn(words, found.lower())
-        # the principle, then what stays one line (D-R41-1 as amended): two sentences
-        self.assertEqual(len(sentences(found)), 2)
+    def test_no_version_of_either_sentence_nor_any_of_their_words_reaches_either_read(self):
+        self.assertEqual(len(REVERTED_SENTENCES), 8)  # control: every version's sentences are counted
+        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                for part in REVERTED_SENTENCES:
+                    self.assertNotIn(part, text)
+                for words in REVERTED_WORDS:
+                    self.assertNotIn(words, text)
 
 
 class LinesParagraphTests(SimpleTestCase):
-    """D-R41-2 and D-R41-3: two constants, a paragraph of their own in both DX texts after the claim paragraph and
-    before the ICD-10-CM one, in neither of release 2's."""
+    """D-R41-3: one constant, a paragraph of its own in both DX texts after the claim paragraph and before the ICD-10-CM
+    one, in neither of release 2's (D-R41-2's sentence shared the paragraph until the lead's D604 reverted it)."""
 
     def test_the_constants_are_the_decided_sentences(self):
-        self.assertEqual((constant('_BILATERAL'), constant('_INTERPRETATION')), (BILATERAL, INTERPRETATION))
+        self.assertEqual(constant('_INTERPRETATION'), INTERPRETATION)
+        self.assertEqual(LINES_R41, INTERPRETATION)  # the paragraph is the sentence alone
 
     def test_both_dx_texts_take_them_from_their_constants_and_no_copy(self):
         for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
             with self.subTest(name=name):
-                self.assertTrue({'_BILATERAL', '_INTERPRETATION'} <= set(names_in(name)))
-                self.assertEqual(getattr(prompts, name).count(BILATERAL), 1)
+                self.assertIn('_INTERPRETATION', names_in(name))
                 self.assertEqual(getattr(prompts, name).count(INTERPRETATION), 1)
-        self.assertEqual(literals_holding('a unit never stands'), 1)
         self.assertEqual(literals_holding('supervision and interpretation apart'), 1)
 
     def test_a_paragraph_of_their_own_after_the_claim_paragraph_before_the_icd10_paragraph(self):
@@ -162,19 +191,6 @@ class LinesParagraphTests(SimpleTestCase):
                 for words in ('bilateral', 'a unit never stands', 'supervision and interpretation', 'images showed'):
                     self.assertNotIn(words, getattr(prompts, name))
 
-    def test_the_bilateral_sentence_s_reach_and_limits(self):
-        found = constant('_BILATERAL') or ''
-        for words in ('done on both sides', 'whose code takes the bilateral modifier', 'an add-on code too',
-                      'is one line with that modifier', 'unless the practice has said its payer wants a line per side',
-                      'a unit never stands for a side',
-                      # the lead's D597 as his D601 restates it: units count what the code counts
-                      *COUNTED_WORDS):
-            with self.subTest(words=words):
-                self.assertIn(words, found)
-        for words in SITE_COUNTING_WORDS:
-            with self.subTest(gone=words):
-                self.assertNotIn(words, found)
-
     def test_the_interpretation_sentence_s_reach_and_limits(self):
         found = constant('_INTERPRETATION') or ''
         for words in ('radiological supervision and interpretation', 'apart from the procedure',
@@ -184,27 +200,24 @@ class LinesParagraphTests(SimpleTestCase):
         self.assertNotIn('guidance', found)  # imaging guidance is no supervision and interpretation: untouched
 
     def test_they_name_no_code_hold_no_digit_give_no_example_and_ask_nothing(self):
-        for name, count in (('_BILATERAL', 2), ('_INTERPRETATION', 1)):  # (the bilateral sentence two since D597)
-            found = constant(name) or ''
-            with self.subTest(name=name):
-                self.assertTrue(found)
-                self.assertEqual(codes_or_digits(found), [])
-                self.assertEqual(len(sentences(found)), count)
-                for words in EXAMPLE_WORDS + (' ask', 'question'):
-                    self.assertNotIn(words, found.lower())
+        found = constant('_INTERPRETATION') or ''
+        self.assertTrue(found)
+        self.assertEqual(codes_or_digits(found), [])
+        self.assertEqual(len(sentences(found)), 1)
+        for words in EXAMPLE_WORDS + (' ask', 'question'):
+            with self.subTest(words=words):
+                self.assertNotIn(words, found.lower())
 
 
 class OnlyRelease41SentencesTests(SimpleTestCase):
-    """Against release 3.2's texts (the 3.2 rebuild, by its sha256: what live sends since release 3.2's install), each
-    DX text gains exactly release 4.1's sentences, in order, and loses exactly the one the reader's replaces."""
+    """Against release 3.2's texts (main's - the 3.2 rebuild, by its sha256: what live sends since release 3.2's
+    install), each DX text gains exactly D-R41-3's sentence and loses nothing (the lead's D604: the reader's "List each
+    code once." is back, the site and bilateral sentences out)."""
 
     def test_each_text_gains_release_4_1_s_sentences_and_loses_only_what_they_replace(self):
         for name, sha256, gained, lost in (
-                # (the narrowed site sentence is two sentences, D-R41-1 as amended; the bilateral one two since the
-                # lead's D597)
-                ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256,
-                 [*sentences(BILATERAL), INTERPRETATION, *sentences(SITES)], [STATUS_ONCE]),
-                ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256, [*sentences(BILATERAL), INTERPRETATION], [])):
+                ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256, [INTERPRETATION], []),
+                ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256, [INTERPRETATION], [])):
             text_32 = release_32(name)
             old, new = sentences(text_32), sentences(getattr(prompts, name))
             with self.subTest(name=name):
@@ -266,9 +279,9 @@ REVIEW_CASES = {
         [('L1', '45347', [], 1, 'ready'), ('L2', '74360', ['26'], 1, 'ready'), ('L3', '45389', [], 1, 'not_supported'),
          ('L4', '45340', [], 1, 'not_supported')]),
 }
-# which sentence each case's class is: the reader's alone (D-R41-1) or both reads' (D-R41-2, D-R41-3)
-CASE_SENTENCES = {'ORT-230': ('_SITES',), 'ORT-216': ('_SITES',), 'NEU-227': ('_BILATERAL',),
-                  'GI-227': ('_INTERPRETATION',)}
+# which sentence each case's class is sent: D-R41-3's for GI-227; none for ORT-230, ORT-216 (D-R41-1's class) and
+# NEU-227 (D-R41-2's), whose sentences the lead's D604 reverted - their reads are sent main's texts again
+CASE_SENTENCES = {'ORT-230': (), 'ORT-216': (), 'NEU-227': (), 'GI-227': ('_INTERPRETATION',)}
 
 
 class RoundCase(dxjob.DiagnosisJobCase):
@@ -283,10 +296,16 @@ class RoundCase(dxjob.DiagnosisJobCase):
         enc = f.encounter(ws, self.user, service_date='2026-10-05', insurance=insurance)
         return self.code(enc, f.upload(enc, self.user), reader, checker)
 
+    def assert_reverted_absent(self, *systems):
+        """No version of a reverted sentence, nor any of their words, in any of ``systems`` (the lead's D604)."""
+        for system in systems:
+            for part in REVERTED_SENTENCES + REVERTED_WORDS:
+                self.assertNotIn(part, system)
+
     def assert_told(self, fake, names):
-        """Each name's sentence is in the request the reader is sent and, but for _SITES, the checker's - once, as its
-        constant has it (None on a tree that has none: a failure); and the reader is no longer told "List each code
-        once." as a sentence of its own."""
+        """The reader and the checker are sent the DX texts, each name's sentence in both once, as its constant has it;
+        neither read is sent a reverted sentence or its words; and the reader is told "List each code once." as main
+        tells it."""
         (reader_role, reader_system, _), (checker_role, checker_system, _) = self.texts(fake)
         self.assertEqual((reader_role, checker_role), ('reader', 'checker'))
         self.assertEqual((reader_system, checker_system), (prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX))
@@ -295,17 +314,19 @@ class RoundCase(dxjob.DiagnosisJobCase):
             with self.subTest(sentence=name):
                 self.assertEqual(constant(name), sentence)
                 self.assertEqual(reader_system.count(sentence), 1)
-                self.assertEqual(checker_system.count(sentence), 0 if name == '_SITES' else 1)
-        self.assertNotIn(STATUS_ONCE, sentences(reader_system))
+                self.assertEqual(checker_system.count(sentence), 1)
+        self.assert_reverted_absent(reader_system, checker_system)
+        self.assertIn(STATUS_ONCE, sentences(reader_system))
 
     def lines(self, round_):
         return [(row['line'], row['code'], row['modifiers'], row['units'], row['status']) for row in round_.codes]
 
 
 class ReviewCasesTests(RoundCase):
-    """The review's four cases, replayed: what the reads are told, and what the round holds of the replayed answers."""
+    """The review's four cases, replayed: what the reads are told - D-R41-3's sentence for GI-227, main's texts again
+    for the three whose classes the lead's D604 reverted - and what the round holds of the replayed answers."""
 
-    def test_each_review_case_s_reads_are_told_its_class_s_sentence_and_the_round_holds_what_they_answered(self):
+    def test_each_review_case_s_reads_are_told_what_release_4_1_sends_and_the_round_holds_what_they_answered(self):
         for case, (slug, insurance, codes, reviews, missed, live_lines) in REVIEW_CASES.items():
             reader = f.reader_result(codes, diagnoses=[f.diagnosis('Z00.00', 'ready')])
             checker = f.checker_result(reviews, missed=missed, diagnosis_reviews=[f.dx_review('D1', 'Z00.00')])
@@ -322,8 +343,8 @@ class ReviewCasesTests(RoundCase):
 BEYOND = {
     'fingers': (f.ORTHOPEDICS, 'medicare', 'checker', [synthetic_code('26055', units=2, modifiers=('F2', 'F3'))]),
     'toes': (f.ORTHOPEDICS, 'medicaid', 'on', [synthetic_code('28285', units=3, modifiers=('TA', 'T1', 'T2'))]),
-    # (REPAIR-1, OVR-1: 'eyelids' was 15823 on E1 and E3 - both upper eyelids, a bilateral procedure, which D-R41-2
-    # governs, not a member of the site class; it stays here as what it is)
+    # (REPAIR-1, OVR-1: 'eyelids' was 15823 on E1 and E3 - both upper eyelids, a bilateral procedure, not a member of
+    # the site class; it stays here as what it is - and since the lead's D604 it is told neither reverted sentence)
     'both upper eyelids': (f.SYNTHETIC_CATEGORY, 'commercial', 'checker', [synthetic_code('15823', modifiers=('50',))]),
     'coronary arteries': (f.SYNTHETIC_CATEGORY, None, 'on', [synthetic_code('92928', units=2, modifiers=('LD', 'RC'))]),
     'a bilateral primary': (f.ORTHOPEDICS, 'commercial', 'checker', [synthetic_code('20610', units=2)]),
@@ -337,8 +358,9 @@ BEYOND = {
 
 
 class GeneralRuleTests(RoundCase):
-    """The class's rule beyond the review's documents: every round coded with ICD-10 on - every category, payer and
-    mode, any member of each class - is told the same three sentences; a round coded with ICD-10 off none."""
+    """The rule beyond the review's documents: every round coded with ICD-10 on - every category, payer and mode, any
+    member of each class - is sent D-R41-3's sentence and neither reverted one (the lead's D604); a round coded with
+    ICD-10 off none."""
 
     def test_every_member_of_each_class_in_every_category_payer_and_mode_is_told_the_same_sentences(self):
         for case, (slug, insurance, mode, codes) in BEYOND.items():
@@ -350,7 +372,7 @@ class GeneralRuleTests(RoundCase):
             with self.subTest(case=case), override_settings(ICD10=mode, AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',)):
                 round_, fake = self.round_of(slug, insurance, reader, checker)
                 self.assertEqual(round_.context['icd10'], mode)
-                self.assert_told(fake, ('_SITES', '_BILATERAL', '_INTERPRETATION'))
+                self.assert_told(fake, ('_INTERPRETATION',))
                 # no code acts on the class: each line stays as the replayed reads wrote it
                 self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
                                  [(item['code'], item['modifiers'], item['units']) for item in codes])
@@ -368,196 +390,64 @@ class GeneralRuleTests(RoundCase):
                     for sentence in CONSTANTS.values():
                         self.assertNotIn(sentence, system)
                 self.assertIn(STATUS_ONCE, sentences(systems[0]))
+                self.assert_reverted_absent(*systems)
 
 
-# The refutation's OVR-1 and OVR-2 (wf_cd610696-393; its overreach lens's synthetic notes): (category, insurance, the
-# replayed reader's lines as the narrowed sentence directs - one line each -, what the round must hold)
-NARROWED = {
-    'OVR-1: carpal tunnel release, both wrists (bilateral indicator 1)': (
-        f.ORTHOPEDICS, 'medicare', [synthetic_code('64721', modifiers=('50',))], [('64721', ['50'], 1)]),
-    'OVR-1: distal first metatarsal osteotomy, both great toes': (
-        f.ORTHOPEDICS, 'commercial', [synthetic_code('28296', modifiers=('50',))], [('28296', ['50'], 1)]),
-    'OVR-1: both upper eyelids': (
-        f.SYNTHETIC_CATEGORY, 'medicare', [synthetic_code('15823', modifiers=('50',))], [('15823', ['50'], 1)]),
-    'OVR-2: debridement of two leg ulcers of one depth, the area summed': (
-        f.SYNTHETIC_CATEGORY, 'medicare', [synthetic_code('11042')], [('11042', [], 1)]),
-    'OVR-2: a decompression on both sides of one segment (bilateral indicator 2)': (
-        f.NEUROSURGERY, 'medicare', [synthetic_code('63047')], [('63047', [], 1)]),
-    'the class itself: two toes of one foot, a line each': (
-        f.ORTHOPEDICS, 'commercial', [synthetic_code('28285', modifiers=('T6',)), synthetic_code('28285', modifiers=('T7',))],
-        [('28285', ['T6'], 1), ('28285', ['T7'], 1)]),
-}
 
-
-class NarrowedSitesTests(RoundCase):
-    """D-R41-1 as amended (OVR-1, OVR-2): the site sentence never splits a procedure done on both sides that the
-    bilateral sentence governs, nor a code whose units count an area, a length or a quantity summed across its sites -
-    it says so itself, by principle (no code, modifier or example), so the reader, sent both sentences, is told which
-    one governs; the checker, told the bilateral sentence alone, is still not told it."""
-
-    def test_the_sentence_states_its_two_limits_and_yields_to_the_bilateral_sentence(self):
-        found = constant('_SITES') or ''
-        for words in ('when one unit of a code covers one site',
-                      'A code whose unit can cover several sites, counting an area, a length or a quantity summed '
-                      'across them, stays one line',
-                      'a procedure done on both sides whose code takes the bilateral modifier is listed as said above'):
-            with self.subTest(words=words):
-                self.assertIn(words, found)
-        # "as said above" is true where the reader reads it: the bilateral sentence's paragraph comes before it
-        text = prompts.READER_SYSTEM_DX
-        self.assertLess(text.index(BILATERAL), text.index(found) if found in text else -1)
-        # the bilateral sentence is unchanged, and the checker is told it alone
-        self.assertEqual(constant('_BILATERAL'), BILATERAL)
-        self.assertNotIn(found, prompts.CHECKER_SYSTEM_DX)
-
-    def test_the_refutation_s_cases_reads_are_told_it_and_the_round_holds_one_line_each(self):
-        for case, (slug, insurance, codes, held) in NARROWED.items():
-            reader = f.reader_result(codes, diagnoses=[f.diagnosis('Z00.00', 'ready')])
-            checker = f.checker_result([synthetic_review(f'L{n}', item['code'], units=item['units'],
-                                                         modifiers=item['modifiers'])
-                                        for n, item in enumerate(codes, start=1)],
-                                       diagnosis_reviews=[f.dx_review('D1', 'Z00.00')])
-            with self.subTest(case=case), LIVE:
-                round_, fake = self.round_of(slug, insurance, reader, checker)
-                self.assertEqual(round_.state, models.CodingRound.DONE)
-                (_, reader_system, _), (_, checker_system, _) = self.texts(fake)
-                self.assertIn('A code whose unit can cover several sites', reader_system)
-                self.assertIn('is listed as said above', reader_system)
-                self.assertEqual(reader_system.count(BILATERAL), 1)
-                self.assertEqual(checker_system.count(BILATERAL), 1)
-                self.assertNotIn('A code whose unit can cover several sites', checker_system)
-                # no code acts on the sentence (D358): the round holds the replayed lines, all ready
-                self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
-                                 [(code, list(modifiers), units) for code, modifiers, units in held])
-                self.assertEqual({row['status'] for row in round_.codes}, {'ready'})
-
-
-# Round 2 of the refutation, SENT-1, and the lead's D597 (D-R41-2 as amended): a code that takes the bilateral modifier
-# done on both sides with unequal sites per side - the lens's shapes (its synthetic notes, refute-2/sentences) - and the
-# controls that must stay right: (category, insurance, the replayed lines as the amended sentence directs them - one
-# unit per pair of matching sites on the bilateral line, an unpaired site its own line with its modifier -, what the
-# round must hold: code, modifiers, units)
-PAIRED = {
-    'hammertoe: the left 2nd and 3rd toes and the right 2nd toe (one pair, one toe alone)': (
+# The lead's D604: the shapes the four rounds found, which a paid probe of the live model must measure before classes 1
+# and 2 return (beside the review's ORT-230, ORT-216 and NEU-227, replayed above): (category, insurance, the replayed
+# reads' lines - one plausible answer each, synthetic, never coding advice -, what the round must hold). Each is sent
+# main's texts with D-R41-3's paragraph alone.
+SHAPES = {
+    'unequal sites per side: the left 2nd and 3rd toes and the right 2nd toe': (
         f.ORTHOPEDICS, 'medicare',
-        [synthetic_code('28285', modifiers=('50',)), synthetic_code('28285', modifiers=('T2',))],
-        [('28285', ['50'], 1), ('28285', ['T2'], 1)]),
-    'tendon sheaths: the right middle and ring fingers and the left middle finger': (
+        [synthetic_code('28285', modifiers=('T1',)), synthetic_code('28285', modifiers=('T2',)),
+         synthetic_code('28285', modifiers=('T6',))],
+        [('28285', ['T1'], 1), ('28285', ['T2'], 1), ('28285', ['T6'], 1)]),
+    'unequal sites per side: the right middle and ring fingers\' tendon sheaths and the left middle\'s': (
         f.ORTHOPEDICS, 'commercial',
-        [synthetic_code('20550', modifiers=('50',)), synthetic_code('20550', modifiers=('F8',))],
-        [('20550', ['50'], 1), ('20550', ['F8'], 1)]),
-    'puncta: the right lower, the left lower and the right upper': (
+        [synthetic_code('20550', modifiers=('F7',)), synthetic_code('20550', modifiers=('F8',)),
+         synthetic_code('20550', modifiers=('F2',))],
+        [('20550', ['F7'], 1), ('20550', ['F8'], 1), ('20550', ['F2'], 1)]),
+    'unequal sites per side: three puncta, two on the right': (
         f.SYNTHETIC_CATEGORY, 'medicare',
-        [synthetic_code('68761', modifiers=('50',)), synthetic_code('68761', modifiers=('E3',))],
-        [('68761', ['50'], 1), ('68761', ['E3'], 1)]),
-    'an additional level on both sides and another on the right alone': (
+        [synthetic_code('68761', modifiers=('E4',)), synthetic_code('68761', modifiers=('E2',)),
+         synthetic_code('68761', modifiers=('E3',))],
+        [('68761', ['E4'], 1), ('68761', ['E2'], 1), ('68761', ['E3'], 1)]),
+    'unequal levels: an additional level on both sides and another on the right alone': (
         f.NEUROSURGERY, 'commercial',
         [synthetic_code('64483', modifiers=('50',)), synthetic_code('64484', modifiers=('50',)),
          synthetic_code('64484', modifiers=('RT',))],
         [('64483', ['50'], 1), ('64484', ['50'], 1), ('64484', ['RT'], 1)]),
-    'control: NEU-227, a bilateral primary and its add-on at two levels on both sides': (
-        f.NEUROSURGERY, 'commercial',
-        [synthetic_code('64483', modifiers=('50',)), synthetic_code('64484', units=2, modifiers=('50',))],
-        [('64483', ['50'], 1), ('64484', ['50'], 2)]),
-    'control: equal pairs, the 2nd and 3rd toes of both feet': (
-        f.ORTHOPEDICS, 'medicare', [synthetic_code('28285', units=2, modifiers=('50',))], [('28285', ['50'], 2)]),
-}
-
-
-class PairedSitesTests(RoundCase):
-    """Round 2's SENT-1 and the lead's D597, as his D601 restates it: a line with the bilateral modifier counts what the
-    code counts, each unit one of it done on both sides, and what is done on one side only, beyond what pairs with the
-    other side, is its own line with the modifier naming its side or site - said by principle (no code, modifier name or
-    example) in the bilateral sentence, which both reads are sent, so the checker gets the precedence the reader's site
-    sentence yields to. D597's shapes stay as they were: one bilateral unit for each structure done on both sides, the
-    rest each side's own line."""
-
-    def test_the_bilateral_sentence_pairs_sites_in_both_texts_and_the_site_sentence_yields_to_it(self):
-        found = constant('_BILATERAL') or ''
-        for words in COUNTED_WORDS:
-            with self.subTest(words=words):
-                self.assertIn(words, found)
-        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
-            with self.subTest(text=name):
-                self.assertEqual(getattr(prompts, name).count(found), 1)  # the checker is told what the reader is
-        reader = prompts.READER_SYSTEM_DX
-        sites = constant('_SITES') or ''
-        self.assertIn('a procedure done on both sides whose code takes the bilateral modifier is listed as said above',
-                      sites)
-        self.assertLess(reader.index(found), reader.index(sites))  # "as said above" names this sentence
-        self.assertEqual(codes_or_digits(found), [])
-
-    def test_the_lens_s_shapes_and_the_controls_are_told_it_by_both_reads_and_kept_as_replayed(self):
-        for case, (slug, insurance, codes, held) in PAIRED.items():
-            reader = f.reader_result(codes, diagnoses=[f.diagnosis('Z00.00', 'ready')])
-            checker = f.checker_result([synthetic_review(f'L{n}', item['code'], units=item['units'],
-                                                         modifiers=item['modifiers'])
-                                        for n, item in enumerate(codes, start=1)],
-                                       diagnosis_reviews=[f.dx_review('D1', 'Z00.00')])
-            with self.subTest(case=case), LIVE:
-                round_, fake = self.round_of(slug, insurance, reader, checker)
-                self.assertEqual(round_.state, models.CodingRound.DONE)
-                (_, reader_system, _), (_, checker_system, _) = self.texts(fake)
-                for system in (reader_system, checker_system):
-                    for words in COUNTED_WORDS:
-                        self.assertIn(words, system)
-                # no code acts on the sentence (D358): the round holds the replayed lines, all ready
-                self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
-                                 [(code, list(modifiers), units) for code, modifiers, units in held])
-                self.assertEqual({row['status'] for row in round_.codes}, {'ready'})
-
-
-# The re-check of the second repair, R2C-1, and the lead's D601 (D-R41-2 as restated): a code that takes the bilateral
-# modifier whose ONE unit covers several structures on a side, done on both sides with structures that differ or are
-# unequal between the sides - the re-check's five shapes (its synthetic notes, recheck-2) - which D597's words split or
-# multiplied: (category, insurance, the replayed lines as the restated sentence directs them - one bilateral line, its
-# units what the code counts -, what the round must hold: code, modifiers, units)
-COUNTED = {
-    "plantar common digital nerves: the left foot's 2nd and 3rd spaces and the right foot's 3rd": (
+    "plural descriptor: plantar common digital nerves, the left foot's 2nd and 3rd spaces and the right foot's 3rd": (
         f.ORTHOPEDICS, 'commercial', [synthetic_code('64455', modifiers=('50',))], [('64455', ['50'], 1)]),
-    'genicular nerve branches of both knees, three on each': (
+    'plural descriptor: genicular nerve branches of both knees, three on each': (
         f.ORTHOPEDICS, 'commercial', [synthetic_code('64454', modifiers=('50',))], [('64454', ['50'], 1)]),
-    'the first vein treated in each leg, a different vein on each': (
+    'plural descriptor: the first vein treated in each leg, a different vein on each': (
         f.SYNTHETIC_CATEGORY, 'medicare', [synthetic_code('36475', modifiers=('50',))], [('36475', ['50'], 1)]),
-    'neck muscles of one side, two on each side, different on each': (
+    'plural descriptor: neck muscles of one side, two on each side, different on each': (
         f.NEUROSURGERY, 'commercial', [synthetic_code('64616', modifiers=('50',))], [('64616', ['50'], 1)]),
-    'facet joint nerves at four levels on both sides: the third and any additional levels one unit': (
+    'plural descriptor: facet joint nerves at four levels on both sides, the third and any additional levels': (
         f.NEUROSURGERY, 'commercial',
         [synthetic_code('64493', modifiers=('50',)), synthetic_code('64494', modifiers=('50',)),
          synthetic_code('64495', modifiers=('50',))],
         [('64493', ['50'], 1), ('64494', ['50'], 1), ('64495', ['50'], 1)]),
+    'different structures, one on each side: the right middle finger\'s tendon sheath and the left ring finger\'s': (
+        f.ORTHOPEDICS, 'commercial',
+        [synthetic_code('20550', modifiers=('F7',)), synthetic_code('20550', modifiers=('F3',))],
+        [('20550', ['F7'], 1), ('20550', ['F3'], 1)]),
+    'summed areas: debridement of two leg ulcers of one depth': (
+        f.SYNTHETIC_CATEGORY, 'medicare', [synthetic_code('11042')], [('11042', [], 1)]),
 }
 
 
-class CountedUnitsTests(RoundCase):
-    """The re-check's R2C-1 and the lead's D601: the bilateral sentence counts a line's units as the code counts them -
-    the structures one unit of the code covers on a side count as one, however many - never in sites, so a code whose one
-    unit covers several structures on a side stays one bilateral line of one unit, nothing on one side beyond what pairs;
-    by the principle D-R41-2 records (no code, modifier or example), the same text to both reads, the reader's site
-    sentence still deferring to it. The replays are scripted reads: they hold what both reads are told and that the job
-    path keeps the right lines, not what the live model writes (the paid re-check's)."""
+class RevertedShapesTests(RoundCase):
+    """The lead's D604: every shape the four rounds found is sent main's texts with D-R41-3's paragraph alone - neither
+    reverted sentence, nor its words - and the round holds what the replayed reads wrote, all ready: no code acts on
+    these classes (D358). What the live model writes for them is the paid probe's to measure."""
 
-    def test_the_bilateral_sentence_counts_what_the_code_counts_in_both_texts_and_no_longer_sites(self):
-        found = constant('_BILATERAL') or ''
-        self.assertEqual(found, BILATERAL)
-        for words in COUNTED_WORDS:
-            with self.subTest(words=words):
-                self.assertIn(words, found)
-        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
-            text = getattr(prompts, name)
-            with self.subTest(text=name):
-                self.assertEqual(text.count(found), 1)  # both reads the same sentence, once
-                for words in SITE_COUNTING_WORDS:
-                    self.assertNotIn(words, text)
-        sites = constant('_SITES') or ''
-        self.assertEqual(sites, SITES)  # the site sentence unchanged, still deferring to the bilateral one
-        self.assertIn('is listed as said above', sites)
-        self.assertLess(prompts.READER_SYSTEM_DX.index(found), prompts.READER_SYSTEM_DX.index(sites))
-        self.assertEqual(codes_or_digits(found), [])
-        self.assertEqual(len(sentences(found)), 2)
-
-    def test_the_recheck_s_shapes_are_told_it_by_both_reads_and_kept_one_bilateral_line_of_one_unit(self):
-        for case, (slug, insurance, codes, held) in COUNTED.items():
+    def test_the_shapes_for_the_paid_probe_are_sent_neither_sentence_and_kept_as_replayed(self):
+        for case, (slug, insurance, codes, held) in SHAPES.items():
             reader = f.reader_result(codes, diagnoses=[f.diagnosis('Z00.00', 'ready')])
             checker = f.checker_result([synthetic_review(f'L{n}', item['code'], units=item['units'],
                                                          modifiers=item['modifiers'])
@@ -566,36 +456,30 @@ class CountedUnitsTests(RoundCase):
             with self.subTest(case=case), LIVE:
                 round_, fake = self.round_of(slug, insurance, reader, checker)
                 self.assertEqual(round_.state, models.CodingRound.DONE)
-                (_, reader_system, _), (_, checker_system, _) = self.texts(fake)
-                for system in (reader_system, checker_system):
-                    for words in COUNTED_WORDS:
-                        self.assertIn(words, system)
-                    for words in SITE_COUNTING_WORDS:
-                        self.assertNotIn(words, system)
-                # no code acts on the sentence (D358): the round holds the replayed lines, all ready
+                self.assert_told(fake, ('_INTERPRETATION',))
                 self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
                                  [(code, list(modifiers), units) for code, modifiers, units in held])
                 self.assertEqual({row['status'] for row in round_.codes}, {'ready'})
 
 
 class NoCodeReadsThemTests(SimpleTestCase):
-    """D358: the three sentences are instructions alone - no module but prompts.py names their constants or holds their
-    words, so nothing acts on a line for them."""
+    """D358: D-R41-3's sentence is an instruction alone - no module but prompts.py names its constant or holds its
+    words, so nothing acts on a line for it; and the reverted sentences' names and words are in no module, prompts.py
+    included (the lead's D604)."""
 
     def test_no_module_but_prompts_names_the_constants_or_holds_their_words(self):
         root = Path(settings.BASE_DIR)
         found = []
         for path in sorted(list((root / 'studio').rglob('*.py')) + list((root / 'cptstudio').rglob('*.py'))):
-            if path == root / 'studio' / 'fable' / 'prompts.py':
-                continue
             text = path.read_text(encoding='utf-8')
-            for needle in ('_SITES', '_BILATERAL', '_INTERPRETATION', 'once per site', 'a unit never stands',
-                           'what the images showed'):
+            needles = ('_SITES', '_BILATERAL', 'once per site', 'a unit never stands')
+            if path != root / 'studio' / 'fable' / 'prompts.py':
+                needles += ('_INTERPRETATION', 'what the images showed')
+            for needle in needles:
                 if re.search(re.escape(needle), text):
                     found.append((str(path.relative_to(root)), needle))
         self.assertEqual(found, [])
-        # control: the reading finds them where they are
+        # control: the reading finds the kept one where it is
         source = (root / 'studio' / 'fable' / 'prompts.py').read_text(encoding='utf-8')
-        for needle in ('_SITES', '_BILATERAL', '_INTERPRETATION'):
-            with self.subTest(control=needle):
-                self.assertIn(needle, source)
+        self.assertIn('_INTERPRETATION', source)
+        self.assertIn('what the images showed', source)

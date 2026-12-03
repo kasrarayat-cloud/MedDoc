@@ -581,44 +581,34 @@ release3_pins=(
   tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_on_a_line_the_round_asks_about
   tests.test_r3_dx_result.AskedAboutTests.test_asked_about_is_every_line_the_hold_holds
   tests.test_r3_dx_result.AskedAboutTests.test_a_line_the_round_asks_about_is_listed_whatever_its_status
-  # release 4.1, the accuracy follow-up's instruction fixes (D-R41-1 to D-R41-3; the lead's D564): the reader's site-line
-  # sentence in place of "List each code once.", the bilateral and interpretation sentences a paragraph of their own in
-  # both DX texts, each from one constant, no code, digit or example, asking nothing, in neither of release 2's texts;
-  # release 3.2's texts the 3.2 rebuild by their sha256, release 4.1's growth bounded over them; the review's four cases
-  # and other members of each class sent them through the job path, every category, payer and ICD-10 mode, the lines
-  # as the replayed reads wrote them; no module but prompts.py naming them
+  # release 4.1, the accuracy follow-up's instruction fixes (D-R41-1 to D-R41-3; the lead's D564), as the lead's D604
+  # leaves them: D-R41-1 (the reader's site sentence) and D-R41-2 (the bilateral sentence) reverted for release 4.1 -
+  # D601's fallback after four rounds each found an over-reach - so each DX text is main's byte for byte with exactly
+  # D-R41-3's interpretation paragraph, the reader's "List each code once." main's again, no version or word of the
+  # reverted sentences in either read or in any string of prompts.py, and the shapes a paid probe must measure before
+  # they return sent neither; D-R41-3 from one constant, no code, digit or example, asking nothing, in neither of release
+  # 2's texts; release 3.2's texts the 3.2 rebuild by their sha256, release 4.1's growth bounded over them; the review's
+  # four cases and other members of each class through the job path, every category, payer and ICD-10 mode, the lines
+  # as the replayed reads wrote them; no module but prompts.py naming D-R41-3's constant
   tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_release_3_2_s_texts_are_the_rebuild_without_release_4_1_s_parts
   tests.test_r3_dx_prompts.GrowthBoundTests.test_release_4_1_grows_each_dx_text_by_its_pinned_bound_alone
-  tests.test_r41_accuracy.SitesSentenceTests.test_the_constant_is_the_decided_sentence
-  tests.test_r41_accuracy.SitesSentenceTests.test_the_reader_takes_it_from_the_one_constant_in_place_of_list_each_code_once
-  tests.test_r41_accuracy.SitesSentenceTests.test_the_checker_is_not_told_it
-  tests.test_r41_accuracy.SitesSentenceTests.test_release_2_s_texts_keep_list_each_code_once_byte_for_byte
-  tests.test_r41_accuracy.SitesSentenceTests.test_it_states_the_principle_and_names_no_modifier_code_or_example
+  tests.test_r41_accuracy.RevertedSentencesTests.test_prompts_holds_neither_constant_and_no_string_of_it_holds_their_words
+  tests.test_r41_accuracy.RevertedSentencesTests.test_each_dx_text_is_main_s_byte_for_byte_with_exactly_the_interpretation_paragraph
+  tests.test_r41_accuracy.RevertedSentencesTests.test_the_reader_lists_each_code_once_as_main_does
+  tests.test_r41_accuracy.RevertedSentencesTests.test_release_2_s_texts_keep_list_each_code_once_byte_for_byte
+  tests.test_r41_accuracy.RevertedSentencesTests.test_no_version_of_either_sentence_nor_any_of_their_words_reaches_either_read
   tests.test_r41_accuracy.LinesParagraphTests.test_the_constants_are_the_decided_sentences
   tests.test_r41_accuracy.LinesParagraphTests.test_both_dx_texts_take_them_from_their_constants_and_no_copy
   tests.test_r41_accuracy.LinesParagraphTests.test_a_paragraph_of_their_own_after_the_claim_paragraph_before_the_icd10_paragraph
   tests.test_r41_accuracy.LinesParagraphTests.test_release_2_s_texts_hold_none_of_it
-  tests.test_r41_accuracy.LinesParagraphTests.test_the_bilateral_sentence_s_reach_and_limits
   tests.test_r41_accuracy.LinesParagraphTests.test_the_interpretation_sentence_s_reach_and_limits
   tests.test_r41_accuracy.LinesParagraphTests.test_they_name_no_code_hold_no_digit_give_no_example_and_ask_nothing
   tests.test_r41_accuracy.OnlyRelease41SentencesTests.test_each_text_gains_release_4_1_s_sentences_and_loses_only_what_they_replace
-  tests.test_r41_accuracy.ReviewCasesTests.test_each_review_case_s_reads_are_told_its_class_s_sentence_and_the_round_holds_what_they_answered
+  tests.test_r41_accuracy.ReviewCasesTests.test_each_review_case_s_reads_are_told_what_release_4_1_sends_and_the_round_holds_what_they_answered
   tests.test_r41_accuracy.GeneralRuleTests.test_every_member_of_each_class_in_every_category_payer_and_mode_is_told_the_same_sentences
   tests.test_r41_accuracy.GeneralRuleTests.test_a_round_coded_with_icd10_off_is_sent_release_2_s_texts_with_none_of_them
+  tests.test_r41_accuracy.RevertedShapesTests.test_the_shapes_for_the_paid_probe_are_sent_neither_sentence_and_kept_as_replayed
   tests.test_r41_accuracy.NoCodeReadsThemTests.test_no_module_but_prompts_names_the_constants_or_holds_their_words
-  # REPAIR-1 (D-R41-1 as amended; the refutation's OVR-1 and OVR-2): the site sentence states its two limits - a
-  # code whose unit can cover several sites stays one line; a procedure done on both sides is listed as the bilateral
-  # sentence says - and the refutation's cases are told it through the job path
-  tests.test_r41_accuracy.NarrowedSitesTests.test_the_sentence_states_its_two_limits_and_yields_to_the_bilateral_sentence
-  tests.test_r41_accuracy.NarrowedSitesTests.test_the_refutation_s_cases_reads_are_told_it_and_the_round_holds_one_line_each
-  # REPAIR-2 (D-R41-2 as amended by the lead's D597; round 2's SENT-1): a bilateral line one unit per pair of matching
-  # sites, an unpaired site its own line, in both DX texts; the lens's unequal shapes and the controls told it
-  tests.test_r41_accuracy.PairedSitesTests.test_the_bilateral_sentence_pairs_sites_in_both_texts_and_the_site_sentence_yields_to_it
-  tests.test_r41_accuracy.PairedSitesTests.test_the_lens_s_shapes_and_the_controls_are_told_it_by_both_reads_and_kept_as_replayed
-  # REPAIR-3 (D-R41-2 as restated by the lead's D601; the re-check's R2C-1): units count what the code counts, never
-  # sites, in both DX texts; the re-check's five shapes one bilateral line of one unit
-  tests.test_r41_accuracy.CountedUnitsTests.test_the_bilateral_sentence_counts_what_the_code_counts_in_both_texts_and_no_longer_sites
-  tests.test_r41_accuracy.CountedUnitsTests.test_the_recheck_s_shapes_are_told_it_by_both_reads_and_kept_one_bilateral_line_of_one_unit
   # release 4.1, the ICD-10 follow-up (the lead's D569, on the owner's D568: code only retrieves official data), as
   # D-R41-6 stands after the lead's D592 and REPAIR-1: with ICD10 checker the second check is given the Official
   # Guidelines' sections and the Tabular List's notes on every code the first coder proposed that the release's list

@@ -154,20 +154,13 @@ Release 4.1, the accuracy follow-up's instruction fixes (D-R41-1 to D-R41-3; the
 owner's second accuracy test, on his "fix the class, not the document" and D497): three sentences, each one module
 constant the DX texts read and neither of release 2's (D-X-41), none naming a modifier, a code or an example, and none
 asking anything itself - a fact the note leaves missing is asked about through _ASK and released once the office has
-nothing to add (D511's lesson, above). D-R41-1 (_SITES): READER_SYSTEM_DX's "List each code once." becomes the
-principle that a code done at more than one site, a modifier naming each, is listed once per site with that site's
-modifier and its own units, since a line's modifiers apply to every unit on it - the sentence that ruled the two-line
-answer out (two digits merged on one line of two units, a digit billed twice once the second check's line was
-approved) -, narrowed after the mandatory refutation (OVR-1, OVR-2) to a code one unit of which covers one site: a
-code whose unit can cover several sites (an area, a length or a quantity summed across them) stays one line, and a
-procedure done on both sides whose code takes the bilateral modifier is listed as D-R41-2 says; READER_SYSTEM keeps
-"List each code once." byte for byte, and the checker, which disagreed with both merged lines, is not told it. D-R41-2 (_BILATERAL) and D-R41-3 (_INTERPRETATION): a paragraph of their own in both DX texts,
-after the claim paragraph and before the ICD-10-CM one - a procedure done on both sides whose code takes the bilateral
-modifier, an add-on code too, is one line with it unless the practice has said its payer wants a line per side, a
-unit never standing for a side, its units counting what the code counts, each one done on both sides (the structures
-one unit covers on a side counting as one), and what is done on one side only, beyond what pairs with the other side,
-its own line (the lead's D597 and D601, after round 2 of the refutation and its re-check); and a radiological
-supervision and interpretation is billed apart from the procedure
+nothing to add (D511's lesson, above). D-R41-1 (a line per site, in place of the reader's "List each code once.")
+and D-R41-2 (a procedure done on both sides: one line with the bilateral modifier) were REVERTED for release 4.1 by the
+lead's D604 - D601's pre-decided fallback, after four rounds of refutation each found an over-reach in their wording
+(OVR-1, OVR-2, SENT-1, R2C-1, and different structures one on each side read as one bilateral unit) - so the DX texts
+are main's (3d74dea8) but for D-R41-3, and the two return only with paid evidence of the live model's behaviour on
+those shapes. D-R41-3 (_INTERPRETATION): a paragraph of its own in both DX texts, after the claim paragraph and before
+the ICD-10-CM one - a radiological supervision and interpretation is billed apart from the procedure
 only when the document states what the images showed. No code reads any of them: the coder is unchanged otherwise
 (D358). And the ICD-10 follow-up (the lead's D569, on the owner's D568: Fable decides, code only retrieves official
 data): the checker of a round coded with ICD10=checker is given the Official Guidelines' sections and the Tabular
@@ -226,41 +219,17 @@ _LINK = ("Where a guideline requires a documented link, code the link only when 
          "documents it.")
 
 # Release 4.1, the accuracy follow-up's instruction fixes (D-R41-1 to D-R41-3; the lead's D564, on the owner's "fix the
-# class, not the document" and his D497: a few short plain principles, no list of codes, rules or cases). Each is one
-# module constant, as release 3.2's are, read by the DX texts only - release 2's READER_SYSTEM and CHECKER_SYSTEM stay
-# byte for byte (D-X-41) - and none asks anything itself: a fact the note leaves missing is asked about through _ASK,
-# released once the office has nothing to add (D511's lesson: a sentence's own "otherwise ask" gave two opposite orders
-# after "nothing to add").
-# D-R41-1, a line per site (the accuracy test's ORT-230 and ORT-216: two digits merged on one line of two units, each
-# with both digits' modifiers, so approving it with the second check's line billed a digit twice): in READER_SYSTEM_DX
-# in place of release 2's "List each code once.", which ruled the two-line answer out; the checker, which caught both,
-# is not told it. Narrowed by principle after the mandatory refutation (D-R41-1 as amended; OVR-1, OVR-2): a line per
-# site only where one unit of the code covers one site - a code whose unit can cover several sites (an area, a length
-# or a quantity summed across them: debridement, repairs) stays one line, and a procedure done on both sides whose code
-# takes the bilateral modifier follows _BILATERAL (one line, the modifier, its units counting what the code counts),
-# the precedence said in the sentence itself, since the reader is sent both.
-_SITES = ("List each code once, but when one unit of a code covers one site and the code is done at more than one "
-          "site, a modifier naming each site, list it once per site, with that site's modifier and its own units: a "
-          "line's modifiers apply to every unit on it. A code whose unit can cover several sites, counting an area, a "
-          "length or a quantity summed across them, stays one line, and a procedure done on both sides whose code "
-          "takes the bilateral modifier is listed as said above.")
-# D-R41-2, a procedure on both sides (NEU-227: an add-on code done on both sides billed as two units with no side,
-# by both reads): in both DX texts, a paragraph of its own with D-R41-3's after the claim paragraph. Amended by the
-# lead's D597 (round 2 of the refutation, SENT-1): unequal sites per side (two toes of one foot, one of the other) were
-# sent to one line, a site unbilled or one never treated billed; said in the sentence both reads are sent, so the
-# checker gets the precedence the reader's site sentence yields to. Restated by the lead's D601 (the re-check's R2C-1:
-# D597's words counted the line's units in sites, so a code whose one unit covers several structures on a side was
-# split or multiplied) by the principle D-R41-2 records: its units count what the code counts, each one done on both
-# sides, the structures one unit covers on a side counting as one; what is done on one side only, beyond what pairs
-# with the other side, is its own line with its side's or site's modifier. The last rewording of D-R41-1 and D-R41-2
-# before paid evidence (D601's fallback: another over-reach reverts both to main's texts for release 4.1).
-_BILATERAL = ("A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line "
-              "with that modifier unless the practice has said its payer wants a line per side; a unit never stands "
-              "for a side. Its units count what the code counts, each one done on both sides (the structures one unit "
-              "covers on a side count as one), and what is done on one side only, beyond what pairs with the other "
-              "side, is its own line with the modifier naming its side or site.")
+# class, not the document" and his D497: a few short plain principles, no list of codes, rules or cases). D-R41-1 (a
+# line per site) and D-R41-2 (a procedure on both sides) are REVERTED for release 4.1 (the lead's D604, D601's
+# pre-decided fallback: four rounds of refutation each found an over-reach in their wording): the DX texts are main's
+# but for D-R41-3, and the two return only with a paid probe of the live model's behaviour on the shapes those rounds
+# found, then a sentence written against that evidence. D-R41-3 is one module constant, as release 3.2's are, read by
+# the DX texts only - release 2's READER_SYSTEM and CHECKER_SYSTEM stay byte for byte (D-X-41) - and asks nothing
+# itself: a fact the note leaves missing is asked about through _ASK, released once the office has nothing to add
+# (D511's lesson: a sentence's own "otherwise ask" gave two opposite orders after "nothing to add").
 # D-R41-3, an interpretation billed apart (GI-227: a supervision and interpretation billed ready on "images interpreted
-# by me" with no findings): in both DX texts, after _BILATERAL in its paragraph.
+# by me" with no findings): in both DX texts, a paragraph of its own after the claim paragraph and before the ICD-10-CM
+# one (it shared that paragraph with D-R41-2's sentence until D604 reverted it).
 _INTERPRETATION = ("Bill a radiological supervision and interpretation apart from the procedure only when the document "
                    "states what the images showed.")
 
@@ -349,7 +318,7 @@ Decide which codes the document supports for the services it documents, with uni
 
 """ + _CLAIM + """
 
-""" + _BILATERAL + ' ' + _INTERPRETATION + """
+""" + _INTERPRETATION + """
 
 Also code the diagnoses for this encounter in ICD-10-CM, following the ICD-10-CM Official Guidelines for Coding and Reporting for outpatient and physician services, for the date of service. Code only what the treating provider states for this encounter; never derive a diagnosis from test results, images, vital signs or symptoms. A diagnosis written with uncertainty (probable, suspected, questionable, rule out, compatible with, consistent with, working diagnosis, or any similar wording) is not coded as confirmed: code the signs, symptoms, findings or reason for the visit instead. """ + _DIAGNOSIS + ' ' + _LINK + """ Code from the ICD-10-CM release in force for the date of service; it can hold codes newer than you know, and when the codes it added against the release before it are known, they are listed after the practice's information. Use the most specific code that release has for what the provider documents, even when an older code is still valid. An added code, like any code, is used only when the documentation supports it. List first the diagnosis chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient services (Section IV) and their Z-code rules (I.C.21) sequence it - for a procedure, its reason, or the confirmed postoperative diagnosis when it differs, unless the classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise (IV.A); decide what kind of encounter it is (a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a condition that still exists, or another kind the Guidelines name) from the facts the provider states (why the exam was done, what was treated and whether it is gone or still under care during its healing or recovery phase, what the patient has now), not from the word the note uses for the visit and never from a practice's or a payer's preference; then sequence the codes as the Guidelines direct for that kind of encounter. This never settles the procedure codes: whether a service is billed as a screening (a screening code or modifier) follows the payer's rules. Code a coexisting condition only when the document states it and it affects this encounter's care, and do not code a sign or symptom that is integral to a confirmed diagnosis unless the classification or the Guidelines direct it. Never code a condition treated before that no longer exists as a current one; its history may be coded when it affects this encounter's care. A diagnosis from an interpreted report counts only when this encounter's final report is in the document. Follow the classification's own instructions and use every required character. Every diagnosis carries its quote and page; one you cannot quote is a question, not a code. List diagnoses only in "diagnoses", never in "codes".
 
@@ -389,7 +358,7 @@ Questions. Write every question once, in "questions", with an id: Q1 for the fir
 
 Diagnosis pointers. Each code gives in "diagnosis_pointers" the lines of the diagnoses that support it (D1 for the first diagnosis of your list, D2 for the second, and so on), at most four, the claim's limit: the primary first, then those most relevant to the service. Choose the diagnoses and each code's pointers from the documentation, never to meet a payer's coverage list.
 
-Status meanings. "ready": the document fully supports the code exactly as written, and a human coder can approve it. "needs_answer": the code depends on a fact the document does not settle, until the office has nothing to add; the questions its "question_ids" name say what. "not_supported": a code someone might reasonably consider that the document does not support; list only close calls, with the reason. """ + _SITES + """ The same meanings hold for each diagnosis. List each diagnosis once."""
+Status meanings. "ready": the document fully supports the code exactly as written, and a human coder can approve it. "needs_answer": the code depends on a fact the document does not settle, until the office has nothing to add; the questions its "question_ids" name say what. "not_supported": a code someone might reasonably consider that the document does not support; list only close calls, with the reason. List each code once. The same meanings hold for each diagnosis. List each diagnosis once."""
 
 CHECKER_SYSTEM_DX = """You are a senior coding auditor for physician billing in the United States (CPT codes, HCPCS Level II and CPT modifiers, CPT guidelines, NCCI policy and CMS rules current as of 2026). Another coder has coded the attached clinical document. Check that work independently, so that only correct codes reach the practice for approval.
 
@@ -397,7 +366,7 @@ First read the whole document yourself, every page, and form your own view of wh
 
 """ + _CLAIM + """
 
-""" + _BILATERAL + ' ' + _INTERPRETATION + """
+""" + _INTERPRETATION + """
 
 Also check the first coder's diagnoses against the document and the ICD-10-CM Official Guidelines for Coding and Reporting for outpatient and physician services, for the date of service. They are on lines of their own (D1, D2, and so on). For each listed diagnosis, decide whether you agree with its code and its status, and write one review for it that names its line. Agree with a listed diagnosis only when the treating provider states it for this encounter. """ + _DIAGNOSIS + ' ' + _LINK + """ Disagree when it is derived from test results, images, vital signs or symptoms; coded as confirmed from uncertain wording (probable, suspected, questionable, rule out, compatible with, consistent with, working diagnosis, or any similar wording); less specific than the document when the release in force has a code for the documented detail; missing a character the classification requires; taken from an interpreted report when this encounter's final report is not in the document; a sign or symptom integral to a confirmed diagnosis, unless the classification or the Guidelines direct it; a condition treated before that no longer exists, coded as current; or a coexisting or history condition that does not affect this encounter's care. Code from the ICD-10-CM release in force for the date of service; it can hold codes newer than you know, and when the codes it added against the release before it are known, they are listed after the practice's information. Use the most specific code that release has for what the provider documents, even when an older code is still valid. An added code, like any code, is used only when the documentation supports it. List each diagnosis the document supports that the first coder missed, with its quote and page. For each code line, give the diagnoses that support it, the primary first, naming listed or missed diagnoses: list first the diagnosis chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient services (Section IV) and their Z-code rules (I.C.21) sequence it - for a procedure, its reason, or the confirmed postoperative diagnosis when it differs, unless the classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise (IV.A); decide what kind of encounter it is (a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a condition that still exists, or another kind the Guidelines name) from the facts the provider states (why the exam was done, what was treated and whether it is gone or still under care during its healing or recovery phase, what the patient has now), not from the word the note uses for the visit and never from a practice's or a payer's preference; then sequence the codes as the Guidelines direct for that kind of encounter: placing stated facts in the category the Guidelines give them is coding, not an inference. This never settles the procedure codes: whether a service is billed as a screening (a screening code or modifier) follows the payer's rules. Disagree with a code line whose diagnosis pointers or primary are wrong. Review diagnoses only in "diagnosis_reviews" and list missed diagnoses only in "missed_diagnoses", never among the code reviews or the missed codes. A diagnosis you cannot quote is a question, not a code.
 
