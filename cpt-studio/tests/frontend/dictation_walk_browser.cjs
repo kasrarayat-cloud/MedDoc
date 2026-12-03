@@ -104,7 +104,11 @@ async function plays(tab) {
 }
 
 async function newPlay(tab, before) {
-  await tab.waitForFunction(count => window.walkPlays.length > count, before, { timeout: WAIT_MS });
+  try {
+    await tab.waitForFunction(count => window.walkPlays.length > count, before, { timeout: WAIT_MS });
+  } catch (error) {  // the page says why in its status line (Player.load's refusal), never silently
+    throw new Error(`nothing played: ${await tab.innerText('#status').catch(() => '')} (${error.message.split('\n')[0]})`);
+  }
   return (await plays(tab))[before];
 }
 
@@ -131,12 +135,23 @@ function checkpoint(log, where) {
   }
 }
 
+// A wait that times out names the refusal behind it, when there is one (a Finish never sent after a refused segment).
+async function named(log, where, promise) {
+  try {
+    return await promise;
+  } catch (error) {
+    checkpoint(log, where);
+    throw error;
+  }
+}
+
 const isPost = suffix => response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(suffix);
 const isDetailRead = response => response.request().method() === 'GET' && DETAIL.test(new URL(response.url()).pathname);
 
 // One act on the note: the click (and, for a box, the words typed and Save), its POST answered, the note read again
 // and drawn. Answers the act's status.
 async function act(tab, click, typed = null) {
+  await tab.evaluate(() => { window.walkDrawn = page.dictation; });  // the detail the page drew before this act
   const posted = tab.waitForResponse(isPost('/note'), { timeout: WAIT_MS });
   const reread = tab.waitForResponse(isDetailRead, { timeout: WAIT_MS });
   await click();
@@ -147,7 +162,9 @@ async function act(tab, click, typed = null) {
   }
   const response = await posted;
   await reread;
-  await tab.waitForFunction(() => !document.querySelector('#lineEdit'), null, { timeout: WAIT_MS }).catch(() => {});
+  // the page has read the note again and drawn it (openDictation sets a new detail, then draws at once): never the
+  // next choice from the drawing before this act's answer
+  await tab.waitForFunction(() => page.dictation !== window.walkDrawn, null, { timeout: WAIT_MS });
   return response.status();
 }
 
@@ -259,7 +276,8 @@ async function main() {
     await tab.waitForTimeout(800);
     step('recorded', { id, clock: await tab.innerText('#clock') });
     checkpoint(log, 'the recording');
-    await Promise.all([tab.waitForResponse(isPost('/finish'), { timeout: WAIT_MS }), tab.click('[data-action="finish"]')]);
+    await named(log, 'Finish', Promise.all([tab.waitForResponse(isPost('/finish'), { timeout: WAIT_MS }),
+      tab.click('[data-action="finish"]')]));
     checkpoint(log, 'Finish');
     await tab.waitForSelector('#listTitle', { timeout: WAIT_MS });
     step('finished', { rows: await tab.$$eval('.row', rows => rows.map(row => row.innerText)) });
@@ -286,6 +304,7 @@ async function main() {
     await ask({ ask: 'snapshot', id, label: 'words-refused-after' });
     await tab.fill('#fixText', INPUT.confirmed);
     await Promise.all([tab.waitForResponse(isPost('/transcript')), tab.click('[data-action="confirm-words"]')]);
+    await named(log, 'the confirmation', tab.waitForSelector('#statusTitle', { timeout: WAIT_MS }));
     checkpoint(log, 'the confirmation');
     await tab.waitForSelector('#statusTitle', { timeout: WAIT_MS });
     step('writing', { progress: await tab.innerText('.progress'), title: await tab.innerText('#statusTitle') });

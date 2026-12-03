@@ -165,15 +165,17 @@ class FakeNode {
     else if (message.type === 'cut') recorder.cut(message.reason, message.t);
     this.post();
   }
-  post() {
-    const out = this.recorder.drain(0);
+  post(minimum = 0) {
+    const out = this.recorder.drain(minimum);
     if (!out) return;
     this.sent.push(out.audio);
     if (this.port.onmessage) this.port.onmessage({ data: out });
   }
   // `input` at the context's rate; the page's clock moves with it, one quantum of 128 at a time; every `dropEvery`-th
-  // quantum is lost (the clock moves, no sample arrives), as a starved audio thread loses frames
-  feed(input, { dropEvery = 0 } = {}) {
+  // quantum is lost (the clock moves, no sample arrives), as a starved audio thread loses frames. With `cadence`, a
+  // message goes after each quantum as the real processor sends one (its events, or W.BATCH_SAMPLES of audio, 20 ms);
+  // else the whole feed arrives as one message.
+  feed(input, { dropEvery = 0, cadence = false } = {}) {
     for (let at = 0, quantum = 0; at < input.length; at += 128, quantum += 1) {
       const chunk = input.subarray(at, Math.min(at + 128, input.length));
       clock.now += (chunk.length * 1000) / this.context.sampleRate;
@@ -182,6 +184,7 @@ class FakeNode {
       const out = this.resampler.push(chunk);
       for (const sample of out) this.stream.push(sample);
       this.recorder.push(out);
+      if (cadence) this.post(W.BATCH_SAMPLES);
     }
     this.post();
   }
@@ -577,7 +580,10 @@ function laneARefuses(request) {
 
 test('the page sends each segment\'s own offsets, as lane A takes them (DICT-R-7), and the stored takes equal the recorded ones', async () => {
   reset();
-  const { recorder, node } = await armed();
+  const { recorder, node: fake } = await armed();
+  // the real processor's cadence: a message every 20 ms, so a take's end comes a post-roll after its release, when the
+  // next segment may already have begun
+  const node = { feed: input => fake.feed(input, { cadence: true }) };
   const seconds = samples => samples / 16000;
   node.feed(tone(48000, 0.6));
   // take 1 ends (its post-roll included) 3,000 samples before segment 1 does

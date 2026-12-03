@@ -369,6 +369,21 @@ function placement(offsets, lag, clipLength) {
   return { pressMs, releaseMs, valid };
 }
 
+// The page's offsets in the dictation's terms: each segment sends offsets into its own samples (DICT-R-7, lane A's
+// contract), so each is placed by the samples of the segments before it. `sent` maps a segment's index to its body's
+// length in bytes and its presses and releases as sent; a segment sent again (the same index) counts once.
+function dictationOffsets(sent) {
+  const offsets = { presses: [], releases: [] };
+  let base = 0;
+  for (const index of [...sent.keys()].sort((a, b) => a - b)) {
+    const segment = sent.get(index);
+    offsets.presses.push(...segment.presses.map(at => base + at));
+    offsets.releases.push(...segment.releases.map(at => base + at));
+    base += segment.size / 2;
+  }
+  return offsets;
+}
+
 // --- the self-test: the scoring on synthetic signals ------------------------------------------------------------------
 function speechLike(seconds, seed) {
   let state = seed >>> 0;
@@ -421,6 +436,11 @@ function selfTest() {
     const offsets = { press: RATE * 0.4, release: RATE * 0.2 + edge.clip.length - RATE * 0.2 };
     check(placement(offsets, good.lag, edge.clip.length).valid, 'the press and release placement is read back from the offsets');
     check(!placement({ ...offsets, press: RATE * 0.6 }, good.lag, edge.clip.length).valid, 'a press 400 ms in makes the run void');
+    const sent = new Map([[2, { size: 480000, presses: [], releases: [12345] }], [1, { size: 480000, presses: [6400], releases: [] }],
+      [3, { size: 64000, presses: [100], releases: [31000] }]]);
+    const placed = dictationOffsets(sent);
+    check(JSON.stringify(placed) === JSON.stringify({ presses: [6400, 480100], releases: [252345, 511000] }),
+      'each segment\'s own offsets are placed in the dictation by the segments before it (DICT-R-7)');
     // a roll dropped or cut below 200 ms: the clip's first (or last) word is lost, and the edge case fails
     const noPreroll = kept.subarray(RATE * 0.4);
     check(!judgeEdge(noPreroll, edge).passed, 'a recording with no pre-roll fails: its first word is missing');
@@ -490,13 +510,13 @@ async function record(playwright, baseURL, credentials, wav, { pressMs, holdMs, 
     const page = await context.newPage();
     const answers = [];
     let started = null;  // the start's own answer: the dictation's id (never another act's answer, which may hold an id)
-    const offsets = { presses: [], releases: [] };
+    const sent = new Map();  // each segment as the page sent it: its offsets are its own (DICT-R-7)
     page.on('request', request => {
       if (!/\/segments$/.test(request.url())) return;
       const headers = request.headers();
-      for (const [name, list] of [['x-dictation-presses', offsets.presses], ['x-dictation-releases', offsets.releases]]) {
-        if (headers[name]) list.push(...headers[name].split(',').map(Number));
-      }
+      const list = name => (headers[name] ? headers[name].split(',').map(Number) : []);
+      sent.set(Number(headers['x-dictation-segment']), { size: (request.postDataBuffer() || Buffer.alloc(0)).length,
+        presses: list('x-dictation-presses'), releases: list('x-dictation-releases') });
     });
     page.on('response', async response => {
       if (/\/api\/dictations/.test(response.url()) && (response.headers()['content-type'] || '').includes('application/json')) {
@@ -532,9 +552,9 @@ async function record(playwright, baseURL, credentials, wav, { pressMs, holdMs, 
     await page.waitForFunction(() => !location.hash.startsWith('#new'));
     if (!started || typeof started.id !== 'string') throw new Error('the start answered no dictation id');
     const read = await waitFor(page, started.id, ['transcribed']);
-    const wavRead = await storedWav(page, started.id, read.audio_parts);
+    const wavRead = await storedWav(page, started.id, read.audio.parts);  // lane A's detail: audio.parts
     fs.writeFileSync(path.join(folder, `answers-${started.id}.json`), JSON.stringify(answers));
-    return { page, browser, id: started.id, read, wav: wavRead, offsets };
+    return { page, browser, id: started.id, read, wav: wavRead, offsets: dictationOffsets(sent) };
   } catch (error) {
     await browser.close();
     throw error;
@@ -564,8 +584,8 @@ async function toTheEnd(page, id) {
     }
     body.fill(0);
   }
-  // the document the signed note became (the read's signed.encounter), found in CPT Studio's own list
-  const encounter = signed?.signed?.encounter;
+  // the document the signed note became (lane A's detail: coded_document, the encounter's id), found in CPT Studio's list
+  const encounter = signed?.coded_document;
   if (typeof encounter !== 'string') throw new Error('the signed dictation names no CPT Studio document');
   const list = await page.request.get('/api/encounters?list=documents', { headers: CLIENT_HEADERS });
   const rows = (await list.json()).encounters || [];
@@ -630,4 +650,4 @@ if (require.main === module) {
 }
 
 module.exports = { PASS_LINE, readWav, writeWav, resample, bestLag, pearson, score, controls, swapped, hardClipped, positive,
-  wordTimes, edgeClip, withinDuration, alignedStretch, judgeWhole, judgeEdge, placement };
+  wordTimes, edgeClip, withinDuration, alignedStretch, judgeWhole, judgeEdge, placement, dictationOffsets };
