@@ -284,3 +284,106 @@ class StopMoneyTests(MoneyCase):
                 self.assertEqual(self.ledger(enc), [] if mode == 'off' else [self.zero_row(enc)])
                 self.assertEqual(Round.objects.filter(encounter=enc).count(), 1)
                 self.assertEqual(specialty.quote_of(Round.objects.get(encounter=enc)), None)
+
+
+@override_settings(BILLING='enforce')
+class RecordThenOnMoneyTests(MoneyCase):
+    """REPAIR-1, MONEY-A (the independent refutation, wf_5b8e71a5-845): a document whose check decided "another
+    specialty" in record mode, but whose coding did not finish, was coded and charged $8 once the switch read 'on' - the
+    worker parked by the install that turns the check on, a coder failure then any Retry (the review agent's included),
+    a member's Stop then Resume. A record-mode decision counts as a pass only while the switch reads 'record': under
+    'on' the reads already paid for are decided again and their verdict applied - a stop, nothing sent, never charged,
+    and Code it is a person's, charged once. Prepaid, billing enforced; the shared fake coder answers every read."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(jobs, 'REQUEUE_SECONDS', 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def coder(self, a=None, b=None, *, reader=None):
+        return self.use(f.FakeCoder(reader=reader or f.succeeded(r.reader_message(r.READER)),
+                                    checker=f.succeeded(r.checker_message(r.CHECKER)), specialty_text=a,
+                                    specialty_pages=b))
+
+    def next_job(self, signal=None):
+        with self.captureOnCommitCallbacks(execute=True):
+            if signal is None:
+                return self.run_next()
+            with jobs.worker_stop_signal(signal):
+                return self.run_next()
+
+    def stopped_from_the_paid_reads(self, made, enc, fake, number):
+        self.sweeps()
+        enc.refresh_from_db()
+        round_ = Round.objects.get(encounter=enc, number=number)
+        self.assertEqual(fake.calls, [])  # nothing sent: the record-mode reads reused, no coder
+        self.assertEqual((round_.state, round_.failure_kind, round_.specialty_check['mode'], enc.state),
+                         (Round.FAILED, state.SPECIALTY_STOP, 'on', state.OTHER_SPECIALTY))
+        self.assertFalse(Ledger.objects.filter(encounter=enc, kind='document_charge').exists())  # never charged
+        self.assertEqual(sum(row[1] for row in self.ledger(enc)), 0)
+        self.assertEqual(self.held(made), 0)  # the hold ends at the stop
+        return round_
+
+    def test_the_worker_parked_in_record_mode_never_charges_the_document_the_reads_stopped(self):
+        made = self.practice(billing.PREPAID, funds=1600)
+        stopping = [False]
+
+        def pages_then_park(request):
+            stopping[0] = True  # the install that turns the check on parks the worker while B is in flight
+            return b_other()
+        with override_settings(SPECIALTY_CHECK='record'):
+            enc = self.upload(made)
+            self.coder(other(), pages_then_park)
+            self.next_job(lambda: stopping[0])
+        first = Round.objects.get(encounter=enc, number=1)
+        self.assertEqual((first.state, first.specialty_check['mode'], first.specialty_check['outcome']),
+                         (Round.QUEUED, 'record', 'other'))
+        self.assertEqual(self.held(made), settings.DOCUMENT_PRICE_CENTS)  # still queued: held
+        stopping[0] = False
+        fake = self.coder()  # the next worker, the switch 'on'
+        self.next_job()
+        self.stopped_from_the_paid_reads(made, enc, fake, 1)
+        self.assertEqual(self.ledger(enc), [self.zero_row(enc)])
+
+    def test_any_retry_of_a_coder_failure_after_a_record_mode_stop_charges_nothing_until_a_person_codes_it(self):
+        made = self.practice(billing.PREPAID, funds=1600)
+        agent = f.member(made.ws)
+        models.User.objects.filter(pk=agent.pk).update(actor_kind=models.User.AGENT, display_name='Reviewbot')
+        agent.refresh_from_db()
+        with override_settings(SPECIALTY_CHECK='record'):
+            enc = self.upload(made)
+            self.coder(other(), b_other(), reader=busy())
+            self.next_job()
+        self.assertEqual(Round.objects.get(encounter=enc, number=1).failure_kind, BUSY)
+        self.assertEqual(self.act(enc, 'retry', agent).status_code, 201)  # the review agent's Retry: no person
+        fake = self.coder()
+        self.next_job()
+        self.stopped_from_the_paid_reads(made, enc, fake, 2)
+        self.assertEqual(self.ledger(enc), [self.zero_row(enc, 1), self.zero_row(enc, 2)])
+        refused = self.act(enc, 'retry', agent)
+        self.assertEqual((refused.status_code, refused.json()['error']), (409, jobs.SPECIALTY_PRACTICE_ONLY))
+        # a person's Code it: charged exactly once, at the stored price
+        self.assertEqual(self.act(enc, 'retry', made.owner).status_code, 201)
+        self.work(None, None)
+        self.sweeps()
+        self.assertEqual(self.ledger(enc), [self.zero_row(enc, 1), self.zero_row(enc, 2), self.charge(enc, 3)])
+        self.assertEqual(self.held(made), 0)
+
+    def test_a_member_stop_in_record_mode_then_resume_under_on_charges_nothing(self):
+        made = self.practice(billing.PREPAID, funds=1600)
+        holder = {}
+
+        def pages_then_member_stop(request):
+            jobs.stop_encounter(holder['enc'], made.reviewer)  # the member's Stop while B is read
+            return b_other()
+        with override_settings(SPECIALTY_CHECK='record'):
+            enc = holder['enc'] = self.upload(made)
+            self.coder(other(), pages_then_member_stop)
+            self.next_job()
+        first = Round.objects.get(encounter=enc, number=1)
+        self.assertEqual((first.state, first.specialty_check['mode']), (Round.CANCELLED, 'record'))
+        self.assertEqual(self.act(enc, 'resume', made.reviewer).status_code, 201)
+        fake = self.coder()
+        self.next_job()
+        self.stopped_from_the_paid_reads(made, enc, fake, 1)

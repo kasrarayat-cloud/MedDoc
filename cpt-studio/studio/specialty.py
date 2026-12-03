@@ -228,12 +228,23 @@ def _stored(round_) -> dict:
     return round_.specialty_check if isinstance(getattr(round_, 'specialty_check', None), dict) else {}
 
 
-def _passed(record) -> bool:
-    """Whether a round's record lets its document be coded without another check: a pass, a person's "Code it", the
-    note type a doctor chose, or a decision made in record mode (which never stops). Never the backstop's copy of a stop
-    (settled_by REPEATED), whatever the mode it was written in: it repeats a stop and decides nothing (refutation R1)."""
+def _passed(record, current) -> bool:
+    """Whether a round's record lets its document be coded without another check, the switch reading ``current``: a
+    pass, a person's "Code it" or the note type a doctor chose, in any mode; a decision made in record mode (which never
+    stops) only while the switch still reads record - once it reads on, that decision's reads, already paid for, are
+    decided again and their verdict applied (the independent refutation's MONEY-A and V-1: a document both reads named
+    another specialty was coded and charged with the check on). Never the backstop's copy of a stop (settled_by
+    REPEATED), whatever the mode it was written in: it repeats a stop and decides nothing (refutation R1)."""
     return (isinstance(record, dict) and record.get('settled_by') != REPEATED
-            and (record.get('outcome') in PASSED or record.get('mode') == RECORD))
+            and (record.get('outcome') in PASSED or (record.get('mode') == RECORD and current == RECORD)))
+
+
+def _recorded_stop(record) -> bool:
+    """A decision made in record mode that the document is not the practice's (other, mixed or unsure): under 'on' its
+    reads are decided again even on a round whose coding had begun - the round is no round "begun before the switch"
+    (step 3): the check ran on it, and its verdict waits to be applied."""
+    return (isinstance(record, dict) and record.get('settled_by') != REPEATED and record.get('mode') == RECORD
+            and record.get('outcome') in STOPS)
 
 
 def stop_text(record, workspace) -> str:
@@ -344,21 +355,30 @@ def gate(job, round_, document, coder):
     # 2. the round's own record: a Resume or a requeue after it was written - but a backstop's own copy (REPEATED) is
     # repeated by step 5, with the kind it copied (a not-coded document stays not coded: refutation R1)
     if own and own.get('settled_by') != REPEATED:
-        if _passed(own):
+        if _passed(own, current):
             return
         if own.get('outcome') in STOPS and own.get('mode') == ON and current == ON:
             # a crash came between the record and the fail: fail exactly as the decision did, sending nothing
             _fail_from(round_, own, Workspace.objects.select_related('category').get(pk=job.encounter.workspace_id))
-    if round_.reader_run_id is not None:
-        return  # 3. begun before the switch: it already has a reader run
+    # 3. begun before the switch: it already has a reader run - unless the switch reads on and a decision made in record
+    # mode, on this round or an earlier one, waits to be applied: the check ran on this document (REPAIR-1, V-1)
+    begun = round_.reader_run_id is not None
+    if begun and (current != ON or (round_.number == 1 and not _recorded_stop(own))):
+        return
     earlier = list(Round.objects.filter(encounter_id=round_.encounter_id, number__lt=round_.number)
                    .order_by('-number').values('number', 'state', 'failure_kind', 'error', 'specialty_check'))
-    if any(row['state'] == Round.DONE for row in earlier) or any(_passed(row['specialty_check']) for row in earlier):
+    if begun and not _recorded_stop(own) and not any(_recorded_stop(row['specialty_check']) for row in earlier):
+        return
+    if (any(row['state'] == Round.DONE for row in earlier)
+            or any(_passed(row['specialty_check'], current) for row in earlier)):
         return  # 4. coded before, or a pass, a person's choice or the doctor's note type before
-    newest = earlier[0] if earlier else None
-    if (newest is not None and newest['state'] == Round.FAILED
-            and newest['failure_kind'] in (state.SPECIALTY_STOP, state.SPECIALTY_NOT_CODED)):
-        # 5. the backstop (D5): a round made past start_round after a stop copies the stop and sends nothing
+    # 5. the backstop (D5): a round made past start_round after a stop copies the newest stop among the earlier rounds
+    # - not only the newest round's, which an earlier release's Retry may have ended before any send (REPAIR-1, MONEY-B:
+    # a not-coded document was decided again, its choice reopened or the document coded) - and sends nothing. Step 4
+    # returned for any earlier round done or passed, so no person's choice lies between that stop and this round.
+    newest = next((row for row in earlier if row['state'] == Round.FAILED
+                   and row['failure_kind'] in (state.SPECIALTY_STOP, state.SPECIALTY_NOT_CODED)), None)
+    if newest is not None:
         copied = newest['specialty_check'] if isinstance(newest['specialty_check'], dict) else {}
         record = _record(current, copied.get('outcome') if copied.get('outcome') in STOPS else UNSURE, REPEATED,
                          copied.get('practice') if isinstance(copied.get('practice'), list) else [])

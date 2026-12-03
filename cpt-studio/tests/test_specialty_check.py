@@ -521,6 +521,203 @@ class SwitchTests(CheckCase):
         self.assertIsNone(self.round_of(begun).specialty_check)
 
 
+class RecordThenOnTests(CheckCase):
+    """REPAIR-1, V-1 and MONEY-A (the independent refutation, wf_5b8e71a5-845): a decision made in record mode counts as
+    a pass only while the switch still reads 'record'. Once it reads 'on', a round of a document never coded - the
+    same round requeued, cancelled or resumed, or a later round a Retry made - is decided again from the reads already
+    paid for (reused by their request's sha256, nothing sent) and their verdict applied: a stop. The paths the refutation
+    showed - a coder failure then a Retry, the worker parked by the install that turns the check on, a member's Stop then
+    Resume, an unsure decision - and the one it did not: the reader already sent under 'record'."""
+
+    def record_mode(self, a, b, *, reader=None, c=None):
+        """The fake coder under 'record': the check's two reads (and a referee) answered, and the coder's reader."""
+        return self.use(f.FakeCoder(reader=reader or f.succeeded(r.reader_message(r.READER)),
+                                    checker=f.succeeded(r.checker_message(r.CHECKER)),
+                                    specialty_text=a, specialty_pages=b, specialty_ref=c))
+
+    def no_check_answers(self):
+        """The fake coder under 'on': the coder's two reads answered, no check read - a check send would be recorded."""
+        return self.use(f.FakeCoder(reader=f.succeeded(r.reader_message(r.READER)),
+                                    checker=f.succeeded(r.checker_message(r.CHECKER))))
+
+    def check_runs(self, enc):
+        return list(Run.objects.filter(encounter=enc, purpose__in=fs.PURPOSES).order_by('created_at', 'pk')
+                    .values_list('pk', flat=True))
+
+    def assert_stopped_from_the_paid_reads(self, enc, fake, runs, number, *, outcome='other'):
+        round_ = self.round_of(enc)
+        self.assertEqual(fake.calls, [])  # nothing sent: no check read, no coder
+        self.assertEqual(self.check_runs(enc), runs)  # the reads paid in record mode, reused
+        self.assertEqual((round_.number, round_.state, round_.failure_kind, self.state_of(enc)),
+                         (number, Round.FAILED, state.SPECIALTY_STOP, state.OTHER_SPECIALTY))
+        record = round_.specialty_check
+        self.assertEqual((record['mode'], record['outcome']), ('on', outcome))
+        self.assertEqual([record['reads'][key]['run'] for key in ('a', 'b')], [str(run) for run in runs[:2]])
+        self.assertTrue(models.AuditEvent.objects.filter(encounter=enc, event='specialty.checked',
+                                                         data__mode='on').exists())
+        return round_
+
+    def test_a_record_mode_stop_whose_coder_failed_is_stopped_at_a_retry_under_on(self):
+        enc = self.document(KNEE_NOTE)
+        with override_settings(SPECIALTY_CHECK='record'):
+            self.record_mode(other(text=KNEE_NOTE), other(cited=False), reader=failed(BUSY, 529, 'overloaded_error'))
+            self.run_next()
+        first = self.round_of(enc)
+        self.assertEqual((first.state, first.failure_kind, first.specialty_check['mode'],
+                          first.specialty_check['outcome']), (Round.FAILED, BUSY, 'record', 'other'))
+        runs = self.check_runs(enc)
+        # the switch reads 'on' now: a reviewer's Retry of the coder's failure (a plain Retry: the latest round is no stop)
+        self.assertEqual(self.post(enc, 'retry').status_code, 201)
+        fake = self.no_check_answers()
+        self.run_next()
+        round_ = self.assert_stopped_from_the_paid_reads(enc, fake, runs, 2)
+        self.assertEqual(round_.error, specialty.STOP_OTHER.format(found='Orthopedic Surgery',
+                                                                    practice='Gastroenterology'))
+        self.assertIsNone(round_.specialty_check['person'])  # nobody chose: the practice chooses now
+        refused = self.post(enc, 'retry', user=self.agent)
+        self.assertEqual((refused.status_code, refused.json()['error']), (409, jobs.SPECIALTY_PRACTICE_ONLY))
+
+    def test_the_review_agents_retry_of_a_record_mode_stop_codes_nothing_under_on(self):
+        enc = self.document(KNEE_NOTE)
+        with override_settings(SPECIALTY_CHECK='record'):
+            self.record_mode(other(text=KNEE_NOTE), other(cited=False), reader=failed(BUSY, 529, 'overloaded_error'))
+            self.run_next()
+        runs = self.check_runs(enc)
+        self.assertTrue(self.page(enc, self.agent)['progress']['can_retry'])
+        self.assertEqual(self.post(enc, 'retry', user=self.agent).status_code, 201)  # no person anywhere
+        fake = self.no_check_answers()
+        self.run_next()
+        self.assert_stopped_from_the_paid_reads(enc, fake, runs, 2)
+
+    def test_a_record_mode_stop_requeued_at_the_worker_stop_is_stopped_by_the_next_worker_under_on(self):
+        enc = self.document(KNEE_NOTE)
+        stopping = [False]
+
+        def pages_then_park(request):
+            stopping[0] = True  # the install that turns the check on parks the worker while B is in flight
+            return other(cited=False)
+        with override_settings(SPECIALTY_CHECK='record'):
+            self.record_mode(other(text=KNEE_NOTE), in_turn(pages_then_park))
+            with jobs.worker_stop_signal(lambda: stopping[0]):
+                job = self.run_next()
+        job.refresh_from_db()
+        first = self.round_of(enc)
+        self.assertEqual((job.state, first.state, first.specialty_check['mode'], first.specialty_check['outcome']),
+                         (models.Job.QUEUED, Round.QUEUED, 'record', 'other'))
+        runs = self.check_runs(enc)
+        stopping[0] = False  # the next worker, the switch 'on'
+        fake = self.no_check_answers()
+        self.run_next()
+        self.assert_stopped_from_the_paid_reads(enc, fake, runs, 1)
+
+    def test_a_record_mode_stop_cancelled_by_a_member_is_stopped_on_resume_under_on(self):
+        enc = self.document(KNEE_NOTE)
+
+        def pages_then_stop(request):
+            jobs.stop_encounter(enc, self.reviewer)  # the member's Stop while B is read
+            return other(cited=False)
+        with override_settings(SPECIALTY_CHECK='record'):
+            self.record_mode(other(text=KNEE_NOTE), pages_then_stop)
+            self.run_next()
+        first = self.round_of(enc)
+        self.assertEqual((first.state, first.specialty_check['mode'], first.reader_run_id),
+                         (Round.CANCELLED, 'record', None))
+        runs = self.check_runs(enc)
+        self.assertEqual(self.post(enc, 'resume').status_code, 201)
+        fake = self.no_check_answers()
+        self.run_next()
+        self.assert_stopped_from_the_paid_reads(enc, fake, runs, 1)
+
+    def test_an_unsure_record_mode_decision_is_applied_under_on(self):
+        enc = self.document(KNEE_NOTE)
+        with override_settings(SPECIALTY_CHECK='record'):
+            self.record_mode(unsure(), unsure(), reader=failed(BUSY, 529, 'overloaded_error'))
+            self.run_next()
+        self.assertEqual(self.round_of(enc).specialty_check['outcome'], 'unsure')
+        runs = self.check_runs(enc)
+        self.assertEqual(self.post(enc, 'retry').status_code, 201)
+        fake = self.no_check_answers()
+        self.run_next()
+        round_ = self.assert_stopped_from_the_paid_reads(enc, fake, runs, 2, outcome='unsure')
+        self.assertEqual(round_.error, specialty.STOP_UNSURE.format(practice='Gastroenterology'))
+
+    def test_a_record_mode_stop_whose_reader_was_sent_is_stopped_when_resumed_under_on(self):
+        # a path the refutation did not show: the reader already sent in record mode (it is the round's own run, so
+        # "begun before the switch" - step 3 - would code it), then the member's Stop before the checker
+        enc = self.document(KNEE_NOTE)
+
+        def reader_then_stop(request):
+            jobs.stop_encounter(enc, self.reviewer)
+            return f.succeeded(r.reader_message(r.READER))
+        with override_settings(SPECIALTY_CHECK='record'):
+            sent = self.record_mode(other(text=KNEE_NOTE), other(cited=False), reader=reader_then_stop)
+            self.run_next()
+        first = self.round_of(enc)
+        self.assertEqual(sent.roles(), ['specialty_text', 'specialty_pages', 'reader'])
+        self.assertEqual((first.state, first.specialty_check['mode']), (Round.CANCELLED, 'record'))
+        self.assertIsNotNone(first.reader_run_id)
+        runs = self.check_runs(enc)
+        self.assertEqual(self.post(enc, 'resume').status_code, 201)
+        fake = self.no_check_answers()
+        self.run_next()
+        self.assert_stopped_from_the_paid_reads(enc, fake, runs, 1)
+
+    def test_a_record_mode_stop_whose_retry_sent_the_reader_is_stopped_when_resumed_under_on(self):
+        # the same path one round later: round 2 began coding in record mode (round 1's decision read as a pass), then
+        # the switch went 'on' before it finished
+        enc = self.document(KNEE_NOTE)
+
+        def reader_then_stop(request):
+            jobs.stop_encounter(enc, self.reviewer)
+            return f.succeeded(r.reader_message(r.READER))
+        with override_settings(SPECIALTY_CHECK='record'):
+            self.record_mode(other(text=KNEE_NOTE), other(cited=False), reader=failed(BUSY, 529, 'overloaded_error'))
+            self.run_next()
+            self.assertEqual(self.post(enc, 'retry').status_code, 201)
+            sent = self.record_mode(None, None, reader=reader_then_stop)
+            self.run_next()
+        self.assertEqual(sent.roles(), ['reader'])  # round 2 under 'record': round 1's decision passed it
+        second = self.round_of(enc)
+        self.assertEqual((second.number, second.state, second.specialty_check), (2, Round.CANCELLED, None))
+        runs = self.check_runs(enc)
+        self.assertEqual(self.post(enc, 'resume').status_code, 201)
+        fake = self.no_check_answers()
+        self.run_next()
+        self.assert_stopped_from_the_paid_reads(enc, fake, runs, 2)
+
+    def test_a_record_mode_pass_stays_a_pass_under_on(self):
+        # the control: a decision that the document is the practice's is a pass in any mode - nothing is sent again
+        enc = self.document(GI_NOTE)
+        with override_settings(SPECIALTY_CHECK='record'):
+            self.record_mode(ours(), ours(), reader=failed(BUSY, 529, 'overloaded_error'))
+            self.run_next()
+        self.assertEqual(self.round_of(enc).specialty_check['outcome'], 'ours')
+        self.assertEqual(self.post(enc, 'retry').status_code, 201)
+        fake = self.no_check_answers()
+        self.run_next()
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assertEqual((self.round_of(enc).number, self.round_of(enc).state), (2, Round.DONE))
+
+    def test_an_on_mode_stop_read_under_record_is_decided_again_and_never_stops(self):
+        # the other direction (the build's deviation 6), kept: the switch read when the gate runs governs both ways
+        enc = self.document(KNEE_NOTE)
+        job = jobs.claim_next()
+        round_ = self.round_of(enc)
+        record = specialty._record('on', 'other', 'agreed', [GI], found=[ORTHO], quote=KNEE, page=None)
+        Round.objects.filter(pk=round_.pk).update(state=Round.RUNNING, started_at=timezone.now(),
+                                                  specialty_check=record)  # a crash between the record and the fail
+        self.assertEqual(job.state, models.Job.RUNNING)
+        jobs.mark_stale(startup=True)
+        self.assertEqual(self.post(enc, 'resume').status_code, 201)
+        with override_settings(SPECIALTY_CHECK='record'):
+            fake = self.record_mode(other(text=KNEE_NOTE), other(cited=False))
+            self.run_next()
+        round_ = self.round_of(enc)
+        self.assertEqual(fake.roles(), ['specialty_text', 'specialty_pages', 'reader', 'checker'])
+        self.assertEqual((round_.state, round_.specialty_check['mode'], round_.specialty_check['outcome']),
+                         (Round.DONE, 'record', 'other'))
+
+
 class ChoiceTests(CheckCase):
     def test_code_it_records_who_and_when_and_is_not_checked(self):
         enc = self.stopped()
@@ -690,6 +887,58 @@ class ChoiceTests(CheckCase):
                          (Round.FAILED, state.SPECIALTY_NOT_CODED, specialty.NOT_CODED_TEXT))
         self.assertEqual(self.state_of(enc), state.NOT_CODED)
         self.assertEqual(self.post(enc, 'retry').status_code, 409)  # the choice stays made: no Code it
+
+    def failed_past_start_round(self, enc, number):
+        """Round ``number`` made past start_round and failed before any send - an earlier release's Retry (no D5
+        refusal there) whose worker's token count failed: busy - so the latest round is no stop."""
+        first = self.round_of(enc, 1)
+        return Round.objects.create(encounter=enc, revision=first.revision, number=number, trigger=Round.RETRY,
+                                    context=first.context, state=Round.FAILED, failure_kind=BUSY,
+                                    error=jobs.FAILURE_TEXT[BUSY], finished_at=timezone.now())
+
+    def test_a_not_coded_choice_survives_a_round_that_ended_before_the_gate(self):
+        # REPAIR-1, MONEY-B: the backstop read only the newest earlier round, so after a switch-back's Retry failed
+        # there, a Retry here - the review agent's - decided the document again and offered Code it (on), or coded and
+        # charged it (record): the practice's final choice undone. It copies the newest stop among the earlier rounds.
+        for mode in ('on', 'record'):
+            with self.subTest(mode=mode):
+                enc = self.stopped(KNEE_NOTE)  # stopped with the check on, then not coded
+                self.assertEqual(self.post(enc, 'not-coded', user=self.owner).status_code, 200)
+                self.failed_past_start_round(enc, 2)
+                state.refresh(enc)
+                self.assertEqual(self.state_of(enc), state.FAILED)
+                self.assertTrue(self.page(enc, self.agent)['progress']['can_retry'])
+                with override_settings(SPECIALTY_CHECK=mode):
+                    self.assertEqual(self.post(enc, 'retry', user=self.agent).status_code, 201)
+                    fake = self.answers()
+                    self.run_next()
+                self.assertEqual(fake.calls, [])  # nothing sent: no read, no coder
+                third = self.round_of(enc)
+                self.assertEqual((third.number, third.state, third.failure_kind, third.error),
+                                 (3, Round.FAILED, state.SPECIALTY_NOT_CODED, specialty.NOT_CODED_TEXT))
+                self.assertEqual((third.specialty_check['settled_by'], third.specialty_check['repeated_from']),
+                                 ('repeated', 1))
+                self.assertEqual(self.state_of(enc), state.NOT_CODED)
+                retried = self.post(enc, 'retry', user=self.owner)
+                self.assertEqual((retried.status_code, retried.json()['error']), (409, jobs.NOT_CODED_MESSAGE))
+
+    def test_a_waiting_stop_survives_a_round_that_ended_before_the_gate(self):
+        enc = self.stopped(KNEE_NOTE)
+        first = self.round_of(enc)
+        self.failed_past_start_round(enc, 2)
+        state.refresh(enc)
+        self.assertEqual(self.post(enc, 'retry', user=self.agent).status_code, 201)
+        fake = self.answers()
+        self.run_next()
+        self.assertEqual(fake.calls, [])
+        third = self.round_of(enc)
+        self.assertEqual((third.number, third.state, third.failure_kind, third.error),
+                         (3, Round.FAILED, state.SPECIALTY_STOP, first.error))
+        self.assertEqual((third.specialty_check['settled_by'], third.specialty_check['repeated_from'],
+                          third.specialty_check['quote']), ('repeated', 1, KNEE))
+        self.assertEqual(self.state_of(enc), state.OTHER_SPECIALTY)
+        refused = self.post(enc, 'retry', user=self.agent)  # the choice is still a person's
+        self.assertEqual((refused.status_code, refused.json()['error']), (409, jobs.SPECIALTY_PRACTICE_ONLY))
 
 
 class SeveralSpecialtiesTests(CheckCase):
