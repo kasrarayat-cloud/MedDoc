@@ -66,6 +66,15 @@ def fixture_zip() -> bytes:
     return out.getvalue()
 
 
+def listed_in(version):
+    """A stand-in for the lists' check (studio.jobs._icd10_check, as dxjob stands in for it) whose facts name the
+    release ``version`` in force - the release the official text is for, read from the round's kept first lookup."""
+    def answer(codes, service_date):
+        iso = service_date.isoformat() if service_date else None
+        return {code: {**r.synthetic_fact(code, 'valid', date=iso), 'release': version} for code in codes}
+    return answer
+
+
 def dx(code, entry, status='ready'):
     """One diagnosis as the reader writes it with the release-4.1 field: its code and the Index entry it named."""
     return {**f.diagnosis(code, status), 'index_entry': entry}
@@ -159,6 +168,7 @@ class OfficialRoundCase(dxjob.DiagnosisJobCase):
             self.module.tables.cache_clear()
             self.addCleanup(self.module.tables.cache_clear)
         models.DiagnosisRelease.objects.create(**RELEASE)
+        self.check = self.patch('_icd10_check', listed_in('FY2026-April'))
 
     def run_case(self, slug, diagnoses, mode='checker', day=DAY):
         ws = f.workspace(f'Practice {slug} {models.Workspace.objects.count()}', slug=slug)
@@ -224,7 +234,8 @@ class WhenNothingIsGivenTests(OfficialRoundCase):
         _, fake = self.run_case(f.GI, [('K64.4', 'Tag, hemorrhoidal')], mode='on')
         self.assertNotIn('Official ICD-10-CM text', self.checker_text(fake))
 
-    def test_a_date_no_release_covers_gives_none_of_it(self):
+    def test_a_first_lookup_that_found_no_release_in_force_gives_none_of_it(self):
+        self.patch('_icd10_check', listed_in(None))  # the lists answered, and named no release in force
         _, fake = self.run_case(f.GI, [('K64.4', 'Tag, hemorrhoidal')], day='2027-12-01')
         self.assertNotIn('Official ICD-10-CM text', self.checker_text(fake))
 

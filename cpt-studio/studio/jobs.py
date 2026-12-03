@@ -839,7 +839,7 @@ def _code(job, round_):
         checker_instruction = prompts.checker_instruction_dx(
             context, fable_result.listing(reader, diagnoses=True),
             _with_official(_with_cms_facts(_checker_facts(reader, first) if icd10 == ICD10_CHECKER else '', round_,
-                                           reader), round_, reader, icd10), release)
+                                           reader), round_, reader, icd10, first), release)
     else:
         checker_system = prompts.CHECKER_SYSTEM
         checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
@@ -1448,16 +1448,25 @@ def _with_cms_facts(facts: str, round_, reader) -> str:
     return '\n\n'.join(part for part in (facts, block) if part)
 
 
-def _with_official(facts: str, round_, reader, icd10) -> str:
+def _with_official(facts: str, round_, reader, icd10, lookup: dict) -> str:
     """Release 4.1 (D569; the owner's D568): the checker's facts slot for a round coded with ICD10=checker ends with the
     official ICD-10-CM text studio.reference.icd10cm_official retrieves - the Official Guidelines' sections, and for
     each of the reader's diagnoses the Tabular List's notes on its code and the Index entry the reader named - after a
-    blank line; ``facts`` exactly for a round coded with 'on', one with no release in force for its date, or one whose
-    release has no guidelines file. Retrieved, never ruled: nothing here reads the note or touches a line, and a
-    database or file error leaves the block out (logged), as _lookup does for the lists."""
-    if icd10 != ICD10_CHECKER:
+    blank line. Its release and date are the ones the round keeps: the release its first lookup (``lookup``, kept on the
+    round: _first_lookup) found in force, and the date that lookup used - so a later pass of the round, after a
+    release was installed between them (the April update), rebuilds the request first built (R3-6). ``facts`` exactly
+    for a round coded with 'on', one whose first lookup found no release or more than one, or one whose release has no
+    guidelines file. Retrieved, never ruled: nothing here reads the note or touches a line, and a file error leaves the
+    block out (logged), as _lookup does for the lists."""
+    if icd10 != ICD10_CHECKER or not isinstance(lookup, dict) or lookup.get(DX_LISTS_INSTALLED) is not True:
         return facts
-    block = _icd10_official(_official_rows(reader), _lists_date(round_))
+    releases = {fact.get('release') for fact in _references(lookup).values() if isinstance(fact, dict)}
+    releases.discard(None)
+    stored = round_.diagnosis_reference if isinstance(round_.diagnosis_reference, dict) else {}
+    day = stored.get('service_date_used')
+    if len(releases) != 1 or not isinstance(day, str) or not _DX_DATE_SHAPE.fullmatch(day):
+        return facts
+    block = _icd10_official(_official_rows(reader), releases.pop(), date.fromisoformat(day))
     return '\n\n'.join(part for part in (facts, block) if part)
 
 
@@ -1474,19 +1483,16 @@ def _official_rows(reader) -> list:
     return rows
 
 
-def _icd10_official(rows: list, service_date) -> str:
-    """studio.reference.icd10cm_official.checker_block for ``rows`` under the release in force on ``service_date``
-    (studio.reference.icd10cm.release_for): '' with no date, no release in force, or an error (logged)."""
+def _icd10_official(rows: list, version: str, service_date) -> str:
+    """studio.reference.icd10cm_official.checker_block for ``rows`` under the release ``version`` on ``service_date``:
+    '' on an error reading the archive (logged)."""
     import xml.etree.ElementTree as ET
     import zipfile
 
-    from .reference import icd10cm, icd10cm_official
-    if service_date is None:
-        return ''
+    from .reference import icd10cm_official
     try:
-        release = icd10cm.release_for(service_date)
-        return icd10cm_official.checker_block(rows, release.version, service_date) if release is not None else ''
-    except (DatabaseError, OSError, ValueError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        return icd10cm_official.checker_block(rows, version, service_date)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
         log.warning('the official ICD-10-CM text was not given (%s)', type(exc).__name__)
         return ''
 

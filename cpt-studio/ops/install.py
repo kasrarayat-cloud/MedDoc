@@ -387,7 +387,8 @@ REFERENCE_FILES = {
 # files, whose Level II modifiers alone are imported. Each URL is the file's own link on CMS's public page (the MUE page
 # and its archive; the HCPCS quarterly update page), no agreement in front of it; each was fetched on 2026-12-01 at
 # 06:02Z (the reference facts' BUILD record keeps the receipts). The windows are the quarters the files are effective
-# for. No phase imports them yet: CMS_FACTS is off wherever this installs (cptstudio/settings.py's default), and a live
+# for. Release 4.1 (D-R41-5): the cms-facts phase imports them, before app, and CMS_FACTS is 'checker' (below); until
+# it, no phase imported them and CMS_FACTS was off wherever this installed (cptstudio/settings.py's default), and a live
 # import is a ruled act under a committed declaration; cms_facts_command gives a test copy each import's command. The
 # NCCI practitioner PTP edit files are not here: CMS serves them only through the AMA's End User Point and Click
 # Agreement, which is the owner's to accept or not (D503's record), so none was fetched. If they are, CMS's newest

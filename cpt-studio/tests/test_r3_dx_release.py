@@ -133,7 +133,18 @@ class ReleaseInForceCase(TestCase):
         return reader, checker
 
     def checker_facts(self, round_):
-        return icd10cm.checker_facts([(row['line'], row['reference']) for row in round_.diagnoses[:2]])
+        facts = icd10cm.checker_facts([(row['line'], row['reference']) for row in round_.diagnoses[:2]])
+        # release 4.1 (D-R41-6, the lead's D569; moved on purpose): a round coded with ICD10=checker is also given the
+        # official ICD-10-CM text, for the release and the date its first lookup kept - no archive installed here, so
+        # the guidelines alone; studio.reference.icd10cm_official renders it (tests/test_r41_icd_official.py holds it)
+        from studio.reference import icd10cm_official
+        lookup = round_.diagnosis_reference['lookups'][0]
+        releases = {fact.get('release') for fact in jobs._references(lookup).values() if isinstance(fact, dict)} - {None}
+        self.assertEqual(len(releases), 1)
+        block = icd10cm_official.checker_block(jobs._official_rows(r.READER_DX), releases.pop(),
+                                               date.fromisoformat(round_.diagnosis_reference['service_date_used']))
+        self.assertTrue(block.startswith('Official ICD-10-CM text for the date of service '))
+        return f'{facts}\n\n{block}'
 
 
 class BothReadsAreToldTests(ReleaseInForceCase):
