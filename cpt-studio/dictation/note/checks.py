@@ -40,6 +40,7 @@ template; the order of whole sentences.
 """
 import bisect
 import hashlib
+import json
 import re
 import unicodedata
 from collections import defaultdict
@@ -118,6 +119,19 @@ REFUSALS = {
 
 # The review payload's `items` (DICT-R-4): the page's words for each must-act item and its choices. Fixed words only.
 FACT_CHOICE_LABELS = {ANSWER_TYPED: 'Type it', ANSWER_NOT_DONE: 'Not done', ANSWER_NOT_APPLICABLE: 'Not applicable'}
+# D609 (the lead's decision after round 3, which found the fixed-line class a fourth time): a one-click answer's button
+# is the exact line it adds to the note, so the click is the doctor confirming that sentence; and before Sign one Fable
+# read (dictation.note.linecheck, the dictation loop's) checks every fixed line he chose against his dictated words and
+# the note. Its result is an act appended to the draft's log (LINE_CHECK, never the doctor's); each line it finds
+# contradicted, or could not check, is a must-act item quoting both, answered Keep the line or Remove it.
+ADD = 'Add: {line}'
+LINE_CHECK, KEEP_LINE, REMOVE_LINE = 'line_check', 'line_keep', 'line_remove'
+AGREES, CONTRADICTED, UNCHECKED = 'agrees', 'contradicted', 'unchecked'
+LINE_SOURCES = ('dictation', 'note', '')
+LINE_CONTRADICTED = "You dictated: '{quote}'. This line says: '{line}'."
+LINE_IN_NOTE = "Your note says: '{quote}'. This line says: '{line}'."
+LINE_NOT_CHECKED = "This line could not be checked against your dictation. This line says: '{line}'."
+LINE_CHOICE_LABELS = {KEEP_LINE: 'Keep the line', REMOVE_LINE: 'Remove it'}
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
                 'not_checked': 'Not checked', 'answered_twice': 'Answered twice by the writer',
                 'fact_not_found': 'Not found in your dictation', 'fact_not_in_note': 'Its words are not in the note',
@@ -568,6 +582,10 @@ class Evaluation:
         self.typed, self.name_to_print, self.username, self.practice_name = {}, '', '', ''
         self.other_templates, self.writer_facts, self.slots, self.fit = {}, [], [], {}
         self.last_edit = 0
+        # D609: the line checks' results in the order appended, his Keep the line acts, whether a check is out now;
+        # the fixed lines the note holds ({id, text, section}), the note's text without them (its sha256), the state
+        self.line_checks, self.kept_lines, self.checking = [], {}, False
+        self.fixed_lines, self.fixed_line_of, self.line_context, self.line_check = [], {}, '', {}
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -612,7 +630,9 @@ class Evaluation:
                 and all(position in self.printed for position in entry.kept_as))
 
     # --- building
-    def build(self, template, answer, segments, acts, typed, name_to_print, username, other_templates, practice_name):
+    def build(self, template, answer, segments, acts, typed, name_to_print, username, other_templates, practice_name,
+              checking=False):
+        self.checking = bool(checking)
         self.template = TemplateView(template)
         self.transcript = Transcript.read(segments)
         self.answer = _stored_answer(answer, self.template)
@@ -823,6 +843,25 @@ class Evaluation:
             if op.get('field') not in FIELDS:
                 raise Unreadable('replay')
             self.typed[op['field']] = op.get('value', '')
+        elif kind == LINE_CHECK:
+            # D609: the dictation loop's result of one check, never the doctor's act (validate_op refuses it from him); a
+            # record not of this shape is passed over - the lines then read as not checked yet, and Sign checks again
+            result = _line_result(op)
+            if result is not None:
+                self.line_checks.append(dict(result, edit=edit_id))
+        elif kind == KEEP_LINE:
+            self.kept_lines[(op.get('line'), op.get('text'), op.get('check'))] = edit_id
+        elif kind == REMOVE_LINE:
+            # Remove it: the one-click answer that made the line is taken back - its question is asked again, or its
+            # section's gap is open again - and nothing else changes
+            line = op.get('line')
+            if isinstance(line, str) and line.startswith('gap:'):
+                self.gap_answers.pop(line[len('gap:'):], None)
+            elif isinstance(line, str) and line.startswith('fact:'):
+                key, _, item = line[len('fact:'):].partition(':')
+                self.doctor_answers.pop((key, item), None)
+            else:
+                raise Unreadable('replay')
         else:
             raise Unreadable('replay')
 
@@ -1010,6 +1049,7 @@ class Evaluation:
             else:
                 lines_of_section[slot['fact']['section']].append((slot['slot'], line))
         sections, self.section_printed = [], {}
+        self.fixed_lines, self.fixed_line_of, context = [], {}, []
         for section in template.sections:
             key, blocks = section['key'], []
             for item in self.sections[key]:
@@ -1025,6 +1065,20 @@ class Evaluation:
             self.section_printed[key] = bool(blocks)
             if not blocks and section['required'] and (self.gap_answers.get(key) or (None, None))[1] == LEAVE_OUT:
                 blocks.append({'item': '', 'parts': [{'kind': 'not_documented', 'id': key, 'text': NOT_DOCUMENTED}]})
+            # D609: every fixed line he chose (a question's one-click answer, V1-D-26's line, a gap's "Not documented."),
+            # by the id of the act that made it, and the note's own text without them - what a check is of
+            for block in blocks:
+                context.append([key, [[part['kind'], part['text']] for part in block['parts']
+                                      if part['kind'] in (DICTATED, TYPED)]])
+                for part in block['parts']:
+                    if part['kind'] == 'fixed':
+                        line_id = f"fact:{part['id']}"
+                    elif part['kind'] == 'not_documented':
+                        line_id = f'gap:{key}'
+                    else:
+                        continue
+                    self.fixed_line_of[part['id']] = line_id
+                    self.fixed_lines.append({'id': line_id, 'text': part['text'], 'section': key})
             for number, block in enumerate(blocks, start=1):
                 block['number'] = number if section['shape'] == 'numbered' else None
             if blocks:
@@ -1037,6 +1091,8 @@ class Evaluation:
                     'items': [{'item': block['item'], 'blocks': [
                         {'kind': note_document.SENTENCE if part['kind'] in (DICTATED, TYPED) else note_document.FIXED,
                          'text': part['text'], 'id': part['id']} for part in block['parts']]} for block in blocks]})
+        self.line_context = hashlib.sha256(json.dumps(context, separators=(',', ':'), ensure_ascii=False)
+                                           .encode('utf-8')).hexdigest()
         # DICT-R-1: the lines as lane R reads them - `text` is the value a line prints after its label. Both identity
         # lines and the required header lines are always there, an unset value shown empty (a must-act item until it is
         # set: the page shows it with its [Edit]); an optional line with no value is left out, as lane R requires
@@ -1146,7 +1202,34 @@ class Evaluation:
             if slot['state'] == 'open':
                 opened.append({'id': f"fact:{slot['fact']['key']}:{slot['item']}", 'kind': 'flag',
                                'fact': slot['fact']['key'], 'item': slot['item'], 'reason': slot['reason']})
+        self.line_check = self._line_check()
+        opened += self.line_check['open']
         self.open = opened
+
+    def _line_check(self) -> dict:
+        """D609: where the check of the fixed lines stands. `none`: the note holds no fixed line. `done`: the latest check
+        of this note's own text (the line_context it recorded) covers every fixed line it holds now, each by its id and
+        exact text - then each line it found contradicted or could not check is open (a `line` item quoting both),
+        unless he answered that very check's item Keep the line. Else `checking` while a check is out, or `needed`: Sign
+        asks for one first (a line added or changed since, or an edit of the note, is not covered)."""
+        lines = self.fixed_lines
+        if not lines:
+            return {'state': 'none', 'lines': 0, 'checked': 0, 'open': []}
+        result = next((check for check in reversed(self.line_checks) if check['context'] == self.line_context), None)
+        verdicts = {(verdict['id'], verdict['text']): verdict for verdict in result['lines']} if result else {}
+        covered = [(line, verdicts[(line['id'], line['text'])]) for line in lines
+                   if (line['id'], line['text']) in verdicts]
+        opened = []
+        if len(covered) < len(lines):
+            return {'state': 'checking' if self.checking else 'needed', 'lines': len(lines), 'checked': len(covered),
+                    'open': []}
+        for line, verdict in covered:
+            if verdict['verdict'] == AGREES or (line['id'], line['text'], result['edit']) in self.kept_lines:
+                continue
+            opened.append({'id': f"line:{line['id']}", 'kind': 'line', 'line': line['id'], 'text': line['text'],
+                           'section': line['section'], 'verdict': verdict['verdict'], 'quote': verdict['quote'],
+                           'source': verdict['source'], 'check': result['edit']})
+        return {'state': 'done', 'lines': len(lines), 'checked': len(covered), 'open': opened}
 
     def _joined(self, sentence) -> bool:
         """N15: the sentence's printed words, in transcript order, are one run, skipping only words on the list; and its
@@ -1275,6 +1358,9 @@ class Evaluation:
                           # so a wrong one can be seen): a judged fact offers the question's own answers too, and
                           # the doctor's answer is the one printed
                           'choices': slot['choices'],
+                          # D609: the exact line each one-click answer adds, which its button shows
+                          'lines': {answer: self._fixed_line(slot['fact'], answer) for answer in slot['choices']
+                                    if answer != ANSWER_TYPED},
                           'elsewhere_choice': self.template.sedation_choice
                           if ANSWER_ELSEWHERE in slot['choices'] else '',
                           'elsewhere_line': self.template.sedation_line
@@ -1289,6 +1375,8 @@ class Evaluation:
             'sections': sections, 'transcript': transcript,
             'not_in_note': not_in_note, 'not_in_note_count': len(not_in_note), 'used_and_set_aside': used_only,
             'facts': facts, 'fit': dict(self.fit), 'open': list(self.open), 'open_count': len(self.open),
+            # D609: Sign's first step - `needed`, Sign asks for the check of the fixed lines; `checking`, it is out
+            'line_check': {key: self.line_check[key] for key in ('state', 'lines', 'checked')},
             'can_sign': self.can_sign(), 'shown_text': self.text, 'shown_sha256': self.sha256,
             'sign_box': {'patient': identity.get('patient', ''), 'date_of_birth': identity.get('date_of_birth', ''),
                          'name_to_print': self.name_to_print},
@@ -1304,7 +1392,7 @@ class Evaluation:
         for line in self.shown_lines:
             # every line carries every key ('' or [] where it has none), so lane A's contract holds the shape strictly
             shown = {'kind': line.kind, 'text': line.text, 'field': '', 'value': '', 'section': '', 'item': '',
-                     'sentences': []}
+                     'sentences': [], 'fixed': ''}
             if line.kind in (note_text.IDENTITY, note_text.HEADER) and line.key in FIELDS:
                 value = self.typed.get(line.key, '')
                 shown.update({'field': line.key, 'value': value if isinstance(value, str) else ''})
@@ -1318,6 +1406,9 @@ class Evaluation:
                     shown['sentences'] = [{'id': item['blocks'][index]['id'], 'text': item['blocks'][index]['text'],
                                            'held_by': list(self.holds.get(item['blocks'][index]['id'], ()))}
                                           for index in line.blocks]
+                elif line.kind == note_document.FIXED and line.blocks:
+                    # D609: a fixed line he chose is marked, by the id of the act that made it
+                    shown['fixed'] = self.fixed_line_of.get(item['blocks'][line.blocks[0]]['id'], '')
             lines.append(shown)
         return lines
 
@@ -1354,7 +1445,9 @@ class Evaluation:
                 shown['label'] = fact['ask'] or fact['label']
                 shown['detail'] = ' - '.join(part for part in (where, FLAG_REASONS.get(opened['reason'], ''),
                                                                missing) if part)
-                shown['choices'] = [choice(answer, FACT_CHOICE_LABELS.get(answer) or self.template.sedation_choice,
+                # D609: a one-click answer's button is the exact line it adds ("Add: Fusion: not done.")
+                shown['choices'] = [choice(answer, FACT_CHOICE_LABELS[ANSWER_TYPED] if answer == ANSWER_TYPED
+                                           else ADD.format(line=self._fixed_line(fact, answer)),
                                            {'op': 'fact', 'fact': fact['key'], 'item': opened['item'], 'answer': answer},
                                            'text' if answer == ANSWER_TYPED else '')
                                     for answer in slot['choices']]
@@ -1363,7 +1456,8 @@ class Evaluation:
                 shown['choices'] = [
                     choice(ANSWER_TYPED, 'Type it', {'op': 'gap', 'section': opened['section'], 'answer': ANSWER_TYPED},
                            'text'),
-                    choice(LEAVE_OUT, 'Leave out', {'op': 'gap', 'section': opened['section'], 'answer': LEAVE_OUT})]
+                    choice(LEAVE_OUT, ADD.format(line=NOT_DOCUMENTED),
+                           {'op': 'gap', 'section': opened['section'], 'answer': LEAVE_OUT})]
             elif kind in ('not_found', 'joined', 'unprintable'):
                 shown['sentence'] = opened['sentence']
                 shown['label'] = SENTENCE_MARKS[kind].format(name=opened.get('character', ''))
@@ -1388,6 +1482,18 @@ class Evaluation:
                         shown['choices'].append(choice(
                             'place', f"Keep it in {self._where(found[0].section, found[0].id, numbering)}",
                             {'op': 'place', 'start': opened['start'], 'end': opened['end'], 'sentence': sentence_id}))
+            elif kind == 'line':
+                # D609: the check's finding quoting both, and the doctor's two answers
+                if opened['verdict'] == CONTRADICTED:
+                    words = LINE_IN_NOTE if opened['source'] == 'note' else LINE_CONTRADICTED
+                    shown['label'] = words.format(quote=opened['quote'], line=opened['text'])
+                else:
+                    shown['label'] = LINE_NOT_CHECKED.format(line=opened['text'])
+                shown['detail'] = self._where(opened['section'], '', numbering)
+                shown['choices'] = [
+                    choice(KEEP_LINE, LINE_CHOICE_LABELS[KEEP_LINE], {'op': KEEP_LINE, 'line': opened['line'],
+                                                                      'text': opened['text'], 'check': opened['check']}),
+                    choice(REMOVE_LINE, LINE_CHOICE_LABELS[REMOVE_LINE], {'op': REMOVE_LINE, 'line': opened['line']})]
             elif kind == 'typed_field':
                 shown['label'] = f"{FIELD_LABELS.get(opened['field'], opened['field'])}: " \
                                  f"{FIELD_REASONS.get(opened['reason'], 'cannot be used')}"
@@ -1470,8 +1576,26 @@ def _stored_answer(answer, template: TemplateView) -> dict:
     return answer
 
 
+def _line_result(op):
+    """One line check's result as the dictation loop appends it ({op, state, kind, context, run, job, lines: [{id, text,
+    verdict, quote, source}]}), or None when it is not of that shape."""
+    if not isinstance(op.get('context'), str) or not isinstance(op.get('lines'), list) \
+            or op.get('state') not in ('checked', 'not_checked'):
+        return None
+    lines = []
+    for line in op['lines']:
+        if not isinstance(line, Mapping) or not isinstance(line.get('id'), str) or not isinstance(line.get('text'), str) \
+                or line.get('verdict') not in (AGREES, CONTRADICTED, UNCHECKED) \
+                or not isinstance(line.get('quote'), str) or line.get('source') not in LINE_SOURCES:
+            return None
+        if line['verdict'] == CONTRADICTED and not line['quote']:
+            return None
+        lines.append({key: line[key] for key in ('id', 'text', 'verdict', 'quote', 'source')})
+    return {'state': op['state'], 'kind': op.get('kind') or '', 'context': op['context'], 'lines': lines}
+
+
 def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='', username='', other_templates=None,
-             practice_name='') -> Evaluation:
+             practice_name='', checking=False) -> Evaluation:
     """One draft checked from scratch: ``template`` (lane T's record of the draft's own version), ``answer`` (the stored
     answer, schema.read_answer's), ``segments`` (the confirmed transcript's), ``acts`` (('edit', id, op) and
     ('decision', id, start, end, choice, data), any order), ``typed`` (the six fields as started), the name to print
@@ -1480,7 +1604,7 @@ def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='
     evaluation = Evaluation()
     try:
         evaluation.build(template, answer, segments, acts, typed, name_to_print, username, other_templates,
-                         practice_name)
+                         practice_name, checking=checking)
     except Unreadable as refused:
         evaluation.readable, evaluation.reason = False, refused.reason
         evaluation.open = [{'id': 'unreadable', 'kind': 'unreadable', 'reason': refused.reason}]
@@ -1631,4 +1755,15 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         elif 'sentence' in raw:
             raise OpRefused('shape')
         return 'decision', stored
+    if kind in (KEEP_LINE, REMOVE_LINE):
+        # D609: an open line item's two answers, on that very check's finding (Keep) or the line itself (Remove)
+        _exact(raw, ('op', 'line', 'text', 'check') if kind == KEEP_LINE else ('op', 'line'))
+        opened = next((item for item in evaluation.open if item['kind'] == 'line' and item['line'] == raw['line']), None)
+        if opened is None:
+            raise OpRefused('missing')
+        if kind == REMOVE_LINE:
+            return 'edit', {'op': REMOVE_LINE, 'line': opened['line']}
+        if raw['text'] != opened['text'] or type(raw['check']) is not int or raw['check'] != opened['check']:
+            raise OpRefused('choice')
+        return 'edit', {'op': KEEP_LINE, 'line': opened['line'], 'text': opened['text'], 'check': opened['check']}
     raise OpRefused('shape')

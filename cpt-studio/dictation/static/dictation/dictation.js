@@ -67,6 +67,11 @@ const SENT_AGAIN_TEXT = 'The recording reached the server. You can go on.';
 // FAIL2-R2-1, PG2-5: a start the server refused for good (never a passing failure, which is sent again) keeps nothing
 const NOT_KEPT_TEXT = 'What you recorded was not kept.';
 const LEFT_NOT_KEPT_TEXT = 'What you recorded for the dictation you left was not kept.';  // DR2AP-3: said elsewhere
+// D609: Sign's first step checks the lines the doctor chose by one click against his dictation (lane N's `line_check`);
+// while that check is out the review is read only, and polled; each fixed line he chose is marked as his
+const CHECKING_TEXT = 'Checking the lines you chose against your dictation…';
+const CHECK_NOTE_TEXT = 'Sign first checks the lines you chose against your dictation.';
+const CHOSEN_TEXT = 'Your one-click line';
 // PAGE-8: every Discard asks first; a discard deletes at once and for good
 const DISCARD_TEXT = 'Discard this dictation? Its recording, its words and its note are deleted at once and cannot be brought back.';
 // ID-1, PAGE-2: Sign signs exactly the lines drawn on the screen, never a line an open box hides
@@ -1751,15 +1756,19 @@ function factsView(review, editing = null) {
     const typing = editing && editing.target && editing.target.kind === 'fact' && editing.target.id === id;
     const yours = fact.state === 'answered';
     const answers = strings(fact.choices).filter(answer => FACT_ANSWERS[answer] && !(yours && answer === fact.reason));
+    // D609: his answer is named by the exact line it printed, and each one-click button by the line it would add
+    const lineOf = answer => text(fact.lines && typeof fact.lines === 'object' ? fact.lines[answer] : '');
+    const yoursLine = lineOf(fact.reason) || (fact.reason === 'sedation_elsewhere' ? text(fact.elsewhere_line) : '');
     const said = yours
-      ? `${escapeHtml(FACT_YOURS[fact.reason])}${fact.reason === 'sedation_elsewhere' && text(fact.elsewhere_line) ? `: “${escapeHtml(fact.elsewhere_line)}”` : ''}`
+      ? (yoursLine ? `Your answer: “${escapeHtml(yoursLine)}”` : escapeHtml(FACT_YOURS[fact.reason]))
       : `${escapeHtml(FACT_STATES[fact.reason])}${text(fact.words) ? `: “${escapeHtml(fact.words)}”` : ''}`;
+    const labelOf = answer => (answer !== 'typed' && lineOf(answer) ? `Add: ${lineOf(answer)}` : FACT_ANSWERS[answer]);
     // FID2R-3: two findings' rows of one question are told apart by the finding each names
     return `<li class="fact" id="fact-${escapeHtml(id)}"><p><strong>${escapeHtml(text(fact.question) || text(fact.label))}</strong> `
       + `<span class="detail">${text(fact.where) ? `${escapeHtml(fact.where)} - ` : ''}${said}</span></p>`
       + `<div class="choices">${answers.map(answer => `<button type="button" class="button" data-action="answer-fact" `
         + `data-fact="${escapeHtml(id)}" data-choice="${escapeHtml(answer)}"${answer === 'typed' ? ' data-text="1"' : ''}>`
-        + `${escapeHtml(FACT_ANSWERS[answer])}</button>`).join('')}</div>`
+        + `${escapeHtml(labelOf(answer))}</button>`).join('')}</div>`
       + (typing ? `<div class="type-answer"><label for="lineEdit">Type it</label><textarea id="lineEdit" rows="2" ${inputAttrs()}></textarea>`
         + '<button type="button" class="button primary" data-action="save-line">Save</button>'
         + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>' : '')
@@ -1804,7 +1813,9 @@ function lineView(line, index, review, editing) {
       + '<button type="button" class="button primary" data-action="save-line">Save</button>'
       + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>';
   }
-  return `<p class="note-line ${escapeHtml(kind || 'body')}" data-line="${index}">${lineText}${actions ? ` <span class="line-actions">${actions}</span>` : ''}</p>`;
+  // D609: a fixed line he chose by one click is marked as his, beside its text and never inside it
+  const chosen = text(line.fixed) ? ` <span class="chosen">${escapeHtml(CHOSEN_TEXT)}</span>` : '';
+  return `<p class="note-line ${escapeHtml(kind || 'body')}" data-line="${index}">${lineText}${chosen}${actions ? ` <span class="line-actions">${actions}</span>` : ''}</p>`;
 }
 
 function askView(page_) {
@@ -1827,9 +1838,15 @@ function beforeSignView(review, count) {
     + '</section>';
 }
 
+// D609: where the check of the lines he chose stands: 'none' (no such line), 'needed', 'checking' or 'done'.
+function lineCheckOf(review) {
+  return text(review?.line_check?.state) || 'none';
+}
+
 function noteView(shell, detail, page_) {
   const review = detail?.review || {};
   const count = openCount(review);
+  const check = lineCheckOf(review);
   return `<section class="screen note" aria-labelledby="noteTitle"><div class="screen-head"><h1 id="noteTitle">Review: the note</h1>`
     + '<button type="button" class="button" data-action="play-all">Play all</button></div>'
     + `<p class="draft-notice">${escapeHtml(DRAFT_TEXT)}</p>`
@@ -1841,9 +1858,11 @@ function noteView(shell, detail, page_) {
       + `<ul>${items(review.items).map(item => itemView(item, page_.editing, writeAgainButtons(shell, detail))).join('')}</ul></section>` : '')
     + factsView(review, page_.editing)
     + beforeSignView(review, count)
+    + (check === 'checking' ? `<p class="checking" id="lineCheck" role="status">${escapeHtml(CHECKING_TEXT)}</p>`
+      : check === 'needed' && count.signable ? `<p class="note" id="lineCheck">${escapeHtml(CHECK_NOTE_TEXT)}</p>` : '')
     + '<p class="form-error" id="noteError" role="alert" hidden></p>'
     + '<div class="actions"><button type="button" class="button" data-action="discard">Discard</button>'
-    + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable && !page_.editing && !page_.acting ? '' : ' disabled'}>Sign</button></div></section>`;
+    + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable && !page_.editing && !page_.acting && check !== 'checking' ? '' : ' disabled'}>Sign</button></div></section>`;
 }
 
 // The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them; a
@@ -1926,6 +1945,7 @@ const page = {
   printName: '', chosen: '', plays: 0, onCap: null, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
   acting: 0, late: [], drawnNav: 0, signing: null, discarding: null,
   signingNow: false, notice: '', refused: new Map(),  // repair 2: a Sign answering; a loss to say; refused dictations
+  lineCheck: null,  // D609: the check his Sign asked for ({nav, id, draft}): its end opens the Sign box
 };
 
 function newForm(detail = null) {
@@ -2130,6 +2150,7 @@ function studioGone() {
 
 function leaveScreen() {
   page.notice = '';  // a loss said on the list is said until the doctor leaves it (DR2AP-3)
+  page.lineCheck = null;  // D609: a check asked on the screen left opens no Sign box elsewhere
   page.nav += 1;  // an act's answer from the screen being left draws nothing (PAGE-3), and the screen takes no act (PA-1)
   stopPolling();
   dropPlayer();
@@ -2206,9 +2227,13 @@ async function openDictation(id, { poll = false } = {}) {
     detail = await api(`${API}/${id}`, { poll });
   } catch (error) {
     if (page.nav !== nav || error.status === 401 || error.status === 404) return;
-    if (poll && (retryable(error) || error.message === UNREADABLE_TEXT) && page.screen === 'status' && page.dictationId === id) {
+    // D609: the review polled while its line check is out is kept the same way
+    const polled = page.screen === 'status' || (page.screen === 'note' && lineCheckOf(page.dictation?.review) === 'checking');
+    if (poll && (retryable(error) || error.message === UNREADABLE_TEXT) && polled && page.dictationId === id) {
       // PG2-10: a poll that could not reach the server keeps the screen; the next read goes after a longer wait
-      page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'status') openDictation(id, { poll: true }); }, POLL_MS * 4);
+      page.poll = env.setTimeout(() => {
+        if (page.dictationId === id && (page.screen === 'status' || page.screen === 'note')) openDictation(id, { poll: true });
+      }, POLL_MS * 4);
       return;
     }
     draw(messageView('Dictation', error.message));
@@ -2868,6 +2893,20 @@ function showNote(detail) {
   }
   page.words = machineWords(detail);
   draw(noteView(page.shell, detail, page));
+  const check = lineCheckOf(detail.review);
+  if (check === 'checking') {
+    // D609: read only while the check is out (its answer redraws the review), polled until it ends
+    for (const control of $$('#main button, #main textarea')) control.disabled = true;
+    const id = detail.id;
+    stopPolling();
+    page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'note') openDictation(id, { poll: true }); }, POLL_MS);
+    return;
+  }
+  const asked = page.lineCheck;
+  page.lineCheck = null;
+  // the check his Sign asked for has ended on this same drawing: with nothing found open, his Sign goes on to its box
+  if (asked && asked.nav === page.nav && asked.id === detail.id && asked.draft === detail.review?.draft && check === 'done'
+    && signReady(detail.review)) signNote();
 }
 
 // One act of the doctor's on the draft the page drew, as lane N's note route takes it: {draft, op} (the draft's id
@@ -2877,6 +2916,10 @@ async function noteAct(op) {
   const draft = page.dictation?.review?.draft;
   const nav = page.nav;
   if (!id || !Number.isSafeInteger(draft) || page.signingNow) return;  // SIGN2-2: nothing is sent while a Sign answers
+  if (lineCheckOf(page.dictation?.review) === 'checking') {  // D609: read only while the check is out, and said
+    showError('noteError', CHECKING_TEXT);
+    return;
+  }
   // an act in flight: Sign waits for its answer AND its redraw (ID-1, PAGE-2; SG-1: a box still drawn meanwhile - its
   // Cancel redraws the note as it was - never offers Sign over a note the server has already changed)
   page.acting += 1;
@@ -2990,6 +3033,16 @@ async function signNote() {
     showError('noteError', EDIT_OPEN_TEXT);
     return;
   }
+  // D609: Sign's first step - the lines he chose by one click are checked against his dictation; its end opens the box
+  const check = lineCheckOf(review);
+  if (check === 'checking') {
+    showError('noteError', CHECKING_TEXT);
+    return;
+  }
+  if (check === 'needed') {
+    checkLines();
+    return;
+  }
   const shown = drawnNote(review);
   if (shown === null) {
     showError('noteError', NOT_DRAWN_TEXT);
@@ -3046,6 +3099,31 @@ async function signGo() {
   if (!refused) dropPlayer();
   await openDictation(id);
   // SIGN2-3: said in the box of the screen now drawn - the signed one too, when another tab signed meanwhile
+  if (refused && page.nav === nav) showError(ERROR_BOXES[page.screen] || 'noteError', refused.message);
+}
+
+// D609: the check of the lines he chose, asked for by his Sign: lane N's check-lines act, {draft}; the review is then
+// drawn as the server has it (read only while the check is out), and the check's end opens the Sign box.
+async function checkLines() {
+  const id = page.dictationId;
+  const draft = page.dictation?.review?.draft;
+  const nav = page.nav;
+  if (!id || !Number.isSafeInteger(draft) || page.acting || page.signingNow) return;
+  page.acting += 1;
+  const sign = $('#signButton');
+  if (sign) sign.disabled = true;
+  let refused = null;
+  try {
+    await api(`${API}/${id}/check-lines`, { method: 'POST', json: { draft } });
+  } catch (error) {
+    refused = error;
+  } finally {
+    if (page.nav === nav) page.acting = Math.max(0, page.acting - 1);
+  }
+  if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
+  if (refused && (refused.status === 401 || refused.status === 404)) return;
+  page.lineCheck = refused ? null : { nav, id, draft };
+  await openDictation(id);
   if (refused && page.nav === nav) showError(ERROR_BOXES[page.screen] || 'noteError', refused.message);
 }
 
@@ -3348,6 +3426,8 @@ if (typeof module === 'object' && module.exports) {
     // repair 2 (laneINT2/REVIEW-REPAIR-2.md)
     NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn, startLineEdit, LEFT_NOT_KEPT_TEXT, tellLoss,
     sayPauses, refusalOf,
+    // repair 3 (laneINT2/REVIEW-REPAIR-3.md; D609)
+    CHECKING_TEXT, CHECK_NOTE_TEXT, CHOSEN_TEXT, lineCheckOf, checkLines,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

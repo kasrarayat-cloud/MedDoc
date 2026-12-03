@@ -192,6 +192,13 @@ EVENT_LABELS = {
     'dictation.note_sending': 'Dictated note: request sent',
     'dictation.note_finished': 'Dictated note: request ended',
     'dictation.note_edited': 'Dictated note edited',
+    # D609: the check of the fixed lines the doctor chose, before Sign (dictation.note.linecheck), ids and counts only
+    'dictation.lines_check_requested': 'Dictated note: check of the chosen lines requested',
+    'dictation.lines_counting': 'Dictated note lines: token count requested',
+    'dictation.lines_count_failed': 'Dictated note lines: token count failed',
+    'dictation.lines_sending': 'Dictated note lines: check sent',
+    'dictation.lines_finished': 'Dictated note lines: check ended',
+    'dictation.lines_checked': 'Dictated note lines: checked',
     'dictation.write_again': 'Dictated note written again',
     'dictation.transcribe_again': 'Dictation sent to be transcribed again',
     'dictation.coding_waits': 'Dictated note signed; its coding waits for uploads to start again',

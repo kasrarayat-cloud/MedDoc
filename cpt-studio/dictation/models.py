@@ -117,10 +117,11 @@ class AudioSegment(models.Model):
 
 class DictationJob(models.Model):
     """A unit of the dictation loop's work (lane W; SPEC 3.4): `transcribe` (join, send, parse) or `write_note` (lane
-    T's stage). Claimed only by the dictation loop; the coder's claim never sees this table. `params` holds what the job
-    needs beyond the dictation (a write_note job's template id and version, for "Write it again"); `error` holds fixed
-    words only."""
-    TRANSCRIBE, WRITE_NOTE = 'transcribe', 'write_note'
+    T's stage) or `check_lines` (D609: the check of the fixed lines the doctor chose, before Sign; dictation.note.linecheck).
+    Claimed only by the dictation loop; the coder's claim never sees this table. `params` holds what the job needs beyond
+    the dictation (a write_note job's template id and version, for "Write it again"; a check_lines job's draft); `error`
+    holds fixed words only."""
+    TRANSCRIBE, WRITE_NOTE, CHECK_LINES = 'transcribe', 'write_note', 'check_lines'
     QUEUED, RUNNING, SUCCEEDED, FAILED, UNKNOWN, CANCELLED = (
         'queued', 'running', 'succeeded', 'failed', 'unknown', 'cancelled')
     TERMINAL = {SUCCEEDED, FAILED, UNKNOWN, CANCELLED}
@@ -149,8 +150,9 @@ class DictationRun(models.Model):
     named by their sha256 (`audio_sha256`, `text_sha256`), never their bytes; `response_bytes` is the vendor's answer as
     received. Money is whole units of $0.00000001 (DS-D-43): `worst_case_units` reserved, `cost_units` once priced. An
     `unknown` run blocks every new send of its dictation until `dictation_reconcile` settles it (`reconciled_*`; `by` a
-    label, as the installer's --by names a person)."""
-    TRANSCRIBE, WRITE_NOTE = 'transcribe', 'write_note'
+    label, as the installer's --by names a person). `purpose` `check_lines`: the check of the fixed lines before Sign (D609),
+    a note send of the same account and discipline."""
+    TRANSCRIBE, WRITE_NOTE, CHECK_LINES = 'transcribe', 'write_note', 'check_lines'
     ELEVENLABS, ANTHROPIC = 'elevenlabs', 'anthropic'
     RESERVED, SENDING, SUCCEEDED, FAILED, UNKNOWN, NOT_SENT, CANCELLED = (
         'reserved', 'sending', 'succeeded', 'failed', 'unknown', 'not_sent', 'cancelled')

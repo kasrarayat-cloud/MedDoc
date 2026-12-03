@@ -3599,3 +3599,124 @@ test('DR2AP-3b: the loss said on the list is still said after the list draws its
   assert.equal(listError.hidden, false);
   D.endAll('test');
 });
+
+// --- repair 3 (laneINT2/REVIEW-REPAIR-3.md; D609): the button is its line, his line is marked, Sign checks first -------
+function checkReview(state, extra = {}) {
+  const review = resolved(REVIEW());
+  review.lines = review.lines.map(line => ({ ...line, fixed: line.kind === 'fixed' ? 'fact:retrieval:i1' : '' }));
+  review.line_check = { state, lines: 1, checked: state === 'done' ? 1 : 0 };
+  return Object.assign(review, extra);
+}
+const checkDetail = review => ({ id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review,
+  transcript: { machine: null, doctor: { text: 'w' } }, times: {} });
+const RETRIEVAL_FACT = { id: 'fact:retrieval:i1', fact: 'retrieval', item: 'i1', label: 'Retrieval', question: 'Was the polyp retrieved?',
+  where: 'Findings, item 1', state: 'resolved', reason: 'dictated', words: 'the polyp was retrieved', missing: '',
+  choices: ['typed', 'not_done'], lines: { not_done: 'Retrieval: not done.' }, elsewhere_choice: '', elsewhere_line: '' };
+
+test('D609-1: a one-click button is the exact line it adds, his answer is named by its line, and his line is marked beside its text', async () => {
+  reset();
+  const judged = D.factsView({ facts: [RETRIEVAL_FACT] });
+  assert.match(judged, />Add: Retrieval: not done\.<\/button>/, 'the button is the line');
+  assert.match(judged, />Type it<\/button>/);
+  const mine = D.factsView({ facts: [{ ...RETRIEVAL_FACT, state: 'answered', reason: 'not_done', choices: ['typed', 'not_done'] }] });
+  assert.match(mine, /Your answer: “Retrieval: not done\.”/);
+  const review = checkReview('none');
+  const screen = liveDocument({ '#signDialog': dialogElement(), '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = () => ({ status: 200, body: checkDetail(review) });
+  await D.openDictation(DICTATION_ID);
+  assert.match(screen.main.innerHTML, /<span class="line-text">   Retrieval: not done\.<\/span> <span class="chosen">Your one-click line<\/span>/);
+  assert.equal(D.drawnNote(review), review.lines.map(line => line.text).join('\n'), 'the mark is never part of the signed text');
+  D.endAll('test');
+});
+
+test('D609-2: Sign first asks for the check of the chosen lines, the review is read only while it is out, and its end opens the Sign box', async () => {
+  reset();
+  let state = 'needed';
+  const dialog = dialogElement();
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST' && url.endsWith('/check-lines')) {
+      state = 'checking';
+      return { status: 200, body: { dictation: DICTATION_ID, draft: 7, state: 'checking', job: 3 } };
+    }
+    return { status: 200, body: checkDetail(checkReview(state)) };
+  };
+  await D.openDictation(DICTATION_ID);
+  assert.match(screen.main.innerHTML, /Sign first checks the lines you chose against your dictation\./);
+  click({ action: 'sign' });
+  await settle(20);
+  const asked = requests.filter(request => request.method === 'POST');
+  assert.deepEqual(asked.map(request => [request.url, request.body]), [[`/api/dictations/${DICTATION_ID}/check-lines`, '{"draft":7}']]);
+  assert.equal(dialog.open, false, 'no Sign box before the check');
+  assert.match(screen.main.innerHTML, /<p class="checking" id="lineCheck" role="status">Checking the lines you chose against your dictation…<\/p>/);
+  assert.equal(screen.find('#signButton')[0].attr('disabled'), '', 'Sign is off while the check is out');
+  assert.ok(screen.find('#main button').every(button => button.attr('disabled') !== null), 'read only while the check is out');
+  click({ action: 'delete-sentence', sentence: 's1' });
+  await settle();
+  assert.equal(requests.filter(request => request.url.endsWith('/note')).length, 0, 'no act is sent while the check is out');
+  assert.equal(screen.state.error.noteError, D.CHECKING_TEXT, 'and that is said, never swallowed');
+  state = 'done';
+  timers.advance(3000);  // the poll reads the check's end
+  await settle(20);
+  assert.equal(dialog.open, true, 'the check his Sign asked for has ended: its box asks him to sign');
+  D.endAll('test');
+});
+
+test('D609-3: a check that finds a line contradicted draws its item quoting both, and opens no Sign box', async () => {
+  reset();
+  let state = 'needed';
+  const dialog = dialogElement();
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  const item = { id: 'line:fact:retrieval:i1', kind: 'line', label: "You dictated: 'the polyp was retrieved'. This line says: 'Retrieval: not done.'.",
+    detail: 'Findings', decided: '', sentence: '', sentences: [], choices: [
+      reviewChoice('line_keep', 'Keep the line', { op: 'line_keep', line: 'fact:retrieval:i1', text: 'Retrieval: not done.', check: 9 }),
+      reviewChoice('line_remove', 'Remove it', { op: 'line_remove', line: 'fact:retrieval:i1' })] };
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST') {
+      state = 'checking';
+      return { status: 200, body: { dictation: DICTATION_ID, draft: 7, state: 'checking', job: 3 } };
+    }
+    return { status: 200, body: checkDetail(state === 'found'
+      ? checkReview('done', { items: [item], open_count: 1, open: [{ id: item.id }] }) : checkReview(state)) };
+  };
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  state = 'found';
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(dialog.open, false, 'nothing found open is required for the box');
+  assert.match(screen.main.innerHTML, /You dictated: &#x27;the polyp was retrieved&#x27;\. This line says: &#x27;Retrieval: not done\.&#x27;\./);
+  assert.match(screen.main.innerHTML, /data-choice="line_keep">Keep the line<\/button>/);
+  assert.match(screen.main.innerHTML, /data-choice="line_remove">Remove it<\/button>/);
+  click({ action: 'answer', item: item.id, choice: 'line_remove' });
+  await settle(20);
+  const sent = requests.filter(request => request.url.endsWith('/note')).map(request => JSON.parse(request.body));
+  assert.deepEqual(sent, [{ draft: 7, op: { op: 'line_remove', line: 'fact:retrieval:i1' } }], 'Remove sends its own act');
+  D.endAll('test');
+});
+
+test('D609-4: a poll that fails while the check is out keeps the review and reads again', async () => {
+  reset();
+  let state = 'checking';
+  const dialog = dialogElement();
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = () => ({ status: 200, body: checkDetail(checkReview(state)) });
+  await D.openDictation(DICTATION_ID);
+  respond = () => ({ status: 503, body: { error: 'The server could not do this just now. Try again in a moment.' } });
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(D.page.screen, 'note', 'the review stays');
+  assert.match(screen.main.innerHTML, /Checking the lines you chose/);
+  state = 'done';
+  respond = () => ({ status: 200, body: checkDetail(checkReview(state)) });
+  timers.advance(12000);
+  await settle(20);
+  assert.doesNotMatch(screen.main.innerHTML, /Checking the lines you chose/, 'read again: the check has ended');
+  assert.equal(screen.find('#signButton')[0].attr('disabled'), null);
+  D.endAll('test');
+});

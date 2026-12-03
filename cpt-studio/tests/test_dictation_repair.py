@@ -88,6 +88,7 @@ class BillingSignTests(sign_path.SignPathTests):
     def signable(self):
         dictation, _template = self.replayed('colonoscopy')
         detail, page, _acts = self.resolve(dictation)
+        detail, page = self.checked(dictation, detail, page)  # D609: the lines he chose, checked first
         self.assertTrue(page['count']['signable'])
         return dictation, self.click(detail, {'action': 'sign-go'})
 
@@ -190,6 +191,7 @@ class EditBoxSignTests(sign_path.SignPathTests):
     def test_sign_with_an_edit_box_open_sends_nothing_and_a_digest_of_the_drawn_lines_is_refused(self):
         dictation, _template = self.replayed('colonoscopy')
         detail, page, _acts = self.resolve(dictation)
+        detail, page = self.checked(dictation, detail, page)  # D609: the lines he chose, checked first
         self.assertTrue(page['count']['signable'])
         edit = next(button['dataset'] for button in page['buttons'] if button['dataset'].get('action') == 'edit-sentence')
         made = self.page(detail, {'kind': 'edit-then-sign', 'dataset': edit,
@@ -542,6 +544,7 @@ class AttackSignTests(sign_path.SignPathTests):
     def test_sg2_a_second_sign_answers_the_signature_only_for_the_drawing_that_was_signed(self):
         dictation, _template = self.replayed('colonoscopy')
         r0, page0, _ = self.resolve(dictation)
+        r0, page0 = self.checked(dictation, r0, page0)  # D609: the lines he chose, checked first
         stale = self.click(r0, {'action': 'sign-go'})  # tab B's Sign over its drawing r0, to arrive late
         place = next(button['dataset'] for button in page0['buttons']
                      if button['dataset'] == {'action': 'edit-typed', 'field': 'place_of_service'})
@@ -608,6 +611,7 @@ class AttackSignTests(sign_path.SignPathTests):
         edit = {'action': 'edit-sentence', 'sentence': sentence}
         self.assertEqual(self.send(self.click(r0, edit, patient)).status_code, 200)
         r1 = self.detail(dictation)
+        r1, _page1 = self.checked(dictation, r1, self.drawn(r1))  # D609: the edit is checked again with the lines
         refused = self.send(self.click(r1, {'action': 'sign-go'}))
         self.assertRefused(refused, 409, 'identity')
         self.assertEqual(refused.json()['error'], views_note.IDENTITY_LINE)
@@ -616,7 +620,9 @@ class AttackSignTests(sign_path.SignPathTests):
         changed = next(line for line in r1['review']['lines'] if line['text'] == patient and line['kind'] == 'sentence')
         self.assertEqual(self.send(self.click(r1, {'action': 'edit-sentence', 'sentence': changed['sentences'][0]['id']},
                                               'The procedure was performed.')).status_code, 200)
-        self.assertEqual(self.send(self.click(self.detail(dictation), {'action': 'sign-go'})).status_code, 200)
+        r2 = self.detail(dictation)
+        r2, _page2 = self.checked(dictation, r2, self.drawn(r2))
+        self.assertEqual(self.send(self.click(r2, {'action': 'sign-go'})).status_code, 200)
 
 
 class WaitingFairnessTests(TestCase):

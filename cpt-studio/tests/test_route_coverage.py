@@ -129,6 +129,7 @@ NO_PHI_ROUTES = {
                                   'name)',
     'dictation.views_note.note_edit': f'{ACT} (lane N: the doctor\'s edits and resolutions appended; ids and counts)',
     'dictation.views_note.write_again': f'{ACT} (lane N: a new note run queued; ids and counts)',
+    'dictation.views_note.check_lines': f'{ACT} (lane N, D609: the check of the chosen fixed lines queued; ids and states)',
     'dictation.views_note.sign': f'{ACT} (lane N: the note signed and handed to coding; ids, counts and sha256 values)',
 }
 STUB_COMMENT = re.compile(r'# R1 stub: Lane (\d) replaces this \(([A-Z]\d+)\)\n')

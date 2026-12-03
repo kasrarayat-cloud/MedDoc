@@ -347,6 +347,23 @@ async function main() {
     checkpoint(log, 'the acts');
     step('acts', { acts, ask: await tab.evaluate(() => page.ask) });
 
+    // D609: Sign's first step - the lines chosen by one click are checked against the dictation (the loop's job, asked of
+    // the test); the review is read only meanwhile, and the check's end opens the Sign box, cancelled here
+    const checkAsked = tab.waitForResponse(isPost('/check-lines'), { timeout: WAIT_MS });
+    const chosenLines = await tab.$$eval('#noteLines .chosen', spans => spans.length);
+    const chosenButtons = await tab.$$eval('[data-action="answer-fact"]', buttons => buttons.map(button => button.innerText));
+    await tab.click('#signButton');
+    const checkAnswer = await checkAsked;
+    await tab.waitForSelector('#lineCheck.checking', { timeout: WAIT_MS });
+    const checking = { status: checkAnswer.status(), chosen: chosenLines, fact_buttons: chosenButtons,
+      sign_disabled: await tab.$eval('#signButton', button => button.disabled), text: await tab.innerText('#lineCheck') };
+    checking.ran = await ask({ ask: 'check', id });
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    checking.box = await tab.innerText('#signText');
+    await tab.click('[data-action="sign-cancel"]');
+    checkpoint(log, 'the line check');
+    step('checked', checking);
+
     // a second tab of the same session changes the place of service; this tab's Sign is then refused (N12)
     const stale = { lines: await drawnLines(tab), review: await review(tab) };
     const two = await context.newPage();

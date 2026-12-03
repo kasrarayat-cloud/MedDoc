@@ -103,15 +103,16 @@ class ComposeTests(NoteRouteCase):
         self.assertEqual(set(payload), {
             'schema', 'dictation', 'draft', 'signed', 'readable', 'reason', 'template', 'identity_lines',
             'header_lines', 'lines', 'items', 'sections', 'transcript', 'not_in_note', 'not_in_note_count',
-            'used_and_set_aside', 'facts', 'fit', 'open', 'open_count', 'can_sign', 'shown_text', 'shown_sha256',
+            'used_and_set_aside', 'facts', 'fit', 'open', 'open_count', 'line_check', 'can_sign', 'shown_text',
+            'shown_sha256',
             'sign_box'})
         # DICT-R-4: the shown text line by line, every line every key; the page hashes the texts joined by LF
         self.assertEqual('\n'.join(line['text'] for line in payload['lines']), payload['shown_text'])
         self.assertEqual({tuple(sorted(line)) for line in payload['lines']},
-                         {('field', 'item', 'kind', 'section', 'sentences', 'text', 'value')})
+                         {('field', 'fixed', 'item', 'kind', 'section', 'sentences', 'text', 'value')})
         self.assertEqual(payload['lines'][0], {'kind': 'identity', 'text': 'Patient: ZZPATIENTZZ Synthetic',
                                                'field': 'patient', 'value': 'ZZPATIENTZZ Synthetic', 'section': '',
-                                               'item': '', 'sentences': []})
+                                               'item': '', 'sentences': [], 'fixed': ''})
         self.assertEqual(payload['lines'][-2]['sentences'], [
             {'id': 's4', 'text': 'In the sigmoid colon a 5 mm polyp was removed with a cold snare.', 'held_by': []}])
         self.assertEqual(payload['items'], [])  # nothing open in a clean draft

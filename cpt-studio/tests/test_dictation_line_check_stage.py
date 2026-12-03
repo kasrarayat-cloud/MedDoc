@@ -1,0 +1,337 @@
+"""D609's check of the chosen fixed lines (dictation.note.linecheck), its route and lane N's reading of it
+(laneINT2/REVIEW-REPAIR-3.md): the request (exactly the writer's keys; the lines, the dictation and the note's body;
+nothing typed, named or of the template's questions), the note writer's discipline (count first, the worst case reserved
+under the ceiling, sent once, settled once, priced), a check that cannot be made or read leaving each line for the
+doctor to confirm (never blocking a signature), the route's states and refusals, Sign's two refusals, Keep and Remove.
+
+The live path runs the real anthropic SDK over an in-memory transport (a closed local base URL, a synthetic key, the
+credentials loader replaced: nothing leaves the process); the rest replays. Synthetic data only; no AI call."""
+import json
+import tempfile
+from unittest import mock
+
+import anthropic
+import httpx2
+from django.test import override_settings
+from django.utils import timezone
+
+from dictation import models as dm
+from dictation import worker
+from dictation.note import checks, linecheck
+from dictation.note import request as note_request
+from studio.fable import client as fable_client
+from studio.models import AuditEvent
+from tests import dictation_line_check as lc
+from tests import dictation_note_support as ns
+from tests.test_dictation_note_request import SYNTHETIC_CREDENTIALS
+
+NoteRouteCase = ns.make_route_case()
+SEDATION_TEXTS = ns.CLEAN_TEXTS[:2] + ['Sedation is documented in the upper endoscopy note.'] + ns.CLEAN_TEXTS[3:]
+SEDATION_LINE = 'Moderate sedation: documented in the upper endoscopy note of this session.'
+
+
+def sedation_answer():
+    """The clean colonoscopy answer with its sedation time not dictated: V1-D-26's line is the doctor's to choose."""
+    clean = ns.clean_answer()
+    facts = [ns.fact('sedation_time', 'not_dictated') if fact['fact'] == 'sedation_time' else fact
+             for fact in clean['facts']]
+    return ns.clean_answer(facts=facts)
+
+
+class LineCheckCase(NoteRouteCase):
+    def setUp(self):
+        super().setUp()
+        replay = tempfile.TemporaryDirectory()
+        self.addCleanup(replay.cleanup)
+        settings_override = override_settings(NOTE_MODE='replay', NOTE_REPLAY_DIR=replay.name)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
+    def chosen(self):
+        """A dictation in review whose one fixed line, V1-D-26's, the doctor chose by its button."""
+        dictation, _draft = ns.review_dictation(self.membership, sedation_answer(), SEDATION_TEXTS)
+        self.act(dictation, {'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'})
+        return dictation
+
+    def asked(self, dictation, status=200):
+        payload = self.payload(dictation)
+        response = self.post(dictation, 'check-lines', {'draft': payload['draft']})
+        self.assertEqual(response.status_code, status, response.content)
+        return response
+
+    def line_items(self, dictation):
+        return [item for item in self.payload(dictation)['items'] if item['kind'] == 'line']
+
+
+class RequestTests(LineCheckCase):
+    def test_the_request_holds_the_lines_the_dictation_and_the_note_body_and_nothing_typed_named_or_asked(self):
+        dictation = self.chosen()
+        request, lines, context = lc.request_now(dictation)
+        params = request.params
+        self.assertEqual(set(params), set(note_request.REQUEST_KEYS))
+        self.assertEqual(note_request.forbidden_keys_in(params), [])
+        self.assertEqual((params['model'], params['max_tokens']), (note_request.NOTE_MODEL, linecheck.CHECK_MAX_TOKENS))
+        self.assertEqual(params['output_config']['effort'], linecheck.CHECK_EFFORT)
+        self.assertEqual(params['output_config']['format']['schema']['properties']['lines']['items']['properties']['id'],
+                         {'type': 'string', 'enum': ['L1']})
+        self.assertEqual(lines, [{'id': 'fact:sedation_time:', 'text': SEDATION_LINE}])
+        self.assertEqual(context, self.payload_context(dictation))
+        content = params['messages'][0]['content']
+        self.assertEqual([part['type'] for part in content], ['text', 'document', 'document', 'text'])
+        self.assertEqual(content[0]['text'], f'{linecheck.LINES_TITLE}\nL1 | {SEDATION_LINE}')
+        self.assertEqual(content[1]['title'], 'Dictation')
+        self.assertEqual(content[1]['source']['data'],
+                         '\n'.join(f'S{at} | {text}' for at, text in enumerate(SEDATION_TEXTS, 1)))
+        self.assertEqual(content[2]['title'], 'Note')
+        note = content[2]['source']['data']
+        self.assertIn(f'[L1] {SEDATION_LINE}', note.split('\n'))
+        self.assertIn('Colonoscopy with cold snare polypectomy.', note)
+        self.assertEqual(content[3]['text'], linecheck.INSTRUCTION)
+        sent = json.dumps(params)
+        for never in ('ZZPATIENTZZ', '1970', ns.NAME, self.workspace.name, 'Sedation time', 'When did sedation'):
+            with self.subTest(never=never):
+                self.assertNotIn(never, sent)
+
+    def payload_context(self, dictation):
+        from dictation.note import compose
+        return compose.load(dictation).evaluation.line_context
+
+
+class ReplayedCheckTests(LineCheckCase):
+    def test_the_route_queues_one_check_and_the_loop_appends_its_verdicts_once_written_by_nobody(self):
+        dictation = self.chosen()
+        self.assertEqual(self.payload(dictation)['line_check'], {'state': 'needed', 'lines': 1, 'checked': 0})
+        self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': self.payload(dictation)['shown_sha256']})),
+                         'check_lines')
+        answer = self.asked(dictation).json()
+        job = dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES)
+        self.assertEqual((answer['state'], answer['job'], job.params), ('checking', job.pk,
+                                                                          {'draft': self.payload(dictation)['draft']}))
+        self.assertEqual(self.asked(dictation).json()['state'], 'checking', 'asked again: the same check, no other')
+        self.assertEqual(dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).count(), 1)
+        self.assertEqual(self.payload(dictation)['line_check']['state'], 'checking')
+        self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': self.payload(dictation)['shown_sha256']})),
+                         'checking')
+        self.assertEqual(self.refusal(self.post(dictation, 'write-again', {'template': 'gi.colonoscopy'})), 'checking')
+        request, _ = lc.store_answer(dictation, {SEDATION_LINE: 'Sedation is documented in the upper endoscopy note'})
+        self.assertEqual(lc.run_queued(dictation, store=False), dm.DictationJob.SUCCEEDED)
+        edit = dm.NoteEdit.objects.get(op__op=checks.LINE_CHECK)
+        self.assertIsNone(edit.created_by_id)
+        self.assertEqual(edit.op['lines'], [{'id': 'fact:sedation_time:', 'text': SEDATION_LINE,
+                                             'verdict': 'contradicted', 'source': 'dictation',
+                                             'quote': 'Sedation is documented in the upper endoscopy note'}])
+        run = dm.DictationRun.objects.get(purpose=dm.DictationRun.CHECK_LINES)
+        self.assertEqual((run.account, run.adapter_version, run.request_sha256, run.request_body, run.sent),
+                         (dm.DictationRun.ANTHROPIC, linecheck.REQUEST_VERSION, request.sha256, request.params, False))
+        self.assertEqual(edit.op['run'], str(run.pk))
+        self.assertEqual(sorted(AuditEvent.objects.filter(event__startswith='dictation.lines')
+                                .values_list('event', flat=True)),
+                         sorted(['dictation.lines_check_requested', 'dictation.lines_sending', 'dictation.lines_finished',
+                                 'dictation.lines_checked']))
+        checked = AuditEvent.objects.get(event='dictation.lines_checked').data
+        self.assertEqual((checked['lines'], checked['contradicted'], checked['unchecked']), (1, 1, 0))
+        self.assertNotIn('upper endoscopy', json.dumps(list(AuditEvent.objects.values_list('data', flat=True))))
+        payload = self.payload(dictation)
+        self.assertEqual((payload['line_check']['state'], payload['open_count']), ('done', 1))
+        [item] = self.line_items(dictation)
+        self.assertEqual(item['label'], "You dictated: 'Sedation is documented in the upper endoscopy note'. This line "
+                                        f"says: '{SEDATION_LINE}'.")
+        self.assertEqual(self.asked(dictation).json(), {'dictation': str(dictation.pk), 'draft': payload['draft'],
+                                                        'state': 'done', 'job': None})
+        self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.REVIEW)
+
+    def test_keep_resolves_only_its_own_finding_and_remove_takes_the_answer_back(self):
+        dictation = self.chosen()
+        self.asked(dictation)
+        lc.run_queued(dictation, {SEDATION_LINE: 'Sedation is documented'})
+        [item] = self.line_items(dictation)
+        keep = next(choice['op'] for choice in item['choices'] if choice['choice'] == 'line_keep')
+        self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': self.payload(dictation)['draft'],
+                                                                     'op': dict(keep, text='Another line.')})), 'choice')
+        self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': self.payload(dictation)['draft'],
+                                                                     'op': {'op': 'line_check', 'state': 'checked',
+                                                                            'context': '', 'lines': []}})), 'shape')
+        self.act(dictation, {'op': 'line_remove', 'line': 'fact:sedation_time:'})
+        payload = self.payload(dictation)
+        self.assertNotIn(SEDATION_LINE, payload['shown_text'])
+        self.assertEqual(payload['line_check']['state'], 'none')
+        self.assertTrue(any(item['kind'] == 'flag' and item['id'] == 'fact:sedation_time:' for item in payload['items']))
+        self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': payload['draft'], 'op': keep})), 'missing')
+        # chosen again: the same line, already checked against this note - its finding is asked again, no new check
+        self.act(dictation, {'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'})
+        self.assertEqual(self.payload(dictation)['line_check']['state'], 'done')
+        [again] = self.line_items(dictation)
+        self.act(dictation, next(choice['op'] for choice in again['choices'] if choice['choice'] == 'line_keep'))
+        payload = self.payload(dictation)
+        self.assertEqual((payload['open_count'], payload['line_check']['state']), (0, 'done'))
+        self.assertEqual(self.post(dictation, 'sign', {'shown_sha256': payload['shown_sha256']}).status_code, 200)
+        self.assertIn(f'\n{SEDATION_LINE}\n', dm.NoteSignature.objects.get(dictation=dictation).text)
+
+    def test_an_edit_of_the_note_asks_for_the_check_again_and_a_typed_field_does_not(self):
+        dictation = self.chosen()
+        self.asked(dictation)
+        lc.run_queued(dictation)
+        self.assertEqual((self.payload(dictation)['line_check']['state'], self.payload(dictation)['open_count']),
+                         ('done', 0))
+        self.act(dictation, {'op': 'field', 'field': 'place_of_service', 'value': 'Synthetic Other Center'})
+        self.assertEqual(self.payload(dictation)['line_check']['state'], 'done')
+        sentence = next(line for line in self.payload(dictation)['lines'] if line['kind'] == 'sentence')
+        self.act(dictation, {'op': 'edit', 'sentence': sentence['sentences'][0]['id'], 'text': 'A colonoscopy was done.'})
+        self.assertEqual(self.payload(dictation)['line_check']['state'], 'needed')
+
+    def test_no_fixed_line_nothing_to_check_and_sign_is_not_held_for_one(self):
+        dictation, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        payload = self.payload(dictation)
+        self.assertEqual(payload['line_check'], {'state': 'none', 'lines': 0, 'checked': 0})
+        self.assertEqual(self.refusal(self.asked(dictation, 409)), 'nothing_to_check')
+        self.assertFalse(dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).exists())
+        self.assertEqual(self.post(dictation, 'sign', {'shown_sha256': payload['shown_sha256']}).status_code, 200)
+
+    def test_the_route_refuses_another_draft_and_a_note_not_in_review(self):
+        dictation = self.chosen()
+        self.assertEqual(self.refusal(self.post(dictation, 'check-lines', {'draft': 0})), 'draft')
+        self.assertEqual(self.post(dictation, 'check-lines', {'draft': '1'}).status_code, 400)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.WRITING)
+        self.assertEqual(self.refusal(self.post(dictation, 'check-lines', {'draft': 1})), 'state')
+        self.assertFalse(dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).exists())
+
+
+class UnreadTests(LineCheckCase):
+    """A check that cannot be made or read never blocks signing: each line is a must-act item the doctor confirms."""
+
+    def assertLeftToTheDoctor(self, dictation, kind):
+        edit = dm.NoteEdit.objects.filter(draft__dictation=dictation, op__op=checks.LINE_CHECK).get()
+        self.assertEqual(edit.op['kind'], kind)
+        [item] = self.line_items(dictation)
+        self.assertEqual(item['label'], f"This line could not be checked against your dictation. This line says: "
+                                        f"'{SEDATION_LINE}'.")
+        self.act(dictation, next(choice['op'] for choice in item['choices'] if choice['choice'] == 'line_keep'))
+        payload = self.payload(dictation)
+        self.assertEqual(self.post(dictation, 'sign', {'shown_sha256': payload['shown_sha256']}).status_code, 200)
+
+    def test_an_answer_not_of_the_shape_or_a_quote_not_found_leaves_the_line_for_the_doctor(self):
+        answers = {'not json': 'not a json answer',
+                   'another id': {'lines': [{'id': 'L2', 'contradicted': False, 'quote': ''}]},
+                   'a line twice': {'lines': [{'id': 'L1', 'contradicted': False, 'quote': ''}] * 2},
+                   'no line': {'lines': []},
+                   'another key': {'lines': [{'id': 'L1', 'contradicted': False, 'quote': '', 'why': ''}]}}
+        for name, answer in answers.items():
+            with self.subTest(answer=name):
+                dictation = self.chosen()
+                self.asked(dictation)
+                self.assertEqual(lc.run_queued(dictation, answer=answer), dm.DictationJob.FAILED)
+                self.assertLeftToTheDoctor(dictation, 'unreadable')
+        dictation = self.chosen()
+        self.asked(dictation)
+        self.assertEqual(lc.run_queued(dictation, {SEDATION_LINE: 'words nobody dictated'}), dm.DictationJob.SUCCEEDED)
+        edit = dm.NoteEdit.objects.filter(draft__dictation=dictation, op__op=checks.LINE_CHECK).get()
+        self.assertEqual([line['verdict'] for line in edit.op['lines']], ['unchecked'])
+        self.assertEqual(edit.op['state'], 'checked')
+
+    def test_notes_disabled_or_a_hold_or_an_unknown_send_leave_each_line_for_the_doctor(self):
+        with override_settings(NOTE_MODE='disabled'):
+            dictation = self.chosen()
+            self.asked(dictation)
+            self.assertEqual(lc.run_queued(dictation, store=False), dm.DictationJob.FAILED)
+        self.assertLeftToTheDoctor(dictation, 'unavailable')
+        dictation = self.chosen()
+        self.asked(dictation)
+        with mock.patch('dictation.note.stage.note_hold_stands', return_value=True):
+            self.assertEqual(lc.run_queued(dictation), dm.DictationJob.FAILED)
+        self.assertLeftToTheDoctor(dictation, 'hold')
+        self.assertFalse(dm.DictationRun.objects.filter(dictation=dictation, purpose=dm.DictationRun.CHECK_LINES).exists())
+
+    def test_a_check_left_running_by_a_dead_worker_is_swept_and_the_note_stays_in_review(self):
+        dictation = self.chosen()
+        self.asked(dictation)
+        job = dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES)
+        dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.RUNNING,
+                                                         started_at=timezone.now() - timezone.timedelta(hours=1))
+        self.assertEqual(worker.mark_stale(startup=True)['jobs'], 1)
+        self.assertEqual(dm.DictationJob.objects.get(pk=job.pk).state, dm.DictationJob.FAILED)
+        self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.REVIEW)
+        self.assertEqual(self.payload(dictation)['line_check']['state'], 'needed', 'Sign asks for a check again')
+
+
+def _sse(events):
+    return ''.join(f'event: {name}\ndata: {json.dumps(data)}\n\n' for name, data in events).encode('utf-8')
+
+
+@override_settings(NOTE_MODE='live', NOTE_AUTHORIZATION_REF='ruling/synthetic-go', SYNTHETIC_ONLY=True,
+                   DICTATION_CEILING_USD='3')
+class LiveDisciplineTests(LineCheckCase):
+    """The note writer's discipline, on the real SDK over an in-memory transport."""
+
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+
+    def writer(self, answer_text):
+        def handler(http_request):
+            if http_request.url.path.endswith('/count_tokens'):
+                self.calls.append('count')
+                return httpx2.Response(200, json={'input_tokens': 3000})
+            self.calls.append(('stream', json.loads(http_request.content)))
+            start = {'type': 'message_start', 'message': {
+                'id': 'msg_synthetic', 'type': 'message', 'role': 'assistant', 'model': note_request.NOTE_MODEL,
+                'content': [], 'stop_reason': None, 'stop_sequence': None,
+                'usage': {'input_tokens': 3000, 'output_tokens': 1}}}
+            return httpx2.Response(200, headers={'content-type': 'text/event-stream'}, content=_sse([
+                ('message_start', start),
+                ('content_block_start', {'type': 'content_block_start', 'index': 0,
+                                         'content_block': {'type': 'text', 'text': ''}}),
+                ('content_block_delta', {'type': 'content_block_delta', 'index': 0,
+                                         'delta': {'type': 'text_delta', 'text': answer_text}}),
+                ('content_block_stop', {'type': 'content_block_stop', 'index': 0}),
+                ('message_delta', {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn', 'stop_sequence': None},
+                                   'usage': {'output_tokens': 400}}),
+                ('message_stop', {'type': 'message_stop'})]))
+
+        def sdk(**kwargs):
+            kwargs['base_url'] = 'http://127.0.0.1:9'
+            return anthropic.Anthropic(http_client=httpx2.Client(transport=httpx2.MockTransport(handler)), **kwargs)
+        return note_request.LiveNoteWriter(credentials_file='(synthetic: the loader is replaced)', read_timeout=5,
+                                           sdk=sdk)
+
+    def run_live(self, dictation, answer_text):
+        writer = self.writer(answer_text)
+        with mock.patch.object(note_request, 'writer', return_value=writer), \
+                mock.patch.object(fable_client.fable_credentials, 'load', return_value=SYNTHETIC_CREDENTIALS):
+            return lc.run_queued(dictation, store=False)
+
+    def attested(self):
+        dictation = self.chosen()
+        dm.Dictation.objects.filter(pk=dictation.pk).update(attested_by=self.user)
+        return dm.Dictation.objects.get(pk=dictation.pk)
+
+    def test_counted_first_reserved_at_its_worst_case_sent_once_and_priced(self):
+        dictation = self.attested()
+        self.asked(dictation)
+        state = self.run_live(dictation, json.dumps({'lines': [{'id': 'L1', 'contradicted': False, 'quote': ''}]}))
+        self.assertEqual(state, dm.DictationJob.SUCCEEDED)
+        self.assertEqual([call if call == 'count' else call[0] for call in self.calls], ['count', 'stream'])
+        run = dm.DictationRun.objects.get(purpose=dm.DictationRun.CHECK_LINES)
+        request, _lines, _ = lc.request_now(dictation)
+        self.assertEqual({key: value for key, value in self.calls[1][1].items() if key != 'stream'}, request.params,
+                         'what was sent is the stored request (the SDK adds its stream flag)')
+        self.assertEqual(run.worst_case_units, note_request.usd_units(
+            linecheck.pricing.worst_case_usd(3000, linecheck.CHECK_MAX_TOKENS, attempts=1)))
+        self.assertEqual((run.state, run.sent, run.usage['output_tokens']), (dm.DictationRun.SUCCEEDED, True, 400))
+        self.assertEqual(run.cost_units, note_request.usd_units(linecheck.pricing.cost_usd(run.usage)))
+        self.assertLess(run.cost_units, run.worst_case_units)
+        self.assertEqual(sorted(AuditEvent.objects.filter(event__startswith='dictation.lines')
+                                .values_list('event', flat=True)),
+                         sorted(['dictation.lines_check_requested', 'dictation.lines_counting', 'dictation.lines_sending',
+                                 'dictation.lines_finished', 'dictation.lines_checked']))
+        self.assertEqual(self.payload(dictation)['open_count'], 0)
+
+    def test_at_the_ceiling_nothing_is_sent_and_the_line_is_left_for_the_doctor(self):
+        dictation = self.attested()
+        dm.DictationRun.objects.filter(dictation=dictation).update(worst_case_units=290_000_000)  # $2.90 of $3 spent
+        self.asked(dictation)
+        self.assertEqual(self.run_live(dictation, '{}'), dm.DictationJob.FAILED)
+        self.assertEqual(self.calls, ['count'], 'counted, never sent')
+        self.assertFalse(dm.DictationRun.objects.filter(purpose=dm.DictationRun.CHECK_LINES).exists())
+        edit = dm.NoteEdit.objects.get(op__op=checks.LINE_CHECK)
+        self.assertEqual((edit.op['state'], edit.op['kind']), ('not_checked', 'ceiling'))
+        self.assertEqual(len(self.line_items(dictation)), 1)

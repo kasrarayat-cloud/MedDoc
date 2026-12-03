@@ -68,7 +68,7 @@ AUTH, QUOTA, PERMISSION, REFUSED = dm.DictationHold.AUTH, dm.DictationHold.QUOTA
     dm.DictationHold.REFUSED
 HOLD_REASONS = (AUTH, QUOTA, PERMISSION, REFUSED)
 
-ACCOUNT_OF = {Run.TRANSCRIBE: Run.ELEVENLABS, Run.WRITE_NOTE: Run.ANTHROPIC}
+ACCOUNT_OF = {Run.TRANSCRIBE: Run.ELEVENLABS, Run.WRITE_NOTE: Run.ANTHROPIC, Run.CHECK_LINES: Run.ANTHROPIC}
 UNITS_PER_USD = 10 ** 8  # money is whole units of $0.00000001 (DS-D-43)
 RECONCILE_NOTE_CHARS = 12  # as studio/jobs.py RECONCILE_NOTE_CHARS
 # A transcription id as the vendor's answer gives it and as the delete's path carries it (URL-quoted besides): ASCII

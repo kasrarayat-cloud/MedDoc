@@ -11,6 +11,7 @@ line; a finding's answers moving to another item; a typed finding answer placed 
 """
 import hashlib
 import json
+import tempfile
 from unittest import mock
 
 from django.test import override_settings
@@ -20,6 +21,7 @@ from dictation import models as dm
 from dictation.note import compose
 from dictation.render import note_document, note_docx, note_pdf, note_text
 from studio import models as house_models
+from tests import dictation_line_check as lc
 from tests import dictation_note_support as ns
 from tests import dictation_support as ds
 
@@ -184,6 +186,10 @@ class SignTests(SignCase):
         self.act(self.dictation, {'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'})
         edit = dm.NoteEdit.objects.get()
         self.assertEqual((edit.created_by_id, edit.op['answer']), (self.user.pk, 'sedation_elsewhere'))
+        # D609: the line he chose is checked before Sign (replay: it agrees with his dictation)
+        self.assertEqual((self.sign().status_code, self.refusal(self.sign())), (409, 'check_lines'))
+        with tempfile.TemporaryDirectory() as replay, override_settings(NOTE_MODE='replay', NOTE_REPLAY_DIR=replay):
+            self.assertEqual(lc.check_now(self.dictation, self.user), dm.DictationJob.SUCCEEDED)
         self.assertEqual(self.sign().status_code, 200)
         self.assertIn('\nModerate sedation: documented in the upper endoscopy note of this session.\n',
                       dm.NoteSignature.objects.get().text)

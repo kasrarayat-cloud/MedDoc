@@ -73,6 +73,10 @@ NO_TEMPLATE = 'That note type is not available.'
 NO_TRANSCRIPT = 'Confirm the words before the note is written.'
 IDENTITY_LINE = ('A line of the note reads exactly like its patient or date of birth line, which the text sent for coding '
                  'may not hold. Change or delete that line, then sign.')
+# D609: Sign's first step is the check of the fixed lines the doctor chose against his dictation (dictation.note.linecheck)
+CHECK_FIRST = 'The lines you chose are checked against your dictation before you sign. Press Sign to check them.'
+CHECKING = 'The lines you chose are being checked against your dictation. Wait a moment, then sign.'
+NOTHING_TO_CHECK = 'This note holds no line to check.'
 
 
 class _SignFailed(Exception):
@@ -176,6 +180,9 @@ def write_again(request, dictation_id):
         if not dm.TranscriptVersion.objects.filter(dictation_id=dictation.pk,
                                                    kind=dm.TranscriptVersion.DOCTOR).exists():
             raise house_api.ApiError(409, NO_TRANSCRIPT, refusal='transcript')
+        if dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_LINES,
+                                          state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists():
+            raise house_api.ApiError(409, CHECKING, refusal='checking')  # D609: a check of the lines is out
         if dm.DictationJob.objects.filter(dictation_id=dictation.pk,
                                           state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists() or \
                 dm.DictationRun.objects.filter(dictation_id=dictation.pk,
@@ -199,6 +206,42 @@ def write_again(request, dictation_id):
                      job=job.pk, template=data['template'], version=version, same_template=same,
                      drafts_replaced=replaced)
     return JsonResponse({'dictation': str(dictation.pk), 'job': job.pk, 'state': dm.Dictation.WRITING})
+
+
+# --- check_lines (D609) -------------------------------------------------------------------------------------------------
+
+@require_POST
+def check_lines(request, dictation_id):
+    """Sign's first step (D609): one check_lines job for the live draft, which the dictation loop sends once through the
+    note writer's path (dictation.note.linecheck); answers the check's state. Nothing is queued while the lines are
+    already checked or a check is out, and nothing is ever sent from here."""
+    _probe_recorded(request, dictation_id, 'check-lines')
+    data = house_api._payload(request)
+    if set(data) != {'draft'} or type(data['draft']) is not int:
+        raise _shape_error()
+    membership = request.dictation_membership
+    with transaction.atomic():
+        dictation = _own(request, dictation_id, lock=True)
+        if dictation.state != dm.Dictation.REVIEW:
+            raise house_api.ApiError(409, NOT_NOW, refusal='state')
+        loaded = compose.load(dictation)
+        if loaded is None or loaded.draft.pk != data['draft']:
+            raise house_api.ApiError(409, CHANGED, refusal='draft')
+        if not loaded.evaluation.readable:
+            raise house_api.ApiError(409, NOTE_NOT_WRITTEN, refusal='unreadable')
+        state = loaded.evaluation.line_check['state']
+        if state == 'none':
+            raise house_api.ApiError(409, NOTHING_TO_CHECK, refusal='nothing_to_check')
+        job = None
+        if state == 'needed':
+            job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.CHECK_LINES,
+                                                 requested_by=request.user, params={'draft': loaded.draft.pk})
+            state = 'checking'
+            audit.record(membership.workspace, 'dictation.lines_check_requested', actor=request.user,
+                         dictation=str(dictation.pk), draft=loaded.draft.pk, job=job.pk,
+                         lines=loaded.evaluation.line_check['lines'])
+    return JsonResponse({'dictation': str(dictation.pk), 'draft': loaded.draft.pk, 'state': state,
+                         'job': job.pk if job is not None else None})
 
 
 # --- sign -------------------------------------------------------------------------------------------------------------
@@ -310,6 +353,10 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
         raise house_api.ApiError(409, NAME_TO_PRINT, refusal='name_to_print')
     if evaluation.open:
         raise house_api.ApiError(409, OPEN_ITEMS, refusal='open', open=len(evaluation.open))
+    if evaluation.line_check['state'] == 'checking':
+        raise house_api.ApiError(409, CHECKING, refusal='checking')
+    if evaluation.line_check['state'] == 'needed':  # D609: every fixed line is checked first (the page's Sign asks)
+        raise house_api.ApiError(409, CHECK_FIRST, refusal='check_lines')
     if evaluation.sha256 != shown:
         raise house_api.ApiError(409, CHANGED, refusal='changed')
     signed_at = timezone.now()

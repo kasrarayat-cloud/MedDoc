@@ -249,7 +249,9 @@ class MidlineSiteTests(template_sign.TemplateSignTests):
                 dataset, typed = self.next_click(review, page['buttons'], chosen)
             self.assertEqual(self.send(self.click(detail, dataset, typed)).status_code, 200)
         self.assertTrue(pressed, 'the side was asked')
-        sign = self.click(self.detail(dictation), {'action': 'sign-go'})
+        detail = self.detail(dictation)
+        detail, _page = self.checked(dictation, detail, self.drawn(detail))  # D609: the lines he chose, checked first
+        sign = self.click(detail, {'action': 'sign-go'})
         self.assertEqual(self.send(sign).status_code, 200)
         return dm.NoteSignature.objects.get(dictation=dictation).text
 

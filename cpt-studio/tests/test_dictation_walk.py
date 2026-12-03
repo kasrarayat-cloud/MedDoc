@@ -52,11 +52,12 @@ from django.test import LiveServerTestCase, override_settings
 
 from dictation import audio_store, library, worker
 from dictation import models as dm
-from dictation.note import replay_answers
+from dictation.note import compose, replay_answers
 from dictation.render import note_document, note_docx, note_pdf
 from dictation.speech import audio, elevenlabs, fake, replay
 from studio import models as house
 from studio.fable import document as fable_document
+from tests import dictation_line_check as lc
 from tests import dictation_support as ds
 from tests import dictation_template_fixtures as template_fixtures
 from tests import test_dictation_sign_path as sign_path
@@ -215,6 +216,10 @@ class DictationWalkTests(LiveServerTestCase):
             return self.transcribe(question['id'])
         if question['ask'] == 'write':
             return self.write(question['id'])
+        if question['ask'] == 'check':  # D609: Sign's first step, the check of the chosen lines (replay: they agree)
+            dictation = dm.Dictation.objects.get(pk=question['id'])
+            return {'state': lc.run_queued(dictation),
+                    'line_check': compose.review_payload(dictation)['line_check']}
         if question['ask'] == 'snapshot':
             taken = self.snapshot(question.get('id'))
             snapshots[question['label']] = taken
@@ -311,6 +316,7 @@ class DictationWalkTests(LiveServerTestCase):
             ('GET', '/api/dictations/<id>'): {200}, ('GET', '/api/dictations/<id>/audio?part=<n>'): {200},
             ('POST', '/api/dictations/<id>/transcript'): {201, 400}, ('POST', '/api/dictations/<id>/note'): {200, 409},
             ('POST', '/api/dictations/<id>/sign'): {200, 409}, ('POST', '/api/dictations/<id>/discard'): {200},
+            ('POST', '/api/dictations/<id>/check-lines'): {200},
             ('POST', '/api/dictation-print-name'): {200, 400},
         }.items():
             with self.subTest(request=key):
@@ -399,6 +405,18 @@ class DictationWalkTests(LiveServerTestCase):
             with self.subTest(act=act['dataset']):
                 self.assertEqual(act['status'], 200)
                 self.assertLess(act['open_after'], act['open_before'])
+        # D609: every fixed line he chose by one click was marked as his, the one-click buttons named their lines, and
+        # Sign's first step checked them - read only meanwhile, the check's end opening the Sign box
+        checked = steps['checked']
+        self.assertEqual((checked['status'], checked['sign_disabled'], checked['text']), (200, True,
+                                                                                          'Checking the lines you chose against your dictation…'))
+        self.assertGreater(checked['chosen'], 0, 'the acts chose at least one fixed line')
+        self.assertTrue(all(label.startswith('Add: ') or label == 'Type it' for label in checked['fact_buttons']),
+                        checked['fact_buttons'])
+        self.assertEqual(checked['ran'], {'state': dm.DictationJob.SUCCEEDED,
+                                          'line_check': {'state': 'done', 'lines': checked['chosen'],
+                                                         'checked': checked['chosen']}})
+        self.assertTrue(checked['box'].startswith('Sign this note for ZZPATIENTZZ Synthetic'), checked['box'])
         # what the browser rendered is the payload's lines, the shown text and its sha256 (DICT-R-3, DICT-R-4)
         final = steps['drawn']
         note = final['review']
@@ -508,7 +526,9 @@ class DictationWalkTests(LiveServerTestCase):
     def assertNothingWasSentToAVendor(self):
         runs = list(dm.DictationRun.objects.order_by('created_at').values_list('purpose', 'state', 'sent'))
         self.assertEqual(runs, [(dm.DictationRun.TRANSCRIBE, dm.DictationRun.SUCCEEDED, False),
-                                (dm.DictationRun.WRITE_NOTE, dm.DictationRun.SUCCEEDED, False)])
+                                (dm.DictationRun.WRITE_NOTE, dm.DictationRun.SUCCEEDED, False),
+                                # D609: the check of the chosen lines, replayed like the note
+                                (dm.DictationRun.CHECK_LINES, dm.DictationRun.SUCCEEDED, False)])
 
 
 class OrthopedicWalkTests(DictationWalkTests):

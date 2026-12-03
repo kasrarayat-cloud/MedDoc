@@ -118,11 +118,16 @@ def load(dictation, *, draft=None):
     workspace = (house_models.Workspace.objects.select_related('category').only('name', 'category__slug')
                  .get(pk=dictation.workspace_id))
     transcript = dm.TranscriptVersion.objects.only('segments').get(pk=draft.transcript_id)
+    # D609: a check of this draft's fixed lines queued or running (Sign waits for it)
+    checking = dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_LINES,
+                                              state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING),
+                                              params__draft=draft.pk).exists()
     evaluation = checks.evaluate(
         template_record(draft.template_id, draft.template_version), draft.answer, transcript.segments,
         acts=acts_of(draft), typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
         username=author.get_username() if author is not None else '',
-        other_templates=other_templates(draft.template_id, workspace.category.slug), practice_name=workspace.name)
+        other_templates=other_templates(draft.template_id, workspace.category.slug), practice_name=workspace.name,
+        checking=checking)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
     return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership)

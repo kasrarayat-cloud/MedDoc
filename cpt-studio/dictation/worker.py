@@ -79,6 +79,7 @@ from studio import models as house
 
 from . import access, audio_store, handoff, jobs, sweeps
 from . import models as dm
+from .note import linecheck
 from .note import stage as note_stage
 from .speech import audio, client, contract, elevenlabs, pricing
 # The live sender, loaded at the worker's start (DS-18), as run_worker loads the coder's: a release that cannot load it
@@ -257,6 +258,8 @@ def run_job(job, *, now=None):
             outcome = stage_transcribe(job, now=now)
         elif job.kind == Job.WRITE_NOTE:
             outcome = note_stage.write_note(job, now=now)
+        elif job.kind == Job.CHECK_LINES:  # D609: the dictation stays in review whatever the check's end
+            outcome = linecheck.check_lines(job, now=now)
         else:
             raise jobs.StageFailure(jobs.FAILED_KIND, 'This job names no dictation stage.')
         state, error, result = _job_end(outcome)

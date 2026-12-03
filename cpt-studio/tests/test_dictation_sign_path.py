@@ -49,6 +49,7 @@ from dictation.render import note_document, note_docx, note_pdf
 from studio import client_contract
 from studio import models as house
 from studio.fable import document as fable_document
+from tests import dictation_line_check as lc
 from tests import dictation_support as ds
 from tests.support import rounds as r
 
@@ -243,6 +244,25 @@ class SignPathTests(TestCase):
             self.assertLess(response.json()['open'], detail['review']['open_count'], (dataset, request['body']))
             acts += 1
 
+    def checked(self, dictation, detail, page, contradicted=None):
+        """D609: Sign's first step as the page takes it - its Sign asks for the check of the fixed lines he chose (the
+        page's own request, sent to the real server), the dictation loop runs it (replay: every line agrees but those
+        ``contradicted`` names, {line id or text: the quote}); the review as it then stands."""
+        if detail['review']['line_check']['state'] != 'needed':
+            return detail, page
+        request = self.click(detail, {'action': 'sign'})
+        self.assertEqual((request['method'], request['url']), ('POST', f'/api/dictations/{dictation.pk}/check-lines'))
+        self.assertEqual(json.loads(request['body']), {'draft': detail['review']['draft']})
+        response = self.send(request)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(r.scan_customer().shape_problems(response.json(), {'keys': self.route('check_lines')['answer']['keys']},
+                                                          types=CONTRACT['types']), [])
+        self.assertEqual(response.json()['state'], 'checking')
+        self.assertEqual(lc.run_queued(dictation, contradicted), dm.DictationJob.SUCCEEDED)
+        detail = self.detail(dictation)
+        self.assertEqual(detail['review']['line_check']['state'], 'done')
+        return detail, self.drawn(detail)
+
     def route(self, name):
         return next(route for route in CONTRACT['routes'] if route['name'] == name)
 
@@ -304,6 +324,8 @@ class SignPathTests(TestCase):
 
         detail, page, acts = self.resolve(dictation)
         self.assertGreater(acts, 0)
+        detail, page = self.checked(dictation, detail, page)  # D609: the lines he chose, checked first
+        self.assertTrue(page['count']['signable'])
         # refused, writing nothing: the page's own Sign, built before an [Edit] made since (another tab's, say)
         stale = self.click(detail, {'action': 'sign-go'})
         place = next(button['dataset'] for button in page['buttons']

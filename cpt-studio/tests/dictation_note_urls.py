@@ -10,6 +10,8 @@ urlpatterns = [
     path('api/dictations/<uuid:dictation_id>/note', access.dictation_view(api.api_view(views_note.note_edit))),
     path('api/dictations/<uuid:dictation_id>/write-again',
          access.dictation_view(api.api_view(views_note.write_again))),
+    path('api/dictations/<uuid:dictation_id>/check-lines',
+         access.dictation_view(api.api_view(views_note.check_lines))),  # D609
     path('api/dictations/<uuid:dictation_id>/sign', access.dictation_view(api.api_view(views_note.sign))),
     path('', include('cptstudio.urls')),
 ]
