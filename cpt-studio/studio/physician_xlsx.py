@@ -79,7 +79,7 @@ WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60)  # None: D's w
 ABOUT_WIDTHS = (34, 100)
 # The third sheet (release 3, R3-17): one row per approved diagnosis, as the PDF's Diagnoses section lists it; its No.
 # is the PDF's number of that row, which continues the code rows' (a report of three codes numbers its diagnoses 4, 5..)
-DX_HEADERS =('No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
+DX_HEADERS = ('No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
               'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter')
 DX_WIDTHS = (6, 8, 15, 50, 7, 18, 28, 22, 56, 60, 11)
 DX_TITLE = 'Approved diagnoses (ICD-10-CM)'
@@ -214,10 +214,9 @@ def prints_nothing(value) -> bool:
     out as nothing at all - only characters a ReportLab Paragraph reads as white space, by its own strip and split
     (cell_text). Of ReportLab's white space, U+1680 is the one character pdf.blank calls ink on the report's fonts
     (they draw it) - and a Paragraph never draws it, so a value of it alone prints nothing in the PDF and its cell would
-    be empty. The one test of an empty value
-    (refutation of the second writer, inject-1): _shown gives the not-recorded words for exactly these, so every value
-    it keeps makes a cell, and the writer never leaves out a cell the gate requires; a value pdf.blank calls blank
-    reads the not-recorded words here as in the PDF."""
+    be empty. The one test of an empty value (refutation of the second writer, inject-1): _shown gives the not-recorded
+    words for exactly these, so every value it keeps makes a cell, and the writer never leaves out a cell the gate
+    requires; a value pdf.blank calls blank reads the not-recorded words here as in the PDF."""
     return value is None or pdf.blank(value) or not cell_text(value)
 
 

@@ -2190,7 +2190,8 @@ class Release3ThroughTheApiTests(XlsxCase):
                          len(round_.codes) + len(round_.diagnoses))  # no decision between the two files
         content = bytes(models.ExportArtifact.objects.get(pk=made['xlsx'].json()['id']).content)
         data = bytes(models.ExportArtifact.objects.get(pk=made['pdf'].json()['id']).content)
-        return content, ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+        pages = PdfReader(io.BytesIO(data)).pages
+        return content, ' '.join(' '.join(page.extract_text() or '' for page in pages).split())
 
     def test_each_diagnosis_is_numbered_as_the_approved_pdf_numbers_its_row_and_its_evidence(self):
         """Refutation of the second writer, truth-0: three approved codes and two approved diagnoses. The approved PDF
@@ -2200,11 +2201,13 @@ class Release3ThroughTheApiTests(XlsxCase):
         PDF and a diagnosis in the file."""
         cited = {'L1': [{'text': 'removed with a cold snare', 'page': 2, 'source': 'reader'}]}
         content, text = self.approved_files(
-            [{**r.row('45385', 'ready'), 'diagnosis_pointers': ['D1']}, r.row('45380', 'ready'), r.row('43239', 'ready')],
+            [{**r.row('45385', 'ready'), 'diagnosis_pointers': ['D1']}, r.row('45380', 'ready'),
+             r.row('43239', 'ready')],
             [r.diagnosis_row('D1', 'K63.5', 'ready'), r.diagnosis_row('D2', 'Z12.11', 'ready')], cited)
         self.assertEqual(xlsx.problems(content), ())
         pdf_codes = re.findall(r'(?<!\S)(\d\d) (\d{5}) Approved code', text)
-        pdf_diagnoses = re.findall(r'(?<!\S)(\d\d) ([A-L]) (\S+) ICD-10-CM diagnosis .*?(Evidence \d\d|No excerpt)', text)
+        pdf_diagnoses = re.findall(r'(?<!\S)(\d\d) ([A-L]) (\S+) ICD-10-CM diagnosis .*?(Evidence \d\d|No excerpt)',
+                                   text)
         self.assertEqual(pdf_codes, [('01', '45385'), ('02', '45380'), ('03', '43239')])  # the control: 01 to 03
         self.assertEqual(pdf_diagnoses, [('04', 'A', 'K63.5', 'Evidence 04'), ('05', 'B', 'Z12.11', 'Evidence 05')])
         cells = cells_of(content)
@@ -2399,7 +2402,8 @@ class PrintsNothingThroughTheApiTests(r.CustomerCase, TestCase):
         f.upload(enc, user, filename=FILE_NAME)
         code, stated = chr(0x1680) + ZERO_WIDTH, 'The note states it.'
         reader = f.reader_result([f.pointed(f.code('45385'), 'D1')], diagnoses=[f.diagnosis(code, reason=stated)])
-        checker = f.checker_result([r.review('L1', '45385')], diagnosis_reviews=[f.dx_review('D1', code, reason=stated)])
+        checker = f.checker_result([r.review('L1', '45385')],
+                                   diagnosis_reviews=[f.dx_review('D1', code, reason=stated)])
         fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
                            checker=f.succeeded(r.dx_checker_message(checker)))
         round_ = jobs.start_round(enc, enc.current_revision, models.CodingRound.UPLOAD, user)
