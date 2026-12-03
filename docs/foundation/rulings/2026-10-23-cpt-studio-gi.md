@@ -9083,3 +9083,46 @@ checker decides. Retrieval before the checker, not a tool loop: studio/fable/cli
 "tool_choice" in it), so a loop would be a new client. The checker's texts are unchanged; the reader's JSON gains one
 field. The owner keeps accident-cause codes (D561): nothing here removes one. Its measurement is the lead's - a fresh
 keyed set, not the owner's 120 (D569).
+
+### Session record, 2026-12-03 (cef75e21) — release 4.1: D-R41-1 and D-R41-6 amended after the mandatory refutation (wf_cd610696-393; the lead's D592), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (at 73ede8cab) by the repair agent for the lead (session cef75e21),
+documents only, in the repair's first commit (AGENTS.md: rulings recorded by the receiving session before anything that
+depends on them). Nothing above is changed and no line is removed.
+
+**Source, read only**: the lead's D592 (2026-12-03T15:52:03Z) and the lead's repair brief, in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`; the refutation wf_cd610696-393 (four
+lenses, every finding re-verified: 1 HIGH, 11 MEDIUM, 15 LOW confirmed, 2 refuted); the owner's D358, D497 and D568.
+
+## D-R41-1 amended - a line per site only where one unit of the code is one site
+The refutation's OVR-1: the reader was sent D-R41-1's sentence and D-R41-2's with no precedence between them, so a
+bilateral surgical procedure whose sides a modifier names (RT and LT; a toe's or an eyelid's own modifiers) met both,
+and NCCI reports such a procedure on one line with the bilateral modifier and one unit - two per-side lines over a
+date-of-service MUE of 1 deny every unit. OVR-2: a code whose units count an area, a length or a quantity summed
+across its sites (debridement sums the wounds of one depth; a repair sums lengths) was pushed to a line per site. In
+READER_SYSTEM_DX the sentence becomes, by principle and naming no code, modifier or example (prompts.py `_SITES`):
+"List each code once, but when one unit of a code covers one site and the code is done at more than one site, a modifier naming each site, list it once per site, with that site's modifier and its own units: a line's modifiers apply to every unit on it. A code whose unit can cover several sites, counting an area, a length or a quantity summed across them, stays one line, and a procedure done on both sides whose code takes the bilateral modifier is listed as said above." The checker is still not told it; release 2's READER_SYSTEM is unchanged (D-X-41).
+Whether CMS's bilateral indicator (the pinned RVU file's) should reach the reads as plain data: not for this repair.
+The conflict was between two sentences the reader is sent, which only the reader's text settles; the CMS facts reach
+the checker alone, and Medicare's tables a Medicare claim alone (D506), while the needless hold arises on every payer;
+the indicator says nothing of units summed across sites (OVR-2); and D503 kept it out of the facts after its
+refutation. To be reconsidered only if the paid re-check shows the reader still splitting such procedures.
+
+## D-R41-6 amended (the lead's D592) - the Index lookup deferred; nothing the first coder wrote in the official block but a code the list holds
+(a) The Alphabetic Index entry a diagnosis was coded from, and the reader JSON's "index_entry" that named it, are
+DEFERRED from release 4.1: six of the refutation's eleven mediums sit in the term lookup and its cross-references
+(RET-1 to RET-6, with RET-8 and RET-11's Index pointers), and a wrong entry labelled CMS's own words misleads the checker
+more than the one case it was added for (NEU-215, D42.0) gains. The Official Guidelines' sections and the Tabular
+List's notes looked up by the exact code stay. A returning Index lookup must pass the refutation's cases as tests (the
+build record lists them); the owner is told of the deferral.
+(b) Nothing the first coder wrote enters the official block but a code the release in force's list holds - valid or a
+header in that release, by the round's first lookup - shown as the lists' facts show a written code (escaped, at most
+their 60 characters). A diagnosis whose code the list does not hold is left out of the block; the list's facts, before
+it, say what the list says of it (the refutation's ID-1, HIGH: a code written with line breaks was laid out as lines of
+the block headed as CMS's own words).
+(c) The block's heading states exactly what follows: the guidelines' sections, and the Tabular notes only where they
+follow, each under its diagnosis's line or a line saying they are not given; with no archive installed nothing claims
+Tabular text (INST-2).
+(d) The round keeps whether its block was given the Tabular notes, and from which archive, so every pass rebuilds the
+request first built (R3-6); an archive the round kept that is no longer installed as kept fails the round before its
+checker is sent - fail closed, as the CMS facts' kept sources and the reader's release block (ID-2, INST-3).
