@@ -11,21 +11,32 @@ What it holds: on its first sheet, "Approved codes", one row per approved code i
 this file", the report's facts with the PDF's own labels. What it never holds: the document's title, the uploaded
 file's name, a quotation or a reason (D-X-5, D-X-6); its report reference and its lines tie it to its PDF.
 "Synthetic data · Not for billing or claims" is the first and the last row of each sheet, as the PDF prints it on every
-page.
+page, and the AMA's line (studio.ama, release 3.1's R4-7) is the row above that last one on every sheet, as the PDF
+prints it under the running footer of every page.
+
+Release 3's approved report (R3-17), the second writer (WRITER, D-X-29; columns and sheets appended, never reordered,
+D-X-26): each code row also holds, in columns L to N, the lines the PDF prints under it - its diagnoses as pointers
+(letter and code, "not approved", or the line that names none), the second check's where they differ, and the claim's
+limit, its CPT-line fact and a chosen answer's sentence; a third sheet, "Approved diagnoses", lists the approved
+diagnoses in the PDF's order - letter, code, official title, line, release, who approved and when, the official list's
+note - and the PDF's sentence on the order and the pointers; About adds the corrected date of service and, where the PDF
+lists the answers this coding review used, that they are in the PDF, with its addendum sentence. The answers' questions,
+passages and typed words, like quotations and reasons, are the PDF's alone. A report with none of release 3's content
+gives the same file with columns L to N empty and the third sheet saying it lists no diagnosis.
 
 A text cell is the PDF's printed form of its value: clean_text, then the white space a ReportLab Paragraph prints
 (ReportLab's own strip and split, so the two cannot drift), then only the characters XML 1.0 forbids replaced by U+FFFD
 (an "About" row then says so); never cut (a cell over 32,767 UTF-16 units refuses the file). Every text cell is an
 inline string with a quote prefix and no formula exists anywhere; numbers are only No., Units of one to fifteen digits
-and About's two counts, so a code keeps its leading zeros. Seven parts, no metadata part, the zip's entries stored with
+and About's two counts, so a code keeps its leading zeros. Eight parts, no metadata part, the zip's entries stored with
 a fixed time: the same report gives the same bytes, and nothing reads the clock, the locale or the time zone.
 
 problems() is the gate every made file passes before it is stored (exports.render_xlsx): a closed world, which
 accepts only the package this writer makes - the zip laid out as _package lays it out, the five constant parts the
 design's bytes (pinned by digest), each worksheet only the elements, attributes, values and namespaces the writer
 writes, in its own serialization - and refuses everything else. It and Refused answer fixed names from PROBLEMS, never
-a value. This module reads only the report and the snapshot items it is given, calls nothing outside the process and
-writes nothing; at import it only defines constants.
+a value. This module reads only the report and the snapshot items it is given (release 3's part of the snapshot
+among them), calls nothing outside the process and writes nothing; at import it only defines constants.
 """
 from __future__ import annotations
 
@@ -40,15 +51,17 @@ from xml.sax.saxutils import escape
 
 from reportlab.platypus.paragraph import split as _rl_split, strip as _rl_strip
 
-from . import models, physician_report
+from . import ama, models, physician_report
 from . import physician_pdf as pdf
 
 MEDIA_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-SHEET_NAMES = ('Approved codes', 'About this file')
+# release 3 appends its sheet (D-X-26): the first two keep their places, their names and their parts
+SHEET_NAMES = ('Approved codes', 'About this file', 'Approved diagnoses')
 PARTS = ('[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml',
-         'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml')
+         'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml')
 CELL_LIMIT = 32767  # a cell's text, in UTF-16 code units (Excel's limit)
-WRITER = 'xlsx-writer@1'  # D-X-29: changed by any release that changes the bytes write() makes
+# D-X-29: changed by any release that changes the bytes write() makes - @2: release 3's content and release 3.1's line
+WRITER = 'xlsx-writer@2'
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -58,10 +71,24 @@ PACKAGE_RELS = 'http://schemas.openxmlformats.org/package/2006/relationships'
 HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
 BOLD, TEXT, NUMBER = 1, 2, 3  # the cellXfs a cell names
-HEADERS = ('No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
-           'Review type', 'Line', 'Encounter', 'Evidence in the PDF')
-WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18)  # None: column D's width follows its values (units_width)
+# The ® names the code set (release 3.1, R4-7); L to N are release 3's, appended (D-X-26)
+HEADERS = ('No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
+           'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes')
+WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60)  # None: D's width follows its values (units_width)
 ABOUT_WIDTHS = (34, 100)
+# The third sheet (release 3, R3-17): one row per approved diagnosis, as the PDF's Diagnoses section lists it
+DX_HEADERS = ('No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
+              'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter')
+DX_WIDTHS = (6, 8, 15, 50, 7, 18, 28, 22, 56, 60, 11)
+DX_TITLE = 'Approved diagnoses (ICD-10-CM)'
+NO_DIAGNOSES = 'This report lists no diagnosis.'  # a report the PDF draws with no Diagnoses section
+# The prefixes of the lines the PDF prints under a code row and a diagnosis row (physician_report._line_words and
+# _diagnosis_row): the cell holds what follows them, and the whole line is rebuilt from the cell and compared
+POINTERS_PREFIX, SECOND_PREFIX, TITLE_PREFIX = 'Diagnoses: ', 'Second check suggests: ', 'Official title: '
+CORRECTION_LABEL = 'Date of service correction'  # About's label for the review scope's corrected date (the PDF's own
+# label, Date of service, already names the strip's date there)
+ANSWERS_LABEL = 'Answers'
+ANSWERS_NOTE = 'The answers this coding review used are in the approved PDF, not in this file.'
 # Keyed to what decides the numbering and what both files print (refutation round 1, exact-0): the report reference
 # names the document and its coding review, and the lines in order give each code its number there - so every PDF the
 # sentence names numbers each line as this file does. The Approval record (a count and a minute) named another code's.
@@ -84,13 +111,17 @@ REVIEW_TYPE = 'Review type'
 # check, used for the words of a value the record does not hold, or left out (with why, in the spec's table). A field a
 # later release adds fails tests/test_physician_xlsx.py until it is put in one of these.
 REPORT_PLACED = ('status_line', 'report_ref', 'footer_note', 'title', 'subtitle', 'strip', 'metrics', 'rows', 'record',
-                 'scope', 'closing_title', 'closing_text', 'header_suffix')
-REPORT_CHECKED = ('kind', 'empty_rows_text', 'review_title', 'review_items', 'notes_title', 'notes')
+                 'scope', 'closing_title', 'closing_text', 'header_suffix',
+                 # release 3 (R3-17): the third sheet's rows and its sentence, and the answers' addendum on About
+                 'diagnosis_rows', 'diagnoses_note', 'empty_diagnoses_text', 'answers_closing')
+REPORT_CHECKED = ('kind', 'empty_rows_text', 'review_title', 'review_items', 'notes_title', 'notes',
+                  'diagnoses_heading', 'answers_title', 'answers')
 REPORT_USED = ('not_recorded', 'units_missing')
 REPORT_LEFT_OUT = ('identity_line', 'eyebrow', 'codes_heading', 'codes_side_note', 'evidence_eyebrow', 'evidence_title',
-                   'evidence_identity', 'no_evidence_text', 'document_title', 'as_of', 'header_title')
+                   'evidence_identity', 'no_evidence_text', 'document_title', 'as_of', 'header_title',
+                   'diagnoses_side_note', 'answers_side_note')
 ROW_PLACED = ('code', 'label', 'details', 'units', 'evidence_ref')
-ROW_CHECKED = ('caption', 'status')
+ROW_CHECKED = ('caption', 'status', 'units_shown', 'compact_code')
 ROW_LEFT_OUT = ('evidence', 'note')
 
 # Every fixed problem name the shape check, the cell rules and the gate give: what Refused carries and what
@@ -101,6 +132,9 @@ PROBLEMS = (
     'line-not-approved', 'code-differs', 'units-differ', 'caption-differs', 'status-differs', 'label-differs',
     'approval-time-differs', 'line-and-modifiers-differ', 'agent-marking-differs', 'evidence-ref-differs',
     'strip-differs', 'record-differs', 'scope-differs', 'report-format-differs', 'metrics-differ',
+    # release 3's content (R3-17): a code row's lines, the diagnoses, the sections
+    'line-notes-differ', 'row-kind-differs', 'diagnoses-do-not-match', 'diagnosis-not-approved', 'diagnosis-differs',
+    'diagnoses-section-differs', 'answers-differ', 'correction-differs',
     # the cell rules (write)
     'cell-too-long',
     # the gate (problems)
@@ -113,6 +147,8 @@ PROBLEMS = (
     'attribute-unexpected', 'text-unexpected', 'cell-text-escape', 'not-canonical',
     # the closed world's rows and their cells (the round's check, X1-11)
     'row-numbers', 'cell-unexpected',
+    # release 3.1's line (R4-7): the row above each sheet's closing marker is the AMA's line, exactly
+    'ama-line',
 )
 
 # The attributes each element must carry (EXCEL-SPEC 3.2.4): the writer writes them, the gate checks them, and
@@ -132,7 +168,12 @@ REQUIRED_ATTRIBUTES = {
 ROOTS = {'[Content_Types].xml': f'{{{TYPES_NS}}}Types', '_rels/.rels': f'{{{PACKAGE_RELS}}}Relationships',
          'xl/workbook.xml': f'{{{MAIN}}}workbook', 'xl/_rels/workbook.xml.rels': f'{{{PACKAGE_RELS}}}Relationships',
          'xl/styles.xml': f'{{{MAIN}}}styleSheet', 'xl/worksheets/sheet1.xml': f'{{{MAIN}}}worksheet',
-         'xl/worksheets/sheet2.xml': f'{{{MAIN}}}worksheet'}
+         'xl/worksheets/sheet2.xml': f'{{{MAIN}}}worksheet', 'xl/worksheets/sheet3.xml': f'{{{MAIN}}}worksheet'}
+# The worksheets, each with what the gate holds it to: the first sheet's codes, About, release 3's diagnoses (in PARTS'
+# order, the workbook's sheets in SHEET_NAMES' order)
+CODES, ABOUT, DIAGNOSES = 'codes', 'about', 'diagnoses'
+SHEETS = (('xl/worksheets/sheet1.xml', CODES), ('xl/worksheets/sheet2.xml', ABOUT),
+          ('xl/worksheets/sheet3.xml', DIAGNOSES))
 WORKSHEET_CHILDREN = ('dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'pageMargins', 'ignoredErrors')
 STYLE_CHILDREN = ('fonts', 'fills', 'borders', 'cellStyleXfs', 'cellXfs', 'cellStyles')
 
@@ -192,9 +233,57 @@ def _shown(value, report) -> str:
     return value if value is not None and not pdf.blank(value) else report.not_recorded
 
 
-def check(report, items) -> None:
+def release_3(snapshot_part) -> tuple:
+    """(the code lines' release-3 parts by line, the approved diagnoses, the corrected date, the answers used) of the
+    snapshot's 'release_3' (exports.release_3_snapshot), read exactly as physician_report.build reads it: nothing at all
+    unless it says it is shown, which is release 2's report (U-Q4)."""
+    r3 = snapshot_part if isinstance(snapshot_part, dict) else {}
+    if not r3.get('shown'):
+        return {}, [], None, []
+    return r3.get('lines') or {}, r3.get('diagnoses') or [], r3.get('corrected'), r3.get('used') or []
+
+
+def line_parts(extra) -> tuple:
+    """(Diagnoses, Second check suggests, [the other lines]) of a code line's release-3 part: the words the PDF prints
+    after each of the first two lines' prefixes, and its later lines whole, in its order - the claim's limit, the
+    CPT-line fact, a chosen answer's sentence - each built with physician_report's own helpers."""
+    if not extra:
+        return '', '', []
+    pointers, second = extra.get('pointers') or (), extra.get('second') or ()
+    rest = [physician_report.POINTERS_MANY] if len(pointers) > 4 or len(second) > 4 else []
+    rest += [extra['fact']] if extra.get('fact') else []
+    rest += [physician_report.CHOSEN_LINE] if extra.get('chosen') else []
+    return (' · '.join(physician_report._pointer_words(item) for item in pointers),
+            ' · '.join(physician_report._pointer_words(item) for item in second), rest)
+
+
+def _line_words(parts) -> list:
+    """The lines the PDF prints under a code row, rebuilt from line_parts' cells: what proves the split is whole."""
+    pointers, second, rest = parts
+    return ([POINTERS_PREFIX + pointers] if pointers else []) + ([SECOND_PREFIX + second] if second else []) + rest
+
+
+def _diagnosis_words(dx) -> tuple:
+    """The lines the PDF prints on an approved diagnosis's row, rebuilt from the third sheet's cells (when it was
+    approved, its official title, its line and release, the official list's note, the agent's marking), in
+    physician_report._diagnosis_row's order: what proves those cells are the row whole."""
+    decision = dx['decided']
+    words_ = [physician_report.when(decision.created_at), TITLE_PREFIX + dx['title'] if dx.get('title') else None,
+              f'Line {dx["line"]}' + (f' · ICD-10-CM {dx["release"]}' if dx.get('release') else ''),
+              (dx.get('reference') or {}).get('text') or None]
+    if decision.reviewer_kind == models.User.AGENT:
+        words_.append(physician_report.AGENT_LINE)
+    return tuple(item for item in words_ if item)
+
+
+def check(report, items, snapshot_part=None) -> None:
     """Refused unless every string the layout splits is exactly what the PDF module's helpers make from the saved row
-    (EXCEL-SPEC 3.2.2); the helpers are read at call time, so one a later release renames raises here."""
+    (EXCEL-SPEC 3.2.2); the helpers are read at call time, so one a later release renames raises here. Release 3
+    (R3-17): ``snapshot_part`` is the snapshot's 'release_3' - each code row's later lines are those its line's part
+    prints and the split rebuilds them whole; each diagnosis row is _diagnosis_row's own and the third sheet's cells
+    rebuild it whole; the sections, the corrected date and the answers are where its part says they are. A report
+    holding release 3's content given no part (or the wrong one) is refused, never laid out without it."""
+    extras, diagnoses, corrected, used = release_3(snapshot_part)
     if report.kind != pdf.APPROVED:
         raise Refused('report-not-approved')
     if not report.rows:
@@ -215,26 +304,56 @@ def check(report, items) -> None:
             raise Refused('caption-differs')
         if row.status != 'Approved':
             raise Refused('status-differs')
+        if row.units_shown is not True or row.compact_code is not False:
+            raise Refused('row-kind-differs')
         if row.label != 'Approved by ' + physician_report._label(decision.reviewer):
             raise Refused('label-differs')
         agent = decision.reviewer_kind == models.User.AGENT
-        if len(row.details) != (3 if agent else 2) or (agent and row.details[2] != physician_report.AGENT_LINE):
+        base = 3 if agent else 2
+        if (len(row.details) < base or (agent and row.details[2] != physician_report.AGENT_LINE)
+                or (not agent and physician_report.AGENT_LINE in row.details[2:])):
             raise Refused('agent-marking-differs')
         if row.details[0] != physician_report.when(decision.created_at):
             raise Refused('approval-time-differs')
         modifiers = physician_report._modifier_words(item['modifiers'])
         if not modifiers.startswith(MODIFIERS_PREFIX) or row.details[1] != f'Line {item["line"]} · {modifiers}':
             raise Refused('line-and-modifiers-differ')
+        extra = extras.get(item['line'])
+        lines = physician_report._line_words(extra)
+        if list(row.details[base:]) != lines or _line_words(line_parts(extra)) != lines:
+            raise Refused('line-notes-differ')
         if row.evidence_ref not in (f'Evidence {number:02d}', 'No excerpt'):
             raise Refused('evidence-ref-differs')
+    if len(report.diagnosis_rows) != len(diagnoses):
+        raise Refused('diagnoses-do-not-match')
+    for position, (row, dx) in enumerate(zip(report.diagnosis_rows, diagnoses), start=len(items) + 1):
+        decision = dx.get('decided')
+        if decision is None or decision.action != models.CodeDecision.APPROVE:
+            raise Refused('diagnosis-not-approved')
+        want = physician_report._diagnosis_row(dx, physician_report.APPROVED, position, {}, False)
+        shape = ('code', 'caption', 'label', 'details', 'units', 'status', 'units_shown', 'compact_code')
+        if any(getattr(row, name) != getattr(want, name) for name in shape) or _diagnosis_words(dx) != row.details:
+            raise Refused('diagnosis-differs')
+        if row.evidence_ref not in (f'Evidence {position:02d}', 'No excerpt'):
+            raise Refused('evidence-ref-differs')
+    section = bool(diagnoses or any(extra.get('pointers') or extra.get('second') for extra in extras.values()))
+    if (report.diagnoses_heading != (physician_report.DX_HEADING if section else '')
+            or (not section and (report.diagnoses_note or report.empty_diagnoses_text))):
+        raise Refused('diagnoses-section-differs')
+    if bool(report.answers) != bool(used) or bool(report.answers_title) != bool(report.answers) or (
+            report.answers_closing and not report.answers):
+        raise Refused('answers-differ')
     if tuple(item.label for item in report.strip) != STRIP_LABELS:
         raise Refused('strip-differs')
     labels = tuple(item.label for item in report.record)
     if labels not in (RECORD_LABELS, RECORD_LABELS + (REVIEW_TYPE,)):
         raise Refused('record-differs')
-    if tuple(item[0] for item in report.scope) != SCOPE_LABELS:
+    if tuple(item[0] for item in report.scope) != SCOPE_LABELS[:4] + (('Date of service',) if corrected else ()) \
+            + SCOPE_LABELS[4:]:
         raise Refused('scope-differs')
-    if not isinstance(report.scope[4][1], str) or not report.scope[4][1].startswith(FORMAT_PREFIX):
+    if corrected and tuple(report.scope[4]) != physician_report._corrected_scope(corrected):
+        raise Refused('correction-differs')
+    if not isinstance(report.scope[-1][1], str) or not report.scope[-1][1].startswith(FORMAT_PREFIX):
         raise Refused('report-format-differs')
     metrics = report.metrics
     if (len(metrics) != 3 or metrics[0][0] != f'{len(report.rows):02d}' or not isinstance(metrics[1][0], str)
@@ -269,16 +388,22 @@ class _Sheet:
     def skip(self):
         self.next += 1
 
+    def close(self, footer):
+        """Every sheet's last two rows (release 3.1, R4-7): the AMA's line, then the synthetic marker."""
+        self.row((1, 'text', ama.AMA_LINE, TEXT))
+        self.row((1, 'text', footer, BOLD))
+
     @property
     def last(self) -> int:
         return self.rows[-1][0]
 
 
 class _Layout:
-    """The two sheets of one report; ``replaced`` once any cell's text had a character XML forbids."""
+    """The three sheets of one report; ``replaced`` once any cell's text had a character XML forbids."""
 
-    def __init__(self, report, items):
+    def __init__(self, report, items, snapshot_part=None):
         self.report, self.items, self.replaced = report, items, False
+        self.extras, self.diagnoses, self.corrected, _ = release_3(snapshot_part)
 
     def text(self, value) -> str:
         printed = words(pdf.clean_text(value))
@@ -309,21 +434,55 @@ class _Layout:
             else:
                 units = (4, 'text', row.units, TEXT)  # more digits than Excel holds: the text, as stored
             widest = max(widest, len(units[2] if units[1] == 'number' else self.text(units[2])))
-            agent = row.details[2] if len(row.details) == 3 else None
+            agent = row.details[2] if decision.reviewer_kind == models.User.AGENT else None
+            pointers, second, rest = line_parts(self.extras.get(item['line']))
             sheet.row((1, 'number', str(number), NUMBER), (2, 'text', row.code, TEXT),
                       (3, 'text', physician_report._modifier_words(item['modifiers'])[len(MODIFIERS_PREFIX):], TEXT),
                       units, (5, 'text', service, TEXT),
                       (6, 'text', physician_report._label(decision.reviewer), TEXT),
                       (7, 'text', physician_report.when(decision.created_at), TEXT),
                       (8, 'text', agent, TEXT), (9, 'text', item['line'], TEXT), (10, 'text', encounter, TEXT),
-                      (11, 'text', row.evidence_ref, TEXT))
+                      (11, 'text', row.evidence_ref, TEXT), (12, 'text', pointers, TEXT), (13, 'text', second, TEXT),
+                      (14, 'text', ' '.join(rest), TEXT))
         sheet.skip()
-        sheet.row((1, 'text', report.footer_note, BOLD))
+        sheet.close(report.footer_note)
         return sheet, units_width(widest)
+
+    def diagnosis_sheet(self):
+        """The third sheet: the approved diagnoses in the PDF's order, then the PDF's sentence under its Diagnoses
+        section (the order and pointers are the coding review's suggestion; with none approved, its sentence saying so
+        first), or that the report lists none."""
+        report = self.report
+        strip = {item.label: item.value for item in report.strip}
+        encounter = _shown(strip['Encounter'], report)
+        sheet = _Sheet(self)
+        sheet.row((1, 'text', report.footer_note, BOLD))
+        sheet.row((1, 'text', f'{DX_TITLE} · {report.header_suffix} · Prepared {report.scope[3][1]}', TEXT))
+        sheet.skip()  # as on the first sheet (C1-4)
+        sheet.row(*[(column, 'text', header, BOLD) for column, header in enumerate(DX_HEADERS, start=1)])
+        for number, dx in enumerate(self.diagnoses, start=1):
+            decision = dx['decided']
+            agent = physician_report.AGENT_LINE if decision.reviewer_kind == models.User.AGENT else None
+            sheet.row((1, 'number', str(number), NUMBER), (2, 'text', dx.get('letter'), TEXT),
+                      (3, 'text', dx['code'], TEXT), (4, 'text', dx.get('title'), TEXT), (5, 'text', dx['line'], TEXT),
+                      (6, 'text', dx.get('release'), TEXT),
+                      (7, 'text', physician_report._label(decision.reviewer), TEXT),
+                      (8, 'text', physician_report.when(decision.created_at), TEXT), (9, 'text', agent, TEXT),
+                      (10, 'text', (dx.get('reference') or {}).get('text'), TEXT), (11, 'text', encounter, TEXT))
+        sheet.skip()
+        if not report.diagnoses_heading:
+            note = NO_DIAGNOSES
+        elif report.diagnosis_rows:
+            note = report.diagnoses_note
+        else:
+            note = f'{report.empty_diagnoses_text} {report.diagnoses_note}'
+        sheet.row((1, 'text', note, TEXT))
+        sheet.close(report.footer_note)
+        return sheet
 
     def about(self):
         report = self.report
-        scope = report.scope
+        scope = {label: value for label, value, _ in report.scope}
         sheet = _Sheet(self)
         pair = (lambda label, value: sheet.row((1, 'text', label, BOLD), (2, 'text', value, TEXT)))
         sheet.row((1, 'text', report.footer_note, BOLD))
@@ -337,24 +496,32 @@ class _Layout:
         pair(report.metrics[2][1], report.metrics[2][0])
         for item in report.record:
             pair(item.label, _shown(item.value, report))
-        pair(scope[1][0], scope[1][1])  # Coding review; the Source document is the file's name, the excerpts the PDF's
-        pair(scope[3][0], scope[3][1])  # Prepared
-        pair(scope[4][0], 'Excel · ' + scope[4][1][len(FORMAT_PREFIX):])
+        pair('Coding review', scope['Coding review'])  # the Source document is the file's name, the excerpts the PDF's
+        pair('Prepared', scope['Prepared'])
+        if self.corrected:  # release 3: the review scope's corrected date (the strip's Date of service is the new one)
+            pair(CORRECTION_LABEL, scope['Date of service'])
+        pair('Report format', 'Excel · ' + scope['Report format'][len(FORMAT_PREFIX):])
         pair('Report reference', report.report_ref)
         return sheet, pair
 
     def sheets(self):
+        report = self.report
         codes, widest = self.codes()
+        diagnoses = self.diagnosis_sheet()
         about, pair = self.about()
-        if self.replaced:
+        if self.replaced:  # any sheet's text, the third's included: every cell but the constants below is laid out
             pair('Characters', CHARACTERS_NOTE)
+        if report.answers:  # release 3: their questions, passages and typed words are the PDF's (D-X-5)
+            pair(ANSWERS_LABEL, ANSWERS_NOTE + (f' {report.answers_closing}' if report.answers_closing else ''))
         pair('Evidence', EVIDENCE_NOTE)
         about.skip()
-        about.row((1, 'text', self.report.closing_title, BOLD))
-        about.row((1, 'text', self.report.closing_text, TEXT))
-        about.row((1, 'text', self.report.footer_note, BOLD))
+        about.row((1, 'text', report.closing_title, BOLD))
+        about.row((1, 'text', report.closing_text, TEXT))
+        about.close(report.footer_note)
         widths = tuple(widest if width is None else width for width in WIDTHS)
-        return _worksheet(codes, 'K', widths, first=True), _worksheet(about, 'B', ABOUT_WIDTHS, first=False)
+        return (_worksheet(codes, 'N', widths, selected=True, frozen=True),
+                _worksheet(about, 'B', ABOUT_WIDTHS, selected=False, frozen=False),
+                _worksheet(diagnoses, 'K', DX_WIDTHS, selected=False, frozen=True))
 
 
 def units_width(longest: int) -> int:
@@ -371,14 +538,19 @@ def _column(number: int) -> str:
     return out
 
 
-def _worksheet(sheet, last_column, widths, *, first) -> bytes:
+def _view(selected: bool, frozen: bool) -> str:
+    """A worksheet's sheetView: the first sheet is the one shown (tabSelected); the two tables freeze rows 1 to 4."""
+    pane = ('<pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" '
+            'activeCell="A5" sqref="A5"/>') if frozen else ''
+    opening = '<sheetView tabSelected="1" workbookViewId="0"' if selected else '<sheetView workbookViewId="0"'
+    return f'<sheetViews>{opening}>{pane}</sheetView></sheetViews>' if pane else f'<sheetViews>{opening}/></sheetViews>'
+
+
+def _worksheet(sheet, last_column, widths, *, selected, frozen) -> bytes:
     used = f'A1:{last_column}{sheet.last}'
-    views = ('<sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="4" topLeftCell="A5" '
-             'activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A5" sqref="A5"/>'
-             '</sheetView></sheetViews>') if first else '<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
     cols = ''.join(f'<col min="{n}" max="{n}" width="{width}" customWidth="1"/>' for n, width in enumerate(widths, 1))
     data = ''.join(f'<row r="{number}">{"".join(cells)}</row>' for number, cells in sheet.rows)
-    return (f'{HEAD}<worksheet xmlns="{MAIN}" xmlns:r="{RELS}"><dimension ref="{used}"/>{views}'
+    return (f'{HEAD}<worksheet xmlns="{MAIN}" xmlns:r="{RELS}"><dimension ref="{used}"/>{_view(selected, frozen)}'
             f'<sheetFormatPr defaultRowHeight="15"/><cols>{cols}</cols><sheetData>{data}</sheetData>'
             '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
             f'<ignoredErrors><ignoredError sqref="{used}" numberStoredAsText="1"/></ignoredErrors></worksheet>'
@@ -399,6 +571,7 @@ def _constant_parts() -> dict:
             'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{sheet_type}"/>'
             f'<Override PartName="/xl/worksheets/sheet2.xml" ContentType="{sheet_type}"/>'
+            f'<Override PartName="/xl/worksheets/sheet3.xml" ContentType="{sheet_type}"/>'
             '<Override PartName="/xl/styles.xml" '
             'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'),
         '_rels/.rels': (
@@ -407,12 +580,13 @@ def _constant_parts() -> dict:
         'xl/workbook.xml': (
             f'{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{RELS}"><bookViews><workbookView/></bookViews><sheets>'
             f'<sheet name="{SHEET_NAMES[0]}" sheetId="1" r:id="rId1"/><sheet name="{SHEET_NAMES[1]}" sheetId="2" '
-            'r:id="rId2"/></sheets></workbook>'),
+            f'r:id="rId2"/><sheet name="{SHEET_NAMES[2]}" sheetId="3" r:id="rId4"/></sheets></workbook>'),
         'xl/_rels/workbook.xml.rels': (
             f'{HEAD}<Relationships xmlns="{PACKAGE_RELS}">'
             f'<Relationship Id="rId1" Type="{rel}worksheet" Target="worksheets/sheet1.xml"/>'
             f'<Relationship Id="rId2" Type="{rel}worksheet" Target="worksheets/sheet2.xml"/>'
-            f'<Relationship Id="rId3" Type="{rel}styles" Target="styles.xml"/></Relationships>'),
+            f'<Relationship Id="rId3" Type="{rel}styles" Target="styles.xml"/>'
+            f'<Relationship Id="rId4" Type="{rel}worksheet" Target="worksheets/sheet3.xml"/></Relationships>'),
         'xl/styles.xml': (
             f'{HEAD}<styleSheet xmlns="{MAIN}">'
             '<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font>'
@@ -428,9 +602,10 @@ def _constant_parts() -> dict:
     }
 
 
-def _package(sheet1: bytes, sheet2: bytes) -> bytes:
+def _package(sheet1: bytes, sheet2: bytes, sheet3: bytes) -> bytes:
     parts = {name: data.encode('utf-8') for name, data in _constant_parts().items()}
     parts['xl/worksheets/sheet1.xml'], parts['xl/worksheets/sheet2.xml'] = sheet1, sheet2
+    parts['xl/worksheets/sheet3.xml'] = sheet3
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w') as archive:
         for name in PARTS:
@@ -442,12 +617,12 @@ def _package(sheet1: bytes, sheet2: bytes) -> bytes:
     return buffer.getvalue()
 
 
-def write(report, items) -> bytes:
-    """The Excel file of the approved ``report`` (physician_report.build's) and its snapshot ``items``: the shape check,
-    the layout, then the package. Refused when the report cannot be carried exactly or a cell would be over the limit."""
-    check(report, items)
-    sheet1, sheet2 = _Layout(report, items).sheets()
-    return _package(sheet1, sheet2)
+def write(report, items, snapshot_part=None) -> bytes:
+    """The Excel file of the approved ``report`` (physician_report.build's), its snapshot ``items`` and its snapshot's
+    'release_3' (``snapshot_part``): the shape check, the layout, then the package. Refused when the report cannot be
+    carried exactly or a cell would be over the limit."""
+    check(report, items, snapshot_part)
+    return _package(*_Layout(report, items, snapshot_part).sheets())
 
 
 # --- the gate: what every made file is checked for before it is stored ------------------------------------------------
@@ -468,12 +643,13 @@ def write(report, items) -> bytes:
 
 XML_SPACE = '{http://www.w3.org/XML/1998/namespace}space'
 # The five constant parts' sha256, so a change to any of them is made deliberately in two places (and with WRITER,
-# D-X-29); tests/test_physician_xlsx.py holds _constant_parts() to these.
+# D-X-29); tests/test_physician_xlsx.py holds _constant_parts() to these. xlsx-writer@2 changed three of them (the third
+# sheet's content type, its sheet and its relationship, rId4 so the styles keep rId3); .rels and the styles are @1's.
 CONSTANT_PART_SHA256 = {
-    '[Content_Types].xml': '6da75d1af62ca7e29ac4d531247ee1f2d075cdd69f20010a9fd85e6ece51e2e7',
+    '[Content_Types].xml': 'ae1263fa95833838820b94c4d908a641e82ecafcdd56d5efbf5c08f88db925a5',
     '_rels/.rels': '9f96bb683e71c45171c7ae310bf6c37fb5a834bb9738497ac7084c42ac9c2d9a',
-    'xl/workbook.xml': 'b671e2c8de1343cabf37054878e998227a7e8122007a1279e5fc9df0bb387c87',
-    'xl/_rels/workbook.xml.rels': '2a97d1a56a4698cb1e2290e1a7a60392e23e65adae18ab2d99e2e682486ecf3a',
+    'xl/workbook.xml': '44883ca6751300b57fb2d2a515a3fa3e440069860e0248cc545384c396cc649e',
+    'xl/_rels/workbook.xml.rels': '872d43ae8ff0c7a83b98425fa6783a4990fe89504f6fefd5a6cd482072e47063',
     'xl/styles.xml': '5b529111427ae0e4f3c0077594286a679f9980635e550fc13ede4fb6561554d6',
 }
 # _package's zip, as zipfile writes it: version 2.0, made on Unix, stored, dated ZIP_TIME, the writer's mode.
@@ -484,17 +660,25 @@ ZIP_VERSION, ZIP_MADE_BY, ZIP_MODE = 20, (3 << 8) | 20, 0o600 << 16
 ZIP_DOS_TIME, ZIP_DOS_DATE = 0, (1 << 5) | 1  # ZIP_TIME, 1980-01-01 00:00:00, as a zip stores it
 _ROW_NUMBER = re.compile('[1-9][0-9]*')
 _TEXT_STYLE = re.compile(f'[{BOLD}{TEXT}]')
-# How many rows _Layout writes on About: 21 (the marker, the report's facts by check()'s labels, Evidence and the
-# closing three), one more for a Review type and one more for the Characters row.
-ABOUT_ROWS = (21, 22, 23)
+# How many rows _Layout writes on About: 22 (the marker, the report's facts by check()'s labels, Evidence, the closing
+# two, the AMA's line and the marker), one more for each of a Review type, the corrected date (release 3), the
+# Characters row and the Answers row (release 3).
+ABOUT_ROWS = (22, 23, 24, 25, 26)
 # The cells _Layout writes, by (t, s): a text cell in bold, a text cell, a number (X1-11, one level down from the rows).
 _BOLD_CELL, _TEXT_CELL, _NUMBER_CELL = ('inlineStr', str(BOLD)), ('inlineStr', str(TEXT)), (None, str(NUMBER))
 _CODE_CELLS = {'A': (_NUMBER_CELL,), 'D': (_NUMBER_CELL, _TEXT_CELL),
-               **{column: (_TEXT_CELL,) for column in 'BCEFGHIJK'}}
+               **{column: (_TEXT_CELL,) for column in 'BCEFGHIJKLMN'}}
 # What the writer always writes there (refutation round 2, gate-0): every column of a code row but C, F and H, whose
 # text is saved free text that can print nothing; and About's row whose value it may leave out (_row_cells).
-_CODE_ROW_ALWAYS = frozenset('ABDEGIJK')
+_CODE_ROW_ALWAYS = frozenset('ABDEGIJK')  # L to N (release 3) hold a line's pointers and notes, which it may not have
 _APPROVED_BY = 11
+# A diagnosis row of the third sheet (release 3): its number, then text; always its number, code, line, approval time
+# and encounter - its letter (none from the 13th on), title, release, member's name, agent marking and note may print
+# nothing
+_DX_CELLS = {'A': (_NUMBER_CELL,), **{column: (_TEXT_CELL,) for column in 'BCDEFGHIJK'}}
+_DX_ROW_ALWAYS = frozenset('ACEHK')
+LAST_COLUMNS = {CODES: 'N', ABOUT: 'B', DIAGNOSES: 'K'}
+SHEET_WIDTHS = {CODES: WIDTHS, ABOUT: ABOUT_WIDTHS, DIAGNOSES: DX_WIDTHS}
 
 
 def _local(tag) -> str:
@@ -510,7 +694,7 @@ def _main(name: str) -> str:
 
 
 def _laid_out(content: bytes) -> bool:
-    """Whether ``content`` is laid out exactly as _package lays out the seven parts: from its first byte, each part's
+    """Whether ``content`` is laid out exactly as _package lays out the eight parts: from its first byte, each part's
     local entry (stored, dated ZIP_TIME, no extra field, no data descriptor, its own CRC), then the central directory
     naming the same entries with the writer's mode and no extra field or comment, then the end record with no comment,
     ending the file - so no byte is anywhere the writer puts none (a comment, an extra field, a gap, bytes after the
@@ -573,17 +757,19 @@ def _attributes(element, wanted, add) -> None:
         add('attribute-unexpected')
 
 
-def _skeleton(first: bool, last_row: int, units: str = '') -> tuple:
-    """A worksheet as the writer writes it but for its rows: (MAIN's tag, its attributes, its children - None for
-    sheetData, whose rows _rows_shape reads); ``units`` is column D's width, as _units_width reads it from the rows."""
-    used = f'A1:{"K" if first else "B"}{last_row}'
+def _skeleton(kind: str, last_row: int, units: str = '') -> tuple:
+    """A worksheet of ``kind`` as the writer writes it but for its rows: (MAIN's tag, its attributes, its children -
+    None for sheetData, whose rows _rows_shape reads); ``units`` is column D's width of the codes sheet, as _units_width
+    reads it from the rows."""
+    used = f'A1:{LAST_COLUMNS[kind]}{last_row}'
     cols = tuple(('col', (('min', str(n)), ('max', str(n)), ('width', units if width is None else str(width)),
                           ('customWidth', '1')), ())
-                 for n, width in enumerate(WIDTHS if first else ABOUT_WIDTHS, start=1))
-    view = (('sheetView', (('tabSelected', '1'), ('workbookViewId', '0')), (
-        ('pane', (('ySplit', '4'), ('topLeftCell', 'A5'), ('activePane', 'bottomLeft'), ('state', 'frozen')), ()),
-        ('selection', (('pane', 'bottomLeft'), ('activeCell', 'A5'), ('sqref', 'A5')), ())))
-        if first else ('sheetView', (('workbookViewId', '0'),), ()))
+                 for n, width in enumerate(SHEET_WIDTHS[kind], start=1))
+    frozen = (('pane', (('ySplit', '4'), ('topLeftCell', 'A5'), ('activePane', 'bottomLeft'), ('state', 'frozen')), ()),
+              ('selection', (('pane', 'bottomLeft'), ('activeCell', 'A5'), ('sqref', 'A5')), ()))
+    view = {CODES: ('sheetView', (('tabSelected', '1'), ('workbookViewId', '0')), frozen),
+            ABOUT: ('sheetView', (('workbookViewId', '0'),), ()),
+            DIAGNOSES: ('sheetView', (('workbookViewId', '0'),), frozen)}[kind]
     margins = (('left', '0.7'), ('right', '0.7'), ('top', '0.75'), ('bottom', '0.75'), ('header', '0.3'),
                ('footer', '0.3'))
     return ('worksheet', (), (
@@ -596,9 +782,10 @@ def _skeleton(first: bool, last_row: int, units: str = '') -> tuple:
 def _units_width(rows) -> str:
     """Column D's width as the writer computes it (_Layout.codes, units_width) from this sheet's own D cells, so it is
     the width of exactly these values and no other (refutation round 2, gate-2): the longest of the code rows' - between
-    the headers and the closing marker - a number's digits or a text cell's text as the writer wrote it."""
+    the headers and the AMA's line above the closing marker - a number's digits or a text cell's text as the writer
+    wrote it."""
     longest = 0
-    for row in rows[3:-1]:
+    for row in rows[3:-2]:
         for cell in row:
             ref = _REF.fullmatch(cell.get('r') or '')
             if ref is None or ref.group(1) != 'D':
@@ -611,37 +798,49 @@ def _units_width(rows) -> str:
     return str(units_width(longest))
 
 
-def _row_numbers(first: bool, count: int) -> tuple | None:
-    """The numbers _Layout gives the rows of a worksheet that has ``count`` of them, None for a count it never writes
-    (the round's check, X1-11). The codes sheet, with at least one code: 1 and 2 (the marker, the title), 4 to
-    ``count`` (the headers, then one row per code) and ``count`` + 2 (the closing marker) - row 3 and the row before the
-    marker are its empty rows. About, with ABOUT_ROWS rows: 1 to ``count`` - 3, then ``count`` - 1 to ``count`` + 1 (the
-    closing title, text and marker, after its one empty row)."""
-    if first:
-        return (1, 2, *range(4, count + 1), count + 2) if count >= 5 else None
-    return (*range(1, count - 2), count - 1, count, count + 1) if count in ABOUT_ROWS else None
+def _row_numbers(kind: str, count: int) -> tuple | None:
+    """The numbers _Layout gives the rows of a worksheet of ``kind`` that has ``count`` of them, None for a count it
+    never writes (the round's check, X1-11). Every sheet ends with the AMA's line and the marker (release 3.1). The codes
+    sheet, with at least one code: 1 and 2 (the marker, the title), 4 to ``count`` - 1 (the headers, then one row per
+    code), then ``count`` + 1 and ``count`` + 2 - row 3 and the row after the codes are its empty rows. About, with
+    ABOUT_ROWS rows: 1 to ``count`` - 4, then ``count`` - 2 to ``count`` + 1 (the closing title and text, the line and
+    the marker, after its one empty row). The diagnoses (release 3), with any number of them: 1 and 2, 4 to ``count``
+    - 2 (the headers, then one row per diagnosis), then ``count`` to ``count`` + 2 (the sentence, the line, the marker)
+    - row 3 and the row after the diagnoses are its empty rows."""
+    if kind == CODES:
+        return (1, 2, *range(4, count), count + 1, count + 2) if count >= 6 else None
+    if kind == ABOUT:
+        return (*range(1, count - 3), count - 2, count - 1, count, count + 1) if count in ABOUT_ROWS else None
+    return (1, 2, *range(4, count - 1), count, count + 1, count + 2) if count >= 6 else None
 
 
-def _row_cells(first: bool, count: int, index: int) -> tuple:
+def _row_cells(kind: str, count: int, index: int) -> tuple:
     """({column: the cells, by (t, s), the writer may put there}, the columns it always fills) for the row at
-    ``index`` of a worksheet of ``count`` rows, as _Layout writes it (X1-11). The writer leaves a text cell out only
-    when its text prints nothing, which only saved free text can do (U+1680 is ink to pdf.blank and white space to
-    ReportLab's strip and split): a code row's modifiers (C), its member's name (F) and its agent marking, which a
-    human's approval leaves empty (H); and About's Approved by value, members' names (row 12, after the marker, the
-    three report pairs, the strip's four, the two counts and the latest approval). Every other cell it writes is always
-    there - the constants, the codes, the times, the lines, the references, the counts - so the gate requires it
-    (refutation round 2, gate-0: a file with no CPT codes was stored and served)."""
+    ``index`` of a worksheet of ``kind`` with ``count`` rows, as _Layout writes it (X1-11). The writer leaves a text
+    cell out only when its text prints nothing, which only saved free text can do (U+1680 is ink to pdf.blank and white
+    space to ReportLab's strip and split): a code row's modifiers (C), its member's name (F) and its agent marking,
+    which a human's approval leaves empty (H) - and release 3's L to N, a line's pointers and notes, which it may not
+    have; About's Approved by value, members' names (row 12, after the marker, the three report pairs, the strip's four,
+    the two counts and the latest approval); a diagnosis's letter, title, release, member's name, agent marking and
+    note. Every other cell it writes is always there - the constants, the codes, the times, the lines, the references,
+    the counts, the AMA's line - so the gate requires it (refutation round 2, gate-0: a file with no CPT codes was
+    stored and served)."""
     if index in (0, count - 1):  # the markers, whose text the marker check reads
         return {'A': (_BOLD_CELL,)}, {'A'}
-    if first:
+    if index == count - 2:  # the AMA's line (release 3.1), whose text the line check reads
+        return {'A': (_TEXT_CELL,)}, {'A'}
+    if kind in (CODES, DIAGNOSES):
+        headers = 'ABCDEFGHIJKLMN' if kind == CODES else 'ABCDEFGHIJK'
         if index == 1:  # the title
             return {'A': (_TEXT_CELL,)}, {'A'}
         if index == 2:  # the headers
-            return dict.fromkeys('ABCDEFGHIJK', (_BOLD_CELL,)), set('ABCDEFGHIJK')
-        return _CODE_CELLS, _CODE_ROW_ALWAYS
-    if index == count - 3:  # the closing title
+            return dict.fromkeys(headers, (_BOLD_CELL,)), set(headers)
+        if kind == DIAGNOSES and index == count - 3:  # the Diagnoses section's sentence
+            return {'A': (_TEXT_CELL,)}, {'A'}
+        return (_CODE_CELLS, _CODE_ROW_ALWAYS) if kind == CODES else (_DX_CELLS, _DX_ROW_ALWAYS)
+    if index == count - 4:  # the closing title
         return {'A': (_BOLD_CELL,)}, {'A'}
-    if index == count - 2:  # the closing text
+    if index == count - 3:  # the closing text
         return {'A': (_TEXT_CELL,)}, {'A'}
     if index in (8, 9):  # the two counts
         return {'A': (_BOLD_CELL,), 'B': (_NUMBER_CELL,)}, {'A', 'B'}
@@ -779,7 +978,16 @@ def _marker(row, texts) -> bool:
     return ref == f'A{row.get("r")}' and texts.get(ref) == physician_report.SYNTHETIC_FOOTER
 
 
-def _worksheet_problems(sheet, data: bytes, first: bool, add) -> None:
+def _ama_line(row, texts) -> bool:
+    """``row`` is the AMA's line as the writer writes it above each sheet's closing marker (release 3.1, R4-7): one
+    cell, in column A, holding studio.ama.AMA_LINE exactly."""
+    if row is None or len(row) != 1:
+        return False
+    ref = row[0].get('r') or ''
+    return ref == f'A{row.get("r")}' and texts.get(ref) == ama.AMA_LINE
+
+
+def _worksheet_problems(sheet, data: bytes, kind: str, add) -> None:
     if [child.tag for child in sheet] != [_main(name) for name in WORKSHEET_CHILDREN]:
         add('child-order')
     if any(_local(element.tag) == 'f' for element in sheet.iter()):
@@ -793,11 +1001,11 @@ def _worksheet_problems(sheet, data: bytes, first: bool, add) -> None:
     head, tail, texts, used = _cells(sheet, add)
     table = sheet.find(_main('sheetData'))
     rows = [] if table is None else list(table)
-    numbers = _row_numbers(first, len(rows))  # held to the writer's own numbering, never only to an ascending one
+    numbers = _row_numbers(kind, len(rows))  # held to the writer's own numbering, never only to an ascending one
     if numbers is None or [row.get('r') for row in rows] != [str(number) for number in numbers]:
         add('row-numbers')
     for index, row in enumerate(rows):  # each cell only in a column the writer fills in that row, as it writes it there
-        allowed, always = _row_cells(first, len(rows), index)
+        allowed, always = _row_cells(kind, len(rows), index)
         filled = set()
         for cell in row:
             ref = _REF.fullmatch(cell.get('r') or '')
@@ -808,7 +1016,7 @@ def _worksheet_problems(sheet, data: bytes, first: bool, add) -> None:
         if not always <= filled:
             add('cell-unexpected')
     last_row = int(tail.get('r')) if tail is not None and _DIGITS.fullmatch(tail.get('r') or '') else used[1]
-    _shaped(sheet, _skeleton(first, last_row, _units_width(rows) if first else ''), add)
+    _shaped(sheet, _skeleton(kind, last_row, _units_width(rows) if kind == CODES else ''), add)
     dimension = sheet.find(_main('dimension'))
     covered = _range(dimension.get('ref')) if dimension is not None else None
     if covered is None or covered[0] < used[0] or covered[1] < used[1]:
@@ -817,12 +1025,14 @@ def _worksheet_problems(sheet, data: bytes, first: bool, add) -> None:
     if not ignored or not any(_range(item.get('sqref')) == used and item.get('numberStoredAsText') == '1'
                               for item in ignored):
         add('ignored-errors')
-    if first:
+    if kind in (CODES, DIAGNOSES):
         pane = sheet.find(f'{_main("sheetViews")}/{_main("sheetView")}/{_main("pane")}')
         if pane is None or (pane.get('state'), pane.get('ySplit'), pane.get('topLeftCell')) != ('frozen', '4', 'A5'):
             add('pane')
     if not (_marker(head, texts) and _marker(tail, texts)) or head is tail:
         add('synthetic-marker')
+    if len(rows) < 2 or not _ama_line(rows[-2], texts):
+        add('ama-line')
     if data != (HEAD + _written(sheet)).encode('utf-8'):
         add('not-canonical')
 
@@ -898,9 +1108,9 @@ def _inspect(content, add) -> None:
     names = tuple(sheet.get('name') for sheet in workbook.iter(_main('sheet'))) if workbook is not None else ()
     if names != SHEET_NAMES:
         add('sheet-names')
-    for index, name in enumerate(('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml')):
+    for name, kind in SHEETS:
         if name in roots and roots[name].tag == ROOTS[name]:
-            _worksheet_problems(roots[name], raw[name], index == 0, add)
+            _worksheet_problems(roots[name], raw[name], kind, add)
 
 
 def problems(content) -> tuple:

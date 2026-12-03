@@ -413,13 +413,14 @@ def render_pdf(snap, encounter, round_) -> bytes:
 # --- the Excel file (owner direction D437) ------------------------------------------------------------------------------
 
 def render_xlsx(snap, encounter, round_) -> bytes:
-    """The approved report of ``snap`` as an Excel file, laid out from the report object the PDF is drawn from;
-    NotMade when it cannot be made (only a fixed problem name, or the error's type, is logged). The all_lines count is
-    physician_report.render's own, copied so the live PDF module is not edited (D-X-3)."""
+    """The approved report of ``snap`` as an Excel file, laid out from the report object the PDF is drawn from, and
+    release 3's content from the snapshot's own 'release_3', which that report was drawn from; NotMade when it cannot be
+    made (only a fixed problem name, or the error's type, is logged). The all_lines count is physician_report.render's
+    own, copied so the live PDF module is not edited (D-X-3)."""
     try:
         report = physician_report.build(snap, encounter=encounter, round_=round_,
                                         all_lines=len(customer.line_rows(round_)))
-        content = physician_xlsx.write(report, snap['items'])
+        content = physician_xlsx.write(report, snap['items'], snap.get('release_3'))
     except Exception as exc:  # noqa: BLE001 - any failure refuses the export; nothing is stored
         logger.error('approved Excel file not made for encounter %s round %s: %s', encounter.pk, round_.number,
                      physician_xlsx.logged_name(exc))  # a Refused's fixed problem name; else the error's type

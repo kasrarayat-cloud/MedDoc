@@ -2111,7 +2111,8 @@ test('the walk reads an Excel download as the server lays it out, stored or defl
   assert.deepEqual(walk.xlsxProblems(repacked(bytes, null, true), enc), [], 'a deflated file reads too (node\'s zlib)');
   const cells = walk.sheetCells(walk.zipEntries(bytes).get('xl/worksheets/sheet1.xml').toString('utf8'));
   assert.deepEqual([cells.B5, cells.B6, cells.B7], ['43239', '00811', undefined], 'the approved codes from row 5, in order');
-  assert.deepEqual([...'ABCDEFGHIJK'].map(letter => cells[`${letter}4`]), walk.XLSX_HEADERS);
+  assert.deepEqual([...'ABCDEFGHIJKLMN'].map(letter => cells[`${letter}4`]), walk.XLSX_HEADERS);
+  assert.equal(cells.A8, AMA_LINE, 'the AMA line above the closing marker (release 3.1), as studio/ama.py writes it');
   const sha = crypto.createHash('sha256').update(bytes).digest('hex');
   const good = { kind: 'approved', fmt: 'xlsx', status: 201, filename: 'CPT-Studio-approved-r1-20261126T184000.xlsx',
     suggested: 'CPT-Studio-approved-r1-20261126T184000.xlsx', body: { kind: 'approved', fmt: 'xlsx', round: 1 }, size: bytes.length,
@@ -2129,10 +2130,12 @@ test('the walk reads an Excel download as the server lays it out, stored or defl
     ['a zip cut short', { ...good, problems: read(bytes.subarray(0, bytes.length - 30)) }, 'export.approved.xlsx.read'],
     ['a refetch that differs', { ...good, refetch: { status: 200, sha256: '0'.repeat(64), size: bytes.length } }, 'export.approved.xlsx.same_bytes'],
     ['an f element', { ...good, problems: read(repacked(bytes, text => text.replace('<c r="B5" s="2"', '<c r="B5" s="2"><f>1+1</f></c><c r="C5" s="2"'))) }, 'export.approved.xlsx.read'],
-    ['the headers in row 3', { ...good, problems: read(repacked(bytes, text => text.replace('<row r="4">', '<row r="3">').replace(/r="([A-K])4"/g, 'r="$13"'))) }, 'export.approved.xlsx.read'],
+    ['the headers in row 3', { ...good, problems: read(repacked(bytes, text => text.replace('<row r="4">', '<row r="3">').replace(/r="([A-N])4"/g, 'r="$13"'))) }, 'export.approved.xlsx.read'],
     ['a code missing from B', { ...good, problems: read(repacked(bytes, text => text.replace(/<c r="B6"[^]*?<\/c>/, ''))) }, 'export.approved.xlsx.read'],
     ['a code out of order', { ...good, problems: read(repacked(bytes, text => text.replace('>43239<', '>00000<'))) }, 'export.approved.xlsx.read'],
-    ['no marker last', { ...good, problems: read(repacked(bytes, text => text.replace(/<row r="8">[^]*?<\/row>/, ''))) }, 'export.approved.xlsx.read'],
+    ['no marker last', { ...good, problems: read(repacked(bytes, text => text.replace(/<row r="9">[^]*?<\/row>/, ''))) }, 'export.approved.xlsx.read'],
+    ['no AMA line above the marker', { ...good, problems: read(repacked(bytes, text => text.replace(/<row r="8">[^]*?<\/row>/, ''))) }, 'export.approved.xlsx.read'],
+    ['another year in the AMA line', { ...good, problems: read(repacked(bytes, text => text.replace(AMA_LINE, AMA_LINE.replace('2026', '2025')))) }, 'export.approved.xlsx.read'],
     ['the option disabled', { kind: 'approved', fmt: 'xlsx', error: 'the Excel option is disabled' }, 'export.approved.xlsx'],
   ];
   for (const [what, item, failed] of faults) {
@@ -2140,7 +2143,20 @@ test('the walk reads an Excel download as the server lays it out, stored or defl
     assert.equal(got[failed], 'fail', what);
     assert.deepEqual(Object.entries(got).filter(([id, status]) => status === 'fail' && id !== failed), [], `${what}: only its own check fails`);
   }
-  assert.match(read(repacked(bytes, text => text.replace('<row r="4">', '<row r="3">').replace(/r="([A-K])4"/g, 'r="$13"'))).join(), /row 3 holds a cell/);
+  assert.match(read(repacked(bytes, text => text.replace('<row r="4">', '<row r="3">').replace(/r="([A-N])4"/g, 'r="$13"'))).join(), /row 3 holds a cell/);
+  assert.match(read(repacked(bytes, text => text.replace(/<row r="8">[^]*?<\/row>/, ''))).join(), /no AMA line above its closing marker/);
+  // release 3 (R3-17): the third sheet's approved diagnoses, codes in C from row 5, in the order the page lists them
+  const approve = { action: 'approve', by: 'Review agent', at: '2026-11-20T10:06:00Z', note: '' };
+  const withDx = { ...enc, diagnoses: [{ line: 'D1', code: 'K63.5', decision: approve }, { line: 'D2', code: 'Z12.11', decision: null },
+    { line: 'D3', code: 'K57.30', decision: approve }] };
+  const dxBytes = previewWorkbook(withDx);
+  assert.deepEqual(walk.xlsxProblems(dxBytes, withDx), []);
+  assert.deepEqual(walk.xlsxProblems(bytes, enc), [], 'none approved: the third sheet\'s sentence alone');
+  assert.match(walk.xlsxProblems(bytes, withDx).join(), /the third sheet lists \[\] from row 5, not the approved diagnoses \["K63\.5","K57\.30"\]/);
+  assert.match(walk.xlsxProblems(dxBytes, { ...withDx, diagnoses: withDx.diagnoses.slice().reverse() }).join(), /not the approved diagnoses \["K57\.30","K63\.5"\] in order/);
+  const { storedZip } = require('./dev_preview_server.cjs');
+  const noThird = storedZip([...walk.zipEntries(bytes)].filter(([name]) => name !== 'xl/worksheets/sheet3.xml'));
+  assert.match(walk.xlsxProblems(noThird, enc).join(), /no third sheet/);
 });
 
 test('the walk makes one Excel file a run: on the first document whose approved PDF passed, and none for five documents', () => {

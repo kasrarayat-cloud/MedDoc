@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import zipfile
 from datetime import timedelta
 from pathlib import Path
 from unittest import mock
@@ -468,8 +469,11 @@ class ExcelTests(ExportCase):
         self.assertEqual((stored.kind, stored.fmt, stored.filename, stored.created_by_id),
                          ('approved', 'xlsx', row['filename'], self.reviewer.pk))
         event = models.AuditEvent.objects.get(encounter=self.enc, event='export.created')
-        self.assertEqual(event.data, {'export': row['id'], 'round': str(self.round.pk), 'number': 1, 'kind': 'approved',
-                                      'fmt': 'xlsx', 'writer': physician_xlsx.WRITER})
+        self.assertEqual({key: value for key, value in event.data.items() if key != customer.MADE_FROM},
+                         {'export': row['id'], 'round': str(self.round.pk), 'number': 1, 'kind': 'approved',
+                          'fmt': 'xlsx', 'writer': physician_xlsx.WRITER})
+        # release 3's state beside its writer (D-X-84; release 3.1's notice): what it was made from, as a PDF records it
+        self.assertEqual(event.data[customer.MADE_FROM], {**customer.report_state(self.enc.pk), 'offers': None})
         pdf_row = self.export('approved').json()  # the approved PDF's row is as it was: no writer
         self.assertNotIn('writer', models.AuditEvent.objects.get(event='export.created', data__export=pdf_row['id']).data)
         self.assertEqual(sorted(Export.objects.values_list('fmt', flat=True)), ['pdf', 'xlsx'])
@@ -541,12 +545,12 @@ class ExcelTests(ExportCase):
         self.approve('45385')
         first = self.export('approved', 'xlsx')
         self.assertEqual(first.status_code, 201)
-        with mock.patch.object(physician_xlsx, 'WRITER', 'xlsx-writer@2'):  # a later release's writer
+        with mock.patch.object(physician_xlsx, 'WRITER', 'xlsx-writer@3'):  # a later release's writer
             second = self.export('approved', 'xlsx')
             self.assertEqual(second.status_code, 201)
             self.assertNotEqual(second.json()['id'], first.json()['id'])
             row = models.AuditEvent.objects.get(event='export.created', data__export=second.json()['id'])
-            self.assertEqual(row.data['writer'], 'xlsx-writer@2')
+            self.assertEqual(row.data['writer'], 'xlsx-writer@3')
             self.assertEqual(self.export('approved', 'xlsx').json()['id'], second.json()['id'])  # its own: reused
         third = self.export('approved', 'xlsx')  # back to this writer: the stored file is another writer's
         self.assertEqual(third.status_code, 201)
@@ -685,6 +689,39 @@ class ExcelTests(ExportCase):
                  if 'made by' in item['text']]
         self.assertEqual(texts, [f'Draft download made by {label}.', f'Approved download made by {label}.',
                                  f'Approved Excel file made by {label}.'])
+
+
+class ExcelAmaLineTests(ExportCase):
+    """Release 3.1 (R4-7) on the Excel file, which shows CPT® codes as both PDFs do: the AMA's line is the row above
+    every sheet's closing marker, read from studio.ama; and the state its export.created row records names that line,
+    as a PDF's does (customer.report_state's notice), so once the line's words change a stored Excel file is listed
+    earlier and the next request makes it again with the new words; the earlier copy is served exactly as stored."""
+
+    def cells(self, row):
+        with zipfile.ZipFile(io.BytesIO(self.download(row).content)) as archive:
+            return [archive.read(f'xl/worksheets/sheet{n}.xml').decode('utf-8') for n in (1, 2, 3)]
+
+    def listed(self):
+        return [(item['id'], item['current']) for item in self.client.get(f'/api/encounters/{self.enc.pk}').json()['reports']]
+
+    def test_every_sheet_carries_the_line_and_a_new_wording_makes_the_file_again(self):
+        self.approve('45385')
+        made = self.export('approved', 'xlsx').json()
+        line = ama.AMA_LINE
+        for sheet in self.cells(made):
+            self.assertEqual(sheet.count(f'>{line}<'), 1)
+        self.assertEqual(self.export('approved', 'xlsx').json()['id'], made['id'])  # the control: current, answered
+        words = 'CPT® is a registered trademark of the American Medical Association. CPT © 2027 (synthetic new words).'
+        with mock.patch.object(ama, 'AMA_LINE', words):
+            self.assertEqual(self.listed(), [(made['id'], False)])
+            again = self.export('approved', 'xlsx')
+            self.assertEqual(again.status_code, 201)
+            fresh = again.json()
+            for sheet in self.cells(fresh):
+                self.assertEqual((sheet.count(f'>{words}<'), sheet.count(line)), (1, 0))
+            self.assertEqual(self.export('approved', 'xlsx').json()['id'], fresh['id'])
+        for sheet in self.cells(made):  # the earlier copy, as stored
+            self.assertEqual(sheet.count(f'>{line}<'), 1)
 
 
 class ReadersMeetTheWriterTests(ExportCase):

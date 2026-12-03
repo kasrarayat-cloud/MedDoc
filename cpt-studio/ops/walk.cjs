@@ -4175,11 +4175,14 @@ async function exportPdf(page, ctx, enc, kind, outDir) {
 }
 
 // The approved report's Excel file (owner direction D437) as the walk reads it: a ZIP whose entries, stored or deflated,
-// are read with node's own zlib (so a deflated file reads too), and its first sheet's cells by reference. Only what the
-// walk checks is read; every value beyond the codes is the Python suite's (tests/test_physician_xlsx.py).
+// are read with node's own zlib (so a deflated file reads too), and its sheets' cells by reference. Only what the walk
+// checks is read; every value beyond the codes is the Python suite's (tests/test_physician_xlsx.py). The second writer
+// (release 3's content, release 3.1's line): columns L to N appended, the approved diagnoses on a third sheet, the AMA's
+// line above every sheet's closing marker.
 const XLSX_NAME = /^CPT-Studio-approved-r\d+-\d{8}T\d{6}\.xlsx$/;
-const XLSX_HEADERS = ['No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
-  'Line', 'Encounter', 'Evidence in the PDF'];
+const XLSX_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
+  'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes'];
+const XLSX_SHEETS = ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml'];
 // One Excel file a run, and only while the run's PDFs leave room for it in the member's limit of ten reports in ten
 // minutes: each document takes two, so four documents and the Excel file are nine (EXCEL-SPEC 3.4, C3-5). A 429 is
 // avoided, never handled: on live its first refusal of a window writes a security event nobody declared.
@@ -4228,10 +4231,22 @@ function sheetCells(xml) {
   return cells;
 }
 
-// What is wrong with an Excel download for `enc`, as the walk reads it; [] when nothing is: a zip, no formula in either
-// worksheet, a synthetic marker opening and closing the first sheet, row 3 empty and the headers in row 4 (so the table
-// stands alone), and in column B from row 5 the codes `enc` shows approved, in order. A pure function: the unit tests,
-// the browser test and the Django suite's cross test (tests/test_exports.py, on the writer's own bytes) run this one.
+// A worksheet's cells as {row number: {column letters: text}}.
+function sheetRows(xml) {
+  const rows = {};
+  for (const [ref, text] of Object.entries(sheetCells(xml))) {
+    const [, letters, row] = /^([A-Z]+)([0-9]+)$/.exec(ref);
+    (rows[row] ||= {})[letters] = text;
+  }
+  return rows;
+}
+
+// What is wrong with an Excel download for `enc`, as the walk reads it; [] when nothing is: a zip, no formula in any
+// worksheet, a synthetic marker opening and closing the first sheet with the AMA's line (studio/ama.py) above the
+// close, row 3 empty and the headers in row 4 (so the table stands alone), in column B from row 5 the codes `enc` shows
+// approved, in order, and on the third sheet, in column C from row 5, the diagnoses it shows approved, in order. A pure
+// function: the unit tests, the browser test and the Django suite's cross test (tests/test_exports.py, on the writer's
+// own bytes) run this one.
 function xlsxProblems(bytes, enc) {
   const buffer = Buffer.from(bytes || []);
   if (buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) return ['it is not a zip (it does not open with PK\\x03\\x04)'];
@@ -4243,27 +4258,36 @@ function xlsxProblems(bytes, enc) {
   }
   if (!entries.has('xl/workbook.xml') || !entries.has('xl/worksheets/sheet1.xml')) return ['it holds no workbook with a first sheet'];
   const problems = [];
-  for (const name of ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'].filter(item => entries.has(item))) {
+  for (const name of XLSX_SHEETS.filter(item => entries.has(item))) {
     if (/<(?:[A-Za-z_][\w.-]*:)?f(?=[\s/>])/.test(entries.get(name).toString('utf8'))) problems.push(`${name} holds a formula`);
   }
-  const cells = sheetCells(entries.get('xl/worksheets/sheet1.xml').toString('utf8'));
-  const rows = {};
-  for (const [ref, text] of Object.entries(cells)) {
-    const [, letters, row] = /^([A-Z]+)([0-9]+)$/.exec(ref);
-    (rows[row] ||= {})[letters] = text;
-  }
+  const rows = sheetRows(entries.get('xl/worksheets/sheet1.xml').toString('utf8'));
   const numbers = Object.keys(rows).map(Number).sort((a, b) => a - b);
   const marker = number => Object.keys(rows[number] || {}).join() === 'A' && /synthetic/i.test(rows[number].A) && /not for billing/i.test(rows[number].A);
   if (!numbers.length || numbers[0] !== 1 || !marker(1) || !marker(numbers[numbers.length - 1])) {
     problems.push('its first sheet does not open and close with the synthetic marker');
   }
+  const above = rows[numbers[numbers.length - 2]] || {};
+  if (Object.keys(above).join() !== 'A' || above.A !== amaLine()) problems.push('its first sheet has no AMA line above its closing marker');
   if (rows[3]) problems.push('row 3 holds a cell: the headers and the codes do not stand alone');
-  const headers = [...'ABCDEFGHIJK'].map(letter => (rows[4] || {})[letter]);
-  if (JSON.stringify(headers) !== JSON.stringify(XLSX_HEADERS)) problems.push('row 4 is not the eleven headers');
+  const headers = [...'ABCDEFGHIJKLMN'].map(letter => (rows[4] || {})[letter]);
+  if (JSON.stringify(headers) !== JSON.stringify(XLSX_HEADERS)) problems.push('row 4 is not the fourteen headers');
   const listed = numbers.filter(number => number >= 5 && rows[number].B !== undefined).map(number => rows[number].B);
   const approved = (Array.isArray(enc?.codes) ? enc.codes : []).filter(code => code?.decision?.action === 'approve').map(code => String(code.code));
   if (JSON.stringify(listed) !== JSON.stringify(approved)) {
     problems.push(`column B lists ${JSON.stringify(listed)} from row 5, not the approved codes ${JSON.stringify(approved)} in order`);
+  }
+  // release 3 (R3-17): the third sheet lists the approved diagnoses, codes in C from row 5 (none: its sentence alone)
+  if (!entries.has(XLSX_SHEETS[2])) {
+    problems.push('it holds no third sheet (the approved diagnoses)');
+  } else {
+    const third = sheetRows(entries.get(XLSX_SHEETS[2]).toString('utf8'));
+    const diagnoses = Object.keys(third).map(Number).sort((a, b) => a - b).filter(number => number >= 5 && third[number].C !== undefined)
+      .map(number => third[number].C);
+    const wanted = diagnosesOf(enc).filter(dx => dx.decision?.action === 'approve').map(dx => String(dx.code));
+    if (JSON.stringify(diagnoses) !== JSON.stringify(wanted)) {
+      problems.push(`the third sheet lists ${JSON.stringify(diagnoses)} from row 5, not the approved diagnoses ${JSON.stringify(wanted)} in order`);
+    }
   }
   return problems;
 }

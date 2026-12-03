@@ -488,20 +488,29 @@ the latest round offers of the answers found only with the answer step on for th
   drawn from (`studio/physician_xlsx.py`), so an Excel file and a PDF of the same saved state carry the same lines and
   values, Prepared aside. Sheet 1, "Approved codes": row 1 "Synthetic data · Not for billing or claims"; row 2 the
   title, the encounter reference, the coding review and the Prepared time; row 3 empty; row 4 the headers; one row per
-  approved code in the PDF's order; an empty row and the marker again; rows 1-4 frozen. Its columns are a contract once
-  shipped - a later release appends columns and sheets, never renames or reorders them (EXCEL-SPEC D-X-26): A No. (a
-  number), B CPT code (text, so a leading zero stays), C Modifiers, D Units (a number of up to fifteen digits, else the
-  digits as text, or "Not given"), E Date of service, F Approved by, G Approved at (UTC), H Review type (an agent's
-  approval only), I Line, J Encounter, K Evidence in the PDF ("Evidence NN", a number of that PDF, or "No excerpt").
-  Sheet 2, "About this file": the report's facts under the PDF's own labels (status, summary, date of service,
-  insurance, specialty, encounter, the two counts, the approval record, the coding review, Prepared, the report format
-  "Excel · cpt-studio-customer-export@3", the report reference) and a sentence on where the evidence is. Every text
-  cell is a string, never a formula; dates and times are the PDF's words. It holds no document title, uploaded file
-  name, quotation or reason: its report reference and its lines tie it to its PDF (every approved PDF that prints the
-  same reference and names the same lines in the same order numbers its evidence as column K does). A report the sheet
-  cannot carry exactly, or a cell over 32,767 characters, is refused (the 503 above), never cut or guessed. Its
-  `export.created` row names its writer, and a stored Excel file is reused only while that is the current writer, so a
-  writer fix reaches every stored file on its next request.
+  approved code in the PDF's order; an empty row, the AMA's line (release 3.1) and the marker again; rows 1-4 frozen. Its
+  columns are a contract once shipped - a later release appends columns and sheets, never renames or reorders them
+  (EXCEL-SPEC D-X-26): A No. (a number), B CPT® code (text, so a leading zero stays), C Modifiers, D Units (a number of
+  up to fifteen digits, else the digits as text, or "Not given"), E Date of service, F Approved by, G Approved at
+  (UTC), H Review type (an agent's approval only), I Line, J Encounter, K Evidence in the PDF ("Evidence NN", a number
+  of that PDF, or "No excerpt"), and - release 3's, empty where the PDF prints none - L Diagnoses (the line's pointers
+  as the PDF prints them after "Diagnoses:": a letter and code, "not approved", or the line that names no diagnosis), M
+  Second check suggests, N Notes (the claim's limit, the CPT-line fact, "Add the chosen reading to the record."). Sheet
+  2, "About this file": the report's facts under the PDF's own labels (status, summary, date of service, insurance,
+  specialty, encounter, the two counts, the approval record, the coding review, Prepared, a corrected date of service as
+  "Date of service correction", the report format "Excel · cpt-studio-customer-export@3" or "@4", the report
+  reference), where the answers this coding review used are, with the PDF's addendum sentence, when it lists any, and a
+  sentence on where the evidence is. Sheet 3, "Approved diagnoses" (release 3): one row per approved diagnosis in the
+  PDF's order - No., Letter, ICD-10-CM code, Official title, Line, ICD-10-CM release, Approved by, Approved at (UTC),
+  Review type, Official list note, Encounter - then the PDF's sentence on the order and the pointers (or that the
+  report lists no diagnosis). Every sheet ends with the AMA's line and the marker. Every text cell is a string, never a
+  formula; dates and times are the PDF's words. It holds no document title, uploaded file name, quotation, reason, or
+  answer's question, passage or typed words: its report reference and its lines tie it to its PDF (every approved PDF
+  that prints the same reference and names the same lines in the same order numbers its evidence as column K does). A
+  report the sheet cannot carry exactly, or a cell over 32,767 characters, is refused (the 503 above), never cut or
+  guessed. Its `export.created` row names its writer (`xlsx-writer@2`) beside the state it was made from, and a stored
+  Excel file is reused only while that is the current writer and the state is the state now, so a writer fix - or the
+  AMA line's new words - reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
   their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
 

@@ -1309,13 +1309,17 @@ const FORMAT_REQUIRED = 'Choose a draft or an approved PDF report, or the approv
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const REPORT_TYPES = { pdf: 'application/pdf', xlsx: XLSX_TYPE };
 const PREVIEW_MARKER = 'SYNTHETIC - NOT FOR BILLING';
-const SHEET_HEADERS = ['No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
-  'Line', 'Encounter', 'Evidence in the PDF'];
+const SHEET_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
+  'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes'];
+const DX_SHEET_HEADERS = ['No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
+  'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter'];
 
-// The preview's Excel file: the server's first-sheet layout (studio/physician_xlsx.py) - its marker in A1, a title in A2,
-// row 3 empty, the eleven headers in row 4, from row 5 the document's codes whose decision is approve, in order, their
-// codes in B, then an empty row and the marker - every cell an inline string, its entries stored (storedZip). So the
-// walk's reader (ops/walk.cjs xlsxProblems) meets here the layout it meets from the server. A mock, not the server's file.
+// The preview's Excel file: the server's layout (studio/physician_xlsx.py, its second writer) - on the first sheet its
+// marker in A1, a title in A2, row 3 empty, the fourteen headers in row 4, from row 5 the document's codes whose decision
+// is approve, in order, their codes in B, then an empty row, the AMA's line (studio/ama.py, as the site prints it) and
+// the marker; on the third, the diagnoses whose decision is approve, their codes in C from row 5 - every cell an inline
+// string, its entries stored (storedZip). So the walk's reader (ops/walk.cjs xlsxProblems) meets here the layout it
+// meets from the server. A mock, not the server's file.
 function previewWorkbook(doc) {
   const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const cell = (ref, value) => `<c r="${ref}" s="2" t="inlineStr"><is><t xml:space="preserve">${esc(value)}</t></is></c>`;
@@ -1324,20 +1328,29 @@ function previewWorkbook(doc) {
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const sheet = rows => `${head}<worksheet xmlns="${main}" xmlns:r="${rel}"><sheetData>${rows.join('')}</sheetData></worksheet>`;
+  const close = last => [row(last - 1, [cell(`A${last - 1}`, amaLine())]), row(last, [cell(`A${last}`, PREVIEW_MARKER)])];
   const approved = (doc.codes || []).filter(code => code.decision?.action === 'approve');
-  const last = approved.length + 6;
-  const codes = sheet([row(1, [cell('A1', PREVIEW_MARKER)]), row(2, [cell('A2', 'Approved CPT codes · CPT Studio preview mock download')]),
-    row(4, SHEET_HEADERS.map((header, index) => cell(`${'ABCDEFGHIJK'[index]}4`, header))),
+  const last = approved.length + 7;
+  const codes = sheet([row(1, [cell('A1', PREVIEW_MARKER)]), row(2, [cell('A2', 'Approved CPT® codes · CPT Studio preview mock download')]),
+    row(4, SHEET_HEADERS.map((header, index) => cell(`${'ABCDEFGHIJKLMN'[index]}4`, header))),
     ...approved.map((code, index) => row(index + 5, [cell(`A${index + 5}`, index + 1), cell(`B${index + 5}`, code.code), cell(`I${index + 5}`, code.line ?? '')])),
-    row(last, [cell(`A${last}`, PREVIEW_MARKER)])]);
-  const about = sheet([row(1, [cell('A1', PREVIEW_MARKER)]), row(2, [cell('A2', 'Report'), cell('B2', 'Approved CPT codes')]), row(3, [cell('A3', PREVIEW_MARKER)])]);
-  const types = `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+    ...close(last)]);
+  const about = sheet([row(1, [cell('A1', PREVIEW_MARKER)]), row(2, [cell('A2', 'Report'), cell('B2', 'Approved CPT® codes')]), ...close(4)]);
+  const diagnoses = (Array.isArray(doc.diagnoses) ? doc.diagnoses : []).filter(dx => dx?.decision?.action === 'approve');
+  const third = sheet([row(1, [cell('A1', PREVIEW_MARKER)]), row(2, [cell('A2', 'Approved diagnoses (ICD-10-CM) · CPT Studio preview mock download')]),
+    row(4, DX_SHEET_HEADERS.map((header, index) => cell(`${'ABCDEFGHIJK'[index]}4`, header))),
+    ...diagnoses.map((dx, index) => row(index + 5, [cell(`A${index + 5}`, index + 1), cell(`C${index + 5}`, dx.code), cell(`E${index + 5}`, dx.line ?? '')])),
+    row(diagnoses.length + 6, [cell(`A${diagnoses.length + 6}`, diagnoses.length ? 'The order of the diagnoses is the coding review\'s suggestion.' : 'This report lists no diagnosis.')]),
+    ...close(diagnoses.length + 8)]);
+  const override = name => `<Override PartName="/xl/worksheets/${name}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`;
+  const types = `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${override('sheet1.xml')}${override('sheet2.xml')}${override('sheet3.xml')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
   const rels = `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
-  const workbook = `${head}<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="Approved codes" sheetId="1" r:id="rId1"/><sheet name="About this file" sheetId="2" r:id="rId2"/></sheets></workbook>`;
-  const workbookRels = `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${rel}/styles" Target="styles.xml"/></Relationships>`;
+  const workbook = `${head}<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="Approved codes" sheetId="1" r:id="rId1"/><sheet name="About this file" sheetId="2" r:id="rId2"/><sheet name="Approved diagnoses" sheetId="3" r:id="rId4"/></sheets></workbook>`;
+  const workbookRels = `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${rel}/styles" Target="styles.xml"/><Relationship Id="rId4" Type="${rel}/worksheet" Target="worksheets/sheet3.xml"/></Relationships>`;
   const styles = `${head}<styleSheet xmlns="${main}"><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" quotePrefix="1"/></cellXfs></styleSheet>`;
   return storedZip([['[Content_Types].xml', types], ['_rels/.rels', rels], ['xl/workbook.xml', workbook], ['xl/_rels/workbook.xml.rels', workbookRels],
-    ['xl/styles.xml', styles], ['xl/worksheets/sheet1.xml', codes], ['xl/worksheets/sheet2.xml', about]].map(([name, text]) => [name, Buffer.from(text, 'utf8')]));
+    ['xl/styles.xml', styles], ['xl/worksheets/sheet1.xml', codes], ['xl/worksheets/sheet2.xml', about], ['xl/worksheets/sheet3.xml', third]]
+    .map(([name, text]) => [name, Buffer.from(text, 'utf8')]));
 }
 
 function reportAnswer(doc, body) {

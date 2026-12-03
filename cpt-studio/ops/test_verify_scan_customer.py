@@ -288,18 +288,32 @@ XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 XLSX_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 XLSX_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 XLSX_MARKER = 'Synthetic data · Not for billing or claims'
-XLSX_CODES = [('A1', XLSX_MARKER), ('A2', 'Approved CPT codes · F6000000 · Coding review 1 · Prepared 20 Nov 2026, '
+XLSX_AMA = ('CPT® is a registered trademark of the American Medical Association. CPT © 2026 American Medical '
+            'Association. All rights reserved.')  # studio/ama.py's line, the row above each closing marker (R4-7)
+XLSX_CODES = [('A1', XLSX_MARKER), ('A2', 'Approved CPT® codes · F6000000 · Coding review 1 · Prepared 20 Nov 2026, '
                                             '07:54 UTC by Review agent (automated agent)'),
-              *zip([f'{letter}4' for letter in 'ABCDEFGHIJK'],
-                   ['No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
-                    'Review type', 'Line', 'Encounter', 'Evidence in the PDF']),
+              *zip([f'{letter}4' for letter in 'ABCDEFGHIJKLMN'],
+                   ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
+                    'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests',
+                    'Notes']),
               ('A5', 1), ('B5', '43239'), ('C5', 'none'), ('D5', 1), ('E5', '2 Nov 2026'),
               ('F5', 'Review agent (automated agent)'), ('G5', '20 Nov 2026, 07:52 UTC'),
               ('H5', 'Agent-executed synthetic review — not clinical approval'), ('I5', 'L1'), ('J5', 'F6000000'),
-              ('K5', 'Evidence 01'), ('A7', XLSX_MARKER)]
-XLSX_ABOUT = [('A1', XLSX_MARKER), ('A2', 'Report'), ('B2', 'Approved CPT codes'), ('A3', 'Encounter'), ('B3', 'F6000000'),
-              ('A4', 'Approved codes'), ('B4', 1), ('A5', 'Report format'), ('B5', 'Excel · cpt-studio-customer-export@3'),
-              ('A6', XLSX_MARKER)]
+              ('K5', 'Evidence 01'), ('L5', 'A K22.70'), ('A7', XLSX_AMA), ('A8', XLSX_MARKER)]
+XLSX_ABOUT = [('A1', XLSX_MARKER), ('A2', 'Report'), ('B2', 'Approved CPT® codes'), ('A3', 'Encounter'), ('B3', 'F6000000'),
+              ('A4', 'Approved codes'), ('B4', 1), ('A5', 'Report format'), ('B5', 'Excel · cpt-studio-customer-export@4'),
+              ('A6', XLSX_AMA), ('A7', XLSX_MARKER)]
+# release 3 (R3-17): the third sheet, the approved diagnoses
+XLSX_DIAGNOSES = [('A1', XLSX_MARKER), ('A2', 'Approved diagnoses (ICD-10-CM) · F6000000 · Coding review 1 · Prepared 20 '
+                                               'Nov 2026, 07:54 UTC by Review agent (automated agent)'),
+                  *zip([f'{letter}4' for letter in 'ABCDEFGHIJK'],
+                       ['No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
+                        'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter']),
+                  ('A5', 1), ('B5', 'A'), ('C5', 'K22.70'), ('E5', 'D1'), ('G5', 'Review agent (automated agent)'),
+                  ('H5', '20 Nov 2026, 07:52 UTC'), ('K5', 'F6000000'),
+                  ('A7', "The order of the diagnoses and each line's pointers are the coding review's suggestion. The "
+                         "biller sets the claim's order and pointers."), ('A8', XLSX_AMA), ('A9', XLSX_MARKER)]
+XLSX_CELLS = len(XLSX_CODES) + len(XLSX_ABOUT) + len(XLSX_DIAGNOSES)
 
 
 def xlsx_cell(ref, value) -> str:
@@ -323,7 +337,7 @@ def xlsx_sheet(cells, replace=None, children='') -> bytes:
 
 
 def xlsx_bytes(*, replace=None, children='', workbook='', parts=None, extra=(), drop=(), deflate=False) -> bytes:
-    """The stand-in Excel file: its seven parts, stored (or deflated), the first sheet's cells replaced as xlsx_sheet
+    """The stand-in Excel file: its eight parts, stored (or deflated), the first sheet's cells replaced as xlsx_sheet
     says, raw XML ``workbook`` added to the workbook, parts replaced ({name: bytes}), ``extra`` (name, bytes) parts added
     and ``drop`` parts left out."""
     head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -336,7 +350,8 @@ def xlsx_bytes(*, replace=None, children='', workbook='', parts=None, extra=(), 
                         '</Relationships>').encode(),
         'xl/workbook.xml': (head + f'<workbook xmlns="{XLSX_MAIN}" xmlns:r="{XLSX_RELS}"><bookViews><workbookView/>'
                             '</bookViews><sheets><sheet name="Approved codes" sheetId="1" r:id="rId1"/><sheet '
-                            f'name="About this file" sheetId="2" r:id="rId2"/></sheets>{workbook}</workbook>').encode(),
+                            'name="About this file" sheetId="2" r:id="rId2"/><sheet name="Approved diagnoses" '
+                            f'sheetId="3" r:id="rId4"/></sheets>{workbook}</workbook>').encode(),
         'xl/_rels/workbook.xml.rels': (head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
                                        f'relationships"><Relationship Id="rId1" Type="{rel}worksheet" '
                                        'Target="worksheets/sheet1.xml"/></Relationships>').encode(),
@@ -344,6 +359,7 @@ def xlsx_bytes(*, replace=None, children='', workbook='', parts=None, extra=(), 
                           '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs></styleSheet>').encode(),
         'xl/worksheets/sheet1.xml': xlsx_sheet(XLSX_CODES, replace, children),
         'xl/worksheets/sheet2.xml': xlsx_sheet(XLSX_ABOUT),
+        'xl/worksheets/sheet3.xml': xlsx_sheet(XLSX_DIAGNOSES),
     }
     built.update(parts or {})
     buffer = io.BytesIO()
@@ -673,7 +689,7 @@ class PdfReaderTests(unittest.TestCase):
 
 
 class XlsxReaderTests(unittest.TestCase):
-    """An Excel export (owner direction D437) is read as the text of its cells and its sheet names, from its seven known
+    """An Excel export (owner direction D437) is read as the text of its cells and its sheet names, from its eight known
     parts only - never as its zip's bytes; a file the scan cannot read whole, or one holding what it does not read, is
     a scan problem, never a pass (D-X-21)."""
     LEAK = 'Read by claude-fable-5-2'
@@ -692,11 +708,12 @@ class XlsxReaderTests(unittest.TestCase):
         self.assertTrue(sc.is_xlsx(b'', XLSX_TYPE) and sc.is_xlsx(b'', '', 'xlsx'))
         self.assertFalse(sc.is_xlsx(EXPORTS[DRAFT_ID].encode(), CONTENT_TYPES['txt'], 'txt'))
         reading = sc.read_xlsx(data)
-        self.assertEqual(reading.sheets, ['Approved codes', 'About this file'])
+        self.assertEqual(reading.sheets, ['Approved codes', 'About this file', 'Approved diagnoses'])
         self.assertIn(('Approved codes', 'B5', '43239'), reading.cells)
         self.assertIn(('Approved codes', 'A5', '1'), reading.cells)
-        self.assertIn(('About this file', 'B5', 'Excel · cpt-studio-customer-export@3'), reading.cells)
-        self.assertEqual(len(reading.cells), len(XLSX_CODES) + len(XLSX_ABOUT))
+        self.assertIn(('About this file', 'B5', 'Excel · cpt-studio-customer-export@4'), reading.cells)
+        self.assertIn(('Approved diagnoses', 'C5', 'K22.70'), reading.cells)  # release 3's sheet is read and scanned
+        self.assertEqual(len(reading.cells), XLSX_CELLS)
         self.assertEqual(sc.scan_xlsx(reading, sc.scan_context(sc.quotations(encounter_json())), 'approved.xlsx'), [])
 
     def test_a_denied_word_is_found_in_its_cell_however_the_file_writes_it_stored_or_deflated(self):
@@ -718,7 +735,8 @@ class XlsxReaderTests(unittest.TestCase):
         renamed = xlsx_bytes(parts={'xl/workbook.xml': (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
             f'<workbook xmlns="{XLSX_MAIN}" xmlns:r="{XLSX_RELS}"><sheets><sheet name="claude-fable-5-2" sheetId="1" '
-            'r:id="rId1"/><sheet name="About this file" sheetId="2" r:id="rId2"/></sheets></workbook>').encode()})
+            'r:id="rId1"/><sheet name="About this file" sheetId="2" r:id="rId2"/><sheet name="Approved diagnoses" '
+            'sheetId="3" r:id="rId4"/></sheets></workbook>').encode()})
         self.assertIn(('model_id', 'approved.xlsx sheet 1 name'), self.hits_at(renamed, 'approved.xlsx sheet 1 name'))
 
     def test_a_file_the_scan_cannot_read_whole_or_holding_what_it_does_not_read_fails_closed(self):
@@ -755,13 +773,13 @@ class XlsxReaderTests(unittest.TestCase):
                 with self.assertRaises(sc.Unreadable) as caught:
                     sc.read_xlsx(data)
                 self.assertNotIn('claude', str(caught.exception))  # never the file's words
-        self.assertEqual(len(sc.read_xlsx(good).cells), len(XLSX_CODES) + len(XLSX_ABOUT))  # the control
+        self.assertEqual(len(sc.read_xlsx(good).cells), XLSX_CELLS)  # the control
 
 
 class SwitchBackRunbookTests(unittest.TestCase):
-    """Refutation round 1, rollback-1 (X1-10): once release 3, which ships the Excel download (owner D455, D456; X-D4-3),
-    has stored an approved Excel file, release 2's and release 1's own scan fail customer.contract.<id> on each document
-    holding one, by design (EXCEL-SPEC 3.7). INSTALL.md says so where it tells the operator to run that pair's own tools
+    """Refutation round 1, rollback-1 (X1-10): once the release after release 4, which ships the Excel download (owner
+    D437, D544; it never shipped with release 3), has stored an approved Excel file, release 4's own scan and every earlier
+    one fail customer.contract.<id> on each document holding one, by design (EXCEL-SPEC 3.7). INSTALL.md says so where it tells the operator to run that pair's own tools
     after a switch-back, and how that failure is judged; the reason it quotes is the one this scan's own shape check
     gives under release 1's report formats."""
 
@@ -769,15 +787,16 @@ class SwitchBackRunbookTests(unittest.TestCase):
         guide = ' '.join((HERE / 'INSTALL.md').read_text(encoding='utf-8').split())
         self.assertIn('and pass against it on a database that holds no Excel export', guide)
         self.assertNotIn('and pass against it (measured in round 2', guide)
-        for said in ('**Excel files and an earlier pair\'s own scan** (EXCEL-SPEC 3.7;', 'a switch-back to release 2 or release 1',
-                     'Once release 3, which ships the Excel download (owner D455, D456), has stored an approved Excel file',
+        for said in ('**Excel files and an earlier pair\'s own scan** (EXCEL-SPEC 3.7;', 'a switch-back to release 4 or an earlier release',
+                     'Once the release after release 4, which ships the Excel download (owner D437, D544), has stored an '
+                     'approved Excel file',
                      'fails `customer.contract.<id>` hard for each document holding one',
                      '`$.reports[<n>].fmt: "xlsx" is not one of txt|csv|pdf`', '`report.<id>.approved.xlsx` and `scan.file`',
                      'accepts each such failure only when its reason reads `1 difference(s)` and names that one difference',
                      'a second difference in the same check, a failure on a document not listed, or any other failed check '
                      'is a finding'):
             self.assertIn(said, guide)
-        # the reason as the scan words it, under release 1's (and release 2's) report formats
+        # the reason as the scan words it, under release 4's (and every earlier release's) report formats
         earlier = json.loads(json.dumps(sc.CONTRACT['types']))
         earlier['report']['keys']['fmt'] = {'enum': ['txt', 'csv', 'pdf']}
         report = {'id': PDF_ID, 'kind': 'approved', 'fmt': 'pdf', 'filename': 'CPT-Studio-approved-r1-20261126T184000.pdf',
@@ -1176,7 +1195,7 @@ class ScanRunTests(unittest.TestCase):
             self.assertEqual(statuses.get(check), 'pass', check)
         self.assertEqual(evidence['encounters'], [{'id': site.id, 'status': 200, 'operator_view': False, 'reports': 4}])
         cells = next(item['reason'] for item in evidence['checks'] if item['id'] == f'report.{short}.approved.xlsx.cells')
-        self.assertIn(f'read as an Excel file, {len(XLSX_CODES) + len(XLSX_ABOUT)} cell(s) of 2 sheet(s) scanned', cells)
+        self.assertIn(f'read as an Excel file, {XLSX_CELLS} cell(s) of 3 sheet(s) scanned', cells)
         read = next(item['reason'] for item in evidence['checks'] if item['id'] == f'report.{short}.approved.pdf.text')
         self.assertIn('read as a PDF, 2 page(s) of text and 9 document information value(s) scanned', read)
         # every operator page and every removed URL was asked for, and answered 404

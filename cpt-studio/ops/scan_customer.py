@@ -49,8 +49,8 @@ links, retrieval logs and rule ids out of every customer screen, API response an
                                          cannot be read, or that holds what the scan does not read (bookmarks, a form,
                                          page labels, annotations, an image ...), fails the scan; it never passes. An
                                          Excel file (listed as xlsx, served as the spreadsheet type, or a zip holding
-                                         xl/workbook.xml: owner direction D437) as its two sheet names and the text of
-                                         every cell, each scanned whole, read from its seven known parts only - never
+                                         xl/workbook.xml: owner direction D437) as its three sheet names and the text of
+                                         every cell, each scanned whole, read from its eight known parts only - never
                                          its zip's bytes; one that cannot be read, or holds any other part, a DOCTYPE or
                                          ENTITY, a formula, a hyperlink or a cell neither an inline string nor a number,
                                          fails the scan
@@ -608,12 +608,13 @@ def scan_pdf(reading: PdfReading, ctx: ScanContext, name: str, hits: list | None
 # --- an Excel export (owner direction D437): the text of its cells, never its zip's bytes ------------------------------
 
 XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-# The seven parts CPT Studio's Excel file is made of (studio/physician_xlsx.py PARTS), and what each may hold: anything
+# The eight parts CPT Studio's Excel file is made of (studio/physician_xlsx.py PARTS: release 3 appended the third sheet,
+# the approved diagnoses), and what each may hold: anything
 # else - document properties, shared strings, comments, a drawing, an external link, a macro project, custom XML,
 # printer settings, a calculation chain, defined names, a header or footer, a number format - is something this scan
 # does not read, so the file fails it, as a PDF holding what the scan does not read does.
 XLSX_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
-XLSX_SHEETS = ('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml')
+XLSX_SHEETS = ('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml')
 XLSX_PARTS = {
     '[Content_Types].xml': ('Types', ('Default', 'Override')),
     '_rels/.rels': ('Relationships', ('Relationship',)),
@@ -623,6 +624,8 @@ XLSX_PARTS = {
     XLSX_SHEETS[0]: ('worksheet', ('dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'pageMargins',
                                    'ignoredErrors')),
     XLSX_SHEETS[1]: ('worksheet', ('dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'pageMargins',
+                                   'ignoredErrors')),
+    XLSX_SHEETS[2]: ('worksheet', ('dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'pageMargins',
                                    'ignoredErrors')),
 }
 _XLSX_ESCAPED = re.compile('_x([0-9A-Fa-f]{4})_')  # SpreadsheetML's escaped character, as a spreadsheet reads it
@@ -654,7 +657,7 @@ def is_xlsx(body: bytes, content_type: str = '', fmt=None) -> bool:
 
 
 def read_xlsx(body: bytes) -> XlsxReading:
-    """The sheet names and every cell of an Excel export, read from its seven known parts only (XLSX_PARTS), each part
+    """The sheet names and every cell of an Excel export, read from its eight known parts only (XLSX_PARTS), each part
     checked to hold only the children this scan reads. Unreadable when it is not a zip that reads whole, holds a part
     the scan does not read or lacks one, holds a DOCTYPE or an ENTITY (refused before any parsing), a part that is not
     UTF-8 XML, a formula, a hyperlink, or a cell that is neither an inline string nor a number: a scan problem, never a
@@ -668,7 +671,7 @@ def read_xlsx(body: bytes) -> XlsxReading:
         unknown = [name for name in names if name not in XLSX_PARTS]
         if unknown or len(names) != len(set(names)) or set(names) != set(XLSX_PARTS):
             raise Unreadable(f'it holds {len(unknown)} part(s) this scan does not read and '
-                             f'{len(set(XLSX_PARTS) - set(names))} of its seven parts are missing')
+                             f'{len(set(XLSX_PARTS) - set(names))} of its {len(XLSX_PARTS)} parts are missing')
         try:
             damaged = archive.testzip() is not None
         except Exception:  # noqa: BLE001 - an entry that cannot be read whole is a damaged zip
