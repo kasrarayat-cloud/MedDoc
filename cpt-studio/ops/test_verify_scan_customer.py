@@ -702,6 +702,18 @@ class XlsxReaderTests(unittest.TestCase):
         self.assertIn('model_id', {hit['id'] for hit in sc.scan_file(self.LEAK, sc.scan_context(), 'approved.txt',
                                                                      'txt')})
 
+    def test_the_denylist_and_the_scan_name_the_sheet_names_and_parts_read_xlsx_reads(self):
+        # the independent refutation of the Excel download, REB-L1: the denylist's file surface still named the first
+        # writer's two sheet names and seven parts after this reader had moved to three and eight; both texts now name
+        # what read_xlsx reads (XLSX_SHEETS, XLSX_PARTS), and a reader that moves again fails here until they follow
+        counted = {2: 'two', 3: 'three', 7: 'seven', 8: 'eight', 9: 'nine'}
+        sheets, parts = counted[len(sc.XLSX_SHEETS)], counted[len(sc.XLSX_PARTS)]
+        for name, text in (('customer-denylist.json surfaces.file', sc.DENYLIST['surfaces']['file']),
+                           ('scan_customer.py', ' '.join(sc.__doc__.split()))):
+            with self.subTest(text=name):
+                self.assertIn(f'as its {sheets} sheet names', text)
+                self.assertIn(f'from its {parts} known parts only', text)
+
     def test_a_clean_excel_file_is_read_cell_by_cell_and_passes(self):
         data = xlsx_bytes()
         self.assertTrue(sc.is_xlsx(data))
