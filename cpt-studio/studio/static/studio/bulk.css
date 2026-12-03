@@ -48,6 +48,10 @@
 .bulk-confirm input[type="date"] { min-height: 36px; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3);
   border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
 .bulk-result[data-outcome="refused"] { color: var(--bad-ink, #8a2b1f); }
+.bulk-read { margin: 6px 0 0; font-size: .875rem; overflow-wrap: anywhere; }
+.bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
+.bulk-restored { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft, #f2f4ee); }
+.bulk-restored p { margin: 0 0 8px; font-size: .9375rem; }
 @media (max-width: 640px) {
   .bulk-pending-row { grid-template-columns: minmax(0, 1fr); }
   .bulk-view .card > :not(.section-heading) { margin-left: 14px; margin-right: 14px; }

@@ -4,7 +4,9 @@ browser logic's own tests (tests/frontend/bulk.test.cjs, node) run, every test t
 
 No code built from a string and no markup written but through innerHTML; no request but through the page's registry
 (window.CPTStudio.api: the page's build, the CSRF header, this origin, the page's own handling of a session that ended)
-and no address but the bulk upload's three; nothing kept in the browser; no navigation away and no form posted; no
+and no address but the bulk upload's three; one thing kept in the browser - the batch, in this tab's session storage
+under one key, through the browser wiring alone (the lead's ruling D555, X3) - and nothing else anywhere; no
+navigation away and no form posted; no
 handler, style attribute or form target in what it draws; no regular expression look-behind (Safari before 16.4 would
 refuse the whole file); no name in the page's one global scope; the customer words (the shared denylist and
 tests/test_frontend.py's words); no design token defined and every token read with a fallback; every class its own
@@ -32,15 +34,26 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
                   'small-badge', 'form-error', 'empty-state', 'chip'}
 # The two files' budgets, gzipped as WhiteNoise serves them (D-X-71's instrument), set in the open by the bulk upload's
 # first commit: measured there at 10,235 B (bulk.js) and 1,334 B (bulk.css), each given room for the refutation's
-# repairs. Moving one is a change made in the open, with its figures in its commit.
-BUDGETS = {'bulk.js': 12500, 'bulk.css': 2000}
+# repairs. Moving one is a change made in the open, with its figures in its commit: bulk.js's moved 12,500 -> 15,000 B
+# with the independent refutation's repair (D555: the one-click confirm, the batch kept through a sign-in, its
+# practice, its pace, the polls) - 10,551 B at 63682b1b9, 13,952 B with the repair (bulk.css 1,344 -> 1,394 B).
+BUDGETS = {'bulk.js': 15000, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
     "names every file not uploaded",
     'the upload limit stops the batch with how long to wait, and trying again sends the same files with the same keys',
     'the person confirms dates and leaves files out in one send; each result is shown; a refused one keeps its date',
-    'the compact list: each document, why it waits, the dates the note gives to pick, a date box and Leave out - escaped',
+    'the compact list: each document, why it waits, the date the system read filled in, the dates the note labels to '
+    'pick, a date box and Leave out - escaped',
     'a list of another practice than the one the page shows is never drawn',
+    # refutation 1 (D555)
+    "F6 (page): what the list offers is never the reading it refused, and no sentence calls a date it offers another "
+    "event's",
+    "the one click: the date the system read is filled in, and one Confirm sends it with the person's own choices",
+    'a batch is bound to the practice it was started in: every file names it, whatever the session says later',
+    "X3: a session that ends mid-batch keeps the batch before the page leaves, and after the sign-in the same files go "
+    "on in the same batch with the same keys, the uploaded ones never sent again",
+    "X4: the view's own refreshes, every 5 s while its rows move, are marked as polls - never the person's activity (B5)",
 )
 
 
@@ -78,10 +91,16 @@ class ScriptRuleTests(SimpleTestCase):
     def test_the_script_holds_no_regular_expression_look_behind(self):
         self.assertIsNone(re.search(r'\(\?<[=!]', source(SCRIPT)))
 
-    def test_the_script_keeps_nothing_in_the_browser_and_never_takes_the_member_away(self):
+    def test_the_script_keeps_one_batch_in_this_tab_alone_and_never_takes_the_member_away(self):
         script = source(SCRIPT)
-        for store in ('localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'caches.', 'openDatabase', 'serviceWorker'):
+        for store in ('localStorage', 'indexedDB', 'cookie', 'caches.', 'openDatabase', 'serviceWorker'):
             self.assertNotIn(store, script)
+        # this tab's session storage, read once, in the browser wiring (below the pure part node runs), under one key
+        self.assertEqual(script.count('sessionStorage'), 1)
+        self.assertGreater(script.index('sessionStorage'), script.index('// --- browser wiring'))
+        self.assertEqual(re.findall(r"STORE_KEY = '([^']+)'", script), ['cptstudio.bulk.batch'])
+        self.assertEqual(re.findall(r'(?:getItem|setItem|removeItem)\(([^)]*)\)', script),
+                         ['STORE_KEY', 'STORE_KEY, value', 'STORE_KEY'])
         self.assertIsNone(re.search(r'location\s*\.\s*(?:assign|replace|reload|href)|window\.open|\.href\s*=|\.submit\(\)'
                                     r'|\.hash\s*=(?!=)|<form\b', script))
 

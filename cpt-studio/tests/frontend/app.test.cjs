@@ -9720,6 +9720,18 @@ test('the bulk upload: the registry\'s api sends a FormData as it is, with the b
   });
 });
 
+test('the bulk upload (X4): the registry\'s api marks a view\'s own refresh as a poll when asked, and only then', async () => {
+  await withPage({ answers: [{ match: (method, url) => url === '/api/bulk', status: 200, body: { documents: [] } },
+    { match: (method, url) => url === '/api/bulk', status: 200, body: { documents: [] } }] }, async ({ calls }) => {
+    const registry = app.registry();
+    await registry.api('/api/bulk', { poll: true });
+    await registry.api('/api/bulk');
+    const reads = calls.filter(call => call.url === '/api/bulk');
+    assert.deepEqual(reads.map(call => call.headers['X-CPT-Poll']), ['1', undefined]);
+    assert.ok(reads.every(call => call.headers[app.CLIENT_HEADER] === app.CLIENT_VERSION));
+  });
+});
+
 test('R4 (CU): confirm resolves true on its action and false when the dialog is closed otherwise', async () => {
   await withPage({}, async ({ element }) => {
     const listeners = [];

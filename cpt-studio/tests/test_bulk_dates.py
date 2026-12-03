@@ -1,8 +1,11 @@
 """The bulk upload's date of service (studio.dates): the strict labelled reader - the acc2 runner's, reused, with its
 refuted cases carried over word for word (K-1-0 to K-1-4 and their mirrors, from /home/claude/cpt-acc2-20261201/tools/
-tests/test_keyreader.py and test_keyrepair.py) and this release's three changes (the encounter and visit labels, the
-window from 2000 to tomorrow, the page bound) - the PDF's text read by pypdf in a bounded child, and the AI read's
-request and the rules that decide whether it is believed (verify). Synthetic PDFs drawn with reportlab; nothing is sent."""
+tests/test_keyreader.py and test_keyrepair.py) and this release's changes (the encounter and visit labels, the
+plausible window back two years from the upload, the page bound, and D555's holds: another event's label, another
+labelled field's date, a column of dates, a year split after its century) - the PDF's text read by pypdf in a bounded
+child, the AI read's request and its check (verify: verbatim, whole date tokens, the note's own order, words beside
+the date), and what becomes of a document (decide: settled only when the two reads agree; else what a person is
+offered, never a refused reading). Synthetic PDFs drawn with reportlab; nothing is sent."""
 import datetime as dt
 from unittest import mock
 
@@ -153,14 +156,18 @@ class ThisReleasesChangesTests(SimpleTestCase):
                 got = dates.service_date([text], today=TODAY)
                 self.assertEqual((got['date'], got['label']), ('2026-09-14', 'encounter'))
 
-    def test_the_window_is_2000_to_tomorrow_utc(self):
+    def test_the_window_is_two_years_before_the_upload_to_tomorrow_utc(self):
+        # the refutation's F1: 2000..tomorrow let a history line's 2019 surgery read as the visit's date; a person may
+        # still give a date back to 2000 (dates.window), the reader settles none older than two years
         self.assertEqual(dates.window(TODAY), (dt.date(2000, 1, 1), dt.date(2026, 12, 4)))
+        self.assertEqual(dates.plausible_window(TODAY), (dt.date(2024, 12, 3), dt.date(2026, 12, 4)))
         self.assertEqual(on_text('DOS: 12/04/2026'), '2026-12-04')  # a practice a day ahead of UTC
-        for text in ('DOS: 12/05/2026', 'DOS: 01/02/2027', 'DOS: 12/31/1999', 'DOS: 01/02/1960'):
+        self.assertEqual(on_text('DOS: 12/03/2024'), '2024-12-03')
+        for text in ('DOS: 12/05/2026', 'DOS: 01/02/2027', 'DOS: 12/02/2024', 'DOS: 03/14/2024', 'DOS: 12/31/1999',
+                     'DOS: 01/02/1960'):
             with self.subTest(text=text):
                 self.assertEqual(on_text(text), 'outside_window')
-        # acc2's window ended at the installed releases; an older visit of this service's years reads
-        self.assertEqual(on_text('DOS: 03/14/2024'), '2024-03-14')
+        self.assertEqual(dates.years_before(dt.date(2028, 2, 29), 2), dt.date(2026, 2, 28))
 
     def test_the_candidates_doubts_and_quotes_say_what_was_found(self):
         got = dates.service_date(['DOS: 09/14/2026\nProcedure date: 09/15/2026'], today=TODAY)
@@ -237,34 +244,44 @@ def texts_of(*pages):
     return {'ok': True, 'pages': len(pages), 'layout': list(pages), 'plain': list(pages)}
 
 
-NO_LABEL = dates.service_date(['Operative report. Procedure performed on 09/14/2026.'], today=TODAY)
+def checked(answer, page='', *, cite=None, texts=None):
+    message = b.answer_message(answer, cite=cite)
+    texts = texts or texts_of(page)
+    return dates.verify(dates.read_answer(message), message, texts, today=TODAY)
+
+
+def decided(page, answer, *, cite=None):
+    """(the strict reading, the AI read's check, decide's outcome) of a one-page note ``page`` read by ``answer``."""
+    message = b.answer_message(answer, cite=cite)
+    texts = texts_of(page)
+    strict = dates.service_date([page], today=TODAY)
+    order = dates.note_order(dates.note_text(message, texts))
+    verdict = dates.verify(dates.read_answer(message), message, texts, today=TODAY, order=order)
+    return strict, verdict, dates.decide(strict, verdict, order, today=TODAY)
 
 
 class VerifyTests(SimpleTestCase):
-    """The AI read is believed only by these rules (dates.verify); each refusal names its reason."""
+    """The AI read is checked by these rules (dates.verify) - never believed alone; each refusal names its reason."""
 
-    def verdict(self, answer, *, cite=None, texts=None, strict=NO_LABEL):
-        message = b.answer_message(answer, cite=cite)
-        return dates.verify(dates.read_answer(message), message, texts or texts_of(''), strict, today=TODAY)
+    def test_a_date_with_its_quote_in_the_api_s_citation_is_checked(self):
+        got = checked({'date': '2026-09-14', 'quote': 'performed on 09/14/2026', 'page': 1},
+                      cite='Operative report. Procedure performed on 09/14/2026.')
+        self.assertEqual((got['checked'], got['date'], got['where'], got['page']), (True, '2026-09-14', 'citation', 1))
 
-    def test_a_date_with_its_quote_in_the_api_s_citation_is_believed(self):
-        got = self.verdict({'date': '2026-09-14', 'quote': 'performed on 09/14/2026', 'page': 1},
-                           cite='Operative report. Procedure performed on 09/14/2026.')
-        self.assertEqual((got['accepted'], got['date'], got['where'], got['page']), (True, '2026-09-14', 'citation', 1))
-
-    def test_a_date_with_its_quote_in_the_pdf_s_own_text_is_believed(self):
-        got = self.verdict({'date': '2026-09-14', 'quote': 'Procedure  performed\non 09/14/2026', 'page': 3},
-                           texts=texts_of('Cover page', 'Operative report. Procedure performed on 09/14/2026.'))
-        self.assertEqual((got['accepted'], got['where'], got['page']), (True, 'text', 2))
+    def test_a_date_with_its_quote_in_the_pdf_s_own_text_is_checked(self):
+        got = checked({'date': '2026-09-14', 'quote': 'Procedure  performed\non 09/14/2026', 'page': 3},
+                      texts=texts_of('Cover page', 'Operative report. Procedure performed on 09/14/2026.'))
+        self.assertEqual((got['checked'], got['where'], got['page']), (True, 'text', 2))
 
     def test_each_refusal(self):
-        page = texts_of('Operative report. Procedure performed on 09/14/2026. DOB 01/02/1960. Report 09/16/2026')
+        page = 'Operative report. Procedure performed on 09/14/2026. DOB 01/02/1960. Report 09/16/2026'
         for name, answer, reason in (
                 ('no final JSON', 'the date is in the note', 'no_answer'),
                 ('no date', {'date': None, 'quote': None, 'page': None}, 'no_date'),
                 ('not a date', {'date': '2026-02-30', 'quote': 'performed on 09/14/2026'}, 'not_a_date'),
                 ('another form', {'date': '09/14/2026', 'quote': 'performed on 09/14/2026'}, 'not_a_date'),
                 ('the future', {'date': '2026-12-10', 'quote': 'performed on 09/14/2026'}, 'outside_window'),
+                ('before 2000', {'date': '1999-12-31', 'quote': 'performed on 09/14/2026'}, 'outside_window'),
                 ('no quote', {'date': '2026-09-14', 'quote': '  '}, 'no_quote'),
                 ('a quote not in the note', {'date': '2026-09-14', 'quote': 'Procedure done 09/14/2026'},
                  'quote_not_found'),
@@ -274,41 +291,153 @@ class VerifyTests(SimpleTestCase):
                 ('a quote with another date', {'date': '2026-09-14',
                                               'quote': 'performed on 09/14/2026. DOB 01/02/1960'},
                  'quote_with_other_dates'),
-                ('a birth date', {'date': '2026-09-14', 'quote': 'DOB 09/14/2026'}, None)):
+                ('a quote cutting a date (F7)', {'date': '2020-09-14', 'quote': 'performed on 09/14/20'},
+                 'quote_cuts_a_date'),
+                ('a bare date', {'date': '2026-09-16', 'quote': 'Report 09/16/2026'[7:]}, 'quote_without_words')):
             with self.subTest(name=name):
-                got = self.verdict(answer, texts=page if name != 'a birth date' else texts_of('DOB 09/14/2026'))
-                if reason is None:
-                    self.assertEqual((got['accepted'], got['reason']), (False, 'birth_date'))
-                else:
-                    self.assertEqual((got['accepted'], got['reason']), (False, reason))
+                got = checked(answer, page)
+                self.assertEqual((got['checked'], got['reason'], got['date']), (False, reason, None))
 
-    def test_with_labelled_dates_it_must_name_one_of_them(self):
-        strict = dates.service_date(['DOS: 09/14/2026\nProcedure date: 09/15/2026'], today=TODAY)
-        texts = texts_of('DOS: 09/14/2026\nProcedure date: 09/15/2026\nPerformed on 09/16/2026')
-        agreed = self.verdict({'date': '2026-09-15', 'quote': 'Procedure date: 09/15/2026'}, texts=texts, strict=strict)
-        self.assertEqual((agreed['accepted'], agreed['date']), (True, '2026-09-15'))
-        other = self.verdict({'date': '2026-09-16', 'quote': 'Performed on 09/16/2026'}, texts=texts, strict=strict)
-        self.assertEqual((other['accepted'], other['reason'], other['date']), (False, 'disagrees', '2026-09-16'))
+    def test_a_quote_s_dates_must_be_whole_date_tokens_of_the_note_there(self):
+        page = 'Seen in clinic 09/14/2026 for knee pain. Ref 12026-09-17. Next 11/14/2026.'
+        for quote, date in (('Seen in clinic 09/14/20', '2020-09-14'),  # F7: the year cut
+                            ('2026-09-17. Next', '2026-09-17'),  # a date inside a longer number
+                            ('1/14/2026.', '2026-01-14')):  # a month cut
+            with self.subTest(quote=quote):
+                got = checked({'date': date, 'quote': quote}, page)
+                self.assertEqual((got['checked'], got['reason']), (False, 'quote_cuts_a_date'))
+        # the same words found whole elsewhere in the note are whole there
+        got = checked({'date': '2026-09-14', 'quote': 'clinic 09/14/2026'}, page)
+        self.assertTrue(got['checked'], got)
+        # a passage the API cited, itself cut short at the date, makes nothing whole the note's own text shows cut
+        got = checked({'date': '2020-09-14', 'quote': 'Seen in clinic 09/14/20'}, page, cite='Seen in clinic 09/14/20')
+        self.assertEqual((got['checked'], got['reason']), (False, 'quote_cuts_a_date'))
+        # a year split after its century (F2) is no date at all, in the note or the quote
+        got = checked({'date': '2026-09-14', 'quote': 'DOS: 09/14/20 26'}, 'DOS:  09/14/20   26')
+        self.assertEqual((got['checked'], got['reason']), (False, 'quote_without_the_date'))
 
-    def test_a_date_the_reader_doubted_is_never_believed(self):
-        page = 'Seen.\nIndication: drainage after the date of surgery 03/15/2026.'
-        strict = dates.service_date([page], today=TODAY)
-        self.assertEqual((strict['candidates'], strict['doubted']), ([], ['2026-03-15']))
-        got = self.verdict({'date': '2026-03-15', 'quote': 'after the date of surgery 03/15/2026'},
-                           texts=texts_of(page), strict=strict)
-        self.assertEqual((got['accepted'], got['reason']), (False, 'doubted'))
+    def test_a_numeric_date_is_read_in_the_note_s_own_order(self):
+        day_first_page = 'Patient DOB: 25/12/1960\nDOS: 03/04/2026'
+        self.assertEqual(dates.note_order(day_first_page), 'dmy')
+        self.assertEqual(checked({'date': '2026-04-03', 'quote': 'DOS: 03/04/2026'}, day_first_page)['checked'], True)
+        refused = checked({'date': '2026-03-04', 'quote': 'DOS: 03/04/2026'}, day_first_page)  # R1's US reading
+        self.assertEqual((refused['checked'], refused['reason']), (False, 'quote_without_the_date'))
+        mixed = 'DOB: 25/12/1960\nSigned 12/25/2026\nDOS: 03/04/2026'  # both orders written: an ambiguous date is none
+        self.assertEqual(dates.note_order(mixed), 'mixed')
+        for date in ('2026-03-04', '2026-04-03'):
+            with self.subTest(date=date):
+                self.assertEqual(checked({'date': date, 'quote': 'DOS: 03/04/2026'}, mixed)['checked'], False)
+        self.assertEqual(checked({'date': '2026-03-04', 'quote': 'DOS: 03/04/2026'}, 'DOS: 03/04/2026')['checked'],
+                         True)  # no date only one order reads: US order (a recorded limit)
 
     def test_a_citation_counts_only_as_the_api_s_passage_never_the_model_s_words(self):
         message = b.answer_message({'date': '2026-09-14', 'quote': 'performed on 09/14/2026'},
                                    before='The note says it was performed on 09/14/2026.')
         self.assertEqual(dates.cited_passages(message), [])
-        got = dates.verify(dates.read_answer(message), message, texts_of('nothing like it'), NO_LABEL, today=TODAY)
+        got = dates.verify(dates.read_answer(message), message, texts_of('nothing like it'), today=TODAY)
         self.assertEqual(got['reason'], 'quote_not_found')
 
     def test_dates_in_finds_every_form_and_never_inside_a_longer_number(self):
         self.assertEqual(dates.dates_in('on 9/14/26 and 2026-09-15, also Sept 16, 2026; ref 12026-09-17'),
                          ['2026-09-14', '2026-09-15', '2026-09-16'])
         self.assertEqual(dates.dates_in('13/45/2026'), ['invalid'])
+        self.assertEqual(dates.dates_in('seen 09/14/20   26 and 9/14/26 10:30'), ['2026-09-14'])  # F2's split year
+
+
+class DecideTests(SimpleTestCase):
+    """What becomes of a document (dates.decide): settled with no person only when the two reads agree; else a
+    person's one click, never offered a refused reading, under a reason that never contradicts what is offered."""
+
+    def test_the_two_reads_agreeing_settle_it_and_nothing_else_does(self):
+        page = 'OPERATIVE REPORT\nPatient DOB: 01/02/1960\nDOS: 09/14/2026\nFindings: synthetic.'
+        _, _, outcome = decided(page, {'date': '2026-09-14', 'quote': 'DOS: 09/14/2026'})
+        self.assertEqual(outcome['date'], '2026-09-14')
+        for answer, reason in (({'date': None, 'quote': None, 'page': None}, 'no_date'),
+                               ({'date': '2026-09-14', 'quote': '09/14/2026'}, 'unchecked'),  # bare: no words
+                               ({'date': '2026-09-15', 'quote': 'Findings: synthetic 09/15/2026'}, 'unchecked')):
+            with self.subTest(answer=answer):
+                _, _, outcome = decided(page, answer)
+                self.assertEqual((outcome['date'], outcome['reason'], outcome['suggested']), (None, reason, None))
+                self.assertEqual(outcome['found'], [{'date': '2026-09-14', 'quote': 'DOS: 09/14/2026'}])
+        _, _, outcome = decided(page.replace('Findings: synthetic.', 'Colonoscopy performed 03/15/2021.'),
+                                {'date': '2021-03-15', 'quote': 'Colonoscopy performed 03/15/2021'})
+        self.assertEqual((outcome['date'], outcome['reason'], outcome['suggested']['date']),
+                         (None, 'disagrees', '2021-03-15'))
+        # the AI read not made at all: the label alone settles nothing, and is offered beside
+        outcome = dates.decide(dates.service_date([page], today=TODAY), None, 'mdy', today=TODAY,
+                               not_read_reason='unavailable')
+        self.assertEqual((outcome['date'], outcome['reason'], outcome['found'][0]['date']),
+                         (None, 'unavailable', '2026-09-14'))
+
+    def test_the_strict_reader_reads_none_where_another_date_stands_labelled(self):
+        for name, page, reason in (
+                ('another labelled field (F1)',
+                 'POST-OPERATIVE VISIT (synthetic)\nDate: 10/14/2026\nDate of surgery: 09/16/2026',
+                 'other_dates'),
+                ('another event\'s label', 'OPERATIVE REPORT\nDOS: 09/14/2026\nSigned: 09/15/2026', 'other_event'),
+                ('another event\'s label, the same day', 'OPERATIVE REPORT\nDOS: 09/14/2026\nPrinted 09/14/2026 10:41',
+                 'other_event'),
+                ('a child\'s birth date', 'WELL CHILD VISIT\nDOB: 03/15/2025\nDate of visit: 09/14/2026', 'other_event'),
+                ('a column under the label', 'Date of Service:\n09/14/2026  99213\n09/16/2026  99213', 'several_dates'),
+                ('another recent date in prose (A1)', 'POST-OPERATIVE VISIT\nSeen on 10/14/2026.\nDate of surgery: 09/16/2026',
+                 'other_dates'),
+                ('a second note on another page (A1)', 'OFFICE VISIT\nSeen 10/14/2026.\n\nOPERATIVE REPORT\nDOS: 09/16/2026',
+                 'other_dates')):
+            with self.subTest(name=name):
+                got = dates.service_date([page], today=TODAY)
+                self.assertEqual((got['date'], got['reason']), (None, reason))
+        for name, page in (('an adult\'s birth date', 'OPERATIVE REPORT\nDOB: 01/02/1960\nDOS: 09/14/2026'),
+                           ('an older date in prose', 'OPERATIVE REPORT\nDOS: 09/14/2026\nColonoscopy done 03/15/2021.'),
+                           ('the same date in prose', 'OPERATIVE REPORT\nDOS: 09/14/2026\nSeen 09/14/2026 in clinic.'),
+                           ('the same date in a field', 'OPERATIVE REPORT\nDate: 09/14/2026\nDOS: 09/14/2026'),
+                           ('an admission the same day', 'H&P\nAdmission date: 09/14/2026\nDOS: 09/14/2026'),
+                           ('a time after a two-digit year', 'Date of procedure: 9/14/26 10:30'),
+                           ('a title over a field', 'OPERATIVE REPORT\nDate: 09/14/2026\nDOS: 09/14/2026')):
+            with self.subTest(name=name):
+                self.assertEqual(dates.service_date([page], today=TODAY)['date'], '2026-09-14')
+        # another event's label never makes a date read: no service label, no date
+        self.assertEqual(on_text('Printed 09/14/2026'), 'no_label')
+
+    def test_a_pick_the_strict_reader_read_as_another_event_s_is_never_offered(self):
+        for name, page, answer in (
+                ('under another event\'s label (F5)', 'Office Visit\nDOI: 03/15/2025\nDate: 09/14/2026',
+                 {'date': '2025-03-15', 'quote': 'Office Visit DOI: 03/15/2025'}),
+                ('a birth date in any word (F5)', 'WELL CHILD VISIT\nWell child visit    Birthdate: 03/15/2025',
+                 {'date': '2025-03-15', 'quote': 'Well child visit Birthdate: 03/15/2025'}),
+                ('after a label in words (F6)', 'CLINIC NOTE\nKnee pain since the date of surgery 09/16/2026.',
+                 {'date': '2026-09-16', 'quote': 'the date of surgery 09/16/2026'}),
+                ('the print date (R4)', 'Operative report.\nPrinted 09/20/2026 10:41\nThe procedure was performed.',
+                 {'date': '2026-09-20', 'quote': 'Printed 09/20/2026'})):
+            with self.subTest(name=name):
+                _, verdict, outcome = decided(page, answer)
+                self.assertTrue(verdict['checked'], verdict)  # verbatim and whole: checked
+                self.assertEqual((outcome['date'], outcome['reason'], outcome['suggested']), (None, 'other_event', None))
+        # the same date quoted with words of this encounter is offered: the veto is the label's, never the date's
+        _, _, outcome = decided('OFFICE VISIT\nDOI: 09/14/2026\nSeen today 09/14/2026 for the injury.',
+                                {'date': '2026-09-14', 'quote': 'Seen today 09/14/2026'})
+        self.assertEqual((outcome['reason'], outcome['suggested']['date']), ('unconfirmed', '2026-09-14'))
+
+    def test_a_day_first_note_is_offered_its_dates_read_day_first_never_the_us_reading(self):
+        page = 'CLINIC LETTER\nPatient DOB: 25/12/1960\nDOS: 03/04/2026\nKnee pain, improving.'
+        strict, _, outcome = decided(page, {'date': None, 'quote': None, 'page': None})
+        self.assertEqual((strict['date'], strict['reason']), (None, 'day_first'))  # R1: never settled
+        self.assertEqual((outcome['reason'], outcome['suggested'], outcome['found']),
+                         ('day_first', None, [{'date': '2026-04-03', 'quote': 'DOS: 03/04/2026'}]))
+        _, _, outcome = decided(page, {'date': '2026-04-03', 'quote': 'DOS: 03/04/2026'})
+        self.assertEqual((outcome['date'], outcome['reason'], outcome['suggested']['date'], outcome['found']),
+                         (None, 'day_first', '2026-04-03', []))
+        _, _, outcome = decided(page, {'date': '2026-03-04', 'quote': 'DOS: 03/04/2026'})
+        self.assertEqual((outcome['suggested'], [item['date'] for item in outcome['found']]), (None, ['2026-04-03']))
+
+    def test_nothing_offered_is_outside_what_a_person_may_give(self):
+        _, _, outcome = decided('OPERATIVE REPORT\nDOS: 12/30/2026\nProcedure performed 12/30/2026.',
+                                {'date': '2026-12-30', 'quote': 'Procedure performed 12/30/2026'})
+        self.assertEqual((outcome['date'], outcome['suggested'], outcome['found']), (None, None, []))
+        _, _, outcome = decided('CLINIC NOTE\nSeen 09/14/2026.\nHistory: appendectomy (date of surgery 05/01/2019).',
+                                {'date': '2026-09-14', 'quote': 'Seen 09/14/2026'})
+        self.assertEqual((outcome['date'], outcome['reason'], outcome['suggested']['date'], outcome['found']),
+                         (None, 'unconfirmed', '2026-09-14', [{'date': '2019-05-01',
+                                                               'quote': 'date of surgery 05/01/2019'}]))
 
 
 class RequestTests(SimpleTestCase):
@@ -329,18 +458,19 @@ class RequestTests(SimpleTestCase):
 
 
 class RefutationTests(SimpleTestCase):
-    """The refutation pass over the finished diff (BUILD.md section 6): each a concrete input that gave a wrong date,
-    accepted silently, on the commit before its repair."""
+    """The builder's own refutation pass (BUILD.md section 6, R1-R8): each a concrete input that gave a wrong date,
+    accepted silently, before its repair - held under D555's structural rule, where the word lists R4, R7 and R8 added
+    (OTHER_EVENT, BIRTH, EVIDENCE) are gone: no date is believed from the AI's read alone."""
 
     def test_r1_a_note_written_day_first_never_reads_an_ambiguous_numeric_date_in_us_order(self):
         page = 'Patient DOB: 25/12/1960\nDOS: 03/04/2026\nSeen 14/03/2026 for follow up.'
         got = dates.service_date([page], today=TODAY)
         self.assertEqual((got['date'], got['reason']), (None, 'day_first'))  # was 2026-03-04, read as March 4
-        # the AI's reading of that date is held the same way, whichever order it answers in
+        # the AI's reading of that date never settles it, whichever order it answers in
         for answer in ({'date': '2026-03-04', 'quote': 'DOS: 03/04/2026'}, {'date': '2026-04-03', 'quote': 'DOS: 03/04/2026'}):
-            message = b.answer_message(answer, cite='DOS: 03/04/2026')
-            verdict = dates.verify(dates.read_answer(message), message, texts_of(page), got, today=TODAY)
-            self.assertFalse(verdict['accepted'], answer)
+            with self.subTest(answer=answer):
+                _, _, outcome = decided(page, answer)
+                self.assertEqual((outcome['date'], outcome['reason']), (None, 'day_first'))
         # a date no order makes ambiguous still reads, in a day-first note too: a month's name, ISO, or day = month
         for page in ('DOB: 25/12/1960\nDOS: 2026-03-04', 'DOB: 25/12/1960\nDOS: March 4, 2026', 'DOB: 25/12/1960\nDOS: 03/03/2026'):
             with self.subTest(page=page):
@@ -358,95 +488,58 @@ class RefutationTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(on_text(text), '2026-09-14')
 
-    def test_r3_two_dates_under_labels_of_one_kind_need_a_person_whatever_the_ai_picks(self):
-        page = 'OPERATIVE NOTE\nDate of service: 09/14/2026\nPATHOLOGY ADDENDUM (earlier visit)\nDOS: 08/02/2026'
-        strict = dates.service_date([page], today=TODAY)
-        self.assertEqual(strict['reason'], 'several_dates')
-        message = b.answer_message({'date': '2026-08-02', 'quote': 'DOS: 08/02/2026'}, cite='DOS: 08/02/2026')
-        verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
-        self.assertEqual((verdict['accepted'], verdict['reason']), (False, 'several_services'))  # was accepted
-        # a procedure date beside the service date is the AI's to settle, as designed
-        page = 'DOS: 09/14/2026\nProcedure date: 09/15/2026'
-        strict = dates.service_date([page], today=TODAY)
-        message = b.answer_message({'date': '2026-09-15', 'quote': 'Procedure date: 09/15/2026'}, cite='Procedure date: 09/15/2026')
-        self.assertTrue(dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)['accepted'])
+    def test_r3_two_labelled_dates_need_a_person_whatever_the_ai_picks(self):
+        for page, answer in (
+                ('OPERATIVE NOTE\nDate of service: 09/14/2026\nPATHOLOGY ADDENDUM (earlier visit)\nDOS: 08/02/2026',
+                 {'date': '2026-08-02', 'quote': 'DOS: 08/02/2026'}),
+                # a procedure date beside the service date: the AI's pick of it is a person's to confirm (F3)
+                ('DOS: 09/14/2026\nProcedure date: 09/15/2026', {'date': '2026-09-15', 'quote': 'Procedure date: 09/15/2026'})):
+            with self.subTest(page=page):
+                strict, verdict, outcome = decided(page, answer, cite=answer['quote'])
+                self.assertEqual((strict['reason'], verdict['checked']), ('several_dates', True))
+                self.assertEqual((outcome['date'], outcome['reason'], outcome['suggested']['date']),
+                                 (None, 'unconfirmed', answer['date']))  # was accepted
 
-    def test_r4_a_quote_naming_another_event_is_never_believed(self):
+    def test_r4_a_quote_naming_another_event_s_label_is_never_offered(self):
         page = ('Operative report.\nPrinted 09/20/2026 10:41\nElectronically signed 09/21/2026\nDate of injury 09/01/2026\n'
                 'Next visit 10/14/2026\nThe procedure was performed without complication.')
-        strict = dates.service_date([page], today=TODAY)
         for date, quote in (('2026-09-20', 'Printed 09/20/2026'), ('2026-09-21', 'Electronically signed 09/21/2026'),
-                            ('2026-09-01', 'Date of injury 09/01/2026')):
+                            ('2026-09-01', 'Date of injury 09/01/2026'), ('2026-10-14', 'Next visit 10/14/2026')):
             with self.subTest(quote=quote):
-                message = b.answer_message({'date': date, 'quote': quote})
-                verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
-                self.assertEqual((verdict['accepted'], verdict['reason']), (False, 'other_event'))  # was accepted
+                _, _, outcome = decided(page, {'date': date, 'quote': quote})
+                self.assertEqual((outcome['date'], outcome['reason'], outcome['suggested']),
+                                 (None, 'other_event', None))  # was accepted
 
-    def test_r7_the_words_around_a_bare_date_quote_are_read_too(self):
-        page = ('Operative report.\nPrinted 09/20/2026 10:41\nInfant DOB: 03/15/2025\n'
-                'The procedure was performed without complication.')
-        strict = dates.service_date([page], today=TODAY)
-        self.assertEqual(strict['reason'], 'no_label')
-        for date, quote, reason in (('2026-09-20', '09/20/2026', 'other_event'), ('2025-03-15', '03/15/2025', 'birth_date')):
-            with self.subTest(quote=quote):
-                message = b.answer_message({'date': date, 'quote': quote})
-                verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
-                self.assertEqual((verdict['accepted'], verdict['reason']), (False, reason))  # was accepted
-        # found through the API's citation, the passage it cited is read the same way
-        message = b.answer_message({'date': '2026-09-20', 'quote': '09/20/2026'}, cite='Printed 09/20/2026 10:41')
-        verdict = dates.verify(dates.read_answer(message), message, texts_of(''), strict, today=TODAY)
-        self.assertEqual((verdict['accepted'], verdict['reason']), (False, 'other_event'))
-        # (a bare date whose own line names nothing else was believed here; the refutation's R8 showed the words that
-        # name its event can stand on the line above, so it waits for a person: test_r8_...)
-
-    def test_r8_a_quote_must_say_what_took_place_on_its_date(self):
-        # found on 1a29240b6 (refute/probe_r8.py): a quote of a bare date - the words naming its event on the line above
-        # it or in a table's header, or beside it a weekday or a page number - was believed: the print date, a child's
-        # birth date. Each now waits for a person ('no_evidence'), not offered the date: what it is was never shown.
+    def test_r7_and_r8_a_bare_date_is_never_offered_whatever_stands_around_it(self):
         for page, date, quote in (
+                ('Operative report.\nPrinted 09/20/2026 10:41\nInfant DOB: 03/15/2025\nDone.', '2026-09-20', '09/20/2026'),
+                ('Operative report.\nPrinted 09/20/2026 10:41\nInfant DOB: 03/15/2025\nDone.', '2025-03-15', '03/15/2025'),
                 ('Operative report\nPrinted:\n09/20/2026\nThe procedure was performed without complication.',
                  '2026-09-20', '09/20/2026'),
                 ('Patient Name     DOB          Printed\nJohn Doe         03/15/1960   09/20/2026\n'
                  'Operative report: the procedure was performed.', '2026-09-20', '09/20/2026'),
-                ('Newborn circumcision note\nInfant DOB:\n03/15/2025\nThe procedure was performed.', '2025-03-15',
-                 '03/15/2025'),
-                ('Operative report\nPrinted:\nMonday, 09/21/2026\nThe procedure was performed.', '2026-09-21',
-                 'Monday, 09/21/2026'),
-                ('Page 1 of 2   09/20/2026\nThe procedure was performed.', '2026-09-20', 'Page 1 of 2 09/20/2026'),
-                ('Operative report\n09/14/2026\nThe procedure was performed.', '2026-09-14', '09/14/2026')):
+                ('Operative report\n09/14/2026 10:41\nThe procedure was performed.', '2026-09-14', '09/14/2026 10:41')):
             with self.subTest(quote=quote):
-                strict = dates.service_date([page], today=TODAY)
-                self.assertEqual(strict['reason'], 'no_label')
-                message = b.answer_message({'date': date, 'quote': quote})
-                verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
-                self.assertEqual((verdict['accepted'], verdict['reason'], verdict['date']),
-                                 (False, 'no_evidence', None))
-        # a quote that says what took place on its date is believed (its words in any case, a soft hyphen in them)
+                _, verdict, outcome = decided(page, {'date': date, 'quote': quote})
+                self.assertEqual((verdict['checked'], verdict['reason']), (False, 'quote_without_words'))
+                self.assertEqual((outcome['date'], outcome['suggested']), (None, None))
+        # found through the API's citation, the same
+        message = b.answer_message({'date': '2026-09-20', 'quote': '09/20/2026'}, cite='Printed 09/20/2026 10:41')
+        verdict = dates.verify(dates.read_answer(message), message, texts_of(''), today=TODAY)
+        self.assertEqual((verdict['checked'], verdict['reason']), (False, 'quote_without_words'))
+
+    def test_r8_a_quote_with_words_is_offered_for_one_click_and_never_settles_alone(self):
         for page, date, quote in (
                 ('Operative report\nThe patient was taken to the operating room on 09/14/2026.\n', '2026-09-14',
                  'taken to the operating room on 09/14/2026'),
                 ('Clinic note\nSeen in clinic on 09/14/2026.\n', '2026-09-14', 'Seen in clinic on 09/14/2026'),
                 ('Colonoscopy\nPER\u00adFORMED 09/14/2026\n', '2026-09-14', 'PER\u00adFORMED 09/14/2026')):
             with self.subTest(quote=quote):
-                strict = dates.service_date([page], today=TODAY)
-                message = b.answer_message({'date': date, 'quote': quote})
-                verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
-                self.assertTrue(verdict['accepted'], verdict)
-        # an event word beside a word of intent names a date that is not the service's: the order, the request, the plan
-        page = 'Colonoscopy note\nProcedure ordered 09/10/2026 by the referring office\nThe procedure was performed.'
-        for date, quote in (('2026-09-10', 'Procedure ordered 09/10/2026'),):
-            message = b.answer_message({'date': date, 'quote': quote})
-            verdict = dates.verify(dates.read_answer(message), message, texts_of(page),
-                                   dates.service_date([page], today=TODAY), today=TODAY)
-            self.assertEqual((verdict['accepted'], verdict['reason']), (False, 'other_event'))
-        for word in ('ordered', 'requested', 'planned', 'recommended', 'referred', 'referral', 'booked', 'cancelled',
-                     'canceled', 'rescheduled', 'pending', 'proposed'):
-            self.assertTrue(dates.OTHER_EVENT.search(f'Procedure {word} 09/10/2026'), word)
-        # and a bare quote of a date the strict reader read under a service label (one of its candidates) is believed:
-        # the label is the evidence
-        page = 'Date of service: 09/14/2026\nProcedure date: 09/13/2026\nThe procedure was performed.'
-        strict = dates.service_date([page], today=TODAY)
-        self.assertEqual(sorted(strict['candidates']), ['2026-09-13', '2026-09-14'])
-        message = b.answer_message({'date': '2026-09-14', 'quote': '09/14/2026'})
-        verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
-        self.assertTrue(verdict['accepted'], verdict)
+                _, verdict, outcome = decided(page, {'date': date, 'quote': quote})
+                self.assertTrue(verdict['checked'], verdict)
+                self.assertEqual((outcome['date'], outcome['reason'], outcome['suggested']['date']),
+                                 (None, 'unconfirmed', date))
+        # an order's date stands under another event's label: never offered
+        _, _, outcome = decided('Colonoscopy note\nProcedure ordered 09/10/2026 by the referring office\nDone.',
+                                {'date': '2026-09-10', 'quote': 'Procedure ordered 09/10/2026'})
+        self.assertEqual((outcome['reason'], outcome['suggested']), ('other_event', None))

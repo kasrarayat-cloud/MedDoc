@@ -10,19 +10,31 @@ batch there and names every file not uploaded). What differs is its first step: 
 in state READING, with a date job (DATE_JOB) in place of round 1's code job, and its insurance as the batch gave it
 ("the same for all", or per file; 'unknown' for not sure).
 
-The worker's date stage (stage_date, studio.jobs.STAGES):
-1. the strict labelled reader over the PDF's own text (studio.dates.service_date: acc2's reader) - one labelled date,
-   and the document is settled with it, source 'label';
-2. else the AI read (studio.dates: claude-fable-5-2 through the platform's own provider path, under studio.jobs' send
-   discipline - a member's Stop, a standing hold, the document's spending ceiling from the API's token count with the
-   count's own audit row first, a provider slot, the run reserved before any network I/O, never sent twice - a
-   ProviderRun of purpose DATE_READER, counted on the console's Spending page and audited) - its date settles the
-   document, source 'read', only when studio.dates.verify believes it;
-3. else the document waits in NEEDS_DATE, with what the reading found, for a person (confirm).
+The worker's date stage (stage_date, studio.jobs.STAGES; the rule is studio.dates', the lead's ruling D555):
+1. the strict labelled reader over the PDF's own text (studio.dates.service_date: acc2's reader, its strictness kept)
+   - exactly one distinct date under a service label in the whole document, inside the plausible window, no date of
+   another event's label and no other labelled field's other date beside it;
+2. the AI read of EVERY file (studio.dates: claude-fable-5-2 through the platform's own provider path, under
+   studio.jobs' send discipline - a member's Stop, a standing hold, the document's spending ceiling from the API's
+   token count with the count's own audit row first, a provider slot, the run reserved before any network I/O, never
+   sent twice - a ProviderRun of purpose DATE_READER, counted on the console's Spending page and audited): the date of
+   this encounter and its quote, checked by studio.dates.verify (verbatim in the note, its one date a whole date token
+   there, read in the note's own order);
+3. studio.dates.decide: the document settles with no person, source AGREED, only when the two reads agree on one date;
+   else it waits in NEEDS_DATE for a person's one click (confirm): the AI's checked pick prefilled with its quote, the
+   strict reader's labelled dates beside it, a typed date always, Leave out.
 Settling writes Encounter.user_values' service_date (the upload's own key: every round's context reads it) and
-DATE_READ_KEY (where it came from: the source, the quote and page that state it, never shown to anyone but the
+DATE_READ_KEY (where it came from: the source, the quotes and page that state it, never shown to anyone but the
 practice), then starts round 1 (trigger upload) inside billing.restart_guard - the account first, then the document -
 so a document billing would refuse to start waits with its date found, for the person.
+
+The batch (the lead's ruling D555, X1 and X3; the owner's default of 2026-12-03 for its limit): a batch is bound to the
+practice it was started in - each file names it, and is stored there under the member's active membership of it or
+refused (studio.api._batch_membership; intake checks that membership again under its row lock), never in another
+practice; a
+file a batch already holds (the same bytes) is answered as already uploaded, with no second document, hold, coding or
+charge (intake); and batch files have their own limit - at most settings.BULK_FILES_PER_BATCH files a batch, one
+batch at a time a person (batch_wait) - while a single upload keeps D8's 30 per 10 minutes.
 
 A person's acts (confirm): a date for a document in NEEDS_DATE (settled, source 'person', round 1 started under the
 guard), or leaving it out (LEFT_OUT: never coded; its LEFT_OUT_EVENT audit row ends its billing hold - billing holds a
@@ -38,8 +50,9 @@ coding and studio.fable are unchanged: the read uses their primitives as they ar
 from __future__ import annotations
 
 import logging
+import math
 import uuid
-from datetime import date as dt_date, timezone as dt_timezone
+from datetime import date as dt_date, timedelta, timezone as dt_timezone
 from decimal import Decimal
 
 from django.conf import settings
@@ -76,16 +89,19 @@ RETRY_REFUSED = {READING: 'The date of service of this document is still being r
                  LEFT_OUT: 'This file was left out, so it is not coded. Upload it again to code it.'}
 DATE_READER = dates.DATE_READER  # ProviderRun.purpose of the AI read
 BATCH_KEY, DATE_READ_KEY = 'batch', 'date_read'  # Encounter.user_values keys of a bulk document
-LABEL, READ, PERSON = 'label', 'read', 'person'  # where a settled date came from
-SOURCES = (LABEL, READ, PERSON)
+# where a settled date came from: both reads agreeing (the strict reader's labelled date and the AI's checked read of
+# it: D555, the only date settled with no person), or a person
+AGREED, PERSON = 'agreed', 'person'
+SOURCES = (AGREED, PERSON)
 LEFT_OUT_EVENT = billing.LEFT_OUT_EVENT  # read by studio.billing's hold (_held_documents): it ends the hold
 READ_EVENT, NEEDED_EVENT, QUEUED_EVENT = 'encounter.service_date_read', 'encounter.service_date_needed', 'bulk.date_queued'
 LIST_LIMIT = 200  # the documents one read of the list names (the compact list, a batch's progress)
 CONFIRM_LIMIT = 200  # the items one confirm takes
-# why a document waits for a person (date_read.reason): the strict reader's and the AI read's reasons, and the read's
-# own - each a fixed word the page words
+# why a document waits for a person (date_read.reason): studio.dates.decide's (dates.WAIT_REASONS), or why the AI read
+# was not made or the date found did not start - each a fixed word the page words
 SEND_REASONS = ('stopped', 'hold', 'busy', 'ceiling', 'unavailable', 'unknown', 'failed', 'declined', 'too_long',
                 'document', 'storage', 'not_run', 'billing', 'not_started', 'sent_before')
+WAIT_REASONS = dates.WAIT_REASONS + SEND_REASONS
 ERRORS = {
     'not_waiting': 'This document is not waiting for its date of service any more. Reload the list.',
     'date': 'Enter the date of service as a date (YYYY-MM-DD).',
@@ -95,6 +111,13 @@ ERRORS = {
     'closed': jobs.CLOSED_MESSAGE,
 }
 REFUSED_TEXT = 'Upload many takes PDF files only. Upload a Word or text file on its own, with its date of service.'
+# the batch's own sentences (studio.api answers them): its practice, its size, one at a time
+BATCH_PRACTICE_TEXT = 'Upload many could not tell which practice this batch is for. Reload the page and upload again.'
+BATCH_ACCESS_TEXT = ('You no longer have access to the practice this batch was started in, so no more of its files are '
+                     'uploaded. The files not uploaded are listed.')
+BATCH_OTHER_PRACTICE_TEXT = 'This batch was started in another practice. Choose the files again to start a new batch.'
+BATCH_FULL_TEXT = 'A batch takes at most {limit} files. Upload the rest as another batch.'
+BATCH_FULL = 'batch_full'  # details.bulk of a file refused because its batch holds the most files a batch takes
 
 
 class NotRead(Exception):
@@ -146,20 +169,23 @@ def stage_date(job):
         return _needs(encounter, 'storage')
     today = dates.today_utc()
     texts = dates.pdf_texts(data)
-    strict = dates.strict_read(texts, today=today)
-    if strict['date']:
-        quote = next((item['quote'] for item in strict['quotes'] if item['date'] == strict['date']), '')
-        return _settle_or_wait(job, encounter, strict['date'], {'source': LABEL, 'quote': quote, 'label': strict['label']},
-                               strict)
+    strict = dates.strict_read(texts, today=today, uploaded=dates.today_utc(encounter.created_at))
     try:
-        run, verdict = _ai_read(job, encounter, revision, strict, texts, today)
+        run, message = _ai_read(job, encounter, revision)
     except NotRead as refused:
-        return _needs(encounter, refused.reason, strict=strict, run=refused.run)
-    if verdict['accepted']:
-        return _settle_or_wait(job, encounter, verdict['date'],
-                               {'source': READ, 'quote': verdict['quote'], 'page': verdict['page'], 'run': str(run.pk)},
-                               strict)
-    return _needs(encounter, verdict['reason'], strict=strict, run=run, verdict=verdict)
+        order = dates.note_order(dates.note_text(None, texts))
+        return _needs(encounter, refused.reason, run=refused.run, order=order,
+                      outcome=dates.decide(strict, None, order, today=today, not_read_reason=refused.reason))
+    order = dates.note_order(dates.note_text(message, texts))
+    verdict = dates.verify(dates.read_answer(message), message, texts, today=today, order=order)
+    outcome = dates.decide(strict, verdict, order, today=today)
+    if outcome['date']:  # the two reads agree (D555): settled, no person
+        label_quote = next((item['quote'] for item in strict['quotes'] if item['date'] == outcome['date']), '')
+        return _settle_or_wait(job, encounter, outcome['date'],
+                               {'source': AGREED, 'quote': label_quote, 'label': strict['label'],
+                                'read_quote': verdict['quote'], 'page': verdict['page'], 'run': str(run.pk)},
+                               outcome, order)
+    return _needs(encounter, outcome['reason'], run=run, order=order, outcome=outcome)
 
 
 def _stop_asked(job, encounter) -> bool:
@@ -168,17 +194,21 @@ def _stop_asked(job, encounter) -> bool:
     return bool(job.stop_requested_at) or jobs.is_stopped(encounter.pk)
 
 
-def _settle_or_wait(job, encounter, value: str, source: dict, strict: dict) -> dict:
-    """Settle the document with ``value`` and start its round 1; when billing or the coding path refuses the start, it
-    waits for the person instead, with the date found offered (never started)."""
+def _settle_or_wait(job, encounter, value: str, source: dict, outcome: dict, order: str) -> dict:
+    """Settle the document with ``value`` (the date both reads agree on) and start its round 1; when billing or the
+    coding path refuses the start, or a member's Stop came first, it waits for the person instead, the agreed date
+    prefilled with the AI read's quote (never started)."""
+    agreed = {**outcome, 'suggested': {'date': value, 'quote': source.get('read_quote'), 'page': source.get('page')},
+              'found': [item for item in outcome.get('found') or [] if item['date'] != value]}
+    run = source.get('run')
     try:
         settle(encounter, value, source, by=job.requested_by, job=job)
     except StopKept:  # the refutation's R5: a member's Stop asked for while the date was read is kept
-        return _needs(encounter, 'stopped', strict=strict, found={'date': value, **source})
+        return _needs(encounter, 'stopped', outcome=agreed, order=order, run_id=run)
     except billing.Refused:
-        return _needs(encounter, 'billing', strict=strict, found={'date': value, **source})
+        return _needs(encounter, 'billing', outcome=agreed, order=order, run_id=run)
     except jobs.Refused:
-        return _needs(encounter, 'not_started', strict=strict, found={'date': value, **source})
+        return _needs(encounter, 'not_started', outcome=agreed, order=order, run_id=run)
     except NotWaiting:
         return {'date': 'not_reading'}
     return {'date': 'settled', 'source': source['source']}
@@ -220,21 +250,19 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING)
             jobs.start_round(locked, locked.current_revision, Round.UPLOAD, by)
 
 
-def _needs(encounter, reason: str, *, strict=None, run=None, verdict=None, found=None) -> dict:
-    """Move the document to NEEDS_DATE (from READING), keeping what the reading found for the person: the strict
-    reader's labelled dates with their quotes, and the AI read's date with its quote only when its quote was found in
-    the note and holds that date (verify's 'date'), or a date found that billing or the coding path would not start."""
+def _needs(encounter, reason: str, *, outcome=None, run=None, run_id=None, order='mdy') -> dict:
+    """Move the document to NEEDS_DATE (from READING), keeping what studio.dates.decide offers the person: the AI's
+    checked pick (``suggested``: prefilled for one click) and the strict reader's labelled dates with their words
+    (``found``), each read in the note's own order (``day_first`` when that order is day first)."""
     info = {'source': None, 'reason': reason, 'at': timezone.now().isoformat(timespec='seconds')}
-    if strict:
-        info['strict'] = strict.get('reason')
-        info['found'] = [{'date': item['date'], 'quote': item['quote']} for item in strict.get('quotes') or []
-                         if item.get('date') != 'invalid'][:10]
-    if verdict and verdict.get('date'):
-        info['suggested'] = {'date': verdict['date'], 'quote': verdict.get('quote'), 'page': verdict.get('page')}
-    if found:
-        info['suggested'] = {'date': found['date'], 'quote': found.get('quote'), 'page': found.get('page')}
-    if run is not None:
-        info['run'] = str(run.pk)
+    if outcome:
+        info['found'] = [{'date': item['date'], 'quote': item['quote']} for item in outcome.get('found') or []][:10]
+        if outcome.get('suggested'):
+            info['suggested'] = dict(outcome['suggested'])
+    if order == 'dmy':
+        info['day_first'] = True
+    if run is not None or run_id:
+        info['run'] = str(run.pk) if run is not None else run_id
     with transaction.atomic():
         locked = Encounter.objects.select_for_update().get(pk=encounter.pk)
         if locked.state != READING:
@@ -248,10 +276,10 @@ def _needs(encounter, reason: str, *, strict=None, run=None, verdict=None, found
 
 # --- the AI read, under studio.jobs' send discipline ------------------------------------------------------------------
 
-def _ai_read(job, encounter, revision, strict, texts, today):
-    """(the run, verify's verdict) of the AI read of the document, or NotRead. A read the document already has - any
-    run of DATE_READER on its revision that may have reached the vendor - is never sent again: a succeeded one is read
-    as it stands, any other is NotRead('sent_before') (truth rule 2)."""
+def _ai_read(job, encounter, revision):
+    """(the run, its answer's message) of the AI read of the document, or NotRead. A read the document already has -
+    any run of DATE_READER on its revision that may have reached the vendor - is never sent again: a succeeded one is
+    read as it stands, any other is NotRead('sent_before') (truth rule 2)."""
     from .fable import client as fable_client  # here: the web never loads the SDK (R2-4)
     from .fable import document as fable_document
 
@@ -264,7 +292,7 @@ def _ai_read(job, encounter, revision, strict, texts, today):
             message = jobs.stored_message(earlier)
         except ValueError:
             raise NotRead('sent_before', earlier)
-        return earlier, dates.verify(dates.read_answer(message), message, texts, strict, today=today)
+        return earlier, message if isinstance(message, dict) else {}
     coder = fable_client.coder()
     if coder is None:
         raise NotRead('unavailable')
@@ -279,8 +307,7 @@ def _ai_read(job, encounter, revision, strict, texts, today):
         kind = outcome.failure_kind or FAILED
         raise NotRead({UNKNOWN: 'unknown', HOLD: 'hold', BUSY: 'busy', DECLINED: 'declined', TOO_LONG: 'too_long',
                        DOCUMENT: 'document', UNAVAILABLE: 'unavailable'}.get(kind, 'failed'), run)
-    message = outcome.message if isinstance(outcome.message, dict) else {}
-    return run, dates.verify(dates.read_answer(message), message, texts, strict, today=today)
+    return run, outcome.message if isinstance(outcome.message, dict) else {}
 
 
 def _live_gate(job, coder, encounter, revision):
@@ -470,6 +497,55 @@ def sweep(workspace_id=None) -> int:
     return moved
 
 
+# --- the batch: its practice, its files, one at a time (D555 X1 and X3; the owner's default of 2026-12-03) -------------
+
+def practice_id(value):
+    """The practice a batch file names (the page sends the practice its batch was started in: a UUID's text), or
+    None."""
+    return batch_id(value)
+
+
+def batch_documents(batch):
+    """Every document of the batch ``batch`` (a UUID), in any practice, destroyed ones included."""
+    return Encounter.objects.filter(**{f'user_values__{BATCH_KEY}': str(batch)})
+
+
+def batch_elsewhere(batch, workspace_id) -> bool:
+    """Whether the batch already holds a document of another practice than ``workspace_id`` (one batch, one practice:
+    X1)."""
+    return batch_documents(batch).exclude(workspace_id=workspace_id).exists()
+
+
+def batch_wait(user, batch, now=None) -> int:
+    """The seconds ``user`` must wait before a file of ``batch`` is taken - 0 when it may be: one batch at a time a
+    person (the owner's default of 2026-12-03). Another batch of theirs is still being uploaded while its latest file
+    was stored less than settings.BULK_BATCH_IDLE_SECONDS ago (the page sends a batch's files one after another, at
+    most one a second); its last file taken, the next batch waits at most that long."""
+    now = now or timezone.now()
+    idle = timedelta(seconds=settings.BULK_BATCH_IDLE_SECONDS)
+    latest = (Encounter.objects.filter(created_by=user, client_key__isnull=False, created_at__gt=now - idle,
+                                       user_values__has_key=BATCH_KEY)
+              .exclude(**{f'user_values__{BATCH_KEY}': str(batch)}).order_by('-created_at')
+              .values_list('created_at', flat=True).first())
+    if latest is None:
+        return 0
+    return max(1, math.ceil((latest + idle - now).total_seconds()))
+
+
+def batch_duplicate(workspace_id, batch, digest):
+    """The document of the batch, in its practice and not destroyed, whose first file has the sha256 ``digest`` - the
+    same bytes already uploaded in this batch (X3: a file sent again after a sign-in, or chosen twice) - or None."""
+    return (batch_documents(batch).filter(workspace_id=workspace_id, destroyed_at__isnull=True,
+                                          revisions__number=1, revisions__source_file__sha256=digest)
+            .order_by('created_at').first())
+
+
+def batch_full(workspace_id, batch) -> bool:
+    """Whether the batch already holds the most files a batch takes (settings.BULK_FILES_PER_BATCH, the owner's default
+    of 2026-12-03), destroyed ones included."""
+    return batch_documents(batch).filter(workspace_id=workspace_id).count() >= settings.BULK_FILES_PER_BATCH
+
+
 # --- what the customer reads -----------------------------------------------------------------------------------------
 
 def _iso(value) -> str:
@@ -492,9 +568,10 @@ def readiness_block(waiting) -> dict:
 
 
 def date_read_json(encounter) -> dict:
-    """What the practice is told of a bulk document's date: where it came from (label, read, person) with the quote
-    and page that state it, or - while it waits - why, and what the reading found (each found date with its quote,
-    and the AI read's own date only where verify found its quote in the note)."""
+    """What the practice is told of a bulk document's date: where it came from (both reads agreeing, or a person) with
+    the note's words that state it, or - while it waits - why, and what is offered: the AI's checked pick to confirm
+    with one click (``suggested``), the dates the note labels with their words (``found``), and whether the note
+    writes its dates day first (``day_first``: the dates offered are read that way)."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     read = values.get(DATE_READ_KEY) if isinstance(values.get(DATE_READ_KEY), dict) else {}
     source = read.get('source') if read.get('source') in SOURCES else None
@@ -508,7 +585,8 @@ def date_read_json(encounter) -> dict:
             'found': found if source is None else [],
             'suggested': ({'date': suggested.get('date'), 'quote': suggested.get('quote'),
                            'page': suggested.get('page') if type(suggested.get('page')) is int else None}
-                          if suggested and isinstance(suggested.get('date'), str) and source is None else None)}
+                          if suggested and isinstance(suggested.get('date'), str) and source is None else None),
+            'day_first': read.get('day_first') is True and source is None}
 
 
 def row_json(encounter, shown_state: str, label: str) -> dict:

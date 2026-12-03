@@ -662,29 +662,37 @@ counting `documents`, `objects`, `controls` and `fields`), nothing of it is rebu
 A member uploads many PDFs at once (the owner's request of 2026-12-02). Each file is an ordinary upload through
 `intake.create_encounter` with the batch's id - every rule of the one-file upload, billing's admission and billable row
 included - but made with no coding round, in `bulk.READING`, and a `date` job (`jobs.DATE`) in place of round 1's code
-job: its date of service picks the code-set release, so it is read first. The worker's date stage (`bulk.stage_date`):
-(1) the strict labelled reader (`dates.service_date`: the acc2 runner's, reused with its refuted rules - one labelled
-date of service, procedure or encounter over the PDF's text as laid out, read by pypdf in a bounded child of the worker,
-one at a time); (2) where it reads no date, the AI read - claude-fable-5-2 through the provider path (`bulk._send`:
+job: its date of service picks the code-set release, so it is read first. The rule is structural (the lead's ruling
+D555, after the independent refutation REFUTE-1; no list of evidence words settles anything). The worker's date stage
+(`bulk.stage_date`): (1) the strict labelled reader (`dates.service_date`: the acc2 runner's, reused with its refuted
+rules and its strictness - over the PDF's text as laid out, read by pypdf in a bounded child of the worker, one at a
+time) names a date only when the whole document gives exactly one distinct date under a service label, inside the
+plausible window (two years before the upload to tomorrow UTC: a payer's timely filing), never when a note written day
+first holds an ambiguous numeric date, a date in that window sits under another event's label anywhere
+(`dates.OTHER_LABEL`: a birth, an injury, a print, a signature, another visit, an order...) or another labelled field
+there names another date; (2) the AI read of every file - claude-fable-5-2 through the provider path (`bulk._send`:
 `jobs._send`'s discipline with its own primitives - the Stop, a slot, a standing hold, the count's audit row then the
 ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded; a `ProviderRun` of
 purpose `date_reader`, never sent twice, counted on the console's Spending page and shown on the document's console
-page), believed only by `dates.verify` (its quote found in a passage the API cited or in the PDF's own text, holding its
-date and no other; neither the quote nor the lines it stands on, or the passage cited, naming a date of birth or another
-event; its own words saying what took place on that date - a service label, or a visit, an examination or a procedure
-taking place (`dates.EVIDENCE`, an inclusion list) - unless the date is one the strict reader read under a service
-label, so a bare date is never believed, nor offered to the person; no ambiguous numeric date in a note written day
-first, inside 2000 to tomorrow UTC, one of the labelled dates when there were any but never one of two dates under
-labels of one family, never a date the reader doubted); (3) else the document waits in `bulk.NEEDS_DATE` for a person
-(`POST /api/bulk/dates`), who
-gives the date or leaves the file out (`bulk.LEFT_OUT`, never coded). Settling writes `user_values.service_date` and
-`user_values.date_read` (where the date came from, with the note's own words) and starts round 1 (trigger upload)
-inside `billing.restart_guard`. No migration: the states are `Encounter.state` values of a document with no round
+page) - checked by `dates.verify` (its quote the note's own words, in a passage the API cited or in the PDF's text, its
+one date a whole date token there read in the note's own order, words of the note beside it); (3) `dates.decide`: the
+document settles with no person only when the two reads agree on one date; else it waits in `bulk.NEEDS_DATE` for a
+person's one click (`POST /api/bulk/dates`): the AI's checked pick prefilled with its quote - unless the strict reader
+read that date as another event's (under its label, or after a label in words), when it is not offered - the strict
+reader's labelled dates beside it (read in the note's order: never the reading R1 refuses), a typed date, or leaving
+the file out (`bulk.LEFT_OUT`, never coded). Settling writes `user_values.service_date` and `user_values.date_read`
+(where the date came from, with the note's own words) and starts round 1 (trigger upload) inside
+`billing.restart_guard`. A batch is bound to the practice it was started in (`api._batch_membership`, and
+`intake._create` under the membership's row lock), a file the batch already holds (the same bytes) answers as
+already uploaded, and batch files have their own limit - 200 a batch, one batch at a time a person
+(`bulk.batch_wait`) - beside D8's 30 in 10 minutes for single uploads. No migration: the states are `Encounter.state` values of a document with no round
 (`state.refresh` keeps them), shown by `customer.stored_state`; the counts, filter and sort read them as `earlier`.
 Billing (`billing._held_documents`) holds a billable document with no round, not destroyed and not left out, so a
 batch's uploads are admitted against what the ones before hold. `studio.maintenance`'s tick moves a document left
 reading with no date job to `NEEDS_DATE`. Review again of such a document is refused (`api.retry`). The page's view
-draws through the registry (`bulk.js`; `app.js`'s registry api takes its FormData).
+draws through the registry (`bulk.js`; `app.js`'s registry api takes its FormData, and marks its timed refreshes as
+polls), sends at most one file a second (nginx's upload zone), and keeps its batch - its id, practice and person, each
+file's attempt key and state under a fingerprint, never a name - in the tab's session storage through a sign-in.
 
 ## 6. Security
 

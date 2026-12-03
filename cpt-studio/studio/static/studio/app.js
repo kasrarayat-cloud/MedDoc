@@ -4917,15 +4917,16 @@ function jumpTo(id) {
 
 // The registry (CONTRACT D). Its api answers {status, body} for any status, the page's ends kept; a path of the
 // customer API only, as written: one the browser would rewrite (a dot segment, an encoded dot, a fragment, a
-// backslash, an empty segment, a space or a control character) is refused. A body: JSON, or bulk.js's FormData.
+// backslash, an empty segment, a space or a control character) is refused. A body: JSON, or bulk.js's FormData; poll:
+// a view's own refresh, never the member's activity (B5).
 function apiPath(path) {
   if (typeof path !== 'string' || !path.startsWith('/api/') || /\/\/|\\|#|[\x00-\x20]/.test(path)) return false;
   return !path.split('?')[0].split('/').some(segment => /^(?:\.|%2e){1,2}$/i.test(segment));
 }
 
-function registryApi(path, { method = 'GET', json, form } = {}) {
+function registryApi(path, { method = 'GET', json, form, poll } = {}) {
   if (!apiPath(path) || (form !== undefined && !(form instanceof FormData))) return Promise.resolve({ status: 0, body: null });
-  return api(path, { method, json, form, whole: true });
+  return api(path, { method, json, form, poll: poll === true, whole: true });
 }
 
 // onSession's functions are called with the session: at once, with each read, and whenever a billing place is drawn

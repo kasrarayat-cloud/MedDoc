@@ -48,6 +48,24 @@ class DuplicateUpload(Exception):
         self.encounter = encounter
 
 
+class AccessEnded(Exception):
+    """A file of a batch whose member's access to the batch's practice ended (the bulk upload, studio.bulk: X1): read
+    under the membership's row lock, in the transaction that would store it; nothing is stored."""
+
+
+class BatchDuplicate(Exception):
+    """A file of a batch that the batch already holds - the same bytes (the bulk upload: X3): its document is the answer,
+    with no second document, hold, coding or charge."""
+
+    def __init__(self, encounter):
+        super().__init__(str(encounter.pk))
+        self.encounter = encounter
+
+
+class BatchFull(Exception):
+    """A file of a batch that already holds the most files a batch takes (settings.BULK_FILES_PER_BATCH)."""
+
+
 def _same_document(encounter, data, text):
     first = encounter.revisions.select_related('source_file').order_by('number').first()
     if first is None:
@@ -87,7 +105,11 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
 
     ``batch`` (the bulk upload, studio.bulk: a UUID): a PDF file of that batch - made with no coding round, in
     bulk.READING, with its date job in place of round 1 (bulk.queue_read), every other step as above; its date of
-    service is read before it is coded, so none is taken here.
+    service is read before it is coded, so none is taken here. ``membership`` is then the member's membership of the
+    practice the batch was started in (studio.api), read again here under its row lock: no longer active, AccessEnded
+    and nothing stored (X1); a file the batch already holds in that practice (the same bytes), BatchDuplicate - its
+    document - before billing holds anything (X3); a batch already holding settings.BULK_FILES_PER_BATCH files,
+    BatchFull.
     """
     if (data is None) == (not text.strip()):
         raise ValidationError('Provide either a file or pasted text.')
@@ -152,8 +174,19 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
     if batch is not None:  # the bulk upload: its date is read before round 1 (studio.bulk)
         values = bulk.upload_values(insurance, batch)
     with transaction.atomic():
+        # X1: the practice the batch was started in, and the member's access to it - read under the membership's row
+        # lock (FOR NO KEY UPDATE: an owner turning the access off waits for this file, or this file for the change)
+        if batch is not None and models.Membership.objects.select_for_update(no_key=True).filter(
+                pk=membership.pk, active=True).values_list('pk', flat=True).first() is None:
+            raise AccessEnded()
         if jobs.practice_closed(membership.workspace_id):  # D1: read inside the transaction that would add the document
             raise ValidationError(CLOSED_TEXT)
+        if batch is not None:  # under the membership's lock: a member's batch files are taken one at a time
+            existing = bulk.batch_duplicate(membership.workspace_id, batch, hashlib.sha256(data).hexdigest())
+            if existing is not None:
+                raise BatchDuplicate(existing)
+            if bulk.batch_full(membership.workspace_id, batch):
+                raise BatchFull()
         # Release 4 (lane S0's hook; studio.billing is lane BC's): the practice's billing, under its billing account's
         # lock - taken first, the encounter after. None while billing is off, nothing read; under enforce
         # billing.Refused when uploads are paused (studio.api answers it 409), before anything is stored.

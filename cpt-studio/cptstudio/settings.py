@@ -248,6 +248,14 @@ CONTENT_GRANT_SECONDS = 15 * 60
 EXPORT_LIMIT_PER_MEMBER = (10, 10 * 60)
 EXPORT_LIMIT_PER_WORKSPACE = (60, 60 * 60)
 UPLOAD_LIMIT_PER_MEMBER = (30, 10 * 60)
+# The bulk upload's own limit (the owner's default, told 2026-12-03; D8 otherwise unchanged): a batch's files are not
+# counted against UPLOAD_LIMIT_PER_MEMBER, which single uploads keep. A batch takes at most BULK_FILES_PER_BATCH files
+# (its documents, counted under the member's membership lock as each is stored), and a person uploads one batch at a
+# time: a file of another batch is refused 429 while their batch's latest file was stored less than
+# BULK_BATCH_IDLE_SECONDS ago (studio.bulk.batch_wait; the page sends a batch's files one after another, at most one a
+# second - nginx's upload zone, 60 a minute per client, stays the outer bound).
+BULK_FILES_PER_BATCH = 200
+BULK_BATCH_IDLE_SECONDS = 60
 BUNDLE_LIMIT_PER_MEMBER = (10, 10 * 60)
 BUNDLE_MAX_BYTES = 24 * 1024 * 1024
 

@@ -213,25 +213,40 @@ Fields: `file` (PDF, DOCX or TXT, at most 15 MiB) or `text` (a paste, at most 40
 with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 is queued in the same transaction.
 
 **The bulk upload** (`studio/bulk.py`; the page's Upload many view, `bulk.js`): each file of a batch is posted here on
-its own, with `batch` (a UUID the page makes for the batch) and no `service_date` (refused `400` with one): a PDF only
-(any other file, or a paste, `400` "Upload many takes PDF files only. ..."), through every rule above - the role,
-the attestation, the size, the name and first bytes, the practice open, the member's upload limit (each file counts
-one), the attempt's key, and billing's admission (`409` with `details.billing` while uploads are paused: the page
-stops the batch there and names every file not uploaded). It answers `201 {"id"}` as above, but the document is made
-with no coding round, in state `reading_date`, with its date-of-service read queued in round 1's place; round 1 is
-made once the date is known. While billing is on, the document holds its price from its upload.
+its own, with `batch` (a UUID the page makes for the batch), `workspace` (the practice the batch was started in) and no
+`service_date` (refused `400` with one): a PDF only (any other file, or a paste, `400` "Upload many takes PDF files
+only. ..."), through every rule above - the role, the attestation, the size, the name and first bytes, the practice
+open, the attempt's key, and billing's admission (`409` with `details.billing` while uploads are paused: the page stops
+the batch there and names every file not uploaded). It answers `201 {"id"}` as above, but the document is made with no
+coding round, in state `reading_date`, with its date-of-service read queued in round 1's place; round 1 is made once
+the date is known. While billing is on, the document holds its price from its upload.
+
+The batch is bound to its practice (the lead's ruling D555): every file is checked against the member's active
+membership of the practice it names - read again under that membership's row lock as the file is stored - and stored
+there or refused, never in the practice active now: no `workspace`, `400`; no active membership of it (access ended
+mid-batch), `403`; a batch already holding a document of another practice, `409`. A file the batch already holds in
+that practice (the same bytes: sent again after a sign-in) answers `200 {"id", "already_uploaded": true}` - its
+document; nothing is made, held, coded or charged again. Batch files have their own limit in place of the member's
+upload limit, which single uploads keep (30 in 10 minutes, D8): at most `BULK_FILES_PER_BATCH` (200) files a batch
+(the next `409 {"error", "details": {"bulk": "batch_full"}}`), and one batch at a time a person - a file of another
+batch while their batch's latest file was stored less than `BULK_BATCH_IDLE_SECONDS` (60) ago answers `429
+rate_limited` with the seconds to wait, before the file is read (the owner's default of 2026-12-03).
 
 ### `GET /api/bulk[?batch=<uuid>]` (any member)
 
 The practice's bulk documents, oldest first, at most 200: with `batch`, that batch's in every state (the page's
 progress), else those still waiting for their date (`reading_date`, `needs_date`). `{"documents": [row], "needs_date":
 n, "limit": 200, "batch": <uuid or null>, "workspace": <the practice's id>}`; a row is the list's row (`id`, `title`,
-`state`, `state_label`, `service_date`, `insurance`, `created_at`) and `date`: `{source: label | read | person | null,
-quote, page, reason, found: [{date, quote}], suggested: {date, quote, page} | null}` - where a settled date came from
-(the note's label, the system's read of the note, or a person) with the note's own words that state it, or, while it
-waits, why (`reason`, a fixed word) and what was found: the dates the note labels with their words, and the system's
-own reading only where its words were found in the note and hold that date. A batch id that is not one UUID answers
-`400`. Recorded as `member.list` naming the documents shown, filters `{"list": "bulk"}` (and `batch`). A document
+`state`, `state_label`, `service_date`, `insurance`, `created_at`) and `date`: `{source: agreed | person | null,
+quote, page, reason, found: [{date, quote}], suggested: {date, quote, page} | null, day_first}`. A date is settled with
+no person only when two reads agree (the lead's ruling D555): the strict labelled reader's one date (the note's label,
+`quote`) and the system's read of every file (`page`) - `agreed`; else a person gives it. While it waits: why
+(`reason`: `disagrees`, `unconfirmed`, `day_first`, `other_event`, `unchecked`, `no_date`, or why the read was not
+made: `stopped`, `hold`, `busy`, `ceiling`, `unavailable`, `unknown`, `failed`, `declined`, `too_long`, `document`,
+`storage`, `not_run`, `sent_before`, `billing`, `not_started`), the system's checked pick to confirm with one click
+(`suggested`: its quote is the note's own words, its date a whole date there, never one the note gives for another
+event), the dates the note labels as its date of service with their words (`found`), and whether the note writes its
+dates day first (`day_first`: the dates offered are read so). A batch id that is not one UUID answers `400`. Recorded as `member.list` naming the documents shown, filters `{"list": "bulk"}` (and `batch`). A document
 left reading with no read queued or running (a Stop, an expired queue) is first moved to `needs_date`.
 
 ### `POST /api/bulk/dates` (owner or reviewer)

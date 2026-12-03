@@ -16,8 +16,9 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
     POST /api/encounters/search                     {text, before}: customer.search_page, one page of the practice's
                                                     documents whose row holds the words (R2-20)
     POST /api/encounters                            an upload or a paste (multipart); starts coding round 1 - or, with
-                                                    batch (the bulk upload: a PDF, no date), queues its date's read
-                                                    (studio.bulk; GET /api/bulk and POST /api/bulk/dates: bulk_api)
+                                                    batch and workspace (the bulk upload: a PDF, no date, the practice
+                                                    the batch was started in), queues its date's read (studio.bulk;
+                                                    GET /api/bulk and POST /api/bulk/dates: bulk_api)
     GET  /api/encounters/<id>                       customer.encounter_json
     POST /api/encounters/<id>/answers               {answers: [{question_id, text}]} -> a new round
     POST /api/encounters/<id>/decisions             {round, line, code, action, acknowledgement, note, decision}: one
@@ -358,7 +359,14 @@ def encounters(request):
     no service_date: every rule below is the same, and its date is read before its round 1 is made. A page is
     recorded as member.list before it is served (release 2, R2-21): the practice, the documents of that page in the
     order shown, their number, when it was read, and the list and cursor it was asked with - so the record says
-    exactly which rows were shown, whatever the page."""
+    exactly which rows were shown, whatever the page.
+
+    A batch file (the lead's ruling D555, and the owner's default of 2026-12-03) is bound to the practice its batch was
+    started in - ``workspace``, which the page sends with every file: the member's active membership of it, or 403, never
+    the practice active now (X1) - and has its own limit in place of the member's upload limit: one batch at a time a
+    person (429 rate_limited with the seconds to wait, before the file is read) and at most settings.BULK_FILES_PER_BATCH
+    files a batch (409, details.bulk batch_full). A file the batch already holds (the same bytes, X3) answers 200
+    {"id", "already_uploaded": true}: its document, nothing made, held, coded or charged again."""
     membership = active_membership(request.user)
     if request.method == 'GET':
         which, before, state, sort = _list_asked(request)
@@ -386,6 +394,12 @@ def encounters(request):
         return JsonResponse(_page_in_practice(page, membership))
     if request.method != 'POST':
         raise ApiError(405, 'Method not allowed.')
+    batch = None
+    if request.POST.get('batch') not in (None, ''):  # the bulk upload (studio.bulk)
+        batch = bulk.batch_id(request.POST.get('batch'))
+        if batch is None:
+            raise ApiError(400, BATCH_FORM)
+        membership = _batch_membership(request.user, request.POST.get('workspace'), batch)
     _require_reviewer(membership)
     if request.POST.get('synthetic_attestation') not in ('yes', 'true', 'on'):
         raise ApiError(400, 'Confirm that the document is synthetic and contains no real patient information.')
@@ -395,15 +409,15 @@ def encounters(request):
         raise ApiError(400, 'Provide either a file or pasted text.')
     service_date = _service_date(request.POST.get('service_date'))
     insurance = _insurance(request.POST.get('insurance'))
-    batch = None
-    if request.POST.get('batch') not in (None, ''):  # the bulk upload (studio.bulk)
-        batch = bulk.batch_id(request.POST.get('batch'))
-        if batch is None:
-            raise ApiError(400, BATCH_FORM)
+    if batch is not None:
         if service_date:
             raise ApiError(400, BATCH_DATE)
-    _limited(request, UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
-             workspace_id=membership.workspace_id)  # C5: before the file is read, stored or queued
+        wait = bulk.batch_wait(request.user, batch)  # one batch at a time a person: before the file is read
+        if wait:
+            raise RateLimited(wait)
+    else:
+        _limited(request, UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
+                 workspace_id=membership.workspace_id)  # C5: before the file is read, stored or queued
     if upload is not None:
         if upload.size > settings.MAX_UPLOAD_BYTES:
             raise ApiError(400, f'The file is larger than {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.')
@@ -425,6 +439,12 @@ def encounters(request):
                 insurance=insurance, data=data, filename=filename, text=pasted, client_key=client_key, batch=batch)
     except intake.DuplicateUpload as exc:
         encounter = exc.encounter
+    except intake.BatchDuplicate as exc:  # X3: the batch already holds these bytes - its document, nothing made again
+        return JsonResponse({'id': str(exc.encounter.pk), 'already_uploaded': True}, status=200)
+    except intake.BatchFull:
+        raise ApiError(409, bulk.BATCH_FULL_TEXT.format(limit=settings.BULK_FILES_PER_BATCH), bulk=bulk.BATCH_FULL)
+    except intake.AccessEnded:
+        raise ApiError(403, bulk.BATCH_ACCESS_TEXT)
     except intake.UploadKeyRefused as exc:
         raise ApiError(409, str(exc))
     except ValidationError as exc:  # intake's and storage's own sentences about the file
@@ -436,6 +456,23 @@ def encounters(request):
 # no date of service - each one's is read from the note before it is coded
 BATCH_FORM = 'The batch must be named by a UUID.'
 BATCH_DATE = 'A file of a batch carries no date of service: it is read from the note.'
+
+
+def _batch_membership(user, value, batch):
+    """The member's active membership of the practice a batch file names (``value``: the practice the page started the
+    batch in) - never another practice's, whichever is active now (the lead's ruling D555, X1): 400 when it names none,
+    403 when the member has no active membership of it (their access there ended mid-batch), 409 when the batch holds a
+    document of another practice."""
+    practice = bulk.practice_id(value)
+    if practice is None:
+        raise ApiError(400, bulk.BATCH_PRACTICE_TEXT)
+    membership = (models.Membership.objects.select_related('workspace', 'workspace__category')
+                  .filter(user=user, workspace_id=practice, active=True).first())
+    if membership is None:
+        raise ApiError(403, bulk.BATCH_ACCESS_TEXT)
+    if bulk.batch_elsewhere(batch, practice):
+        raise ApiError(409, bulk.BATCH_OTHER_PRACTICE_TEXT)
+    return membership
 
 
 # --- the search (release 2, R2-20 and R2-21) --------------------------------------------------------------------------

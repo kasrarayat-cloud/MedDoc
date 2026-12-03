@@ -120,11 +120,14 @@ class DateCoder:
         return self.outcome(request) if callable(self.outcome) else self.outcome
 
 
-def upload(client, data, *, batch=None, insurance='medicare', name='synthetic-note.pdf', key=None, attested=True,
-           media='application/pdf', **extra):
-    """POST one file of a batch as the page does (multipart), with a fresh attempt key unless one is given."""
+def upload(client, data, *, batch=None, workspace=None, insurance='medicare', name='synthetic-note.pdf', key=None,
+           attested=True, media='application/pdf', **extra):
+    """POST one file of a batch as the page does (multipart): the practice the batch was started in (``workspace``),
+    and a fresh attempt key unless one is given."""
     form = {'file': SimpleUploadedFile(name, data, content_type=media), 'insurance': insurance,
             'batch': str(batch or uuid.uuid4()), 'client_key': str(key or uuid.uuid4()), **extra}
+    if workspace is not None:
+        form['workspace'] = str(workspace)
     if attested:
         form['synthetic_attestation'] = 'yes'
     return client.post('/api/encounters', data=form)  # tests/__init__.py adds the client header
