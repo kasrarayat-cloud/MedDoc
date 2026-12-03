@@ -6,7 +6,8 @@ studio.intake), lane A's routes, lane W's worker and settle, lane F2's sweeps - 
 only. Replay, fakes and synthetic data only: no vendor or AI call, no network.
 
 The page's own findings (PAGE-1 to PAGE-8, ID-1, FAIL-2's page half, FID-1 to FID-3's page half) are tested in
-tests/frontend/dictation.test.cjs; their server halves are here."""
+tests/frontend/dictation.test.cjs; their server halves are here. The repair's own attack (REVIEW-REPAIR-1.md section 4:
+three lenses on 5aabe7da) is at the end: each counterexample a lens reproduced, failing first on 5aabe7da."""
 from __future__ import annotations
 
 import hashlib
@@ -21,7 +22,7 @@ from unittest import mock
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from dictation import jobs, sweeps, worker
+from dictation import access, handoff, jobs, sweeps, views_note, worker
 from dictation import models as dm
 from dictation import views
 from dictation.note import checks
@@ -509,3 +510,225 @@ class SentenceParityTests(TestCase):
         for kind, sentence in jobs.TRANSCRIPTION_TEXT.items():
             with self.subTest(kind=kind):
                 self.assertIn(f"  {kind}: ['{sentence}',", block)
+
+
+# === the repair's own attack (REVIEW-REPAIR-1.md section 4): each counterexample, failing first on 5aabe7da ===========
+
+class AttackSignTests(sign_path.SignPathTests):
+    """The sign lens's SG-2 to SG-5, every lane real: lane T's replayed note, lane A's detail, the shipped page's own
+    clicks under node (its Sign through the box it opens), lane N's acts and sign."""
+    test_a_replayed_colonoscopy_is_signed_shown_coded_and_printed_byte_for_byte = None
+    test_a_replayed_upper_endoscopy_signs_v1_d_26s_line_from_lane_ts_template = None
+
+    def replayed_typed(self, name, typed):
+        """A replayed note whose dictation was started with the typed form ``typed`` (the start route stores an empty
+        date as typed), written by lane T's stage."""
+        from dictation import library
+        from dictation.note import replay_answers, stage
+        fixed = replay_answers.FIXED[name]
+        template = library.load(*fixed.template)
+        dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING, template_id=fixed.template[0],
+                                 template_version=fixed.template[1], now=sign_path.NOW, typed=typed)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
+        text = replay_answers.confirmed_text(name)
+        dm.TranscriptVersion.objects.create(dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text,
+                                            segments=replay_answers.segment_rows(name), sha256=ds.sha(text),
+                                            created_by=self.user)
+        job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                             state=dm.DictationJob.RUNNING, params={}, requested_by=self.user)
+        self.assertEqual(stage.write_note(job, now=sign_path.NOW).state, dm.DictationJob.SUCCEEDED)
+        return dictation
+
+    def test_sg2_a_second_sign_answers_the_signature_only_for_the_drawing_that_was_signed(self):
+        dictation, _template = self.replayed('colonoscopy')
+        r0, page0, _ = self.resolve(dictation)
+        stale = self.click(r0, {'action': 'sign-go'})  # tab B's Sign over its drawing r0, to arrive late
+        place = next(button['dataset'] for button in page0['buttons']
+                     if button['dataset'] == {'action': 'edit-typed', 'field': 'place_of_service'})
+        self.assertEqual(self.send(self.click(r0, place, 'Synthetic Other Center')).status_code, 200)  # tab A edits
+        again = self.click(self.detail(dictation), {'action': 'sign-go'})
+        self.assertEqual(self.send(again).status_code, 200)  # tab A signs what it drew
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertRefused(self.send(stale), 409, 'changed')  # tab B is never answered "Signed" over r0
+        repeat = self.send(again)  # the signed drawing's own Sign again (a double click, a lost answer): the signature
+        self.assertEqual((repeat.status_code, repeat.json()['signature']), (200, str(signature.pk)))
+        self.assertEqual(dm.NoteSignature.objects.filter(dictation=dictation).count(), 1)
+
+    def test_sg3_his_one_click_answer_to_a_judged_fact_is_answered_again_with_the_pages_own_buttons(self):
+        dictation, _template = self.replayed('colonoscopy')
+        r0, page0, _ = self.resolve(dictation)
+        fact = next(f for f in r0['review']['facts'] if f['fact'] == 'sedation_time' and f['state'] == 'resolved')
+        one_click = next(button['dataset'] for button in page0['buttons'] if button['dataset'].get('action') == 'answer-fact'
+                         and button['dataset'].get('fact') == fact['id']
+                         and button['dataset'].get('choice') == 'not_applicable')
+        self.assertEqual(self.send(self.click(r0, one_click)).status_code, 200)
+        r1 = self.detail(dictation)
+        fixed = f"{fact['label']}: not applicable."
+        self.assertTrue(any(fixed in line['text'] for line in r1['review']['lines']), 'his answer prints its fixed line')
+        offered = {button['dataset']['choice']: button['dataset'] for button in self.drawn(r1)['buttons']
+                   if button['dataset'].get('action') == 'answer-fact' and button['dataset'].get('fact') == fact['id']}
+        self.assertEqual(sorted(offered), ['not_done', 'typed'], 'the question is offered again, his own answer aside')
+        # Type it: his words take the fixed line's place
+        self.assertEqual(self.send(self.click(r1, offered['typed'], 'Sedation from 10:02 to 10:20.')).status_code, 200)
+        r2 = self.detail(dictation)
+        self.assertFalse(any(fixed in line['text'] for line in r2['review']['lines']))
+        typed = next(sentence['id'] for line in r2['review']['lines'] for sentence in line['sentences']
+                     if sentence['text'] == 'Sedation from 10:02 to 10:20.')
+        # and his typed answer deleted, the question is the writer's again: judged from his dictation, nothing fixed
+        self.assertEqual(self.send(self.click(r2, {'action': 'delete-sentence', 'sentence': typed})).status_code, 200)
+        r3 = self.detail(dictation)
+        again = next(f for f in r3['review']['facts'] if f['id'] == fact['id'])
+        self.assertEqual((again['state'], again['reason']), ('resolved', fact['reason']))
+        self.assertFalse(any('Sedation from 10:02' in line['text'] or fixed in line['text'] for line in r3['review']['lines']))
+        self.assertTrue(self.drawn(r3)['count']['signable'])
+
+    def test_sg4_a_date_left_empty_at_the_start_says_its_form_and_takes_it_typed(self):
+        dictation = self.replayed_typed('colonoscopy', dict(ds.TYPED, date_of_birth=''))
+        r0 = self.detail(dictation)
+        item = next(i for i in r0['review']['items'] if i['id'] == 'field:date_of_birth')
+        self.assertIn('year-month-day, for example 1970-01-31', item['label'])
+        answer = next(button['dataset'] for button in self.drawn(r0)['buttons'] if button['dataset'].get('action') == 'answer'
+                      and button['dataset'].get('item') == 'field:date_of_birth')
+        for value in ('01/01/1970', '1 Jan 1970', 'Jan 1, 1970'):
+            with self.subTest(value=value):
+                refused = self.send(self.click(r0, answer, value))
+                self.assertRefused(refused, 409, 'field')
+                self.assertEqual(refused.json()['error'], checks.REFUSALS['date'])
+        self.assertEqual(self.send(self.click(r0, answer, '1970-01-01 ')).status_code, 200)
+        self.assertIn('Date of birth: 1 Jan 1970', self.detail(dictation)['review']['identity_lines'])
+
+    def test_sg5_a_line_reading_like_the_patient_line_is_refused_at_sign_in_its_own_words(self):
+        dictation, _template = self.replayed('colonoscopy')
+        r0, _page0, _ = self.resolve(dictation)
+        sentence = next(line for line in r0['review']['lines'] if line['section'] == 'procedure'
+                        and line['kind'] == 'sentence')['sentences'][0]['id']
+        patient = r0['review']['identity_lines'][0]
+        edit = {'action': 'edit-sentence', 'sentence': sentence}
+        self.assertEqual(self.send(self.click(r0, edit, patient)).status_code, 200)
+        r1 = self.detail(dictation)
+        refused = self.send(self.click(r1, {'action': 'sign-go'}))
+        self.assertRefused(refused, 409, 'identity')
+        self.assertEqual(refused.json()['error'], views_note.IDENTITY_LINE)
+        self.assertNothingSigned(dictation)
+        # the way out it names: the line changed, the note signs
+        changed = next(line for line in r1['review']['lines'] if line['text'] == patient and line['kind'] == 'sentence')
+        self.assertEqual(self.send(self.click(r1, {'action': 'edit-sentence', 'sentence': changed['sentences'][0]['id']},
+                                              'The procedure was performed.')).status_code, 200)
+        self.assertEqual(self.send(self.click(self.detail(dictation), {'action': 'sign-go'})).status_code, 200)
+
+
+class WaitingFairnessTests(TestCase):
+    """SV-1 of the server lens: the waiting hand-offs take their notes practice by practice, so a paused practice's
+    notes, a closed practice's or a doctor's who may no longer dictate never hold another practice's coding."""
+
+    def pastes(self, membership, user, count):
+        for n in range(count):
+            intake.create_encounter(membership=membership, user=user, title=f'Synthetic pasted note {n}',
+                                    text=f'Synthetic pasted note number {n}.', client_key=uuid.uuid4())
+
+    def waiting(self, membership, signed_at):
+        return ds.dictation(membership, state=dm.Dictation.SIGNED, now=signed_at, signed_at=signed_at)
+
+    def linked(self, dictation):
+        return dm.DictationLink.objects.filter(dictation=dictation).exists()
+
+    @override_settings(BILLING='enforce')
+    def test_a_paused_practices_waiting_notes_never_hold_another_practices_note(self):
+        base = timezone.now() - timedelta(days=2)
+        paused = ds.practice()
+        user_a, member_a = ds.reviewer(paused)
+        self.pastes(member_a, user_a, 2)  # the starting credit held: its uploads paused for funds
+        self.assertEqual(billing.figures(billing.account_for(paused)).paused, billing.NO_FUNDS)
+        held = [self.waiting(member_a, base + timedelta(minutes=n)) for n in range(handoff.WAITING_BATCH)]
+        _user_b, member_b = ds.reviewer(ds.practice())
+        admitted = self.waiting(member_b, base + timedelta(hours=1))  # signed later; its practice admitted
+        counts = handoff.hand_off_waiting(timezone.now())
+        self.assertTrue(self.linked(admitted), counts)
+        self.assertEqual(counts, {'handed_off': 1, 'waiting': 1, 'closed': 0, 'refused': 0})  # one try for the paused
+        self.assertFalse(any(self.linked(note) for note in held))
+
+    @override_settings(BILLING='off')
+    def test_a_closed_practices_waiting_notes_never_hold_another_practices_note(self):
+        base = timezone.now() - timedelta(days=2)
+        closed = ds.practice()
+        _user_a, member_a = ds.reviewer(closed)
+        for n in range(handoff.WAITING_BATCH):
+            self.waiting(member_a, base + timedelta(minutes=n))
+        house.Workspace.objects.filter(pk=closed.pk).update(closed_at=timezone.now())
+        _user_b, member_b = ds.reviewer(ds.practice())
+        admitted = self.waiting(member_b, base + timedelta(hours=1))
+        self.assertEqual(handoff.hand_off_waiting(timezone.now()),
+                         {'handed_off': 1, 'waiting': 0, 'closed': 0, 'refused': 0})
+        self.assertTrue(self.linked(admitted))
+
+    @override_settings(BILLING='off')
+    def test_a_doctor_who_may_no_longer_dictate_waits_unlogged_and_is_handed_off_once_he_may(self):
+        practice = ds.practice()
+        _user, member = ds.reviewer(practice)
+        notes = [self.waiting(member, timezone.now() - timedelta(hours=3, minutes=n)) for n in range(3)]
+        house.Membership.objects.filter(pk=member.pk).update(active=False)
+        with self.assertNoLogs('dictation.handoff', level=logging.WARNING):
+            for _tick in range(3):
+                self.assertEqual(handoff.hand_off_waiting(timezone.now()),
+                                 {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0})
+        house.Membership.objects.filter(pk=member.pk).update(active=True)
+        self.assertEqual(handoff.hand_off_waiting(timezone.now())['handed_off'], 3)
+        self.assertTrue(all(self.linked(note) for note in notes))
+
+    def test_the_pass_reads_access_may_dictate_s_rule_for_every_membership_shape(self):
+        """waiting_notes() reads in SQL the rule access.may_dictate reads in Python (the one _parties checks): held to it
+        here for every shape of membership and account, so the two readers cannot drift apart."""
+        practice = ds.practice()
+        expected, shapes = set(), 0
+        for active in (True, False):
+            for role in (house.Membership.OWNER, house.Membership.REVIEWER, house.Membership.VIEWER):
+                for kind in (house.User.HUMAN, house.User.AGENT):
+                    for user_active in (True, False):
+                        user, member = ds.reviewer(practice)
+                        note = self.waiting(member, timezone.now() - timedelta(hours=1))
+                        house.Membership.objects.filter(pk=member.pk).update(active=active, role=role)
+                        house.User.objects.filter(pk=user.pk).update(actor_kind=kind, is_active=user_active)
+                        member = house.Membership.objects.select_related('user').get(pk=member.pk)
+                        if access.may_dictate(member):
+                            expected.add(note.pk)
+                        shapes += 1
+        self.assertEqual(shapes, 24)
+        self.assertEqual(len(expected), 2, 'an active owner and an active reviewer, each a person with an active account')
+        self.assertEqual(set(handoff.waiting_notes().values_list('pk', flat=True)), expected)
+
+
+class SettleFallbackLogTests(TestCase):
+    """SV-2 of the server lens: a settle whose own write fails and whose fallback fails too logs error types only."""
+    CANARY = 'QQDICTATEDQQ'
+
+    def test_a_settle_whose_fallback_fails_too_logs_types_never_the_answer(self):
+        dictation = ds.dictation(ds.reviewer(ds.practice())[1], state=dm.Dictation.TRANSCRIBING)
+        run = ds.speech_run(dictation, state=dm.DictationRun.SENDING)
+        body = json.dumps({'text': f'Patient {self.CANARY} seen.', 'transcription_id': 'synth0001'}).encode()
+        # an answered status the column refuses (http_status >= 0): the settle and its fallback both write it
+        outcome = jobs.Outcome(state=jobs.UNKNOWN, sent=True, failure_kind=jobs.UNKNOWN_KIND, http_status=-1,
+                               response_bytes=body, error='HTTP -1: unknown')
+        with self.assertLogs('dictation.jobs', level=logging.ERROR) as logged:
+            jobs.settle(run, outcome)
+        text = '\n'.join(logged.output)
+        self.assertEqual(len(logged.records), 2, text)
+        self.assertEqual([record.exc_info for record in logged.records], [None, None])
+        self.assertNotIn(self.CANARY, text)
+        self.assertNotIn(self.CANARY.encode().hex(), text)
+        self.assertIn('IntegrityError', text)
+
+
+class AnswerLanguageTests(TestCase):
+    """SV-3 of the server lens: the answer's language, like its text and its words, holds nothing the database cannot
+    store - unreadable before any statement, never a stage that fails for good on every Try again."""
+
+    def test_a_nul_or_a_lone_surrogate_in_the_language_is_unreadable(self):
+        def answer(language):
+            return json.dumps({'text': 'Patient seen.', 'language_code': language, 'transcription_id': 'synth0001',
+                               'words': [{'text': 'Patient', 'type': 'word', 'start': 0.0, 'end': 0.4},
+                                         {'text': ' ', 'type': 'spacing', 'start': 0.4, 'end': 0.4},
+                                         {'text': 'seen.', 'type': 'word', 'start': 0.4, 'end': 0.9}]}).encode()
+        for language in ('\ud800', 'en\u0000'):
+            with self.subTest(language=repr(language)), self.assertRaises(elevenlabs.Unreadable):
+                elevenlabs.transcript(answer(language), duration_ms=1000)
+        self.assertEqual(elevenlabs.transcript(answer('en'), duration_ms=1000).language, 'en')

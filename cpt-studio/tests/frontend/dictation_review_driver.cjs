@@ -92,6 +92,12 @@ async function main() {
       buttons: buttonsOf(html), count: D.openCount(review), sign_box: D.signBoxText(review),
     };
   } else if (action.kind === 'click') {
+    // the Sign box's own Sign is clicked as the doctor reaches it: Sign opens the box first (its Sign signs the drawing
+    // the box named, and nothing without it: SG-1, PA-8 of the review repair's own attack)
+    if (action.dataset && action.dataset.action === 'sign-go') {
+      D.onClick({ target: { closest: () => ({ dataset: { action: 'sign' } }) } });
+      await settle();
+    }
     D.onClick({ target: { closest: () => ({ dataset: action.dataset }) } });
     await settle();
     if (D.page.editing && typeof action.typed === 'string') {

@@ -34,8 +34,10 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # the node file's declared tests when this gate was set: an emptied or thinned file fails here, whatever node reports
 # (51 since the sign repair, DICT-R-4 and DICT-R-5: the page on lane N's payload and acts; 57 since the walk repair,
 # DICT-R-7 to DICT-R-9: the page on lane A's list, start, segments, resume, words screen and status screen; 71 since the
-# review repair, laneINT2/REVIEW-REPAIR-1.md: each finding of the note path's refutation the page carries)
-MIN_DECLARED = 71
+# review repair, laneINT2/REVIEW-REPAIR-1.md: each finding of the note path's refutation the page carries; 81 since the
+# repair's own attack, its section 4: each counterexample its page and sign lenses reproduced - 83 tests run, PA-4's two
+# declared once, in a loop)
+MIN_DECLARED = 81
 NAMED_TESTS = (
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',
@@ -53,6 +55,11 @@ NAMED_TESTS = (
     'PAGE-4: a pause still sending is never joined by a second recorder for its dictation; the next one follows it',
     'FAIL-2: a segment that cannot be sent stops the recording, says so, asks before the page is left, and goes on once '
     'sent',
+    # the repair's own attack: its HIGH counterexamples (laneINT2/REVIEW-REPAIR-1.md section 4)
+    'PA-1: Discard and Try again on a screen being left act on nothing, never on the dictation loading next',
+    "PA-4: a 404 of one dictation never wipes another dictation's unsent audio",
+    'PA-8: the Sign box asked on one note signs that note or nothing, never one drawn after a navigation',
+    "SG-1: the Sign box signs the drawing it named - a redraw behind it signs nothing - and Sign waits for an act's redraw",
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

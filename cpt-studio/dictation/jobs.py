@@ -316,8 +316,10 @@ def _settle_reservation(run, error=UNSENT_RESERVATION_ERROR):
     try:
         Run.objects.filter(pk=run.pk, state=Run.RESERVED).update(state=Run.NOT_SENT, sent=False, error=error,
                                                                   finished_at=timezone.now())
-    except Exception:  # noqa: BLE001 - logged; the stale sweep settles a reservation whose stage no longer runs
-        log.exception('dictation run %s could not be settled as not sent after its stage failed', run.pk)
+    except Exception as exc:  # noqa: BLE001 - logged; the stale sweep settles a reservation whose stage no longer runs
+        # the error's type only (ACC-2): called while the stage's own failure is handled, as settle's fallback is (SV-2)
+        log.error('dictation run %s could not be settled as not sent after its stage failed (%s)', run.pk,
+                  type(exc).__name__)
 
 
 def mark_sending(run, *, sent=True, event='', **event_data):
@@ -462,8 +464,11 @@ def _settle_unrecorded(run, outcome):
             purpose = Run.objects.filter(pk=run.pk).values_list('purpose', flat=True).first()
             if changed and not unsent and leaves_unnamed_copy(purpose, Run.UNKNOWN, None):
                 write_no_id(run)
-    except Exception:  # noqa: BLE001 - logged; the stale sweep settles a run left sending
-        log.exception('dictation run %s could not be settled after its outcome failed to record', run.pk)
+    except Exception as exc:  # noqa: BLE001 - logged; the stale sweep settles a run left sending
+        # the error's type only (ACC-2; SV-2 of the review repair's own attack): raised while settle's own failure is
+        # handled, a traceback prints that failure too - the database's echo of the answer's bytes
+        log.error('dictation run %s could not be settled after its outcome failed to record (%s)', run.pk,
+                  type(exc).__name__)
     return Run.objects.filter(pk=run.pk).first() or run
 
 

@@ -111,6 +111,7 @@ REFUSALS = {
     'unprintable': 'The text holds a character the note cannot print ({name}). Remove it and try again.',
     'keep_own': 'This sentence cannot be kept as written. Edit it instead.',
     'field': 'That value cannot be used for this field.',
+    'date': 'Type the date as year-month-day, for example 1970-01-31.',
     'answered': 'This question is already answered from your dictation.',
     'not_a_gap': 'This section already has text.',
 }
@@ -125,7 +126,8 @@ FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly 
 SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined from two places in your dictation',
                   'unprintable': 'A character the note cannot print: {name}'}
 FIELD_LABELS = dict(IDENTITY_FIELDS + HEADER_FIELDS + (REFERRING_FIELD, ('insurance', 'Insurance')))
-FIELD_REASONS = {'empty': 'not set', 'date': 'not a date', 'unprintable': 'cannot print as typed',
+FIELD_REASONS = {'empty': 'not set', 'date': 'not a date (type it as year-month-day, for example 1970-01-31)',
+                 'unprintable': 'cannot print as typed',
                  'too_long': 'too long', 'text': 'cannot be used', 'insurance': 'not one of the choices'}
 OTHER_MARKS = {'empty_note': 'Nothing in this note would print, so it cannot be signed. Write it again, or discard it.',
                'name_to_print': 'Set the name to print on your notes, then reload this page.',
@@ -144,12 +146,14 @@ class Unreadable(Exception):
 
 
 class OpRefused(Exception):
-    """An act refused on the current state (409, nothing appended): ``code`` names it; ``message`` is its sentence."""
+    """An act refused on the current state (409, nothing appended): ``code`` names it; ``message`` is its sentence (the
+    code's own, or REFUSALS[``sentence``] where one code has more than one: a date's 'field' says its form, SG-4)."""
 
-    def __init__(self, code, **values):
+    def __init__(self, code, *, sentence='', **values):
         super().__init__(code)
         self.code = code
-        self.message = REFUSALS[code].format(**values) if values else REFUSALS[code]
+        words = REFUSALS[sentence or code]
+        self.message = words.format(**values) if values else words
 
 
 # --- words, keys and printing -----------------------------------------------------------------------------------------
@@ -300,12 +304,15 @@ def field_value(name, raw) -> str:
     CPT Studio's values; text canonical with white space runs one space, printable, at most 200 characters, the patient's
     name not empty."""
     if name in DATE_FIELDS:
-        if not isinstance(raw, str) or not _ISO_DATE.fullmatch(raw):
-            raise OpRefused('field')
+        # SG-4 of the review repair's own attack: the refusal names the one form a date takes (nothing on the page said
+        # it), and spaces typed around the date are not part of it
+        day = raw.strip() if isinstance(raw, str) else raw
+        if not isinstance(day, str) or not _ISO_DATE.fullmatch(day):
+            raise OpRefused('field', sentence='date')
         try:
-            return date.fromisoformat(raw).isoformat()
+            return date.fromisoformat(day).isoformat()
         except ValueError:
-            raise OpRefused('field') from None
+            raise OpRefused('field', sentence='date') from None
     if name == 'insurance':
         from studio.jobs import INSURANCE
         if raw not in INSURANCE:

@@ -69,6 +69,8 @@ const DISCARD_TEXT = 'Discard this dictation? Its recording, its words and its n
 // ID-1, PAGE-2: Sign signs exactly the lines drawn on the screen, never a line an open box hides
 const EDIT_OPEN_TEXT = 'Save or cancel the change you are making before you sign.';
 const NOT_DRAWN_TEXT = 'A line of the note is not on the screen, so it cannot be signed. Reload the page and check it again.';
+// SG-1, PA-8 (the repair's own attack): the Sign box signs the drawing it named, or nothing
+const REDRAWN_TEXT = 'The note changed while the Sign box was open, so nothing was signed. Read it again, then press Sign.';
 // FAIL-1 (the owner's told default, D551): billing never blocks a signature; the coding waits while uploads are paused
 const CODING_WAITS_TEXT = 'Its coding waits: your practice\'s uploads are paused. It starts by itself when they start again.';
 const CANNOT_RECORD_TEXT = 'This browser cannot record here. Use desktop Chrome or Edge.';
@@ -931,7 +933,8 @@ class Recorder {
     }
     this.stream = stream;
     this.tracks = typeof stream.getTracks === 'function' ? stream.getTracks() : [];
-    if (this.ended || this.wiped) {
+    // ended, wiped, or paused while the browser gave the microphone (its screen left): released at once (PA-5)
+    if (this.ended || this.wiped || this.pausing) {
       this.releaseMic();
       return false;
     }
@@ -944,7 +947,7 @@ class Recorder {
       this.releaseMic();
       throw new ApiError(CANNOT_RECORD_TEXT);
     }
-    if (this.ended || this.wiped || !this.context) {
+    if (this.ended || this.wiped || this.pausing || !this.context) {
       this.releaseMic();
       return false;
     }
@@ -1711,19 +1714,29 @@ function writeAgainButtons(shell, detail) {
 
 const FACT_STATES = { dictated: 'In your dictation', not_applicable: 'Not applicable, from your dictation' };
 const FACT_ANSWERS = { typed: 'Type it', not_done: 'Not done', not_applicable: 'Not applicable' };
+// SG-3 (the repair's own attack): his own one-click answer prints a fixed line; it is listed with the question's other
+// answers, so a wrong click is answered again (Type it puts his words there instead: a sentence he can Delete, which
+// asks the question again). A typed answer is not listed: its own sentence has Edit and Delete.
+const FACT_YOURS = { not_done: 'Your answer: not done', not_applicable: 'Your answer: not applicable',
+  sedation_elsewhere: 'Your answer' };
 
 // The facts the writer judged from the doctor's own words (FID-2; SPEC 3.6: "Facts judged dictated are listed with
 // their words, so a wrong 'dictated' can be seen"): each question, the judgment, and the words it rests on, with the
 // question's own answers, so he can answer it himself instead (lane N's fact act; his answer is the one printed).
 function factsView(review, editing = null) {
-  const facts = items(review?.facts).filter(fact => fact.state === 'resolved' && FACT_STATES[fact.reason]);
+  const facts = items(review?.facts).filter(fact => (fact.state === 'resolved' && FACT_STATES[fact.reason])
+    || (fact.state === 'answered' && FACT_YOURS[fact.reason]));
   if (!facts.length) return '';
   const row = fact => {
     const id = text(fact.id);
     const typing = editing && editing.target && editing.target.kind === 'fact' && editing.target.id === id;
-    const answers = strings(fact.choices).filter(answer => FACT_ANSWERS[answer]);
+    const yours = fact.state === 'answered';
+    const answers = strings(fact.choices).filter(answer => FACT_ANSWERS[answer] && !(yours && answer === fact.reason));
+    const said = yours
+      ? `${escapeHtml(FACT_YOURS[fact.reason])}${fact.reason === 'sedation_elsewhere' && text(fact.elsewhere_line) ? `: “${escapeHtml(fact.elsewhere_line)}”` : ''}`
+      : `${escapeHtml(FACT_STATES[fact.reason])}${text(fact.words) ? `: “${escapeHtml(fact.words)}”` : ''}`;
     return `<li class="fact" id="fact-${escapeHtml(id)}"><p><strong>${escapeHtml(text(fact.question) || text(fact.label))}</strong> `
-      + `<span class="detail">${escapeHtml(FACT_STATES[fact.reason])}${text(fact.words) ? `: “${escapeHtml(fact.words)}”` : ''}</span></p>`
+      + `<span class="detail">${said}</span></p>`
       + `<div class="choices">${answers.map(answer => `<button type="button" class="button" data-action="answer-fact" `
         + `data-fact="${escapeHtml(id)}" data-choice="${escapeHtml(answer)}"${answer === 'typed' ? ' data-text="1"' : ''}>`
         + `${escapeHtml(FACT_ANSWERS[answer])}</button>`).join('')}</div>`
@@ -1871,12 +1884,16 @@ function messageView(title, words) {
 // in flight), startBody, discarded, recorders}; a recorder is made for one form and never records for another. `nav`
 // counts the screens drawn by a navigation: an act's answer that arrives after the doctor went elsewhere draws nothing
 // (PAGE-3). `pauses` holds the recorders whose pause is still sending (PAGE-4: no second recorder for that dictation
-// until it ends). `acting` counts the note acts in flight (Sign waits for them: ID-1, PAGE-2).
+// until it ends). `acting` counts the note acts in flight (Sign waits for them: ID-1, PAGE-2). The repair's own attack:
+// `drawnNav` is the navigation the screen in #main was drawn for, and a screen being left takes no act (PA-1); `signing`
+// is what the open Sign box names - {nav, id, draft, digest of the drawn lines} - and its Sign signs that or nothing
+// (SG-1, PA-8); `discarding` the same for the Discard box; `resume` holds each paused dictation's stored counts under its
+// own id (PA-3).
 const page = {
   shell: null, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
   leaving: false, outdated: false, poll: 0, editing: null, ask: null, startKey: '', starting: null, editingName: false,
   printName: '', chosen: '', plays: 0, onCap: null, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
-  acting: 0, late: [],
+  acting: 0, late: [], drawnNav: 0, signing: null, discarding: null,
 };
 
 function newForm(detail = null) {
@@ -1916,6 +1933,7 @@ function announce(words) {
 function draw(html) {
   const main = $('#main');
   if (main) main.innerHTML = html;
+  page.drawnNav = page.nav;  // the screen now drawn takes acts; one being left does not (PA-1)
 }
 
 function showError(id, message) {
@@ -1946,16 +1964,21 @@ function dropPlayer() {
 }
 
 // Every end of the wipe list: the take ends at once, nothing more is sent, every buffer is zeroed, the microphone and
-// any playback released, the screen and its typed text cleared.
-function endAll(reason) {
+// any playback released, the screen and its typed text cleared. A dictation gone ends its screen with `pauses` false:
+// another dictation's pause still sending is not its to end (PA-4; dictationGone ends that dictation's own).
+function endAll(reason, { pauses = true } = {}) {
   stopPolling();
   holdPings(false);
   if (page.recorder) page.recorder.end(reason);
   page.recorder = null;
-  for (const recorder of page.pauses) recorder.end(reason);
-  page.pauses.clear();
+  if (pauses) {
+    for (const recorder of page.pauses) recorder.end(reason);
+    page.pauses.clear();
+  }
   page.form = null;
   page.acting = 0;
+  page.signing = null;
+  page.discarding = null;
   dropPlayer();
   page.dictation = null;
   page.words = [];
@@ -1990,9 +2013,12 @@ function pauseRecording(reason) {
     }
   })().then(() => {
     if (recorder.dictationId) {
-      // what is stored, and the capture counts of every take so far (V1-D-24: Finish sends them all, not the last arm's)
-      page.resume = { dictationId: recorder.dictationId, offset: recorder.stored.bytes / 2, next: recorder.stored.segments + 1,
-        segments: recorder.stored.segments, bytes: recorder.stored.bytes, capture: { ...recorder.capture } };
+      // what is stored, and the capture counts of every take so far (V1-D-24: Finish sends them all, not the last arm's),
+      // under its own dictation: another dictation's pause ending later never overwrites it (PA-3)
+      if (!(page.resume instanceof Map)) page.resume = new Map();
+      page.resume.set(recorder.dictationId, { dictationId: recorder.dictationId, offset: recorder.stored.bytes / 2,
+        next: recorder.stored.segments + 1, segments: recorder.stored.segments, bytes: recorder.stored.bytes,
+        capture: { ...recorder.capture } });
     }
     const behind = unsent && !recorder.queue.length;
     recorder.wipe();  // a segment that could not be sent is lost, never kept in memory
@@ -2029,10 +2055,18 @@ function unsentAudio() {
     || recorder.segmenter.open.some(segment => segment.length > 0)));
 }
 
+// A dictation the server no longer has: its own recorders end (nothing more of it can be stored), and its screen, when
+// shown, says so. Another dictation's pause still sending goes on sending (PA-4).
 function dictationGone(id) {
   if (!id) return;
+  for (const recorder of [...page.pauses]) {
+    if (recorder.dictationId !== id) continue;
+    recorder.end('dictation-gone');
+    page.pauses.delete(recorder);
+  }
+  if (page.resume instanceof Map) page.resume.delete(id);
   if (page.dictationId === id || page.recorder?.dictationId === id) {
-    endAll('dictation-gone');
+    endAll('dictation-gone', { pauses: false });
     page.dictationId = '';
     draw(messageView('Dictation removed', GONE_TEXT));
   }
@@ -2044,11 +2078,19 @@ function studioGone() {
 }
 
 function leaveScreen() {
-  page.nav += 1;  // an act's answer from the screen being left draws nothing (PAGE-3)
+  page.nav += 1;  // an act's answer from the screen being left draws nothing (PAGE-3), and the screen takes no act (PA-1)
   stopPolling();
   dropPlayer();
   page.editing = null;
   page.ask = null;
+  page.acting = 0;  // an act of the screen left holds no Sign of the next one
+  // a box asked on the screen being left closes: its Sign or its Discard would act on whatever is drawn next (PA-8)
+  page.signing = null;
+  page.discarding = null;
+  for (const selector of ['#signDialog', '#discardDialog']) {
+    const dialog = $(selector);
+    if (dialog?.open) dialog.close();
+  }
   quietRecorder('left-screen');
   if (page.screen === 'dictate') clearTyped();
   page.form = null;
@@ -2148,9 +2190,19 @@ function storedOf(detail) {
     capture: { drift: 0, clipped: 0 } };
 }
 
-// This page's own record of a recording it paused (pauseRecording), for the dictation `id`.
+// This page's own record of a recording it paused (pauseRecording), for the dictation `id` (each its own: PA-3).
 function resumeOf(id) {
-  return page.resume && page.resume.dictationId && page.resume.dictationId === id ? page.resume : null;
+  return id && page.resume instanceof Map ? page.resume.get(id) || null : null;
+}
+
+// A pause of the same start (its key) whose answer has not come - or was lost - learns its dictation from a reopened
+// screen of it, and sends (PA-2): the dictation the server answers a repeat of that start with is this one.
+function adoptPaused(form) {
+  for (const recorder of page.pauses) {
+    if (recorder.dictationId || recorder.ended || recorder.wiped || !form.key || recorder.startKey !== form.key) continue;
+    recorder.dictationId = form.dictationId;
+    recorder.pump();
+  }
 }
 
 function showDictate(detail) {
@@ -2159,7 +2211,7 @@ function showDictate(detail) {
   page.dictation = detail;
   page.dictationId = detail ? detail.id : '';
   page.form = newForm(detail);  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
-  if (!detail) page.resume = null;
+  if (detail) adoptPaused(page.form);
   page.chosen = detail ? text(detail.template?.id) : '';
   draw(dictateView(page.shell, { resume: detail, name: page.printName, editingName: page.editingName, chosen: page.chosen }));
   maybeArm();
@@ -2206,7 +2258,12 @@ function recorderChanged(recorder) {
 // A recorder of the pause still sending for this screen's dictation (the same form, or a reopened screen of the same
 // dictation): none other is made until it ends (PAGE-4).
 function pauseInFlight(form) {
-  return [...page.pauses].some(recorder => recorder.form === form
+  return [...page.pauses].some(recorder => recorder.form === form || samePause(form, recorder));
+}
+
+// A pause of the dictation `form` records for: by its id, or by its start key while the start's answer is out (PA-2).
+function samePause(form, recorder) {
+  return Boolean((form.key && recorder.startKey === form.key)
     || (form.dictationId && (recorder.dictationId === form.dictationId || recorder.form?.dictationId === form.dictationId)));
 }
 
@@ -2321,6 +2378,11 @@ function adoptId(form, id) {
   }
 }
 
+// PA-6 (the repair's own attack): a late discard tries six times, 15 s apart and doubling to a minute (about 3 min 45 s
+// in all), not 30 s - a connection back after half a minute still reaches the server
+const LATE_TRIES = 6;
+const lateDelay = attempt => Math.min(60000, RETRY_MS * 2 ** (attempt - 1));
+
 // PAGE-5: a dictation discarded before its start answered is discarded when the answer comes - or, when the answer was
 // lost, the same start is sent again (the server answers a repeat with the stored dictation, nothing new) to learn its
 // id, and that is discarded. Nothing is drawn: the doctor has gone on.
@@ -2328,8 +2390,8 @@ async function discardLate(form, known) {
   if (form.lateDiscard) return form.lateDiscard;
   form.lateDiscard = (async () => {
     let id = known;
-    for (let attempt = 0; !id && attempt < 3 && form.startBody && !idle.gone; attempt++) {
-      if (attempt) await delay(RETRY_MS);
+    for (let attempt = 0; !id && attempt < LATE_TRIES && form.startBody && !idle.gone; attempt++) {
+      if (attempt) await delay(lateDelay(attempt));
       try {
         const answer = await api(API, { method: 'POST', json: form.startBody });
         id = typeof answer.id === 'string' && UUID.test(answer.id) ? answer.id : '';
@@ -2340,8 +2402,8 @@ async function discardLate(form, known) {
     form.startBody = null;
     if (!id) return;
     form.dictationId = id;
-    for (let attempt = 0; attempt < 3 && !idle.gone; attempt++) {
-      if (attempt) await delay(RETRY_MS);
+    for (let attempt = 0; attempt < LATE_TRIES && !idle.gone; attempt++) {
+      if (attempt) await delay(lateDelay(attempt));
       try {
         await api(`${API}/${id}/discard`, { method: 'POST', json: {} });
         return;
@@ -2386,8 +2448,7 @@ async function finishDictation() {
   if (!form) return;
   if (!recorder) {
     // a pause of this dictation still sending: Finish waits for it, then counts what it stored
-    const pausing = [...page.pauses].find(other => pauseInFlight(form) && (other.form === form
-      || (other.dictationId && other.dictationId === form.dictationId)));
+    const pausing = [...page.pauses].find(other => other.form === form || samePause(form, other));
     if (pausing) {
       setTalk(false);
       announce(SENDING_TEXT);
@@ -2444,7 +2505,7 @@ function somethingToDiscard() {
   if (page.screen !== 'dictate') return Boolean(page.dictationId);
   const form = page.form;
   if (!form) return false;
-  if (form.dictationId || form.starting) return true;
+  if (form.dictationId || form.starting || form.startBody) return true;  // a start was sent: its dictation may be (PA-7b)
   return [...form.recorders].some(recorder => recorder.offset > 0 || recorder.queue.length > 0);
 }
 
@@ -2602,24 +2663,36 @@ async function noteAct(op) {
   const draft = page.dictation?.review?.draft;
   const nav = page.nav;
   if (!id || !Number.isSafeInteger(draft)) return;
-  // an act in flight: Sign waits for its answer and the redraw (ID-1, PAGE-2: a change is never left unsaved at Sign)
+  // an act in flight: Sign waits for its answer AND its redraw (ID-1, PAGE-2; SG-1: a box still drawn meanwhile - its
+  // Cancel redraws the note as it was - never offers Sign over a note the server has already changed)
   page.acting += 1;
   const sign = $('#signButton');
   if (sign) sign.disabled = true;
   let refused = null;
   try {
-    await api(`${API}/${id}/note`, { method: 'POST', json: { draft, op } });
-  } catch (error) {
-    refused = error;
+    try {
+      await api(`${API}/${id}/note`, { method: 'POST', json: { draft, op } });
+    } catch (error) {
+      refused = error;
+    }
+    if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
+    if (refused && (refused.status === 401 || refused.status === 404)) return;
+    page.editing = null;
+    page.ask = null;
+    await openDictation(id);
   } finally {
-    page.acting = Math.max(0, page.acting - 1);
+    if (page.nav === nav) {
+      page.acting = Math.max(0, page.acting - 1);
+      offerSign();
+    }
   }
-  if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
-  if (refused && (refused.status === 401 || refused.status === 404)) return;
-  page.editing = null;
-  page.ask = null;
-  await openDictation(id);
   if (refused && page.nav === nav) showError('noteError', refused.message);
+}
+
+// Sign as the note screen offers it now, once an act's answer is drawn.
+function offerSign() {
+  const button = $('#signButton');
+  if (button && page.screen === 'note') button.disabled = !signReady(page.dictation?.review);
 }
 
 function entryById(review, id) {
@@ -2702,6 +2775,13 @@ async function signNote() {
     showError('noteError', EDIT_OPEN_TEXT);
     return;
   }
+  const shown = drawnNote(review);
+  if (shown === null) {
+    showError('noteError', NOT_DRAWN_TEXT);
+    return;
+  }
+  // the box names this drawing of this dictation: its Sign signs exactly these lines, or nothing (SG-1, PA-8)
+  page.signing = { nav: page.nav, id: page.dictationId, draft: review.draft, digest: textDigest(shown) };
   const dialog = $('#signDialog');
   const words = $('#signText');
   if (words) words.textContent = signBoxText(review);
@@ -2709,11 +2789,15 @@ async function signNote() {
 }
 
 async function signGo() {
+  const asked = page.signing;
+  page.signing = null;
   const id = page.dictationId;
   const review = page.dictation?.review;
   const nav = page.nav;
   const dialog = $('#signDialog');
   if (dialog?.open) dialog.close();
+  // the box was asked on another screen than this one (PA-8): nothing is signed
+  if (!asked || asked.nav !== nav || asked.id !== id) return;
   if (!id || !review || !openCount(review).signable) return;
   if (!signReady(review)) {
     showError('noteError', EDIT_OPEN_TEXT);
@@ -2724,16 +2808,22 @@ async function signGo() {
     showError('noteError', NOT_DRAWN_TEXT);
     return;
   }
+  const digest = textDigest(shown);
+  if (review.draft !== asked.draft || digest !== asked.digest) {
+    // redrawn while the box was open (SG-1): the box named another drawing, so it signs nothing
+    showError('noteError', REDRAWN_TEXT);
+    return;
+  }
   const button = $('#signButton');
   if (button) button.disabled = true;
   page.acting += 1;
   let refused = null;
   try {
-    await api(`${API}/${id}/sign`, { method: 'POST', json: { shown_sha256: textDigest(shown) } });
+    await api(`${API}/${id}/sign`, { method: 'POST', json: { shown_sha256: digest } });
   } catch (error) {
     refused = error;
   } finally {
-    page.acting = Math.max(0, page.acting - 1);
+    if (page.nav === nav) page.acting = Math.max(0, page.acting - 1);
   }
   if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
   if (refused && (refused.status === 401 || refused.status === 404)) return;
@@ -2810,12 +2900,24 @@ function isSpace(event) {
   return event.code === 'Space' || event.key === ' ';
 }
 
+// The acts a click may make while the screen in #main is one being left (its next one still loading): going elsewhere,
+// and the boxes and notices outside #main, which check their own screen. Every other act is the drawn screen's (PA-1).
+const ANY_TIME_ACTS = new Set(['new', 'list', 'open', 'discard-go', 'discard-cancel', 'sign-go', 'sign-cancel',
+  'stay-signed-in', 'idle-close', 'reload']);
+
 function onClick(event) {
   const button = event.target?.closest?.('[data-action]');
   if (!button) return;
   const action = button.dataset.action;
   const data = button.dataset;
   const review = page.dictation?.review;
+  if (action === 'skip') {
+    // the skip link moves the focus to the screen, never the address: an address the page does not know is the list
+    event.preventDefault?.();
+    $('#main')?.focus?.();
+    return;
+  }
+  if (!ANY_TIME_ACTS.has(action) && page.drawnNav !== page.nav) return;  // a screen being left acts on nothing (PA-1)
   if (action === 'new') go('#new');
   else if (action === 'list') go('');
   else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
@@ -2883,7 +2985,10 @@ function onClick(event) {
   else if (action === 'try-again') writeAgain(noteTemplateId(page.dictation));
   else if (action === 'sign') signNote();
   else if (action === 'sign-go') signGo();
-  else if (action === 'sign-cancel') $('#signDialog')?.close();
+  else if (action === 'sign-cancel') {
+    page.signing = null;
+    $('#signDialog')?.close();
+  }
   else if (action === 'stay-signed-in') {
     sendActivity();
     hideIdleWarning();

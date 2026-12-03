@@ -52,6 +52,7 @@ from datetime import date, datetime
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Exists, Min, OuterRef
 
 import logging
 
@@ -202,45 +203,74 @@ def coding_context(dictation, signature) -> tuple:
     return (service if not checks.field_problem('date_of_service', service) else ''), typed.get('insurance', '')
 
 
+def waiting_notes():
+    """The signed notes whose coding waits (no DictationLink) and can be handed off now but for billing: the practice
+    open, and the dictating doctor still a member of it who may dictate - access.may_dictate's rule, the one _parties
+    checks, read here in SQL (tests/test_dictation_repair.py holds the two readers to each other). A closed practice's
+    note, or one whose doctor left or may no longer dictate, waits outside the pass and is handed off if that changes."""
+    able = studio_models.Membership.objects.filter(
+        user_id=OuterRef('author_id'), workspace_id=OuterRef('workspace_id'), active=True,
+        role__in=(studio_models.Membership.OWNER, studio_models.Membership.REVIEWER),
+        user__actor_kind=studio_models.User.HUMAN, user__is_active=True)
+    return Dictation.objects.filter(state=Dictation.SIGNED, link__isnull=True,
+                                    workspace__closed_at__isnull=True).filter(Exists(able))
+
+
 def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:
-    """One pass of the dictation loop (FAIL-1): each signed note whose coding waits (no DictationLink), oldest signed
-    first, handed off in a transaction of its own under its dictation's lock (skip_locked) - its signature's own text,
-    its doctor's membership, its coding_context - while billing admits it; billing's pause leaves it waiting with
-    nothing written, a closed practice's is left as it is (the coding path starts nothing for one), and any other
-    refusal is logged by its fixed code and tried again at a later tick. Counts only."""
+    """One pass of the dictation loop (FAIL-1): the signed notes whose coding waits (waiting_notes), practice by
+    practice - the practice whose oldest waiting note was signed first goes first - and in each oldest signed first,
+    each handed off in a transaction of its own under its dictation's lock (skip_locked): its signature's own text, its
+    doctor's membership, its coding_context, while billing admits it. Billing's pause holds every note of its practice,
+    so a practice's first note that waits ends that practice's turn, nothing written; a refusal or a failure is logged by
+    its fixed code or its type and tried again at a later tick. Each practice tries at most ``limit`` notes a tick and the
+    pass stops once ``limit`` are handed off, so no practice's waiting notes hold another practice's (SV-1 of the review
+    repair's own attack: oldest first across every practice, a paused or a closed practice's twenty held the batch for
+    good). Counts only."""
     from .note import checks  # noqa: F401 - loaded before any transaction
     counts = {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0}
-    waiting = list(Dictation.objects.filter(state=Dictation.SIGNED, link__isnull=True)
-                   .order_by('signed_at', 'pk').values_list('pk', 'workspace_id')[:limit])
-    for pk, workspace_id in waiting:
-        if studio_models.Workspace.objects.filter(pk=workspace_id, closed_at__isnull=False).exists():
-            counts['closed'] += 1
-            continue
-        try:
-            with transaction.atomic():
-                locked = (Dictation.objects.select_for_update(skip_locked=True, of=('self',))
-                          .filter(pk=pk, state=Dictation.SIGNED).first())
-                if locked is None or DictationLink.objects.filter(dictation_id=pk).exists():
-                    continue
-                signature = NoteSignature.objects.get(dictation_id=pk)
-                membership = (studio_models.Membership.objects.select_related('user', 'workspace')
-                              .filter(user_id=locked.author_id, workspace_id=locked.workspace_id).first())
-                if membership is None:
-                    raise HandOffRefused('not_the_practice')
-                service, insured = coding_context(locked, signature)
-                revision = hand_off(dictation=locked, signature=signature, text=signature.text, membership=membership,
-                                    user=membership.user, service_date=service, insurance=insured)
-                audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter,
-                             dictation=str(pk), signature=str(signature.pk), revision=str(revision.pk), waited=True)
-            counts['handed_off'] += 1
-        except CodingWaits:
-            counts['waiting'] += 1
-        except HandOffRefused as refused:
-            log.warning('a waiting hand-off of dictation %s was refused (%s); a later tick tries again', pk,
-                        refused.reason)
-            counts['refused'] += 1
-        except Exception as failed:  # noqa: BLE001 - its type only (never a message: ACC-2); a later tick tries again
-            log.error('a waiting hand-off of dictation %s failed (%s); a later tick tries again', pk,
-                      type(failed).__name__)
-            counts['refused'] += 1
+    notes = waiting_notes()
+    practices = list(notes.values('workspace_id').annotate(first=Min('signed_at'))
+                     .order_by('first', 'workspace_id').values_list('workspace_id', flat=True))
+    for workspace_id in practices:
+        if counts['handed_off'] >= limit:
+            break
+        for pk in list(notes.filter(workspace_id=workspace_id).order_by('signed_at', 'pk')
+                       .values_list('pk', flat=True)[:limit]):
+            outcome = _hand_off_waiting(pk)
+            if outcome:
+                counts[outcome] += 1
+            if outcome == 'waiting' or counts['handed_off'] >= limit:
+                break
     return counts
+
+
+def _hand_off_waiting(pk) -> str:
+    """One waiting note's hand-off (hand_off_waiting): 'handed_off', 'waiting', 'closed', 'refused', or '' when another
+    process holds it or has handed it off."""
+    try:
+        with transaction.atomic():
+            locked = (Dictation.objects.select_for_update(skip_locked=True, of=('self',))
+                      .filter(pk=pk, state=Dictation.SIGNED).first())
+            if locked is None or DictationLink.objects.filter(dictation_id=pk).exists():
+                return ''
+            if studio_models.Workspace.objects.filter(pk=locked.workspace_id, closed_at__isnull=False).exists():
+                return 'closed'  # closed since the pass read the notes: left as it is
+            signature = NoteSignature.objects.get(dictation_id=pk)
+            membership = (studio_models.Membership.objects.select_related('user', 'workspace')
+                          .filter(user_id=locked.author_id, workspace_id=locked.workspace_id).first())
+            if membership is None:
+                raise HandOffRefused('not_the_practice')
+            service, insured = coding_context(locked, signature)
+            revision = hand_off(dictation=locked, signature=signature, text=signature.text, membership=membership,
+                                user=membership.user, service_date=service, insurance=insured)
+            audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter,
+                         dictation=str(pk), signature=str(signature.pk), revision=str(revision.pk), waited=True)
+        return 'handed_off'
+    except CodingWaits:
+        return 'waiting'
+    except HandOffRefused as refused:
+        log.warning('a waiting hand-off of dictation %s was refused (%s); a later tick tries again', pk, refused.reason)
+        return 'refused'
+    except Exception as failed:  # noqa: BLE001 - its type only (never a message: ACC-2); a later tick tries again
+        log.error('a waiting hand-off of dictation %s failed (%s); a later tick tries again', pk, type(failed).__name__)
+        return 'refused'

@@ -69,6 +69,8 @@ WRITING = 'The note is already being written.'
 OPERATOR = 'A send of this dictation is waiting for CPT Studio to check it, so nothing more can be sent yet.'
 NO_TEMPLATE = 'That note type is not available.'
 NO_TRANSCRIPT = 'Confirm the words before the note is written.'
+IDENTITY_LINE = ('A line of the note reads exactly like its patient or date of birth line, which the text sent for coding '
+                 'may not hold. Change or delete that line, then sign.')
 
 
 class _SignFailed(Exception):
@@ -222,6 +224,14 @@ def _signed_text_problem(text, evaluation, document, name_to_print) -> str:
     return ''
 
 
+def _repeats_identity(evaluation) -> bool:
+    """Whether a line the page shows below the identity lines reads exactly like one of them (lane R's coding text holds
+    no identity line: note_text.render's own refusal, read here first so the doctor is told which part to change)."""
+    shown = evaluation.shown_lines
+    identity = {line.text for line in shown if line.kind == note_text.IDENTITY}
+    return any(line.kind != note_text.IDENTITY and line.text in identity for line in shown)
+
+
 def _answer(dictation, signature) -> dict:
     files = dm.NoteFile.objects.filter(signature_id=signature.pk).order_by('fmt')
     return {'dictation': str(dictation.pk), 'signature': str(signature.pk), 'state': dm.Dictation.SIGNED,
@@ -276,7 +286,12 @@ def sign(request, dictation_id):
 def _sign(request, dictation_id, membership, shown, stored) -> dict:
     dictation = _own(request, dictation_id, lock=True)
     if dictation.state == dm.Dictation.SIGNED:
-        return _answer(dictation, dm.NoteSignature.objects.get(dictation_id=dictation.pk))
+        signature = dm.NoteSignature.objects.get(dictation_id=dictation.pk)
+        if signature.shown_sha256 != shown:
+            # SG-2 of the review repair's own attack: another tab signed another drawing; this one is told so, and the
+            # page then shows the signed note - it never reads "Signed" over a text it did not show
+            raise house_api.ApiError(409, CHANGED, refusal='changed')
+        return _answer(dictation, signature)
     if dictation.state != dm.Dictation.REVIEW:
         raise house_api.ApiError(409, NOT_NOW, refusal='state')
     if dictation.attested_at is None or dictation.attested_by_id != request.user.pk:
@@ -307,6 +322,10 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
         raise _SignFailed('n11') from None
     if hashlib.sha256(printed.encode('utf-8')).hexdigest() != shown:
         raise _SignFailed('n12')
+    if _repeats_identity(evaluation):
+        # SG-5 of the review repair's own attack: lane R's coding text refuses it (note_text.render), which was a 503
+        # "Try again" at every Sign with nothing on the page naming the line
+        raise house_api.ApiError(409, IDENTITY_LINE, refusal='identity')
     # lane R's contract (note_document.build; lane R's NEEDS item 2): the NoteSignature being signed, not saved yet -
     # its id names the note (the reference both files print and their names carry), its PrintName row the
     # endoscopist and signature lines, its signer the username the name may not be, its time the signature line's

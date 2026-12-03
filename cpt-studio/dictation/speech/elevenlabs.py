@@ -285,6 +285,10 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=()) -> contract.T
     language = found.get('language_code')
     if language is not None and not isinstance(language, str):
         raise Unreadable('The answer\'s language is not a string.')
+    if language is not None and _UNSTORABLE.search(language):
+        # SV-3 of the review repair's own attack: the transcript's sha256 could not encode it, and the stage failed for
+        # good on every Try again; unreadable here, before any statement
+        raise Unreadable('The answer\'s language holds a character the database cannot store.')
     seconds = found.get('audio_duration_secs')
     if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float))):
         raise Unreadable('The answer\'s duration is not a number.')
