@@ -212,17 +212,20 @@ class DictationCase(TestCase):
     def post_json(self, path, body, client=None, **extra):
         return (client or self.client).post(path, json.dumps(body), content_type='application/json', **extra)
 
-    def segment(self, dictation, index, data, *, key=None, client=None, **headers):
-        # the content type is named on an empty body too, as a browser names it (Django's test client drops it there)
+    def segment(self, dictation, index, data, *, key=None, client=None, start=None, **headers):
+        # the content type is named on an empty body too, as a browser names it (Django's test client drops it there);
+        # the start key the page names on every upload (PAGE-1 of the review repair): the dictation's own unless given
         meta = {'HTTP_X_DICTATION_SEGMENT': str(index), 'HTTP_X_DICTATION_KEY': str(uuid.uuid4()) if key is None else key,
-                'CONTENT_TYPE': 'application/octet-stream'}
+                'CONTENT_TYPE': 'application/octet-stream',
+                'HTTP_X_DICTATION_START': str(dictation.client_key) if start is None else start}
         meta.update({f'HTTP_{name.upper().replace("-", "_")}': value for name, value in headers.items()})
         return (client or self.client).post(f'/api/dictations/{dictation.pk}/segments', data,
                                             content_type='application/octet-stream', **meta)
 
-    def finish(self, dictation, count, total, capture='0,0', client=None):
+    def finish(self, dictation, count, total, capture='0,0', client=None, start=None):
         return self.post_json(f'/api/dictations/{dictation.pk}/finish', {'segment_count': count, 'byte_total': total},
-                              client=client, HTTP_X_DICTATION_CAPTURE=capture)
+                              client=client, HTTP_X_DICTATION_CAPTURE=capture,
+                              HTTP_X_DICTATION_START=str(dictation.client_key) if start is None else start)
 
     def records(self, **filters):
         return list(models.AccessRecord.objects.filter(**filters).order_by('created_at', 'pk'))

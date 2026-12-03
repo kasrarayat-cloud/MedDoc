@@ -25,6 +25,7 @@ CONTRACT = json.loads((APP_ROOT / 'ops' / 'verification' / 'dictation-contract.j
 SEGMENTS_LOCATION = ('~', '^/api/dictations/[0-9a-f-]+/segments$')
 DICTATION_PATHS = ('/dictation/', '/api/dictations', f'/api/dictations/{UUID}', f'/api/dictations/{UUID}/segments',
                    f'/api/dictations/{UUID}/finish', f'/api/dictations/{UUID}/audio', f'/api/dictations/{UUID}/transcript',
+                   f'/api/dictations/{UUID}/transcribe-again',
                    f'/api/dictations/{UUID}/note', f'/api/dictations/{UUID}/write-again', f'/api/dictations/{UUID}/sign',
                    f'/api/dictations/{UUID}/files/pdf', f'/api/dictations/{UUID}/files/docx',
                    f'/api/dictations/{UUID}/discard', '/api/dictation-print-name')
@@ -105,7 +106,8 @@ class RouteWordTests(unittest.TestCase):
         self.assertGreaterEqual(len(routes), 14)
         words = {segment for route in routes for segment in route.split('/') if segment and not segment.startswith('<')}
         self.assertEqual(words, {'dictation', 'api', 'dictations', 'segments', 'finish', 'audio', 'transcript', 'note',
-                                 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard', 'dictation-print-name'})
+                                 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard', 'dictation-print-name',
+                                 'transcribe-again'})  # the review repair's FAIL-5
         self.assertLessEqual(words, set(install.ROUTE_WORDS))
         self.assertNotIn('dictation-settings', install.ROUTE_WORDS)  # revision 5: no settings route (V1-D-3)
 

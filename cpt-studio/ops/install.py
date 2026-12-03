@@ -1416,7 +1416,9 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'credit-limit',
                # Dictation Studio (DS-14, D-DB-12): every fixed word of dictation/urls.py, which the test reads too
                'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript',
-               'note', 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard')
+               'note', 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard',
+               # the review repair (laneINT2/REVIEW-REPAIR-1.md, FAIL-5): a failed transcription's Try again
+               'transcribe-again')
 _SEGMENT = (r'(?:' + '|'.join(re.escape(word) for word in ROUTE_WORDS) + rf'|{_UUID}'
             r'|[a-z0-9_-]{1,64}\.[0-9a-f]{12}\.(?:css|js|mjs|svg|png|ico|woff2?|ttf|txt|map|json)(?:\.gz|\.br)?)')
 _PATH = rf'/(?:{_SEGMENT}(?:/{_SEGMENT})*/?)?'

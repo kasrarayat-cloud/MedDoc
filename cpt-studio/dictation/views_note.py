@@ -27,6 +27,11 @@ counts and sha256 values only (DS-D-41).
   and both files, stored; the NoteSignature, the NoteFile rows (named by lane R's reference and versioned by its
   renderers), and lane R's hand-off, which checks N13 (the coded text is the signed text) and writes the one
   DictationLink. A dictation is signed once: a second Sign (a double click, another tab) answers the first signature.
+  Billing never refuses a signature (FAIL-1 of the review repair; the owner's told default, D551): while the practice's
+  uploads are paused the hand-off writes nothing and the note is signed with its coding waiting (dictation.coding_waits,
+  the billing reason), which the dictation loop hands off, charged like an upload, once they start again. Each of the
+  three routes first goes through lane A's one scope (dictation.reads.scoped), so another member's or practice's probe
+  is the missing one's 404 with its refused AccessRecord (ACC-5).
 """
 import hashlib
 import logging
@@ -44,7 +49,7 @@ from studio import api as house_api
 from studio import audit
 from studio.fable.document import canonical_text
 
-from . import audio_store, handoff, library, printzone
+from . import audio_store, handoff, library, printzone, reads
 from . import models as dm
 from .note import checks, compose
 from .note.schema import UNSTORABLE, field
@@ -88,9 +93,17 @@ def _shape_error():
 
 # --- note_edit --------------------------------------------------------------------------------------------------------
 
+def _probe_recorded(request, dictation_id, route):
+    """ACC-5 (the review repair): lane A's one scope first - another member's or practice's dictation is the missing
+    one's 404 with its refused AccessRecord written, outside any transaction, so probing shows in the reads
+    (dictation.reads.scoped; the contract's who_may_read, DS-10). The act then locks its own row again by id."""
+    reads.scoped(request, dictation_id, kind=reads.DETAIL, route=route)
+
+
 @require_POST
 def note_edit(request, dictation_id):
     """The doctor's edits and resolutions of the current draft, appended; answers ids and counts only."""
+    _probe_recorded(request, dictation_id, 'note')
     data = house_api._payload(request)
     if set(data) != {'draft', 'op'} or type(data['draft']) is not int or not isinstance(data['op'], dict):
         raise _shape_error()
@@ -141,6 +154,7 @@ def _enabled(template_id):
 @require_POST
 def write_again(request, dictation_id):
     """A new note run (a paid write_note job inside the ceiling), in the same or the other template."""
+    _probe_recorded(request, dictation_id, 'write-again')
     data = house_api._payload(request)
     if set(data) != {'template'} or not isinstance(data['template'], str):
         raise _shape_error()
@@ -230,6 +244,7 @@ def _discard_files(stored):
 @require_POST
 def sign(request, dictation_id):
     """Sign the note the page showed (its sha256), print both files and hand the signed text to CPT Studio's coding."""
+    _probe_recorded(request, dictation_id, 'sign')
     data = house_api._payload(request)
     shown = data.get('shown_sha256')
     if set(data) != {'shown_sha256'} or not isinstance(shown, str) or not _SHA256.fullmatch(shown):
@@ -320,19 +335,30 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
             download_name=note_document.download_name(document, fmt),
             renderer_version=(note_pdf if fmt == dm.NoteFile.PDF else note_docx).VERSION)
     # lane R's hand-off makes the coded document exactly as a paste of the signed text, checks N13 and writes the
-    # one DictationLink itself (its one-to-one refuses a second)
-    revision = handoff.hand_off(dictation=dictation, signature=signature, text=text, membership=membership,
-                                user=request.user, service_date=evaluation.composition['service_date'],
-                                insurance=evaluation.composition['insurance'])
-    if getattr(revision, 'pasted_text', None) != text:
-        raise _SignFailed('n13')
-    if not dm.DictationLink.objects.filter(dictation=dictation, signature=signature, revision=revision,
-                                           text_sha256=signature.text_sha256).exists():
-        raise _SignFailed('link')
+    # one DictationLink itself (its one-to-one refuses a second). Billing never blocks the signature (FAIL-1; the
+    # owner's told default, D551): while the practice's uploads are paused, the hand-off writes nothing and its coding
+    # waits - the dictation loop hands it off, charged like an upload, once they start again
+    try:
+        revision = handoff.hand_off(dictation=dictation, signature=signature, text=text, membership=membership,
+                                    user=request.user, service_date=evaluation.composition['service_date'],
+                                    insurance=evaluation.composition['insurance'])
+        waits = ''
+    except handoff.CodingWaits as paused:
+        revision, waits = None, paused.code
+    if revision is not None:
+        if getattr(revision, 'pasted_text', None) != text:
+            raise _SignFailed('n13')
+        if not dm.DictationLink.objects.filter(dictation=dictation, signature=signature, revision=revision,
+                                               text_sha256=signature.text_sha256).exists():
+            raise _SignFailed('link')
     dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.SIGNED, signed_at=signed_at,
                                                         last_change_at=signed_at)
     audit.record(membership.workspace, 'dictation.signed', actor=request.user, dictation=str(dictation.pk),
                  signature=str(signature.pk), files=len(files))
-    audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter, actor=request.user,
-                 dictation=str(dictation.pk), signature=str(signature.pk), revision=str(revision.pk))
+    if revision is not None:
+        audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter, actor=request.user,
+                     dictation=str(dictation.pk), signature=str(signature.pk), revision=str(revision.pk))
+    else:
+        audit.record(membership.workspace, 'dictation.coding_waits', actor=request.user, dictation=str(dictation.pk),
+                     signature=str(signature.pk), billing=waits)
     return _answer(dictation, signature)

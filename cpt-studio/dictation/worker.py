@@ -3,7 +3,9 @@ V1-D-22). studio/jobs.py is not edited: its patterns are copied here.
 
 - start(stopping, done=None): called by studio/management/commands/run_worker.py before the coder's jobs.work(...),
   whatever the switch says (the sweeps run while it is off). It starts the loop thread - each tick: dictation.sweeps.run
-  (F2's), the stale sweep, the vendor-copy drain, then a beat of its own WorkerBeat row (studio.jobs.beat with
+  (F2's), the stale sweep, the waiting hand-offs (dictation.handoff.hand_off_waiting: a note signed while its practice's
+  uploads were paused, FAIL-1 of the review repair), the vendor-copy drain, then a beat of its own WorkerBeat row
+  (studio.jobs.beat with
   name='dictation') - and CONCURRENT_DICTATIONS dictation threads, each claiming one DictationJob at a time. Returns
   the threads run_worker joins (with the loop's own stop as `.stop`). They end when the worker stops (``stopping``) or
   run_worker's loop has returned (``done``), each after its current job. The dictation threads claim nothing before the
@@ -35,7 +37,9 @@ the vendor's duration more than 1,000 ms over ours marks the run (`duration_mism
 THE STALE SWEEP (sites 3 and 4 of V1-D-22's no_id row; the coder's `_settle_in_flight` and mark_stale's orphans): a
 running job no thread of this process runs, older than STALE_JOB_SECONDS (every one at the loop's first tick: one
 worker process runs), has its runs settled - `sending` to `unknown` with its no_id row (a speech run), `reserved` to
-`not_sent` - and its dictation, still in the stage's state, failed; a run left `sending` or `reserved` older than
+`not_sent` - and its dictation, still in the stage's state, failed; but a transcribe job whose speech run already
+SUCCEEDED (the answer paid for and stored, the transcript not yet) is queued again instead, and the stage reuses that
+answer, never resending it (FAIL-6 of the review repair; the coder's MONEY-2 rule); a run left `sending` or `reserved` older than
 STALE_RUNNING_SECONDS with no running job of its dictation started before it is settled the same way.
 
 THE DRAIN (V1-D-22): only while DICTATION_VENDOR_DELETE is `delete`, and only for queue rows that name a transcription
@@ -73,7 +77,7 @@ from studio import audit, security_events
 from studio import jobs as house_jobs
 from studio import models as house
 
-from . import access, audio_store, jobs, sweeps
+from . import access, audio_store, handoff, jobs, sweeps
 from . import models as dm
 from .note import stage as note_stage
 from .speech import audio, client, contract, elevenlabs, pricing
@@ -264,7 +268,9 @@ def run_job(job, *, now=None):
         state = Job.UNKNOWN if exc.kind == jobs.UNKNOWN_KIND else Job.FAILED
         error, result = exc.text, {'failure_kind': exc.kind}
     except Exception as exc:  # noqa: BLE001 - logged; recorded with fixed words
-        log.exception('dictation job %s failed unexpectedly (%s)', job.pk, type(exc).__name__)
+        # the error's type only, never its message or traceback: a database error's message can carry the statement's
+        # literals, the dictated words among them (ACC-2 of the review repair)
+        log.error('dictation job %s failed unexpectedly (%s)', job.pk, type(exc).__name__)
         state, error, result = Job.FAILED, UNEXPECTED_ERROR.format(kind=job.kind), {}
         _abandon(job, jobs.FAILED_KIND)
     if queued_again:
@@ -537,6 +543,17 @@ def _settle_in_flight(runs, *, now) -> int:
     return len(sending)
 
 
+def _paid_answer_waits(job) -> bool:
+    """A transcribe job whose dictation is still transcribing with no machine transcript, while a succeeded speech run
+    of it holds the vendor's answer (FAIL-6)."""
+    return (job.kind == Job.TRANSCRIBE
+            and dm.Dictation.objects.filter(pk=job.dictation_id, state=dm.Dictation.TRANSCRIBING).exists()
+            and not dm.TranscriptVersion.objects.filter(dictation_id=job.dictation_id,
+                                                        kind=dm.TranscriptVersion.MACHINE).exists()
+            and Run.objects.filter(dictation_id=job.dictation_id, purpose=Run.TRANSCRIBE,
+                                   state=Run.SUCCEEDED).exists())
+
+
 def mark_stale(*, now=None, startup=False) -> dict:
     """Settle the jobs and runs a dead thread or process left (see the module); counts only."""
     now = now or timezone.now()
@@ -553,6 +570,14 @@ def mark_stale(*, now=None, startup=False) -> dict:
             runs = Run.objects.filter(Q(job_id=job.pk) | Q(job__isnull=True, dictation_id=job.dictation_id,
                                                          state__in=(Run.RESERVED, Run.SENDING), created_at__gte=since))
             sending = _settle_in_flight(runs, now=now)
+            if not sending and _paid_answer_waits(job):
+                # FAIL-6 (the review repair): the stage died after its send succeeded and was settled, before the
+                # transcript was stored - the paid answer is reused by the job run again (stage_transcribe's _reused),
+                # never resent and never failed (the coder's MONEY-2 rule: a stage whose sends succeeded is resumed)
+                if Job.objects.filter(pk=job.pk, state=Job.RUNNING).update(state=Job.QUEUED, started_at=None,
+                                                                         beat_at=None):
+                    swept += 1
+                continue
             changed = Job.objects.filter(pk=job.pk, state=Job.RUNNING).update(
                 state=Job.UNKNOWN if sending else Job.FAILED, finished_at=now,
                 error=('The worker stopped while this stage was sending.' if sending else
@@ -626,6 +651,8 @@ def tick(now, *, claims=True, startup=False, should_stop=None, engine=None, betw
     counts = {}
     steps = (('sweeps', lambda: sweeps.run(now)),
              ('stale', lambda: mark_stale(now=now, startup=startup)),
+             # FAIL-1: the signed notes whose coding waited for the practice's uploads (dictation.handoff)
+             ('handoffs', lambda: handoff.hand_off_waiting(now)),
              ('drain', lambda: drain_vendor_copies(engine if engine is not None else client.engine(), now=now,
                                                    between=between)))
     for name, step in steps:

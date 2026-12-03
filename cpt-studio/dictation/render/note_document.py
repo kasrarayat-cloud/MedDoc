@@ -70,9 +70,11 @@ PDF_FONTS = (physician_pdf.BODY, physician_pdf.BODY_SEMI)
 SYNTHETIC_LINE = 'Synthetic data - Not for clinical use'
 MARK = 'QuillMD Dictation Studio'
 SEPARATOR = ' \u00b7 '  # the running header's separator, as the house report's header draws it
-# Letters written right to left (Unicode bidirectional classes R and AL: Hebrew, Arabic, ...). ReportLab draws text in
-# its stored order with no bidirectional layout, so a run of them would print in another order than the page shows it.
-RIGHT_TO_LEFT = ('R', 'AL')
+# Letters written right to left (Unicode bidirectional classes R and AL: Hebrew, Arabic, ...) and Arabic digits (AN:
+# ID-2 of the review repair - "Room 3 15" typed in Arabic-Indic digits is drawn "Room 15 3" by a browser, which
+# reorders AN runs around a space or a hyphen). ReportLab draws text in its stored order with no bidirectional
+# layout, so a run of them would print in another order than the page shows it.
+RIGHT_TO_LEFT = ('R', 'AL', 'AN')
 # The note's reference: 'DS-' and five characters of Crockford's base32 from the signature's id (SPEC 3.8, "DS-7Q2K9").
 _REFERENCE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
@@ -162,6 +164,10 @@ def printable_problem(text) -> str | None:
         return "a character Word's XML does not allow"
     if any(unicodedata.bidirectional(ch) in RIGHT_TO_LEFT for ch in text):
         return 'right-to-left text, which the PDF would show in another order'
+    # ID-4 (the review repair): ReportLab's paragraph joins every run of white space into one space (a no-break space
+    # aside), so two spaces, or any other white space, would print other than signed
+    if '  ' in text or any(ch.isspace() and ch not in ' \u00a0' for ch in text):
+        return 'white space the PDF would print as one space'
     if physician_pdf.blank(text):
         return 'prints no ink'
     return None

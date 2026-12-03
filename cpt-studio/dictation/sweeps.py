@@ -14,9 +14,15 @@ V1-D-11's grants; V1-D-22's queue rows and the Discard lock).
 - discard(dictation, by): the doctor's Discard (SPEC 3.3; V1-D-22). It locks the dictation (select_for_update, as
   studio.jobs._locked does; the dictation's row alone, never its practice's) and refuses, writing nothing (DiscardRefused, which lane A answers 409), while a run of it is
   reserved or sending - a speech run, as V1-D-22 writes, and a note run too, whose ledger row a deletion would take away
-  - while a hold one of its runs set still stands (deleting it would lift a hold of the whole vendor account), for a
-  signed dictation (it became a document) and for anyone but its author; else it deletes the dictation at once, which
-  cancels a queued send (its job row goes with it).
+  - for a signed dictation (it became a document) and for anyone but its author; else it deletes the dictation at once,
+  which cancels a queued send (its job row goes with it). The act's one dictation.discarded audit row is lane A's (the
+  contract; ACC-4 of the review repair).
+- keep_holds (the review repair, FAIL-4 and ACC-1): a dictation one of whose runs set a vendor hold that still stands
+  is deleted like any other - at once by Discard, by the unsigned sweep at its window - never kept past it: first its
+  runs, scrubbed to ids, states, counts and hashes, move with their holds to a hold anchor of its practice (a Dictation
+  of no author, no typed field, no audio and no text, state HELD_ANCHOR, which no route answers), so the account's hold
+  stands until an operator releases it (DS-D-11), and the anchor goes at the unsigned sweep once none of its holds
+  stands.
 
 Every deletion writes, in the deleting transaction, one VendorCopyDeletion row per speech run that holds a
 transcription_id (V1-D-22; queue_vendor_copies) and none for a run without one - the worker alone writes the no_id rows.
@@ -30,6 +36,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.utils import timezone
 
 from studio import audit, security_events
 
@@ -63,10 +70,13 @@ DELETE_GRANT_TABLES = tuple(model._meta.db_table for model, _ in SWEEP_TABLES)
 ORPHAN_AGE = timedelta(hours=1)  # as studio.maintenance's orphan sweep of the originals
 IN_FLIGHT = (dm.DictationRun.RESERVED, dm.DictationRun.SENDING)
 
-# DiscardRefused's reasons, and the sentence lane A answers each with (409)
+# DiscardRefused's reasons, and the sentence lane A answers each with (409). HELD is never raised since the review
+# repair (a held dictation is discarded, its holds kept by keep_holds); the name stays for any caller that reads it.
 SENDING, HELD, SIGNED, NOT_AUTHOR, GONE = 'sending', 'held', 'signed', 'not_author', 'gone'
+WRITING = 'writing'  # a note run in flight (ACC-3: never answered "Transcribing")
 DISCARD_REFUSALS = {
     SENDING: 'Transcribing. You can discard it when this ends.',
+    WRITING: 'Writing the note. You can discard it when this ends.',
     HELD: 'This dictation cannot be discarded until the speech service is available again.',
     SIGNED: 'A signed note cannot be discarded.',
     NOT_AUTHOR: 'Not found.',
@@ -136,6 +146,27 @@ def standing_holds(dictations) -> int:
     return dm.DictationHold.objects.filter(run__dictation_id__in=_ids(dictations), release__isnull=True).count()
 
 
+HELD_ANCHOR = 'held'  # Dictation.state of a hold anchor (keep_holds): no author, no text, no audio, never shown
+# the run fields that may hold what was dictated or written (a note request holds the confirmed words; an answer the
+# transcript or the note) or free words: emptied when a run moves to a hold anchor
+_SCRUBBED = {'request_body': {}, 'response_bytes': b'', 'error': '', 'usage': {}, 'usage_basis': '',
+             'job': None, 'requested_by': None}
+
+
+def keep_holds(locked, now) -> int:
+    """Before ``locked`` (a dictation, locked, not an anchor) is deleted: when a hold one of its runs set still stands,
+    its runs - scrubbed (_SCRUBBED) - and so their holds move to a new hold anchor of its practice (see the module), and
+    the count moved is returned; 0, nothing written, when none stands. In the caller's transaction, after its vendor
+    copies are queued (their rows name the dictation and the runs by id)."""
+    if not standing_holds([locked.pk]):
+        return 0
+    anchor = dm.Dictation.objects.create(
+        workspace_id=locked.workspace_id, author=None, client_key=uuid.uuid4(), attested_at=now, attested_by=None,
+        template_id='', template_version=0, template_sha256='', typed={}, state=HELD_ANCHOR, failure_kind='hold',
+        mic_settings={}, last_change_at=now)
+    return dm.DictationRun.objects.filter(dictation_id=locked.pk).update(dictation=anchor, **_SCRUBBED)
+
+
 def _unlink_after_commit(action, workspace_id, dictation_id):
     """Unlink files once the deleting transaction has committed; a failure is logged by type and left to the orphan
     sweep (never raised: the rows are gone)."""
@@ -160,16 +191,18 @@ def discard(dictation, by):
         if locked.signed_at is not None or locked.state == dm.Dictation.SIGNED:
             raise DiscardRefused(SIGNED)
         if in_flight([locked.pk]):
-            raise DiscardRefused(SENDING)
-        if standing_holds([locked.pk]):
-            raise DiscardRefused(HELD)
+            writing = dm.DictationRun.objects.filter(dictation_id=locked.pk, state__in=IN_FLIGHT,
+                                                     purpose=dm.DictationRun.WRITE_NOTE).exists()
+            raise DiscardRefused(WRITING if writing else SENDING)
+        if locked.state == HELD_ANCHOR:
+            raise DiscardRefused(GONE)
         cancelled = dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.QUEUED).count()
         copies = queue_vendor_copies([locked.pk], dm.VendorCopyDeletion.DISCARD)
+        kept = keep_holds(locked, timezone.now())
         deleted = delete_dictations([locked.pk])
-        audit.record(locked.workspace, 'dictation.discarded', actor=by, dictation=str(locked.pk),
-                     rows=sum(deleted.values()), jobs_cancelled=cancelled, vendor_copies_queued=copies)
         _unlink_after_commit(audio_store.remove_dictation, locked.workspace_id, locked.pk)
-    return {'rows': sum(deleted.values()), 'jobs_cancelled': cancelled, 'vendor_copies_queued': copies}
+    return {'rows': sum(deleted.values()), 'jobs_cancelled': cancelled, 'vendor_copies_queued': copies,
+            'runs_kept_for_holds': kept}
 
 
 def _delete_audio(pk, now, cut) -> str:
@@ -189,7 +222,7 @@ def _delete_audio(pk, now, cut) -> str:
     return 'deleted'
 
 
-def _expire(pk, cut) -> str:
+def _expire(pk, cut, now=None) -> str:
     """The unsigned sweep of one dictation: 'expired', 'in_flight' (a send no deletion meets), 'held' (a hold its runs
     set still stands) or 'skipped' (locked by another, or changed since and no longer due)."""
     with transaction.atomic():
@@ -199,9 +232,11 @@ def _expire(pk, cut) -> str:
             return 'skipped'
         if in_flight([pk]):
             return 'in_flight'
-        if standing_holds([pk]):
-            return 'held'
+        if locked.state == HELD_ANCHOR and standing_holds([pk]):
+            return 'held'  # an anchor goes once none of its holds stands
         copies = queue_vendor_copies([pk], dm.VendorCopyDeletion.SWEEP)
+        if locked.state != HELD_ANCHOR:
+            keep_holds(locked, now or timezone.now())  # the doctor's dictation goes at its window, held or not (ACC-1)
         deleted = delete_dictations([pk])
         audit.record(locked.workspace, 'dictation.expired', dictation=str(pk), rows=sum(deleted.values()),
                      vendor_copies_queued=copies)
@@ -321,7 +356,7 @@ def run(now):
     due = dm.Dictation.objects.filter(signed_at__isnull=True, last_change_at__lte=unsigned_cut)
     for pk in due.order_by('last_change_at', 'pk').values_list('pk', flat=True):
         try:
-            outcome = _expire(pk, unsigned_cut)
+            outcome = _expire(pk, unsigned_cut, now)
         except Exception as exc:  # noqa: BLE001 - as above
             log.error('the unsigned sweep of a dictation failed (%s)', type(exc).__name__)
             counts['failed'] += 1

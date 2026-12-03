@@ -33,6 +33,15 @@ the same text makes it:
 
 It returns the revision. It imports studio.intake, studio.jobs and studio.fable.document, and edits none of them; it
 logs nothing, and the rows it writes hold ids, hashes and fixed words only.
+
+BILLING NEVER BLOCKS A SIGNATURE (FAIL-1 of the review repair; the owner's told default, D551: a signature is never
+blocked, a dictated note's coding is charged like an upload, no separate dictation price). Under BILLING=enforce a
+practice whose uploads are paused has studio.billing.check_upload refuse the document inside intake's own savepoint,
+before anything of it is written: hand_off then raises CodingWaits - the one failure that does not doom the signing
+transaction - and the signature and its files commit with no document yet. hand_off_waiting(), a step of the dictation
+loop's every tick, hands each such signed note off once billing admits it: the same checks, the same paste of the
+signature's own text, its service date and insurance re-derived from the immutable typed form and [Edit]s exactly as
+lane N composed them (coding_context); intake writes its billable row as for any upload, so it is charged like one.
 """
 from __future__ import annotations
 
@@ -44,18 +53,32 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from studio import intake, jobs
+import logging
+
+from studio import audit, billing, intake, jobs
 from studio import models as studio_models
 from studio.fable import document as fable_document
 
 from . import access, printzone
-from .models import DictationLink
+from .models import Dictation, DictationLink, NoteEdit, NoteSignature
 from .render import note_document
+
+log = logging.getLogger(__name__)
+WAITING_BATCH = 20  # the waiting hand-offs a tick tries at most
 
 REFUSED_TEXT = 'The signed note could not be sent for coding, so nothing was signed. Try again.'
 # the one date form the API reads (studio.api._DATE): date.fromisoformat alone also reads a basic or week date
 _DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 TITLE_MAX = 160  # studio.models.Encounter.title
+
+
+class CodingWaits(Exception):
+    """Billing paused the practice's uploads (studio.billing.Refused, ``code`` its reason): nothing of the document was
+    written, the signature goes on, and its coding waits for hand_off_waiting (FAIL-1)."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 class HandOffRefused(Exception):
@@ -131,6 +154,8 @@ def hand_off(*, dictation, signature, text, membership, user, service_date, insu
         raise HandOffRefused('not_in_transaction')
     try:
         return _hand_off(dictation, signature, text, membership, user, service_date, insurance)
+    except CodingWaits:
+        raise  # billing's pause: intake's savepoint wrote nothing, and the signature commits without its document yet
     except BaseException:
         # any failure dooms the signing transaction, even when a caller catches it inside its block: the signature and
         # its files never commit without the document they became
@@ -146,6 +171,8 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
     try:
         encounter = intake.create_encounter(membership=membership, user=user, title=title, service_date=service,
                                             insurance=insured, text=text, client_key=signature.pk)
+    except billing.Refused as paused:
+        raise CodingWaits(paused.code) from None
     except (intake.DuplicateUpload, intake.UploadKeyRefused):
         raise HandOffRefused('encounter_exists') from None
     except ValidationError:
@@ -160,3 +187,60 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
         raise HandOffRefused('coded_document_differs')
     DictationLink.objects.create(dictation=dictation, signature=signature, revision=revision, text_sha256=digest)
     return revision
+
+
+def coding_context(dictation, signature) -> tuple:
+    """(service_date, insurance) of a signed note, as lane N's composition gave them at signing (V1-D-19: the typed
+    form as started with every [Edit] applied; dictation.note.checks, `field` acts in their order): the dictation's
+    typed form and the signed draft's edits are append-only, so they read the same at any later tick."""
+    from .note import checks
+    typed = dict(dictation.typed or {})
+    for op in NoteEdit.objects.filter(draft_id=signature.draft_id).order_by('id').values_list('op', flat=True):
+        if isinstance(op, dict) and op.get('op') == 'field' and op.get('field') in checks.FIELDS:
+            typed[op['field']] = op.get('value', '')
+    service = typed.get('date_of_service', '')
+    return (service if not checks.field_problem('date_of_service', service) else ''), typed.get('insurance', '')
+
+
+def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:
+    """One pass of the dictation loop (FAIL-1): each signed note whose coding waits (no DictationLink), oldest signed
+    first, handed off in a transaction of its own under its dictation's lock (skip_locked) - its signature's own text,
+    its doctor's membership, its coding_context - while billing admits it; billing's pause leaves it waiting with
+    nothing written, a closed practice's is left as it is (the coding path starts nothing for one), and any other
+    refusal is logged by its fixed code and tried again at a later tick. Counts only."""
+    from .note import checks  # noqa: F401 - loaded before any transaction
+    counts = {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0}
+    waiting = list(Dictation.objects.filter(state=Dictation.SIGNED, link__isnull=True)
+                   .order_by('signed_at', 'pk').values_list('pk', 'workspace_id')[:limit])
+    for pk, workspace_id in waiting:
+        if studio_models.Workspace.objects.filter(pk=workspace_id, closed_at__isnull=False).exists():
+            counts['closed'] += 1
+            continue
+        try:
+            with transaction.atomic():
+                locked = (Dictation.objects.select_for_update(skip_locked=True, of=('self',))
+                          .filter(pk=pk, state=Dictation.SIGNED).first())
+                if locked is None or DictationLink.objects.filter(dictation_id=pk).exists():
+                    continue
+                signature = NoteSignature.objects.get(dictation_id=pk)
+                membership = (studio_models.Membership.objects.select_related('user', 'workspace')
+                              .filter(user_id=locked.author_id, workspace_id=locked.workspace_id).first())
+                if membership is None:
+                    raise HandOffRefused('not_the_practice')
+                service, insured = coding_context(locked, signature)
+                revision = hand_off(dictation=locked, signature=signature, text=signature.text, membership=membership,
+                                    user=membership.user, service_date=service, insurance=insured)
+                audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter,
+                             dictation=str(pk), signature=str(signature.pk), revision=str(revision.pk), waited=True)
+            counts['handed_off'] += 1
+        except CodingWaits:
+            counts['waiting'] += 1
+        except HandOffRefused as refused:
+            log.warning('a waiting hand-off of dictation %s was refused (%s); a later tick tries again', pk,
+                        refused.reason)
+            counts['refused'] += 1
+        except Exception as failed:  # noqa: BLE001 - its type only (never a message: ACC-2); a later tick tries again
+            log.error('a waiting hand-off of dictation %s failed (%s); a later tick tries again', pk,
+                      type(failed).__name__)
+            counts['refused'] += 1
+    return counts

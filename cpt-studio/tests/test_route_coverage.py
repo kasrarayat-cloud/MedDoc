@@ -123,6 +123,7 @@ NO_PHI_ROUTES = {
     'dictation.views.segments': f'{ACT} (a piece of the recording stored; it answers its id, index, size and sha256)',
     'dictation.views.finish': f'{ACT} (the recording closed and its transcription queued; ids, counts and a sha256)',
     'dictation.views.transcript': f'{ACT} (the confirmed words stored and the note queued; ids, counts and a sha256)',
+    'dictation.views.transcribe_again': f'{ACT} (a failed transcription queued again; ids and the state)',
     'dictation.views.discard': f'{ACT} (an unsigned dictation removed; it answers its id)',
     'dictation.views.print_name': f'{ACT} (the doctor\'s own name to print stored; it answers the row\'s id, never the '
                                   'name)',

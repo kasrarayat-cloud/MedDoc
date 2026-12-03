@@ -22,7 +22,7 @@ from django.db import connection, transaction
 from django.db.utils import ProgrammingError
 from django.test import TestCase, override_settings
 
-from dictation import audio_store, printzone, sweeps
+from dictation import audio_store, jobs, printzone, sweeps
 from dictation import models as dm
 from studio import models
 from tests import dictation_support as ds
@@ -179,18 +179,30 @@ class UnsignedSweepTests(SweepCase):
         self.assertEqual(printzone.deletion_day(changed, 30), printzone.day(NOW + 19 * DAY))
         self.assertEqual(self.sweep(NOW + 19 * DAY + SECOND)['expired'], 1)
 
-    def test_a_send_in_flight_or_a_standing_hold_keeps_it_for_a_later_tick(self):
+    def test_a_send_in_flight_keeps_it_and_a_standing_hold_moves_to_an_anchor_while_the_dictation_goes(self):
+        """ACC-1 (the review repair): a dictation whose own run set a vendor hold still standing goes at its window
+        like any other - audio, words and rows - and the hold stands on a hold anchor (no author, no text, no audio),
+        which the sweep deletes once the hold is released and its own window has passed."""
         sending = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING, now=NOW - 31 * DAY)
         ds.speech_run(sending, state=dm.DictationRun.SENDING, now=NOW - 31 * DAY)
         held = ds.dictation(self.membership, state=dm.Dictation.FAILED, now=NOW - 31 * DAY)
+        self.with_audio(held)
         refused = ds.speech_run(held, state=dm.DictationRun.FAILED, transcription_id='', now=NOW - 31 * DAY)
         hold = dm.DictationHold.objects.create(account='elevenlabs', reason='auth', http_status=401, run=refused)
         counts = self.sweep()
-        self.assertEqual((counts['expired'], counts['skipped_in_flight'], counts['skipped_held']), (0, 1, 1))
-        self.assertTrue(dm.Dictation.objects.filter(pk__in=[sending.pk, held.pk]).count() == 2)
+        self.assertEqual((counts['expired'], counts['skipped_in_flight'], counts['skipped_held']), (1, 1, 0))
+        self.assertTrue(dm.Dictation.objects.filter(pk=sending.pk).exists())
+        self.assertFalse(dm.Dictation.objects.filter(pk=held.pk).exists())
+        self.assertFalse(self.folder(held).exists())
+        anchor = dm.Dictation.objects.get(runs=refused)
+        self.assertEqual((anchor.author_id, anchor.state, anchor.typed, anchor.workspace_id),
+                         (None, sweeps.HELD_ANCHOR, {}, held.workspace_id))
+        self.assertTrue(jobs.standing_holds('elevenlabs').filter(pk=hold.pk).exists())
         dm.DictationHoldRelease.objects.create(hold=hold, released_by=ds.OPERATOR, note='synthetic release')
-        self.assertEqual(self.sweep()['expired'], 1)  # released: the hold and its release go with it
+        self.assertEqual(self.sweep()['expired'], 0)  # the anchor's own window first
+        self.assertEqual(self.sweep(NOW + 31 * DAY)['expired'], 1)  # released and due: the hold and its release go
         self.assertFalse(dm.DictationHold.objects.filter(pk=hold.pk).exists())
+        self.assertFalse(dm.Dictation.objects.filter(pk=anchor.pk).exists())
 
 
 class OrphanSweepTests(SweepCase):
@@ -303,8 +315,11 @@ class DiscardTests(SweepCase):
                 files = self.files(dictation)
                 with self.assertRaises(sweeps.DiscardRefused) as refused:
                     self.discard(dictation)
-                self.assertEqual(refused.exception.reason, sweeps.SENDING)
-                self.assertEqual(refused.exception.message, 'Transcribing. You can discard it when this ends.')
+                # each in its own words (ACC-3 of the review repair): a note run in flight is never "Transcribing"
+                writing = purpose == dm.DictationRun.WRITE_NOTE
+                self.assertEqual(refused.exception.reason, sweeps.WRITING if writing else sweeps.SENDING)
+                self.assertEqual(refused.exception.message, 'Writing the note. You can discard it when this ends.'
+                                 if writing else 'Transcribing. You can discard it when this ends.')
                 self.assert_untouched(dictation, files)
                 self.assertTrue(dm.DictationRun.objects.filter(pk__in=[done.pk, run.pk]).count() == 2)
 
@@ -312,14 +327,13 @@ class DiscardTests(SweepCase):
         dictation = self.unsigned(dm.Dictation.TRANSCRIBING)
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.TRANSCRIBE)
         answer = self.discard(dictation)
-        self.assertEqual((answer['jobs_cancelled'], answer['vendor_copies_queued']), (1, 0))
+        self.assertEqual((answer['jobs_cancelled'], answer['vendor_copies_queued'], answer['runs_kept_for_holds']),
+                         (1, 0, 0))
         self.assertFalse(dm.DictationJob.objects.filter(pk=job.pk).exists())
         self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
         self.assertFalse(self.folder(dictation).exists())
-        event = models.AuditEvent.objects.get(event='dictation.discarded')
-        self.assertEqual((event.actor_id, event.workspace_id, event.data['dictation']),
-                         (self.doctor.pk, self.ws.pk, str(dictation.pk)))
-        self.assertEqual(set(event.data), {'dictation', 'rows', 'jobs_cancelled', 'vendor_copies_queued'})
+        # the act's one dictation.discarded row is lane A's (the contract): F2 writes none (ACC-4 of the review repair)
+        self.assertFalse(models.AuditEvent.objects.filter(event='dictation.discarded').exists())
 
     def test_after_a_send_answered_with_an_id_one_row_names_it(self):
         dictation = self.unsigned()
@@ -340,15 +354,25 @@ class DiscardTests(SweepCase):
         with self.assertRaises(sweeps.DiscardRefused) as refused:
             self.discard(mine, other)
         self.assertEqual(refused.exception.reason, sweeps.NOT_AUTHOR)
+        # FAIL-4 (the review repair): a standing hold its own run set no longer stops the doctor's Discard - the
+        # dictation, its audio and its words go at once, and the hold stands on a hold anchor, its run scrubbed
+        succeeded = ds.speech_run(mine, now=NOW - DAY)
+        dm.DictationRun.objects.filter(pk=succeeded.pk).update(response_bytes=b'{"text": "ZZPATIENTZZ words"}',
+                                                               request_body={'synthetic': 'request'},
+                                                               error='synthetic words')
         failed = ds.speech_run(mine, state=dm.DictationRun.FAILED, transcription_id='', now=NOW - DAY)
         hold = dm.DictationHold.objects.create(account='elevenlabs', reason='quota', http_status=402, run=failed)
-        with self.assertRaises(sweeps.DiscardRefused) as refused:
-            self.discard(mine)
-        self.assertEqual(refused.exception.reason, sweeps.HELD)
-        self.assertTrue(dm.Dictation.objects.filter(pk=mine.pk).exists())
-        dm.DictationHoldRelease.objects.create(hold=hold, released_by=ds.OPERATOR, note='synthetic release')
-        self.discard(mine)
+        answer = self.discard(mine)
+        self.assertEqual((answer['runs_kept_for_holds'], answer['vendor_copies_queued']), (2, 1))
         self.assertFalse(dm.Dictation.objects.filter(pk=mine.pk).exists())
+        self.assertFalse(self.folder(mine).exists())
+        anchor = dm.Dictation.objects.get(runs=failed)
+        self.assertEqual((anchor.author_id, anchor.state, anchor.typed), (None, sweeps.HELD_ANCHOR, {}))
+        for run in dm.DictationRun.objects.filter(dictation=anchor):
+            self.assertEqual((bytes(run.response_bytes), run.request_body, run.error, run.job_id), (b'', {}, '', None))
+        self.assertTrue(jobs.standing_holds('elevenlabs').filter(pk=hold.pk).exists())
+        row = dm.VendorCopyDeletion.objects.get(dictation_id=mine.pk)  # queued under the dictation, before the move
+        self.assertEqual(row.run_id, succeeded.pk)
         with self.assertRaises(sweeps.DiscardRefused) as refused:
             self.discard(mine)
         self.assertEqual(refused.exception.reason, sweeps.GONE)

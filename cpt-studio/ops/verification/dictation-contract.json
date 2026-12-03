@@ -72,6 +72,7 @@
     "X-Dictation-Presses": {"route": "segments", "required": false, "pattern": "^(?:[0-9]{1,7}(?:,[0-9]{1,7}){0,399})?$", "meaning": "V1-D-24: for every take whose press is in this segment, its press as a sample offset into this segment's PCM (0-based; each below the segment's sample count); absent or empty for none. DICT-R-7 (laneINT2/WALK-REPAIR.md): a take is listed with the segment that holds its press, so its pre-roll may begin in the segment before (press less pre-roll below 0 here), as dictation.worker.take_starts_ms reads it"},
     "X-Dictation-Prerolls": {"route": "segments", "required": false, "pattern": "^(?:[0-9]{1,7}(?:,[0-9]{1,7}){0,399})?$", "meaning": "V1-D-24: the pre-roll each of those takes applied, in samples (at most DICTATION_PREROLL_MS x 16); exactly as many as X-Dictation-Presses"},
     "X-Dictation-Releases": {"route": "segments", "required": false, "pattern": "^(?:[0-9]{1,7}(?:,[0-9]{1,7}){0,399})?$", "meaning": "V1-D-24: for every take released in this segment, its last release as a sample offset into this segment's PCM (at most the segment's sample count). DICT-R-7: a release is listed with the segment that holds it, though the take's post-roll may run on into the next segment"},
+    "X-Dictation-Start": {"route": "segments", "required": true, "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "meaning": "PAGE-1 (laneINT2/REVIEW-REPAIR-1.md): the start key of the dictation the take was recorded for - the start's client_key, or the detail's client_key for a reopened dictation - on every segment and on Finish, so a take recorded on one Dictate screen is never stored in another dictation: absent or not a UUID 400 start_key_required, another dictation's 409 start_key_other, nothing stored"},
     "X-Dictation-Capture": {"route": "finish", "required": true, "pattern": "^[0-9]{1,6},[0-9]{1,6}$", "meaning": "V1-D-24's two counts: the takes whose sample count differs by more than 1% from their own clock plus their rolls as applied, then the takes with 0.1% or more of their samples at full scale"},
     "stored": "each segment's three offset headers verbatim on its AudioSegment (presses, prerolls, releases); the two capture counts on the Dictation (capture_drift_takes, capture_clipped_takes); never audio"
   },
@@ -116,27 +117,30 @@
     {
       "name": "detail", "method": "GET", "path": "/api/dictations/<id>", "view": "dictation.views.detail", "owner": "A", "contract": true, "read": "dictation.detail",
       "answer": {"status": [200], "keys": {
-        "id": "string", "state": {"ref": "state"}, "failure_kind": "string", "template": {"ref": "template"},
+        "id": "string", "state": {"ref": "state"}, "failure_kind": "string", "client_key": "string", "template": {"ref": "template"},
         "typed_as_started": {"ref": "typed"}, "times": {"ref": "times"}, "segments": {"items": {"ref": "segment_row"}},
         "audio": {"ref": "audio"},
         "transcript": {"keys": {"machine": {"ref": "machine_transcript"}, "doctor": {"ref": "doctor_transcript"}, "machine_sha256": "string?"}},
         "review": "any", "processing": {"ref": "processing"}, "files": {"ref": "files"}, "coded_document": "string?",
-        "print_name": {"ref": "print_name"}
+        "coding_waits": "boolean", "print_name": {"ref": "print_name"}
       }},
       "review": "lane N's dictation.note.compose.review_payload(dictation) for the current draft, embedded as returned; null while there is no draft. Recorded here by the sign repair (DICT-R-4; laneINT2/SIGN-REPAIR.md): this file's shape language has no union, so the key reads 'any' above and its value is exactly one of three types, chosen by its own flags and held so by tests/test_dictation_sign_path.py - types.review_signed when signed is true; types.review_unreadable when readable is false; else types.review. In types.review, `lines` is the shown text line by line (every line every key, '' or [] where it has none): joined by LF the texts are `shown_text`, whose sha256 is `shown_sha256` - the identity lines, then exactly the coding text's lines above its signature line, laid out by lane R's dictation/render/note_text.py (DICT-R-2, DICT-R-3); the page draws each line's text and nothing else in it, and hashes what it drew. `items` lists every must-act part but the list's entries (drawn from not_in_note and used_and_set_aside) and the fit (fit.misfit): each choice's `op` is exactly the act the note route takes for it, and its `text`, when not '', the key of `op` a box the doctor types into fills. `open_count` counts every open part, entries and the fit included; Sign is offered only while it is 0. `sign_box` holds the Sign box's three values (V1-D-19).",
       "transcript": "machine_sha256: the machine transcript's sha256 (transcript.machine.sha256, null while there is none) under the key the confirmation sends it back by, so the page's source never names the bare word the hygiene scan of the page bundle refuses (DICT-R-10; DS-32). machine: as lane W stored it (TranscriptVersion kind machine: text, words, segments in W's shape, sha256); doctor: as POST transcript stored it (segments@1: a new segment after each '.', '?' or '!' followed by a space and at each line break, labels S1..Sn, each with the time range of the machine words a word-level alignment maps into it or null; words are each segment's text split on white space, in label order, with their aligned times or null)",
       "typed_as_started": "the Dictate screen's six typed fields as the start stored them; once a draft exists, the review part's identity and header lines (with every [Edit] applied) are what prints",
       "segments": "the stored segments' indexes and sizes, so a reloaded page resumes the recording",
+      "client_key": "the start's key (the client_key the page's start sent), which every segment and Finish names again in X-Dictation-Start (PAGE-1)",
+      "coding_waits": "FAIL-1 (laneINT2/REVIEW-REPAIR-1.md; the owner's told default, D551): true for a signed note whose hand-off to coding waits because its practice's uploads were paused when it was signed (coded_document is then null); the dictation loop's tick hands it off once they start again, charged like an upload",
       "processing": "the latest DictationJob's kind and state, the latest speech and note runs' state and outcome (lane W's words), and whether the dictation loop beat within studio.jobs.WORKER_SILENT_SECONDS (null: never beat)",
       "records": "one AccessRecord dictation.detail before the answer, naming the dictation in filters - at most one a minute per sign-in and dictation, polled (X-CPT-Poll: 1) or not: a read within READ_AUDIT_DETAIL_DEDUPE_SECONDS of this sign-in's last served row for it, on the same UTC day, writes none"
     },
     {
       "name": "segments", "method": "POST", "path": "/api/dictations/<id>/segments", "view": "dictation.views.segments", "owner": "A", "contract": true,
-      "request": {"content_type": "application/octet-stream", "body": "raw 16 kHz mono signed 16-bit little-endian PCM, at most 480,000 bytes, an even count, with a declared length", "headers": ["X-Dictation-Segment", "X-Dictation-Key", "X-Dictation-Presses", "X-Dictation-Prerolls", "X-Dictation-Releases"]},
+      "request": {"content_type": "application/octet-stream", "body": "raw 16 kHz mono signed 16-bit little-endian PCM, at most 480,000 bytes, an even count, with a declared length", "headers": ["X-Dictation-Segment", "X-Dictation-Key", "X-Dictation-Start", "X-Dictation-Presses", "X-Dictation-Prerolls", "X-Dictation-Releases"]},
       "answer": {"status": [201, 200], "keys": {"id": "integer", "index": "integer", "size": "integer", "sha256": "string"}},
       "repeat": "the same index, key and bytes answer the stored row (200); the same index with other bytes or another key, or the same key on another index, is refused (409)",
       "refusals": [
-        [400, "segment_raw_only"], [400, "segment_index_required"], [400, "segment_key_required"], [400, "segment_empty"],
+        [400, "segment_raw_only"], [400, "segment_index_required"], [400, "segment_key_required"], [400, "start_key_required"],
+        [409, "start_key_other"], [400, "segment_empty"],
         [400, "segment_not_whole"], [413, "segment_too_large"], [400, "segment_timing_unreadable"], [409, "dictation_finished"],
         [409, "recording_full"], [409, "segment_conflict"], [503, "segment_not_stored"], [429, "rate_limited"]
       ],
@@ -144,11 +148,11 @@
     },
     {
       "name": "finish", "method": "POST", "path": "/api/dictations/<id>/finish", "view": "dictation.views.finish", "owner": "A", "contract": true,
-      "request": {"content_type": "application/json", "keys": {"segment_count": "integer: the segments the page sent", "byte_total": "integer: their bytes"}, "headers": ["X-Dictation-Capture"]},
+      "request": {"content_type": "application/json", "keys": {"segment_count": "integer: the segments the page sent", "byte_total": "integer: their bytes"}, "headers": ["X-Dictation-Capture", "X-Dictation-Start"]},
       "answer": {"status": [200], "keys": {"id": "string", "state": {"ref": "state"}, "segment_count": "integer", "byte_total": "integer", "segments_sha256": "string", "job": "integer?"}},
       "segments_sha256": "sha256 of the stored segments' sha256 values (lowercase hex) in index order, joined by one line feed, as ASCII",
       "repeat": "a Finish of a finished dictation with the same count, total and capture counts answers the stored values (200); other values are refused (409)",
-      "refusals": [[400, "finish_counts_required"], [400, "capture_unreadable"], [409, "nothing_recorded"], [409, "recording_incomplete"], [409, "already_finished"]],
+      "refusals": [[400, "finish_counts_required"], [400, "capture_unreadable"], [400, "start_key_required"], [409, "start_key_other"], [409, "nothing_recorded"], [409, "recording_incomplete"], [409, "already_finished"]],
       "writes": "Dictation (segment_count, byte_total, the two capture counts, finished_at, state transcribing, last_change_at), one DictationJob transcribe (queued), AuditEvent dictation.finished {dictation, count, bytes, segments_sha256}"
     },
     {
@@ -163,8 +167,15 @@
       "answer": {"status": [201, 200], "keys": {"id": "string", "state": {"ref": "state"}, "transcript": "integer", "sha256": "string", "words": "integer", "words_changed": "integer", "job": "integer?"}},
       "stored": "canonical_text(text) (CRLF and CR to LF, NFC; text the database cannot store is refused, never changed) as TranscriptVersion kind doctor, segmented by segments@1 (see detail), sha256 of its canonical JSON {kind, segments, text, words} (sort_keys, no spaces, UTF-8)",
       "repeat": "the same words confirmed again answer the stored version (200, job null)",
-      "refusals": [[400, "transcript_unreadable"], [400, "words_required"], [400, "words_unstorable"], [400, "words_too_long"], [400, "plays_unreadable"], [409, "words_not_ready"], [409, "words_changed"], [409, "words_already_confirmed"]],
+      "refusals": [[400, "transcript_unreadable"], [400, "words_required"], [400, "words_unstorable"], [400, "words_too_long"], [400, "words_line_break"], [400, "plays_unreadable"], [409, "words_not_ready"], [409, "words_changed"], [409, "words_already_confirmed"]],
       "writes": "TranscriptVersion (doctor), one DictationJob write_note (queued; params {template_id, template_version}), Dictation state writing and last_change_at, AuditEvent dictation.transcript_confirmed {dictation, transcript, words, words_changed, plays, segments}"
+    },
+    {
+      "name": "transcribe_again", "method": "POST", "path": "/api/dictations/<id>/transcribe-again", "view": "dictation.views.transcribe_again", "owner": "A", "contract": true,
+      "request": {"content_type": "application/json or none", "keys": {}},
+      "answer": {"status": [200], "keys": {"id": "string", "state": {"ref": "state"}, "job": "integer"}},
+      "refusals": [[400, "transcribe_again_not_now"], [409, "transcribe_again_not_now"], [409, "transcribe_again_operator"], [409, "transcribe_again_held"]],
+      "writes": "FAIL-5 (laneINT2/REVIEW-REPAIR-1.md; SPEC 3.4: busy is offered to the doctor as Try again, a new run): for a failed dictation with no transcript whose failure_kind is busy, failed, unknown, reconcile, hold or unavailable, under its lock, with no job queued or running and no run reserved or sending: one DictationJob transcribe (queued), Dictation state transcribing, failure_kind '' and last_change_at, AuditEvent dictation.transcribe_again {dictation, job}; refused, writing nothing, while an unknown run waits for an operator or a speech hold stands. Lane W's stage reuses a paid answer of the same request, never resent (FAIL-6)"
     },
     {"name": "note", "method": "POST", "path": "/api/dictations/<id>/note", "view": "dictation.views_note.note_edit", "owner": "N", "contract": true, "shape": "lane N's (ids and counts only)",
       "request": {"content_type": "application/json", "keys": {
@@ -199,8 +210,8 @@
       "name": "discard", "method": "POST", "path": "/api/dictations/<id>/discard", "view": "dictation.views.discard", "owner": "A", "contract": true,
       "request": {"content_type": "application/json or none", "keys": {}},
       "answer": {"status": [200], "keys": {"id": "string", "discarded": "boolean"}},
-      "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"]],
-      "writes": "under the dictation's lock (select_for_update): refused, writing nothing, while a transcribe run of it is reserved or sending (V1-D-22); else dictation.sweeps.discard(dictation, user) (lane F2) and AuditEvent dictation.discarded {dictation}"
+      "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"], [409, "discard_while_writing"]],
+      "writes": "under the dictation's lock (select_for_update): refused, writing nothing, while a transcribe run of it is reserved or sending (V1-D-22: discard_while_sending) or a note run is (lane F2's sending: discard_while_writing; ACC-3, every refusal its own sentence); else dictation.sweeps.discard(dictation, user) (lane F2) and the act's one AuditEvent dictation.discarded {dictation} (ACC-4: F2 writes none). A dictation one of whose runs set a vendor hold that still stands is discarded too: its runs, scrubbed to ids, counts and hashes, and its holds move to a hold anchor until the hold is released (FAIL-4; dictation.sweeps.keep_holds)"
     },
     {
       "name": "print_name", "method": "POST", "path": "/api/dictation-print-name", "view": "dictation.views.print_name", "owner": "A", "contract": true,
@@ -251,6 +262,7 @@
     "words_required": "Confirm at least one word.",
     "words_unstorable": "The words contain a NUL character or an invalid Unicode code point; remove it and try again.",
     "words_too_long": "The words can be at most 65,536 characters.",
+    "words_line_break": "The words hold a line break that cannot be kept, often from a paste. Retype that part and confirm again.",
     "plays_unreadable": "The play count must be a whole number.",
     "words_not_ready": "There are no words to confirm yet.",
     "words_changed": "The words changed since this page was loaded. Reload the page.",
@@ -259,6 +271,12 @@
     "file_unreadable": "The file could not be read. Try again later.",
     "signed_not_discarded": "A signed note cannot be discarded.",
     "discard_while_sending": "Transcribing. You can discard it when this ends.",
+    "discard_while_writing": "Writing the note. You can discard it when this ends.",
+    "start_key_required": "The recording must name the dictation it was made for. Reload the page.",
+    "start_key_other": "This recording was made for another dictation, so it was not stored. Reload the page.",
+    "transcribe_again_not_now": "This recording cannot be transcribed again now.",
+    "transcribe_again_operator": "A send of this dictation is waiting for CPT Studio to check it, so nothing more can be sent yet.",
+    "transcribe_again_held": "Transcription is paused on this installation. Try again later.",
     "print_name_required": "Type the name to print.",
     "print_name_hidden": "The name to print contains a character that cannot be seen or typed.",
     "print_name_too_long": "The name to print can be at most 120 characters.",
@@ -282,10 +300,12 @@
     "dictation.finished": {"writer": "A", "data": ["dictation", "count", "bytes", "segments_sha256"]},
     "dictation.transcript_confirmed": {"writer": "A", "data": ["dictation", "transcript", "words", "words_changed", "plays", "segments"]},
     "dictation.discarded": {"writer": "A", "data": ["dictation"]},
+    "dictation.transcribe_again": {"writer": "A", "data": ["dictation", "job"]},
     "dictation.print_name_set": {"writer": "A", "data": ["print_name"]},
     "dictation.speech_sending": {"writer": "W"}, "dictation.speech_finished": {"writer": "W"},
     "dictation.note_counting": {"writer": "T"}, "dictation.note_sending": {"writer": "T"}, "dictation.note_finished": {"writer": "T"},
     "dictation.note_edited": {"writer": "N"}, "dictation.write_again": {"writer": "N"}, "dictation.signed": {"writer": "N"}, "dictation.handed_off": {"writer": "N"},
+    "dictation.coding_waits": {"writer": "N"},
     "dictation.expired": {"writer": "F2"}, "dictation.audio_deleted": {"writer": "F2"}, "dictation.vendor_copy_deleted": {"writer": "W"}
   },
   "kept_log_lines": {

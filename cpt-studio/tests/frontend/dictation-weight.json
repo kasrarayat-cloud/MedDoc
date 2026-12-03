@@ -1,16 +1,16 @@
 {
-  "about": "Dictation Studio's static files and their size gates (DS-29; SPEC 3.2 'The files'): each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (whitenoise.compress.Compressor.compress_gzip, what collectstatic serves; tests/test_dictation_assets.py) and node's zlib at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate is never raised silently: a change here is a commit that says why. Release 3's static-weight gate covers app.js and styles.css only and is untouched. Moved in the open at the join onto main (2026-12-02, laneINT2): dictation.css re-measured and re-gated (6,423 to 10,076 bytes raw, 2,114 to 3,422 WhiteNoise gzip, 2,120 to 3,421 node gzip-9) because the page now wears release 4's look - release 4's custom properties, light and both dark blocks, and its brand, badge, buttons and fields; the two scripts keep their gates. Moved in the open at the walk repair (2026-12-03, laneINT2/WALK-REPAIR.md): dictation.js re-measured and re-gated (101,021 to 113,261 bytes raw, 28,771 to 33,223 WhiteNoise gzip, 28,875 to 33,310 node gzip-9; inside SPEC 3.2's 25-40 KB planning figure) because the page now meets lane A at every route - the sign repair's review on lane N's payload (DICT-R-4, DICT-R-5: 108,574 raw, within the old gate, not re-measured then) and this repair's list, start, segment offsets (DICT-R-7), resume, words screen, confirmation (DICT-R-8, DICT-R-10) and status screen (DICT-R-9); the worklet and the stylesheet keep their gates.",
+  "about": "Dictation Studio's static files and their size gates (DS-29; SPEC 3.2 'The files'): each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (whitenoise.compress.Compressor.compress_gzip, what collectstatic serves; tests/test_dictation_assets.py) and node's zlib at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate is never raised silently: a change here is a commit that says why. Release 3's static-weight gate covers app.js and styles.css only and is untouched. Moved in the open at the join onto main (2026-12-02, laneINT2): dictation.css re-measured and re-gated (6,423 to 10,076 bytes raw, 2,114 to 3,422 WhiteNoise gzip, 2,120 to 3,421 node gzip-9) because the page now wears release 4's look - release 4's custom properties, light and both dark blocks, and its brand, badge, buttons and fields; the two scripts keep their gates. Moved in the open at the walk repair (2026-12-03, laneINT2/WALK-REPAIR.md): dictation.js re-measured and re-gated (101,021 to 113,261 bytes raw, 28,771 to 33,223 WhiteNoise gzip, 28,875 to 33,310 node gzip-9; inside SPEC 3.2's 25-40 KB planning figure) because the page now meets lane A at every route - the sign repair's review on lane N's payload (DICT-R-4, DICT-R-5: 108,574 raw, within the old gate, not re-measured then) and this repair's list, start, segment offsets (DICT-R-7), resume, words screen, confirmation (DICT-R-8, DICT-R-10) and status screen (DICT-R-9); the worklet and the stylesheet keep their gates. Moved in the open at the review repair (2026-12-03, laneINT2/REVIEW-REPAIR-1.md): dictation.js re-measured and re-gated (113,261 to 138,717 bytes raw, 33,223 to 40,082 WhiteNoise gzip, 33,310 to 40,182 node gzip-9; each gate the measure plus 10%) because the page now keeps one dictation per Dictate screen and recorder with its start key on every upload (PAGE-1, PAGE-4, PAGE-5), draws nothing an act answers after the doctor left (PAGE-3), signs only the lines drawn and never with a change open (ID-1, PAGE-2), stops and says so when a segment cannot be sent (FAIL-2), asks before Discard (PAGE-8), says each failure in its own words with the transcription's Try again (PAGE-6, PAGE-7, FAIL-5), offers every must-act item its own way out and lists the writer's judged facts and kept copies (FID-1 to FID-3), and says when a signed note's coding waits (FAIL-1); the worklet and the stylesheet keep their gates (the stylesheet's record still reads its join-time 10,076 bytes; it is 10,300 since the sign repair, inside its gate, and is not moved here).",
   "files": {
     "dictation.js": {
       "measured": {
-        "raw": 113261,
-        "whitenoise_gzip": 33223,
-        "node_gzip9": 33310
+        "raw": 138717,
+        "whitenoise_gzip": 40082,
+        "node_gzip9": 40182
       },
       "gate": {
-        "raw": 124588,
-        "whitenoise_gzip": 36546,
-        "node_gzip9": 36641
+        "raw": 152589,
+        "whitenoise_gzip": 44091,
+        "node_gzip9": 44201
       }
     },
     "dictation-worklet.js": {

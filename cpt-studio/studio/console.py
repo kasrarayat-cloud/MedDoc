@@ -193,6 +193,8 @@ EVENT_LABELS = {
     'dictation.note_finished': 'Dictated note: request ended',
     'dictation.note_edited': 'Dictated note edited',
     'dictation.write_again': 'Dictated note written again',
+    'dictation.transcribe_again': 'Dictation sent to be transcribed again',
+    'dictation.coding_waits': 'Dictated note signed; its coding waits for uploads to start again',
     'dictation.signed': 'Dictated note signed',
     'dictation.handed_off': 'Dictated note sent for coding',
     'dictation.discarded': 'Dictation discarded',

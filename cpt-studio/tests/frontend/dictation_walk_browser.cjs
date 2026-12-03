@@ -413,11 +413,16 @@ async function main() {
     const second = (await (await secondStart).json()).id;
     await tab.waitForTimeout(600);
     const discarded = tab.waitForResponse(isPost('/discard'), { timeout: WAIT_MS });
+    const sentBefore = log.length;
     await tab.click('[data-action="discard"]');
+    // Discard asks first (PAGE-8 of the review repair): the dialog opens and nothing is sent until its own Discard
+    await tab.waitForSelector('#discardDialog[open]', { timeout: WAIT_MS });
+    const askedFirst = log.slice(sentBefore).filter(entry => /\/discard$/.test(String(entry.path || entry.url || ''))).length === 0;
+    await tab.click('#discardDialog [data-action="discard-go"]');
     const discardAnswer = await discarded;
     await tab.waitForSelector('#listTitle', { timeout: WAIT_MS });
     await tab.waitForFunction(() => document.querySelectorAll('.row').length === 1, null, { timeout: WAIT_MS });
-    step('discarded', { id: second, status: discardAnswer.status(), rows: await tab.$$eval('.row', rows => rows.map(row => row.dataset.id)) });
+    step('discarded', { id: second, status: discardAnswer.status(), asked_first: askedFirst, rows: await tab.$$eval('.row', rows => rows.map(row => row.dataset.id)) });
 
     checkpoint(log, 'the end');
     step('log', { requests: log, answers: answersByState, errors, plays: await plays(tab) });

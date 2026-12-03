@@ -32,7 +32,7 @@ from difflib import SequenceMatcher
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 
 from studio import api as house_api
@@ -46,6 +46,7 @@ from . import audio_store, library, printzone, reads, sweeps
 from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteDraft, NoteFile, PrintName,
                      TranscriptVersion)
 from .note import compose
+from .note.request import LINE_ENDS
 
 # --- the sentences a doctor reads (ops/verification/dictation-contract.json's "sentences": a test holds them equal) ---
 
@@ -93,6 +94,9 @@ SENTENCES = {
     'words_required': 'Confirm at least one word.',
     'words_unstorable': 'The words contain a NUL character or an invalid Unicode code point; remove it and try again.',
     'words_too_long': 'The words can be at most 65,536 characters.',
+    # FID-6 (the review repair): a line separator lane T's request refuses inside a sentence (a paste's U+2028, ...)
+    'words_line_break': 'The words hold a line break that cannot be kept, often from a paste. Retype that part and '
+                        'confirm again.',
     'plays_unreadable': 'The play count must be a whole number.',
     'words_not_ready': 'There are no words to confirm yet.',
     'words_changed': 'The words changed since this page was loaded. Reload the page.',
@@ -101,6 +105,14 @@ SENTENCES = {
     'file_unreadable': 'The file could not be read. Try again later.',
     'signed_not_discarded': 'A signed note cannot be discarded.',
     'discard_while_sending': 'Transcribing. You can discard it when this ends.',
+    # the review repair (laneINT2/REVIEW-REPAIR-1.md): ACC-3, PAGE-1, FAIL-5
+    'discard_while_writing': 'Writing the note. You can discard it when this ends.',
+    'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
+    'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
+    'transcribe_again_not_now': 'This recording cannot be transcribed again now.',
+    'transcribe_again_operator': 'A send of this dictation is waiting for CPT Studio to check it, so nothing more can be '
+                                 'sent yet.',
+    'transcribe_again_held': 'Transcription is paused on this installation. Try again later.',
     'print_name_required': 'Type the name to print.',
     'print_name_hidden': 'The name to print contains a character that cannot be seen or typed.',
     'print_name_too_long': 'The name to print can be at most 120 characters.',
@@ -474,6 +486,8 @@ def _detail_payload(request, dictation) -> dict:
     link = DictationLink.objects.filter(dictation=dictation).select_related('revision').first()
     return {
         'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
+        # the start's key, which every upload and Finish names again (PAGE-1: X-Dictation-Start)
+        'client_key': str(dictation.client_key),
         'template': {'id': dictation.template_id, 'version': dictation.template_version},
         'typed_as_started': {name: str((dictation.typed or {}).get(name, '')) for name in TYPED_FIELDS},
         'times': times, 'segments': segments, 'audio': audio,
@@ -490,6 +504,9 @@ def _detail_payload(request, dictation) -> dict:
                        'responding': house_jobs.worker_responding(name='dictation')},
         'files': {NoteFile.PDF: NoteFile.PDF in files, NoteFile.DOCX: NoteFile.DOCX in files},
         'coded_document': None if link is None else str(link.revision.encounter_id),
+        # FAIL-1: signed while its practice's uploads were paused, its coding waits (dictation.handoff, the worker's
+        # hand-off of waiting notes starts it when they start again)
+        'coding_waits': dictation.state == Dictation.SIGNED and link is None,
         'print_name': print_name_payload(membership, request.user),
     }
 
@@ -537,6 +554,16 @@ def _segment_answer(row) -> dict:
     return {'id': row.pk, 'index': row.index, 'size': row.size, 'sha256': row.sha256}
 
 
+def start_key_matches(request, dictation):
+    """PAGE-1 (the review repair): an upload or a Finish names the dictation its page recorded it for twice - the
+    path's id, and X-Dictation-Start, that dictation's start key (Dictation.client_key, which the page's start sent and
+    the detail gives back): a take recorded on one Dictate screen is never stored in another dictation. Refused before
+    anything is read or stored: absent or not a UUID 400, another dictation's 409."""
+    named = _uuid_value(request.headers.get('X-Dictation-Start'), 'start_key_required')
+    if named != dictation.client_key:
+        _refuse(409, 'start_key_other')
+
+
 def segments(request, dictation_id):
     """POST /api/dictations/<id>/segments: one raw PCM segment (the contract's "segments"). Counted against the
     member's limit first; every refusal stores nothing; a true repeat (index, key and bytes) answers the stored row."""
@@ -552,6 +579,7 @@ def segments(request, dictation_id):
         _refuse(400, 'segment_index_required')
     index = int(index_text)
     key = _uuid_value(request.headers.get('X-Dictation-Key'), 'segment_key_required')
+    start_key_matches(request, dictation)
     data = request.body
     if not data:
         _refuse(400, 'segment_empty')
@@ -614,6 +642,7 @@ def finish(request, dictation_id):
     capture = request.headers.get('X-Dictation-Capture', '')
     if not isinstance(capture, str) or not capture.isascii() or not _CAPTURE.fullmatch(capture):
         _refuse(400, 'capture_unreadable')
+    start_key_matches(request, dictation)
     drift, clipped = (int(item) for item in capture.split(','))
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
@@ -862,6 +891,10 @@ def transcript(request, dictation_id):
     confirmed = canonical_text(text)
     if not confirmed.split():
         _refuse(400, 'words_required')
+    # FID-6: a line end other than LF (U+2028, U+2029, U+0085, VT, FF, FS, GS, RS) stays inside a segment, and lane T's
+    # request refuses every such segment - so words confirmed with one could never get a note: refused here, unchanged
+    if any(ch in LINE_ENDS and ch != '\n' for ch in confirmed):
+        _refuse(400, 'words_line_break')
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
         machine = _latest_transcript(locked, TranscriptVersion.MACHINE)
@@ -909,10 +942,60 @@ def discard(request, dictation_id):
             _refuse(409, 'discard_while_sending')
         try:
             sweeps.discard(locked, request.user)
-        except sweeps.DiscardRefused:
-            _refuse(409, 'discard_while_sending')
+        except sweeps.DiscardRefused as refused:
+            # each of lane F2's refusals with its own true sentence (ACC-3): never "Transcribing" for another reason
+            if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
+                raise Http404() from None
+            _refuse(409, {sweeps.SIGNED: 'signed_not_discarded',
+                          sweeps.WRITING: 'discard_while_writing'}.get(refused.reason, 'discard_while_sending'))
+        # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4)
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk))
     return JsonResponse({'id': str(dictation.pk), 'discarded': True})
+
+
+# --- Try again of a transcription (FAIL-5) ----------------------------------------------------------------------------
+
+# A failed transcription a new run may cure (SPEC 3.4: busy "is offered to the doctor as 'Try again', which is a new
+# run"; lane W's sentences say "Try again" for these): never one the vendor refused the audio for, too long, unreadable,
+# at the ceiling, or whose stored audio could not be read back.
+TRANSCRIBE_AGAIN_KINDS = ('busy', 'failed', 'unknown', 'reconcile', 'hold', 'unavailable')
+
+
+def transcribe_again(request, dictation_id):
+    """POST /api/dictations/<id>/transcribe-again (the contract's "transcribe_again"): the doctor's Try again of a
+    transcription that failed for a passing reason - one transcribe job queued again for the stored recording, under
+    the dictation's lock. Lane W's stage reuses a paid answer of the same request (never resent, FAIL-6) and sends
+    anything else once, inside the ceiling. Refused, writing nothing, for any other state or failure, while a job is
+    queued or running or a run is reserved or sending, while an unknown run waits for an operator (DS-D-12), and while a
+    hold of the speech account stands."""
+    membership = request.dictation_membership
+    dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='transcribe-again')
+    data = house_api._payload(request)
+    if data:
+        _refuse(400, 'transcribe_again_not_now')
+    from . import jobs as dictation_jobs
+    with transaction.atomic():
+        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
+        if (locked.state != Dictation.FAILED or locked.finished_at is None
+                or locked.failure_kind not in TRANSCRIBE_AGAIN_KINDS
+                or TranscriptVersion.objects.filter(dictation=locked).exists()
+                or DictationJob.objects.filter(dictation=locked, state__in=(DictationJob.QUEUED,
+                                                                            DictationJob.RUNNING)).exists()
+                or DictationRun.objects.filter(dictation=locked, state__in=(DictationRun.RESERVED,
+                                                                            DictationRun.SENDING)).exists()):
+            _refuse(409, 'transcribe_again_not_now')
+        if DictationRun.objects.filter(dictation=locked, state=DictationRun.UNKNOWN,
+                                       reconciled_at__isnull=True).exists():
+            _refuse(409, 'transcribe_again_operator')
+        if dictation_jobs.standing_holds(DictationRun.ELEVENLABS).exists():
+            _refuse(409, 'transcribe_again_held')
+        now = timezone.now()
+        job = DictationJob.objects.create(dictation=locked, kind=DictationJob.TRANSCRIBE, requested_by=request.user)
+        locked.state, locked.failure_kind, locked.last_change_at = Dictation.TRANSCRIBING, '', now
+        locked.save(update_fields=['state', 'failure_kind', 'last_change_at'])
+        audit.record(membership.workspace, 'dictation.transcribe_again', actor=request.user, dictation=str(locked.pk),
+                     job=job.pk)
+    return JsonResponse({'id': str(locked.pk), 'state': locked.state, 'job': job.pk})
 
 
 # --- the signed note's files (V1-D-11, V1-D-15) ----------------------------------------------------------------------

@@ -188,16 +188,18 @@ def ceiling_units() -> int:
 def held_units(run) -> int:
     """What ``run`` counts against its dictation's ceiling, in units: nothing for a run that sent nothing (not sent,
     cancelled, or settled without a send: the fake, a replay); its priced cost when it has one; nothing for an answered
-    refusal (a 4xx with no usage, which the vendors do not bill); otherwise - unknown, still reserved or sending, a 5xx,
-    a success that could not be priced - the worst case it was reserved at, or the whole ceiling when none is known."""
+    failure with no usage - any status of 400 or more, a 5xx overload included, which the vendors do not bill (the
+    coder's own reading, studio/jobs.py `_held_cost`, which SPEC 3.10 names; FAIL-3 of the review repair); otherwise -
+    unknown, still reserved or sending, a success that could not be priced - the worst case it was reserved at, or the
+    whole ceiling when none is known."""
     if run.state in (Run.NOT_SENT, Run.CANCELLED):
         return 0
     if run.state in (Run.SUCCEEDED, Run.FAILED) and not run.sent:
         return 0
     if run.state in (Run.SUCCEEDED, Run.FAILED) and run.cost_units is not None:
         return int(run.cost_units)
-    if run.state == Run.FAILED and run.http_status is not None and 400 <= run.http_status <= 499 and not run.usage:
-        return 0
+    if run.state == Run.FAILED and run.http_status is not None and run.http_status >= 400 and not run.usage:
+        return 0  # the coder's reading (studio/jobs.py `_held_cost`, SPEC 3.10): an answered failure with no usage, 5xx too
     if run.worst_case_units is not None:
         return int(run.worst_case_units)
     return ceiling_units()
@@ -438,8 +440,9 @@ def settle(run, outcome):
             if leaves_unnamed_copy(current.purpose, current.state, current.http_status, transcription_id):
                 write_no_id(current)
         return current
-    except Exception:  # noqa: BLE001 - logged; the run is settled unknown with small fields instead
-        log.exception('the outcome of dictation run %s could not be recorded', run.pk)
+    except Exception as exc:  # noqa: BLE001 - logged; the run is settled unknown with small fields instead
+        # the error's type only: the answer's bytes are in the statement, and a database error can echo them (ACC-2)
+        log.error('the outcome of dictation run %s could not be recorded (%s)', run.pk, type(exc).__name__)
         return _settle_unrecorded(run, outcome)
 
 

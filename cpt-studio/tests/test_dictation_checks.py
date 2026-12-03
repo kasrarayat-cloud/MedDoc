@@ -700,7 +700,9 @@ class SedationAnswerTests(SimpleTestCase):
         session = self.session('not_dictated')
         self.assertEqual(session.refused({'op': 'fact', 'fact': 'indication_type', 'item': '',
                                           'answer': 'sedation_elsewhere'}), 'choice')
-        for status, code in (('partly', 'choice'), ('dictated', 'answered'), ('not_applicable', 'answered')):
+        # a judged fact (dictated, not applicable) takes the question's own answers since the review repair's FID-2,
+        # and the third answer is not among them: refused as any choice not offered
+        for status, code in (('partly', 'choice'), ('dictated', 'choice'), ('not_applicable', 'choice')):
             with self.subTest(status=status):
                 self.assertEqual(self.session(status).refused(
                     {'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'}), code)

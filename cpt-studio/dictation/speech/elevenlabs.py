@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Optional
 from urllib.parse import quote
@@ -255,6 +256,11 @@ def _ms(value) -> Optional[int]:
         return None
 
 
+# A character PostgreSQL's text cannot store (NUL) or UTF-8 cannot encode (a lone surrogate): the house's own rule
+# (studio.api.UNSTORABLE), copied so the speech adapter imports no web module.
+_UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
+
+
 def _logprob(value) -> Optional[float]:
     if value is None:
         return None
@@ -283,10 +289,17 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=()) -> contract.T
     if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float))):
         raise Unreadable('The answer\'s duration is not a number.')
     vendor_ms = _ms(seconds)
+    if _UNSTORABLE.search(text):
+        raise Unreadable('The answer\'s text holds a character the database cannot store.')
     parsed = []  # (item text, kind or None for spacing, start_ms, end_ms, logprob)
     for item in items:
         if not isinstance(item, dict) or not isinstance(item.get('text'), str) or not isinstance(item.get('type'), str):
             raise Unreadable('A word item is not an object with a text and a type.')
+        if _UNSTORABLE.search(item['text']):
+            # ACC-2 (the review repair): a NUL or a lone surrogate the database refuses would fail the transcript's
+            # insert, and the database's error would carry the statement's literals - the dictated words - into the
+            # worker's log; such an answer is unreadable here, before any statement is made
+            raise Unreadable('A word item holds a character the database cannot store.')
         kind = {ITEM_WORD: contract.WORD, ITEM_EVENT: contract.EVENT, ITEM_SPACING: None}.get(item['type'], '?')
         if kind == '?':
             raise Unreadable('A word item has a type the adapter does not read.')

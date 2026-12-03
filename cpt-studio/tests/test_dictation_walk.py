@@ -478,6 +478,7 @@ class DictationWalkTests(LiveServerTestCase):
         self.assertRegex(row['times']['deletion'], r'^The recording is deleted on \d{1,2} [A-Z][a-z]{2} \d{4}$')
         discarded = steps['discarded']
         self.assertEqual((discarded['status'], discarded['rows']), (200, [str(dictation.pk)]))
+        self.assertTrue(discarded['asked_first'], 'Discard asks first: one click sends nothing (PAGE-8)')
         self.assertFalse(dm.Dictation.objects.filter(pk=discarded['id']).exists())
         self.assertEqual(list(dm.Dictation.objects.values_list('pk', flat=True)), [dictation.pk])
         self.assertTrue(house.AuditEvent.objects.filter(event='dictation.discarded', data__dictation=discarded['id']).exists())

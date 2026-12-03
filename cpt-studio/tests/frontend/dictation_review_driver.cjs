@@ -13,6 +13,13 @@
 //                         request it sent but the detail read it then makes], "ask": [entry ids] or null}
 //   {"kind": "digest"} -> {"body": the sign request's body as the page builds it (signGo), sent or not}
 //   {"kind": "signed"} -> {"html": signedView(detail)}
+//   {"kind": "edit-then-sign", "dataset": {...}, "typed": "..."}
+//                      -> the review repair's ID-1 and PAGE-2: the page's own click on that Edit button, the typed
+//                         words left in its box unsaved, then Sign and the dialog's Sign: {"requests": [...], "lines":
+//                         [the line texts then drawn], "sign_disabled": the drawn Sign button's disabled attribute,
+//                         "box": the box's words, "error": the note's error box's words}
+// The document is the page's own drawing (tests/frontend/mini_dom.cjs over what the page last drew into #main), so the
+// page reads back exactly what it drew: its Sign hashes the drawn lines (drawnNote), never the payload's.
 // Every request is answered 200 here (a POST with {}, the detail read with the detail given): the Python test sends
 // each recorded request to the real server itself and reads the next detail from it. Synthetic data only; nothing is
 // written anywhere.
@@ -20,6 +27,7 @@ const fs = require('fs');
 const path = require('path');
 
 const D = require(path.join(__dirname, '..', '..', 'dictation', 'static', 'dictation', 'dictation.js'));
+const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
 
 const DECODED = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#x60;': '`' };
 const decode = value => value.replace(/&(?:amp|lt|gt|quot|#x27|#x60);/g, entity => DECODED[entity]);
@@ -41,7 +49,20 @@ async function main() {
   const detail = input.detail;
   const requests = [];
   const box = { value: '', focus() {} };
-  const doc = { cookie: '', querySelector: selector => (selector === '#lineEdit' ? box : null), querySelectorAll: () => [] };
+  // the drawn page: #main's markup, parsed again at every draw; an element as the page reads one (its text, its
+  // disabled and hidden state, the error box's words); a selector mini_dom does not read finds nothing
+  let root = dom('');
+  const shown = { error: '' };
+  const main = { html: '', set innerHTML(html) { this.html = String(html); root = dom(this.html); }, get innerHTML() { return this.html; } };
+  const wrap = element => (element ? {
+    get textContent() { return element.text; },
+    set textContent(value) { if (element.attrs.id === 'noteError') shown.error = String(value); },
+    get disabled() { return element.attr('disabled') !== null; }, set disabled(value) { if (value) element.attrs.disabled = ''; else delete element.attrs.disabled; },
+    hidden: element.attr('hidden') !== null, focus() {}, setAttribute() {},
+  } : null);
+  const find = selector => { try { return root.all(selector); } catch { return []; } };
+  const doc = { cookie: '', querySelector: selector => (selector === '#lineEdit' ? box : selector === '#main' ? main : wrap(find(selector)[0])),
+    querySelectorAll: selector => find(selector).map(wrap) };
   Object.assign(D.env, {
     fetch: (url, init = {}) => {
       const method = init.method || 'GET';
@@ -60,6 +81,7 @@ async function main() {
   D.page.dictation = detail;
   D.page.dictationId = detail.id;
   D.page.screen = 'note';
+  main.innerHTML = D.noteView(D.page.shell, detail, D.page);  // the screen as the page drew it
   const action = input.action || {};
   const review = detail.review || {};
   let out;
@@ -79,7 +101,18 @@ async function main() {
     }
     out = { requests: requests.filter(request => request.method !== 'GET'), ask: D.page.ask ? D.page.ask.entries.map(entry => entry.id) : null };
   } else if (action.kind === 'digest') {
-    out = { body: JSON.stringify({ shown_sha256: D.textDigest(D.shownText(review)) }) };
+    out = { body: JSON.stringify({ shown_sha256: D.textDigest(D.drawnNote(review) ?? D.shownText(review)) }) };
+  } else if (action.kind === 'edit-then-sign') {
+    D.onClick({ target: { closest: () => ({ dataset: action.dataset }) } });
+    await settle();
+    box.value = String(action.typed ?? '');  // typed, never saved
+    for (const step of ['sign', 'sign-go']) {
+      D.onClick({ target: { closest: () => ({ dataset: { action: step } }) } });
+      await settle();
+    }
+    const sign = find('#signButton')[0];
+    out = { requests: requests.filter(request => request.method !== 'GET'), lines: find('#noteLines .line-text').map(el => el.text),
+      sign_disabled: sign ? sign.attr('disabled') !== null : null, box: box.value, error: shown.error };
   } else if (action.kind === 'signed') {
     out = { html: D.signedView(detail) };
   } else {

@@ -92,9 +92,11 @@ class CeilingTests(TestCase):
     def test_a_run_of_unknown_cost_counts_at_its_reserve(self):
         self.run_of(dm.DictationRun.UNKNOWN, worst=7_000_000)
         self.run_of(dm.DictationRun.SUCCEEDED, worst=9_000_000)  # succeeded, but no priced cost: its reserve
-        self.run_of(dm.DictationRun.FAILED, worst=2_000_000, http_status=500)  # a 5xx: billed or not, not known
-        self.assertEqual(jobs.spent_units(self.dictation), 18_000_000)
-        self.assertEqual(jobs.spent_usd(self.dictation), Decimal('0.18'))
+        # a 5xx answered with no usage is not billed: the coder's reading (studio/jobs.py _held_cost; the review
+        # repair's FAIL-3), so it holds nothing
+        self.run_of(dm.DictationRun.FAILED, worst=2_000_000, http_status=500)
+        self.assertEqual(jobs.spent_units(self.dictation), 16_000_000)
+        self.assertEqual(jobs.spent_usd(self.dictation), Decimal('0.16'))
 
     def test_what_counts_nothing_and_what_counts_its_price(self):
         self.run_of(dm.DictationRun.NOT_SENT)

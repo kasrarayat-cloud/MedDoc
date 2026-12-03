@@ -942,14 +942,14 @@ class Evaluation:
             if answer['status'] == 'not_applicable':
                 if not fact['applies']:
                     return {'state': 'open', 'reason': 'not_applicable_refused', 'choices': choices}
-                return {'state': 'resolved', 'reason': 'not_applicable', 'choices': []}
+                return {'state': 'resolved', 'reason': 'not_applicable', 'choices': choices}
             positions = set().union(*answer['runs'])
             if any(p not in self.printed for p in positions):
                 return {'state': 'open', 'reason': 'fact_not_in_note', 'choices': choices}
             scope = self._scope_sentences(fact, item_id)
             if any(not scope.intersection(self.printed[p]) for p in positions):
                 return {'state': 'open', 'reason': 'found_elsewhere', 'choices': choices}
-            return {'state': 'resolved', 'reason': 'dictated', 'choices': []}
+            return {'state': 'resolved', 'reason': 'dictated', 'choices': choices}
         return {'state': 'open', 'reason': answer['status'], 'choices': choices}
 
     def _scope_sentences(self, fact, item_id) -> set:
@@ -1238,7 +1238,10 @@ class Evaluation:
                           'item': slot['item'], 'label': slot['fact']['label'], 'question': slot['fact']['ask'],
                           'state': slot['state'], 'reason': slot['reason'], 'words': words,
                           'missing': slot['answers'][0]['missing'] if len(slot['answers']) == 1 else '',
-                          'choices': slot['choices'] if slot['state'] != 'resolved' else [],
+                          # FID-2 (the review repair; SPEC 3.6: facts judged dictated are listed with their words,
+                          # so a wrong one can be seen): a judged fact offers the question's own answers too, and
+                          # the doctor's answer is the one printed
+                          'choices': slot['choices'],
                           'elsewhere_choice': self.template.sedation_choice
                           if ANSWER_ELSEWHERE in slot['choices'] else '',
                           'elsewhere_line': self.template.sedation_line
@@ -1335,8 +1338,14 @@ class Evaluation:
                     found = self.find_sentence(opened['sentence'])
                     if found is not None:
                         shown['detail'] = 'The writer wrote: ' + ' '.join(canonical_text(found[2].writer_text).split())
+                    # FID-1 (the review repair): every must-act item resolvable with its own buttons - a sentence
+                    # with no located word has no line to carry Edit and Delete, so its item carries them (the acts
+                    # its line would send), beside keeping the writer's words as his own
                     shown['choices'] = [choice('keep_own', 'Keep as your own',
-                                               {'op': 'keep_own', 'sentence': opened['sentence']})]
+                                               {'op': 'keep_own', 'sentence': opened['sentence']}),
+                                        choice('edit', 'Type it as it should read',
+                                               {'op': 'edit', 'sentence': opened['sentence']}, 'text'),
+                                        choice('delete', 'Delete it', {'op': 'delete', 'sentence': opened['sentence']})]
             elif kind == 'used_twice':
                 shown['label'] = f"Used twice: {self.words_of(range(opened['start'], opened['end']))}"
                 shown['sentences'] = list(opened['sentences'])
@@ -1547,8 +1556,6 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         slot = next((s for s in evaluation.slots if s['slot'] == (raw['fact'], raw['item'])), None)
         if slot is None:
             raise OpRefused('missing')
-        if slot['state'] == 'resolved':
-            raise OpRefused('answered')
         if raw['answer'] not in slot['choices']:
             raise OpRefused('choice')
         stored = {'op': 'fact', 'fact': raw['fact'], 'item': raw['item'], 'answer': raw['answer']}
