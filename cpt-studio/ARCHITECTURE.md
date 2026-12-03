@@ -18,12 +18,14 @@ environment.
 Non-goals: real patient data, claims submission, licensed CPT descriptors, NCCI procedure-to-procedure edits, accuracy
 claims.
 
-Specialties (owner direction 2026-11-22, DECISIONS D390): Gastroenterology, Neurosurgery and Orthopedic Surgery, each a
-workspace category provisioned the same way (`manage provision --specialty`; ops/INSTALL.md, provision). A workspace's
+Specialties (owner directions 2026-11-22 and 2026-12-03, DECISIONS D390 and D558): Gastroenterology, Neurosurgery,
+Orthopedic Surgery, Vascular surgery (vein) and Bariatrics (weight loss), each a workspace category provisioned the same
+way (`manage provision --specialty`; ops/INSTALL.md, provision). A workspace's
 specialty is a label: the page names it (the upload form's Specialty field and the review heading, rendered from the
 member's workspace) and so does the PDF report's Specialty cell. Nothing on the coding path reads it - Fable codes every
-specialty, with no engine, code list, routing or specialty rule (D358), so a Neurosurgery or Orthopedic Surgery document
-runs exactly the GI path. "Subcategories" are what they are for GI: the coverage of the synthetic verification
+specialty, with no engine, code list, routing or specialty rule (D358), so a Neurosurgery, Orthopedic Surgery, Vascular
+surgery (vein) or Bariatrics (weight loss) document runs exactly the GI path. "Subcategories" (D558's "subjects") are
+what they are for GI: the coverage of the synthetic verification
 documents, not a choice a member makes and not rules. One login serves one workspace until a workspace switcher exists:
 provisioning never adds an account to a second workspace. A workspace is found by its name exactly as stored; a new
 one needs a name that does not name another specialty (read by its letters and digits, case aside) and that no workspace

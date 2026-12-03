@@ -252,8 +252,9 @@ CODING_EFFORT = 'high'
 # and used only when a member clicks - comes only by a reviewed change once its gates pass, D-F-47, and 'auto' waits
 # 14 days with no switch-back, D-F-43), the answer sends at 'high' (inert while the answer step is off), in every
 # workspace category:
-# FEATURE_SPECIALTIES ('all',), the three specialties and any category added later (the lead's D-X-90, D-X-92 and
-# D-X-140, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a list of slugs,
+# FEATURE_SPECIALTIES ('all',), the five specialties (D558's two included) and any category added later (the lead's
+# D-X-90, D-X-92 and D-X-140, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a
+# list of slugs,
 # only by a reviewed change of its constant here and an app phase under its own small declaration (FEATURES-SPEC
 # 9.9); ops/test_install_release3.py pins these values, so that change carries its test. FEATURE_SPECIALTIES is
 # written comma-separated, so ('all',) is written 'all'; cptstudio/settings.py's defaults stay off, off, high and
@@ -287,13 +288,15 @@ PASSAGE_DATA = f'{APP}/studio/reference/data'
 PASSAGE_DATA_IN_IMAGE = '/app/studio/reference/data'
 INITIAL_CREDENTIALS = 'initial-credentials.json'
 AGENT_CREDENTIALS = Path('/home/claude/.cpt-studio/agent-credentials.json')
-# The specialties a workspace may be provisioned for (owner direction 2026-11-22, DECISIONS D390), as manage.py
-# provision names them. Gastroenterology keeps its credentials files; each other specialty has its own pair, so
-# provisioning one never touches another's. A review agent is opt-in since release 1 (A6): --agent-username names one
-# (the names earlier installs gave them were review-agent, review-agent-neuro and review-agent-ortho; one login serves
-# one workspace until a switcher exists).
+# The specialties a workspace may be provisioned for (owner directions 2026-11-22 and 2026-12-03, DECISIONS D390 and
+# D558), as manage.py provision names them. Gastroenterology keeps its credentials files; each other specialty has its
+# own pair, so provisioning one never touches another's. A review agent is opt-in since release 1 (A6): --agent-username
+# names one (the names earlier installs gave them were review-agent, review-agent-neuro and review-agent-ortho; D558's
+# two are review-agent-vein and review-agent-bariatrics, beside owner-vein and owner-bariatrics; one login serves one
+# workspace until a switcher exists).
 SPECIALTY_NAMES = {'gastroenterology': 'Gastroenterology', 'neurosurgery': 'Neurosurgery',
-                   'orthopedic-surgery': 'Orthopedic Surgery'}
+                   'orthopedic-surgery': 'Orthopedic Surgery', 'vascular-surgery-vein': 'Vascular surgery (vein)',
+                   'bariatrics-weight-loss': 'Bariatrics (weight loss)'}
 
 
 def credentials_files(specialty: str) -> tuple:

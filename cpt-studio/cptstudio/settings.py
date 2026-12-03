@@ -339,7 +339,8 @@ if ANSWER_EFFORT not in CODING_EFFORTS:
 # (studio/management/commands/provision.py) loads the models at import, so settings cannot read it (D-X-45).
 # tests/test_features.py holds this set equal to provision.SPECIALTIES and to the installer's SPECIALTY_NAMES, and the
 # installer's FEATURE_SPECIALTIES inside it or FEATURE_SCOPE_ALL alone.
-SPECIALTY_SLUGS = {'gastroenterology', 'neurosurgery', 'orthopedic-surgery'}
+SPECIALTY_SLUGS = {'gastroenterology', 'neurosurgery', 'orthopedic-surgery', 'vascular-surgery-vein',
+                   'bariatrics-weight-loss'}
 # The scope's one value that is no slug (D-X-92): every workspace category, present and future, read as ('all',) - one
 # copy, which for_workspace reads too. No specialty's slug is it (tests/test_features.py), so a list of slugs never
 # means it.
@@ -348,8 +349,9 @@ _feature_specialties = _env('FEATURE_SPECIALTIES', 'gastroenterology').split(','
 if _feature_specialties != [FEATURE_SCOPE_ALL] and (
         any(slug not in SPECIALTY_SLUGS for slug in _feature_specialties)
         or len(set(_feature_specialties)) != len(_feature_specialties)):
-    raise RuntimeError('CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of gastroenterology, neurosurgery and '
-                       'orthopedic-surgery, comma-separated with no spaces, each once, or be all, alone.')
+    raise RuntimeError('CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of gastroenterology, neurosurgery, '
+                       'orthopedic-surgery, vascular-surgery-vein and bariatrics-weight-loss, comma-separated with no '
+                       'spaces, each once, or be all, alone.')
 FEATURE_SPECIALTIES = tuple(_feature_specialties)
 # Release 3.2 (D503; the owner's D499): the CMS reference facts for the second check - 'off' (the default: every request
 # as before) or 'checker' (in a round coded with ICD-10 on, and only there, the checker is also told CMS's facts for

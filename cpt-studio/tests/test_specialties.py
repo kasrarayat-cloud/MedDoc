@@ -82,3 +82,103 @@ class ReportNamesTheWorkspaceSpecialtyTests(r.CustomerCase, TestCase):
         text = flat(text_of(client.get(made.json()['download_url']).content))
         self.assertIn('Orthopedic Surgery', text)
         self.assertNotIn('Gastroenterology', text)
+
+
+# Owner direction 2026-12-03 (D558): Vascular surgery (vein) and Bariatrics (weight loss), added like the others. Their
+# names are provisioning's own (provision.SPECIALTIES), so these read what an installed practice is shown.
+NEW_SPECIALTIES = ('vascular-surgery-vein', 'bariatrics-weight-loss')
+
+
+def specialty_name(slug):
+    from studio.management.commands import provision
+    return provision.SPECIALTIES[slug][0]
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class NewSpecialtiesAreShownAsTheOthersTests(TestCase):
+    """The page, the session and the console name each new specialty where they name the others."""
+
+    def test_the_names_are_the_ones_the_owner_was_offered(self):
+        self.assertEqual([specialty_name(slug) for slug in NEW_SPECIALTIES],
+                         ['Vascular surgery (vein)', 'Bariatrics (weight loss)'])
+
+    def test_each_new_specialty_sees_its_own_name_on_its_page_and_no_other_specialtys(self):
+        from studio.management.commands import provision
+        everyone = [name for name, _ in provision.SPECIALTIES.values()]
+        for slug in NEW_SPECIALTIES:
+            name = specialty_name(slug)
+            with self.subTest(specialty=name):
+                user, _ = specialty_member(slug, name)
+                client = Client()
+                client.force_login(user)
+                response = client.get('/')
+                self.assertEqual(response.status_code, 200)
+                html = response.content.decode()
+                self.assertIn(f'<select id="specialty" disabled><option>{name}</option></select>', html)
+                self.assertIn(f'data-specialty="{name}"', html)
+                for other in everyone:
+                    if other != name:
+                        self.assertNotIn(other, html)
+
+    def test_the_session_names_each_new_specialty(self):
+        for slug in NEW_SPECIALTIES:
+            name = specialty_name(slug)
+            with self.subTest(specialty=name):
+                user, workspace = specialty_member(slug, name)
+                client = Client()
+                client.force_login(user)
+                session = client.get('/api/session', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION).json()
+                self.assertEqual(session['workspace'], {'id': str(workspace.pk), 'name': name, 'specialty': name})
+
+    def test_the_console_lists_each_new_specialty_and_creates_its_workspaces(self):
+        from tests.support import operator as ops
+        gi_owner, gi = specialty_member('gastroenterology', 'Gastroenterology')
+        made = {slug: specialty_member(slug, specialty_name(slug)) for slug in NEW_SPECIALTIES}
+        console = ops.admin_client(models.User.objects.create_user(username='platform-operator',
+                                                                   password='synthetic-pass-123!'))
+        listed = console.get('/ops/workspaces').content.decode()
+        for slug, (user, workspace) in made.items():
+            name = specialty_name(slug)
+            with self.subTest(specialty=name):
+                self.assertIn(f'<td><a href="/ops/workspaces/{workspace.pk}">{name}</a></td><td>{name}</td>', listed)
+                self.assertIn(f'<option value="{workspace.category.pk}">{name}</option>', listed)  # the create form
+                detail = console.get(f'/ops/workspaces/{workspace.pk}').content.decode()
+                self.assertIn(f'<p class="lead">{name} · ', detail)
+                people = console.get('/ops/people').content.decode()
+                self.assertIn(f'<span class="muted">{name}</span>', people)
+                self.assertIn(f'<option value="{workspace.pk}">{name} · {name}</option>', people)  # the add form
+        vein = made['vascular-surgery-vein'][1].category
+        answer = console.post('/ops/workspaces/new', {'name': 'Lakeshore Vein Clinic', 'category': str(vein.pk),
+                                                      'requested_by': 'Synthetic practice contact, ticket 2207'})
+        self.assertEqual(answer.status_code, 303)
+        self.assertEqual(models.Workspace.objects.get(name='Lakeshore Vein Clinic').category, vein)
+        # a new workspace's name names no other specialty, the new ones included
+        before = models.Workspace.objects.count()
+        for name in ('Vascular Surgery Vein', 'bariatrics-weight-loss'):
+            with self.subTest(name=name):
+                refused = console.post('/ops/workspaces/new', {
+                    'name': name, 'category': str(gi.category.pk),
+                    'requested_by': 'Synthetic practice contact, ticket 2208'})
+                self.assertEqual(refused.status_code, 409)
+        self.assertEqual(models.Workspace.objects.count(), before)
+
+
+class ReportNamesEachNewSpecialtyTests(r.CustomerCase, TestCase):
+    def test_the_pdf_report_prints_each_new_specialty(self):
+        from studio.management.commands import provision
+        for slug in NEW_SPECIALTIES:
+            name, profiles_version = provision.SPECIALTIES[slug]
+            with self.subTest(specialty=name):
+                category, _ = models.Category.objects.get_or_create(
+                    slug=slug, defaults={'name': name, 'profiles_version': profiles_version})
+                models.Workspace.objects.filter(pk=self.ws.pk).update(category=category)
+                enc = self.encounter()
+                r.write_round(enc, codes=[r.row('36475', 'ready')])
+                client = self.client_for(self.reviewer)
+                made = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+                    {'kind': 'draft', 'fmt': 'pdf', 'round': state.latest_round(enc).number}),
+                    content_type='application/json')
+                self.assertEqual(made.status_code, 201, made.content)
+                text = flat(text_of(client.get(made.json()['download_url']).content))
+                self.assertIn(name, text)
+                self.assertNotIn('Gastroenterology', text)

@@ -11024,3 +11024,26 @@ test('R4 (INT, CB-r5-1-0): once the page leaves, the billing line\'s place is go
     });
   }
 });
+
+test('D558: a vein and a weight-loss practice are named on the page as the other specialties are - the session\'s name alone', async () => {
+  await withSignedInPage({}, async ({ element }) => {
+    const saved = app.state.session;
+    try {
+      for (const specialty of ['Vascular surgery (vein)', 'Bariatrics (weight loss)']) {
+        const base = fixture('session.json');
+        const session = { ...base, workspace: { ...base.workspace, name: specialty, specialty } };
+        app.state.session = session;
+        app.renderSession(session);
+        assert.equal(element('#workspaceName').textContent, specialty);
+        assert.equal(element('#workspaceSubtitle').textContent, `${specialty} practice`);
+        assert.equal(element('#specialty option').textContent, specialty, 'the upload form names the workspace\'s own');
+        // the review heading's eyebrow names it too, in capitals; nothing else on the page decides from it
+        const heading = render(fixture('encounter-ready.json'));
+        assert.ok(heading.includes(`<span class="eyebrow">CODING REVIEW · ${specialty.toUpperCase()}</span>`), specialty);
+        assert.ok(!/Gastroenterology|GASTROENTEROLOGY|Neurosurgery|Orthopedic/.test(heading), specialty);
+      }
+    } finally {
+      app.state.session = saved;
+    }
+  });
+});
