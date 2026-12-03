@@ -1334,8 +1334,6 @@ class RowCellTests(XlsxCase):
             ('a label not bold', sheet2, cell(f'A{evidence}'), cell(f'A{evidence}').replace(' s="1" ', ' s="2" ')),
             ('a cell beside the closing text', sheet2, cell(f'A{last - 2}') + '</row>',
              cell(f'A{last - 2}') + text.format(f'B{last - 2}', 2, 'ZZTITLEZZ') + '</row>'),
-            ('a cell beside the AMA line', sheet2, cell(f'A{last - 1}') + '</row>',
-             cell(f'A{last - 1}') + text.format(f'B{last - 1}', 2, 'ZZTITLEZZ') + '</row>'),
             ('the AMA line in bold', sheet2, cell(f'A{last - 1}'), cell(f'A{last - 1}').replace(' s="2" ', ' s="1" ')),
             ('a cell beside the diagnoses\' sentence', 'xl/worksheets/sheet3.xml', f'{NO_DIAGNOSES}</t></is></c></row>',
              f'{NO_DIAGNOSES}</t></is></c>' + text.format('B6', 2, 'x') + '</row>'),
@@ -1346,6 +1344,10 @@ class RowCellTests(XlsxCase):
                 content = planted(good, part, old, new)
                 self.assertNotEqual(content, good)
                 self.assertEqual(xlsx.problems(content), ('cell-unexpected',))
+        # the AMA line's row holds its one cell, so a cell beside it is the line check's too (ama-line)
+        beside = planted(good, sheet2, cell(f'A{last - 1}') + '</row>',
+                         cell(f'A{last - 1}') + text.format(f'B{last - 1}', 2, 'ZZTITLEZZ') + '</row>')
+        self.assertEqual(xlsx.problems(beside), ('cell-unexpected', 'ama-line'))
 
     def test_every_cell_left_out_alone_is_refused_but_saved_free_text_the_writer_leaves_out_too(self):
         """Each cell of the writer's own file left out on its own (round 2, gate-0): refused, but for the cells the

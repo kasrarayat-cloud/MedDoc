@@ -552,20 +552,27 @@ class ExcelTests(ExportCase):
             row = models.AuditEvent.objects.get(event='export.created', data__export=second.json()['id'])
             self.assertEqual(row.data['writer'], 'xlsx-writer@3')
             self.assertEqual(self.export('approved', 'xlsx').json()['id'], second.json()['id'])  # its own: reused
-        third = self.export('approved', 'xlsx')  # back to this writer: the stored file is another writer's
-        self.assertEqual(third.status_code, 201)
-        self.assertEqual(self.export('approved', 'xlsx').status_code, 200)
-        content = bytes(Export.objects.get(pk=third.json()['id']).content)
-        bare = Export.objects.create(  # a stored Excel file whose export.created names no writer
+        # back to this writer (a switch-back): the newest stored file is another writer's and is never answered; this
+        # writer's own earlier file, still current by release 3's rule (every stored copy judged newest first, D-X-84),
+        # is answered again rather than one more copy stored (release 1, C5) - the D-X-29 filter, then release 3's
+        third = self.export('approved', 'xlsx')
+        self.assertEqual((third.status_code, third.json()['id']), (200, first.json()['id']))
+        self.approve('45380')  # a decision after every stored copy: none of them is current now
+        content = bytes(Export.objects.get(pk=first.json()['id']).content)
+        bare = Export.objects.create(  # stored after it, its state the state now - but its export.created names no writer
             encounter=self.enc, round=self.round, kind='approved', fmt='xlsx',
             filename='CPT-Studio-approved-r1-20261126T184000.xlsx', content=content,
             sha256=hashlib.sha256(content).hexdigest(), created_by=self.reviewer)
         audit.record(self.ws, 'export.created', encounter=self.enc, actor=self.reviewer, export=str(bare.pk),
-                     round=str(self.round.pk), number=self.round.number, kind='approved', fmt='xlsx')
+                     round=str(self.round.pk), number=self.round.number, kind='approved', fmt='xlsx',
+                     **{customer.MADE_FROM: {**customer.report_state(self.enc.pk), 'offers': None}})
+        self.assertEqual([item['current'] for item in self.client.get(f'/api/encounters/{self.enc.pk}').json()['reports']
+                          if item['id'] == str(bare.pk)], [True])  # the control: by release 3's rule alone it is current
         fourth = self.export('approved', 'xlsx')
-        self.assertEqual(fourth.status_code, 201)
-        self.assertNotIn(fourth.json()['id'], (str(bare.pk), third.json()['id']))
-        self.assertEqual(Export.objects.filter(fmt='xlsx').count(), 5)
+        self.assertEqual(fourth.status_code, 201)  # never answered: it names no writer (D-X-29)
+        self.assertNotIn(fourth.json()['id'], (str(bare.pk), first.json()['id'], second.json()['id']))
+        self.assertEqual(self.export('approved', 'xlsx').json()['id'], fourth.json()['id'])  # this writer's own: reused
+        self.assertEqual(Export.objects.filter(fmt='xlsx').count(), 4)
 
     @override_settings(EXPORT_LIMIT_PER_MEMBER=(10_000, 600), EXPORT_LIMIT_PER_WORKSPACE=(10_000, 3600))  # D-X-28
     def test_a_file_that_cannot_be_made_stores_nothing_writes_no_row_and_logs_only_a_fixed_reason(self):

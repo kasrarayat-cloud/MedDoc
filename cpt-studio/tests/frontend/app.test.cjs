@@ -10663,14 +10663,16 @@ test('R4 (CU): the record bundle waits while a file is made or the latest loads,
     click('[data-action]', { action: 'export' });
     const running = app.downloadBundle(bundleOf(element));
     await settle(() => holds.length === 1);
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled, busy]) => [kind, disabled, busy]), [['draft', true, false], ['approved', true, false]]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled, busy]) => [kind, fmt, disabled, busy]),
+      [['draft', 'pdf', true, false], ['approved', 'pdf', true, false], ['approved', 'xlsx', true, false]]);  // the Excel button waits too (D437)
     assert.equal(element('#exportStatus').textContent, 'Your record bundle is being prepared. The download starts when it is ready.');
     assert.equal(app.generateReport('draft', 'pdf'), undefined, 'and no PDF starts beside it');
     assert.equal(calls.filter(call => call.method === 'POST').length, 0);
     holds[0]();
     await running;
     assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [`cpt-studio-document-${ready.id}.zip`]);
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]),
+      [['draft', 'pdf', false], ['approved', 'pdf', true], ['approved', 'xlsx', true]]);
     assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading cpt-studio-document-${ready.id}.zip.`);
   });
 });
@@ -11365,8 +11367,8 @@ test('R4 (CU): the record bundle, once made, is said ready and its button waits 
     assert.deepEqual([bundles(), calls.filter(call => call.download).map(call => call.filename)], [1, [name]]);
     assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading ${name}.`, 'said ready, as a PDF is');
     assert.equal(bundle.disabled, true, 'its button waits a moment, as a PDF\'s option just made');
-    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]],
-      'a bundle just made holds no PDF option');
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]),
+      [['draft', 'pdf', false], ['approved', 'pdf', true], ['approved', 'xlsx', true]], 'a bundle just made holds no PDF option');
     // a second press, and a double click's second click, make nothing meanwhile
     assert.equal(app.downloadBundle(bundle), undefined);
     press('[data-action]', { action: 'bundle' }, 1);
@@ -11547,7 +11549,7 @@ test('R4 (CU): the export dialog that offers the record bundle never says nothin
       assert.equal(app.exportOffered(doc), true, `${doc.state}: the heading offers the export dialog`);
       click('[data-action]', { action: 'export' });
       assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => `${kind} ${fmt} ${disabled ? 'waits' : 'offered'}`),
-        ['draft pdf waits', 'approved pdf waits'], `${doc.state}: no report can be made`);
+        ['draft pdf waits', 'approved pdf waits', 'approved xlsx waits'], `${doc.state}: no report can be made`);
       assert.equal(element('#exportDialog [data-action="bundle"]').disabled, false, `${doc.state}: the bundle is offered`);
       const said = element('#exportStatus').textContent;
       assert.doesNotMatch(said, /Nothing can be downloaded/, `${doc.state}: ${said}`);
