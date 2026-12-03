@@ -1,0 +1,33 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Ashgrove Regional Medical Center, Endoscopy Unit (fictional hospital)
+Procedure report - intragastric balloon placement
+
+Patient: Thaddeus Kowalczyk-Moore (fictional)
+Synthetic record: SYN-BA-0006
+Date of procedure: 2026-11-10
+Place of service: Hospital outpatient department, endoscopy procedure room
+Endoscopist: Dr. Lucian Ferreira-Vance, MD, Gastroenterology, bariatric endoscopy (fictional)
+Anesthesia: monitored anesthesia care by the anesthesia team of Dr. Priyanka Holloway, MD, Anesthesiology (fictional)
+
+Indication
+36-year-old man with class 1 obesity (BMI 32.5) and prediabetes, after a year of diet and exercise with little effect. A saline-filled intragastric balloon for six months was chosen at his clinic visit on 2026-10-20, with the center's nutrition program. The device is not covered by his plan and he chose to pay for it himself.
+
+Procedure
+Upper endoscopy with placement of a fluid-filled intragastric balloon.
+
+Description
+With the patient in the left lateral position under monitored anesthesia care, the gastroscope was passed. Survey: normal esophagus, gastroesophageal junction at 40 cm, no hiatal hernia, normal stomach without ulcer or erosion, normal duodenum. The gastroscope was withdrawn. The deflated balloon on its delivery catheter was passed through the mouth into the stomach, and the gastroscope was reintroduced alongside it to confirm its position in the fundus. Under direct view the balloon was filled with 600 mL of saline mixed with 10 mL of methylene blue, then released from the catheter by gentle traction. The filled balloon lay free in the gastric body and fundus; no mucosal injury or bleeding. The gastroscope was withdrawn.
+
+Findings
+1. Normal upper endoscopic survey.
+2. Intragastric balloon placed and filled with 600 mL.
+
+Estimated blood loss: none. Complications: none.
+
+Plan
+1. Clear liquids for 24 hours, then full liquids to the end of the first week; ondansetron and a proton pump inhibitor for the first weeks.
+2. Report blue-green urine at once (a sign of balloon leak).
+3. Removal planned at six months, in May 2027.
+
+Electronically signed: Dr. Lucian Ferreira-Vance, MD (fictional), 2026-11-10 09:35

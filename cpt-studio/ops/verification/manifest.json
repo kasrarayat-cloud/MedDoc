@@ -1,6 +1,6 @@
 {
   "schema": "cpt-studio-verification-manifest@1",
-  "purpose": "Fresh synthetic US gastroenterology, neurosurgery and orthopedic surgery documents for verifying the deployed CPT Studio flow: exact evidence, clarification, review decisions, reload persistence and the downloaded reports. The neurosurgery (ns-) and orthopedic surgery (or-) documents cover one subcategory each (owner direction 2026-11-22, D390).",
+  "purpose": "Fresh synthetic US gastroenterology, neurosurgery, orthopedic surgery, vascular surgery (vein) and bariatrics (weight loss) documents for verifying the deployed CPT Studio flow: exact evidence, clarification, review decisions, reload persistence and the downloaded reports. The neurosurgery (ns-) and orthopedic surgery (or-) documents cover one subcategory each (owner direction 2026-11-22, D390); the vascular surgery (vein) (vn-) and bariatrics (weight loss) (ba-) documents cover one subject family each, and each variant the direction names (owner direction 2026-12-03, D558), with the author's expected ICD-10-CM codes beside the CPT and HCPCS ones (author_expected_icd10, never adjudicated).",
   "synthetic_only": true,
   "banner": "SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE",
   "author_expectations": "author_expected_cpt is the document author's expectation, written while authoring these documents. It is NOT independent adjudication, it is never asserted by the verifiers, and it must not be used as accuracy evidence. Accuracy needs independently adjudicated cases withheld from development (ARCHITECTURE.md section 9).",
@@ -3884,6 +3884,1918 @@
           }
         ],
         "expected_questions": []
+      }
+    },
+    {
+      "id": "vn-01",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Consultation",
+      "title": "New patient consultation requested by a family physician for painful right leg varicose veins after twelve weeks of compression; duplex ordered, not done",
+      "kind": "realistic",
+      "source": "documents/vn-01-new-patient-consultation-right-leg-varicose-veins.txt",
+      "source_sha256": "c7dd1acf0a70418243e4d823fb7bf62c7cc125e71ce75263f4488303badae775",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-01-new-patient-consultation-right-leg-varicose-veins.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. Payer-dependent: with Medicare, or another payer that does not recognize consultation codes, the same visit is 99204; with the insurance not given, a question about the payer is a reasonable answer.",
+        "codes": [
+          {
+            "code": "99244",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Office consultation requested by another physician, with the opinion sent back to her: moderate medical decision making, and 46 minutes on the day (the 40-minute level is met). Where consultation codes are not recognized (Medicare), the visit is a new patient office visit, 99204: moderate decision making, and 46 minutes meets its 45-minute level."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "93970 or 93971 (venous duplex study)",
+            "reason": "Ordered and scheduled for 2026-11-12; no imaging was done today."
+          },
+          {
+            "what": "A consultation code and a new patient visit code together",
+            "reason": "One visit, one evaluation and management code - whichever the payer recognizes."
+          },
+          {
+            "what": "99245 or 99205",
+            "reason": "Neither high-complexity decision making nor the 55- or 60-minute time is documented."
+          },
+          {
+            "what": "G2211 (Medicare visit complexity add-on)",
+            "reason": "Not reported with a consultation code; the consultation does not yet establish continuing care of the condition by this practice."
+          },
+          {
+            "what": "Compression stocking supply codes",
+            "reason": "The stockings were prescribed earlier and nothing was supplied today."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. I83.92 for the asymptomatic reticular veins of the left thigh (assessed, not treated) is optional.",
+        "codes": [
+          {
+            "code": "I83.811",
+            "basis": "Varicose veins of the right leg with pain: the aching and heaviness the clinician attributes to them."
+          },
+          {
+            "code": "I83.891",
+            "basis": "Varicose veins of the right leg with another complication - the documented ankle edema - coded beside the pain code."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "I87.2 (chronic venous insufficiency)",
+            "reason": "Reflux is only suspected until the duplex study; an uncertain diagnosis is not coded for an outpatient visit."
+          },
+          {
+            "what": "E03.9 (hypothyroidism)",
+            "reason": "Managed by the referring physician and not addressed at this visit."
+          }
+        ]
+      }
+    },
+    {
+      "id": "vn-02",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Venous duplex reflux study, both legs",
+      "title": "Complete venous duplex reflux study of both legs in the practice's own laboratory, read by the practice's physician",
+      "kind": "realistic",
+      "source": "documents/vn-02-venous-duplex-reflux-study-both-legs.txt",
+      "source_sha256": "6621c77fbfd72a99953252c2f940cad2aa822c9e1aa3d6771f6e14e277528cac",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-02-venous-duplex-reflux-study-both-legs.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "93970",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "A complete venous duplex study of both legs with reflux testing: one code covers both legs. Global billing: the practice owns the equipment, employs the sonographer and its physician interprets, so no component modifier."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "93971, or 93971 twice or with modifier 50",
+            "reason": "Both legs were completely examined; the bilateral code covers both."
+          },
+          {
+            "what": "Modifier 26 or TC on 93970",
+            "reason": "The practice furnished both the technical and the professional parts."
+          },
+          {
+            "what": "RT, LT or 50 on 93970",
+            "reason": "The code itself describes both legs."
+          },
+          {
+            "what": "93925 or 93926 (arterial duplex)",
+            "reason": "Only the veins were studied."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "A laboratory report; no visit took place."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. I87.2 is expected because the interpretation states chronic venous insufficiency; a coder who reads the varicose-vein codes as covering it may leave it out (flagged uncertain).",
+        "codes": [
+          {
+            "code": "I83.813",
+            "basis": "Varicose veins of both legs with pain (the aching of both legs in the indication)."
+          },
+          {
+            "code": "I83.893",
+            "basis": "Varicose veins of both legs with another complication: the swelling."
+          },
+          {
+            "code": "I87.2",
+            "basis": "Chronic venous insufficiency, stated in the impression."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "A deep vein thrombosis code",
+            "reason": "No deep vein thrombosis in either leg."
+          }
+        ]
+      }
+    },
+    {
+      "id": "vn-03",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Venous duplex reflux study, one leg",
+      "title": "Venous duplex reflux study of the left leg only, the right leg not examined",
+      "kind": "short",
+      "source": "documents/vn-03-venous-duplex-reflux-study-left-leg-only.txt",
+      "source_sha256": "c340177a9c2230869a996a2739c70773466555f4ed6271cdb3fcd1d97e9ce4a5",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-03-venous-duplex-reflux-study-left-leg-only.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "93971",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "A venous duplex study of one leg (the left) with reflux testing: the one-leg code. Global billing (the practice's equipment, sonographer and interpreting physician). An LT modifier is informational where a payer asks for one."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "93970",
+            "reason": "Only the left leg was examined; the report says the right leg was not."
+          },
+          {
+            "what": "93971 twice or with modifier 50",
+            "reason": "One leg."
+          },
+          {
+            "what": "Modifier 26 or TC",
+            "reason": "The practice furnished the whole study."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. I87.2 as in vn-02 (flagged uncertain).",
+        "codes": [
+          {
+            "code": "I83.812",
+            "basis": "Varicose veins of the left leg with pain (aching)."
+          },
+          {
+            "code": "I83.892",
+            "basis": "Varicose veins of the left leg with another complication: the evening swelling."
+          },
+          {
+            "code": "I87.2",
+            "basis": "Venous insufficiency, stated in the impression as superficial venous insufficiency."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "Any right leg code",
+            "reason": "The right leg has no symptoms and was not examined."
+          }
+        ]
+      }
+    },
+    {
+      "id": "vn-04",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Radiofrequency ablation, first and additional vein",
+      "title": "Radiofrequency ablation of the right great saphenous vein and, through a separate access, the right anterior accessory saphenous vein; office, tumescent local anesthesia",
+      "kind": "realistic",
+      "source": "documents/vn-04-radiofrequency-ablation-right-gsv-and-accessory-vein.txt",
+      "source_sha256": "b7e3000125a0124266bd6fd94832d5e29882950ebe597435e875e2e51ab40808",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-04-radiofrequency-ablation-right-gsv-and-accessory-vein.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "36475",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Radiofrequency ablation of the great saphenous vein (41 cm), the session's first vein in the right leg; ultrasound and the tumescent anesthesia are part of it."
+          },
+          {
+            "code": "36476",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Add-on: the anterior accessory saphenous vein (21 cm), a second vein in the same leg reached through its own puncture - one unit."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "76937, 76942 or 93971",
+            "reason": "Imaging guidance and monitoring are part of the ablation codes, the end-of-procedure ultrasound included."
+          },
+          {
+            "what": "36476 with 2 units",
+            "reason": "Only one additional vein was treated."
+          },
+          {
+            "what": "36478 or 36479",
+            "reason": "The energy was radiofrequency, not laser."
+          },
+          {
+            "what": "37765 or 37766",
+            "reason": "Phlebectomy was not done today."
+          },
+          {
+            "what": "99152 (moderate sedation)",
+            "reason": "No sedation was given; the diazepam was taken at home."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "The treatment was decided at the 2026-10-26 visit."
+          },
+          {
+            "what": "Drug codes for the tumescent solution",
+            "reason": "Part of the procedure."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "I83.811",
+            "basis": "Varicose veins of the right leg with pain (aching, heaviness)."
+          },
+          {
+            "code": "I83.891",
+            "basis": "Varicose veins of the right leg with another complication: the ankle swelling."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "A deep vein thrombosis code",
+            "reason": "None on the duplex study or at the end of the procedure."
+          }
+        ]
+      }
+    },
+    {
+      "id": "vn-05",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Laser ablation, first and additional veins",
+      "title": "Endovenous laser ablation of the left great saphenous vein with the left anterior accessory and left small saphenous veins, each through its own access",
+      "kind": "realistic",
+      "source": "documents/vn-05-laser-ablation-left-gsv-ssv-and-accessory-vein.txt",
+      "source_sha256": "2ca0ddda0042976b69c770de64760f47ac0e41df7979080d77576313b10d144d",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-05-laser-ablation-left-gsv-ssv-and-accessory-vein.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "36478",
+            "units": 1,
+            "modifier_considerations": [
+              "LT"
+            ],
+            "basis": "Laser ablation of the great saphenous vein (44 cm), the session's first vein in the left leg; ultrasound is part of it."
+          },
+          {
+            "code": "36479",
+            "units": 2,
+            "modifier_considerations": [
+              "LT"
+            ],
+            "basis": "Add-on, once for each further vein of the same leg reached through its own puncture: the anterior accessory and the small saphenous veins - two units, within the practitioner MUE of 2."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "36478 twice (a second first-vein code for the small saphenous vein)",
+            "reason": "One first-vein code per leg per session; the other veins are add-ons, even after turning the patient."
+          },
+          {
+            "what": "36479 with 1 unit",
+            "reason": "Two further veins were treated, each through its own access."
+          },
+          {
+            "what": "76937, 76942 or 93971",
+            "reason": "Imaging guidance is part of the ablation codes."
+          },
+          {
+            "what": "36475 or 36476",
+            "reason": "Laser, not radiofrequency."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-10-27."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "I83.812",
+            "basis": "Varicose veins of the left leg with pain (aching)."
+          },
+          {
+            "code": "I83.892",
+            "basis": "Varicose veins of the left leg with another complication: the ankle swelling."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "vn-06",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Cyanoacrylate adhesive closure",
+      "title": "Cyanoacrylate adhesive closure of the right great saphenous vein, one vein, no tumescent anesthesia; the patient takes apixaban",
+      "kind": "short",
+      "source": "documents/vn-06-cyanoacrylate-closure-right-gsv.txt",
+      "source_sha256": "f5745297273f2de6cf8cd98e6860355809985713e4a12609eb9aeacdd628188a",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-06-cyanoacrylate-closure-right-gsv.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "36482",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Cyanoacrylate glue closure of the right great saphenous vein, the only vein treated; ultrasound is part of it."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "36483",
+            "reason": "No second vein was treated."
+          },
+          {
+            "what": "36475 or 36478",
+            "reason": "No thermal ablation."
+          },
+          {
+            "what": "76937, 76942 or 93971",
+            "reason": "Imaging guidance is part of the procedure."
+          },
+          {
+            "what": "A supply code for the adhesive delivery system",
+            "reason": "Part of the office procedure."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-10-28."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. Z79.01 (long-term anticoagulant) and I48.91 (atrial fibrillation) for the documented apixaban are acceptable additional codes, not required.",
+        "codes": [
+          {
+            "code": "I83.811",
+            "basis": "Varicose veins of the right leg with pain (aching after standing)."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "vn-07",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Mechanochemical ablation",
+      "title": "Mechanochemical ablation of the left small saphenous vein with a rotating-wire catheter and liquid polidocanol, one vein",
+      "kind": "short",
+      "source": "documents/vn-07-mechanochemical-ablation-left-ssv.txt",
+      "source_sha256": "2bcb1ba8faece5f3b554373f80093454953f5b9de193ae5aaceafec07011d1d3",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-07-mechanochemical-ablation-left-ssv.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. A separate line for the polidocanol supply is payer-specific and outside this author's expectation.",
+        "codes": [
+          {
+            "code": "36473",
+            "units": 1,
+            "modifier_considerations": [
+              "LT"
+            ],
+            "basis": "Mechanochemical ablation (a rotating wire with liquid sclerosant) of the left small saphenous vein, the only vein treated; ultrasound is part of it."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "36474",
+            "reason": "No second vein was treated."
+          },
+          {
+            "what": "36470 or 36471",
+            "reason": "The sclerosant infusion is part of the mechanochemical ablation."
+          },
+          {
+            "what": "36465",
+            "reason": "Not an injection of a manufactured foam."
+          },
+          {
+            "what": "76937, 76942 or 93971",
+            "reason": "Imaging guidance is part of the procedure."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-10-29."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "I83.812",
+            "basis": "Varicose veins of the left leg with pain (aching of the posterior calf)."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "vn-08",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Foam sclerosant injection",
+      "title": "Ultrasound-guided injection of manufactured polidocanol microfoam into the right great saphenous vein, one truncal vein",
+      "kind": "short",
+      "source": "documents/vn-08-polidocanol-microfoam-right-gsv.txt",
+      "source_sha256": "8efc626f6273a0cdd82f2030f8fc6af67ff4e0dd87c9840e9c0544725ce43204",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-08-polidocanol-microfoam-right-gsv.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. A drug supply line for the microfoam is payer-specific and outside this author's expectation.",
+        "codes": [
+          {
+            "code": "36465",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Manufactured polidocanol microfoam injected under ultrasound into one refluxing saphenous trunk, the right great saphenous vein; the ultrasound is part of it."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "36466",
+            "reason": "Only one truncal vein was treated."
+          },
+          {
+            "what": "36470 or 36471",
+            "reason": "The agent was a manufactured foam injected into a truncal vein, which has its own code."
+          },
+          {
+            "what": "76937, 76942 or 93971",
+            "reason": "Imaging guidance and monitoring are part of the procedure."
+          },
+          {
+            "what": "36475 or 36478",
+            "reason": "No thermal ablation."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "I83.811",
+            "basis": "Varicose veins of the right leg with pain (aching)."
+          },
+          {
+            "code": "I83.891",
+            "basis": "Varicose veins of the right leg with another complication: the swelling."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "vn-09",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Sclerotherapy of varicose tributaries",
+      "title": "Liquid sclerotherapy of six varicose tributaries of one leg after a prior ablation; the note never states which leg",
+      "kind": "short",
+      "source": "documents/vn-09-liquid-sclerotherapy-tributaries-side-not-stated.txt",
+      "source_sha256": "cd435924ca32d33f67d0f8e7af80c23612c4c74ddf22fe0e067d7cb2bb3de557",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-09-liquid-sclerotherapy-tributaries-side-not-stated.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. Deliberate gap: laterality is never stated, so the side must be asked.",
+        "codes": [
+          {
+            "code": "36471",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Liquid sclerotherapy of six varicose tributaries in one leg, injected under direct view: the several-veins code. It takes a laterality modifier, RT or LT, but the leg is never named; the side must come from the office's answer, never from a guess."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "RT or LT assigned without asking",
+            "reason": "No side appears anywhere in the note: it says only \"the treated leg\"."
+          },
+          {
+            "what": "36470",
+            "reason": "Six veins were injected, not one."
+          },
+          {
+            "what": "36468",
+            "reason": "No spider veins were treated."
+          },
+          {
+            "what": "36465 or 36466",
+            "reason": "No manufactured foam was injected into a truncal vein."
+          },
+          {
+            "what": "76942",
+            "reason": "No ultrasound guidance was used."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided at the 2026-11-02 visit."
+          }
+        ],
+        "expected_questions": [
+          "Which leg was treated? The note refers only to \"the treated leg\" and never names the side."
+        ]
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. Deliberate gap: the leg is never named.",
+        "codes": [
+          {
+            "code": "I83.819",
+            "basis": "Varicose veins with pain (tender after standing) of a leg the note never names: I83.811 (right) or I83.812 (left) once the office answers; the unspecified code is a placeholder, not a choice."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "vn-10",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Sclerotherapy of spider veins (cosmetic)",
+      "title": "Cosmetic sclerotherapy of spider veins of the right thigh and calf, paid by the patient, nothing billed to insurance",
+      "kind": "short",
+      "source": "documents/vn-10-cosmetic-sclerotherapy-spider-veins-right-leg.txt",
+      "source_sha256": "6cf837d8466c301dc84c59e9abbfe9b7e39a539a3e931f6b1b171b65ce148c59",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-10-cosmetic-sclerotherapy-spider-veins-right-leg.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "36468",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Cosmetic sclerotherapy of spider veins in one leg, one session. Paid by the patient, with nothing billed to insurance (on a Medicare claim it would be a statutorily excluded service); the code records the service all the same."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "36470 or 36471",
+            "reason": "Only spider veins (telangiectasias) were injected; no incompetent varicose or reticular vein."
+          },
+          {
+            "what": "36468 with 2 units",
+            "reason": "One limb, one session."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "A scheduled procedure; no separate visit."
+          },
+          {
+            "what": "76942",
+            "reason": "No ultrasound was used."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. Some coders list I78.1 alone.",
+        "codes": [
+          {
+            "code": "Z41.1",
+            "basis": "Encounter for a cosmetic procedure: the treatment is for appearance, first-listed."
+          },
+          {
+            "code": "I78.1",
+            "basis": "Spider veins (telangiectasias) of the leg, indexed to the non-neoplastic nevus code."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "Any varicose vein code (I83.-)",
+            "reason": "No varicose veins and no reflux."
+          }
+        ]
+      }
+    },
+    {
+      "id": "vn-11",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Stab phlebectomy, 10 to 20 incisions",
+      "title": "Stab phlebectomy of varicose tributaries of the right calf through 14 stab incisions, four weeks after a great saphenous vein ablation",
+      "kind": "short",
+      "source": "documents/vn-11-stab-phlebectomy-right-calf-14-incisions.txt",
+      "source_sha256": "469bc59e12a4fb047d6f5367dd46bf23b96a28feab0b4806175db334e9d5315e",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-11-stab-phlebectomy-right-calf-14-incisions.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "37765",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Varicose veins removed through fourteen stab incisions in the right leg: the code for 10 to 20 incisions."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "37766",
+            "reason": "That code is for more than 20 incisions; fourteen were made."
+          },
+          {
+            "what": "37765 twice",
+            "reason": "One leg, one code."
+          },
+          {
+            "what": "36471",
+            "reason": "No sclerotherapy today."
+          },
+          {
+            "what": "76942",
+            "reason": "No ultrasound was used."
+          },
+          {
+            "what": "36475 or another ablation code",
+            "reason": "The ablation was on 2026-10-21, a separate session."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-11-04."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "I83.811",
+            "basis": "Varicose veins of the right leg with pain (aching over the tributaries)."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "vn-12",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Stab phlebectomy, more than 20 incisions",
+      "title": "Stab phlebectomy of varicose tributaries of the left thigh and calf through 26 stab incisions (9 thigh, 11 medial calf, 6 lateral calf)",
+      "kind": "realistic",
+      "source": "documents/vn-12-stab-phlebectomy-left-thigh-and-calf-26-incisions.txt",
+      "source_sha256": "b17ef54ddda2acc1b69304d4efea5e4fe551783018a3c760bdc74a54af242638",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-12-stab-phlebectomy-left-thigh-and-calf-26-incisions.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "37766",
+            "units": 1,
+            "modifier_considerations": [
+              "LT"
+            ],
+            "basis": "Varicose veins removed through 26 stab incisions in the left leg, across the thigh and the calf: the code for more than 20 incisions, once per leg however many regions."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "37765",
+            "reason": "That code is for 10 to 20 incisions."
+          },
+          {
+            "what": "37765 and 37766 together, or either twice, for the thigh and the calf",
+            "reason": "One leg, one phlebectomy code."
+          },
+          {
+            "what": "Assistant at surgery",
+            "reason": "The circulating nurse is not an assistant at surgery."
+          },
+          {
+            "what": "99152 (moderate sedation)",
+            "reason": "No sedation was given in the office."
+          },
+          {
+            "what": "76942",
+            "reason": "No ultrasound was used during the procedure."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-11-05."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "I83.812",
+            "basis": "Varicose veins of the left leg with pain (aching, tender tributaries)."
+          },
+          {
+            "code": "I83.892",
+            "basis": "Varicose veins of the left leg with another complication: the swelling."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "vn-13",
+      "specialty": "Vascular surgery (vein)",
+      "subcategory": "Venous ulcer visit",
+      "title": "Weekly wound visit for a left medial ankle venous ulcer with selective debridement of 13.1 sq cm; the patient's own compression kit; no separate visit",
+      "kind": "realistic",
+      "source": "documents/vn-13-venous-ulcer-visit-left-ankle-selective-debridement.txt",
+      "source_sha256": "4429621460aea05176194a978a0862c8b6de3b6d75ccad45ff3e75eb80c500ed",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "vn-13-venous-ulcer-visit-left-ankle-selective-debridement.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "97597",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Selective sharp debridement of the ulcer (slough and fibrin, with curette and forceps) over 13.1 square centimeters: one unit, the area being under 20 square centimeters. The topical anesthetic and the dressing are part of it."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "97598",
+            "reason": "The area is under 20 square centimeters."
+          },
+          {
+            "what": "11042",
+            "reason": "Only nonviable slough and fibrin were removed; no viable subcutaneous tissue was excised."
+          },
+          {
+            "what": "29580 or 29581",
+            "reason": "No compression bandage or system was applied by the practice; the patient put his own stocking kit back on."
+          },
+          {
+            "what": "An evaluation and management visit with modifier 25",
+            "reason": "The visit was the scheduled wound care; no other problem was addressed."
+          },
+          {
+            "what": "36475 or 36478",
+            "reason": "The ablation is scheduled for 2026-12-01, not performed."
+          },
+          {
+            "what": "97602",
+            "reason": "The debridement was selective."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. I87.312 (chronic venous hypertension with ulcer) would apply only without the stated varicose-vein cause.",
+        "codes": [
+          {
+            "code": "I83.023",
+            "basis": "Varicose veins of the left leg with ulcer of the ankle: the note attributes the ulcer to them."
+          },
+          {
+            "code": "L97.322",
+            "basis": "Non-pressure chronic ulcer of the left ankle with the fat layer exposed (subcutaneous fat visible, nothing deeper): the site and severity code the varicose-vein code calls for."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "A diabetic ulcer code",
+            "reason": "No diabetes is documented and the ulcer is attributed to the varicose veins."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ba-01",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Medical weight management visit",
+      "title": "New patient medical weight management visit: class 3 obesity (BMI 41.3) with type 2 diabetes, hypertension, sleep apnea and knee osteoarthritis; semaglutide started",
+      "kind": "realistic",
+      "source": "documents/ba-01-new-patient-medical-weight-management-bmi-41.txt",
+      "source_sha256": "34052b1ed9a75fde5d3e55dff4c9881bb00766d99def6c340d72125badcf30ed",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-01-new-patient-medical-weight-management-bmi-41.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "99204",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "New patient office visit: moderate medical decision making (several chronic conditions, the obesity progressing; prescription drug management; records reviewed and tests ordered); the 52 minutes also meet the 45-minute level."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "99205",
+            "reason": "Neither high-complexity decision making nor 60 minutes."
+          },
+          {
+            "what": "G2211",
+            "reason": "Medicare's visit complexity add-on; the coverage is a commercial plan."
+          },
+          {
+            "what": "97802 or 97803",
+            "reason": "Nutrition therapy was referred, not given."
+          },
+          {
+            "what": "96372 or a drug code",
+            "reason": "No medication was given in the office; the injection technique was taught with a demonstration pen."
+          },
+          {
+            "what": "99401 to 99404",
+            "reason": "The counselling is part of the problem-oriented visit."
+          },
+          {
+            "what": "Laboratory codes",
+            "reason": "The tests are drawn at an outside laboratory."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "E66.813",
+            "basis": "Obesity, class 3, as stated (BMI 41.3), the reason for the visit."
+          },
+          {
+            "code": "Z68.41",
+            "basis": "Body mass index 40.0 to 44.9 (41.3), beside the obesity code."
+          },
+          {
+            "code": "E11.9",
+            "basis": "Type 2 diabetes without complications, as stated."
+          },
+          {
+            "code": "Z79.84",
+            "basis": "Long-term use of an oral hypoglycemic drug (metformin), with the diabetes code."
+          },
+          {
+            "code": "I10",
+            "basis": "Hypertension, treated."
+          },
+          {
+            "code": "G47.33",
+            "basis": "Obstructive sleep apnea on CPAP."
+          },
+          {
+            "code": "M17.0",
+            "basis": "Primary osteoarthritis of both knees."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "E66.01 (morbid obesity due to excess calories)",
+            "reason": "The clinician states the class (class 3), not that wording."
+          },
+          {
+            "what": "E11.65 (diabetes with hyperglycemia)",
+            "reason": "Not stated: the diabetes is \"without complications\"."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ba-02",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Obesity behavioral counseling",
+      "title": "Medicare intensive behavioral therapy for obesity by the primary care physician: 17 minutes face to face, BMI 33.8",
+      "kind": "short",
+      "source": "documents/ba-02-medicare-obesity-behavioral-counseling-17-minutes.txt",
+      "source_sha256": "3631572a17b30a4bc18d8fe0fc4a4d56970e88c32337b1a0a0d1759181452c2b",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-02-medicare-obesity-behavioral-counseling-17-minutes.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "G0447",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Medicare's face-to-face behavioral counseling for obesity, per 15 minutes: 17 minutes documented, one unit. A Medicare beneficiary with a BMI of 30 or more, counseled by his primary care physician in a primary care office, with the five A's."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "99212 to 99215",
+            "reason": "No other problem was addressed."
+          },
+          {
+            "what": "G0473",
+            "reason": "Individual counseling, not a group."
+          },
+          {
+            "what": "99401 to 99404",
+            "reason": "Medicare reports this counseling with its own code."
+          },
+          {
+            "what": "97802",
+            "reason": "Not nutrition therapy by a dietitian."
+          },
+          {
+            "what": "G0447 with 2 units",
+            "reason": "17 minutes is one unit."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "E66.811",
+            "basis": "Obesity, class 1, as stated."
+          },
+          {
+            "code": "Z68.33",
+            "basis": "Body mass index 33.0 to 33.9 (33.8), which this counseling requires beside the obesity code."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-03",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Medical nutrition therapy",
+      "title": "Initial medical nutrition therapy by a registered dietitian before a planned sleeve gastrectomy: 46 minutes, one to one",
+      "kind": "short",
+      "source": "documents/ba-03-initial-medical-nutrition-therapy-dietitian-46-minutes.txt",
+      "source_sha256": "ac00566b634b6dd0bd46e33623e69c48c6c62ac15e522b1d00c879cdef3350cb",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-03-initial-medical-nutrition-therapy-dietitian-46-minutes.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "97802",
+            "units": 3,
+            "modifier_considerations": [],
+            "basis": "The dietitian's first nutrition therapy visit, one to one, counted in 15-minute units: 46 minutes face to face is three units (the third is reached at 38 minutes)."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "97803",
+            "reason": "The first visit, not a reassessment."
+          },
+          {
+            "what": "97804",
+            "reason": "Individual, not a group."
+          },
+          {
+            "what": "G0270",
+            "reason": "Medicare's reassessment code; neither Medicare nor a reassessment."
+          },
+          {
+            "what": "99202 to 99215",
+            "reason": "A dietitian does not report physician office visit codes."
+          },
+          {
+            "what": "S9470",
+            "reason": "A payer-specific nutrition visit code; not expected without the payer's instruction."
+          },
+          {
+            "what": "97802 with 4 units",
+            "reason": "46 minutes is three units."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. Z71.3 (dietary counseling and surveillance) is an acceptable additional code; the heartburn and the vitamin D result are not diagnoses the referral or the dietitian states.",
+        "codes": [
+          {
+            "code": "E66.813",
+            "basis": "Obesity, class 3, the referral's diagnosis (BMI 43.6)."
+          },
+          {
+            "code": "Z68.41",
+            "basis": "Body mass index 40.0 to 44.9 (43.6)."
+          },
+          {
+            "code": "R73.03",
+            "basis": "Prediabetes, the referral's second diagnosis (A1c 6.2%)."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-04",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Anti-obesity medication follow-up",
+      "title": "Established patient anti-obesity medication follow-up: tirzepatide increased after a 12 percent weight loss, amlodipine reduced; moderate decision making in 24 minutes",
+      "kind": "realistic",
+      "source": "documents/ba-04-anti-obesity-medication-follow-up-dose-increased.txt",
+      "source_sha256": "991ecca66d73281ba6c1cdc1ba348fe26321736dde100f20d8fc9b4108d338ac",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-04-anti-obesity-medication-follow-up-dose-increased.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "99214",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Established patient office visit chosen by medical decision making, which is moderate: two chronic conditions with prescription drug management for both (tirzepatide increased, amlodipine reduced). The 24 minutes alone would support only 99213; the level may be chosen by decision making."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "99213",
+            "reason": "The moderate decision making supports 99214."
+          },
+          {
+            "what": "99215",
+            "reason": "Not high-complexity decision making, and under 40 minutes."
+          },
+          {
+            "what": "G2211",
+            "reason": "The coverage is a commercial plan."
+          },
+          {
+            "what": "96372 or a drug code",
+            "reason": "No medication was given in the office."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. Uncertain: Z79.899 (other long-term drug therapy) for tirzepatide used for weight management; Z79.85 names injectable non-insulin antidiabetic drugs and some coders use it for this drug class. The resolved prediabetes and the standing readings are not coded.",
+        "codes": [
+          {
+            "code": "E66.812",
+            "basis": "Obesity, class 2, as stated (BMI 37.2)."
+          },
+          {
+            "code": "Z68.37",
+            "basis": "Body mass index 37.0 to 37.9 (37.2)."
+          },
+          {
+            "code": "I10",
+            "basis": "Hypertension, its treatment changed today."
+          },
+          {
+            "code": "Z79.899",
+            "basis": "Long-term use of the anti-obesity medication (see the note)."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-05",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Endoscopic sleeve gastroplasty",
+      "title": "Endoscopic sleeve gastroplasty with seven full-thickness running sutures, general anesthesia by an anesthesiologist, overnight observation",
+      "kind": "realistic",
+      "source": "documents/ba-05-endoscopic-sleeve-gastroplasty-general-anesthesia.txt",
+      "source_sha256": "573262fcc3c50ebe7437e26f7a3b10f31c43db07624879ae106016938c6e01e0",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-05-endoscopic-sleeve-gastroplasty-general-anesthesia.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. New in 2026: before 2026 the procedure was reported with an unlisted code.",
+        "codes": [
+          {
+            "code": "43889",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "The code CPT added in 2026 for endoscopic sleeve gastroplasty (in the platform's RVU26D file: status A, a 90-day global period, a practitioner MUE of 1). The survey endoscopy at the start is part of it."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "43235",
+            "reason": "The diagnostic survey before the procedure at the same session is not reported separately (NCCI Policy Manual chapter VI, endoscopy rules 1 and 6)."
+          },
+          {
+            "what": "43999 or 43659 (unlisted)",
+            "reason": "Since 2026 the procedure has its own code."
+          },
+          {
+            "what": "43775",
+            "reason": "No surgical sleeve gastrectomy."
+          },
+          {
+            "what": "99152 or 99153 (moderate sedation)",
+            "reason": "General anesthesia by an anesthesiologist."
+          },
+          {
+            "what": "Observation or hospital visits by the endoscopist the next day",
+            "reason": "Inside the 90-day global period."
+          },
+          {
+            "what": "An evaluation and management visit on the day",
+            "reason": "Decided on 2026-10-12."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "E66.812",
+            "basis": "Obesity, class 2, as stated (BMI 36.4)."
+          },
+          {
+            "code": "Z68.36",
+            "basis": "Body mass index 36.0 to 36.9 (36.4)."
+          },
+          {
+            "code": "I10",
+            "basis": "Hypertension."
+          },
+          {
+            "code": "R73.03",
+            "basis": "Prediabetes."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-06",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Intragastric balloon placement",
+      "title": "Upper endoscopy with placement of a 600 mL saline-filled intragastric balloon, monitored anesthesia care by the anesthesia team, self-pay",
+      "kind": "short",
+      "source": "documents/ba-06-intragastric-balloon-placement-600-ml.txt",
+      "source_sha256": "a5c0b7dc1aa68686c6631c95f5428664a06d64b1561581f6c4228893624dc63a",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-06-intragastric-balloon-placement-600-ml.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "43290",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Upper endoscopy placing the intragastric balloon; the survey endoscopy is part of it."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "43235",
+            "reason": "The survey endoscopy is part of the balloon placement."
+          },
+          {
+            "what": "43241 or 43246",
+            "reason": "No tube was placed."
+          },
+          {
+            "what": "43999",
+            "reason": "The balloon placement has its own code."
+          },
+          {
+            "what": "43291",
+            "reason": "Removal is a separate, later procedure."
+          },
+          {
+            "what": "99152 (moderate sedation)",
+            "reason": "Monitored anesthesia care by the anesthesia team."
+          },
+          {
+            "what": "Drug or supply codes (saline, methylene blue)",
+            "reason": "Hospital supplies, not the endoscopist's."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "E66.811",
+            "basis": "Obesity, class 1, as stated (BMI 32.5)."
+          },
+          {
+            "code": "Z68.32",
+            "basis": "Body mass index 32.0 to 32.9 (32.5)."
+          },
+          {
+            "code": "R73.03",
+            "basis": "Prediabetes."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-07",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Intragastric balloon removal",
+      "title": "Upper endoscopy with removal of an intragastric balloon after its six-month dwell, no biopsy",
+      "kind": "short",
+      "source": "documents/ba-07-intragastric-balloon-removal-after-six-months.txt",
+      "source_sha256": "0713aeb51f374b9de5278f344e11a22bb3a4b5b9ebc7a52c590bb9dc39f61ad6",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-07-intragastric-balloon-removal-after-six-months.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "43291",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Upper endoscopy taking the intragastric balloon out (puncture, aspiration and extraction); the look after its removal is part of it."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "43247",
+            "reason": "Foreign body removal: the balloon has its own removal code."
+          },
+          {
+            "what": "43235",
+            "reason": "Part of the removal."
+          },
+          {
+            "what": "43239",
+            "reason": "No biopsy was taken."
+          },
+          {
+            "what": "43290",
+            "reason": "No balloon was placed."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. The erythema is a finding, not a diagnosis, and is not coded.",
+        "codes": [
+          {
+            "code": "Z46.59",
+            "basis": "Encounter for removal of a gastrointestinal device (the category includes removal), first-listed."
+          },
+          {
+            "code": "E66.811",
+            "basis": "Obesity, class 1, as stated."
+          },
+          {
+            "code": "Z68.31",
+            "basis": "Body mass index 31.0 to 31.9 (31.2)."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-08",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Laparoscopic sleeve gastrectomy",
+      "title": "Laparoscopic sleeve gastrectomy with the surgeon's intraoperative endoscopic leak test; hiatus inspected, no hernia, no repair",
+      "kind": "realistic",
+      "source": "documents/ba-08-laparoscopic-sleeve-gastrectomy-leak-test-no-hernia.txt",
+      "source_sha256": "780556749ba3c5b9cdc38a93869f96d8b2a39c3aad86dfdddd4e7a0af6fbf31a",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-08-laparoscopic-sleeve-gastrectomy-leak-test-no-hernia.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "43775",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Laparoscopic sleeve gastrectomy. The surgeon's leak-test endoscopy, the diagnostic laparoscopy and the inspection of the hiatus are part of it."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "43235 or 43239",
+            "reason": "The endoscopy checked the staple line, so it is not reported with the operation (NCCI Policy Manual chapter VI, endoscopy rule 6)."
+          },
+          {
+            "what": "49320",
+            "reason": "Part of the laparoscopic operation."
+          },
+          {
+            "what": "43281 or 43282",
+            "reason": "No hiatal hernia was found or repaired."
+          },
+          {
+            "what": "47562",
+            "reason": "The gallbladder was not removed."
+          },
+          {
+            "what": "Assistant at surgery on this claim",
+            "reason": "The first assistant reports his own service."
+          },
+          {
+            "what": "88305",
+            "reason": "The pathologist reports the specimen."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-10-08; preoperative visit on 2026-11-05."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "E66.813",
+            "basis": "Obesity, class 3, as stated (BMI 46.1), the reason for the operation."
+          },
+          {
+            "code": "Z68.42",
+            "basis": "Body mass index 45.0 to 49.9 (46.1)."
+          },
+          {
+            "code": "G47.33",
+            "basis": "Obstructive sleep apnea."
+          },
+          {
+            "code": "E11.9",
+            "basis": "Type 2 diabetes, no complication stated."
+          },
+          {
+            "code": "Z79.84",
+            "basis": "Long-term use of an oral hypoglycemic drug (metformin)."
+          },
+          {
+            "code": "I10",
+            "basis": "Hypertension."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-09",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Gastric bypass",
+      "title": "Laparoscopic Roux-en-Y gastric bypass; the Roux limb is \"measured\" but its length is never stated",
+      "kind": "realistic",
+      "source": "documents/ba-09-laparoscopic-roux-en-y-gastric-bypass-limb-length-not-stated.txt",
+      "source_sha256": "a0fcd11f35dd6f636c1f26565a7c9a720278b7d12078d7bfc6e56a3091a4a42c",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-09-laparoscopic-roux-en-y-gastric-bypass-limb-length-not-stated.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. Deliberate gap: the Roux limb length is never stated (the biliopancreatic limb is: 50 cm), so the length must be asked.",
+        "codes": [
+          {
+            "code": "43644",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Depends on the clarification. The author wrote the case as a standard proximal bypass, its Roux limb no longer than 150 cm (43644); a longer, malabsorptive limb would be 43645. The leak-test endoscopy and the inspection of the small hernia are part of the operation."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "A final choice between 43644 and 43645 without asking",
+            "reason": "The note says the Roux limb was measured but never gives its length."
+          },
+          {
+            "what": "43235 or 43239",
+            "reason": "The leak-test endoscopy is part of the operation (NCCI Policy Manual chapter VI, endoscopy rule 6)."
+          },
+          {
+            "what": "43281 or 43282",
+            "reason": "The small hiatal hernia was inspected and not repaired."
+          },
+          {
+            "what": "49320",
+            "reason": "Part of the laparoscopic operation."
+          },
+          {
+            "what": "Assistant at surgery on this claim",
+            "reason": "The first assistant reports his own service."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-09-28."
+          }
+        ],
+        "expected_questions": [
+          "How long was the Roux (alimentary) limb? The note says it was measured but never gives its length, and the code depends on it: no longer than 150 cm, or a longer, malabsorptive limb."
+        ]
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. K44.9 for the small sliding hiatal hernia found and not repaired is an acceptable additional code.",
+        "codes": [
+          {
+            "code": "E66.813",
+            "basis": "Obesity, class 3, as stated (BMI 51.2)."
+          },
+          {
+            "code": "Z68.43",
+            "basis": "Body mass index 50.0 to 59.9 (51.2)."
+          },
+          {
+            "code": "E11.65",
+            "basis": "Type 2 diabetes with hyperglycemia, as stated."
+          },
+          {
+            "code": "Z79.4",
+            "basis": "Long-term use of insulin."
+          },
+          {
+            "code": "K21.9",
+            "basis": "Gastroesophageal reflux disease without esophagitis (the preoperative endoscopy showed none)."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-10",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Duodenal switch",
+      "title": "Laparoscopic biliopancreatic diversion with duodenal switch (150 cm alimentary limb, 100 cm common channel), wholly laparoscopic",
+      "kind": "realistic",
+      "source": "documents/ba-10-laparoscopic-duodenal-switch.txt",
+      "source_sha256": "edae2b1753cfa893d8d19cd754afe19f95bbcbc944cb9f6032e2b3a2a229b5b8",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-10-laparoscopic-duodenal-switch.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. Flagged for the reviewer: some payers ask for 43845 with an explanation instead; the author follows CPT's rule for laparoscopic procedures.",
+        "codes": [
+          {
+            "code": "43659",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "The stomach's unlisted laparoscopic code. CPT's duodenal switch code (43845) describes the open operation, and CPT reports a laparoscopic procedure that has no code of its own with the unlisted laparoscopic code, not the open one; 43845 is the comparison for valuing it. The leak-test endoscopy is part of the operation."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "43845",
+            "reason": "The open operation's code; this operation was laparoscopic throughout."
+          },
+          {
+            "what": "43775 with 43645 or 43644",
+            "reason": "One operation is not reported as a sleeve plus a bypass."
+          },
+          {
+            "what": "43235",
+            "reason": "The leak-test endoscopy is part of the operation."
+          },
+          {
+            "what": "49320",
+            "reason": "Part of the laparoscopic operation."
+          },
+          {
+            "what": "47562",
+            "reason": "The gallbladder was left in place."
+          },
+          {
+            "what": "A liver biopsy code",
+            "reason": "No biopsy was taken."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-10-01."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "E66.813",
+            "basis": "Obesity, class 3, as stated (BMI 62.3)."
+          },
+          {
+            "code": "Z68.44",
+            "basis": "Body mass index 60.0 to 69.9 (62.3)."
+          },
+          {
+            "code": "E11.9",
+            "basis": "Type 2 diabetes, no complication stated."
+          },
+          {
+            "code": "Z79.84",
+            "basis": "Long-term use of an oral hypoglycemic drug (metformin)."
+          },
+          {
+            "code": "G47.33",
+            "basis": "Obstructive sleep apnea."
+          },
+          {
+            "code": "I10",
+            "basis": "Hypertension."
+          },
+          {
+            "code": "K76.0",
+            "basis": "Fatty liver disease, as stated."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ba-11",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Revision or conversion",
+      "title": "Laparoscopic conversion of a 2022 sleeve gastrectomy to a Roux-en-Y gastric bypass for refractory reflux esophagitis, with 80 minutes of adhesiolysis and a 247-minute operation",
+      "kind": "realistic",
+      "source": "documents/ba-11-laparoscopic-conversion-sleeve-to-gastric-bypass-for-reflux.txt",
+      "source_sha256": "50d3a7b24b3b8d1a3de4fece1bd337db6dbce1d245917ea4857aa68893441099",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-11-laparoscopic-conversion-sleeve-to-gastric-bypass-for-reflux.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. Uncertain, flagged: some coders and payers report a laparoscopic conversion with the unlisted laparoscopy code 43659; the author expects 43644 with modifier 22.",
+        "codes": [
+          {
+            "code": "43644",
+            "units": 1,
+            "modifier_considerations": [
+              "22"
+            ],
+            "basis": "No code describes a laparoscopic conversion; the operation performed is a laparoscopic Roux-en-Y gastric bypass with a Roux limb of 120 cm (no longer than 150 cm). Modifier 22 for the documented added work: about 80 minutes of adhesiolysis and division through the old staple line, 247 minutes against about 150 for a primary bypass."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "44180",
+            "reason": "Lysis of adhesions at the same operation is not reported separately; the added work supports modifier 22 instead."
+          },
+          {
+            "what": "43848",
+            "reason": "The open revision code; this operation was laparoscopic."
+          },
+          {
+            "what": "43775",
+            "reason": "The sleeve was done in 2022."
+          },
+          {
+            "what": "43235",
+            "reason": "The leak-test endoscopy is part of the operation."
+          },
+          {
+            "what": "49320",
+            "reason": "Part of the laparoscopic operation."
+          },
+          {
+            "what": "43281 or 43282",
+            "reason": "No hiatal hernia was found."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided on 2026-10-14."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. Z98.84 (bariatric surgery status) is not added beside the K95 complication code.",
+        "codes": [
+          {
+            "code": "K95.89",
+            "basis": "Another complication of a bariatric procedure other than a gastric band: the surgeon attributes the reflux disease to the sleeve."
+          },
+          {
+            "code": "K21.00",
+            "basis": "Reflux disease with esophagitis (grade C), without bleeding: the complication's own code."
+          },
+          {
+            "code": "E66.812",
+            "basis": "Obesity, class 2, as stated (BMI 38.2)."
+          },
+          {
+            "code": "Z68.38",
+            "basis": "Body mass index 38.0 to 38.9 (38.2)."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "K44.9",
+            "reason": "No hiatal hernia."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ba-12",
+      "specialty": "Bariatrics (weight loss)",
+      "subcategory": "Post-operative complication visit",
+      "title": "Office visit by the operating surgeon on postoperative day 25 after a sleeve gastrectomy, for vomiting, dehydration and mild hypokalemia; Medicare",
+      "kind": "short",
+      "source": "documents/ba-12-post-sleeve-vomiting-dehydration-visit-day-25.txt",
+      "source_sha256": "8a2dc0572c885ec566cb96fd10f35d8ed8ae07bd8190bfce6f430b7b9f773172",
+      "provenance": "Written from scratch for the owner direction of 2026-12-03 (DECISIONS D558) by the building helper (session 799ffbc5): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ba-12-post-sleeve-vomiting-dehydration-visit-day-25.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "99024",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Postoperative visit inside the 90-day global period of the sleeve gastrectomy (43775), by the surgeon who performed it. Care of a complication that needs no return to the operating room is part of the global surgical package (Medicare), so the visit is recorded with 99024, at no charge."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "99212 to 99215, with or without modifier 24 or 25",
+            "reason": "The problem follows the operation and is treated without a return to the operating room; modifier 24 is for an unrelated problem."
+          },
+          {
+            "what": "96360",
+            "reason": "No intravenous fluids were given."
+          },
+          {
+            "what": "43245 or 43235",
+            "reason": "No endoscopy today."
+          },
+          {
+            "what": "74240 or 74246",
+            "reason": "The contrast study is tomorrow, by radiology."
+          },
+          {
+            "what": "Laboratory codes",
+            "reason": "The hospital laboratory reports and bills its tests."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. The suspected narrowing is not coded (an uncertain diagnosis, outpatient); K95.89 is not expected because the surgeon does not state that the vomiting is a complication of the operation.",
+        "codes": [
+          {
+            "code": "E86.0",
+            "basis": "Dehydration."
+          },
+          {
+            "code": "R11.2",
+            "basis": "Nausea with vomiting, the stated cause of the dehydration."
+          },
+          {
+            "code": "E87.6",
+            "basis": "Mild hypokalemia, as stated (potassium 3.3)."
+          },
+          {
+            "code": "Z98.84",
+            "basis": "Bariatric surgery status (the sleeve gastrectomy of 2026-10-25)."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "K95.89",
+            "reason": "No complication of the operation is stated; the narrowing is suspected only."
+          }
+        ]
       }
     }
   ],

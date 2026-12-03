@@ -1,0 +1,39 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Procedure note - endovenous radiofrequency ablation, right leg
+
+Patient: Ezekiel Farrow (fictional)
+Synthetic record: SYN-VN-0004
+Date of procedure: 2026-11-09
+Place of service: Office procedure room
+Surgeon: Dr. Anselm Okonjo-Price, MD, Vascular Surgery (fictional)
+Anesthesia: local tumescent anesthesia given by the surgeon; oral diazepam 5 mg taken before arrival as prescribed; no sedation was given by the surgeon or anyone else.
+
+Indication
+58-year-old man with aching, heaviness and ankle swelling of the right leg and varicose veins of the right thigh and calf (clinical class C3), unchanged after more than three months of graduated compression stockings. Duplex study in this office on 2026-10-26: right great saphenous vein reflux of 3.4 seconds from the saphenofemoral junction to the upper calf, diameter 8.2 mm at the junction; right anterior accessory saphenous vein reflux of 2.1 seconds along the thigh, diameter 5.6 mm; no deep vein thrombosis. Treatment of both refluxing veins was decided at his office visit on 2026-10-26.
+
+Consent
+The risks, including bruising, skin burn, nerve injury with numbness, superficial phlebitis, heat-induced thrombus reaching the deep vein, deep vein thrombosis and recurrence, the benefits and the alternatives were discussed, and written consent was obtained. A time-out confirmed the right leg and both veins.
+
+Procedures
+1. Endovenous radiofrequency ablation of the right great saphenous vein.
+2. Endovenous radiofrequency ablation of the right anterior accessory saphenous vein, through its own separate access site.
+Ultrasound guidance was used throughout, for access, catheter positioning, tumescent infiltration and monitoring.
+
+Description
+Supine, with the right leg externally rotated, prepped and draped. Under ultrasound guidance, after local anesthesia of the skin, the great saphenous vein was punctured just below the knee with a micropuncture needle and a 7 French sheath was placed. The radiofrequency catheter, with a 7 cm heating element, was advanced and positioned 2.5 cm distal to the saphenofemoral junction, below the inflow of the superficial epigastric vein. Tumescent anesthesia (dilute lidocaine with epinephrine and sodium bicarbonate, 380 mL in total for both veins) was infiltrated around the vein within its fascial sheath under ultrasound. In Trendelenburg position, with external compression, the vein was treated in seven segments at 120 degrees Celsius, the first segment twice: 41 cm treated in all.
+
+Through a second, separate puncture on the anterolateral thigh, the anterior accessory saphenous vein was entered under ultrasound and a new sheath placed. The catheter was positioned 2.0 cm below the junction of this vein with the great saphenous vein, tumescent anesthesia was infiltrated, and the vein was treated in three segments: 21 cm in all.
+
+Ultrasound at the end showed both treated veins closed, no thrombus at the saphenofemoral junction, and a normal, compressible common femoral vein. The sheaths were removed, pressure was held, and both puncture sites were closed with adhesive strips. A thigh-high 20 to 30 mmHg stocking was applied.
+
+Findings: right great saphenous vein and right anterior accessory saphenous vein treated as planned, both closed on ultrasound; no thrombus at the junction.
+Estimated blood loss: minimal. Complications: none.
+
+Plan
+1. Walk 30 minutes three times a day; wear the stocking day and night for 48 hours, then in the daytime for one week.
+2. Follow-up duplex study of the right leg in 3 to 7 days to look for heat-induced thrombus.
+3. Phlebectomy of the remaining calf varicose veins to be considered at the follow-up visit; none was done today.
+
+Electronically signed: Dr. Anselm Okonjo-Price, MD (fictional), 2026-11-09 11:35

@@ -1,0 +1,47 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Ashgrove Regional Medical Center (fictional hospital)
+Operative report - laparoscopic Roux-en-Y gastric bypass
+
+Patient: Rosamund Iyer-Whitfield (fictional)
+Synthetic record: SYN-BA-0009
+Date of operation: 2026-11-16
+Place of service: Hospital, operating room; inpatient admission
+Surgeon: Dr. Imogen Castellano, MD, Bariatric Surgery (fictional)
+First assistant: Dr. Felix Rademacher, MD, General Surgery (fictional)
+Anesthesia: general endotracheal anesthesia by Dr. Mateo Lindgren, MD, Anesthesiology (fictional)
+
+Preoperative diagnosis
+Obesity, class 3, BMI 51.2, with type 2 diabetes with hyperglycemia on insulin (A1c 8.9%) and gastroesophageal reflux disease.
+
+Postoperative diagnosis
+Same.
+
+Procedure
+Laparoscopic Roux-en-Y gastric bypass, antecolic and antegastric, with closure of the mesenteric defects; intraoperative endoscopic leak test by the surgeon.
+
+Indication
+49-year-old woman with a BMI of 51.2, poorly controlled type 2 diabetes despite insulin, and daily reflux symptoms on a proton pump inhibitor. A bypass was chosen over a sleeve because of the reflux, at her visit on 2026-09-28, after the center's full evaluation. Preoperative endoscopy on 2026-09-10: small sliding hiatal hernia of 1 cm, no esophagitis.
+
+Description
+Supine, after induction and intubation, the abdomen was prepped and draped. Optical entry in the left upper quadrant; six ports; liver retractor. The angle of His was cleared. The small hiatal hernia was inspected and judged not to need repair.
+
+Gastric pouch: the lesser curvature was entered 5 cm below the gastroesophageal junction, and a pouch of about 30 mL was fashioned with one horizontal and three vertical firings of a 60 mm linear stapler along a 36 French bougie, completely separate from the gastric remnant.
+
+Jejunum: the ligament of Treitz was identified, and the jejunum was divided 50 cm distal to it with a linear stapler, making a biliopancreatic limb of 50 cm. The Roux limb was then measured along its antimesenteric border and brought up antecolic and antegastric to the pouch without tension.
+
+Gastrojejunostomy: linear stapled, about 2.5 cm, the common enterotomy closed in two layers with absorbable suture over the bougie.
+
+Jejunojejunostomy: side-to-side linear stapled between the end of the biliopancreatic limb and the Roux limb at the measured point, the enterotomy closed with absorbable suture. The jejunojejunostomy mesenteric defect and the Petersen space were closed with running nonabsorbable suture.
+
+Leak test: I passed a gastroscope and insufflated the pouch and the gastrojejunostomy under saline: no leak, no bleeding, patent anastomosis. The gastroscope was withdrawn.
+
+Hemostasis confirmed; no drain. The 15 mm port fascia was closed; skin closed with absorbable sutures.
+
+Findings: small sliding hiatal hernia not repaired; normal-appearing liver; gastric bypass completed with a negative leak test.
+Estimated blood loss: 40 mL. Complications: none. Specimens: none.
+
+Disposition
+Extubated; recovery room, then the surgical ward on the bypass pathway, with insulin doses reduced and glucose checks every four hours.
+
+Electronically signed: Dr. Imogen Castellano, MD (fictional), 2026-11-16 14:20

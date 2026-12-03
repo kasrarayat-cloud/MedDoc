@@ -1,0 +1,30 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Procedure note - stab phlebectomy, right calf
+
+Patient: Leopold Marangoni (fictional)
+Synthetic record: SYN-VN-0011
+Date of procedure: 2026-11-18
+Place of service: Office procedure room
+Surgeon: Dr. Anselm Okonjo-Price, MD, Vascular Surgery (fictional)
+Anesthesia: local tumescent anesthesia given by the surgeon; no sedation.
+
+Indication
+59-year-old man four weeks after radiofrequency ablation of the right great saphenous vein in this office on 2026-10-21. Aching over bulging varicose tributary veins of the right medial calf persists. Phlebectomy of these veins was decided at his review on 2026-11-04.
+
+Procedure
+Ambulatory stab phlebectomy of varicose veins of the right calf through 14 stab incisions.
+
+Description
+The veins were marked with the patient standing; no ultrasound was used. Supine; the right leg was prepped and draped. Dilute lidocaine with epinephrine (180 mL) was infiltrated along the marked veins. Fourteen stab incisions of about 2 mm were made with an 18-gauge needle tip along the medial calf and below the knee, and the varicose segments were extracted with phlebectomy hooks and mosquito clamps, the vein ends left to retract. Hemostasis by compression. The incisions were closed with adhesive strips; gauze and an elastic wrap were applied, then a thigh-high 20 to 30 mmHg stocking.
+
+Findings: tortuous varicose tributaries of 3 to 6 mm of the medial calf, removed in segments.
+Estimated blood loss: about 20 mL. Complications: none.
+
+Plan
+1. Keep the wrap and stocking on for 48 hours, then the stocking alone in the daytime for two weeks.
+2. Walk often; acetaminophen as needed.
+3. Wound check in ten days.
+
+Electronically signed: Dr. Anselm Okonjo-Price, MD (fictional), 2026-11-18 11:15

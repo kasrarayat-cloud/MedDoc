@@ -1,0 +1,31 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Procedure note - cyanoacrylate adhesive closure, right great saphenous vein
+
+Patient: Augustin Moreau-Bell (fictional)
+Synthetic record: SYN-VN-0006
+Date of procedure: 2026-11-11
+Place of service: Office procedure room
+Surgeon: Dr. Anselm Okonjo-Price, MD, Vascular Surgery (fictional)
+Anesthesia: local anesthetic at the access site only; no tumescent anesthesia and no sedation.
+
+Indication
+66-year-old man with aching of the right leg after standing and varicose veins of the right medial thigh and calf, unchanged after three months of compression stockings. Duplex study in this office on 2026-10-28: right great saphenous vein reflux of 2.9 seconds from the saphenofemoral junction to below the knee, diameter 6.9 mm at the junction; no other refluxing vein; no deep vein thrombosis. He takes apixaban for atrial fibrillation, which was continued. Adhesive closure was chosen at his visit on 2026-10-28 to avoid tumescent anesthesia.
+
+Procedure
+Endovenous closure of the right great saphenous vein with cyanoacrylate adhesive, under ultrasound guidance. One vein treated.
+
+Description
+Supine. Under ultrasound, the right great saphenous vein was punctured just below the knee after 1% lidocaine at the skin, and a 5 French sheath was placed. The adhesive delivery catheter was advanced and its tip placed 5.0 cm caudal to the saphenofemoral junction. With ultrasound-guided compression of the vein just above the tip, a first double injection was given, followed by pressure for three minutes; the catheter was then withdrawn in 3 cm steps with one injection and 30 seconds of pressure at each step, to 5 cm short of the access site. 38 cm of vein were treated. The catheter and sheath were removed and the puncture covered with an adhesive dressing. No compression stocking is needed after this method.
+
+Ultrasound at the end: the treated great saphenous vein closed; the saphenofemoral junction and common femoral vein patent with no thrombus or adhesive extension.
+
+Estimated blood loss: minimal. Complications: none.
+
+Plan
+1. Normal activity from today; no stocking required.
+2. Duplex study of the right leg in one week.
+3. Review of the remaining tributary veins at six weeks.
+
+Electronically signed: Dr. Anselm Okonjo-Price, MD (fictional), 2026-11-11 09:50

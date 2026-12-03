@@ -1,0 +1,38 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Wound care visit - venous leg ulcer
+
+Patient: Ignatius Rourke-Salazar (fictional)
+Synthetic record: SYN-VN-0013
+Date of service: 2026-11-20
+Place of service: Office (in person)
+Clinician: Dr. Anselm Okonjo-Price, MD, Vascular Surgery (fictional)
+Wound nurse: Joanna Petrakis, RN (fictional)
+Patient status: Established patient, weekly wound visits since 2026-09-11.
+
+Reason for visit
+Scheduled weekly care of the venous ulcer of the left ankle.
+
+Interval history
+74-year-old man with varicose veins of the left leg and left great saphenous vein reflux (duplex 2026-09-04), and a venous ulcer of the left medial ankle present for ten weeks. He wears his ulcer compression kit (a liner stocking and an outer 40 mmHg stocking that he puts on himself) every day. Less drainage this week; no fever, increasing pain, redness or odor. No other concern today; his other conditions are followed by his primary care physician and were not addressed at this visit.
+
+Wound assessment
+Location: left medial ankle, over and above the medial malleolus.
+Size before debridement: 4.1 cm long, 3.2 cm wide, 0.3 cm deep; area 13.1 square centimeters (12.8 last week).
+Wound base: about 70 percent adherent yellow slough and fibrin, 30 percent red granulation tissue; subcutaneous fat visible at the base in the center; no muscle, tendon or bone exposed.
+Drainage: moderate, serous. Periwound skin: brown hemosiderin staining and mild maceration at the upper edge; no surrounding redness, warmth or induration. Pedal pulses palpable.
+
+Procedure
+Selective sharp debridement of the ulcer, 13.1 square centimeters.
+After 4% lidocaine cream was applied for 20 minutes, adherent slough and fibrin were removed from the whole wound surface with a curette and forceps, down to a bleeding, granulating base. Only nonviable tissue (slough and fibrin) was removed; no viable subcutaneous tissue was excised. Bleeding was minimal and stopped with pressure. Afterwards the base was about 90 percent granulation tissue. The wound was cleansed with saline, a silver alginate dressing and a foam cover were applied, and he put his own compression kit back on before leaving.
+
+Assessment
+Venous ulcer of the left medial ankle with the fat layer exposed, due to varicose veins of the left leg with great saphenous vein reflux; slowly improving.
+
+Plan
+1. Weekly wound visits with debridement as needed; dressings changed at home every second day by his daughter.
+2. Endovenous ablation of the left great saphenous vein is scheduled for 2026-12-01; it was not done today.
+3. Continue daily compression and leg elevation.
+
+Electronically signed: Dr. Anselm Okonjo-Price, MD (fictional), 2026-11-20 10:55

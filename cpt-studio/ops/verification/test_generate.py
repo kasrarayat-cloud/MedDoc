@@ -123,10 +123,13 @@ class ManifestTests(unittest.TestCase):
 
 class SpecialtyDocumentTests(unittest.TestCase):
     """Owner direction 2026-11-22 (D390): one synthetic document per subcategory of Neurosurgery (16) and Orthopedic
-    Surgery (14), beside the ten GI documents; subcategories are this coverage, not rules or a choice a member makes."""
+    Surgery (14), beside the ten GI documents; subcategories are this coverage, not rules or a choice a member makes.
+    Owner direction 2026-12-03 (D558): Vascular surgery (vein) (13) and Bariatrics (weight loss) (12) the same way."""
 
     def test_each_specialty_covers_each_of_its_subcategories_once(self):
-        for prefix, specialty, count in (('ns-', 'Neurosurgery', 16), ('or-', 'Orthopedic Surgery', 14)):
+        for prefix, specialty, count in (('ns-', 'Neurosurgery', 16), ('or-', 'Orthopedic Surgery', 14),
+                                         ('vn-', 'Vascular surgery (vein)', 13),
+                                         ('ba-', 'Bariatrics (weight loss)', 12)):
             with self.subTest(specialty=specialty):
                 docs = [doc for doc in MANIFEST['documents'] if doc['id'].startswith(prefix)]
                 self.assertEqual([doc['id'] for doc in docs], [f'{prefix}{n:02d}' for n in range(1, count + 1)])
@@ -138,13 +141,106 @@ class SpecialtyDocumentTests(unittest.TestCase):
 
     def test_specialty_documents_carry_author_codes_never_adjudicated(self):
         for doc in MANIFEST['documents']:
-            if doc['id'].startswith(('ns-', 'or-')):
+            if doc['id'].startswith(('ns-', 'or-', 'vn-', 'ba-')):
                 with self.subTest(doc=doc['id']):
                     expected = doc['author_expected_cpt']
                     self.assertIs(expected['adjudicated'], False)
                     self.assertTrue(expected['codes'])
                     for code in expected['codes']:
                         self.assertRegex(code['code'], r'^(?:[0-9]{4}[0-9FTU]|[A-Z][0-9]{4})$')
+
+
+class VeinAndBariatricsDocumentTests(unittest.TestCase):
+    """Owner direction 2026-12-03 (D558): Vascular surgery (vein) and Bariatrics (weight loss) "with all subjects" - one
+    synthetic document per subject family the lead's list names, and per variant it names (both legs and one leg; first
+    and additional veins; 10 to 20 incisions and more; the balloon's placement and its removal) - each written from
+    scratch, with the author's expected codes and diagnoses, never adjudicated."""
+
+    SUBJECTS = {
+        'vn-': ['Consultation', 'Venous duplex reflux study, both legs', 'Venous duplex reflux study, one leg',
+                'Radiofrequency ablation, first and additional vein', 'Laser ablation, first and additional veins',
+                'Cyanoacrylate adhesive closure', 'Mechanochemical ablation', 'Foam sclerosant injection',
+                'Sclerotherapy of varicose tributaries', 'Sclerotherapy of spider veins (cosmetic)',
+                'Stab phlebectomy, 10 to 20 incisions', 'Stab phlebectomy, more than 20 incisions',
+                'Venous ulcer visit'],
+        'ba-': ['Medical weight management visit', 'Obesity behavioral counseling', 'Medical nutrition therapy',
+                'Anti-obesity medication follow-up', 'Endoscopic sleeve gastroplasty', 'Intragastric balloon placement',
+                'Intragastric balloon removal', 'Laparoscopic sleeve gastrectomy', 'Gastric bypass', 'Duodenal switch',
+                'Revision or conversion', 'Post-operative complication visit'],
+    }
+    ICD10CM = re.compile(r'^[A-TV-Z][0-9][0-9AB](?:\.[0-9A-TV-Z]{1,4})?$')
+    HCPCS = re.compile(r'^(?:[0-9]{4}[0-9FTU]|[A-Z][0-9]{4})$')
+
+    def docs(self, prefix):
+        return [doc for doc in MANIFEST['documents'] if doc['id'].startswith(prefix)]
+
+    def test_each_subject_family_and_variant_has_its_document(self):
+        for prefix, subjects in self.SUBJECTS.items():
+            with self.subTest(prefix=prefix):
+                self.assertEqual([doc['subcategory'] for doc in self.docs(prefix)], subjects)
+
+    def test_each_document_is_a_text_upload_written_for_d558_whose_date_is_the_documents_own(self):
+        for prefix in self.SUBJECTS:
+            for doc in self.docs(prefix):
+                with self.subTest(doc=doc['id']):
+                    self.assertEqual(doc['delivery'], {'format': 'txt', 'file': Path(doc['source']).name})
+                    self.assertEqual(doc['upload'], {'service_date': None})
+                    self.assertIn('D558', doc['provenance'])
+                    self.assertIn(doc['kind'], {'short', 'realistic'})
+                    self.assertTrue(doc['source'].startswith(f'documents/{doc["id"]}-'))
+
+    def test_each_document_carries_author_codes_and_diagnoses_of_their_shapes_never_adjudicated(self):
+        for prefix in self.SUBJECTS:
+            for doc in self.docs(prefix):
+                with self.subTest(doc=doc['id']):
+                    for key in ('author_expected_cpt', 'author_expected_icd10'):
+                        expected = doc[key]
+                        self.assertIs(expected['adjudicated'], False)
+                        self.assertTrue(expected['note'])
+                        self.assertTrue(expected['codes'])
+                        for item in expected['codes']:
+                            self.assertTrue(item['basis'])
+                    for item in doc['author_expected_cpt']['codes']:
+                        self.assertRegex(item['code'], self.HCPCS)
+                        self.assertIsInstance(item['units'], int)
+                        self.assertGreaterEqual(item['units'], 1)
+                    for item in doc['author_expected_icd10']['codes']:
+                        self.assertRegex(item['code'], self.ICD10CM)
+                    self.assertIsInstance(doc['author_expected_cpt']['expected_questions'], list)
+
+    def test_each_specialty_has_a_short_and_a_realistic_document_and_one_deliberate_gap(self):
+        for prefix in self.SUBJECTS:
+            with self.subTest(prefix=prefix):
+                docs = self.docs(prefix)
+                self.assertTrue({'short', 'realistic'} <= {doc['kind'] for doc in docs})
+                gaps = [doc['id'] for doc in docs if doc['author_expected_cpt']['expected_questions']]
+                self.assertGreaterEqual(len(gaps), 1)
+
+    def test_the_deliberate_gaps_are_gaps_in_the_text(self):
+        # vn-09 never names the leg; ba-09 measures the Roux limb and never gives its length (the other limb's it does)
+        nine = source_text(DOCS['vn-09'])
+        self.assertIsNone(re.search(r'\b(?:right|left|bilateral|both legs)\b', nine, re.IGNORECASE))
+        self.assertIn('the treated leg', nine)
+        bypass = source_text(DOCS['ba-09'])
+        sentences = re.findall(r'[^.]*\bRoux limb\b[^.]*\.', bypass)
+        self.assertTrue(sentences)
+        for sentence in sentences:
+            with self.subTest(sentence=sentence):
+                self.assertIsNone(re.search(r'\d+\s*cm', sentence))
+        self.assertIn('biliopancreatic limb of 50 cm', bypass)
+
+    def test_no_document_carries_a_word_the_customer_surfaces_refuse(self):
+        # the walk scans what a member is shown (ops/verification/customer-denylist.json); a document's own words can
+        # reach a page or a report as a quote, so these documents use none of the hard patterns
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        hard = [item for item in denylist['patterns'] if item['severity'] == 'hard']
+        for prefix in self.SUBJECTS:
+            for doc in self.docs(prefix):
+                text = source_text(doc)
+                for item in hard:
+                    with self.subTest(doc=doc['id'], pattern=item['id']):
+                        flags = 0 if item.get('case_sensitive') else re.IGNORECASE
+                        self.assertIsNone(re.search(item['source'], text, flags))
 
 
 class ClassifyAndWrapTests(unittest.TestCase):

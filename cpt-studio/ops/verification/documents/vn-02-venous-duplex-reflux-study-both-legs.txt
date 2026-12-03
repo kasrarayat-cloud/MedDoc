@@ -1,0 +1,41 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates, Vascular Laboratory (fictional practice)
+Vascular laboratory report - venous duplex ultrasound with reflux study
+
+Patient: Desmond Okafor-Reyes (fictional)
+Synthetic record: SYN-VN-0002
+Date of study: 2026-11-04
+Place of service: Office vascular laboratory of the practice; the ultrasound equipment and the sonographer are the practice's own
+Sonographer: Mei-Lin Ashcombe, RVT (fictional)
+Interpreting physician: Dr. Rafaela Montenegro, DO, Vascular Medicine (fictional), of this practice
+Ordering clinician: Dr. Corinne Valdemar, MD, Vascular Surgery (fictional)
+
+Indication
+61-year-old man with aching and swelling of both legs and varicose veins of both calves after three months of compression stockings. Evaluation for superficial venous reflux before treatment planning.
+
+Examination performed
+Complete venous duplex study of both lower extremities with reflux testing: grayscale imaging with transverse compression from the common femoral vein to the calf veins, color and spectral Doppler, and reflux testing standing (Valsalva at the junctions, manual distal augmentation below them). Reflux is abnormal when longer than 0.5 seconds in the superficial and perforating veins and longer than 1.0 second in the femoral and popliteal veins. Diameters were measured standing.
+
+Findings, right leg
+Deep veins: common femoral, femoral, popliteal, posterior tibial and peroneal veins fully compressible with spontaneous, phasic flow; no thrombus; no deep venous reflux.
+Great saphenous vein: reflux of 2.8 seconds from the saphenofemoral junction to just below the knee. Diameter 7.1 mm at the junction, 6.0 mm in the mid thigh, 4.8 mm at the knee.
+Anterior accessory saphenous vein: competent, 3.1 mm.
+Small saphenous vein: competent, 3.4 mm.
+Perforating veins: none incompetent.
+Varicose tributaries arise from the great saphenous vein in the medial calf.
+
+Findings, left leg
+Deep veins: fully compressible with phasic flow; no thrombus; popliteal vein reflux of 0.6 seconds, within normal limits.
+Great saphenous vein: reflux of 3.1 seconds from the saphenofemoral junction to the mid calf. Diameter 7.8 mm at the junction, 6.4 mm in the mid thigh.
+Small saphenous vein: reflux of 1.9 seconds from the saphenopopliteal junction to the mid calf; diameter 5.4 mm.
+Perforating veins: one incompetent perforating vein of the medial lower calf, 3.6 mm, with outward flow of 0.8 seconds.
+Varicose tributaries of the posterior and medial calf.
+
+Impression
+1. No deep vein thrombosis in either leg.
+2. Right great saphenous vein reflux from the junction to below the knee.
+3. Left great saphenous and small saphenous vein reflux, with one incompetent medial calf perforating vein.
+4. The findings are consistent with chronic venous insufficiency of both legs with symptomatic varicose veins.
+
+Electronically signed: Dr. Rafaela Montenegro, DO (fictional), 2026-11-04 15:40
