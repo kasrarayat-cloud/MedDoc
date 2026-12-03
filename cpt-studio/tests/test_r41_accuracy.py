@@ -16,6 +16,10 @@ of them - the coder is unchanged otherwise (D358):
 - D-R41-2, a procedure on both sides (LinesParagraphTests): one line with the bilateral modifier when the code takes
   it, an add-on code too, unless the practice has said its payer wants a line per side; a unit never stands for a
   side. The review's NEU-227: an add-on code done on both sides billed as two units with no side, by both reads.
+  Amended by the lead's D597 (round 2 of the refutation; PairedSitesTests) and restated by his D601 (its re-check's
+  R2C-1; CountedUnitsTests): its units count what the code counts, each one done on both sides, the structures one unit
+  covers on a side counting as one, and what is done on one side only, beyond what pairs with the other side, is its
+  own line - never units counted in sites.
 - D-R41-3, an interpretation billed apart (LinesParagraphTests): a radiological supervision and interpretation is billed
   apart from the procedure only when the document states what the images showed. The review's GI-227: such a line
   billed ready on "images interpreted by me" with no findings; GI-209, held for want of an interpretation, the model.
@@ -56,6 +60,14 @@ from tests.test_r3_dx_prompts import (BILATERAL, CHECKER_INSERTED, CHECKER_REPLA
 # FEATURE_SPECIALTIES ('all',)); CMS_FACTS as release 4 installs it, off (its switch-on changes no text)
 LIVE = override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',), CMS_FACTS='off')
 EXAMPLE_WORDS = ('for example', 'e.g.', 'such as', 'like ')
+# the lead's D601 (the re-check of the second repair, R2C-1): the bilateral line's units count what the code counts -
+# the words both reads must be sent, and D597's, which counted them in sites and must be sent to neither
+COUNTED_WORDS = ('Its units count what the code counts, each one done on both sides',
+                 '(the structures one unit covers on a side count as one)',
+                 'what is done on one side only, beyond what pairs with the other side, is its own line with the '
+                 'modifier naming its side or site')
+SITE_COUNTING_WORDS = ('one site done on both sides', 'the same site on each', 'more units than such sites',
+                       'a site done on one side only')
 CONSTANTS = {'_SITES': SITES, '_BILATERAL': BILATERAL, '_INTERPRETATION': INTERPRETATION}
 
 
@@ -155,12 +167,13 @@ class LinesParagraphTests(SimpleTestCase):
         for words in ('done on both sides', 'whose code takes the bilateral modifier', 'an add-on code too',
                       'is one line with that modifier', 'unless the practice has said its payer wants a line per side',
                       'a unit never stands for a side',
-                      # the lead's D597 (round 2, SENT-1): one unit per pair of matching sites, an unpaired site apart
-                      'Each unit of that line is one site done on both sides, the same site on each',
-                      'so it never has more units than such sites',
-                      'a site done on one side only is a line of its own with the modifier naming its site or side'):
+                      # the lead's D597 as his D601 restates it: units count what the code counts
+                      *COUNTED_WORDS):
             with self.subTest(words=words):
                 self.assertIn(words, found)
+        for words in SITE_COUNTING_WORDS:
+            with self.subTest(gone=words):
+                self.assertNotIn(words, found)
 
     def test_the_interpretation_sentence_s_reach_and_limits(self):
         found = constant('_INTERPRETATION') or ''
@@ -452,16 +465,16 @@ PAIRED = {
 
 
 class PairedSitesTests(RoundCase):
-    """Round 2's SENT-1 and the lead's D597: a line with the bilateral modifier is one unit per pair of matching sites
-    (the same site on each side), never more units than pairs, and a site done on one side only is a line of its own with
-    the modifier naming its site or side - said by principle (no code, modifier name or example) in the bilateral
-    sentence, which both reads are sent, so the checker gets the precedence the reader's site sentence yields to."""
+    """Round 2's SENT-1 and the lead's D597, as his D601 restates it: a line with the bilateral modifier counts what the
+    code counts, each unit one of it done on both sides, and what is done on one side only, beyond what pairs with the
+    other side, is its own line with the modifier naming its side or site - said by principle (no code, modifier name or
+    example) in the bilateral sentence, which both reads are sent, so the checker gets the precedence the reader's site
+    sentence yields to. D597's shapes stay as they were: one bilateral unit for each structure done on both sides, the
+    rest each side's own line."""
 
     def test_the_bilateral_sentence_pairs_sites_in_both_texts_and_the_site_sentence_yields_to_it(self):
         found = constant('_BILATERAL') or ''
-        for words in ('Each unit of that line is one site done on both sides, the same site on each',
-                      'so it never has more units than such sites',
-                      'a site done on one side only is a line of its own with the modifier naming its site or side'):
+        for words in COUNTED_WORDS:
             with self.subTest(words=words):
                 self.assertIn(words, found)
         for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
@@ -486,8 +499,79 @@ class PairedSitesTests(RoundCase):
                 self.assertEqual(round_.state, models.CodingRound.DONE)
                 (_, reader_system, _), (_, checker_system, _) = self.texts(fake)
                 for system in (reader_system, checker_system):
-                    self.assertIn('Each unit of that line is one site done on both sides', system)
-                    self.assertIn('a site done on one side only is a line of its own', system)
+                    for words in COUNTED_WORDS:
+                        self.assertIn(words, system)
+                # no code acts on the sentence (D358): the round holds the replayed lines, all ready
+                self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
+                                 [(code, list(modifiers), units) for code, modifiers, units in held])
+                self.assertEqual({row['status'] for row in round_.codes}, {'ready'})
+
+
+# The re-check of the second repair, R2C-1, and the lead's D601 (D-R41-2 as restated): a code that takes the bilateral
+# modifier whose ONE unit covers several structures on a side, done on both sides with structures that differ or are
+# unequal between the sides - the re-check's five shapes (its synthetic notes, recheck-2) - which D597's words split or
+# multiplied: (category, insurance, the replayed lines as the restated sentence directs them - one bilateral line, its
+# units what the code counts -, what the round must hold: code, modifiers, units)
+COUNTED = {
+    "plantar common digital nerves: the left foot's 2nd and 3rd spaces and the right foot's 3rd": (
+        f.ORTHOPEDICS, 'commercial', [synthetic_code('64455', modifiers=('50',))], [('64455', ['50'], 1)]),
+    'genicular nerve branches of both knees, three on each': (
+        f.ORTHOPEDICS, 'commercial', [synthetic_code('64454', modifiers=('50',))], [('64454', ['50'], 1)]),
+    'the first vein treated in each leg, a different vein on each': (
+        f.SYNTHETIC_CATEGORY, 'medicare', [synthetic_code('36475', modifiers=('50',))], [('36475', ['50'], 1)]),
+    'neck muscles of one side, two on each side, different on each': (
+        f.NEUROSURGERY, 'commercial', [synthetic_code('64616', modifiers=('50',))], [('64616', ['50'], 1)]),
+    'facet joint nerves at four levels on both sides: the third and any additional levels one unit': (
+        f.NEUROSURGERY, 'commercial',
+        [synthetic_code('64493', modifiers=('50',)), synthetic_code('64494', modifiers=('50',)),
+         synthetic_code('64495', modifiers=('50',))],
+        [('64493', ['50'], 1), ('64494', ['50'], 1), ('64495', ['50'], 1)]),
+}
+
+
+class CountedUnitsTests(RoundCase):
+    """The re-check's R2C-1 and the lead's D601: the bilateral sentence counts a line's units as the code counts them -
+    the structures one unit of the code covers on a side count as one, however many - never in sites, so a code whose one
+    unit covers several structures on a side stays one bilateral line of one unit, nothing on one side beyond what pairs;
+    by the principle D-R41-2 records (no code, modifier or example), the same text to both reads, the reader's site
+    sentence still deferring to it. The replays are scripted reads: they hold what both reads are told and that the job
+    path keeps the right lines, not what the live model writes (the paid re-check's)."""
+
+    def test_the_bilateral_sentence_counts_what_the_code_counts_in_both_texts_and_no_longer_sites(self):
+        found = constant('_BILATERAL') or ''
+        self.assertEqual(found, BILATERAL)
+        for words in COUNTED_WORDS:
+            with self.subTest(words=words):
+                self.assertIn(words, found)
+        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+            text = getattr(prompts, name)
+            with self.subTest(text=name):
+                self.assertEqual(text.count(found), 1)  # both reads the same sentence, once
+                for words in SITE_COUNTING_WORDS:
+                    self.assertNotIn(words, text)
+        sites = constant('_SITES') or ''
+        self.assertEqual(sites, SITES)  # the site sentence unchanged, still deferring to the bilateral one
+        self.assertIn('is listed as said above', sites)
+        self.assertLess(prompts.READER_SYSTEM_DX.index(found), prompts.READER_SYSTEM_DX.index(sites))
+        self.assertEqual(codes_or_digits(found), [])
+        self.assertEqual(len(sentences(found)), 2)
+
+    def test_the_recheck_s_shapes_are_told_it_by_both_reads_and_kept_one_bilateral_line_of_one_unit(self):
+        for case, (slug, insurance, codes, held) in COUNTED.items():
+            reader = f.reader_result(codes, diagnoses=[f.diagnosis('Z00.00', 'ready')])
+            checker = f.checker_result([synthetic_review(f'L{n}', item['code'], units=item['units'],
+                                                         modifiers=item['modifiers'])
+                                        for n, item in enumerate(codes, start=1)],
+                                       diagnosis_reviews=[f.dx_review('D1', 'Z00.00')])
+            with self.subTest(case=case), LIVE:
+                round_, fake = self.round_of(slug, insurance, reader, checker)
+                self.assertEqual(round_.state, models.CodingRound.DONE)
+                (_, reader_system, _), (_, checker_system, _) = self.texts(fake)
+                for system in (reader_system, checker_system):
+                    for words in COUNTED_WORDS:
+                        self.assertIn(words, system)
+                    for words in SITE_COUNTING_WORDS:
+                        self.assertNotIn(words, system)
                 # no code acts on the sentence (D358): the round holds the replayed lines, all ready
                 self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
                                  [(code, list(modifiers), units) for code, modifiers, units in held])

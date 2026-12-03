@@ -615,6 +615,10 @@ release3_pins=(
   # sites, an unpaired site its own line, in both DX texts; the lens's unequal shapes and the controls told it
   tests.test_r41_accuracy.PairedSitesTests.test_the_bilateral_sentence_pairs_sites_in_both_texts_and_the_site_sentence_yields_to_it
   tests.test_r41_accuracy.PairedSitesTests.test_the_lens_s_shapes_and_the_controls_are_told_it_by_both_reads_and_kept_as_replayed
+  # REPAIR-3 (D-R41-2 as restated by the lead's D601; the re-check's R2C-1): units count what the code counts, never
+  # sites, in both DX texts; the re-check's five shapes one bilateral line of one unit
+  tests.test_r41_accuracy.CountedUnitsTests.test_the_bilateral_sentence_counts_what_the_code_counts_in_both_texts_and_no_longer_sites
+  tests.test_r41_accuracy.CountedUnitsTests.test_the_recheck_s_shapes_are_told_it_by_both_reads_and_kept_one_bilateral_line_of_one_unit
   # release 4.1, the ICD-10 follow-up (the lead's D569, on the owner's D568: code only retrieves official data), as
   # D-R41-6 stands after the lead's D592 and REPAIR-1: with ICD10 checker the second check is given the Official
   # Guidelines' sections and the Tabular List's notes on every code the first coder proposed that the release's list
