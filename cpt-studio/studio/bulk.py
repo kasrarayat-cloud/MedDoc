@@ -12,8 +12,8 @@ in state READING, with a date job (DATE_JOB) in place of round 1's code job, and
 
 The worker's date stage (stage_date, studio.jobs.STAGES; the rule is studio.dates', the lead's ruling D555):
 1. the strict labelled reader over the PDF's own text (studio.dates.service_date: acc2's reader, its strictness kept)
-   - exactly one distinct date under a service label in the whole document, inside the plausible window, no date of
-   another event's label and no other labelled field's other date beside it;
+   - exactly one distinct date under a service label in the whole document, inside the plausible window, no date under
+   another event's label and no other recent date anywhere in the document beside it;
 2. the AI read of EVERY file (studio.dates: claude-fable-5-2 through the platform's own provider path, under
    studio.jobs' send discipline - a member's Stop, a standing hold, the document's spending ceiling from the API's
    token count with the count's own audit row first, a provider slot, the run reserved before any network I/O, never

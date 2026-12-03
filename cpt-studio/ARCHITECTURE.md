@@ -669,9 +669,10 @@ rules and its strictness - over the PDF's text as laid out, read by pypdf in a b
 time) names a date only when the whole document gives exactly one distinct date under a service label, inside the
 plausible window (two years before the upload to tomorrow UTC: a payer's timely filing), never when a note written day
 first holds an ambiguous numeric date, a date in that window sits under another event's label anywhere
-(`dates.OTHER_LABEL`: a birth, an injury, a print, a signature, another visit, an order...) or another labelled field
-there names another date; (2) the AI read of every file - claude-fable-5-2 through the provider path (`bulk._send`:
-`jobs._send`'s discipline with its own primitives - the Stop, a slot, a standing hold, the count's audit row then the
+(`dates.OTHER_LABEL`: a birth, an injury, a print, a signature, another visit, an order...), or any other date in that
+window stands anywhere in the document - labelled or not, and in a dotted, year-first or yearless form the reader only
+holds on (`dates.loose_mentions`), never reads; (2) the AI read of every file - claude-fable-5-2 through the provider
+path (`bulk._send`: `jobs._send`'s discipline with its own primitives - the Stop, a slot, a standing hold, the count's audit row then the
 ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded; a `ProviderRun` of
 purpose `date_reader`, never sent twice, counted on the console's Spending page and shown on the document's console
 page) - checked by `dates.verify` (its quote the note's own words, in a passage the API cited or in the PDF's text, its

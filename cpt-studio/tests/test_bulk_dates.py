@@ -382,6 +382,14 @@ class DecideTests(SimpleTestCase):
                 ('another recent date in prose (A1)', 'POST-OPERATIVE VISIT\nSeen on 10/14/2026.\nDate of surgery: 09/16/2026',
                  'other_dates'),
                 ('a second note on another page (A1)', 'OFFICE VISIT\nSeen 10/14/2026.\n\nOPERATIVE REPORT\nDOS: 09/16/2026',
+                 'other_dates'),
+                # A2: the note's own date in a form the reader never reads - held on, never read
+                ('a dotted date (A2)', 'POST-OPERATIVE VISIT\nSeen 14.10.2026.\nDate of surgery: 09/16/2026', 'other_dates'),
+                ('a year-first date (A2)', 'POST-OPERATIVE VISIT\nSeen 2026/10/14.\nDate of surgery: 09/16/2026',
+                 'other_dates'),
+                ('a month and day, no year (A2)', 'POST-OPERATIVE VISIT\nSeen Oct 14 for review.\nDate of surgery: 09/16/2026',
+                 'other_dates'),
+                ('a day and month, no year (A2)', 'POST-OPERATIVE VISIT\nSeen on 14 October.\nDate of surgery: 09/16/2026',
                  'other_dates')):
             with self.subTest(name=name):
                 got = dates.service_date([page], today=TODAY)
@@ -389,6 +397,10 @@ class DecideTests(SimpleTestCase):
         for name, page in (('an adult\'s birth date', 'OPERATIVE REPORT\nDOB: 01/02/1960\nDOS: 09/14/2026'),
                            ('an older date in prose', 'OPERATIVE REPORT\nDOS: 09/14/2026\nColonoscopy done 03/15/2021.'),
                            ('the same date in prose', 'OPERATIVE REPORT\nDOS: 09/14/2026\nSeen 09/14/2026 in clinic.'),
+                           ('the same date dotted', 'OPERATIVE REPORT\nDOS: 09/14/2026\nSeen 14.09.2026 in clinic.'),
+                           ('the same month and day', 'OPERATIVE REPORT\nDOS: 09/14/2026\nSeen Sept 14th in clinic.'),
+                           ('an old dotted date', 'OPERATIVE REPORT\nDOS: 09/14/2026\nAn earlier note 03.05.2019.'),
+                           ('scores and pressures', 'OPERATIVE REPORT\nDOS: 09/14/2026\nPain 7/10, BP 120/80, 2/14 nodes.'),
                            ('the same date in a field', 'OPERATIVE REPORT\nDate: 09/14/2026\nDOS: 09/14/2026'),
                            ('an admission the same day', 'H&P\nAdmission date: 09/14/2026\nDOS: 09/14/2026'),
                            ('a time after a two-digit year', 'Date of procedure: 9/14/26 10:30'),
@@ -397,6 +409,11 @@ class DecideTests(SimpleTestCase):
                 self.assertEqual(dates.service_date([page], today=TODAY)['date'], '2026-09-14')
         # another event's label never makes a date read: no service label, no date
         self.assertEqual(on_text('Printed 09/14/2026'), 'no_label')
+        # and a date-like mention outside the grammar is never read either: it only holds
+        self.assertEqual(on_text('Date of service: 14.09.2026'), 'label_without_date')
+        self.assertEqual(dates.loose_mentions('Seen 2026/10/14. Then 14.10.2026, Oct 14, 14 October; pain 7/10, v1.2.3'),
+                         [('2026/10/14', ['2026-10-14']), ('14.10.2026', ['2026-10-14']), ('Oct 14', ['--10-14']),
+                          ('14 October', ['--10-14'])])
 
     def test_a_pick_the_strict_reader_read_as_another_event_s_is_never_offered(self):
         for name, page, answer in (

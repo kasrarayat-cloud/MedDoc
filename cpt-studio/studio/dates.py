@@ -104,7 +104,17 @@ REASONS = ('no_text', 'no_label', 'label_without_date', 'label_in_words', 'inval
 # 'other_dates' (repair 1's own attack, A1: a lone service label naming another event's date - a post-op visit's
 # surgery, a referral's earlier visit, a history line inside the window, a second note in the PDF - settled with the
 # AI erring the same way, while the note's own date stood in prose beside it): every date token of the whole document
-# inside the plausible window must be the service date; any other there, labelled or not, holds the document
+# inside the plausible window must be the service date; any other there, labelled or not, holds the document - and so
+# does a date written in a form the reader never reads (LOOSE_NUMERIC, YEARLESS: A2, the note's own date dotted, year
+# first or with no year beside a labelled surgery), when no way of reading it gives the service date
+# Date-like mentions outside the strict grammar, never read as a date - only held on (A2): dotted (14.10.2026), year
+# first with slashes or dots (2026/10/14), and a month's name with a day but no year (Oct 14, 14 October). A numeric one
+# that some reading puts inside the plausible window, and none puts on the service date, holds; a yearless one holds
+# unless its month and day are the service date's. A bare number pair (7/10, a pain score) is never one.
+LOOSE_NUMERIC = re.compile(r'(?<![0-9.])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?![0-9]|\.[0-9])'
+                           r'|(?<![0-9])(\d{4})([./])(\d{1,2})\5(\d{1,2})(?![0-9]|\.[0-9])')
+YEARLESS = re.compile(r'(?i)(?<![a-z0-9])(?:([a-z]{3,9})\.?[ \t]+(\d{1,2})(?:st|nd|rd|th)?(?![0-9])(?![ \t]*,?[ \t]*\d{4})'
+                      r'|(\d{1,2})(?:st|nd|rd|th)?[ \t]+(?:of[ \t]+)?([a-z]{3,9})(?![a-z])(?![ \t]*\.?,?[ \t]*\d{4}))')
 # Another event's label (D555: no date settles when a date sits under another event's label anywhere in the document):
 # a birth or a death, an injury or an onset, the note's own print, signature, dictation, transcription, sending or
 # receipt, a report's date, another visit or appointment, an order, a referral, something due or scheduled. Read
@@ -302,6 +312,35 @@ def _other_events(text: str, order: str) -> list:
     return out
 
 
+def _real(year, month, day) -> Optional[str]:
+    try:
+        return dt.date(int(year), int(month), int(day)).isoformat()
+    except ValueError:
+        return None
+
+
+def loose_mentions(text: str) -> list:
+    """Every date-like mention outside the strict grammar (LOOSE_NUMERIC, YEARLESS): [(its words, the dates it could be -
+    YYYY-MM-DD, or '--MM-DD' for a yearless one)], each reading real."""
+    out = []
+    for match in LOOSE_NUMERIC.finditer(text):
+        if match.group(1):
+            year = match.group(3) if len(match.group(3)) == 4 else str(2000 + int(match.group(3)))
+            first, second = match.group(1), match.group(2)
+            readings = {_real(year, first, second), _real(year, second, first)}
+        else:
+            readings = {_real(match.group(4), match.group(6), match.group(7))}
+        readings.discard(None)
+        if readings:
+            out.append((match.group(0), sorted(readings)))
+    for match in YEARLESS.finditer(text):
+        name, day = (match.group(1), match.group(2)) if match.group(1) else (match.group(4), match.group(3))
+        month = MONTHS.get(name.casefold())
+        if month and _real(2000, month, day):  # 2000: a leap year, so 29 February is a day
+            out.append((match.group(0), [f'--{month:02d}-{int(day):02d}']))
+    return out
+
+
 def service_date(texts, *, today: Optional[dt.date] = None, uploaded: Optional[dt.date] = None) -> dict:
     """The date of service of a document from its pages' text as laid out: {date, reason, label, form, labels,
     readings, candidates, doubted, quotes, doubts, others, elsewhere}. ``date``: YYYY-MM-DD when read, else None with
@@ -366,6 +405,12 @@ def service_date(texts, *, today: Optional[dt.date] = None, uploaded: Optional[d
 
     out['elsewhere'] = [value for value in dates_in(text, order) if value not in distinct
                         and (value == 'ambiguous' or plausible(value))]
+    single = distinct[0] if len(distinct) == 1 else None
+    for words, could_be in loose_mentions(text):  # A2: a date in a form the reader never reads
+        yearless = could_be[0].startswith('--')
+        if (single and (could_be[0] != f'--{single[5:]}' if yearless
+                        else single not in could_be and any(plausible(value) for value in could_be))):
+            out['elsewhere'].append(one_line(words))
 
     if set(doubted) - set(distinct):  # K-1-3: a date after a label in words that the document's own labels do not read
         out['reason'] = 'label_in_words'
