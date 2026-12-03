@@ -422,7 +422,8 @@ class StopTheReadTests(ReadAgainCase):
         self.assertEqual(self.states(docs), [(bulk.NEEDS_DATE, 'stopped')] * 3)
         self.assertIsNone(jobs.claim_next())
         refused = self.confirm([{'id': str(docs[0].pk), 'stop': True}]).json()['results'][0]
-        self.assertEqual((refused['outcome'], refused['error']), ('refused', bulk.ERRORS['not_reading']))
+        # a file with nothing left to stop is told what it is (REFUTE-4's R4-QUEUE-2: it waits for its date)
+        self.assertEqual((refused['outcome'], refused['error']), ('refused', bulk.ERRORS['waits_for_person']))
 
 
 class ConfirmRoleTests(ReadAgainCase):

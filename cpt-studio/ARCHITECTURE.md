@@ -694,7 +694,10 @@ operator's reconcile - the others made around it, the row saying so (`checking`)
 REFUTE-4's DATE4-2). A hold standing when a date is read sends the document to the person, and once no hold stands
 `studio.maintenance`'s tick reads it again by itself (`bulk.read_held_again`: REFUTE-3's R3-DATE-2), the reads the hold
 refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1). A file still read
-for its date offers its Stop (`bulk.stop_read`, `bulk.stopped_now`: Q3-S1). Each read is a `ProviderRun` of its purpose, under
+for its date offers its Stop (`bulk.stop_read`, `bulk.stopped_now`: Q3-S1), and so does one held for a paused reading
+(`bulk.held`, `bulk.stop_held`: its page says the release reads and codes it by itself - REFUTE-4's R4-MONEY-1); the
+batch's Stop stops every file of it still read, coded or held (`bulk.stop_item`: R4-QUEUE-2), and the confirm acts on
+each document in its own practice (R4-ACCESS-1). Each read is a `ProviderRun` of its purpose, under
 `jobs._send`'s discipline with its own primitives (`bulk._send`: the Stop, a slot, a standing hold, the count's audit row
 then the ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded), never sent
 twice, counted on the console's Spending page and shown on the document's console page. Settling writes
@@ -709,7 +712,8 @@ upload it again anyway (`bulk.practice_duplicate`: REFUTE-3's MONEY-1); and batc
 batch, one batch at a time a person whatever its files carry (`bulk.batch_wait`, read again under the lock) - beside
 D8's 30 in 10 minutes for single uploads. A batch's work - its date jobs and its documents' first rounds - waits in the
 queue up to `bulk.BULK_QUEUE_DEADLINE` (a day), behind its practice's other work, its batches taken in turn (5.2); a
-switch-back's close closes every such job whichever pair queued it (`ops/install.py` `CLOSE_STAGES`: an earlier
+switch-back's close closes every such job whichever pair queued it when the next worker reads no dates (`ops/install.py`
+`CLOSE_STAGES`: a worker that reads dates is of this design and claims them fairly - REFUTE-4's R4-QUEUE-1; an earlier
 revision's oldest-first claim would put every later upload behind it, REFUTE-3's Q3-SB1). No migration: the states are `Encounter.state` values of a document with no round
 (`state.refresh` keeps them), shown by `customer.stored_state`; the counts, filter and sort read them as `earlier`.
 Billing (`billing._held_documents`) holds a billable document with no round, not destroyed and not left out, so a

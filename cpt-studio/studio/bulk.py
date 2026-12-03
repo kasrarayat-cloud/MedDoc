@@ -87,6 +87,13 @@ MESSAGES = {
 BLOCKERS = {READING: 'The coding review has not started: the date of service is being read.',
             NEEDS_DATE: 'The coding review has not started: the date of service must be confirmed first.',
             LEFT_OUT: 'This file was left out, so it is not coded.'}
+# a document held for a paused reading (held): read again by itself once reading resumes, and coded if the readings
+# settle it - said so, and its Stop offered (REFUTE-4's R4-MONEY-1: it said coding waited for the person, and nothing
+# could stop it)
+HELD_MESSAGE = ('Reading dates is paused on this installation. Once it resumes, the date of service of this document is '
+                'read again, and its coding starts if the readings settle it. Stop it to keep that from happening; or '
+                'confirm its date, or leave it out, under Upload many, in Dates to confirm.')
+HELD_BLOCKER = 'The coding review has not started: reading the date of service is paused on this installation.'
 DATE_JOB = jobs.DATE  # Job.kind of the date stage (studio.jobs.STAGES)
 # a retry (Review again) of a bulk upload with no round is refused: it is coded once its date is known
 RETRY_REFUSED = {READING: 'The date of service of this document is still being read. Coding starts once it is known.',
@@ -139,6 +146,9 @@ ERRORS = {
     'not_again': 'This date cannot be read again: enter it, or leave the file out.',
     'paused': 'Reading dates is paused on this installation. They are read again by themselves once it resumes.',
     'not_reading': 'This document\'s date is not being read any more. Reload the list.',
+    # the batch's Stop of a file with nothing to stop (REFUTE-4's R4-QUEUE-2: it was told it was not being read any more)
+    'waits_for_person': 'Nothing runs for this document: it waits for its date of service. Leave it out to end it.',
+    'nothing_to_stop': 'Nothing is being read or coded for this document now, so there is nothing to stop.',
     'access': 'Your role in this practice no longer confirms dates, so nothing more was done.',
 }
 # REFUTE-2's A1: the dates the reads could not settle are a person's to give - an automated account's confirm is refused
@@ -214,6 +224,7 @@ class _Reads:
         # a person's Read again, or a hold's release (its job's key): a read refused before is sent again (_ai_read;
         # REFUTE-4's DATE4-1 - the release is an operator's act, and the refusal it lifts was its own)
         self.again = job.idempotency_key.split(':')[2:3] in ([AGAIN_KEY], [HELD_KEY])
+        self.automatic = job.idempotency_key.split(':')[2:3] == [HELD_KEY]
 
     def check(self, name, build, guard) -> dict:
         """Read ``name`` ('a', 'b' or 'c'): ``build`` makes its request of the document, ``guard`` checks its answer's
@@ -391,8 +402,14 @@ def _ai_read(reads, purpose, build):
     job, encounter, revision = reads.job, reads.encounter, reads.revision
     earlier = (Run.objects.filter(revision_id=revision.pk, purpose=purpose)
                .exclude(state__in=(Run.NOT_SENT, Run.CANCELLED)).order_by('-created_at').first())
+    # sent again: by a person's Read again, a read that failed or one of unknown outcome an operator reconciled; by a
+    # hold's release (automatic), only a read the API refused before answering it (studio.jobs._held_cost's rule: an
+    # error status, no usage - it cost nothing, and its outcome is known), never one answered (a declined read is paid)
+    unanswered = (earlier is not None and earlier.state == Run.FAILED and (earlier.http_status or 0) >= 400
+                  and not earlier.usage)
     resend = (earlier is not None and reads.again and (earlier.scope or {}).get('job') != str(job.pk)
-              and (earlier.state == Run.FAILED or (earlier.state == Run.UNKNOWN and earlier.reconciled_at is not None)))
+              and (unanswered if reads.automatic else
+                   earlier.state == Run.FAILED or (earlier.state == Run.UNKNOWN and earlier.reconciled_at is not None)))
     if earlier is not None and not resend:
         if earlier.state in (Run.UNKNOWN, Run.SENDING, Run.RESERVED) and earlier.reconciled_at is None:
             raise NotRead('unknown', earlier)  # sent, its outcome not known: read again once an operator reconciled it
@@ -551,33 +568,39 @@ def confirm(membership, user, items) -> list:
     """A person's answers for the practice's documents, in order, each on its own: {'id', 'service_date'} settles a
     document in NEEDS_DATE (source 'person') and starts its round 1 inside billing.restart_guard; {'id', 'leave_out':
     true} leaves it out (LEFT_OUT, never coded; its billing hold ends); {'id', 'read_again': true} has its date read again
-    (read_again); {'id', 'stop': true} stops the read of a document still READING (stop_read: REFUTE-3's Q3-S1). Answers
-    [{'id', 'outcome': 'started' | 'left_out' | 'reading' | 'stopped' | 'refused', 'error'?, 'billing'?}]: a document of
-    another practice, or one no longer in the state the act needs, is refused by itself and the others go on; a billing
-    refusal names its code. Every item is done only while the person is still an active owner or reviewer of the
-    practice, read again for each item under the membership's row lock."""
+    (read_again); {'id', 'stop': true} stops whatever still runs for it, or would by itself (stop_item: REFUTE-3's Q3-S1,
+    REFUTE-4's R4-QUEUE-2 and R4-MONEY-1). Answers [{'id', 'outcome': 'started' | 'left_out' | 'reading' | 'stopped' |
+    'refused', 'error'?, 'billing'?}]: a document of no practice of the person's, or one no longer in the state the act
+    needs, is refused by itself and the others go on; a billing refusal names its code. Each document is acted on in its
+    own practice, as every other act on a document is (studio.access.scoped_encounter; REFUTE-4's R4-ACCESS-1: a person
+    whose session's practice moved could not confirm their own batch's waiting document, told it waited no more), and
+    only while the person is still an active owner or reviewer of that practice, read again for each item under the
+    membership's row lock (``membership``: the session's, for a document of its practice)."""
+    practices = list(models.Membership.objects.filter(user=user, active=True).values_list('workspace_id', flat=True))
     out = []
     for item in items:
         ident, outcome = item['id'], {'id': str(item['id'])}
         encounter = (Encounter.objects.select_related('workspace')
-                     .filter(pk=ident, workspace_id=membership.workspace_id, destroyed_at__isnull=True).first())
+                     .filter(pk=ident, workspace_id__in=practices, destroyed_at__isnull=True).first())
+        member = (membership if encounter is None or encounter.workspace_id == membership.workspace_id else
+                  models.Membership.objects.filter(user=user, workspace_id=encounter.workspace_id, active=True).first())
         with transaction.atomic():
-            allowed = _reviewer_now(membership.pk)
+            allowed = member is not None and _reviewer_now(member.pk)
         if not allowed:
             out.append({**outcome, 'outcome': 'refused', 'error': ERRORS['access']})
             continue
         if item.get('stop'):
-            out.append({**outcome, **(stop_read(encounter, user, membership=membership) if encounter is not None
-                                      else {'outcome': 'refused', 'error': ERRORS['not_reading']})})
+            out.append({**outcome, **(stop_item(encounter, user, membership=member) if encounter is not None
+                                      else {'outcome': 'refused', 'error': ERRORS['nothing_to_stop']})})
             continue
         if encounter is None or pending_state(encounter) != NEEDS_DATE:
             out.append({**outcome, 'outcome': 'refused', 'error': ERRORS['not_waiting']})
             continue
         if item.get('leave_out'):
-            out.append({**outcome, **leave_out(encounter, user, membership=membership)})
+            out.append({**outcome, **leave_out(encounter, user, membership=member)})
             continue
         if item.get('read_again'):
-            out.append({**outcome, **read_again(encounter, user, membership=membership)})
+            out.append({**outcome, **read_again(encounter, user, membership=member)})
             continue
         value, error = _person_date(item.get('service_date'))
         if error:
@@ -588,7 +611,7 @@ def confirm(membership, user, items) -> list:
             continue
         try:
             settle(encounter, value, {'source': PERSON, 'by': str(user.pk)}, by=user, expect=NEEDS_DATE,
-                   membership=membership)
+                   membership=member)
         except NotWaiting:
             out.append({**outcome, 'outcome': 'refused', 'error': ERRORS['not_waiting']})
         except AccessEnded:
@@ -714,6 +737,60 @@ def stop_read(encounter, user, *, membership=None) -> dict:
     jobs.stop_encounter(encounter, user)
     stopped_now(encounter)
     return {'outcome': 'stopped'}
+
+
+def held(encounter) -> bool:
+    """A bulk document waiting because a hold stood when its date was read (reason 'hold') and not stopped: its date is
+    read again by itself once the hold is released (read_held_again), and its coding starts if the readings settle it -
+    so a Stop still has something to stop (REFUTE-4's R4-MONEY-1)."""
+    if encounter.state != NEEDS_DATE or encounter.destroyed_at is not None or encounter.stopped_at is not None:
+        return False
+    values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
+    read = values.get(DATE_READ_KEY) if isinstance(values.get(DATE_READ_KEY), dict) else {}
+    return read.get('reason') == 'hold' and is_bulk(encounter)
+
+
+def stop_held(encounter, user) -> dict:
+    """A person's Stop of a held document (REFUTE-4's R4-MONEY-1: nothing could stop it, and the hold's release read,
+    coded and charged it with no one's act): the read the release would make is not made - it waits for the person
+    ('stopped': a typed date, Leave out, or Read again, which lifts the Stop) - and the Stop is kept on the document, as
+    studio.jobs' Stop keeps one."""
+    with transaction.atomic():
+        locked = Encounter.objects.select_for_update().get(pk=encounter.pk)
+        if not held(locked):
+            return {'outcome': 'refused', 'error': ERRORS['nothing_to_stop']}
+        values = dict(locked.user_values)
+        values[DATE_READ_KEY] = {**values[DATE_READ_KEY], 'reason': 'stopped'}
+        now = timezone.now()
+        Encounter.objects.filter(pk=locked.pk).update(user_values=values, stopped_at=now, stopped_by=user,
+                                                      updated_at=now)
+        audit.record(locked.workspace, 'pipeline.stopped', encounter=locked, actor=user, jobs=0)
+    return {'outcome': 'stopped'}
+
+
+def stop_item(encounter, user, *, membership=None) -> dict:
+    """A person's Stop of one file of a batch (the batch's Stop, {id, stop: true}): whatever still runs for it, or would
+    by itself - its date read (stop_read: REFUTE-3's Q3-S1), its coding review queued or running (studio.jobs' own Stop,
+    as the document's own Stop does: the round reads stopped, a Resume continues it - REFUTE-4's R4-QUEUE-2: a file
+    whose date settled before the batch's Stop was coded and charged on its own), or its date held for a paused reading
+    (stop_held: R4-MONEY-1). Anything else is refused with what it is."""
+    if membership is not None:
+        with transaction.atomic():
+            if not _reviewer_now(membership.pk):
+                return {'outcome': 'refused', 'error': ERRORS['access']}
+    if encounter.destroyed_at is not None or not is_bulk(encounter):
+        return {'outcome': 'refused', 'error': ERRORS['nothing_to_stop']}
+    if encounter.state == READING:
+        return stop_read(encounter, user)
+    if held(encounter):
+        return stop_held(encounter, user)
+    if jobs.busy(encounter):
+        jobs.stop_encounter(encounter, user)
+        stopped_now(encounter)
+        return {'outcome': 'stopped'}
+    if encounter.state == NEEDS_DATE:
+        return {'outcome': 'refused', 'error': ERRORS['waits_for_person']}
+    return {'outcome': 'refused', 'error': ERRORS['nothing_to_stop']}
 
 
 def stopped_now(encounter) -> None:
@@ -849,15 +926,20 @@ def progress_block(encounter, now, can_review: bool = False) -> dict:
     """The encounter's progress block while it waits for its date (studio.customer.progress_json's shape): READING is
     'queued' and busy, so the page polls it and finds round 1 when it starts - and offers an owner or reviewer its Stop
     (REFUTE-3's Q3-S1: a file read for its date could not be stopped; studio.api.stop stops its read); NEEDS_DATE and
-    LEFT_OUT are 'earlier' - no coding round, no steps - with their own sentence. No Resume or Retry."""
+    LEFT_OUT are 'earlier' - no coding round, no steps - with their own sentence; a document held for a paused reading
+    (held) is 'queued' and busy like READING - read again and coded by itself once reading resumes - its Stop offered
+    (REFUTE-4's R4-MONEY-1). No Resume or Retry."""
     waiting = encounter.state
-    return {'phase': 'queued' if waiting == READING else 'earlier', 'busy': waiting == READING, 'started_at': None,
-            'finished_at': None, 'server_time': _iso(now), 'message': MESSAGES[waiting],
-            'can_stop': waiting == READING and bool(can_review), 'can_resume': False, 'can_retry': False, 'error': None}
+    queued = waiting == READING or held(encounter)
+    return {'phase': 'queued' if queued else 'earlier', 'busy': queued, 'started_at': None,
+            'finished_at': None, 'server_time': _iso(now),
+            'message': HELD_MESSAGE if queued and waiting != READING else MESSAGES[waiting],
+            'can_stop': queued and bool(can_review), 'can_resume': False, 'can_retry': False, 'error': None}
 
 
-def readiness_block(waiting) -> dict:
-    return {'draft': False, 'approved': False, 'blockers': [BLOCKERS[waiting]]}
+def readiness_block(waiting, encounter=None) -> dict:
+    held_now = encounter is not None and held(encounter)
+    return {'draft': False, 'approved': False, 'blockers': [HELD_BLOCKER if held_now else BLOCKERS[waiting]]}
 
 
 def _item(value, keys) -> dict:

@@ -2299,7 +2299,7 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'questions': page_questions(round_, found, auto_answer, diagnoses),
         'answers': answers_json(encounter, found, members=read.members, running=running),
         'notes': notes_json(round_),
-        'readiness': bulk.readiness_block(waiting) if waiting else readiness(round_, current),
+        'readiness': bulk.readiness_block(waiting, encounter) if waiting else readiness(round_, current),
         'reports': reports_json(encounter, round_, decided),
         'activity': activity_json(encounter, read),
         'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),

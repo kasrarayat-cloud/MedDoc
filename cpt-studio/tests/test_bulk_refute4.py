@@ -127,6 +127,22 @@ class HoldRefusedTests(DatesCase):
         self.assertEqual(self.settled_with(enc)[2], bulk.AGREED)
 
 
+    def test_the_release_never_sends_again_a_read_the_api_answered(self):
+        """Truth rule 2 kept on the release's own re-read: a read the API answered - declined, and paid - is read as it
+        stands; only the read the hold refused, unanswered, is sent again (a person's Read again may send both)."""
+        from studio.fable import client as fable_client
+        enc = self.uploaded(LABELLED, batch=uuid.uuid4())
+        declined = fable_client.message_outcome(b.answer_message({'date': None}, stop='refusal'), sent=True)
+        self.use(b.DateCoder(declined, view=quota()))
+        self.run_dates()
+        self.assertEqual(self.settled_with(enc)[3], 'hold')
+        coder = self.use(b.DateCoder(agreeing(), view=seeing(), referee=b.ruled(SEEN_ISO, f'DOS: {SEEN_US}')))
+        self.release_and_tick()
+        self.run_dates()
+        self.assertNotIn('a', coder.reads, 'the release sent again a read the API had answered (and billed)')
+        self.assertIn('b', coder.reads)
+
+
 # --- DATE4-2: a read of unknown outcome waits for the reconcile, then may be read again -----------------------------------
 
 class UnknownReadTests(DatesCase):
@@ -180,3 +196,157 @@ class UnknownReadTests(DatesCase):
         self.run_dates()
         self.assertEqual(coder.reads, ['a', 'b'])
         self.assertEqual(self.settled_with(enc)[1:3], (SEEN_ISO, bulk.AGREED))
+
+
+# --- R4-QUEUE-1: a same-revision undo stops no batch round its own worker codes ------------------------------------------
+
+from datetime import timedelta  # noqa: E402
+
+from tests.test_bulk_refute3 import ListCase, QueueCase  # noqa: E402
+
+Round, Encounter = models.CodingRound, models.Encounter
+
+
+class SameRevisionUndoTests(QueueCase):
+    """R4-QUEUE-1 (MEDIUM): the switch-back close's Q3-SB1 rule closed every practice's queued batch rounds whenever the
+    next worker codes - also when that worker is this revision's own (a same-revision act undone: D581's billing-on, a
+    provider-mode switch, an access check run again), whose fair claim codes them: 3 of 3 closed, each to be resumed by
+    hand, and a resumed round given a single upload's two hours (70 of 200 expired again in the lens's simulation)."""
+
+    def queued_rounds(self, count):
+        batch = str(uuid.uuid4())
+        made = []
+        for index in range(count):
+            enc = self.bulk_doc('A', batch, index)
+            job = self.job_of(enc, jobs.DATE)
+            bulk.settle(Encounter.objects.select_related('workspace').get(pk=enc.pk), '2026-10-14',
+                        {'source': 'agreed', 'reads': ['a', 'b']}, by=job.requested_by, job=job)
+            moment = self.t0 + timedelta(seconds=index)
+            Job.objects.filter(encounter=enc, kind=jobs.CODE).update(created_at=moment,
+                                                                     deadline_at=moment + bulk.BULK_QUEUE_DEADLINE)
+            made.append(enc)
+        return made
+
+    def test_an_undo_back_to_a_worker_that_reads_dates_closes_no_queued_batch_round(self):
+        from tests.test_r3_switch_back import close
+        made = self.queued_rounds(3)
+        since = self.t0 + timedelta(seconds=200)  # the undone act's pair came after the rounds were queued
+        answer = close(since, icd10_rounds_read=True, kinds=sorted([jobs.CODE, jobs.DATE]))
+        self.assertEqual(answer['closed'], 0, f'an undo back to this revision\'s own worker closed {answer["closed"]} '
+                                              f'queued batch rounds it would have coded')
+        self.assertEqual(Job.objects.filter(encounter__in=made, kind=jobs.CODE, state=Job.QUEUED).count(), 3)
+        # the same rounds before release 4's worker, whose claim takes the oldest first, are still closed (Q3-SB1)
+        answer = close(since, icd10_rounds_read=True)
+        self.assertEqual(answer['closed'], 3)
+
+
+# --- R4-QUEUE-2 and R4-MONEY-1: the batch's Stop reaches every file it can still stop ------------------------------------
+
+from django.test import override_settings  # noqa: E402
+
+from studio import billing  # noqa: E402
+from tests.test_bulk_flow import agreeing_coder  # noqa: E402
+from tests.test_bulk_refute3 import MoneyCase  # noqa: E402
+
+LABELLED_LINES = (f'DOS: {SEEN_US}', 'Findings: synthetic.')
+
+
+class BatchStopTests(DatesCase):
+    """R4-QUEUE-2 (MEDIUM): the batch's Stop reached only files whose date was still being read; a file whose date had
+    settled had its round 1 queued, and the Stop of it answered 'not being read any more' - it was coded (and charged
+    under enforce) on its own, one document page at a time the only way to stop it."""
+
+    def test_the_batch_s_stop_stops_a_file_whose_coding_review_is_queued(self):
+        batch = uuid.uuid4()
+        made = [self.uploaded(b.note('OPERATIVE REPORT (synthetic)', f'Synthetic stop {index}', *LABELLED_LINES),
+                              batch=batch) for index in range(3)]
+        self.use(agreeing_coder())
+        first = jobs.claim_next()
+        self.assertEqual((first.kind, first.encounter_id), (jobs.DATE, made[0].pk))
+        jobs.run_job(first)  # file 0's date settles: its round 1 queued, kept a day
+        self.assertTrue(Job.objects.filter(encounter=made[0], kind=jobs.CODE, state=Job.QUEUED).exists())
+        answers = self.confirm([{'id': str(enc.pk), 'stop': True} for enc in made]).json()['results']
+        self.assertEqual([item['outcome'] for item in answers], ['stopped'] * 3, answers)
+        claimed = []
+        while (job := jobs.claim_next()) is not None:
+            claimed.append((job.kind, job.encounter_id))
+            Job.objects.filter(pk=job.pk).update(state=Job.SUCCEEDED)
+        self.assertEqual(claimed, [], 'a file of the stopped batch was still read or coded on its own')
+        page = self.client.get(f'/api/encounters/{made[0].pk}').json()
+        self.assertTrue(page['progress']['can_resume'], 'its coding review reads stopped, and a Resume continues it')
+
+    def test_what_has_nothing_to_stop_is_said_as_it_is(self):
+        waiting = self.uploaded(b.note('OFFICE VISIT (synthetic)', 'Seen in clinic.'), batch=uuid.uuid4())
+        self.use(b.DateCoder(b.answered({'date': None, 'quote': None, 'page': None}), view=b.unseen()))
+        self.run_dates()
+        answer = self.confirm([{'id': str(waiting.pk), 'stop': True}]).json()['results'][0]
+        self.assertEqual(answer['outcome'], 'refused')
+        self.assertIn('Leave it out', answer['error'], 'told it was not being read any more, and not how to end it')
+        self.assertEqual(answer['error'], bulk.ERRORS['waits_for_person'])
+
+
+@override_settings(BILLING='enforce')
+class HeldStopTests(MoneyCase, DatesCase):
+    """R4-MONEY-1 (MEDIUM): a batch held for a paused reading could not be stopped - its pages said coding waited for
+    the person, its Stop answered 'Nothing is running to stop.', the batch's Stop 'not being read any more' - and once
+    the hold was released every file was read, settled, coded and charged with no one's act."""
+
+    def held_batch(self, count=3):
+        docs = self.make_batch(count)
+        self.use(b.DateCoder(quota(), view=seeing()))
+        self.run_dates()
+        self.assertTrue(all(reason == 'hold' for _, reason in self.states(docs)), self.states(docs))
+        return docs
+
+    def test_a_held_file_s_page_says_it_is_read_and_coded_by_itself_and_offers_its_stop(self):
+        self.pay(4000)
+        docs = self.held_batch()
+        page = self.client.get(f'/api/encounters/{docs[0].pk}').json()
+        self.assertTrue(page['progress']['can_stop'], f'a held file could not be stopped: {page["progress"]}')
+        self.assertEqual(page['progress']['message'], bulk.HELD_MESSAGE)
+        self.assertEqual(page['readiness']['blockers'], [bulk.HELD_BLOCKER])
+        self.assertEqual(self.client.post(f'/api/encounters/{docs[0].pk}/stop').status_code, 200)
+        answers = self.confirm([{'id': str(doc.pk), 'stop': True} for doc in docs[1:]]).json()['results']
+        self.assertEqual([item['outcome'] for item in answers], ['stopped', 'stopped'], answers)
+        self.assertEqual([reason for _, reason in self.states(docs)], ['stopped'] * 3)
+        self.use(agreeing_coder())
+        self.release_and_tick()
+        self.assertFalse(Job.objects.filter(encounter__in=docs, kind=jobs.DATE, state=Job.QUEUED).exists(),
+                         'the release read a stopped file again')
+        self.run_all()
+        self.assertEqual(Round.objects.filter(encounter__in=docs).count(), 0, 'a stopped file was coded')
+        self.assertEqual(models.LedgerEntry.objects.filter(encounter__in=docs, kind=billing.DOCUMENT_CHARGE).count(), 0)
+
+    def test_a_held_file_not_stopped_is_read_and_coded_once_reading_resumes(self):
+        docs = self.held_batch(1)
+        self.release_and_tick()
+        self.use(agreeing_coder())
+        self.run_dates()
+        self.assertEqual(self.settled_with(docs[0])[1:3], (SEEN_ISO, bulk.AGREED), 'said so on its page, and done')
+
+
+# --- R4-ACCESS-1: a person's own waiting document is confirmed in its own practice -----------------------------------------
+
+class OwnPracticeConfirmTests(ListCase):
+    """R4-ACCESS-1 (LOW): the confirm looked for each document in the session's practice only: a reviewer of A and B,
+    whose batch was started in B while A's access was off, could not confirm, leave out or read again their own waiting
+    document once A was back - told it waited no more, untrue."""
+
+    def test_the_batch_s_own_person_confirms_its_waiting_document_in_its_own_practice(self):
+        person = self.reviewer
+        models.Membership.objects.create(user=person, workspace=self.other_ws, role=models.Membership.REVIEWER)
+        models.Membership.objects.filter(user=person, workspace=self.ws).update(active=False)  # the session: B
+        doc = self.uploaded(b.note('B NOTE (synthetic)', 'Seen in clinic.'), batch=uuid.uuid4(),
+                            workspace=self.other_ws.pk)
+        self.use(b.DateCoder(b.answered({'date': None, 'quote': None, 'page': None}), view=b.unseen()))
+        while (job := jobs.claim_next()) is not None:
+            jobs.run_job(job)
+        models.Membership.objects.filter(user=person, workspace=self.ws).update(active=True)  # A again: the session's
+        self.assertEqual(self.client.get('/api/session').json()['workspace']['id'], str(self.ws.pk))
+        answer = self.confirm([{'id': str(doc.pk), 'service_date': '2026-10-14'}]).json()['results'][0]
+        self.assertEqual(answer['outcome'], 'started', f'told the document waited no more: {answer}')
+        outsider = self.confirm([{'id': str(doc.pk), 'leave_out': True}], client=self.client_for(self.outsider))
+        self.assertIn(outsider.status_code, (200, 403, 404))
+        if outsider.status_code == 200:
+            self.assertEqual(outsider.json()['results'][0]['error'], bulk.ERRORS['not_waiting'],
+                             'a document of a practice the person is no member of is never told apart')

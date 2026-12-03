@@ -3755,12 +3755,13 @@ print(ANSWER + json.dumps({'reads': reads}))
 # database: the switch-back's B4 and B7, rollback-app, and the app phase's own undos. In one transaction:
 #   - every coding job (CODE_KIND) still queued or running is closed when the next worker does not run that kind
 #     (P['kinds'] are the kinds it runs: an earlier revision's worker has no coding stage and would end on one), or,
-#     when it does (a worker of this design), each one this pair queued or started since P['since'] - and each one kept
-#     in the queue past a single upload's deadline (jobs.QUEUE_DEADLINE: the bulk upload's batch work, a day), whichever
-#     pair queued it, since an earlier revision's claim takes the oldest job first and every upload made after a batch's
-#     rounds would wait behind all of them and expire (REFUTE-3's Q3-SB1: 400 batch rounds queued under an earlier pair of
-#     this revision, a switch-back, and another practice's single upload expired at 190 minutes). Its round is closed
-#     as this revision's worker closes a stage it stopped (mark_stale's rule: studio.jobs.abandoned_outcome): a send
+#     when it does (a worker of this design), each one this pair queued or started since P['since'] - and, when that
+#     worker reads no dates (an earlier revision, whose claim takes the oldest job first), each one kept in the queue past
+#     a single upload's deadline (jobs.QUEUE_DEADLINE: the bulk upload's batch work, a day), whichever pair queued it,
+#     since every upload made after a batch's rounds would wait behind all of them and expire (REFUTE-3's Q3-SB1: 400
+#     batch rounds queued under an earlier pair of this revision, a switch-back, and another practice's single upload
+#     expired at 190 minutes); a worker that reads dates claims them fairly and keeps them (REFUTE-4's R4-QUEUE-1). Its
+#     round is closed as this revision's worker closes a stage it stopped (mark_stale's rule: abandoned_outcome): a send
 #     left sending has its request recorded UNKNOWN (sent when it called a vendor) and a reservation never sent
 #     is recorded not sent; then a round with a send that may have reached the vendor with no outcome known and no
 #     operator's reconcile (in flight now, or left unknown before) is failed as unknown and its job UNKNOWN, never sent
@@ -3810,7 +3811,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 from studio import jobs, models, state
 Job, Run, Round = models.Job, models.ProviderRun, models.CodingRound
-CODE = jobs.CODE
+CODE, DATE = jobs.CODE, jobs.DATE
 # a batch document's job kept in the queue past a single upload's deadline (the bulk upload's batch work:
 # bulk.BULK_QUEUE_DEADLINE, set on a document of a batch alone)
 KEPT_LONG = (Q(deadline_at__gt=F('created_at') + jobs.QUEUE_DEADLINE + datetime.timedelta(minutes=1))
@@ -3860,8 +3861,12 @@ code_failed = 0  # coding jobs whose round a send of it failed: the round failed
 icd10_failed, icd10_failed_ids = 0, []  # the rounds D-X-102 failed, each counted once (D-X-108 (4), (5))
 with transaction.atomic():
     coding = Job.objects.select_for_update().filter(kind=CODE, state__in=(Job.QUEUED, Job.RUNNING))
-    if CODE in kept:  # the next worker runs coding jobs: only this pair's own are closed, and any kept in the queue long
-        coding = coding.filter(Q(created_at__gte=since) | Q(started_at__gte=since) | KEPT_LONG)
+    if CODE in kept:  # the next worker runs coding jobs: only this pair's own are closed - and, for a worker with no date
+        # stage (an earlier revision: its claim takes the oldest job first), any batch round kept in the queue long; a
+        # worker that reads dates is of this design, whose fair claim codes them (REFUTE-4's R4-QUEUE-1: a same-revision
+        # undo closed every practice's queued batch rounds, each to be resumed by hand)
+        mine = Q(created_at__gte=since) | Q(started_at__gte=since)
+        coding = coding.filter(mine if DATE in kept else (mine | KEPT_LONG))
     for job in coding.order_by('created_at', 'pk'):
         round_ = job_round(job)
         if round_ is not None:

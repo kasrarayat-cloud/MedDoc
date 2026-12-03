@@ -290,9 +290,15 @@ never coded, its billing hold ended; Read again has a document whose reads were 
 (`reading`: a fresh read, a read refused before sent again at the person's request, one of unknown outcome never before
 an operator's reconcile - the others made around it, and after the reconcile it too; refused while a hold stands - its
 documents are read again by themselves once it is released, the reads the hold refused sent again by that release:
-REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop stops the read of a document still `reading_date` (`stopped`: it waits
-for the person, Q3-S1 - the document's own Stop, `POST /api/encounters/<id>/stop`, is offered too). A document of
-another practice, or one not in the state the act needs, is refused by itself. A body of any other shape answers `400`
+REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop stops whatever still runs for the file, or would
+by itself (`stopped`): its date read (it waits for the person, Q3-S1), its coding review queued or running (studio.jobs'
+own Stop: its round reads stopped, a Resume continues it - REFUTE-4's R4-QUEUE-2), or its date held for a paused reading
+(it waits for the person and the release does not read it - R4-MONEY-1); a file with nothing to stop is refused with
+what it is (waiting for its date: Leave out ends it). The document's own Stop, `POST /api/encounters/<id>/stop`, is
+offered too, a held document's included (its page: phase `queued`, busy, read and coded by itself once reading resumes).
+Each document is acted on in its own practice, as every other act on a document is, while the person is an active
+owner or reviewer there (REFUTE-4's R4-ACCESS-1); a document of no practice of the person's, or one not in the state
+the act needs, is refused by itself. A body of any other shape answers `400`
 before anything is read.
 
 ### `GET /api/encounters/<id>`
