@@ -28,6 +28,7 @@
   color: var(--bad-ink, #8a2b1f); }
 .bulk-source { color: var(--muted, #5b665f); }
 .bulk-table q, .bulk-pending-row q { font-style: italic; }
+.bulk-billing { margin-top: 12px; color: var(--warn-ink, #734600); font-size: .9375rem; }
 .bulk-stopped { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg, #f8edd3);
   color: var(--warn-ink, #734600); font-size: .9375rem; }
 .bulk-missing h3 { margin: 14px 0 6px; font-size: .9375rem; font-weight: 600; }

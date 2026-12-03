@@ -582,3 +582,24 @@ class OperatorTests(BulkCase):
         self.assertEqual(view['state_label'], bulk.LABELS[bulk.NEEDS_DATE])
         self.assertEqual([item['role'] for item in view['date_runs']], ['Date of service read'])
         self.assertEqual(operator.RUN_LABELS[bulk.DATE_READER], 'Date of service read')
+
+
+class RefutationTests(BulkCase):
+    def test_r5_a_stop_asked_for_while_the_date_is_read_is_kept_and_nothing_is_coded(self):
+        enc = self.uploaded(UNLABELLED)
+
+        def stop_while_sending(request):  # a member's Stop lands while the read is in flight
+            jobs.stop_encounter(models.Encounter.objects.get(pk=enc.pk), self.reviewer)
+            return b.answered({'date': '2026-09-15', 'quote': 'performed on 09/15/2026'},
+                              cite='The procedure was performed on 09/15/2026.')
+        self.use(b.DateCoder(stop_while_sending))
+        job = self.run_date()
+        enc = self.read(enc)
+        self.assertFalse(Round.objects.filter(encounter=enc).exists())  # was round 1 queued, the Stop lifted
+        self.assertIsNotNone(enc.stopped_at)
+        self.assertEqual((enc.state, job.result), (bulk.NEEDS_DATE, {'date': 'needs_person', 'reason': 'stopped'}))
+        self.assertEqual(enc.user_values[bulk.DATE_READ_KEY]['suggested']['date'], '2026-09-15')  # offered, not used
+        # the person's own date still starts it
+        results = self.confirm([{'id': str(enc.pk), 'service_date': '2026-09-15'}]).json()['results']
+        self.assertEqual(results, [{'id': str(enc.pk), 'outcome': 'started'}])
+        self.assertEqual(state.latest_round(enc).number, 1)

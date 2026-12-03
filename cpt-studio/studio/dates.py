@@ -67,15 +67,17 @@ DATE_AT = re.compile(
     r'|(?P<day>(?P<d4>\d{1,2})\s+(?P<n4>[A-Za-z]{3,9})\.?,?\s+(?P<y4>\d{4}))(?![0-9])')
 # a range or a list after a date (K-1-2): each date it joins counts - two of them hold the document
 DATE_RANGE = re.compile(r'(?i)[ \t]*(?:(?:-|–|—|to|through|thru|and|or|&|\+|/|,|;)[ \t]*)+')
-# K-1-3: the two characters before a label that make it words - a letter or a comma, then one space
-IN_WORDS = re.compile(r'(?i)[a-z,] ')
+# K-1-3: the characters before a label that make it words - a letter or a comma, then one space (acc2's rule) or two:
+# justified prose, as pypdf lays it out, stretches the gap between words (the refutation's R2: 'hernia repair,  date of
+# surgery 2019-05-01' read as the date of service); three spaces or more stay a field's gap (a table row)
+IN_WORDS = re.compile(r'(?i)[a-z,] {1,2}')
 MONTHS = {'january': 1, 'jan': 1, 'february': 2, 'feb': 2, 'march': 3, 'mar': 3, 'april': 4, 'apr': 4, 'may': 5,
           'june': 6, 'jun': 6, 'july': 7, 'jul': 7, 'august': 8, 'aug': 8, 'september': 9, 'sep': 9, 'sept': 9,
           'october': 10, 'oct': 10, 'november': 11, 'nov': 11, 'december': 12, 'dec': 12}
 EARLIEST = dt.date(2000, 1, 1)  # no date of service before it is read as one, by any step
 QUOTE_CHARS = 200  # a reading's quote: the label through its dates, on one line, at most this long
 # the reasons a document is not read here (service_date's 'reason'); 'unreadable' and 'too_many_pages' are the text's
-REASONS = ('no_text', 'no_label', 'label_without_date', 'label_in_words', 'invalid_date', 'several_dates',
+REASONS = ('no_text', 'no_label', 'label_without_date', 'label_in_words', 'invalid_date', 'day_first', 'several_dates',
            'outside_window', 'unreadable', 'too_many_pages')
 
 
@@ -141,6 +143,30 @@ def _dates_from(text: str, start: int) -> tuple:
     return out, end
 
 
+def in_words(text: str, start: int) -> bool:
+    """Whether the label at ``start`` stands in words: a letter or a comma, then one or two spaces, right before it."""
+    return any(IN_WORDS.fullmatch(text, start - width, start) for width in (2, 3) if start >= width)
+
+
+# The refutation's R1: a note that writes a numeric date only a day-first order reads (its first number 13 to 31, its
+# second 1 to 12: 25/12/1960) writes its other numeric dates day first too, so one whose two numbers are both 12 or less
+# and differ (03/04/2026) cannot be read in US order there: it holds the document ('day_first'), and the AI's reading
+# of such a date is not believed (verify). A month's name, ISO, or a day equal to its month are read as before.
+NUMERIC_DATE = re.compile(r'(?<![0-9])([0-9]{1,2})([/-])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})(?![0-9])')
+
+
+def day_first(text: str) -> bool:
+    """Whether ``text`` holds a numeric date only a day-first order reads."""
+    return any(13 <= int(found.group(1)) <= 31 and 1 <= int(found.group(3)) <= 12
+               for found in NUMERIC_DATE.finditer(text))
+
+
+def ambiguous(text: str) -> bool:
+    """Whether ``text`` holds a numeric date whose two numbers are both 12 or less and differ (03/04/2026)."""
+    return any(int(found.group(1)) <= 12 and int(found.group(3)) <= 12 and found.group(1).lstrip('0') !=
+               found.group(3).lstrip('0') for found in NUMERIC_DATE.finditer(text))
+
+
 def one_line(text: str, limit: int = QUOTE_CHARS) -> str:
     """``text`` on one line - every run of white space one space - and at most ``limit`` characters."""
     return re.sub(r'\s+', ' ', text).strip()[:limit]
@@ -164,7 +190,7 @@ def service_date(texts, *, today: Optional[dt.date] = None) -> dict:
         start = reach = DOS_AFTER.match(text, match.end()).end()
         # a label one space behind a word or a comma is words, never read (K-1-3) - the dates after it (on its line or
         # the next) only doubt the document's own
-        if IN_WORDS.fullmatch(text, max(0, match.start() - 2), match.start()):
+        if in_words(text, match.start()):
             found, _end = _dates_from(text, start)
             doubted.extend(value for value, _ in found if value not in doubted)
             continue
@@ -198,6 +224,8 @@ def service_date(texts, *, today: Optional[dt.date] = None) -> dict:
         out['reason'] = 'invalid_date'
     elif unread:  # K-1-4's two-label gap: a label whose date is not read is never passed over for another's
         out['reason'] = 'label_without_date'
+    elif day_first(text) and any(ambiguous(item['quote']) for item in out['quotes']):  # the refutation's R1
+        out['reason'] = 'day_first'
     elif len(distinct) > 1:
         out['reason'] = 'several_dates'
     elif not in_window(distinct[0], today):
@@ -289,6 +317,7 @@ def pdf_texts(data: bytes, *, seconds: int = PDF_TEXT_SECONDS, memory_bytes: int
     """{'ok': True, 'pages', 'layout', 'plain'} of a PDF's bytes, or {'ok': False, 'error': why} - not a PDF, encrypted,
     too many pages, past its time or memory, or failed. Never raises."""
     from . import bounded
+    import pypdf  # noqa: F401 - loaded here, in the worker, so each bounded child inherits it (never in the web)
 
     if not isinstance(data, bytes) or not data.lstrip()[:5] == b'%PDF-':
         return {'ok': False, 'error': 'not_a_pdf'}
@@ -335,9 +364,21 @@ INSTRUCTION = (
     'answer {"date": null, "quote": null, "page": null}.')
 QUOTE_MIN_CHARS = 6  # a quote shorter than this proves nothing about where its date stands
 BIRTH = re.compile(r'(?i)(?<![a-z])(?:birth|born|d\.?o\.?b\.?)(?![a-z])')
+# The refutation's R4: words that name another event than the service - the date a note was printed, signed, dictated,
+# sent or received, an admission or discharge, an injury or onset, another visit - in the AI's quote: not believed. A
+# word list cannot be whole (a recorded limit): it refuses, never admits, and the prompt asks the same of the model.
+OTHER_EVENT = re.compile(
+    r'(?i)(?<![a-z])(?:print(?:ed)?|signed|signature|dictated|transcribed|typed|faxed|sent|received|reviewed|'
+    r'admit(?:ted)?|admission|discharged?|injury|injured|onset|accident|next|prior|previous|last|scheduled|'
+    r'follow[- ]?up|due|expir\w*|effective|reported|report\s+date|date\s+of\s+report)(?![a-z])')
+# The refutation's R3: the label families - two dates under labels of one family (two 'date of service', or a date of
+# surgery beside a procedure date) are two services, or one PDF holding two notes: the AI's choice of one is never enough
+FAMILIES = {'service': 'service', 'dos': 'service', 'procedure': 'procedure', 'surgery': 'procedure',
+            'encounter': 'encounter'}
 # why an AI read is not believed (verify's 'reason'), each a fixed word
 VERIFY_REASONS = ('no_answer', 'no_date', 'not_a_date', 'outside_window', 'no_quote', 'quote_not_found',
-                  'quote_without_the_date', 'quote_with_other_dates', 'birth_date', 'disagrees', 'doubted')
+                  'quote_without_the_date', 'quote_with_other_dates', 'birth_date', 'other_event', 'day_first',
+                  'disagrees', 'doubted', 'several_services')
 
 
 def build_read_request(document):
@@ -451,6 +492,12 @@ def verify(answer: dict, message, texts: dict, strict: dict, *, today: Optional[
     if BIRTH.search(quote):
         out['reason'] = 'birth_date'
         return out
+    if OTHER_EVENT.search(quote):
+        out['reason'] = 'other_event'
+        return out
+    if ambiguous(quote) and day_first(evidence_text(message, texts)):
+        out['reason'] = 'day_first'
+        return out
     out['date'] = real
     candidates, doubted = strict.get('candidates') or [], strict.get('doubted') or []
     if candidates and real not in candidates:
@@ -459,8 +506,27 @@ def verify(answer: dict, message, texts: dict, strict: dict, *, today: Optional[
     if not candidates and real in doubted:
         out['reason'] = 'doubted'
         return out
+    if several_services(strict):
+        out['reason'] = 'several_services'
+        return out
     out['accepted'] = True
     return out
+
+
+def evidence_text(message, texts: dict) -> str:
+    """All the note's text this read can see - the PDF's own pages and the passages the API cited - for day_first."""
+    pages = [page for kind in ('plain', 'layout') for page in (texts.get(kind) or []) if isinstance(page, str)]
+    return '\n'.join(pages + [cited for cited, _ in cited_passages(message)])
+
+
+def several_services(strict: dict) -> bool:
+    """Whether the strict reader read two distinct dates under labels of one family (FAMILIES)."""
+    seen = {}
+    for item in strict.get('quotes') or []:
+        family = FAMILIES.get(item.get('label'))
+        if family and item.get('date') not in (None, 'invalid'):
+            seen.setdefault(family, set()).add(item['date'])
+    return any(len(found) > 1 for found in seen.values())
 
 
 def stored_texts_digest(texts: dict) -> str:

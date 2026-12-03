@@ -276,8 +276,21 @@
       + insuranceSelect('bulkInsurance', ui.insurance, 'Insurance for every file')
       + `<label><input type="radio" name="bulkMode" value="each"${ui.perFile ? ' checked' : ''}> Choose for each file</label></fieldset>`
       + `<label class="bulk-check"><input type="checkbox" id="bulkAttest"${ui.attested ? ' checked' : ''}> ${escapeHtml(ATTEST)}</label>`
+      + (billingText(ui.billing, n) ? `<p class="bulk-billing" id="bulkBilling">${escapeHtml(billingText(ui.billing, n))}</p>` : '')
       + (ui.error ? `<p class="form-error" role="alert">${escapeHtml(ui.error)}</p>` : '')
       + `<div class="bulk-actions"><button type="button" class="button primary" data-bulk="upload">Upload ${n} file${n === 1 ? '' : 's'}</button></div></section>`;
+  }
+
+  // Billing's word before a batch starts (the session's billing block, the server's own figures; nothing while billing
+  // is off): uploads already paused, or fewer documents left than files chosen - the server still decides each file
+  function billingText(block, files) {
+    if (!isObject(block)) return '';
+    if (block.paused === 'funds' || block.paused === 'bill_overdue') return 'Uploads are paused for this practice, so no file can be uploaded now.';
+    const left = block.documents_left;
+    if (block.method === 'prepaid' && Number.isInteger(left) && left >= 0 && left < files) {
+      return `What is available covers ${left} more document${left === 1 ? '' : 's'}: the upload stops after the ${left === 1 ? 'first' : `first ${left}`}, and says which files were not uploaded.`;
+    }
+    return '';
   }
 
   // The documents waiting for a person's date: one compact list, one button
@@ -364,7 +377,7 @@
   function freshUi() {
     return { entries: [], refused: [], rows: [], pending: [], pendingLoaded: false, pendingError: '', typed: new Map(),
       results: new Map(), batch: '', busy: false, started: false, stopAsked: false, stopped: '', perFile: false,
-      insurance: 'unknown', attested: false, error: '', confirmError: '', confirming: false, canReview: false,
+      insurance: 'unknown', attested: false, error: '', confirmError: '', confirming: false, canReview: false, billing: null,
       practice: '', otherPractice: false };
   }
 
@@ -438,6 +451,7 @@
       const m = ui();
       const now = session();
       m.canReview = now?.can_review === true;
+      m.billing = isObject(now?.billing) ? now.billing : null;
       const practice = text(now?.workspace?.id);
       if (m.practice && practice && practice !== m.practice) {
         state.ui = freshUi();
@@ -610,7 +624,7 @@
     module.exports = {
       escapeHtml, dayText, sizeText, newKey, pickFiles, uploadForm, outcome, summaryText, readRow, readList, reasonText,
       dateMarkup, entryMarkup, batchMarkup, chooserMarkup, settingsMarkup, pendingMarkup, viewMarkup, confirmItems,
-      readResults, confirmedText, createBulk, isRegistry, freshUi, VIEW, VIEW_TITLE, UPLOAD_URL, LIST_URL, DATES_URL, MAX_FILES,
+      readResults, confirmedText, billingText, createBulk, isRegistry, freshUi, VIEW, VIEW_TITLE, UPLOAD_URL, LIST_URL, DATES_URL, MAX_FILES,
       MAX_BYTES, POLL_MS, REASONS, UNCHECKED_TEXT, NOT_READ_TEXT, PDF_ONLY, TOO_LARGE, TOO_MANY, EMPTY, OFFLINE_TEXT,
       SESSION_TEXT, OUTDATED_TEXT, STOPPED_TEXT, READ_ONLY, CONFIRM_NONE, NOT_ATTESTED, NONE_CHOSEN,
     };

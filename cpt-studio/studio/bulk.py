@@ -173,6 +173,8 @@ def _settle_or_wait(job, encounter, value: str, source: dict, strict: dict) -> d
     waits for the person instead, with the date found offered (never started)."""
     try:
         settle(encounter, value, source, by=job.requested_by, job=job)
+    except StopKept:  # the refutation's R5: a member's Stop asked for while the date was read is kept
+        return _needs(encounter, 'stopped', strict=strict, found={'date': value, **source})
     except billing.Refused:
         return _needs(encounter, 'billing', strict=strict, found={'date': value, **source})
     except jobs.Refused:
@@ -184,6 +186,11 @@ def _settle_or_wait(job, encounter, value: str, source: dict, strict: dict) -> d
 
 class NotWaiting(Exception):
     """The document is not in the state the act needs (another act settled it first)."""
+
+
+class StopKept(Exception):
+    """A member's Stop was asked for while the worker read the date: the read's start of round 1 would lift it
+    (studio.jobs.start_round clears a Stop), so the worker starts nothing; a person's own date still may."""
 
 
 def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING):
@@ -199,6 +206,8 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING)
             if locked.state != expect or locked.destroyed_at is not None or Round.objects.filter(
                     encounter_id=locked.pk).exists():
                 raise NotWaiting()
+            if job is not None and (locked.stopped_at is not None or _stop_asked(job, locked)):
+                raise StopKept()  # read under the document's lock: a Stop committed before it is never lifted
             values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
             values['service_date'] = value
             values[DATE_READ_KEY] = {**{key: item for key, item in source.items() if item not in (None, '')},

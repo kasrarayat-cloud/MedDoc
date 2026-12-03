@@ -300,3 +300,17 @@ test('a list of another practice than the one the page shows is never drawn', as
   assert.ok(!place.innerHTML.includes('Synthetic note 1'));
   assert.ok(place.innerHTML.includes('another practice'));
 });
+
+test('billing\'s word before a batch: paused, or fewer documents left than files chosen, from the server\'s own figures', () => {
+  assert.equal(bulk.billingText(null, 100), '', 'billing off: nothing');
+  assert.equal(bulk.billingText({ method: 'prepaid', documents_left: 37, paused: null }, 100),
+    'What is available covers 37 more documents: the upload stops after the first 37, and says which files were not uploaded.');
+  assert.equal(bulk.billingText({ method: 'prepaid', documents_left: 1, paused: null }, 3),
+    'What is available covers 1 more document: the upload stops after the first, and says which files were not uploaded.');
+  assert.equal(bulk.billingText({ method: 'prepaid', documents_left: 100, paused: null }, 100), '');
+  assert.equal(bulk.billingText({ method: 'monthly', documents_left: null, paused: null }, 100), '');
+  assert.equal(bulk.billingText({ method: 'prepaid', documents_left: 0, paused: 'funds' }, 5), 'Uploads are paused for this practice, so no file can be uploaded now.');
+  const html = bulk.settingsMarkup(Object.assign(bulk.freshUi(), { entries: [{ status: 'waiting' }, { status: 'waiting' }],
+    billing: { method: 'prepaid', documents_left: 1, paused: null } }));
+  assert.ok(html.includes('id="bulkBilling"'));
+});
