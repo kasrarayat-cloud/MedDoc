@@ -583,6 +583,15 @@ class OperatorTests(BulkCase):
         self.assertEqual([item['role'] for item in view['date_runs']], ['Date of service read'])
         self.assertEqual(operator.RUN_LABELS[bulk.DATE_READER], 'Date of service read')
 
+    def test_the_console_list_labels_a_waiting_document_from_its_state_alone(self):
+        enc = self.uploaded(UNLABELLED)
+        listed = models.Encounter.objects.defer('title', 'user_values').get(pk=enc.pk)  # as the list reads it
+        with self.assertNumQueries(0):
+            self.assertEqual(operator.no_round_label(listed), bulk.LABELS[bulk.READING])
+        earlier = models.Encounter.objects.create(workspace=self.ws, title='Synthetic earlier review',
+                                                  created_by=self.reviewer, user_values={})
+        self.assertEqual(operator.no_round_label(earlier), 'Earlier review')
+
 
 class RefutationTests(BulkCase):
     def test_r5_a_stop_asked_for_while_the_date_is_read_is_kept_and_nothing_is_coded(self):

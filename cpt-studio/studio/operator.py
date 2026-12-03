@@ -470,6 +470,13 @@ def diagnosis_view(round_) -> list:
     return out
 
 
+def no_round_label(encounter) -> str:
+    """The console's label of a document with no coding round: a bulk upload's own state (studio.bulk: only its
+    documents take those states), read from the stored state alone - the list defers the document's values and reads
+    no content - else an earlier review."""
+    return bulk.LABELS.get(encounter.state, 'Earlier review')
+
+
 def holds_view():
     # release 3 (D-X-68): each hold's run is named by its purpose's label (jobs.PURPOSE_LABELS; ops_index.html)
     return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose)}
@@ -506,8 +513,7 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
     return {'error': None, 'done': None,  # the notice slots, named so the page never looks a missing one up (r2, figures-4)
             'total': total, 'ceiling_text': total['ceiling_text'],
             'encounter': encounter, 'reference': short_reference(encounter.pk),
-            'state_label': (state.label(encounter.state) if latest else
-                            bulk.LABELS.get(bulk.pending_state(encounter) or '', 'Earlier review')),
+            'state_label': state.label(encounter.state) if latest else no_round_label(encounter),
             # the bulk upload (studio.bulk): the read of the document's date of service, before its round 1
             'date_runs': [run_view(run, content=content) for run in models.ProviderRun.objects.filter(
                 encounter_id=encounter.pk, purpose=bulk.DATE_READER).select_related('reconciled_by')
@@ -782,7 +788,7 @@ def index(request):
         cost, unpriced = runs_cost(round_runs(latest)) if latest is not None else (None, 0)
         rows.append({'encounter': encounter, 'reference': short_reference(encounter.pk), 'latest': latest, 'cost': cost,
                      'unpriced': unpriced, 'total': document_total(spent.get(encounter.current_revision_id)),
-                     'state_label': state.label(encounter.state) if latest is not None else 'Earlier review'})
+                     'state_label': state.label(encounter.state) if latest is not None else no_round_label(encounter)})
     read_audit.record(request, view=read_audit.OPS_LIST, encounter_ids=[row['encounter'].pk for row in rows],
                       count=len(rows), filters=list_filters(choices, before) or None)
     query = '&'.join(part for part in (

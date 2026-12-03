@@ -670,8 +670,10 @@ one at a time); (2) where it reads no date, the AI read - claude-fable-5-2 throu
 ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded; a `ProviderRun` of
 purpose `date_reader`, never sent twice, counted on the console's Spending page and shown on the document's console
 page), believed only by `dates.verify` (its quote found in a passage the API cited or in the PDF's own text, holding its
-date and no other, no date of birth, inside 2000 to tomorrow UTC, one of the labelled dates when there were any, never a
-date the reader doubted); (3) else the document waits in `bulk.NEEDS_DATE` for a person (`POST /api/bulk/dates`), who
+date and no other, naming no date of birth and no other event, no ambiguous numeric date in a note written day first,
+inside 2000 to tomorrow UTC, one of the labelled dates when there were any but never one of two dates under labels of
+one family, never a date the reader doubted); (3) else the document waits in `bulk.NEEDS_DATE` for a person
+(`POST /api/bulk/dates`), who
 gives the date or leaves the file out (`bulk.LEFT_OUT`, never coded). Settling writes `user_values.service_date` and
 `user_values.date_read` (where the date came from, with the note's own words) and starts round 1 (trigger upload)
 inside `billing.restart_guard`. No migration: the states are `Encounter.state` values of a document with no round
