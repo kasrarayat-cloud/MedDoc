@@ -16,6 +16,11 @@ the eight files to its pins and its download receipt before anything is copied o
 with cms_facts_command, its answer held to the pin, run before app (PhaseTests, RunbookTests). No Docker, sudo or
 network: test_install's host guard, and the helper and the one-shot replaced by recorders.
 
+REPAIR-1 (the mandatory refutation, wf_cd610696-393): a stop names the files imported before it and the file it stopped
+at, which may be imported too (StopTests, INST-5); a database with no migration applied - a fresh host - refuses before
+anything, naming the order that works (FreshHostTests, INST-6); the runbook's source keys are the importer's
+(RunbookTests, INST-7).
+
 Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_*.py' -v
 """
 import ast
@@ -178,8 +183,8 @@ def answered(pinned, already=False):
     return SimpleNamespace(returncode=0, stdout=text.encode(), stderr=b'')
 
 
-class PhaseTests(TemporaryDirectoryTest):
-    """The cms-facts phase: every file checked before anything runs; then copied and imported in the pinned order."""
+class PhaseCase(TemporaryDirectoryTest):
+    """The cms-facts phase run with its host calls replaced by recorders: setUp's synthetic files and receipts."""
 
     def setUp(self):
         super().setUp()
@@ -192,17 +197,28 @@ class PhaseTests(TemporaryDirectoryTest):
                                cms_facts_dir=str(folder or self.folder))
         return install.Context(args, self.tmp)
 
-    def run_phase(self, answers=None, folder=None):
-        calls = {'helper': [], 'oneshot': []}
+    SHOWN = SimpleNamespace(returncode=0, stdout=b'studio\n [X] 0001_initial\n [X] 0002_integration_fields\n',
+                            stderr=b'')
+
+    def run_phase(self, answers=None, folder=None, shown=None, helper_effect=None):
+        calls = {'helper': [], 'oneshot': [], 'shown': []}
 
         def helper(params, mounts=()):
             calls['helper'].append((params, list(mounts)))
+            if helper_effect is not None:
+                return helper_effect(len(calls['helper']))
             return {'copied': True}
 
-        def oneshot(image_id, command, env, mounts=()):
+        def oneshot(image_id, command, env, mounts=(), timeout=600):
+            if command == ['manage', 'showmigrations', 'studio']:  # the database's check (INST-6), apart
+                calls['shown'].append(command)
+                return shown or self.SHOWN
             calls['oneshot'].append(command)
             pinned = next(item for item in self.pins if item['sha256'] == command[command.index('--expected-sha256') + 1])
-            return (answers or {}).get(pinned['name']) or answered(pinned)
+            answer = (answers or {}).get(pinned['name'])
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer or answered(pinned)
         with mock.patch.object(install, 'CMS_FACTS_FILES', tuple(self.pins)), \
                 mock.patch.object(install, 'installed_image', return_value=IMAGE), \
                 mock.patch.object(install, 'require_db'), \
@@ -213,6 +229,16 @@ class PhaseTests(TemporaryDirectoryTest):
                 return install.phase_cms_facts(self.ctx(folder)), None, calls
             except install.InstallError as error:
                 return None, error, calls
+
+    def refused_before_anything(self, folder=None, shown=None):
+        details, error, calls = self.run_phase(folder=folder, shown=shown)
+        self.assertIsNotNone(error)
+        self.assertEqual((calls['helper'], calls['oneshot']), ([], []))  # nothing copied or imported
+        return str(error)
+
+
+class PhaseTests(PhaseCase):
+    """The cms-facts phase: every file checked before anything runs; then copied and imported in the pinned order."""
 
     def test_each_file_is_copied_then_imported_with_every_pin_in_the_pinned_order(self):
         details, error, calls = self.run_phase()
@@ -232,12 +258,6 @@ class PhaseTests(TemporaryDirectoryTest):
         details, error, _ = self.run_phase({self.pins[1]['name']: answered(self.pins[1], already=True)})
         self.assertIsNone(error)
         self.assertEqual([item['answer'] for item in details['files']], ['loaded', 'already loaded', 'loaded'])
-
-    def refused_before_anything(self, folder=None):
-        details, error, calls = self.run_phase(folder=folder)
-        self.assertIsNotNone(error)
-        self.assertEqual(calls, {'helper': [], 'oneshot': []})  # nothing copied or run
-        return str(error)
 
     def test_a_file_that_is_not_the_pinned_one_refuses_before_anything(self):
         (self.folder / 'part-2' / self.pins[2]['name']).write_bytes(b'another file')
@@ -292,6 +312,70 @@ class PhaseTests(TemporaryDirectoryTest):
                 self.assertIn(words, str(error))
 
 
+class StopTests(PhaseCase):
+    """INST-5: every stop from the first copy on names the files imported before it and the file it stopped at - which
+    may be imported too, if the stop came after its import began - in its message and its details."""
+
+    def test_a_helper_refusal_names_what_was_imported_before_it(self):
+        refused = install.InstallError('Root helper refused: an existing reference copy differs from its name',
+                                       details={'error': 'an existing reference copy differs from its name'})
+
+        def effect(number):
+            if number == 3:
+                raise refused
+            return {'copied': True}
+        details, error, calls = self.run_phase(helper_effect=effect)
+        self.assertIsNone(details)
+        message = str(error)
+        self.assertIn(f"{self.pins[2]['name']}'s copy into the files volume stopped the phase", message)
+        self.assertIn(f"Imported before it: {self.pins[0]['name']}, {self.pins[1]['name']}", message)
+        self.assertEqual(error.details['imported'], [self.pins[0]['name'], self.pins[1]['name']])
+        self.assertEqual(error.details['stopped_by'], {'error': 'an existing reference copy differs from its name'})
+        self.assertEqual(len(calls['oneshot']), 2)
+
+    def test_a_one_shot_that_timed_out_says_its_file_may_be_imported(self):
+        timed_out = install.InstallError('docker run cpt-studio-oneshot-0 did not finish within 600 s.')
+        details, error, _ = self.run_phase({self.pins[2]['name']: timed_out})
+        self.assertIsNone(details)
+        message = str(error)
+        self.assertIn(f"import_reference {self.pins[2]['name']} stopped the phase", message)
+        self.assertIn(f"Imported before it: {self.pins[0]['name']}, {self.pins[1]['name']}", message)
+        self.assertIn('may be imported too', message)
+        self.assertEqual(error.details['stopped_at'], f"import_reference {self.pins[2]['name']}")
+
+    def test_an_interrupt_carries_what_was_imported_in_its_details(self):
+        with self.assertRaises(install.Interrupted) as caught:
+            self.run_phase({self.pins[1]['name']: install.Interrupted('SIGTERM')})
+        self.assertEqual(caught.exception.details,
+                         {'imported': [self.pins[0]['name']], 'stopped_at': f"import_reference {self.pins[1]['name']}"})
+
+
+class FreshHostTests(PhaseCase):
+    """INST-6: on a database that has not applied the migration making the reference tables - a fresh host before
+    app - the phase refuses before anything is copied or imported, naming the order that works (app first)."""
+
+    def test_an_empty_database_refuses_before_anything_naming_app_first(self):
+        empty = SimpleNamespace(returncode=0, stdout=b'studio\n [ ] 0001_initial\n [ ] 0002_integration_fields\n',
+                                stderr=b'')
+        message = self.refused_before_anything(shown=empty)
+        self.assertIn('has not applied 0001_initial', message)
+        self.assertIn('run --phase app first', message)
+
+    def test_a_database_check_that_fails_or_shows_nothing_refuses_before_anything(self):
+        for shown, words in ((SimpleNamespace(returncode=1, stdout=b'', stderr=b'OperationalError'), 'exited 1'),
+                             (SimpleNamespace(returncode=0, stdout=b'studio\n (no migrations)\n', stderr=b''),
+                              'does not show 0001_initial')):
+            with self.subTest(words=words):
+                self.assertIn(words, self.refused_before_anything(shown=shown))
+
+    def test_a_served_site_s_database_goes_on_whatever_later_migration_it_lacks(self):
+        # a revision adding a migration after the served one: never refused for it before app (no migrate --check)
+        behind = SimpleNamespace(returncode=0, stdout=b'studio\n [X] 0001_initial\n [ ] 0030_new\n', stderr=b'')
+        details, error, calls = self.run_phase(shown=behind)
+        self.assertIsNone(error)
+        self.assertEqual(len(calls['oneshot']), len(self.pins))
+
+
 class ArgumentTests(unittest.TestCase):
     def refused(self, argv):
         """parse_args refuses ``argv`` (argument_problem's message, by argparse's exit 2): the message."""
@@ -320,6 +404,26 @@ class RunbookTests(unittest.TestCase):
         self.assertEqual(phases.count('`cms-facts`'), 1, phases)
         self.assertLess(phases.index('`cms-facts`'), phases.index('`app`'))
         self.assertIn('`--cms-facts-dir <abs>`', rows[phases.index('`cms-facts`')])
+
+    def test_the_sources_keys_the_runbook_names_are_the_importer_s(self):
+        # INST-7: the keys a declaration and a post-check are written from are the importer's own (source_key, read
+        # from studio/reference/importers.py with ast and run on its own regular expression; no Django here)
+        tree = ast.parse(IMPORTERS.read_text(encoding='utf-8'))
+        function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'source_key')
+        namespace = {'re': re, 'RELEASE': re.compile(importer_literals('RELEASE')['RELEASE']),
+                     'ReferenceImportError': ValueError}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), str(IMPORTERS), 'exec'), namespace)
+        keys = [namespace['source_key'](pinned['kind'], pinned['release']) for pinned in install.CMS_FACTS_FILES]
+        by_kind = {}
+        for pinned, key in zip(install.CMS_FACTS_FILES, keys):
+            by_kind.setdefault(pinned['kind'], []).append(key)
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        named = re.search(r'\(keys\s+`([a-z0-9-]+)`\s+to\s+`-([a-z0-9]+)`\s+and\s+`([a-z0-9-]+)`\s+to\s+`-([a-z0-9]+)`', text)
+        self.assertIsNotNone(named)
+        first_mue, last_mue, first_hcpcs, last_hcpcs = named.groups()
+        mue, hcpcs = by_kind['cms-mue-practitioner'], by_kind['cms-hcpcs-modifiers']
+        self.assertEqual((first_mue, f'cms-mue-practitioner-{last_mue}'), (mue[0], mue[-1]))
+        self.assertEqual((first_hcpcs, f'cms-hcpcs-modifiers-{last_hcpcs}'), (hcpcs[0], hcpcs[-1]))
 
 
 if __name__ == '__main__':

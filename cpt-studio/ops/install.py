@@ -876,8 +876,8 @@ def parse_args(argv=None):
     parser.add_argument('--mue-retrieved-at', help='when the operator downloaded the MUE zip, ISO-8601 with offset')
     parser.add_argument('--icd10cm-tables-dir',
                         help='icd10cm-tables (release 4.1): an absolute path to the folder holding the three pinned '
-                             'ICD-10-CM Table-and-Index archives (ICD10CM_TABLES_FILES) under their pinned names, each in '
-                             'it or in one folder of its own inside it')
+                             'ICD-10-CM Table-and-Index archives (ICD10CM_TABLES_FILES), each in it or in one folder of '
+                             'its own inside it, found by its pinned size and sha256 whatever its file name')
     parser.add_argument('--cms-facts-dir',
                         help='cms-facts (release 4.1): an absolute path to the folder holding the eight pinned CMS facts '
                              'files (CMS_FACTS_FILES), each in it or in one folder of its own inside it, and '
@@ -2269,6 +2269,12 @@ if P.get('sha256'):
         R = {'copied': False} if same else {'error': 'an existing reference copy differs from its name'}
     else:
         tmp = dest + '.new'
+        # release 4.1 (the refutation's INST-9): a .new left by a copy stopped before its link - the helper's alarm, an
+        # interrupt's docker rm - is never read (the final name is made only by linking a whole, fsynced copy, and its
+        # sha256 is checked again on every read), so it is removed here rather than failing every rerun on O_EXCL
+        leftover = os.path.lexists(tmp)
+        if leftover:
+            os.unlink(tmp)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
             os.fchown(fd, P['uid'], P['uid'])
@@ -2281,7 +2287,7 @@ if P.get('sha256'):
             os.close(fd)
         os.link(tmp, dest)
         os.unlink(tmp)
-        R = {'copied': True}
+        R = {'copied': True, 'removed_leftover': True} if leftover else {'copied': True}
 print(json.dumps(R))
 '''
 
@@ -8723,42 +8729,100 @@ def cms_facts_answer_problem(pinned, output) -> str:
     return ''
 
 
+class CmsFactsStop(InstallError):
+    """A stop phase_cms_facts makes itself once it has started copying (an import that failed, an answer the pins
+    refuse): its message already names the files imported before it."""
+
+
+# Release 4.1 (the refutation's INST-6): what a database must hold for the importer - the migration that creates the
+# reference tables (ReferenceSource, ReferenceCodeFact: studio/migrations/0001_initial.py, the only one touching them),
+# read with `manage showmigrations studio`, which reads and writes nothing else and answers on an empty database too.
+# Never `migrate --check` here: before app a served site's database is the previous revision's, and a revision that
+# adds a migration would be refused for a reason the import does not have.
+CMS_FACTS_NEEDS_MIGRATION = '0001_initial'
+
+
+def cms_facts_database_problem(output) -> str:
+    """'' when ``output`` - `manage showmigrations studio` - shows CMS_FACTS_NEEDS_MIGRATION applied; else why not."""
+    lines = [line.strip() for line in output.decode('utf-8', 'replace').splitlines()]
+    if f'[X] {CMS_FACTS_NEEDS_MIGRATION}' in lines:
+        return ''
+    if f'[ ] {CMS_FACTS_NEEDS_MIGRATION}' in lines:
+        return (f'the database has not applied {CMS_FACTS_NEEDS_MIGRATION}, which makes the reference tables - a fresh '
+                'host, its database empty: run --phase app first (it migrates), then cms-facts (ops/INSTALL.md, row 4b)')
+    return f'manage showmigrations studio does not show {CMS_FACTS_NEEDS_MIGRATION}'
+
+
 def phase_cms_facts(ctx) -> dict:
     """Release 4.1 (D-R41-5; the owner's D529): the eight pinned CMS facts files (CMS_FACTS_FILES) imported, each with
-    the importer's own command (cms_facts_command) in a one-shot of this revision's image, run in the act before app so
-    the first round the new pair makes - CMS_FACTS 'checker' - keeps its sources. Every file is held to its pins and
-    its download receipt first (cms_facts_files), so a refusal copies and runs nothing; then each is copied into the
-    files volume as reference/<sha256>.zip (as the reference phase copies its two) and imported, in the pinned order,
-    its answer held to the pin (cms_facts_answer_problem). Each import is one transaction: a stop leaves the files
-    before it imported, and a rerun finds them already loaded and goes on. Nothing else changes; a file the store holds
-    already (the 2026-Q4 MUE table, if the reference phase imported it) is answered 'already loaded'."""
+    the importer's own command (cms_facts_command) in a one-shot of this revision's image, run in the act before app on
+    a served site so the first round the new pair makes - CMS_FACTS 'checker' - keeps its sources (on a fresh host,
+    whose database app first migrates, after app: the phase refuses before then, naming that order - INST-6). Every file
+    is held to its pins and its download receipt first (cms_facts_files), then the database to holding the reference
+    tables (cms_facts_database_problem), so a refusal copies and runs nothing; then each file is copied into the files
+    volume as reference/<sha256>.zip (as the reference phase copies its two) and imported, in the pinned order, its
+    answer held to the pin (cms_facts_answer_problem). Each import is one transaction: every stop from the first copy on
+    - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names the files imported
+    before it and the file it stopped at, which may have committed if the stop came after its import began (a rerun
+    answers it 'already loaded' if so), in its message and its details (INST-5); a rerun finds the imported ones
+    already loaded and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE table, if the
+    reference phase imported it) is answered 'already loaded'."""
     image_id = installed_image(ctx)
     require_db()
     files = cms_facts_files(ctx.args.cms_facts_dir)
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
-    results = []
-    for pinned, path, retrieved_at in files:
-        label = f'{pinned["kind"]}-{pinned["release"]}'
-        copy = files_volume_helper({'sha256': pinned['sha256']},
-                                   [f'type=bind,src={path},dst=/in/source.zip,readonly'])
-        in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
-        imported = oneshot(image_id, cms_facts_command(pinned, in_volume, retrieved_at), env,
-                           mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
-        log = ctx.log(f'import-{label}', imported.stdout + imported.stderr)
-        done = ', '.join(result['name'] for result in results) or 'none'
-        if imported.returncode:
-            raise InstallError(f'import_reference {pinned["name"]} failed (exit {imported.returncode}); see {log}. '
-                               f'Imported before it: {done}; a rerun finds them already loaded.')
-        problem = cms_facts_answer_problem(pinned, imported.stdout)
-        if problem:
-            raise InstallError(f'import_reference {pinned["name"]}: {problem}; see {log}. Imported before it: {done}.')
-        results.append({'name': pinned['name'], 'kind': pinned['kind'], 'release': pinned['release'],
-                        'sha256': pinned['sha256'], 'effective_start': pinned['effective_start'],
-                        'effective_end': pinned['effective_end'], 'retrieved_at': retrieved_at,
-                        'volume_path': in_volume, 'copied': copy['copied'],
-                        'answer': 'loaded' if CMS_FACTS_LOADED.fullmatch(
-                            imported.stdout.decode('utf-8', 'replace').strip().splitlines()[-1].strip()) else
-                        'already loaded', 'log': log})
+    shown = oneshot(image_id, ['manage', 'showmigrations', 'studio'], env, timeout=120)
+    problem = (f'manage showmigrations studio exited {shown.returncode}' if shown.returncode
+               else cms_facts_database_problem(shown.stdout))
+    if problem:
+        raise InstallError(f'cms-facts: {problem}. Nothing was copied or imported.')
+    results, step = [], None
+
+    def imported_before():
+        return [result['name'] for result in results]
+    try:
+        for pinned, path, retrieved_at in files:
+            label = f'{pinned["kind"]}-{pinned["release"]}'
+            step = f'{pinned["name"]}\'s copy into the files volume'
+            copy = files_volume_helper({'sha256': pinned['sha256']},
+                                       [f'type=bind,src={path},dst=/in/source.zip,readonly'])
+            in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
+            step = f'import_reference {pinned["name"]}'
+            imported = oneshot(image_id, cms_facts_command(pinned, in_volume, retrieved_at), env,
+                               mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
+            log = ctx.log(f'import-{label}', imported.stdout + imported.stderr)
+            done = ', '.join(imported_before()) or 'none'
+            if imported.returncode:
+                raise CmsFactsStop(f'import_reference {pinned["name"]} failed (exit {imported.returncode}); see {log}. '
+                                   f'Imported before it: {done}; a rerun finds them already loaded.',
+                                   details={'imported': imported_before(), 'failed': pinned['name']})
+            problem = cms_facts_answer_problem(pinned, imported.stdout)
+            if problem:
+                raise CmsFactsStop(f'import_reference {pinned["name"]}: {problem}; see {log}. Imported before it: '
+                                   f'{done}.', details={'imported': imported_before(), 'failed': pinned['name']})
+            results.append({'name': pinned['name'], 'kind': pinned['kind'], 'release': pinned['release'],
+                            'sha256': pinned['sha256'], 'effective_start': pinned['effective_start'],
+                            'effective_end': pinned['effective_end'], 'retrieved_at': retrieved_at,
+                            'volume_path': in_volume, 'copied': copy['copied'],
+                            'answer': 'loaded' if CMS_FACTS_LOADED.fullmatch(
+                                imported.stdout.decode('utf-8', 'replace').strip().splitlines()[-1].strip()) else
+                            'already loaded', 'log': log})
+    except CmsFactsStop:
+        raise
+    except InstallError as error:  # a helper's or a one-shot's own: a copy refused or timed out, a one-shot timeout
+        raise InstallError(f'{step} stopped the phase: {error} Imported before it: {", ".join(imported_before()) or "none"}; '
+                           'the file it stopped at may be imported too if the stop came after its import began - a '
+                           'rerun answers it "already loaded" if so, and goes on.', output=error.output,
+                           details={'imported': imported_before(), 'stopped_at': step,
+                                    'stopped_by': error.details}) from error
+    except Exception as error:  # noqa: BLE001 - recorded with its traceback in the failure log
+        raise InstallError(f'{step} stopped the phase: unexpected {type(error).__name__}; see the failure log. Imported '
+                           f'before it: {", ".join(imported_before()) or "none"}; a rerun answers what it imported '
+                           '"already loaded".', output=traceback.format_exc().encode(),
+                           details={'imported': imported_before(), 'stopped_at': step}) from error
+    except (Interrupted, KeyboardInterrupt) as error:  # main writes these details beside the interrupt
+        error.details = {'imported': imported_before(), 'stopped_at': step}
+        raise
     return {'files': results, 'cms_facts': CMS_FACTS,
             'summary': f'{len(results)} CMS facts files imported or already loaded'}
 
@@ -8770,7 +8834,10 @@ def phase_cms_facts(ctx) -> dict:
 # (its TABLES: the same pins, held equal by
 # ops/test_install_icd10cm_tables.py) for the official text a round coded with ICD10=checker gives its checker. Each URL
 # is the file's own link on CMS's release pages; the hashes are of the copies on this host
-# (/opt/meddoc-pro/rebuild/.runtime/coding-release-20261014/terminology-review, downloaded 2026-10-14).
+# (/opt/meddoc-pro/rebuild/.runtime/coding-release-20261014/terminology-review, downloaded 2026-10-14), which keeps them
+# under other names (cms-historical-2026-code-tables-tabular-and-index.zip, cms-historical-april-1-2026-code-tables-
+# tabular-index.zip, cms-2027-code-tables-tabular-index.zip): the phase finds each by its size and sha256, whatever its
+# name (the refutation's INST-1).
 ICD10CM_TABLES_FILES = (
     {'version': 'FY2026-October', 'name': '2026-code-tables-tabular-and-index.zip', 'size': 22074209,
      'sha256': 'abfc45a54e4edc215cbaa2f0d18b30112db2bf9141857c9f8902390a495e6696',
@@ -8785,24 +8852,28 @@ ICD10CM_TABLES_FILES = (
 
 
 def pinned_files_in(folder, files, what) -> list:
-    """[(pinned, path)] for every entry of ``files``, each found by its pinned name exactly once in ``folder`` (an
-    absolute directory, no link) or in one folder of its own inside it, a regular file and no link, of the pinned size
-    and sha256 - all of them checked before the caller copies anything; InstallError naming the first problem."""
+    """[(pinned, path)] for every entry of ``files``, each found by its pinned size and sha256 - whatever its file name:
+    CMS's own, or a copy's (this host keeps the archives as cms-historical-..., the refutation's INST-1) - among the
+    regular files, no link followed, in ``folder`` (an absolute directory, no link) and in the folders directly inside
+    it; only a file of a pinned size is read. Several files holding one pin's bytes are one file: the first by path is
+    used. All of them found before the caller copies anything; InstallError naming the first pin no file holds."""
     root = Path(folder)
     if not root.is_absolute() or root.is_symlink() or not root.is_dir():
         raise InstallError(f'--{what} must be an absolute path to a directory (no link).')
+    children = sorted(root.iterdir())
+    candidates = [*children, *(item for child in children if child.is_dir() and not child.is_symlink()
+                               for item in sorted(child.iterdir()))]
+    sizes = {pinned['size'] for pinned in files}
+    digests = {path: sha256(path.read_bytes()) for path in candidates
+               if not path.is_symlink() and path.is_file() and path.stat().st_size in sizes}
     found = []
     for pinned in files:
-        name = pinned['name']
-        paths = [path for path in (root / name, *(child / name for child in sorted(root.iterdir())
-                                                  if child.is_dir() and not child.is_symlink()))
-                 if path.exists() or path.is_symlink()]
-        if len(paths) != 1:
-            raise InstallError(f'{name}: found {len(paths)} times in --{what} and its folders, not once.')
-        if paths[0].is_symlink() or not paths[0].is_file():
-            raise InstallError(f'{name}: not a regular file (a link, or no file).')
-        if paths[0].stat().st_size != pinned['size'] or sha256(paths[0].read_bytes()) != pinned['sha256']:
-            raise InstallError(f'{name}: the file is not the pinned one (size/sha256 differ).')
+        paths = [path for path, digest in digests.items()
+                 if digest == pinned['sha256'] and path.stat().st_size == pinned['size']]
+        if not paths:
+            raise InstallError(f"{pinned['name']}: no regular file in --{what} or its folders holds the pinned archive "
+                               f"({pinned['size']} bytes, sha256 {pinned['sha256'][:16]}...; a link is not followed). "
+                               'Nothing was copied.')
         found.append((pinned, paths[0]))
     return found
 
@@ -8811,13 +8882,13 @@ def phase_icd10cm_tables(ctx) -> dict:
     """Release 4.1 (the lead's D569): the three pinned Table-and-Index archives (ICD10CM_TABLES_FILES) copied into the
     files volume as reference/<sha256>.zip - where studio.reference.icd10cm_official reads them, held again to their
     sha256 - run in the act before app, so the first round the new pair codes with ICD10=checker has them. Every file is
-    checked first (pinned_files_in), so a refusal copies nothing; nothing is imported and no table changes. A copy
-    already there is left as it is (the helper copies only a missing file)."""
+    found first, by its pinned size and sha256 whatever its name (pinned_files_in), so a refusal copies nothing; nothing
+    is imported and no table changes. A copy already there is left as it is (the helper copies only a missing file)."""
     require_receipt(ctx, 'image')
     copied = []
     for pinned, path in pinned_files_in(ctx.args.icd10cm_tables_dir, ICD10CM_TABLES_FILES, 'icd10cm-tables-dir'):
         copy = files_volume_helper({'sha256': pinned['sha256']}, [f'type=bind,src={path},dst=/in/source.zip,readonly'])
-        copied.append({**pinned, 'volume_path': f"{STATE_DIR}/reference/{pinned['sha256']}.zip",
+        copied.append({**pinned, 'found': str(path), 'volume_path': f"{STATE_DIR}/reference/{pinned['sha256']}.zip",
                        'copied': copy['copied']})
     return {'files': copied, 'summary': f'{len(copied)} ICD-10-CM Table-and-Index archives in the files volume'}
 

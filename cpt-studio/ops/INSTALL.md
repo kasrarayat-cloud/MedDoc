@@ -86,8 +86,8 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
 | 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory and swap set to 512m/512m in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
-| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eight pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app`: every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
-| 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), before `app`: every archive held to its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
+| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eight pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
+| 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
 | 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
@@ -2463,8 +2463,13 @@ modifiers the first coder wrote, each HCPCS Level II modifier's CMS definition a
 code's practitioner MUE; no NCCI PTP edit file is installed (CMS serves them only under the AMA's agreement, D506).
 
 The `cms-facts` phase imports the eight files of `CMS_FACTS_FILES` - the practitioner MUE table and the Alpha-Numeric
-HCPCS file of every 2026 quarter - **before `app`**, so the first round the new pair makes keeps its sources (a round
-made with no source covering its date keeps none and is sent what it is sent today). It is given one folder,
+HCPCS file of every 2026 quarter - **before `app`** on a served site, so the first round the new pair makes keeps its
+sources (a round made with no source covering its date keeps none and is sent what it is sent today). **On a fresh host
+(D425's empty new server) it runs after `app`**, which migrates the empty database, and before `provision`, so still
+before any practice exists: before the reference tables exist the importer cannot run, and the phase refuses at once,
+copying and importing nothing, with "the database has not applied 0001_initial ... run --phase app first" (it reads
+`manage showmigrations studio`, never `migrate --check`, which a revision adding a migration would fail before app on a
+served site). It is given one folder,
 `--cms-facts-dir <abs>`, holding the eight files under their pinned names, each in it or in one folder of its own
 inside it, and `RECEIPTS.jsonl`, the download receipts the reference facts' build wrote when it fetched them (one JSON
 line per file: `name`, `url`, `final_url`, `size`, `sha256`, `retrieved_at`). Before anything is copied or run, each
@@ -2473,9 +2478,13 @@ one receipt line naming it with the pinned size, sha256 and url, its `final_url`
 offset and not in the future; the first problem refuses the phase and nothing changes. Then each file, in the pinned
 order, is copied into the files volume as `reference/<sha256>.zip` and imported by `manage import_reference` with
 every pin by argument (`cms_facts_command`), its answer held to the pin: "Loaded <key>: ..." with the pinned window and
-sha256, or "<key> is already loaded from this file (sha256 ...)". Each import is one transaction: a stop leaves the
-files before it imported, the receipt names them, and a rerun finds them already loaded and goes on. The 2026-Q4 MUE
-table is `REFERENCE_FILES`' own file: where the `reference` phase imported it, it is answered already loaded.
+sha256, or "<key> is already loaded from this file (sha256 ...)". Each import is one transaction: every stop from the
+first copy on - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names in its
+message and its receipt's details (`imported`, `stopped_at`) the files imported before it and the file it stopped at,
+which may be imported too if the stop came after its import began; a rerun answers those "already loaded" and goes on.
+A copy stopped before its link leaves a `reference/<sha256>.zip.new`, never read; the next copy removes it and goes on
+(the helper's answer says `removed_leftover`). The 2026-Q4 MUE table is `REFERENCE_FILES`' own file: where the
+`reference` phase imported it, it is answered already loaded.
 
 ```bash
 python3 -B cpt-studio/ops/install.py --phase cms-facts --revision "$REV" --receipts "$RECEIPTS" \
@@ -2483,12 +2492,21 @@ python3 -B cpt-studio/ops/install.py --phase cms-facts --revision "$REV" --recei
 ```
 
 The release's declaration names what the act holds after it: the eight sources installed (keys
-`cms-mue-practitioner-2026q1` to `-2026q4` and `cms-hcpcs-modifiers-january-2026` to `-october-2026`), and the web and
+`cms-mue-practitioner-2026q1` to `-2026q4` and `cms-hcpcs-modifiers-january2026` to `-october2026`, as the importer's
+`source_key` writes them: the release's letters and digits alone), and the web and
 the worker each given `CPT_STUDIO_CMS_FACTS=checker` beside the four settings - where release 4's post-check read no
 `CPT_STUDIO_CMS_FACTS` at all. A `switch-back` starts the earlier pair with the same five, so a revision that reads the
 setting (release 3.2 on) runs the facts too, as it runs `ICD10` `checker`; `CMS_FACTS` is turned off again only by a
 reviewed change of its constant and an `app` under its own small declaration (FEATURES-SPEC 9.9), and the imported
 sources stay, read by nothing while it is off.
+
+**What covers dates of service from 2027-01-01.** Nothing yet: the eight pinned files cover the 2026 quarters alone
+(their windows end 2026-12-31), so a round dated on or after 2027-01-01 keeps no source and its checker is sent no CMS
+facts - exactly the request a round made with `CMS_FACTS` off is sent, with no warning in the round. The next quarter's
+files - CMS's 2027-Q1 practitioner MUE table and its January 2027 Alpha-Numeric HCPCS file - are pinned in
+`CMS_FACTS_FILES` by a later release (their name, size, sha256, window and url, with their download receipts) and
+imported by this phase under that release's declaration; until then the facts lapse for 2027 dates of service. On
+2026-12-01 CMS's HCPCS page already listed the January 2027 file; the 2027-Q1 MUE table was not yet posted.
 
 ## Release 4.1's official ICD-10-CM text: the `icd10cm-tables` phase (the lead's D569)
 
@@ -2507,11 +2525,18 @@ python3 -B cpt-studio/ops/install.py --phase icd10cm-tables --revision "$REV" --
   --icd10cm-tables-dir /opt/meddoc-pro/rebuild/.runtime/coding-release-20261014/terminology-review
 ```
 
-Each archive must be found by its pinned name exactly once in the folder or one folder inside it, a regular file and
-no link, of the pinned size and sha256; the first problem refuses the phase and nothing is copied. The worker reads an
-archive once a process (about three seconds and 270 MB to read it; only the release in force on a round's date is
-read) and holds it to its sha256 again; with no archive installed, or one not the pinned file, the checker is given the
-guidelines alone. A release added later needs its archive pinned here and in the module's `TABLES`, and its fiscal
+Each archive is found by its pinned size and sha256 among the regular files in the folder and the folders directly
+inside it, whatever its file name - this host keeps them as `cms-historical-2026-code-tables-tabular-and-index.zip`,
+`cms-historical-april-1-2026-code-tables-tabular-index.zip` and `cms-2027-code-tables-tabular-index.zip`, and the
+command above finds all three as they are (the refutation's INST-1); a link is not followed, and only a file of a
+pinned size is read. A pin no file holds refuses the phase and nothing is copied. The worker reads a release's archive
+once a process, only the release in force on a round's date, its Tabular List alone: about a second and some 100 MB
+above the worker's own, measured on the FY2026-April archive with the worker's imports (one read 213 MB at its peak,
+all three releases held 288 MB, of the worker's 1,536 MB); threads that reach it together wait for that one read
+(INST-4). It holds the archive to its sha256 again; with no archive installed, or one not the pinned file, the checker
+is given the guidelines alone, under a heading that names them alone (INST-2), and an archive placed later - this
+phase rerun under a running worker - is read on the next round, never "not installed" for the life of the process
+(INST-3). A release added later needs its archive pinned here and in the module's `TABLES`, and its fiscal
 year's guidelines file committed (`ops`' extraction script, acc41's `guidelines_extract.py`, its output checked by
 `tests/test_r41_icd_official.py`).
 

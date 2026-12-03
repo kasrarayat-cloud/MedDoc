@@ -1567,6 +1567,22 @@ class AcmeAndVolumeHelperTests(TemporaryDirectoryTest):
         self.assertIn('error', run_body(install.H_FILES_VOLUME, {'uid': install.APP_UID, 'sha256': '0' * 64},
                                         mapping, fake))
 
+    def test_a_copy_s_leftover_new_file_is_removed_and_the_copy_made(self):
+        # release 4.1 (the refutation's INST-9): a copy stopped between its .new and its link left the .new; the next
+        # run removes it - it is never read, the final name made only by linking a whole copy - and copies, where it
+        # failed on O_EXCL every time before
+        files, source = self.tmp / 'files', self.tmp / 'source.zip'
+        files.mkdir()
+        source.write_bytes(b'PK synthetic zip bytes')
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        (files / 'reference').mkdir()
+        (files / 'reference' / f'{digest}.zip.new').write_bytes(b'PK synth')  # a part written, then the stop
+        mapping = {"'/files'": repr(str(files)), "'/in/source.zip'": repr(str(source))}
+        self.assertEqual(run_body(install.H_FILES_VOLUME, {'uid': install.APP_UID, 'sha256': digest}, mapping,
+                                  FakeOwnership()), {'copied': True, 'removed_leftover': True})
+        self.assertEqual((files / 'reference' / f'{digest}.zip').read_bytes(), source.read_bytes())
+        self.assertFalse((files / 'reference' / f'{digest}.zip.new').exists())
+
 
 # --- helper runner, probes and phase refusals ----------------------------------------
 
