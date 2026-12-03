@@ -100,6 +100,7 @@ NAMED_TESTS = (
     'A1: a box that shows no whole date stops the Confirm - nothing is sent as if it were empty',
     "A2: Leave out ticked and unticked on a row the person never changed keeps no date of theirs - a new suggestion "
     "shows",
+    'A4: a box that shows a whole date the page cannot send stops the Confirm - never a row skipped unsaid',
 )
 
 

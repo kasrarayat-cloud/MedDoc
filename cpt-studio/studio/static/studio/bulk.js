@@ -88,8 +88,9 @@
   const OTHER_PRACTICE_BUSY = 'You are now signed in to another practice. This batch goes on in the practice it was started in; reload the page once it is sent.';
   const OTHER_KEPT = 'An upload you started in another practice stopped before every file was sent. It is offered again when that practice is yours.';
   const CONFIRM_NONE = 'Enter a date, or choose Leave out, for at least one document first.';
-  // a box that shows what is no whole date (typed in part, or a day no calendar has): never sent as nothing, unsaid
-  const BAD_DATE_TEXT = 'A date box shows something that is not a whole date. Finish it or clear it, then confirm.';
+  // a box that shows what is no whole date (typed in part, a day no calendar has, a year typed short or long): never
+  // sent as nothing, unsaid
+  const BAD_DATE_TEXT = 'A date box shows something that is not a whole date of service (month, day and full year). Finish it or clear it, then confirm.';
   const FORGET_TEXT = 'Start a new batch instead';
   const REST_TEXT = 'Upload the rest as another batch';
   const CHANGED_TEXT = 'The dates to confirm have changed since this list was drawn.';
@@ -996,7 +997,11 @@
         const box = typeof item.querySelector === 'function' ? item.querySelector('input[data-bulk-date]') : null;
         const leave = typeof item.querySelector === 'function' ? item.querySelector('input[data-bulk-leave]') : null;
         const left = Boolean(leave && leave.checked === true);
-        if (id && box) out.set(id, { date: text(box.value), leave: left, bad: !left && box.validity?.badInput === true });
+        // bad: the box shows what cannot be sent as a date - a date typed in part (its value empty, its input bad), or a
+        // whole one this page reads as no date (a year typed as 26 shows 0026; a six-digit year)
+        const value = box ? text(box.value) : '';
+        const bad = !left && (box?.validity?.badInput === true || (value !== '' && !dayText(value)));
+        if (id && box) out.set(id, { date: value, leave: left, bad });
       }
       return out;
     }

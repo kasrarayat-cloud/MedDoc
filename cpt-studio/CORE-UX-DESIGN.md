@@ -162,7 +162,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   (`select[name=bulkListBatch]`). The view's refreshes never redraw that list - a date being typed and the focus stay -
   and say when it has changed (`.bulk-changed`, `[data-bulk=show]`), or that it could not be read (the rows stay, and
   it is read again); the person's own acts on a row change it in place, and a Confirm sends exactly what the rows drawn
-  show at the click. A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
+  show at the click: a box showing no whole date of service (typed in part, or its year typed short or long) stops
+  it, said, the box focused. A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
   at run time (its markup is run
   by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
   `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.

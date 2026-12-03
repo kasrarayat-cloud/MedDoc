@@ -1387,3 +1387,27 @@ test('A2: Leave out ticked and unticked on a row the person never changed keeps 
   await page.refresh(false, true);
   assert.equal(box(doc, ID(1)).value, '2026-09-20');
 });
+
+test('A4: a box that shows a whole date the page cannot send stops the Confirm - never a row skipped unsaid', async () => {
+  const { doc, page, reg } = liveView((path, init) => (path === bulk.DATES_URL
+    ? { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } }
+    : listOf([suggesting(1, '2026-09-15', 'Seen 09/15/2026'), suggesting(2, '2026-09-16', 'Seen 09/16/2026')])));
+  await page.renderView(doc.slot);
+  const odd = box(doc, ID(2));
+  // what Chromium makes of a year typed short (10/14/26: 10/14/0026) or typed on past four digits (142026): a whole
+  // date to the browser, its input not bad, and no date to this page
+  for (const shown of ['0026-10-14', '142026-09-10']) {
+    odd.value = shown;
+    odd.validity = { badInput: false };
+    page.onChange({ target: odd });
+    await page.confirm();
+    assert.equal(reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, `nothing sent while a box shows ${shown}`);
+    assert.ok(doc.slot.innerHTML.includes(bulk.BAD_DATE_TEXT), shown);
+    assert.equal(doc.active, odd, 'the box to finish is focused');
+  }
+  odd.value = '2026-10-14';
+  page.onChange({ target: odd });
+  await page.confirm();
+  assert.deepEqual(reg.calls.find(call => call.path === bulk.DATES_URL).json.items,
+    [{ id: ID(1), service_date: '2026-09-15' }, { id: ID(2), service_date: '2026-10-14' }]);
+});
