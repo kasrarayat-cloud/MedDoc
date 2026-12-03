@@ -37,6 +37,9 @@ PHI_ROUTES = {
     'studio.console.spending_page': read_audit.OPS_SPENDING,
     'studio.console.activity': read_audit.OPS_ACTIVITY,
     'studio.console.reads': read_audit.OPS_READS,
+    # the bulk upload (studio.bulk_api): the practice's documents waiting for their date, or one batch's - titles
+    # and the note's own words that state each date - recorded as member.list naming the documents shown
+    'studio.bulk_api.bulk_list': read_audit.MEMBER_LIST,
 }
 # Views another lane owns that read PHI: (kind, lane, item). Accepted unmarked only while still that lane's R1 stub.
 OTHER_LANES = {
@@ -81,6 +84,8 @@ NO_PHI_ROUTES = {
     'studio.api.create_report': f'{ACT} (a report is made; its content is read through download_report, recorded)',
     'studio.api.members': 'the practice\'s people - names, roles, access and last sign-in - and no document (C4)',
     'studio.api.member_access': f'{ACT} (one person\'s access in this practice; C4)',
+    'studio.bulk_api.bulk_dates': f'{ACT} (a person\'s dates for the documents waiting for theirs and the files left '
+                                  'out; it answers each item\'s outcome by id, never a document)',
     # the console (both hosts; it answers only on the admin host)
     'studio.operator.reconcile': ACT,
     'studio.operator.retry': ACT,

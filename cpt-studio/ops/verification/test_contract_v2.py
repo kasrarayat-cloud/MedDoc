@@ -41,7 +41,12 @@ def literal(path, name):
 class ContractTests(unittest.TestCase):
     def test_the_vocabulary_and_the_types_name_the_same_states_phases_and_statuses(self):
         vocabulary, types = CONTRACT['vocabulary'], CONTRACT['types']
-        self.assertEqual(list(vocabulary['states']), types['state']['enum'])
+        # the bulk upload: a document of a batch with no coding round shows one of its own three states besides them
+        # (studio.bulk); the list's state filter, the counts and the page's own labels keep the nine
+        self.assertEqual(list(vocabulary['states']) + list(vocabulary['bulk_states']), types['state']['enum'])
+        self.assertEqual(vocabulary['bulk_states'], {'reading_date': 'Reading the date of service',
+                                                     'needs_date': 'Date of service needed',
+                                                     'left_out': 'Left out: not coded'})
         self.assertEqual(vocabulary['phases'], ENCOUNTER['progress']['keys']['phase']['enum'])
         self.assertEqual(list(vocabulary['code_statuses']), types['code']['keys']['status']['enum'])
         self.assertEqual(list(vocabulary['insurance']), types['insurance']['enum'])

@@ -1,0 +1,53 @@
+/* The bulk upload's view (bulk.js draws every element named here). Like billing.css it defines no custom property: it
+   reads the shared look's, each with the design's light value as its fallback, so it follows the shared look into dark
+   mode. Every class is bulk- prefixed, but for the shared look's own (card, section-heading, drop-zone, button). */
+.bulk-view { display: grid; gap: 16px; }
+.bulk-heading p { max-width: 70ch; color: var(--muted, #5b665f); }
+.bulk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bulk-muted { color: var(--muted, #5b665f); }
+.bulk-scroll { overflow-x: auto; }
+.bulk-check { display: flex; align-items: flex-start; gap: 8px; margin: 12px 20px 0; font-size: .9375rem; }
+.bulk-confirm .bulk-check { margin: 0; }
+.bulk-view .card { padding-bottom: 16px; }
+.bulk-view .card > :not(.section-heading) { margin-left: 20px; margin-right: 20px; }
+.bulk-view .section-heading p { flex-basis: 100%; margin: 0; color: var(--muted, #5b665f); font-size: .9375rem; }
+.bulk-drop { margin-top: 12px; }
+.bulk-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 20px; padding: 0; border: 0; }
+.bulk-mode legend { margin-bottom: 6px; font-weight: 600; }
+.bulk-insurance select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3); border-radius: 8px;
+  background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
+.bulk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.bulk-table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+.bulk-table th { padding: 8px 10px; border-bottom: 1px solid var(--line, #dfe3d8); text-align: left; font-weight: 600;
+  color: var(--muted, #5b665f); font-size: .8125rem; }
+.bulk-table td { padding: 8px 10px; border-bottom: 1px solid var(--line, #dfe3d8); vertical-align: top;
+  overflow-wrap: anywhere; }
+.bulk-table small, .bulk-pending-row small { display: block; margin-top: 2px; color: var(--muted, #5b665f);
+  font-size: .8125rem; line-height: 1.5; }
+.bulk-table tr[data-status="refused"] td:last-child, .bulk-table tr[data-status="not_uploaded"] td:last-child {
+  color: var(--bad-ink, #8a2b1f); }
+.bulk-source { color: var(--muted, #5b665f); }
+.bulk-table q, .bulk-pending-row q { font-style: italic; }
+.bulk-stopped { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg, #f8edd3);
+  color: var(--warn-ink, #734600); font-size: .9375rem; }
+.bulk-missing h3 { margin: 14px 0 6px; font-size: .9375rem; font-weight: 600; }
+.bulk-missing ul { margin: 0; padding-left: 20px; font-size: .875rem; overflow-wrap: anywhere; }
+.bulk-pending-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.bulk-pending-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 12px 0;
+  border-bottom: 1px solid var(--line, #dfe3d8); }
+.bulk-pending-row a { font-weight: 600; overflow-wrap: anywhere; }
+.bulk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.bulk-chips .chip { max-width: 100%; padding: 3px 10px; border: 1px solid var(--edge, #b8c0b3); border-radius: 999px;
+  background: var(--soft, #f2f4ee); color: var(--ink, #202d29); font: inherit; font-size: .8125rem; text-align: left;
+  overflow-wrap: anywhere; }
+.bulk-chips button.chip { cursor: pointer; }
+.bulk-chips button.chip:hover { border-color: var(--accent, #2f6b4f); }
+.bulk-confirm { display: grid; gap: 6px; align-content: start; }
+.bulk-confirm label > span { display: block; font-size: .8125rem; color: var(--muted, #5b665f); }
+.bulk-confirm input[type="date"] { min-height: 36px; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3);
+  border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
+.bulk-result[data-outcome="refused"] { color: var(--bad-ink, #8a2b1f); }
+@media (max-width: 640px) {
+  .bulk-pending-row { grid-template-columns: minmax(0, 1fr); }
+  .bulk-view .card > :not(.section-heading) { margin-left: 14px; margin-right: 14px; }
+}

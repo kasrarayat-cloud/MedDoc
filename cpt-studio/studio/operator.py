@@ -60,7 +60,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from . import (audit, billing, customer, hosts, jobs, models, paging, read_audit, request_meta, second_factor,
+from . import (audit, billing, bulk, customer, hosts, jobs, models, paging, read_audit, request_meta, second_factor,
                security_events, sessions, spend, state)
 from .fable import pricing
 from .fable import result as fable_result
@@ -71,6 +71,8 @@ MAX_NOTE_CHARS = 2000
 LIST_LIMIT = 200
 ANSWER_TEXT_CHARS = 400_000  # a run's stored answer shown at most this long
 UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
+# what the console calls each send: the coding sends' (jobs.PURPOSE_LABELS, D-X-68) and the bulk upload's date read
+RUN_LABELS = {**jobs.PURPOSE_LABELS, bulk.DATE_READER: 'Date of service read'}
 DONE = {'reconciled': 'The reconciliation was recorded.', 'retried': 'A new coding round was queued.',
         'released': 'The standing holds were released.'}
 
@@ -371,7 +373,7 @@ def run_view(run, *, content=False) -> dict:
     scope = run.scope if isinstance(run.scope, dict) else {}
     known, _worst = spend.run_spend(run)
     priced = jobs.run_cost(run)
-    return {'run': run, 'role': jobs.PURPOSE_LABELS.get(run.purpose, run.purpose),  # release 3, D-X-68
+    return {'run': run, 'role': RUN_LABELS.get(run.purpose, run.purpose),  # release 3, D-X-68
             'fallback': bool(scope.get('fallback')), 'tokens': _tokens(run.usage),
             'cost': pricing.usd(known) if known is not None else None,
             'usage_priced': pricing.usd(priced) if priced is not None and priced != known else None,
@@ -470,7 +472,7 @@ def diagnosis_view(round_) -> list:
 
 def holds_view():
     # release 3 (D-X-68): each hold's run is named by its purpose's label (jobs.PURPOSE_LABELS; ops_index.html)
-    return [{'hold': hold, 'run': hold.run, 'purpose_label': jobs.PURPOSE_LABELS.get(hold.run.purpose, hold.run.purpose)}
+    return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose)}
             for hold in jobs.standing_holds().select_related('run')]
 
 
@@ -504,7 +506,12 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
     return {'error': None, 'done': None,  # the notice slots, named so the page never looks a missing one up (r2, figures-4)
             'total': total, 'ceiling_text': total['ceiling_text'],
             'encounter': encounter, 'reference': short_reference(encounter.pk),
-            'state_label': state.label(encounter.state) if latest else 'Earlier review',
+            'state_label': (state.label(encounter.state) if latest else
+                            bulk.LABELS.get(bulk.pending_state(encounter) or '', 'Earlier review')),
+            # the bulk upload (studio.bulk): the read of the document's date of service, before its round 1
+            'date_runs': [run_view(run, content=content) for run in models.ProviderRun.objects.filter(
+                encounter_id=encounter.pk, purpose=bulk.DATE_READER).select_related('reconciled_by')
+                .order_by('created_at', 'pk')],
             'source': source, 'revision': revision,
             'pasted_chars': len(revision.pasted_text or '') if revision is not None and source is None else None,
             'rounds': [round_view(round_, content=content) for round_ in rounds],

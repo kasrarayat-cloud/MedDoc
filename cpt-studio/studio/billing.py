@@ -518,6 +518,8 @@ OVERDUE_LOOKBACK_DAYS = 31  # the sweep records a bill's overdue event within th
 # sweep, or a settle waiting on the account's lock - stays held and is charged (refutations BC-r2-0-0, BC-r2-1-0,
 # BC-r2-3-2). Of the row billing reads its event, its encounter and its time; never its data.
 ROUND_DONE_EVENT = 'coding.round_done'
+# studio.bulk's: a person left a bulk upload out before its round 1 - it is never coded, and its hold ends (_held_documents)
+LEFT_OUT_EVENT = 'encounter.left_out'
 
 
 def _utc(moment: Optional[datetime]) -> datetime:
@@ -644,13 +646,24 @@ def _held_documents(account_id):
     did, since the charge is owed from the first done write (refutation BC-r1-0-0: a document whose done round's charge
     row was not yet written lost its hold once a later round failed, admitting an upload past the credit limit) - its
     rounds deleted by a destruction too, through the done round's kept audit row (refutation BC-r2-3-2: the hold ended
-    at the destruction, with no charge). Reads each round's state and number only."""
+    at the destruction, with no charge). Reads each round's state and number only.
+
+    The bulk upload (studio.bulk): a document uploaded with no round - its date of service is read, or waits for a
+    person, before its round 1 is made - is held from its upload, as a one-file upload is from the round its upload
+    queues, so a batch's every upload is admitted against what the ones before it hold (R4-3): while it has no round,
+    is not destroyed (a tombstone's rounds went with it: its done round's kept audit row holds it, above) and no
+    LEFT_OUT_EVENT audit row names it (a person left it out: it is never coded, so it holds nothing). Today every other
+    billable document has a round from its upload's own transaction, so the rule reaches no document of the one-file
+    upload. Reads an audit row's event and encounter, and a document's tombstone, as above."""
     latest = (Round.objects.filter(encounter_id=OuterRef('encounter_id')).order_by('-number').values('state')[:1])
     done = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state=Round.DONE)  # its charge is owed
     charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
+    any_round = Round.objects.filter(encounter_id=OuterRef('encounter_id'))
+    left_out = models.AuditEvent.objects.filter(encounter_id=OuterRef('encounter_id'), event=LEFT_OUT_EVENT)
+    waiting = Q(encounter__destroyed_at__isnull=True) & ~Exists(any_round) & ~Exists(left_out)
     return (models.BillableDocument.objects.filter(account_id=account_id, method_at_upload=PREPAID)
             .annotate(latest_state=Subquery(latest))
-            .filter(Q(latest_state__in=HELD_STATES) | Exists(done) | Exists(_destroyed_done()))
+            .filter(Q(latest_state__in=HELD_STATES) | Exists(done) | Exists(_destroyed_done()) | waiting)
             .filter(~Exists(charged)))
 
 

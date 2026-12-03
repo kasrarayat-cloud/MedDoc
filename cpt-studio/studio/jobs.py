@@ -72,7 +72,8 @@ from typing import NamedTuple, Optional
 
 from django.conf import settings
 from django.db import DatabaseError, IntegrityError, close_old_connections, connection, transaction
-from django.db.models import F, Q
+from django.db.models import Count, F, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import audit, features, models, state
@@ -91,6 +92,7 @@ log = logging.getLogger(__name__)
 
 Job, Round, Run = models.Job, models.CodingRound, models.ProviderRun
 CODE = 'code'  # Job.kind of the coding stage
+DATE = 'date'  # Job.kind of the bulk upload's date stage (studio.bulk.stage_date): before a document's round 1
 READER, CHECKER = 'coding_reader', 'coding_checker'  # ProviderRun.purpose of its two sends
 # Release 3 (FEATURES-SPEC R3-11; D-F-14): ProviderRun.purpose of the document search's two sends, the finder's and the
 # answer checker's (13 and 14 of the column's 16 characters; studio_run_round3 names both, migration 0028)
@@ -1949,7 +1951,15 @@ def _fresh_connection():
         connection.close_if_unusable_or_obsolete()
 
 
-STAGES = {CODE: stage_code}
+def stage_date(job):
+    """The bulk upload's date stage (studio.bulk.stage_date): a document's date of service read before its round 1 is
+    made. Nothing of the coding stage is used or changed."""
+    from . import bulk  # here: studio.bulk imports this module
+
+    return bulk.stage_date(job)
+
+
+STAGES = {CODE: stage_code, DATE: stage_date}
 
 
 # --- the worker --------------------------------------------------------------------------------------------------------
@@ -1992,11 +2002,23 @@ def _cancel_queued_round(job):
         _update_round(round_, state=Round.CANCELLED, finished_at=timezone.now())
 
 
+def _practice_running():
+    """How many jobs of the outer job's practice are running now (0 for none): the claim's first key (the bulk
+    upload's queue rule), so a practice with many queued documents - a batch of a hundred - never keeps another
+    practice's documents waiting behind all of them: the next free thread takes the oldest job of the practice with
+    the fewest running, and within one practice the order stays the oldest first."""
+    running = (Job.objects.filter(state=Job.RUNNING, encounter__workspace_id=OuterRef('encounter__workspace_id'))
+               .order_by().values('encounter__workspace_id').annotate(count=Count('pk')).values('count')[:1])
+    return Coalesce(Subquery(running), 0)
+
+
 def claim_next():
-    """Claim the oldest runnable job of a kind this worker runs, expiring or cancelling as needed."""
+    """Claim the next runnable job of a kind this worker runs - the oldest job of the practice with the fewest jobs
+    running (_practice_running) - expiring or cancelling as needed. Only the job's own row is locked."""
     with transaction.atomic():
-        job = (Job.objects.select_for_update(skip_locked=True).filter(state=Job.QUEUED, kind__in=list(STAGES))
-               .order_by('created_at').first())
+        job = (Job.objects.select_for_update(skip_locked=True, of=('self',))
+               .filter(state=Job.QUEUED, kind__in=list(STAGES)).annotate(practice_running=_practice_running())
+               .order_by('practice_running', 'created_at').first())
         if job is None:
             return None
         now = timezone.now()

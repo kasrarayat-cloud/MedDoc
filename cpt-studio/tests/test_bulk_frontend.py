@@ -1,0 +1,177 @@
+"""The bulk upload's page script and stylesheet (studio/static/studio/bulk.js and bulk.css), held to the customer
+surface's rules as billing.js is (tests/test_billing_frontend.py, whose readers are used here as they are) - and the
+browser logic's own tests (tests/frontend/bulk.test.cjs, node) run, every test they declare.
+
+No code built from a string and no markup written but through innerHTML; no request but through the page's registry
+(window.CPTStudio.api: the page's build, the CSRF header, this origin, the page's own handling of a session that ended)
+and no address but the bulk upload's three; nothing kept in the browser; no navigation away and no form posted; no
+handler, style attribute or form target in what it draws; no regular expression look-behind (Safari before 16.4 would
+refuse the whole file); no name in the page's one global scope; the customer words (the shared denylist and
+tests/test_frontend.py's words); no design token defined and every token read with a fallback; every class its own
+(bulk-) or one of the shared look's few it draws with; the page shell loads it after billing.js; and the two files'
+own size budget, measured with the size gate's instrument (WhiteNoise's gzip)."""
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase
+
+from tests.test_billing_frontend import CODE_FROM_STRINGS, COST, DENYLIST, FORBIDDEN, REWRITTEN, whitenoise_gzip
+
+ROOT = Path(settings.BASE_DIR)
+STATIC = ROOT / 'studio' / 'static' / 'studio'
+SCRIPT = STATIC / 'bulk.js'
+STYLES = STATIC / 'bulk.css'
+NODE_TESTS = ROOT / 'tests' / 'frontend' / 'bulk.test.cjs'
+BULK_ADDRESSES = {'/api/encounters', '/api/bulk', '/api/bulk/dates'}
+# The shared look's classes the view draws with, so it looks as the dashboard does (styles.css defines each); every
+# other class is the file's own, bulk- prefixed
+SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button', 'primary', 'secondary',
+                  'small-badge', 'form-error', 'empty-state', 'chip'}
+# The two files' budgets, gzipped as WhiteNoise serves them (D-X-71's instrument), set in the open by the bulk upload's
+# first commit: measured there at 10,235 B (bulk.js) and 1,334 B (bulk.css), each given room for the refutation's
+# repairs. Moving one is a change made in the open, with its figures in its commit.
+BUDGETS = {'bulk.js': 12500, 'bulk.css': 2000}
+NAMED_TESTS = (
+    "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
+    "names every file not uploaded",
+    'the upload limit stops the batch with how long to wait, and trying again sends the same files with the same keys',
+    'the person confirms dates and leaves files out in one send; each result is shown; a refused one keeps its date',
+    'the compact list: each document, why it waits, the dates the note gives to pick, a date box and Leave out - escaped',
+    'a list of another practice than the one the page shows is never drawn',
+)
+
+
+def source(path: Path) -> str:
+    return path.read_text(encoding='utf-8')
+
+
+class ScriptRuleTests(SimpleTestCase):
+    def test_both_files_are_self_contained(self):
+        for path in (SCRIPT, STYLES):
+            with self.subTest(path.name):
+                self.assertIsNone(re.search(r'https?://|@import|url\(', source(path)), path.name)
+
+    def test_the_script_builds_no_code_from_a_string_and_writes_markup_only_through_innerHTML(self):
+        script = source(SCRIPT)
+        self.assertEqual(CODE_FROM_STRINGS.findall(script), [])
+        for unsafe in ('new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML', 'createContextualFragment',
+                       'DOMParser', 'srcdoc'):
+            self.assertNotIn(unsafe, script)
+
+    def test_the_script_asks_the_server_only_through_the_registry_and_only_at_the_bulk_addresses(self):
+        script = source(SCRIPT)
+        for call in ('fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'EventSource', 'import(', 'importScripts',
+                     'Worker('):
+            self.assertNotIn(call, script)
+        self.assertEqual(len(re.findall(r'state\.registry\.api\(', script)), 4)  # the batch, the list, a file, the dates
+        addresses = set(re.findall(r"""['"`](/[^'"`$\s]*)""", script))
+        self.assertEqual(addresses, BULK_ADDRESSES)
+
+    def test_the_script_declares_no_name_in_the_pages_global_scope(self):
+        script = source(SCRIPT)
+        self.assertTrue(script.startswith("'use strict';\n"))
+        self.assertEqual(re.findall(r'(?m)^[^\s/].*$', script), ["'use strict';", '{', '}'])
+
+    def test_the_script_holds_no_regular_expression_look_behind(self):
+        self.assertIsNone(re.search(r'\(\?<[=!]', source(SCRIPT)))
+
+    def test_the_script_keeps_nothing_in_the_browser_and_never_takes_the_member_away(self):
+        script = source(SCRIPT)
+        for store in ('localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'caches.', 'openDatabase', 'serviceWorker'):
+            self.assertNotIn(store, script)
+        self.assertIsNone(re.search(r'location\s*\.\s*(?:assign|replace|reload|href)|window\.open|\.href\s*=|\.submit\(\)'
+                                    r'|\.hash\s*=(?!=)|<form\b', script))
+
+    def test_what_the_script_draws_carries_no_handler_style_or_target(self):
+        script = source(SCRIPT)
+        self.assertIsNone(re.search(r'\son[a-z]+="|\sstyle="|\saction="|formaction|\starget="|javascript:|<script|<iframe'
+                                    r'|<object|<embed|<link|<meta', script, re.IGNORECASE))
+        # every address it draws: a document of this practice
+        self.assertEqual({found for found in re.findall(r'href="([^"$]*)', script) if found}, {'#doc/'})
+
+    def test_every_class_is_the_files_own_or_one_of_the_shared_looks_few(self):
+        drawn = {name for found in re.findall(r'class="([^"$]*)', source(SCRIPT)) for name in found.split()}
+        self.assertTrue(drawn)
+        self.assertEqual({name for name in drawn if not name.startswith('bulk-')} - SHARED_CLASSES, set())
+        shared = source(STATIC / 'styles.css')
+        for name in SHARED_CLASSES - {'chip'}:  # chip is styled here, in its own row of chips
+            with self.subTest(name=name):
+                self.assertRegex(shared, rf'\.{re.escape(name)}\b')
+        styled = set(re.findall(r'\.([A-Za-z_][\w-]*)', re.sub(r'/\*.*?\*/', '', source(STYLES), flags=re.S)))
+        self.assertEqual({name for name in styled if not name.startswith('bulk-')} - SHARED_CLASSES, set())
+
+
+class WordTests(SimpleTestCase):
+    def test_the_customer_words(self):
+        for path in (SCRIPT, STYLES):
+            with self.subTest(path.name):
+                text = source(path)
+                self.assertEqual(FORBIDDEN.findall(text), [])
+                self.assertEqual(COST.findall(text), [])
+
+    def test_the_denylist_finds_nothing_in_either_file(self):
+        patterns = [(item['id'], re.compile(item['source'], re.ASCII if item.get('case_sensitive') else re.ASCII | re.IGNORECASE))
+                    for item in DENYLIST['patterns'] if 'bundle' in item['surfaces'] or 'dom' in item['surfaces']]
+        self.assertGreater(len(patterns), 25)
+        for path in (SCRIPT, STYLES):
+            text = source(path)
+            for allowed in sorted(DENYLIST['allowed'], key=len, reverse=True):
+                text = text.replace(allowed, ' ')
+            with self.subTest(path.name):
+                self.assertEqual([(name, match.group(0)) for name, pattern in patterns for match in pattern.finditer(text)], [])
+
+
+class StylesheetTests(SimpleTestCase):
+    def test_the_stylesheet_defines_no_token_and_reads_every_token_with_a_fallback(self):
+        styles = source(STYLES)
+        self.assertNotIn(':root', styles)
+        self.assertIsNone(re.search(r'--[\w-]+\s*:', styles))
+        self.assertIsNone(re.search(r'var\(\s*--[\w-]+\s*\)', styles))
+
+    def test_the_page_shell_loads_both_after_billing(self):
+        page = source(ROOT / 'studio' / 'templates' / 'studio' / 'index.html')
+        self.assertLess(page.index("studio/billing.css"), page.index("studio/bulk.css"))
+        self.assertLess(page.index("studio/billing.js"), page.index("studio/bulk.js"))
+        self.assertIn('<a href="#bulk" data-close>Upload many</a>', page)
+
+
+class SizeTests(SimpleTestCase):
+    def test_each_file_is_served_as_it_is_written(self):
+        for path in (SCRIPT, STYLES):
+            self.assertIsNone(REWRITTEN.search(path.read_bytes()), path.name)
+
+    def test_each_file_is_within_its_budget_as_whitenoise_serves_it(self):
+        for name, budget in BUDGETS.items():
+            with self.subTest(name):
+                self.assertLessEqual(whitenoise_gzip((STATIC / name).read_bytes()), budget)
+
+
+class BrowserLogicTests(SimpleTestCase):
+    def setUp(self):
+        self.node = shutil.which('node')
+        if self.node is None:
+            self.skipTest('node is not installed; the browser logic tests need it')
+
+    def test_the_script_parses(self):
+        result = subprocess.run([self.node, '--check', str(SCRIPT)], capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_browser_logic_unit_tests_pass(self):
+        text = NODE_TESTS.read_text(encoding='utf-8')
+        declared = len(re.findall(r'(?m)^test(?:\.(?:skip|todo|only))?\(', text))
+        self.assertEqual(len(re.findall(r'(?m)^test\.(?:skip|todo|only)\(', text)), 0)
+        result = subprocess.run([self.node, '--test', '--test-reporter=tap', str(NODE_TESTS)],
+                                cwd=ROOT, capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout[-4000:] + result.stderr[-2000:])
+
+        def total(name):
+            return [int(n) for n in re.findall(rf'(?m)^# {name} (\d+)$', result.stdout)]
+        self.assertGreaterEqual(declared, 15)
+        self.assertEqual(total('fail')[-1:], [0], result.stdout[-2000:])
+        self.assertEqual((total('skipped')[-1:], total('todo')[-1:]), ([0], [0]), result.stdout[-2000:])
+        self.assertTrue(total('pass') and total('pass')[-1] >= declared, (total('pass'), declared))
+        passed = set(re.findall(r'(?m)^ok \d+ - (.*)$', result.stdout))
+        self.assertEqual([name for name in NAMED_TESTS if name not in passed], [])

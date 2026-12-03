@@ -894,7 +894,8 @@ def upload_figures(runs) -> dict:
 
 
 def spending(now=None, range_=DEFAULT_RANGE) -> dict:
-    """Every coding run (the reader's and the checker's: jobs.PURPOSES) that was sent, is being sent or has an unknown
+    """Every coding run (jobs.PURPOSES) and every bulk upload's date read (spend.SPENDING_PURPOSES) that was sent, is
+    being sent or has an unknown
     outcome, its known cost or its worst case (studio.spend.run_spend, the reading every console page shares), summed by
     day (UTC, the day it was sent) over ``range_`` (RANGES: 7, 30 or 90 days ending today, or every run), and since the
     start by workspace and document. A run whose cost is not known is counted apart, never as zero. Release 4 (lane OP):
@@ -903,7 +904,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
     days_window = RANGE_DAYS.get(range_, RANGE_DAYS[DEFAULT_RANGE])
     first_day = spend.window_start(days_window, now)
     today = now.astimezone(dt_timezone.utc).date()
-    runs = (Run.objects.filter(Q(sent=True) | Q(state__in=IN_FLIGHT), purpose__in=jobs.PURPOSES)
+    runs = (Run.objects.filter(Q(sent=True) | Q(state__in=IN_FLIGHT), purpose__in=spend.SPENDING_PURPOSES)
             .select_related('encounter', 'encounter__workspace', 'encounter__workspace__category')
             # the document by its id alone: no title is read (release 1, C2), the page names it by its reference
             .only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at', 'encounter',
@@ -943,7 +944,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
                                                                           item['workspace'].name))
         day_rows = [{'day': day, **_shown(days[day])} for day in sorted(days, reverse=True)]
         figures = upload_figures(in_range)
-    other = Run.objects.filter(sent=True).exclude(purpose__in=jobs.PURPOSES).count()
+    other = Run.objects.filter(sent=True).exclude(purpose__in=spend.SPENDING_PURPOSES).count()
     return {
         'total': _shown(total), 'recent': _shown(recent), 'days_window': days_window,
         'days': day_rows,

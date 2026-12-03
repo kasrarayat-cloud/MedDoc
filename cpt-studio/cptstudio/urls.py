@@ -1,6 +1,6 @@
 from django.urls import path
 
-from studio import api, billing_api, billing_console, bundle_api, console, operator, second_factor_views, views
+from studio import api, billing_api, billing_console, bulk_api, bundle_api, console, operator, second_factor_views, views
 
 # integrated refutation round 1, avail-0: a database that cannot be reached answers 503 wherever the request was, the
 # middleware's own frames included (studio.db_unavailable); any other error is Django's own 500
@@ -40,6 +40,10 @@ urlpatterns = [
     path('api/billing/activity.csv', billing_api.activity_csv),  # R4: member.billing_download
     path('api/billing/funds-request', billing_api.funds_request),  # R4: an owner's act
     path('api/billing/method', billing_api.method),  # R4: an owner's act
+    # the bulk upload (studio.bulk; its files are uploads, POST api/encounters with a batch): the practice's documents
+    # waiting for their date of service or one batch's (member.list), and a person's dates and files left out (an act)
+    path('api/bulk', bulk_api.bulk_list),
+    path('api/bulk/dates', bulk_api.bulk_dates),
     # The platform-operator console (BUILD-SPEC 9; studio.operator): every URL answers Django's 404 to anyone without an
     # operator grant.
     path('ops/', operator.index),

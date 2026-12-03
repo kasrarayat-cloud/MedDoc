@@ -10,8 +10,10 @@
   <link rel="icon" href="{% static 'studio/favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'studio/styles.css' %}">
   <link rel="stylesheet" href="{% static 'studio/billing.css' %}">
+  <link rel="stylesheet" href="{% static 'studio/bulk.css' %}">
   <script defer src="{% static 'studio/app.js' %}"></script>
   <script defer src="{% static 'studio/billing.js' %}"></script>
+  <script defer src="{% static 'studio/bulk.js' %}"></script>
 </head>
 <body data-pdf-module="{% static 'studio/lib/pdfjs-6.5.438/legacy/build/pdf.min.mjs' %}" data-pdf-worker="{% static 'studio/lib/pdfjs-6.5.438/legacy/build/pdf.worker.min.mjs' %}" data-specialty="{{ specialty }}" data-idle-seconds="{{ idle_seconds }}" data-cap-seconds="{{ cap_seconds }}" data-warning-seconds="{{ warning_seconds }}" data-session="{{ session }}" data-session-json="{{ session_json }}">
   <svg class="logo-defs" width="0" height="0" aria-hidden="true" focusable="false">
@@ -79,6 +81,7 @@
     <form id="uploadForm" novalidate>
       <div class="dialog-header"><div><span class="eyebrow">NEW DOCUMENT</span><h2 id="uploadTitle">Start with the source.</h2></div><button type="button" class="icon-button" data-close aria-label="Close upload"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
       <p class="dialog-copy">One encounter at a time: the original document stays beside every code and the passages it rests on.</p>
+      <p class="dialog-copy" id="uploadManyLink">Many PDF files at once? <a href="#bulk" data-close>Upload many</a>: each file's date of service is read from the note.</p>
       <div class="upload-price" id="uploadPrice"></div>
       <div class="preview-notice"><svg aria-hidden="true"><use href="#i-info"/></svg><span>Synthetic documents only. Do not upload or paste real patient information. Every export is marked synthetic, not for insurance claims.</span></div>
       <div id="fileFields">

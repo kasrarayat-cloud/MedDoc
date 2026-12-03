@@ -9701,6 +9701,25 @@ test('R4 (CU): the registry\'s api answers {status, body} for every status, name
   });
 });
 
+test('the bulk upload: the registry\'s api sends a FormData as it is, with the build and the CSRF header, and refuses any other form unasked', async () => {
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === '/api/encounters', status: 201, body: { id: UUID } }] }, async ({ calls }) => {
+    const registry = app.registry();
+    const form = new FormData();
+    form.append('batch', UUID);
+    assert.deepEqual(await registry.api('/api/encounters', { method: 'POST', form }), { status: 201, body: { id: UUID } });
+    const sent = calls.find(call => call.url === '/api/encounters');
+    assert.equal(sent.body, form, 'the FormData itself: the browser writes its multipart type and boundary');
+    assert.equal(sent.headers[app.CLIENT_HEADER], app.CLIENT_VERSION);
+    assert.equal(sent.headers['X-CSRFToken'], 'token123');
+    assert.equal(sent.headers['Content-Type'], undefined);
+    const count = calls.length;
+    for (const bad of [{ batch: UUID }, 'batch=1', [form], null]) {
+      assert.deepEqual(await registry.api('/api/encounters', { method: 'POST', form: bad }), { status: 0, body: null }, String(bad));
+    }
+    assert.equal(calls.length, count, 'nothing asked for any of them');
+  });
+});
+
 test('R4 (CU): confirm resolves true on its action and false when the dialog is closed otherwise', async () => {
   await withPage({}, async ({ element }) => {
     const listeners = [];

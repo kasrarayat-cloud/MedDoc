@@ -605,6 +605,23 @@ empty - `#billingLine` (the sidebar's line), `#overviewBilling` (the Overview's 
 dialog's price line and refusal) and the view `#billing` (its menu entry in every role's menu). The billing script
 draws money from the server's figures only.
 
+### The bulk upload's view (`static/studio/bulk.js`, `bulk.css`)
+
+A view of its own, `#bulk` ("Upload many", a menu entry the registry adds before Team; the upload dialog links it, `#uploadManyLink`),
+drawn into the registry's place `section#bulk` and asking the server only through the registry's api. An owner or reviewer
+chooses up to 200 PDFs (`#bulkFiles`, or a drop on `.bulk-drop`); a file that is no PDF by its name, empty or over 15 MB is
+listed as not taken. Insurance is the same for all (`select[name=bulkInsurance]`) or chosen per file (`radio[name=bulkMode]`;
+Not sure allowed); the attestation (`#bulkAttest`) is required. Upload (`[data-bulk=upload]`) posts the files one at a
+time, each under its own attempt key; a file refused on its own is marked so and the batch goes on; billing's refusal,
+the upload limit (with how long to wait), the end of the session, a role that no longer uploads or a server that cannot
+be reached stops it, and every file not uploaded is listed with why (`.bulk-missing`), to be tried again
+(`[data-bulk=retry]`: the same files, the same keys). Each uploaded file's row shows its state, its date and where it
+came from with the note's own words, read every 5 s while something moves. "Dates to confirm" (`.bulk-pending`) lists
+the practice's documents waiting for a person: why, the dates the note gives to pick (`[data-bulk=pick]`), a date box
+(`[data-bulk-date]`) and Leave out (`[data-bulk-leave]`), and one button, Confirm and start coding (`[data-bulk=confirm]`).
+A member who cannot upload reads the list without its controls. Every server string is escaped; nothing is kept but in
+the page's memory.
+
 ## 9. Install and verify
 
 `ops/install.py` installs a revision (`ops/INSTALL.md`). `ops/walk.cjs` then drives the real page with a synthetic

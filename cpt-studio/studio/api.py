@@ -15,7 +15,9 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
                                                     list's state filter and sort
     POST /api/encounters/search                     {text, before}: customer.search_page, one page of the practice's
                                                     documents whose row holds the words (R2-20)
-    POST /api/encounters                            an upload or a paste (multipart); starts coding round 1
+    POST /api/encounters                            an upload or a paste (multipart); starts coding round 1 - or, with
+                                                    batch (the bulk upload: a PDF, no date), queues its date's read
+                                                    (studio.bulk; GET /api/bulk and POST /api/bulk/dates: bulk_api)
     GET  /api/encounters/<id>                       customer.encounter_json
     POST /api/encounters/<id>/answers               {answers: [{question_id, text}]} -> a new round
     POST /api/encounters/<id>/decisions             {round, line, code, action, acknowledgement, note, decision}: one
@@ -48,7 +50,7 @@ from django.utils.crypto import salted_hmac
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
 
-from . import audit, billing, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
+from . import audit, billing, bulk, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
 from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions
 from .access import active_membership, scoped_encounter
 from .fable.document import STORAGE_TEXT
@@ -352,9 +354,11 @@ def _page_in_practice(page, membership) -> dict:
 def encounters(request):
     """GET one page of a list; POST an upload (multipart: file or text, title, service_date, insurance,
     synthetic_attestation, client_key) -> 201 {id}, its coding round 1 queued in the same transaction
-    (intake.create_encounter). A page is recorded as member.list before it is served (release 2, R2-21): the practice,
-    the documents of that page in the order shown, their number, when it was read, and the list and cursor it was asked
-    with - so the record says exactly which rows were shown, whatever the page."""
+    (intake.create_encounter). The bulk upload (studio.bulk) posts each file here with ``batch`` (its batch's id) and
+    no service_date: every rule below is the same, and its date is read before its round 1 is made. A page is
+    recorded as member.list before it is served (release 2, R2-21): the practice, the documents of that page in the
+    order shown, their number, when it was read, and the list and cursor it was asked with - so the record says
+    exactly which rows were shown, whatever the page."""
     membership = active_membership(request.user)
     if request.method == 'GET':
         which, before, state, sort = _list_asked(request)
@@ -391,6 +395,13 @@ def encounters(request):
         raise ApiError(400, 'Provide either a file or pasted text.')
     service_date = _service_date(request.POST.get('service_date'))
     insurance = _insurance(request.POST.get('insurance'))
+    batch = None
+    if request.POST.get('batch') not in (None, ''):  # the bulk upload (studio.bulk)
+        batch = bulk.batch_id(request.POST.get('batch'))
+        if batch is None:
+            raise ApiError(400, BATCH_FORM)
+        if service_date:
+            raise ApiError(400, BATCH_DATE)
     _limited(request, UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
              workspace_id=membership.workspace_id)  # C5: before the file is read, stored or queued
     if upload is not None:
@@ -411,7 +422,7 @@ def encounters(request):
         if encounter is None:
             encounter = intake.create_encounter(
                 membership=membership, user=request.user, title=title, service_date=service_date,
-                insurance=insurance, data=data, filename=filename, text=pasted, client_key=client_key)
+                insurance=insurance, data=data, filename=filename, text=pasted, client_key=client_key, batch=batch)
     except intake.DuplicateUpload as exc:
         encounter = exc.encounter
     except intake.UploadKeyRefused as exc:
@@ -419,6 +430,12 @@ def encounters(request):
     except ValidationError as exc:  # intake's and storage's own sentences about the file
         raise ApiError(400, ' '.join(exc.messages))
     return JsonResponse({'id': str(encounter.pk)}, status=201)
+
+
+# the bulk upload's own sentences (studio.bulk): a batch is named by the UUID the page made for it, and its files carry
+# no date of service - each one's is read from the note before it is coded
+BATCH_FORM = 'The batch must be named by a UUID.'
+BATCH_DATE = 'A file of a batch carries no date of service: it is read from the note.'
 
 
 # --- the search (release 2, R2-20 and R2-21) --------------------------------------------------------------------------
@@ -554,9 +571,15 @@ def resume(request, encounter_id):
 @api_view
 def retry(request, encounter_id):
     """A new round of the current revision (trigger retry): for a failed latest round, or for an earlier review (an
-    encounter with no round) - decisions.retry."""
+    encounter with no round) - decisions.retry. Never for a bulk upload with no round (studio.bulk): its round 1
+    waits for its date of service, or it was left out - refused 409 with its own sentence, before the guard.
+    decisions.retry would read such a document as an earlier review, so the refusal is here, read from the row
+    already loaded (decisions.py, a pinned file of the coding path, is unchanged)."""
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
+    waiting = bulk.pending_state(encounter)
+    if waiting is not None and not models.CodingRound.objects.filter(encounter_id=encounter.pk).exists():
+        raise ApiError(409, bulk.RETRY_REFUSED[waiting])
     with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
         round_ = decisions.retry(encounter, request.user)
     return JsonResponse({'round': customer.round_json(round_)}, status=201)

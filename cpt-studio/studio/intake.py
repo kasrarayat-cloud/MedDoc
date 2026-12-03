@@ -23,8 +23,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from . import audit, billing, jobs, models
-from .storage import StoreRefused, delete_stored, media_type_for, store_original
+from . import audit, billing, bulk, jobs, models
+from .storage import ALLOWED_SUFFIXES, StoreRefused, delete_stored, media_type_for, store_original
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ def find_upload(*, user, workspace, client_key, data=None, text=''):
 
 
 def create_encounter(*, membership, user, title, service_date='', insurance='unknown', data=None, filename='', text='',
-                     client_key=None):
+                     client_key=None, batch=None):
     """Create encounter + revision 1 and queue its first coding round (trigger
     upload) in the same transaction.
 
@@ -84,6 +84,10 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
     obtained the member's explicit synthetic attestation. ``client_key``: the
     upload attempt's key (P5 FLOW); a concurrent POST of the same attempt that
     made the encounter first is DuplicateUpload (find_upload's checks apply).
+
+    ``batch`` (the bulk upload, studio.bulk: a UUID): a PDF file of that batch - made with no coding round, in
+    bulk.READING, with its date job in place of round 1 (bulk.queue_read), every other step as above; its date of
+    service is read before it is coded, so none is taken here.
     """
     if (data is None) == (not text.strip()):
         raise ValidationError('Provide either a file or pasted text.')
@@ -94,13 +98,17 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
         if len(data) > settings.MAX_UPLOAD_BYTES:
             raise ValidationError(f'The file is larger than {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.')
         media_type = media_type_for(filename, data[:8])
+        if batch is not None and media_type != ALLOWED_SUFFIXES['.pdf']:
+            raise ValidationError(bulk.REFUSED_TEXT)
+    elif batch is not None:
+        raise ValidationError(bulk.REFUSED_TEXT)
     elif len(text) > settings.MAX_PASTE_CHARS:
         raise ValidationError(f'Pasted text is longer than {settings.MAX_PASTE_CHARS} characters.')
     now = timezone.now()
     stored = _Stored()
     try:
         return _create(membership, user, title, service_date, insurance, data, filename, text, media_type, now,
-                       client_key, stored)
+                       client_key, stored, batch)
     except IntegrityError:
         # refused inside the transaction, or by its commit (a deferred constraint): rolled back either way. The
         # database's one row per member and key (Encounter.client_key's unique index): the first POST of this attempt
@@ -139,8 +147,10 @@ def _discard(stored):
 
 
 def _create(membership, user, title, service_date, insurance, data, filename, text, media_type, now, client_key,
-            stored):
+            stored, batch=None):
     values = {'service_date': service_date, 'insurance': insurance} if service_date else {'insurance': insurance}
+    if batch is not None:  # the bulk upload: its date is read before round 1 (studio.bulk)
+        values = bulk.upload_values(insurance, batch)
     with transaction.atomic():
         if jobs.practice_closed(membership.workspace_id):  # D1: read inside the transaction that would add the document
             raise ValidationError(CLOSED_TEXT)
@@ -160,7 +170,8 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
                 raise DuplicateUpload(existing) from None
             raise
         encounter = models.Encounter.objects.create(
-            workspace=membership.workspace, title=title, created_by=user, client_key=client_key, user_values=values)
+            workspace=membership.workspace, title=title, created_by=user, client_key=client_key, user_values=values,
+            **({'state': bulk.READING} if batch is not None else {}))
         source_file = None
         if data is not None:
             storage_name, digest, size = store_original(membership.workspace_id, data, filename)
@@ -178,7 +189,9 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
         audit.record(membership.workspace, 'encounter.created', encounter=encounter, actor=user, kind=revision.kind,
                      sha256=source_file.sha256 if source_file else None, media_type=media_type or 'text/plain')
         billing.record_billable(encounter, admission)  # release 4 (S0): its billable row, in this transaction
-        # Queued in the same transaction: the encounter is never visible without its first coding round.
-        jobs.start_round(encounter, revision, models.CodingRound.UPLOAD, user)
+        if batch is not None:  # the bulk upload: never visible without its date job (studio.bulk)
+            bulk.queue_read(encounter, revision, user)
+        else:  # queued in the same transaction: the encounter is never visible without its first coding round
+            jobs.start_round(encounter, revision, models.CodingRound.UPLOAD, user)
         stored.committing = True  # the block's last statement: whatever raises from here on is the commit
     return encounter

@@ -1,0 +1,96 @@
+"""The bulk upload's two customer routes (studio.bulk; the files themselves are ordinary uploads, POST /api/encounters
+with a batch: studio.api.encounters). Session auth, the client contract, CSRF on the POST, every row scoped through the
+caller's active membership - another practice's document is refused as one no longer waiting, never told apart - and
+every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_view).
+
+    GET  /api/bulk[?batch=<uuid>]   any member: the practice's bulk documents - with batch, that batch's in every state
+                                    (its progress), else those still waiting for their date (READING, NEEDS_DATE: the
+                                    compact list) - oldest first, at most bulk.LIST_LIMIT, each with where its date came
+                                    from or what the reading found (bulk.row_json). A read of PHI (titles, the note's
+                                    quotes): recorded as member.list, naming the documents shown, before it is served.
+                                    Documents left in READING with no date job are first moved to NEEDS_DATE
+                                    (bulk.sweep, this practice's only).
+    POST /api/bulk/dates            an owner or reviewer: {items: [{id, service_date: "YYYY-MM-DD"} | {id,
+                                    leave_out: true}]}, each on its own (bulk.confirm) -> 200 {results: [{id, outcome:
+                                    started | left_out | refused, error?, billing?}]}; the body's shape is refused 400
+                                    before anything is read or written.
+"""
+from __future__ import annotations
+
+import uuid
+
+from django.http import JsonResponse
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_POST
+
+from . import bulk, read_audit
+from .access import active_membership
+from .api import ApiError, _payload, _recorded, _require_reviewer, _page_in_practice, api_view
+
+BULK_LIST = 'bulk'  # the list a member.list record of GET /api/bulk names (filters.list)
+BATCH_UNREADABLE = 'That batch could not be read. Open Upload many again.'
+ITEMS_REQUIRED = 'Send items: a list of {"id", "service_date"} or {"id", "leave_out": true}.'
+
+
+@require_GET
+@api_view
+@read_audit.phi_read(read_audit.MEMBER_LIST)
+def bulk_list(request):
+    """The practice's bulk documents (module docstring), recorded before they are served."""
+    membership = active_membership(request.user)
+    asked = request.GET.getlist('batch')
+    batch = None
+    if asked:
+        batch = bulk.batch_id(asked[0]) if len(asked) == 1 else None
+        if batch is None:
+            raise ApiError(400, BATCH_UNREADABLE)
+    bulk.sweep(membership.workspace_id)
+    as_of = timezone.now()
+    rows = bulk.list_rows(membership, batch)
+    shown = [row['id'] for row in rows]
+    filters = {'list': BULK_LIST}
+    if batch is not None:
+        filters['batch'] = str(batch)
+    _recorded(request, read_audit.MEMBER_LIST, workspace_id=membership.workspace_id, encounter_ids=shown,
+              count=len(shown), as_of=as_of, filters=filters)
+    waiting = sum(1 for row in rows if row['state'] == bulk.NEEDS_DATE)
+    return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'limit': bulk.LIST_LIMIT,
+                                           'batch': str(batch) if batch is not None else None}, membership))
+
+
+def _items(data) -> list:
+    """The confirm's items, each {'id': UUID, 'service_date': str} or {'id': UUID, 'leave_out': True}; ApiError 400 for
+    any other shape, a repeated id, or more than bulk.CONFIRM_LIMIT."""
+    items = data.get('items')
+    if not isinstance(items, list) or not items or len(items) > bulk.CONFIRM_LIMIT:
+        raise ApiError(400, ITEMS_REQUIRED)
+    out, seen = [], set()
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get('id'), str):
+            raise ApiError(400, ITEMS_REQUIRED)
+        try:
+            ident = uuid.UUID(item['id'])
+        except ValueError:
+            raise ApiError(400, ITEMS_REQUIRED) from None
+        if str(ident) != item['id'].lower() or ident in seen:
+            raise ApiError(400, ITEMS_REQUIRED)
+        seen.add(ident)
+        keys = set(item) - {'id'}
+        if keys == {'leave_out'} and item['leave_out'] is True:
+            out.append({'id': ident, 'leave_out': True})
+        elif keys == {'service_date'} and isinstance(item['service_date'], str):
+            out.append({'id': ident, 'service_date': item['service_date']})
+        else:
+            raise ApiError(400, ITEMS_REQUIRED)
+    return out
+
+
+@require_POST
+@api_view
+def bulk_dates(request):
+    """A person's dates for the documents waiting for theirs, and the files left out (module docstring)."""
+    membership = active_membership(request.user)
+    _require_reviewer(membership)
+    items = _items(_payload(request))
+    results = bulk.confirm(membership, request.user, items)
+    return JsonResponse(_page_in_practice({'results': results}, membership))

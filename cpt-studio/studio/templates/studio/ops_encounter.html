@@ -85,6 +85,42 @@
 <p class="muted">Retry waits for the reconciliation of this round's unknown outcome (its run below): until then no one may send it again.</p>
 {% endif %}
 
+{% if date_runs %}
+<section class="card" aria-labelledby="date-read-title">
+<h2 id="date-read-title">Date of service read (bulk upload)</h2>
+<div class="grid-2">
+{% for view in date_runs %}
+<div class="card run">
+  <strong>{{ view.role }}</strong> · <span class="mono">{{ view.run.pk }}</span> · {{ view.run.state }}{% if view.run.sent %} · sent{% endif %}{% if view.run.http_status %} · HTTP {{ view.run.http_status }}{% endif %}{% if view.fallback %} · <span class="flag warn">served by a fallback</span>{% endif %}
+  <div class="scroll"><table class="kv">
+    <tbody>
+      <tr><th>Model requested / returned</th><td class="mono">{{ view.run.requested_model }} / {{ view.run.returned_model|default:"-" }}</td></tr>
+      <tr><th>Tokens</th><td class="mono">input {{ view.tokens.input_tokens|default:"-" }} · output {{ view.tokens.output_tokens|default:"-" }}</td></tr>
+      <tr><th>Cost (USD, estimated)</th><td class="mono">{% if view.reserved_only %}nothing sent yet{% elif view.cost is not None %}{{ view.cost }}{% else %}not known yet{% endif %} · worst case reserved {{ view.worst_usd|default:"-" }}</td></tr>
+      <tr><th>Stop reason / failure</th><td class="mono">{{ view.stop_reason|default:"-" }} / {{ view.failure_kind|default:"-" }}{% if view.error_type %} ({{ view.error_type }}){% endif %}</td></tr>
+      <tr><th>Request sha256</th><td class="mono">{{ view.run.request_sha256 }}</td></tr>
+      <tr><th>Started / finished</th><td>{{ view.run.started_at|date:"Y-m-d H:i:s"|default:"-" }} / {{ view.run.finished_at|date:"Y-m-d H:i:s"|default:"-" }}</td></tr>
+      {% if content and view.error %}<tr><th>Error</th><td>{{ view.error }}</td></tr>{% endif %}
+      {% if view.run.reconciled_at %}<tr><th>Reconciled</th><td>{{ view.run.reconciled_at|date:"Y-m-d H:i:s" }} by {{ view.run.reconciled_by.label }}: {{ view.run.reconciliation_note }}</td></tr>{% endif %}
+    </tbody>
+  </table></div>
+  {% if view.can_reconcile %}
+  <form class="inline" method="post" action="/ops/encounters/{{ encounter.pk }}/reconcile">{% csrf_token %}
+    <input type="hidden" name="run" value="{{ view.run.pk }}">
+    <label>Reconciliation note <textarea name="note" required minlength="{{ note_chars }}" maxlength="2000" placeholder="What the vendor's records show for this request (at least {{ note_chars }} characters)."></textarea></label>
+    <button type="submit">Record the reconciliation</button>
+  </form>
+  {% endif %}
+  {% if content %}
+  {% if view.answer %}<details><summary>The date read's whole answer</summary><pre>{{ view.answer }}</pre></details>{% endif %}
+  <details><summary>The request as stored</summary><pre>{{ view.request }}</pre></details>
+  {% endif %}
+</div>
+{% endfor %}
+</div>
+</section>
+{% endif %}
+
 {% for item in rounds %}
 <section class="card">
 <h2>Round {{ item.round.number }} · {{ item.round.trigger }}{% if item.automatic_after %} · automatic, after round {{ item.automatic_after }}{% endif %} · {{ item.round.state }}{% if item.round.failure_kind %} · <span class="flag bad">{{ item.round.failure_kind }}</span>{% endif %}</h2>

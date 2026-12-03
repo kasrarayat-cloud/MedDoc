@@ -7,6 +7,8 @@
     "states": {"processing": "Processing", "stopped": "Stopped", "failed": "Could not finish",
                "awaiting_answer": "Questions for you", "needs_review": "Needs your review", "ready": "Ready for approval",
                "reviewed": "Reviewed", "no_codes": "No codes found", "earlier": "Earlier review"},
+    "bulk_states": {"reading_date": "Reading the date of service", "needs_date": "Date of service needed",
+                    "left_out": "Left out: not coded"},
     "code_statuses": {"ready": "Ready for approval", "needs_answer": "Needs your answer",
                       "needs_review": "Needs your review", "not_supported": "Not supported"},
     "phases": ["queued", "reading", "checking", "answering", "done", "failed", "stopped", "earlier"],
@@ -22,7 +24,8 @@
     "answer_kinds": ["practice", "found", "chosen"]
   },
   "types": {
-    "state": {"enum": ["processing", "stopped", "failed", "awaiting_answer", "needs_review", "ready", "reviewed", "no_codes", "earlier"]},
+    "state": {"enum": ["processing", "stopped", "failed", "awaiting_answer", "needs_review", "ready", "reviewed", "no_codes", "earlier",
+                       "reading_date", "needs_date", "left_out"]},
     "insurance": {"enum": ["medicare", "medicaid", "commercial", "unknown"]},
     "kind": {"enum": ["upload", "paste"]},
     "quote": {"keys": {"text": "string", "page": "integer?"}},

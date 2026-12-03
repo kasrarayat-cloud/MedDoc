@@ -75,7 +75,7 @@ from django.db.models.functions import Cast, Collate, Lower
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from . import ama, decisions, jobs, models, paging, request_meta, state
+from . import ama, bulk, decisions, jobs, models, paging, request_meta, state
 from .fable import CONVERT, DOCUMENT
 from .fable import result as fable_result
 from .storage import ALLOWED_SUFFIXES, read_own_original
@@ -86,6 +86,11 @@ TEXT_SERVED = 'text/plain; charset=utf-8'
 
 EARLIER = 'earlier'  # an encounter with no coding round: a record of the earlier system
 STATE_LABELS = {**state.LABELS, EARLIER: 'Earlier review'}
+# The bulk upload (studio.bulk): a document of a batch shows its own state while it has no coding round - its date of
+# service read, waiting for a person, or left out - where a document of the earlier system shows 'earlier'. A row and
+# a document read their label here; the counts, the state filter and the state sort read SQL, and count such a
+# document among those with no round ('earlier'), as they did (COUNT_STATES stays the contract's own).
+ROW_STATE_LABELS = {**STATE_LABELS, **bulk.LABELS}
 QUEUE_STATES = (state.AWAITING_ANSWER, state.NEEDS_REVIEW, state.READY)  # what waits on a member (the queue count)
 EARLIER_MESSAGE = ('This document was reviewed by an earlier version of CPT Studio. Review it again to code it with the '
                    'current version.')
@@ -347,9 +352,10 @@ def insurance(encounter) -> str:
 
 def stored_state(encounter, has_round: bool) -> str:
     """The state a list row shows: the stored derived state of an encounter with a round (computed again when the
-    stored value is not one of today's), 'earlier' for one with none."""
+    stored value is not one of today's), 'earlier' for one with none - or, for a bulk upload with none, its own
+    (studio.bulk.pending_state: read from the row, no statement)."""
     if not has_round:
-        return EARLIER
+        return bulk.pending_state(encounter) or EARLIER
     if encounter.state in state.LABELS:
         return encounter.state
     return state.compute(encounter) or EARLIER
@@ -440,7 +446,7 @@ def list_rows_of(found) -> list:
         first = files.get(row['pk'])
         value = stored_state(encounter, row['pk'] in rounds)
         out.append({'id': str(row['pk']), 'title': row['title'], 'state': value,
-                    'state_label': STATE_LABELS.get(value, value), 'service_date': service_date(encounter),
+                    'state_label': ROW_STATE_LABELS.get(value, value), 'service_date': service_date(encounter),
                     'insurance': insurance(encounter), 'created_at': iso(row['created_at']),
                     'kind': document_kind(encounter, has_file=first is not None),
                     'opens_pdf': (first is not None and first['media_type'] == PDF
@@ -2265,7 +2271,8 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     decided_rows = state.decisions_of(round_) if round_ is not None else []
     current_now = state.current_of(decided_rows)
     current = current_now if round_ is not None and round_.state == Round.DONE else {}
-    value = state.derive(round_, current_now) if round_ is not None else EARLIER
+    value = state.derive(round_, current_now) if round_ is not None else stored_state(encounter, False)
+    waiting = value if value in bulk.STATES else None  # the bulk upload: no round yet (studio.bulk)
     decided = max((decision.created_at for decision in decided_rows), default=None)
     # the member's workspace is the encounter's (access.scoped_encounter) and is loaded with its category: no statement;
     # the practice export's reader holds none (member_modes: both off)
@@ -2279,19 +2286,20 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     dates_shown = icd10_on or round_icd10_mode(round_) is not None  # a round coded with ICD-10 on keeps its date
     return {
         'id': str(encounter.pk), 'title': encounter.title, 'created_at': iso(encounter.created_at),
-        'updated_at': iso(encounter.updated_at), 'state': value, 'state_label': STATE_LABELS.get(value, value),
+        'updated_at': iso(encounter.updated_at), 'state': value, 'state_label': ROW_STATE_LABELS.get(value, value),
         'permissions': {'can_review': can_review},
         'document': document_json(encounter),
         'context': {'service_date': service_date(encounter), 'insurance': insurance(encounter)},
-        'progress': progress_json(encounter, round_, can_review, now, running=running,
-                                  withdrawn=withdrawn_stop(round_, found)),
+        'progress': (bulk.progress_block(encounter, now) if waiting else
+                     progress_json(encounter, round_, can_review, now, running=running,
+                                   withdrawn=withdrawn_stop(round_, found))),
         'round': round_json(round_, marks=read.marks) if round_ is not None else None,
         'codes': codes,
         'diagnoses': diagnoses,
         'questions': page_questions(round_, found, auto_answer, diagnoses),
         'answers': answers_json(encounter, found, members=read.members, running=running),
         'notes': notes_json(round_),
-        'readiness': readiness(round_, current),
+        'readiness': bulk.readiness_block(waiting) if waiting else readiness(round_, current),
         'reports': reports_json(encounter, round_, decided),
         'activity': activity_json(encounter, read),
         'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),

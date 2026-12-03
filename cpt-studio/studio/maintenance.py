@@ -31,7 +31,7 @@
                                        due when its SecurityEvent is older than its period, so a restart does not run it
                                        again); a due run that failed is tried again DUE_RETRY_SECONDS later.
                                        Release 4: billing_sweep() at every tick (lane BC's studio.billing.sweep; none
-                                       while billing is off).
+                                       while billing is off). The bulk upload: bulk_sweep() at every tick.
 
 Every value below is a constant of the release, like the settings' own figures (cptstudio/settings.py is the
 foundation lane's file, so D3's figures live here). Ids, counts and fixed words only in every record (studio/audit.py).
@@ -51,7 +51,7 @@ from django.db import connection, transaction
 from django.db.models import Count, Exists, F, Max, OuterRef
 from django.utils import timezone
 
-from . import billing, jobs, models, rate, security_events, session_store, storage
+from . import billing, bulk, jobs, models, rate, security_events, session_store, storage
 
 log = logging.getLogger(__name__)
 
@@ -415,6 +415,17 @@ def billing_sweep(now=None):
         return None
 
 
+def bulk_sweep():
+    """The bulk upload's sweep (studio.bulk.sweep), at every tick: a document of a batch left reading its date of
+    service with no date job to read it is moved to wait for a person. A failure is logged by its class alone and
+    never stops the tick."""
+    try:
+        return bulk.sweep()
+    except Exception as exc:  # noqa: BLE001 - logged; the next tick tries again
+        log.error('the bulk upload sweep failed (%s)', type(exc).__name__)
+        return None
+
+
 def tick(state, *, clock=time.monotonic, now=None) -> dict:
     """One maintenance tick of the worker's main thread (jobs.work, every jobs.STALE_SWEEP_SECONDS): once an hour (by
     ``state``, the worker's own memory) the stale conversion folders, then whatever run_due finds due. When run_due
@@ -427,6 +438,7 @@ def tick(state, *, clock=time.monotonic, now=None) -> dict:
         removed = jobs.remove_stale_work_dirs(older_than=STALE_WORK_DIR_SECONDS)
         state['hourly_at'] = clock()
     billing_sweep(now)
+    bulk_sweep()
     if moment - state.get('due_failed_at', -math.inf) < DUE_RETRY_SECONDS:
         return {'work_dirs_removed': removed, 'daily': None, 'verified': None, 'locked': False}
     try:

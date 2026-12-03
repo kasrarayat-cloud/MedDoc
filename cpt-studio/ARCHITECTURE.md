@@ -105,6 +105,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 | `studio/models.py`, `studio/migrations/` | the data model (4); migrations 0001-0021 (release 2's 0019-0021 add indexes only, for the paged lists, a round's runs and the sweeps: R2-23) |
 | `studio/intake.py`, `studio/storage.py` | creating an encounter from an upload or a paste; the immutable original store (5.1) |
 | `studio/jobs.py`, `studio/management/commands/run_worker.py` | the job runner, the worker and the coding stage (5.2) |
+| `studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js` | the bulk upload: a batch's files, each one's date of service read before its round 1, the person's dates (5.13) |
 | `studio/fable/` | the coding step: request, send, document block, prompts, parsing, combination, citations, pricing (5.3); the Word package and its conversion, `docx_package.py` (5.12) |
 | `studio/converter_server.py` | the Word converter service, and the worker's side of it (5.12) |
 | `studio/state.py` | the encounter's derived state (5.6) |
@@ -172,7 +173,9 @@ upload, answers or retry -> `jobs.start_round` (round n+1, queued, with the cont
 `stage_code`: prepare the document -> READER send -> CHECKER send -> combine -> round done -> encounter state.
 
 The worker (`run_worker`) is one process running `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads (default 4), each claiming
-queued jobs with `SELECT ... FOR UPDATE SKIP LOCKED` on its own connection. One chain per encounter: every action that
+queued jobs with `SELECT ... FOR UPDATE OF job SKIP LOCKED` on its own connection - since the bulk upload, the oldest
+job of the practice with the fewest jobs running (`jobs._practice_running`), so one practice's batch of a hundred never
+keeps another practice's documents waiting behind all of it (5.13; within a practice, the oldest first). One chain per encounter: every action that
 queues a job holds the encounter row lock and refuses while one is queued or running. Each send takes one of N provider
 slot locks without waiting (none free: the job is queued again after 2 s; the process also counts its own sends in
 flight, so a send whose database session ended keeps the other threads out), checks a member's Stop, a standing hold
@@ -653,6 +656,30 @@ counting `documents`, `objects`, `controls` and `fields`), nothing of it is rebu
   later round converts the file again, keeps it - zoom and place included - when a round reads the same file back,
   draws held bytes only as the conversion its detail names, and keeps no copy of a document whose detail names no PDF
   view (`app.js` `dropRefused`).
+
+### 5.13 The bulk upload (`studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js`)
+
+A member uploads many PDFs at once (the owner's request of 2026-12-02). Each file is an ordinary upload through
+`intake.create_encounter` with the batch's id - every rule of the one-file upload, billing's admission and billable row
+included - but made with no coding round, in `bulk.READING`, and a `date` job (`jobs.DATE`) in place of round 1's code
+job: its date of service picks the code-set release, so it is read first. The worker's date stage (`bulk.stage_date`):
+(1) the strict labelled reader (`dates.service_date`: the acc2 runner's, reused with its refuted rules - one labelled
+date of service, procedure or encounter over the PDF's text as laid out, read by pypdf in a bounded child of the worker,
+one at a time); (2) where it reads no date, the AI read - claude-fable-5-2 through the provider path (`bulk._send`:
+`jobs._send`'s discipline with its own primitives - the Stop, a slot, a standing hold, the count's audit row then the
+ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded; a `ProviderRun` of
+purpose `date_reader`, never sent twice, counted on the console's Spending page and shown on the document's console
+page), believed only by `dates.verify` (its quote found in a passage the API cited or in the PDF's own text, holding its
+date and no other, no date of birth, inside 2000 to tomorrow UTC, one of the labelled dates when there were any, never a
+date the reader doubted); (3) else the document waits in `bulk.NEEDS_DATE` for a person (`POST /api/bulk/dates`), who
+gives the date or leaves the file out (`bulk.LEFT_OUT`, never coded). Settling writes `user_values.service_date` and
+`user_values.date_read` (where the date came from, with the note's own words) and starts round 1 (trigger upload)
+inside `billing.restart_guard`. No migration: the states are `Encounter.state` values of a document with no round
+(`state.refresh` keeps them), shown by `customer.stored_state`; the counts, filter and sort read them as `earlier`.
+Billing (`billing._held_documents`) holds a billable document with no round, not destroyed and not left out, so a
+batch's uploads are admitted against what the ones before hold. `studio.maintenance`'s tick moves a document left
+reading with no date job to `NEEDS_DATE`. Review again of such a document is refused (`api.retry`). The page's view
+draws through the registry (`bulk.js`; `app.js`'s registry api takes its FormData).
 
 ## 6. Security
 

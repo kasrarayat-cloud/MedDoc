@@ -74,6 +74,10 @@ reload by the client header (below) before any of these is read, so it never rea
   `awaiting_answer` (Questions for you), `needs_review` (Needs your review), `ready` (Ready for approval), `reviewed`
   (Reviewed), `no_codes` (No codes found), and `earlier` (Earlier review: a record of the earlier system, with no
   coding round; Review again codes it).
+  The bulk upload adds three for a batch's document before its round 1: `reading_date` (Reading the date of
+  service; its progress is `queued` and busy), `needs_date` (Date of service needed) and `left_out` (Left out: not
+  coded) - both `earlier` in progress, nothing offered, Review again refused `409`. The session's counts, the list's
+  state filter and its state sort count such a document among those with no round (`earlier`).
 - `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `answering` (release 3:
   the codes and the second check are in, and the coding review looks for the answers to its questions in the
   document), `done`, `failed`, `stopped`, `earlier`.
@@ -207,6 +211,37 @@ Fields: `file` (PDF, DOCX or TXT, at most 15 MiB) or `text` (a paste, at most 40
 `title`; `service_date` (`YYYY-MM-DD`, optional); `insurance` (optional, `unknown` when left out);
 `synthetic_attestation` (`yes`, required); `client_key` (a UUID per upload attempt: a repeat within 24 hours answers
 with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 is queued in the same transaction.
+
+**The bulk upload** (`studio/bulk.py`; the page's Upload many view, `bulk.js`): each file of a batch is posted here on
+its own, with `batch` (a UUID the page makes for the batch) and no `service_date` (refused `400` with one): a PDF only
+(any other file, or a paste, `400` "Upload many takes PDF files only. ..."), through every rule above - the role,
+the attestation, the size, the name and first bytes, the practice open, the member's upload limit (each file counts
+one), the attempt's key, and billing's admission (`409` with `details.billing` while uploads are paused: the page
+stops the batch there and names every file not uploaded). It answers `201 {"id"}` as above, but the document is made
+with no coding round, in state `reading_date`, with its date-of-service read queued in round 1's place; round 1 is
+made once the date is known. While billing is on, the document holds its price from its upload.
+
+### `GET /api/bulk[?batch=<uuid>]` (any member)
+
+The practice's bulk documents, oldest first, at most 200: with `batch`, that batch's in every state (the page's
+progress), else those still waiting for their date (`reading_date`, `needs_date`). `{"documents": [row], "needs_date":
+n, "limit": 200, "batch": <uuid or null>, "workspace": <the practice's id>}`; a row is the list's row (`id`, `title`,
+`state`, `state_label`, `service_date`, `insurance`, `created_at`) and `date`: `{source: label | read | person | null,
+quote, page, reason, found: [{date, quote}], suggested: {date, quote, page} | null}` - where a settled date came from
+(the note's label, the system's read of the note, or a person) with the note's own words that state it, or, while it
+waits, why (`reason`, a fixed word) and what was found: the dates the note labels with their words, and the system's
+own reading only where its words were found in the note and hold that date. A batch id that is not one UUID answers
+`400`. Recorded as `member.list` naming the documents shown, filters `{"list": "bulk"}` (and `batch`). A document
+left reading with no read queued or running (a Stop, an expired queue) is first moved to `needs_date`.
+
+### `POST /api/bulk/dates` (owner or reviewer)
+
+`{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true}]}` (1 to 200, each id once) -> `200
+{"results": [{"id", "outcome": "started" | "left_out" | "refused", "error"?, "billing"?}], "workspace"}`. Each item is
+judged on its own: a date (a real day, not later than tomorrow UTC, not before 2000) settles a document waiting in
+`needs_date` and starts its round 1 (inside billing's restart guard: a billing refusal names its code); Leave out ends
+it as `left_out` - never coded, its billing hold ended. A document of another practice, or one not waiting, is
+refused as not waiting. A body of any other shape answers `400` before anything is read.
 
 ### `GET /api/encounters/<id>`
 
