@@ -539,6 +539,20 @@ class TranscriptTests(DictationCase):
         return self.post_json(f'/api/dictations/{self.dictation.pk}/transcript',
                               {'text': text, 'machine_sha256': self.machine.sha256, **changes})
 
+    def test_the_detail_gives_the_machine_transcripts_digest_under_the_confirmations_own_key(self):
+        # DICT-R-10 (laneINT2/WALK-REPAIR.md): the page echoes transcript.machine_sha256 as the confirmation's
+        # machine_sha256, so its own source never names the bare word its hygiene scan refuses (DS-32)
+        dm.Dictation.objects.filter(pk=self.dictation.pk).update(state=dm.Dictation.TRANSCRIBED)
+        detail = self.client.get(f'/api/dictations/{self.dictation.pk}', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
+        self.assertEqual(detail.status_code, 200, detail.content[:300])
+        transcript = detail.json()['transcript']
+        self.assertEqual(transcript['machine_sha256'], self.machine.sha256)
+        self.assertEqual(transcript['machine_sha256'], transcript['machine']['sha256'])
+        self.assertEqual(self.confirm('The cecum was reached.', machine_sha256=transcript['machine_sha256']).status_code, 201)
+        empty = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
+        none = self.client.get(f'/api/dictations/{empty.pk}', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION).json()
+        self.assertEqual((none['transcript']['machine'], none['transcript']['machine_sha256']), (None, None))
+
     def test_the_confirmed_words_are_stored_canonical_segmented_aligned_and_the_note_is_queued(self):
         text = 'The cecum was reached.\r\nA fifty millimeter polyp was seen. Café added.'
         response = self.confirm(text, plays=3)

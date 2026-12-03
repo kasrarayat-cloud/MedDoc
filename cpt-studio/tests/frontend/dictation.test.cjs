@@ -1597,7 +1597,7 @@ test("the words screen plays lane A's audio parts, taps a word at lane W's own t
     segments: [{ index: 1, size: 96000 }], audio: { parts: 2, bytes: wav.length, ms: 3000 },
     transcript: { machine: { text: 'The secum was reached.', sha256: 'c'.repeat(64), segments: [], words: [
       machineWord(0, 'The', 100, 300), machineWord(1, 'secum', 1200, 1500), machineWord(2, 'was', null, null),
-      machineWord(3, 'reached.', 1700, 2100)] }, doctor: null }, review: null };
+      machineWord(3, 'reached.', 1700, 2100)] }, doctor: null, machine_sha256: 'c'.repeat(64) }, review: null };
   respond = url => {
     const part = /audio\?part=(\d+)$/.exec(url);
     if (part) return { status: 200, bytes: parts[Number(part[1])], html: false };

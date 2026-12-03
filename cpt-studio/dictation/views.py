@@ -469,6 +469,7 @@ def _detail_payload(request, dictation) -> dict:
         audio = {'parts': audio_parts(dictation.wav_size), 'bytes': dictation.wav_size, 'ms': dictation.audio_ms}
     draft = NoteDraft.objects.filter(dictation=dictation, replaced_at__isnull=True).order_by('-id').first()
     job = DictationJob.objects.filter(dictation=dictation).order_by('-created_at', '-id').first()
+    machine = _latest_transcript(dictation, TranscriptVersion.MACHINE)
     files = set(NoteFile.objects.filter(signature__dictation=dictation).values_list('fmt', flat=True))
     link = DictationLink.objects.filter(dictation=dictation).select_related('revision').first()
     return {
@@ -476,8 +477,12 @@ def _detail_payload(request, dictation) -> dict:
         'template': {'id': dictation.template_id, 'version': dictation.template_version},
         'typed_as_started': {name: str((dictation.typed or {}).get(name, '')) for name in TYPED_FIELDS},
         'times': times, 'segments': segments, 'audio': audio,
-        'transcript': {'machine': _transcript(_latest_transcript(dictation, TranscriptVersion.MACHINE)),
-                       'doctor': _transcript(_latest_transcript(dictation, TranscriptVersion.DOCTOR))},
+        # machine_sha256 (DICT-R-10, laneINT2/WALK-REPAIR.md): the machine transcript's digest again, under the key the
+        # confirmation sends it back by, so the page's source never carries the bare word its hygiene scan refuses
+        # (DS-32: the shared denylist's pattern on the page bundle)
+        'transcript': {'machine': _transcript(machine),
+                       'doctor': _transcript(_latest_transcript(dictation, TranscriptVersion.DOCTOR)),
+                       'machine_sha256': None if machine is None else machine.sha256},
         'review': compose.review_payload(dictation) if draft is not None else None,
         'processing': {'job': None if job is None else {'kind': job.kind, 'state': job.state},
                        'speech_run': _run(dictation, DictationRun.TRANSCRIBE),

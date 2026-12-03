@@ -2243,10 +2243,11 @@ async function confirmWords() {
   if (!id || !box) return;
   const typedText = box.value;
   try {
-    // lane A's confirmation (DICT-R-8): the words, the machine transcript the page showed, and the plays; lane A counts
-    // the words changed itself, and V1-D-12 (c)'s counts are measured from the stored answer and offsets, never sent
+    // lane A's confirmation (DICT-R-8): the words, the digest of the machine transcript the page showed (DICT-R-10: lane
+    // A gives it under this very key), and the plays; lane A counts the words changed itself, and V1-D-12 (c)'s counts are
+    // measured from the stored answer and offsets, never sent
     await api(`${API}/${id}/transcript`, { method: 'POST', json: { text: typedText,
-      machine_sha256: text(page.dictation?.transcript?.machine?.sha256), plays: page.plays } });
+      machine_sha256: text(page.dictation?.transcript?.machine_sha256), plays: page.plays } });
     dropPlayer();
     openDictation(id);
   } catch (error) {

@@ -1,16 +1,16 @@
 {
-  "about": "Dictation Studio's static files and their size gates (DS-29; SPEC 3.2 'The files'): each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (whitenoise.compress.Compressor.compress_gzip, what collectstatic serves; tests/test_dictation_assets.py) and node's zlib at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate is never raised silently: a change here is a commit that says why. Release 3's static-weight gate covers app.js and styles.css only and is untouched. Moved in the open at the join onto main (2026-12-02, laneINT2): dictation.css re-measured and re-gated (6,423 to 10,076 bytes raw, 2,114 to 3,422 WhiteNoise gzip, 2,120 to 3,421 node gzip-9) because the page now wears release 4's look - release 4's custom properties, light and both dark blocks, and its brand, badge, buttons and fields; the two scripts keep their gates. Moved in the open at the walk repair (2026-12-03, laneINT2/WALK-REPAIR.md): dictation.js re-measured and re-gated (101,021 to 113,192 bytes raw, 28,771 to 33,194 WhiteNoise gzip, 28,875 to 33,282 node gzip-9; inside SPEC 3.2's 25-40 KB planning figure) because the page now meets lane A at every route - the sign repair's review on lane N's payload (DICT-R-4, DICT-R-5: 108,574 raw, within the old gate, not re-measured then) and this repair's list, start, segment offsets (DICT-R-7), resume, words screen, confirmation (DICT-R-8) and status screen (DICT-R-9); the worklet and the stylesheet keep their gates.",
+  "about": "Dictation Studio's static files and their size gates (DS-29; SPEC 3.2 'The files'): each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (whitenoise.compress.Compressor.compress_gzip, what collectstatic serves; tests/test_dictation_assets.py) and node's zlib at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate is never raised silently: a change here is a commit that says why. Release 3's static-weight gate covers app.js and styles.css only and is untouched. Moved in the open at the join onto main (2026-12-02, laneINT2): dictation.css re-measured and re-gated (6,423 to 10,076 bytes raw, 2,114 to 3,422 WhiteNoise gzip, 2,120 to 3,421 node gzip-9) because the page now wears release 4's look - release 4's custom properties, light and both dark blocks, and its brand, badge, buttons and fields; the two scripts keep their gates. Moved in the open at the walk repair (2026-12-03, laneINT2/WALK-REPAIR.md): dictation.js re-measured and re-gated (101,021 to 113,261 bytes raw, 28,771 to 33,223 WhiteNoise gzip, 28,875 to 33,310 node gzip-9; inside SPEC 3.2's 25-40 KB planning figure) because the page now meets lane A at every route - the sign repair's review on lane N's payload (DICT-R-4, DICT-R-5: 108,574 raw, within the old gate, not re-measured then) and this repair's list, start, segment offsets (DICT-R-7), resume, words screen, confirmation (DICT-R-8, DICT-R-10) and status screen (DICT-R-9); the worklet and the stylesheet keep their gates.",
   "files": {
     "dictation.js": {
       "measured": {
-        "raw": 113192,
-        "whitenoise_gzip": 33194,
-        "node_gzip9": 33282
+        "raw": 113261,
+        "whitenoise_gzip": 33223,
+        "node_gzip9": 33310
       },
       "gate": {
-        "raw": 124512,
-        "whitenoise_gzip": 36514,
-        "node_gzip9": 36611
+        "raw": 124588,
+        "whitenoise_gzip": 36546,
+        "node_gzip9": 36641
       }
     },
     "dictation-worklet.js": {
