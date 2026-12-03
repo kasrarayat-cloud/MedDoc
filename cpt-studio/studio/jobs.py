@@ -851,22 +851,23 @@ def _code(job, round_):
         _fail(round_, UNREADABLE)
     _update_round(round_, reader_result=reader)
     first = _first_lookup(round_, reader) if icd10 else None  # release 3 (R3-8, D-X-53): before the checker is asked
-    # release 4.1 (REPAIR-2, BLK-R2-1): whether this pass reuses the round's paid checker - known before its text is
-    # built, so a pass that will send nothing reads and keeps nothing for the official block and never fails closed
-    kept_checker = _reused(round_, CHECKER)
-    if icd10:  # release 3 (R3-6): the DX checker, its facts only with 'checker' (D-F-4)
-        checker_system = prompts.CHECKER_SYSTEM_DX
-        checker_instruction = prompts.checker_instruction_dx(
-            context, fable_result.listing(reader, diagnoses=True),
-            _with_official(_with_cms_facts(_checker_facts(reader, first) if icd10 == ICD10_CHECKER else '', round_,
-                                           reader), round_, reader, icd10, first, sending=kept_checker is None),
-            release)
-    else:
-        checker_system = prompts.CHECKER_SYSTEM
-        checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
-    checker_request = fable_client.build_request(system=checker_system, document=document,
-                                                 instruction=checker_instruction, effort=settings.CODING_EFFORT)
-    checker_run = kept_checker or _send(job, round_, CHECKER, checker_request, coder)
+    # release 4.1 (REPAIR-2, BLK-R2-1): a pass that reuses the round's paid checker sends it nothing, so it builds
+    # nothing for it - no block is read, kept or refused: the fail-closed rules (KeptTablesChanged,
+    # cms_facts.KeptSourcesChanged) guard what a checker is sent, and a Resume that sends nothing keeps its paid answers
+    checker_run = _reused(round_, CHECKER)
+    if checker_run is None:
+        if icd10:  # release 3 (R3-6): the DX checker, its facts only with 'checker' (D-F-4)
+            checker_system = prompts.CHECKER_SYSTEM_DX
+            facts = _checker_facts(reader, first) if icd10 == ICD10_CHECKER else ''
+            checker_instruction = prompts.checker_instruction_dx(
+                context, fable_result.listing(reader, diagnoses=True),
+                _with_official(_with_cms_facts(facts, round_, reader), round_, reader, icd10, first), release)
+        else:
+            checker_system = prompts.CHECKER_SYSTEM
+            checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
+        checker_request = fable_client.build_request(system=checker_system, document=document,
+                                                     instruction=checker_instruction, effort=settings.CODING_EFFORT)
+        checker_run = _send(job, round_, CHECKER, checker_request, coder)
     _update_round(round_, checker_run=checker_run)
     checker_message = _settled(round_, checker_run, document)
     try:
@@ -1462,14 +1463,15 @@ def _with_cms_facts(facts: str, round_, reader) -> str:
     the sources the round kept; either alone when the other is ''. A round made without them, or for which nothing was
     found, gives ``facts`` exactly, so its request is as before, byte for byte. A database error leaves the block out
     (cms_facts.checker_block logs it); a kept entry or source that is not as it was made fails the round before its
-    checker is sent (cms_facts.KeptSourcesChanged, fail closed)."""
+    checker is sent (cms_facts.KeptSourcesChanged, fail closed) - built only for a checker that is sent (_code;
+    REPAIR-2, BLK-R2-1)."""
     from .reference import cms_facts
     block = cms_facts.checker_block(round_.context, fable_result.listing(reader, diagnoses=True)['lines'],
                                     _lists_date(round_))
     return '\n\n'.join(part for part in (facts, block) if part)
 
 
-def _with_official(facts: str, round_, reader, icd10, lookup: dict, sending: bool = True) -> str:
+def _with_official(facts: str, round_, reader, icd10, lookup: dict) -> str:
     """Release 4.1 (D569; the owner's D568; D-R41-6 as amended by the lead's D592): the checker's facts slot for a round
     coded with ICD10=checker ends with the official ICD-10-CM text studio.reference.icd10cm_official retrieves - the
     Official Guidelines' sections, and for each of the reader's diagnoses whose code the release's list holds the
@@ -1479,9 +1481,8 @@ def _with_official(facts: str, round_, reader, icd10, lookup: dict, sending: boo
     rebuilds the request first built (R3-6). ``facts`` exactly for a round coded with 'on', one whose first lookup
     found no release or more than one, or one whose release has no guidelines file. Retrieved, never ruled: nothing
     here reads the note or touches a line, and a file error leaves the block out (logged), as _lookup does for the
-    lists. A pass that reuses the round's paid checker (not ``sending``) sends nothing: its block reads no archive,
-    keeps nothing and never fails closed (REPAIR-2, BLK-R2-1: a Resume after the checker answered once failed on an
-    archive it would never send)."""
+    lists. A pass that reuses the round's paid checker never builds it: _code builds nothing for a checker it does not
+    send (REPAIR-2, BLK-R2-1: a Resume after the checker answered once failed on an archive it would never send)."""
     if icd10 != ICD10_CHECKER or not isinstance(lookup, dict) or lookup.get(DX_LISTS_INSTALLED) is not True:
         return facts
     releases = {fact.get('release') for fact in _references(lookup).values() if isinstance(fact, dict)}
@@ -1493,9 +1494,7 @@ def _with_official(facts: str, round_, reader, icd10, lookup: dict, sending: boo
     release = releases.pop()
     rows = _official_rows(reader, lookup, release)
     kept = stored.get(DX_OFFICIAL)
-    if not sending:  # the paid checker is reused: nothing is sent, so nothing is read, kept or refused (BLK-R2-1)
-        found = None
-    elif isinstance(kept, dict):  # a later pass: the archive the block was first built with, or none (ID-2, INST-3)
+    if isinstance(kept, dict):  # a later pass: the archive the block was first built with, or none (ID-2, INST-3)
         found = _kept_tables(kept, release) if rows else None
     else:
         found = _icd10_tables(release) if rows else None

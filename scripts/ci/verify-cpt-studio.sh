@@ -658,6 +658,9 @@ release3_pins=(
   # REPAIR-2 (round 2's BLK-R2-1): a Resume that reuses the paid checker sends nothing and never fails on the archive
   tests.test_r41_icd_official.ReusedCheckerSendsNothingTests.test_a_resume_that_sends_nothing_ends_done_with_the_kept_archive_gone
   tests.test_r41_icd_official.ReusedCheckerSendsNothingTests.test_a_resume_that_sends_nothing_ends_done_when_the_archive_reads_badly_once
+  # REPAIR-2 (BLK-R2-1 to its class): the CMS facts' kept sources likewise, and still fail closed for a checker sent
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_resume_that_reuses_the_paid_checker_is_never_failed_by_a_kept_source_it_would_not_send
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_kept_source_not_as_kept_still_fails_a_resume_that_sends_its_checker
 )
 require_release3_pins() {  # <log>
   local pinned

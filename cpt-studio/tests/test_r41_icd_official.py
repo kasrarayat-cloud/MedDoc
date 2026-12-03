@@ -34,8 +34,9 @@ The refutation's repair (REPAIR-1), each test failing first on 73ede8cab:
 - ResumeKeepsTheBlockTests (ID-2, INST-3; R3-6): a round keeps whether its block was given the Tabular notes, and from
   which archive, so a Resume sends the request first built whatever was installed between the passes; an archive it
   kept that is gone fails the round before its checker is sent.
-- ReusedCheckerSendsNothingTests (round 2's BLK-R2-1): a Resume that reuses the paid checker sends nothing, so it never
-  fails on an archive it would not send - gone, or unreadable once.
+- ReusedCheckerSendsNothingTests (round 2's BLK-R2-1): a Resume that reuses the paid checker sends nothing and builds no
+  block, so it never fails on an archive it would not send - gone, or unreadable once (the CMS facts' kept sources
+  likewise: tests/test_cms_facts.py).
 
 The Table-and-Index archive is a subset of CMS's FY2026-April one - its Tabular List alone (tests/fixtures/icd10cm_tables,
 whole elements, MANIFEST.json naming the source's sha256) -, zipped here under the official member name and pinned for
