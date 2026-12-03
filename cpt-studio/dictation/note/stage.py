@@ -188,6 +188,16 @@ def _settle_unrecorded(run, outcome):
         log.error('dictation run %s could not be settled after its outcome failed to record', run.pk)
 
 
+def _usage_basis(outcome, usage) -> str:
+    """Where a run's usage came from: the final message's, or (FAIL3-R2-1) what a stream reported before the error event
+    that ended it - the writer's outcome of an error inside a stream carries no message and the stream's status."""
+    if not usage:
+        return ''
+    if outcome.state == 'failed' and outcome.message is None and outcome.http_status == 200:
+        return 'the usage the stream reported before its error event'
+    return 'the API\'s usage of the final message'
+
+
 def _settled_as(outcome) -> dictation_jobs.Outcome:
     """The writer's outcome (studio.fable.client's Outcome) as lane W's settle takes one (dictation.jobs.Outcome, which
     it alone records: the join of 2026-12-02 met lane W's settle refusing any other record, which the contract's
@@ -202,7 +212,7 @@ def _settled_as(outcome) -> dictation_jobs.Outcome:
         http_status=outcome.http_status, vendor_code=outcome.error_type or '', hold=outcome.hold or '',
         response_bytes=bytes(outcome.response_bytes or b''), request_id=outcome.request_id or '',
         response_id=outcome.response_id or '', returned_model=outcome.returned_model or '', usage=usage,
-        usage_basis='the API\'s usage of the final message' if usage else '',
+        usage_basis=_usage_basis(outcome, usage),
         cost_units=None if cost is None else note_request.usd_units(cost), latency_ms=outcome.latency_ms,
         error=outcome.error or '')
 

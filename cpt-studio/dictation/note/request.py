@@ -32,7 +32,7 @@ import json
 import logging
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -236,6 +236,28 @@ def _not_sent(error: str):
     return fable_client.Outcome(state=fable_client.NOT_SENT_STATE, sent=False, failure_kind=UNAVAILABLE, error=error)
 
 
+# What an errored stream that produced nothing reported: no message_start arrived, so no token was counted or written
+# (FAIL3-R2-1 of round 2: such a run had no usage and counted at its whole worst case, $1.336 at 32,000 tokens)
+NOTHING_STREAMED = {'input_tokens': 0, 'output_tokens': 0}
+
+
+def _reported_usage(stream) -> dict:
+    """The usage an errored stream reported before its error event, as the API reports usage: the message snapshot's
+    (message_start's input count, message_delta's output count so far); NOTHING_STREAMED when no message_start arrived;
+    {} when the snapshot's usage cannot be read (the run then counts at its worst case, as an unpriced run does)."""
+    try:
+        snapshot = stream.current_message_snapshot
+    except AssertionError:  # the SDK asserts a snapshot: none means no message_start arrived
+        snapshot = None
+    if snapshot is None:
+        return dict(NOTHING_STREAMED)
+    try:
+        usage = snapshot.usage.model_dump(mode='json', exclude_none=True)
+    except Exception:  # noqa: BLE001 - an unreadable usage is priced as none: the worst case stands
+        return {}
+    return usage if isinstance(usage, dict) else {}
+
+
 def _close(sdk):
     closing = getattr(sdk, 'close', None)
     if callable(closing):
@@ -305,7 +327,7 @@ class LiveNoteWriter:
             return _not_sent(str(exc))
         except Exception as exc:  # noqa: BLE001 - nothing was sent; the type alone is recorded
             return _not_sent(f'The SDK client could not be made ({type(exc).__name__}); nothing was sent.')
-        started, request_id = time.monotonic(), ''
+        started, request_id, stream = time.monotonic(), '', None
 
         def latency():
             return round((time.monotonic() - started) * 1000, 1)
@@ -315,7 +337,13 @@ class LiveNoteWriter:
                 message = stream.get_final_message()
             data = message.model_dump(mode='json')
         except anthropic.APIStatusError as exc:
-            return fable_client.status_outcome(exc, latency_ms=latency(), request_id=request_id)
+            outcome = fable_client.status_outcome(exc, latency_ms=latency(), request_id=request_id)
+            if stream is None:  # an HTTP error status: the stream never opened (held_units: an answered 4xx/5xx)
+                return outcome
+            # FAIL3-R2-1: an error event inside the stream, whose status is the stream's (200) - an overload arrives so.
+            # Its record carries what the stream reported before it, so the run counts at that cost: nothing when it
+            # produced nothing, never its whole worst case for a send the vendor answered with an error
+            return replace(outcome, usage=_reported_usage(stream))
         except anthropic.APIConnectionError as exc:  # a timeout included
             return fable_client.unknown_outcome(exc, latency_ms=latency(), request_id=request_id)
         except Exception as exc:  # noqa: BLE001 - the request had started: it may have reached the vendor

@@ -191,7 +191,9 @@ def held_units(run) -> int:
     failure with no usage - any status of 400 or more, a 5xx overload included, which the vendors do not bill (the
     coder's own reading, studio/jobs.py `_held_cost`, which SPEC 3.10 names; FAIL-3 of the review repair); otherwise -
     unknown, still reserved or sending, a success that could not be priced - the worst case it was reserved at, or the
-    whole ceiling when none is known."""
+    whole ceiling when none is known. An error event inside a note's stream (an overload arrives so, its status the
+    stream's 200) is priced from the usage the stream reported before it - nothing when it produced nothing - by lane
+    T's live writer (dictation.note.request, FAIL3-R2-1 of round 2), so it holds that cost and not its worst case."""
     if run.state in (Run.NOT_SENT, Run.CANCELLED):
         return 0
     if run.state in (Run.SUCCEEDED, Run.FAILED) and not run.sent:
