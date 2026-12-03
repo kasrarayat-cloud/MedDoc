@@ -76,7 +76,12 @@ NOTES_NONE = '{line} {code}: the Tabular List has no such code.'
 INDEX_HEAD = '{line} {code}, the {index} entry the first coder named ("{entry}"):'
 INDEX_NONE = '{line} {code}: the first coder named no Index entry the Index holds ("{entry}").'
 TOO_LONG = '{line} {code}: {what} is longer than this block gives ({chars} characters) and is not given.'
-LABELS = (HEADING, GUIDELINES_LINE, NOTES_HEAD, NOTES_NONE, INDEX_HEAD, INDEX_NONE, TOO_LONG)
+SEVERAL = 'Several main terms begin with these words, and the named path chooses none of them: {titles}'
+GIVEN_ABOVE = '{name}: as given above'
+OVER_BOUND = '{line} {code}: not given - the block has reached its bound of {bound} characters.'
+LABELS = (HEADING, GUIDELINES_LINE, NOTES_HEAD, NOTES_NONE, INDEX_HEAD, INDEX_NONE, TOO_LONG, SEVERAL, GIVEN_ABOVE,
+          OVER_BOUND)
+MAX_BLOCK_CHARS = 100000  # the whole block's bound: a diagnosis's parts past it are not given (a line says so)
 
 
 def fiscal_year(version: str) -> Optional[str]:
@@ -211,11 +216,27 @@ def _level(node: dict, depth: int, named: Optional[str], table: bool) -> list:
 
 
 def _main_and_path(mains: dict, parts: list):
-    """The main term the longest leading comma parts name, and the subterm parts left; (None, parts) when none."""
+    """The main term the longest leading comma parts name, and the subterm parts left; (None, parts) when none. Where
+    several main terms share those words (a title's first comma part: "Fracture" begins "Fracture, burst", "Fracture,
+    pathological" and "Fracture, traumatic"), the one whose title is exactly those words, else the one alone whose
+    subterms hold the next named part; with neither, ([candidates], rest) - the lookup then names them and gives no
+    entry, never one chosen by its place in the file."""
     for cut in range(len(parts), 0, -1):
-        found = mains.get(_normal(', '.join(parts[:cut])))
-        if found:
-            return found[0], parts[cut:]
+        key = _normal(', '.join(parts[:cut]))
+        found = mains.get(key)
+        if not found:
+            continue
+        rest = parts[cut:]
+        if len(found) == 1:
+            return found[0], rest
+        exact = [node for node in found if _normal(node['title']) == key]
+        nexts = [node for node in found if rest and any(_normal(child['title']) == _normal(rest[0])
+                                                        for child in node['children'])]
+        if len(exact) == 1:
+            return exact[0], rest
+        if len(nexts) == 1:
+            return nexts[0], rest
+        return list(found), rest
     return None, parts
 
 
@@ -237,6 +258,8 @@ def index_entry(found: dict, entry: str, code: str) -> tuple:
             main, rest = (found['neoplasm'].get('neoplasm') or [None])[0], parts[1:]
         if main is None:
             continue
+        if isinstance(main, list):  # several main terms begin so, and the named path chooses none of them
+            return names[kind], [SEVERAL.format(titles='; '.join(node['title'] for node in main))]
         table = kind == 'neoplasm'
         lines = _level(main, 0, rest[0] if rest else None, table)
         last, depth = main, 0
@@ -263,13 +286,13 @@ def index_entry(found: dict, entry: str, code: str) -> tuple:
                     lines += [f'{key}: Neoplasm Table'] + _level(row, 1, None, True)
             else:
                 hop, _ = _main_and_path(found['index'], target_parts)
-                if hop is not None:
+                if isinstance(hop, dict):
                     lines += [f'{key}: ' + _line(hop, 0)]
         return names[kind], lines
     return None, []
 
 
-def tabular_notes(found: dict, code: str) -> Optional[list]:
+def tabular_notes(found: dict, code: str, given: Optional[set] = None) -> Optional[list]:
     """The lines of ``code``'s chain in the Tabular List - each level's name, description and notes - or None when the
     Tabular List holds neither the code nor any code it begins with: a code with a seventh character or a placeholder X
     (S42.255A, W19.XXXA) reads the chain of the longest code it begins with that the List holds (S42.255, W19), whose
@@ -282,8 +305,13 @@ def tabular_notes(found: dict, code: str) -> Optional[list]:
         return None
     lines = []
     for name, description, notes in chain:
+        if given is not None and name in given and notes:
+            lines.append(GIVEN_ABOVE.format(name=f'{name} {description}'))
+            continue
         lines.append(f'{name} {description}')
         lines += [f'  {label}: ' + '; '.join(texts) for label, texts in notes]
+        if given is not None:
+            given.add(name)
     return lines
 
 
@@ -301,17 +329,24 @@ def checker_block(rows: list, version: str, day) -> str:
     found = tables(version)
     if found is None:
         return '\n'.join(lines)
+    given = set()
     for line, code, entry in rows:
-        notes = tabular_notes(found, code)
-        part = ([NOTES_HEAD.format(line=line, code=code)] + notes) if notes else [NOTES_NONE.format(line=line, code=code)]
-        lines += _bounded(part, line, code, 'the Tabular List on its code')
+        notes = tabular_notes(found, code, given)
+        parts = [_bounded(([NOTES_HEAD.format(line=line, code=code)] + notes) if notes
+                          else [NOTES_NONE.format(line=line, code=code)], line, code, 'the Tabular List on its code')]
         if entry:
             index, entry_lines = index_entry(found, entry, code)
             if index is None:
-                lines.append(INDEX_NONE.format(line=line, code=code, entry=' '.join(entry.split())))
+                parts.append([INDEX_NONE.format(line=line, code=code, entry=' '.join(entry.split()))])
             else:
-                part = [INDEX_HEAD.format(line=line, code=code, index=index, entry=' '.join(entry.split()))] + entry_lines
-                lines += _bounded(part, line, code, 'the Index entry')
+                parts.append(_bounded([INDEX_HEAD.format(line=line, code=code, index=index,
+                                                         entry=' '.join(entry.split()))] + entry_lines,
+                                      line, code, 'the Index entry'))
+        for part in parts:
+            if len('\n'.join(lines + part)) > MAX_BLOCK_CHARS:
+                lines.append(OVER_BOUND.format(line=line, code=code, bound=MAX_BLOCK_CHARS))
+                break
+            lines += part
     return '\n'.join(lines)
 
 

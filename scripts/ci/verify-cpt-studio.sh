@@ -617,6 +617,10 @@ release3_pins=(
   tests.test_r41_icd_official.WhenNothingIsGivenTests.test_no_archive_installed_or_one_not_pinned_gives_the_guidelines_alone
   tests.test_r41_icd_official.GuidelinesFilesTests.test_each_fiscal_year_s_file_names_cms_s_pdf_and_holds_every_section_from_its_heading
   tests.test_r41_icd_official.GuidelinesFilesTests.test_only_studio_jobs_imports_the_module
+  # the build's own refutation: a shared first word never resolved by the file's order; a level given above named;
+  # the block bounded
+  tests.test_r41_icd_official.RefutationRepairTests.test_a_shared_first_word_is_chosen_by_the_named_path_or_named_never_guessed
+  tests.test_r41_icd_official.RefutationRepairTests.test_a_level_given_above_is_named_and_the_block_is_bounded
 )
 require_release3_pins() {  # <log>
   local pinned

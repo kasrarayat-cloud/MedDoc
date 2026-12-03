@@ -741,7 +741,10 @@ RELEASE_3_BLOBS = {
     # (release 4.1's ICD-10 follow-up, the lead's D569: the official text the checker of a round coded with
     # ICD10=checker is given - the module that retrieves it and the guidelines' sections it gives, word for word from
     # CMS's PDF of each fiscal year; added with this file's pins, re-measured as above)
-    'studio/reference/icd10cm_official.py': '347bcec3f1d80c9a4ee38b3d47a6891981ac0f98',
+    # (the build's own refutation, 2026-12-03: a first word several main terms share is never resolved by the file's
+    # order, a level given for an earlier diagnosis is named and not repeated, the whole block bounded - no pinned
+    # request moves, the tests installing no archive; it was 347bcec3)
+    'studio/reference/icd10cm_official.py': 'ced306f9f4443bddd141d692928e58c9a9da2bcd',
     'studio/reference/guidelines/icd10cm-guidelines-fy2026.json': '70b77c1093561df5f87996a4cf3588b7b458845b',
     'studio/reference/guidelines/icd10cm-guidelines-fy2027.json': '1e7d531881fc398688aba57069e4d4bfe6e1fc40',
 }

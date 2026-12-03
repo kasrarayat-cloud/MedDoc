@@ -262,3 +262,53 @@ class GuidelinesFilesTests(SimpleTestCase):
         found = sorted(str(path.relative_to(root)) for path in (root / 'studio').rglob('*.py')
                        if importing.search(path.read_text(encoding='utf-8')) and path.name != 'icd10cm_official.py')
         self.assertEqual(found, ['studio/jobs.py'])
+
+
+SYNTHETIC_INDEX = b"""<ICD10CM.index><letter><title>F</title>
+<mainTerm><title>Fracture, burst</title><term level="1"><title>vertebra</title><code>S00.0</code></term></mainTerm>
+<mainTerm><title>Fracture, pathological</title><term level="1"><title>femur</title><code>S00.1</code></term></mainTerm>
+<mainTerm><title>Fracture, traumatic</title><term level="1"><title>femur</title><code>S00.2</code></term></mainTerm>
+</letter></ICD10CM.index>"""
+EMPTY_INDEX = b'<ICD10CM.index></ICD10CM.index>'
+SYNTHETIC_TABULAR = b"""<ICD10CM.tabular><chapter><name>9</name><desc>A chapter</desc>
+<notes><note>A chapter note that is long enough to matter.</note></notes>
+<section id="S00-S01"><desc>A block</desc><diag><name>S00</name><desc>A category</desc>
+<excludes1><note>a synthetic exclusion (T00)</note></excludes1>
+<diag><name>S00.0</name><desc>First</desc></diag><diag><name>S00.1</name><desc>Second</desc></diag></diag></section>
+</chapter></ICD10CM.tabular>"""
+
+
+class RefutationRepairTests(SimpleTestCase):
+    """The build's own refutation (BUILD.md): a first word several main terms share is never resolved by the file's
+    order; a level given for an earlier diagnosis is named, not repeated; the whole block is bounded."""
+
+    def found(self):
+        module = official()
+        self.assertIsNotNone(module)
+        return module, module.parse_tables({'tabular': SYNTHETIC_TABULAR, 'index': SYNTHETIC_INDEX,
+                                            'eindex': EMPTY_INDEX, 'neoplasm': EMPTY_INDEX})
+
+    def test_a_shared_first_word_is_chosen_by_the_named_path_or_named_never_guessed(self):
+        module, found = self.found()
+        # the full title named: that main term
+        self.assertEqual(module.index_entry(found, 'Fracture, traumatic, femur', 'S00.2')[1][0], 'Fracture, traumatic')
+        # the next part held by one candidate alone: that one
+        self.assertEqual(module.index_entry(found, 'Fracture, vertebra', 'S00.0')[1][0], 'Fracture, burst')
+        # held by two: neither chosen - both named, no entry given
+        lines = module.index_entry(found, 'Fracture, femur', 'S00.2')[1]
+        self.assertEqual(lines, [module.SEVERAL.format(
+            titles='Fracture, burst; Fracture, pathological; Fracture, traumatic')])
+
+    def test_a_level_given_above_is_named_and_the_block_is_bounded(self):
+        module, found = self.found()
+        given = set()
+        first = module.tabular_notes(found, 'S00.0', given)
+        second = module.tabular_notes(found, 'S00.1', given)
+        self.assertIn('  Excludes1: a synthetic exclusion (T00)', first)
+        self.assertIn('Chapter 9 A chapter: as given above', second)
+        self.assertIn('S00 A category: as given above', second)
+        self.assertNotIn('  Excludes1: a synthetic exclusion (T00)', second)
+        with mock.patch.object(module, 'tables', return_value=found), mock.patch.object(module, 'MAX_BLOCK_CHARS', 200):
+            block = module.checker_block([('D1', 'S00.0', None), ('D2', 'S00.1', None)], 'FY2026-April', date(2026, 9, 22))
+        self.assertIn('D1 S00.0: not given - the block has reached its bound of 200 characters.', block)
+        self.assertIn('D2 S00.1: not given - the block has reached its bound of 200 characters.', block)
