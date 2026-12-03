@@ -370,8 +370,9 @@ class StaticAssetTests(SimpleTestCase):
 
     def test_every_export_rule_after_the_approved_prefix_draws_the_excel_button_as_the_pdfs(self):
         # D437 (EXCEL-SPEC 3.3, C3-7): the Excel button is drawn as the PDF buttons are - full width, legible while it is
-        # being made (a disabled button is otherwise dimmed), its icon still where motion is reduced - so each selector
-        # naming .export-pdf (not .export-pdf-note) is paired, in its rule, with the same selector for .export-xlsx
+        # being made (a disabled button is otherwise dimmed), its icon pulsing - so each selector naming .export-pdf (not
+        # .export-pdf-note) is paired, in its rule, with the same selector for .export-xlsx. Release 4's stylesheet (lane
+        # CU) has three such rules: its reduced motion is one rule for every element, and the dialog's size is the page's
         appended = (STATIC / 'styles.css').read_bytes()[APPROVED_CSS_LENGTH:].decode('utf-8')
         rules = re.findall(r'([^{};]+)\{[^{}]*\}', re.sub(r'/\*.*?\*/', '', appended, flags=re.DOTALL))
         paired = 0
@@ -381,7 +382,7 @@ class StaticAssetTests(SimpleTestCase):
                 if re.search(r'\.export-pdf(?![\w-])', selector):
                     self.assertIn(re.sub(r'\.export-pdf(?![\w-])', '.export-xlsx', selector), selectors, rule.strip())
                     paired += 1
-        self.assertEqual(paired, 5)  # the five export rules (width, size, busy, its icon, reduced motion)
+        self.assertEqual(paired, 3)  # release 4's three export rules (width, busy, its icon)
 
     def test_appended_rules_add_elements_without_redefining_tokens(self):
         appended = (STATIC / 'styles.css').read_bytes()[APPROVED_CSS_LENGTH:].decode('utf-8')

@@ -423,9 +423,9 @@ dialog::backdrop{background:var(--scrim)}
 .evidence-label{font-size:1rem;font-weight:600}
 .export-group{padding:16px;border:1px solid var(--line);border-radius:var(--r)}
 .export-group+.export-group{margin-top:12px}
-.export-pdf{width:100%;margin-top:10px}
-.export-pdf[aria-busy="true"]{opacity:1;cursor:progress}
-.export-pdf[aria-busy="true"]>svg{animation:studio-step 1.2s ease-in-out infinite}
+.export-pdf,.export-xlsx{width:100%;margin-top:10px}
+.export-pdf[aria-busy="true"],.export-xlsx[aria-busy="true"]{opacity:1;cursor:progress}
+.export-pdf[aria-busy="true"]>svg,.export-xlsx[aria-busy="true"]>svg{animation:studio-step 1.2s ease-in-out infinite}
 .export-pdf-note{margin-top:8px;font-size:.875rem;color:var(--muted);overflow-wrap:anywhere}
 .export-blockers{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink);font-size:.875rem}
 .export-blockers ul{margin:4px 0 0;padding-left:18px}
