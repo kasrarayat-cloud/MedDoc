@@ -9826,7 +9826,8 @@ test('R4 (CU): the documents list\'s status filter and sorted columns ask the se
   assert.equal(header.one('.sort-mark').text, '↓');
   assert.equal(app.listHeader('queue'), app.LIST_HEADER, 'the queue and the Overview do not sort');
   const filter = dom(app.stateFilter({ state: 'failed' }));
-  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'earlier']);
+  // D572: and the specialty check's two states, after no_codes, as the contract lists them
+  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'other_specialty', 'not_coded', 'earlier']);
   assert.deepEqual(filter.all('option[selected]').map(option => option.text), ['Could not finish']);
   assert.equal(filter.one('select#stateFilter').attr('aria-label'), 'Status');
   // the filter or a sort chosen asks for the documents list again, from its first page, with them
@@ -11047,6 +11048,119 @@ test('D558: a vein and a weight-loss practice are named on the page as the other
       }
     } finally {
       app.state.session = saved;
+    }
+  });
+});
+
+// --- D572: the specialty check's stop on the page (the build specification 5.6 and 8.8) ---------------------------------
+// A document the check stopped reads "Other specialty?" (amber); its page offers "Code it" (the Retry it is) and "Don't
+// code it", which asks first and posts not-coded only on its button; a document that failed otherwise offers Retry alone,
+// and a member who may not review nothing. The Overview names the stopped documents from the session's counts, with a
+// way into Documents at that status. No new key: the server's states and its sentences, as written.
+
+const STOP_TEXT = 'Stopped before coding: this looks like Orthopedic Surgery, but your practice codes Gastroenterology. '
+  + "Nothing was coded or charged. If it is your practice's document, choose Code it. If not, choose Don't code it. "
+  + 'The document says: «right total knee arthroplasty, cemented» (page 1).';
+
+function stoppedDoc() {
+  const doc = clone(fixture('encounter-failed.json'));
+  Object.assign(doc, { state: 'other_specialty', state_label: 'Other specialty?' });
+  Object.assign(doc.progress, { phase: 'failed', busy: false, can_retry: true, can_resume: false, can_stop: false, error: { text: STOP_TEXT } });
+  return doc;
+}
+
+test('D572: a stopped document offers Code it and Don\'t code it, a failed one Retry alone, a viewer nothing', () => {
+  const buttons = item => dom(app.progressPanel(item, ui(item))).all('button[data-action]').map(button => [button.attr('data-action'), button.attr('class'), button.text.trim()]);
+  const stopped = stoppedDoc();
+  assert.deepEqual(buttons(stopped), [['retry', 'button primary', 'Code it'], ['not-coded', 'button secondary', "Don't code it"]]);
+  assert.deepEqual(buttons(fixture('encounter-failed.json')), [['retry', 'button primary', 'Retry']]);
+  const viewer = clone(stopped);
+  viewer.permissions.can_review = false;
+  assert.deepEqual(buttons(viewer), []);
+  const chosen = clone(stopped);
+  Object.assign(chosen, { state: 'not_coded', state_label: 'Not coded' });
+  chosen.progress.can_retry = false;
+  assert.deepEqual(buttons(chosen), [], 'not coded: final, nothing offered');
+  const earlier = clone(fixture('encounter-earlier.json'));
+  assert.deepEqual(buttons(earlier).map(([, , label]) => label), ['Review again'], 'an earlier review keeps its own');
+  // the stop's sentence and the document's words, as the server wrote them
+  assert.equal(dom(app.progressPanel(stopped, ui(stopped))).one('.progress-error').text.trim(), STOP_TEXT);
+  assert.deepEqual([app.CODE_IT, app.stateLabel('other_specialty', ''), app.stateLabel('not_coded', '')], ['Code it', 'Other specialty?', 'Not coded']);
+  const row = { ...fixture('encounters.json').encounters[0], state: 'other_specialty', state_label: 'Other specialty?' };
+  assert.match(app.documentRow(row), /<span class="status amber">Other specialty\?<\/span>/);
+  assert.match(app.documentRow({ ...row, state: 'not_coded', state_label: 'Not coded' }), /<span class="status gray">Not coded<\/span>/);
+  // the status filter offers both, in the contract's order
+  const options = dom(app.stateFilter({ state: 'other_specialty' })).all('option').map(option => option.attr('value'));
+  assert.deepEqual(options.slice(-3), ['other_specialty', 'not_coded', 'earlier']);
+});
+
+test('D572: Don\'t code it asks first, posts not-coded on its button and nothing on Cancel', async () => {
+  const doc = stoppedDoc();
+  const address = `/api/encounters/${doc.id}`;
+  const notCoded = clone(doc);
+  Object.assign(notCoded, { state: 'not_coded', state_label: 'Not coded' });
+  Object.assign(notCoded.progress, { can_retry: false, error: { text: "Not coded: your practice chose Don't code it. It is never charged. To code it, upload it again." } });
+  const answers = [
+    { match: (method, url) => method === 'POST' && url === `${address}/not-coded`, status: 200, body: { state: 'not_coded' } },
+    { match: (method, url) => method === 'GET' && url === address, status: 200, body: notCoded },
+  ];
+  await withPage({ answers }, async ({ calls, element }) => {
+    Object.assign(app.state, { doc, route: { name: 'doc', id: doc.id }, routeSerial: 7, docKey: '', viewerKey: '' });
+    click('[data-action]', { action: 'not-coded' });
+    await settle(() => element('#confirmDialog').open);
+    assert.equal(element('#confirmText').textContent, app.NOT_CODED_ASK);
+    assert.equal(element('#confirmGo').textContent, "Don't code it");
+    assert.deepEqual(posted(calls), [], 'nothing before its button');
+    app.confirmChosen();
+    await settle(() => calls.some(call => call.method === undefined && call.url === address));
+    assert.deepEqual(posted(calls), [{ url: `${address}/not-coded`, body: {} }]);
+    assert.equal(element('#toast').textContent, 'Not coded. It will not be coded or charged.');
+    assert.equal(app.state.doc.state, 'not_coded', 'the document read again');
+  });
+  await withPage({}, async ({ calls, element }) => {
+    const listeners = [];
+    const dialog = fakeElement({ addEventListener(type, fn) { listeners.push([type, fn]); } });
+    global.document.querySelector = selector => (selector === '#confirmDialog' ? dialog : element(selector));
+    Object.assign(app.state, { doc, route: { name: 'doc', id: doc.id }, routeSerial: 8 });
+    click('[data-action]', { action: 'not-coded' });
+    await settle(() => listeners.length > 0);
+    listeners.splice(0).forEach(([type, fn]) => { assert.equal(type, 'close'); fn(); });  // Cancel, or Close
+    await settle(() => false);
+    assert.deepEqual(posted(calls), [], 'nothing was sent');
+  });
+  assert.equal(app.NOT_CODED_ASK, "Don't code this document? It will not be coded or charged. To code it later, upload it again.");
+});
+
+test('D572: the Overview\'s notice of stopped documents - none, one, several - opens Documents at that status', async () => {
+  for (const none of [undefined, null, {}, { other_specialty: 0 }, { other_specialty: '2' }, { other_specialty: -1 }, { other_specialty: 1.5 }]) {
+    assert.equal(app.specialtyNotice(none), '', JSON.stringify(none));
+  }
+  const one = dom(app.specialtyNotice({ other_specialty: 1 }));
+  assert.equal(one.one('p').text, "One document may belong to another specialty. It was not coded or charged. Open it to choose Code it or Don't code it.");
+  assert.equal(one.one('button').text, 'Show it');
+  const three = dom(app.specialtyNotice({ other_specialty: 3 }));
+  assert.equal(three.one('p').text, "3 documents may belong to another specialty. They were not coded or charged. Open each one to choose Code it or Don't code it.");
+  assert.equal(three.one('button').text, 'Show them');
+  const view = dom(app.overviewView());
+  assert.equal(view.one('#specialtyNotice').attr('hidden'), '', 'drawn hidden, filled from the session');
+  assert.equal(view.one('#specialtyNotice').attr('role'), 'status');
+  await withPage({}, async ({ element }) => {
+    const saved = { session: app.state.session, route: app.state.route, listView: app.state.listView };
+    try {
+      Object.assign(app.state, { route: { name: 'workspace' }, session: { counts: { states: { other_specialty: 2 } } } });
+      app.drawStateTiles();
+      assert.equal(element('#specialtyNotice').hidden, false);
+      assert.match(element('#specialtyNotice').innerHTML, /2 documents may belong to another specialty/);
+      app.state.session = { counts: { states: { other_specialty: 0 } } };
+      app.drawStateTiles();
+      assert.equal(element('#specialtyNotice').hidden, true);
+      Object.assign(app.state, { listView: { state: '', sort: '-uploaded' }, route: { name: 'workspace' } });
+      global.location.hash = '#workspace';
+      clickOn(three.one('button[data-tile]'));
+      assert.deepEqual(app.state.listView, { state: 'other_specialty', sort: '-uploaded' }, 'the status filter set');
+      assert.equal(global.location.hash, 'documents', 'and Documents opened');
+    } finally {
+      Object.assign(app.state, saved);
     }
   });
 });
