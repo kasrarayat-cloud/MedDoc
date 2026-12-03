@@ -43,11 +43,16 @@ loop's every tick, hands each such signed note off once billing admits it: the s
 signature's own text, its service date and insurance re-derived from the immutable typed form and [Edit]s exactly as
 lane N composed them (coding_context); intake writes its billable row as for any upload, so it is charged like one.
 
-A LETTER IS NEVER CODED (D562; SPEC 3.7, 1.4): lane N's sign calls hand_off only for a template whose goes_to_coding is
-not false (dictation.note.checks.TemplateView), so a signed letter has no DictationLink - and it is not a note whose
-coding waits. coded() reads the same goes_to_coding, the same way, for the signed draft's template; waiting_notes() and
-lane A's detail (`coding_waits`) take only a coded template's notes, so the dictation loop never hands a letter to
-coding and the page never says a letter's coding waits.
+A LETTER IS NEVER CODED (D562; SPEC 3.7, 1.4), ON EVERY PATH TO THE HAND-OFF. hand_off itself refuses a note whose signed
+draft's template is not coded (HandOffRefused 'not_coded', writing nothing), read under the caller's transaction for
+the signature's own draft by coded() - lane T's goes_to_coding as lane N's sign reads it (only a false value, a
+letter's, is not coded). So the sign view (which calls it only for a coded template), the waiting pass of a paused
+practice, the departed doctor's pass and every later tick's retry all meet the same refusal before intake is asked for
+anything. The waiting pass selects only notes signed in a coded template besides: coded_refs() reads which released
+templates are coded from the library's ledger - a fixed list, never a snapshot of the signed notes, so a letter signed
+while a tick runs is never among them (SIGN2-1 of round 2: the set was read from the signed notes once, and a letter
+signed after that read was handed off, coded and charged) - and lane A's detail (`coding_waits`) takes only a coded
+template's notes, so the page never says a letter's coding waits.
 
 A DEPARTED DOCTOR'S NOTE IS STILL CODED (the lead's ruling, D584; laneINT2/MERGE-TEMPLATES.md). A signed note whose coding
 waits and whose doctor is no longer an active member of its practice who may dictate (access.may_dictate: he left, his
@@ -230,9 +235,22 @@ def hand_off(*, dictation, signature, text, membership, user, service_date, insu
         raise
 
 
+def _coded_note(signature):
+    """Refuse ('not_coded') a signature whose draft's template is not coded: a letter (SPEC 3.7, D562), or a template that
+    cannot be loaded (coded()'s fail-closed reading). Read from the signature's own draft, inside the caller's
+    transaction, so no path to the hand-off - the sign view, the waiting pass, the departed doctor's pass, a later tick's
+    retry - hands off a letter whatever it read before."""
+    from .models import NoteDraft
+    draft = NoteDraft.objects.filter(pk=getattr(signature, 'draft_id', None)).values_list(
+        'template_id', 'template_version').first()
+    if draft is None or not coded(*draft):
+        raise HandOffRefused('not_coded')
+
+
 def _hand_off(dictation, signature, text, membership, user, service_date, insurance, departed=False):
     digest = _signed_text(text, signature)
     _parties(dictation, signature, membership, user, departed)
+    _coded_note(signature)  # the signature is saved and is this dictation's: its own draft names the template
     service, insured = _service_date(service_date), _insurance(insurance)
     title = _title(text, signature)
     try:
@@ -316,15 +334,31 @@ def ownerless_notes():
     return _coded_signed().filter(~Exists(_able_doctor()), ~Exists(_able_owner()), ~Exists(lined))
 
 
+def coded_refs() -> tuple:
+    """The (id, version) of every released template whose notes are handed off to coding: coded() of each row of the
+    library's ledger. A fixed list, read from the library and never from the signed notes, so what it includes cannot
+    change while a pass runs; a ledger that cannot be read gives none (nothing is handed off on a guess)."""
+    try:
+        rows = library.read_ledger()
+    except Exception:  # noqa: BLE001 - lane T's TemplateRefused, or anything else that stops the read
+        return ()
+    refs = []
+    for ref in sorted(rows):
+        template_id, _, version = ref.partition('@')
+        if coded(template_id, int(version)):
+            refs.append((template_id, int(version)))
+    return tuple(refs)
+
+
 def _coded_signed():
-    """The signed notes with no DictationLink in an open practice whose signed draft's template is coded."""
-    notes = Dictation.objects.filter(state=Dictation.SIGNED, link__isnull=True, workspace__closed_at__isnull=True)
-    templates = set(notes.values_list('signature__draft__template_id', 'signature__draft__template_version'))
-    for template_id, version in templates:
-        if not coded(template_id, version):
-            notes = notes.exclude(signature__draft__template_id=template_id,
-                                  signature__draft__template_version=version)
-    return notes
+    """The signed notes with no DictationLink in an open practice whose signed draft's template is one of coded_refs():
+    a condition of the query itself, so each evaluation of it (the practice list, each practice's turn) applies it to
+    the notes as they are then - a letter signed meanwhile is never among them."""
+    which = Q(pk__in=())
+    for template_id, version in coded_refs():
+        which |= Q(signature__draft__template_id=template_id, signature__draft__template_version=version)
+    return Dictation.objects.filter(which, state=Dictation.SIGNED, link__isnull=True,
+                                    workspace__closed_at__isnull=True)
 
 
 def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:
