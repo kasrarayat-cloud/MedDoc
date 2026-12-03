@@ -838,7 +838,8 @@ def _code(job, round_):
         checker_system = prompts.CHECKER_SYSTEM_DX
         checker_instruction = prompts.checker_instruction_dx(
             context, fable_result.listing(reader, diagnoses=True),
-            _with_cms_facts(_checker_facts(reader, first) if icd10 == ICD10_CHECKER else '', round_, reader), release)
+            _with_official(_with_cms_facts(_checker_facts(reader, first) if icd10 == ICD10_CHECKER else '', round_,
+                                           reader), round_, reader, icd10), release)
     else:
         checker_system = prompts.CHECKER_SYSTEM
         checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
@@ -1445,6 +1446,49 @@ def _with_cms_facts(facts: str, round_, reader) -> str:
     block = cms_facts.checker_block(round_.context, fable_result.listing(reader, diagnoses=True)['lines'],
                                     _lists_date(round_))
     return '\n\n'.join(part for part in (facts, block) if part)
+
+
+def _with_official(facts: str, round_, reader, icd10) -> str:
+    """Release 4.1 (D569; the owner's D568): the checker's facts slot for a round coded with ICD10=checker ends with the
+    official ICD-10-CM text studio.reference.icd10cm_official retrieves - the Official Guidelines' sections, and for
+    each of the reader's diagnoses the Tabular List's notes on its code and the Index entry the reader named - after a
+    blank line; ``facts`` exactly for a round coded with 'on', one with no release in force for its date, or one whose
+    release has no guidelines file. Retrieved, never ruled: nothing here reads the note or touches a line, and a
+    database or file error leaves the block out (logged), as _lookup does for the lists."""
+    if icd10 != ICD10_CHECKER:
+        return facts
+    block = _icd10_official(_official_rows(reader), _lists_date(round_))
+    return '\n\n'.join(part for part in (facts, block) if part)
+
+
+def _official_rows(reader) -> list:
+    """[(D<n>, the code, the index entry its reader named or None)] of the reader's diagnoses, each as written: the n-th
+    item of its "diagnoses" list, an item that is no object with a string code left out (its line is read so by
+    result as well); an index entry that is no string is None."""
+    items = reader.get('diagnoses') if isinstance(reader, dict) else None
+    rows = []
+    for number, item in enumerate(items if isinstance(items, list) else (), start=1):
+        if isinstance(item, dict) and isinstance(item.get('code'), str) and item['code'].strip():
+            entry = item.get('index_entry')
+            rows.append((f'D{number}', item['code'].strip(), entry if isinstance(entry, str) and entry.strip() else None))
+    return rows
+
+
+def _icd10_official(rows: list, service_date) -> str:
+    """studio.reference.icd10cm_official.checker_block for ``rows`` under the release in force on ``service_date``
+    (studio.reference.icd10cm.release_for): '' with no date, no release in force, or an error (logged)."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    from .reference import icd10cm, icd10cm_official
+    if service_date is None:
+        return ''
+    try:
+        release = icd10cm.release_for(service_date)
+        return icd10cm_official.checker_block(rows, release.version, service_date) if release is not None else ''
+    except (DatabaseError, OSError, ValueError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        log.warning('the official ICD-10-CM text was not given (%s)', type(exc).__name__)
+        return ''
 
 
 def _icd_lines(rows) -> dict:

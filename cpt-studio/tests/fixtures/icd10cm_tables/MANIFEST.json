@@ -1,0 +1,62 @@
+{
+ "about": "A subset of CMS's FY2026-April ICD-10-CM Table-and-Index archive for the tests (acc41's tables_fixture.py): whole elements copied, none rewritten.",
+ "source": {
+  "name": "april-1-2026-code-tables-tabular-index.zip",
+  "sha256": "c623e47143c156d1427fe7cd2bee7ac1ae6994bdd2196b9ec27d4a3219bcfd48",
+  "url": "https://www.cms.gov/files/zip/april-1-2026-code-tables-tabular-index.zip"
+ },
+ "categories": [
+  "C18",
+  "C79",
+  "D32",
+  "D42",
+  "K35",
+  "K64",
+  "L84",
+  "M20",
+  "M47",
+  "M48",
+  "M54",
+  "M65",
+  "R10",
+  "R97",
+  "S42",
+  "S82",
+  "V00",
+  "W19",
+  "Y93",
+  "Z09",
+  "Z12",
+  "Z51",
+  "Z86",
+  "Z98"
+ ],
+ "index": [
+  "meningioma",
+  "stenosis",
+  "spondylosis",
+  "hammer toe",
+  "corn",
+  "tag",
+  "screening",
+  "tenosynovitis",
+  "synovitis",
+  "appendicitis",
+  "radiculopathy",
+  "hemorrhoids",
+  "elevated",
+  "deformity",
+  "follow-up",
+  "status",
+  "history",
+  "encounter"
+ ],
+ "eindex": [
+  "fall, falling",
+  "activity"
+ ],
+ "neoplasm_rows": [
+  "meninges",
+  "brain NEC"
+ ]
+}

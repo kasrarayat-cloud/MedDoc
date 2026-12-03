@@ -15,7 +15,8 @@ of them - the coder is unchanged otherwise (D358):
 - D-R41-3, an interpretation billed apart (LinesParagraphTests): a radiological supervision and interpretation is billed
   apart from the procedure only when the document states what the images showed. The review's GI-227: such a line
   billed ready on "images interpreted by me" with no findings; GI-209, held for want of an interpretation, the model.
-Against release 3.2's texts the DX texts gain exactly these three sentences and lose exactly "List each code once."
+Against release 3.2's texts the DX texts gain exactly these three sentences - and the reader's JSON its index_entry
+line (the lead's D569, tests/test_r41_icd_official.py) - and lose exactly "List each code once."
 (OnlyRelease41SentencesTests).
 
 The review's cases replayed (ReviewCasesTests): each through the shipped job path with a fake coder answering what the
@@ -46,6 +47,7 @@ from tests.support import rounds as r
 from tests.test_r3_dx_prompts import (BILATERAL, CHECKER_INSERTED, CHECKER_REPLACED, CHECKER_SYSTEM_DX_R32_SHA256,
                                       CLAIM, INTERPRETATION, LINES_R41, READER_INSERTED, READER_REPLACED,
                                       READER_SYSTEM_DX_R32_SHA256, READER_SYSTEM_SHA256, SITES, STATUS_ONCE,
+                                      INDEX_ENTRY_LINE,
                                       codes_or_digits, literals_holding, names_in, rebuilt, sentences)
 
 # the settings the live site runs since release 3.2's install (ops/install.py: ICD10 'checker', AUTO_ANSWER 'off',
@@ -177,7 +179,8 @@ class OnlyRelease41SentencesTests(SimpleTestCase):
 
     def test_each_text_gains_release_4_1_s_sentences_and_loses_only_what_they_replace(self):
         for name, sha256, gained, lost in (
-                ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256, [BILATERAL, INTERPRETATION, SITES], [STATUS_ONCE]),
+                ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256, [BILATERAL, INTERPRETATION, INDEX_ENTRY_LINE, SITES],
+                 [STATUS_ONCE]),
                 ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256, [BILATERAL, INTERPRETATION], [])):
             text_32 = release_32(name)
             old, new = sentences(text_32), sentences(getattr(prompts, name))

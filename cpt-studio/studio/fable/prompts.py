@@ -164,7 +164,11 @@ after the claim paragraph and before the ICD-10-CM one - a procedure done on bot
 modifier, an add-on code too, is one line with it unless the practice has said its payer wants a line per side, a
 unit never standing for a side; and a radiological supervision and interpretation is billed apart from the procedure
 only when the document states what the images showed. No code reads any of them: the coder is unchanged otherwise
-(D358).
+(D358). And the ICD-10 follow-up (the lead's D569, on the owner's D568: Fable decides, code only retrieves official
+data): each diagnosis of READER_SYSTEM_DX's JSON names its "index_entry", the Alphabetic Index entry it was coded from,
+which studio.reference.icd10cm_official looks up - with the Tabular List's notes on its code and the Official
+Guidelines' sections - for the checker of a round coded with ICD10=checker (studio.jobs._with_official); the checker's
+texts are unchanged.
 """
 from __future__ import annotations
 
@@ -348,6 +352,7 @@ Write your analysis first, citing the document for every fact you rely on. Write
   "diagnoses": [
     {
       "code": "ICD-10-CM code, with its dot",
+      "index_entry": "the Alphabetic Index entry you coded it from: its main term, then each subterm, comma-separated, as the Index writes them",
       "status": "ready | needs_answer | not_supported",
       "reason": "one to three plain sentences",
       "evidence": [{"quote": "exact words from the document", "page": 1}],

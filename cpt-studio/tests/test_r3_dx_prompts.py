@@ -593,7 +593,14 @@ BILATERAL = ("A procedure done on both sides whose code takes the bilateral modi
 INTERPRETATION = ("Bill a radiological supervision and interpretation apart from the procedure only when the document "
                   "states what the images showed.")
 LINES_R41 = f'{BILATERAL} {INTERPRETATION}'  # the paragraph D-R41-2 and D-R41-3 make
-READER_REPLACED_R41 = [(old, new.replace(STATUS_ONCE, SITES, 1) if old == STATUS_ONCE else new)
+# and (the lead's D569, on the owner's D568) each diagnosis of the reader's JSON names the Index entry it was coded from,
+# the line after its code in the "diagnoses" shape (INDEX_ENTRY_LINE; studio.reference.icd10cm_official looks it up)
+INDEX_ENTRY_LINE = ('      "index_entry": "the Alphabetic Index entry you coded it from: its main term, then each subterm, '
+                    'comma-separated, as the Index writes them",')
+DX_CODE_LINE = '      "code": "ICD-10-CM code, with its dot",\n'
+READER_REPLACED_R41 = [(old, new.replace(STATUS_ONCE, SITES, 1) if old == STATUS_ONCE
+                        else new.replace(DX_CODE_LINE, f'{DX_CODE_LINE}{INDEX_ENTRY_LINE}\n', 1) if old == '  ],'
+                        else new)
                        for old, new in READER_REPLACED]
 READER_INSERTED_R41 = [(CLAIM, OFFICE), (LINES_R41, OFFICE), (READER_ICD_R32, OFFICE), (READER_POINTERS, 'Status meanings.')]
 CHECKER_INSERTED_R41 = [(CLAIM, OFFICE), (LINES_R41, OFFICE), (CHECKER_ICD_R32, OFFICE), (CHECKER_POINTERS, None)]
@@ -635,7 +642,10 @@ GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8476, 1325, 1390), 'CHECKER_SYSTEM_DX
 # bound; release 3.2's words, the bound), each bound the measured length - the reader +540 characters and +99 words
 # (its status sentence and the new paragraph), the checker +348 and +60 (the new paragraph) - so a later sentence must
 # move it on purpose; release 3.2's bound above is now held on the 3.2 rebuild, which today's texts are not
-GROWTH_BOUND_R41 = {'READER_SYSTEM_DX': (8476, 9016, 1390, 1489), 'CHECKER_SYSTEM_DX': (10059, 10407, 1654, 1714)}
+# (the reader's re-measured 2026-12-03 when its "diagnoses" shape gained the index_entry line, the lead's D569: 9,016 ->
+# 9,162 characters and 1,489 -> 1,510 words - and the relative bound moved on purpose from a fifteenth to a tenth, the
+# size of release 3.2's own)
+GROWTH_BOUND_R41 = {'READER_SYSTEM_DX': (8476, 9162, 1390, 1510), 'CHECKER_SYSTEM_DX': (10059, 10407, 1654, 1714)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -1776,7 +1786,7 @@ class GrowthBoundTests(SimpleTestCase):
 
     def test_release_4_1_grows_each_dx_text_by_its_pinned_bound_alone(self):
         # release 4.1 (D497 again): over release 3.2's texts - the 3.2 rebuild, checked by its sha256 - each DX text grows
-        # by at most its measured bound, under a fifteenth in characters
+        # by at most its measured bound, under a tenth in characters
         for name, base, replaced, inserted, sha256 in (
                 ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED,
                  READER_SYSTEM_DX_R32_SHA256),
@@ -1790,7 +1800,7 @@ class GrowthBoundTests(SimpleTestCase):
                 self.assertEqual((len(release_32), len(release_32.split())), (chars, words))
                 self.assertLessEqual(len(text), char_bound)
                 self.assertLessEqual(len(text.split()), word_bound)
-                self.assertLess(len(text) - chars, chars // 15)
+                self.assertLess(len(text) - chars, chars // 10)
 
 
 class AcceptanceFileTests(SimpleTestCase):
