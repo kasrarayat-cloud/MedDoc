@@ -9034,3 +9034,95 @@ with the Excel download and the reference facts, as release 4.1).
 
 (f) The AMA licence (D469) holds for the documents and their records: no CPT descriptor is reproduced beyond what the
 platform already prints; a code's basis is written in plain words.
+
+## Owner direction, 2026-12-03 — several specialties in one practice, and a Fable specialty check that stops a wrong-specialty document
+
+Given on 2026-12-03 in session 799ffbc5 (DECISIONS D572, 08:28Z), verbatim:
+
+> question if a company wants to use 2 category like Vein and beatric do we have option for this? also we have to have
+> soemthing like if company has GI only it should let ai check diff pdf related to diff category as soon as agent found
+> this pdf belong to other categoey it shoudl stop and tell the user
+
+The lead's record of it (D572): a practice has exactly one category today (`Workspace.category`), and the coder does
+not read the practice's specialty, so an orthopedic note uploaded to a GI practice is coded like any document. Built
+now, agents first (D568): (1) a practice may hold several specialties (one practice, one set of logins); (2) a Fable
+specialty check before coding on every upload - the document belongs to one of the practice's specialties: coded; to
+none: stopped before any coding or charge (a hold released) and the user told in plain words which specialty it looks
+like and what to do; unsure: the user confirms. A design panel came first (D573: three designs, two judges, one
+synthesized build specification, /home/claude/cpt-spec-20261203/DESIGN.md, with the told defaults in TOLD.md); the
+lead read the specification and started the build (D579), adding that the check's request effort is a setting, so the
+paid check can weigh cost against accuracy.
+
+The standing rules it is built under: D568 (agents first: Fable decides; code is plumbing, storage, access and small
+mechanical guards on an agent's output; never a word list or rule engine that decides); D566 and D567 (the house
+pattern for an automated judgment: independent Fable reads that must agree, a Fable referee when they disagree, a
+person only where the referee is unsure; claude-fable-5-2, the coder's model, through the existing eligible provider
+path); D546 and D549 (a document that is never coded is never charged; a doctor's signature is never blocked by
+billing); D458 (the owner is told defaults, never asked); D562 (Dictation serves every specialty).
+
+### Session interpretation, 2026-12-03 (799ffbc5, the building helper, on receipt) — recorded, not owner-ruled (DECISIONS D572, D573, D579)
+
+Built from the synthesized specification (design A with grafts from B and C; both judges' findings absorbed) on
+`feat/cpt-specialty-check-20261203` from main `9bb7aa36` (release 4 with Vein and Bariatrics). Where the code at the
+base disagrees with the specification, the code is the fact: the builder keeps the specification's intent and records
+each deviation with its reason in its BUILD.md.
+
+(a) Several specialties: one nullable list column on the workspace row (`Workspace.added_specialties`, in the order
+added); `Workspace.category` stays the practice's first specialty, so the release before (the switch-back) reads
+exactly what it reads today. An operator adds or removes a specialty on the practice's console page (a recent second
+factor, Requested by, audited); the first specialty cannot be removed. Provisioning is unchanged: one practice per
+specialty, one login one workspace (D390); a practice of several specialties is created with its first and given the
+others on its page. Its pages and report name every specialty ("A and B").
+
+(b) The check is three Fable reads inside the coding job, before the coder's first request, so every path to a coded
+and charged document passes it (a single upload, a pasted text, a bulk file's first round, a dictated note, Review
+again, Retry): read A the document with citations, read B the document as printed, read C a referee asked only when A
+and B do not settle it, told only their verdicts, specialty names and page numbers. Every request is the coder's own
+shape and model; the file name never reaches a read (the document's title is `Document`); the practice's name, the
+member, the date of service and the insurance are never sent. Automatic outcomes need two agreeing reads or a sure
+referee siding with one; every stop that names another specialty rests on words the provider cited from the document
+(or found in a pasted text); everything else waits for a person. A read that fails before answering fails the round
+with its own sentence, never charged, and a Retry runs the check again; a read whose outcome is unknown is never sent
+again and counts as no answer.
+
+(c) A stop is a failed round (kind `specialty`): never charged (billing's existing $0 row), the hold released,
+`studio/billing.py` unchanged. The person chooses "Code it" (the existing guarded Retry: charged once, at the price
+stored at upload, who and when recorded) or "Don't code it" (final, never charged; to code it later, upload it again).
+Only a person at the practice (an owner or a reviewer) chooses, never the review agent, an operator or a viewer. The
+check runs before a document's first coding only: never again once a round was written done or a person chose, and
+never on documents coded before the switch.
+
+(d) A dictated note signed with one of the practice's own note types is recorded as that specialty and not checked; a
+general note type's note is checked like a paste; signing is never held up (the check runs in the worker after the
+signing transaction commits). The dictation hand-off's one-line call lands with whichever of the two branches merges
+second.
+
+(e) `CPT_STUDIO_SPECIALTY_CHECK` off / record / on: off by default in settings (every existing request pin byte for
+byte, D-X-41), on from the installer's reviewed constant; record keeps the reads and never stops. The check's request
+effort is its own setting beside it (`CPT_STUDIO_SPECIALTY_CHECK_EFFORT`, the coder's effort when unset), so the lead's
+paid check can weigh cost against accuracy (D579). The check's AI cost is CPT Studio's, never the practice's, counted
+on the console's Spending page and outside the document's $25 coding ceiling, so every coder decision stays as it was.
+
+(f) The paid check is the lead's, on the owner's approval (D557, D562), one pair at a time, stopping at the first wrong
+outcome; no building session calls a provider. The mandatory adversarial pass (AGENTS.md: the clinical generation
+path) runs over the finished diff before merge.
+
+### The defaults the owner is told (TOLD.md; D458: told, not asked), verbatim
+
+1. Yes: one practice can now have several specialties, like Vein and Bariatrics, with one set of logins; we add or
+   remove them in the admin console, and the first one always stays.
+2. Before coding, two separate Fable checks read every upload (one file, a batch, or pasted text), and a third decides
+   when they disagree.
+3. If a document looks like another specialty, coding stops, nothing is charged, and the person sees which specialty
+   it looks like, with the document's own words.
+4. If the checks cannot tell, it also stops and the person decides.
+5. The person picks "Code it" (charged once, $8, like any document, and we record who and when) or "Don't code it"
+   (never charged; upload it again to code it later).
+6. Only a person at the practice can pick, never the review agent.
+7. A file holding notes of two specialties, one of them not the practice's, also stops.
+8. A dictated note made with one of the practice's own note types is not checked, one made with a general note type
+   is, and the doctor's signature is never held up.
+9. Documents coded before this change are never checked, and adding a specialty later does not re-check documents
+   already stopped.
+10. The check costs us about 20 to 75 cents of Fable a document, never the practice; it adds a minute or two before
+    coding, and one setting can turn it off or make it watch without stopping.
