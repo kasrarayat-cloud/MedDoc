@@ -25,8 +25,12 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import jobs, models
+from .fable import specialty as fable_specialty
 
 Run = models.ProviderRun
+# The runs the Spending page and the average document cost read: the coder's sends (jobs.PURPOSES) and, from D572, the
+# specialty check's reads - CPT Studio's AI cost, never the practice's, though they count against no coding ceiling
+SPENDING_PURPOSES = jobs.PURPOSES + fable_specialty.PURPOSES
 SETTLED = (Run.SUCCEEDED, Run.FAILED)
 MILLIONTH = Decimal('0.000001')
 
@@ -74,11 +78,11 @@ def run_day(run):
 
 
 def window_runs(days, now=None):
-    """The coding runs (jobs.PURPOSES) that were sent, are being sent or have an unknown outcome - the runs the Spending
+    """The coding runs (SPENDING_PURPOSES) that were sent, are being sent or have an unknown outcome - the runs the Spending
     page reads - whose day (run_day) falls in the window of ``days`` days ending today (UTC; None: every run). One
     statement when iterated; the document is read by its id alone, never its title."""
     first = window_start(days, now)
-    runs = Run.objects.filter(Q(sent=True) | Q(state__in=(Run.SENDING, Run.UNKNOWN)), purpose__in=jobs.PURPOSES)
+    runs = Run.objects.filter(Q(sent=True) | Q(state__in=(Run.SENDING, Run.UNKNOWN)), purpose__in=SPENDING_PURPOSES)
     if first is not None:
         # a run's day is its start's, else its creation's: both bounds read, so no run of the window is missed
         start = datetime.combine(first, dt_time.min, tzinfo=dt_timezone.utc)

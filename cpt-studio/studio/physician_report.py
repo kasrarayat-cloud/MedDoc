@@ -42,7 +42,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from . import customer, decisions, models
+from . import customer, decisions, models, specialty
 from . import physician_pdf as pdf
 
 DRAFT, APPROVED = models.ExportArtifact.DRAFT, models.ExportArtifact.APPROVED
@@ -284,7 +284,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     strip = (pdf.LabelledValue('Document', title),
              pdf.LabelledValue('Date of service', service_day(corrected['date'] if corrected else snap['service_date'])),
              pdf.LabelledValue('Insurance', INSURANCE_WORDS.get(context.get('insurance'))),
-             pdf.LabelledValue('Specialty', getattr(encounter.workspace.category, 'name', None) or None),
+             pdf.LabelledValue('Specialty', specialty.label(encounter.workspace) or None),  # D572: every one
              pdf.LabelledValue('Encounter', ref))
     review_title, review_items, notes = None, (), ()
     if kind == APPROVED:

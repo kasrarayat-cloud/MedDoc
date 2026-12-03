@@ -1,0 +1,562 @@
+"""A practice's specialties and the specialty check (the owner's D572; the build specification, DESIGN.md).
+
+A practice codes its first specialty (Workspace.category, which an earlier release reads alone) and the specialties an
+operator added on its console page (Workspace.added_specialties, one nullable list column on the workspace row, so the
+session and the shell read them at no statement: tests/test_r2_viewer.py). change() is their one writer; label() names
+them all ("A", "A and B", "A, B and C") wherever a page named the one specialty.
+
+The check runs in the code job, before the coder's first request (gate(), called by studio.jobs._code right after the
+document is prepared): every path to a coded and charged document passes there - an upload's first round, a bulk
+file's, a dictated note's, Review again, Retry, the answers and the automatic rounds - and it runs before a document's
+first coding only (the specification's D14). Three Fable reads (studio.fable.specialty: A the text with citations, B
+the pages as printed, C a referee told only their verdicts), each sent by studio.jobs._send - the member's Stop, the
+holds, the free count audited first, the ceiling, a provider slot, the run reserved before any network I/O - and kept
+out of studio.jobs.PURPOSES, so they never count against the coding ceiling and never hold back a Resume, a Retry or a
+switch-back. A paid read is reused for an identical request only (its sha256 carries the practice's specialties); an
+unknown or paid-but-unusable read is never sent again and counts as no answer; a read refused before it answered (busy,
+a hold, the document, the ceiling, a failed count) fails the round with the coder's own sentence, never charged, and a
+Retry checks again. The worker stopping is read before each send and once more before a pass goes on to the coder
+(ops/test_install_coding.py StopBoundTests).
+
+A stop is a failed round (failure kind state.SPECIALTY_STOP): billing writes its $0 row and ends the hold, with no
+change to studio.billing. Only a person at the practice chooses (practice_person): "Code it" is the existing guarded
+Retry (studio.jobs.retry calls code_it, which records who and when on the new round, never checked), "Don't code it" is
+leave() - final, never charged. A dictated note signed on one of the practice's own note types is recorded as that
+specialty and not checked (from_template, the dictation hand-off's one call).
+
+The record of a round's check (CodingRound.specialty_check) is content: it holds the verified words of the document,
+read by an operator only through the console's content opening (card), and never written to round.error, an audit row
+or a log. Its shape is version 1, every key present (null where it does not apply): v, mode, outcome, settled_by,
+practice, specialty, found, quote, page, why, reads {a, b, c}, person, chosen, repeated_from."""
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import timezone as dt_timezone
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.db import transaction
+from django.utils import timezone
+
+from . import audit, jobs, models, state
+from .fable import specialty as fable_specialty
+
+log = logging.getLogger(__name__)
+
+Round, Run, Workspace = models.CodingRound, models.ProviderRun, models.Workspace
+Read = fable_specialty.Read
+OFF, RECORD, ON = 'off', 'record', 'on'  # settings.SPECIALTY_CHECK_MODES, read by mode() alone
+MODES = (OFF, RECORD, ON)
+VERSION = 1
+OURS, OTHER, MIXED, UNSURE = fable_specialty.OURS, fable_specialty.OTHER, fable_specialty.MIXED, fable_specialty.UNSURE
+PERSON, TEMPLATE = 'person', 'template'  # a round's record of "Code it", and of a dictated note's own note type
+REPEATED = 'repeated'  # the backstop's settled_by: a stop copied onto a round made past start_round (D5)
+PASSED = (OURS, PERSON, TEMPLATE)  # the outcomes after which a document is coded and never checked again
+STOPS = (OTHER, MIXED, UNSURE)
+NOT_CODED = 'not_coded'  # a record's chosen.choice after "Don't code it"
+ADD, REMOVE = 'add', 'remove'  # the console act's two acts
+STOPPING = 'the worker is stopping'  # jobs.Requeue's reason when the worker was asked to stop (F1)
+
+# --- what a person at the practice reads (the specification, 7.1) ---------------------------------------------------
+_CHOOSE = " Nothing was coded or charged. If it is your practice's document, choose Code it. If not, choose Don't code it."
+_CHOOSE_PART = (' Nothing was coded or charged. To code only your part, choose Don\'t code it and upload that part on its '
+                'own. To code all of it, choose Code it.')
+STOP_OTHER = 'Stopped before coding: this looks like {found}, but your practice codes {practice}.' + _CHOOSE
+STOP_OTHER_UNNAMED = 'Stopped before coding: this does not look like {practice}, which your practice codes.' + _CHOOSE
+STOP_MIXED = ('Stopped before coding: part of this document looks like {found}, but your practice codes {practice}.'
+              + _CHOOSE_PART)
+STOP_MIXED_UNNAMED = ('Stopped before coding: part of this document does not look like {practice}, which your practice '
+                      'codes.' + _CHOOSE_PART)
+STOP_UNSURE = 'Stopped before coding: CPT Studio could not tell whether this document is {practice}.' + _CHOOSE
+STOP_NO_ANSWER = 'Stopped before coding: the specialty check got no answer it could use.' + _CHOOSE
+NOT_CODED_TEXT = "Not coded: your practice chose Don't code it. It is never charged. To code it, upload it again."
+
+# --- what an operator reads (the specification, 7.6) ------------------------------------------------------------------
+ADDED_DONE = ("The specialty was added. Documents checked from now on may be of it. Documents stopped before keep "
+              "waiting for the practice's choice.")
+REMOVED_DONE = ('The specialty was removed. Documents already coded keep their codes. Documents checked from now on are '
+                'stopped if they are of it.')
+CHOOSE_SPECIALTY = 'Choose a specialty.'
+ALREADY_CODES = 'This practice already codes {name}.'
+FIRST_STAYS = "{name} is this practice's first specialty, so it stays."
+DOES_NOT_CODE = 'This practice does not code {name}.'
+CLOSED_PRACTICE = 'This practice is closed, so its specialties do not change.'
+OUTCOME_LINES = {
+    (OURS, fable_specialty.AGREED): 'Belongs: the two readings agreed.',
+    (OURS, fable_specialty.BY_REFEREE): 'Belongs: the referee decided.',
+    OTHER: 'Stopped: looks like {found}.',
+    'other-unnamed': "Stopped: looks like none of the practice's specialties.",
+    MIXED: 'Stopped: part looks like {found}.',
+    'mixed-unnamed': "Stopped: part looks like none of the practice's specialties.",
+    UNSURE: 'Stopped: could not tell.',
+    PERSON: 'Coded: {person} chose Code it, {time} UTC.',
+    NOT_CODED: "Not coded: {person} chose Don't code it, {time} UTC.",
+    TEMPLATE: 'From the dictation template: {name}.',
+    RECORD: 'Recorded only: the check did not stop it.',
+    REPEATED: 'Stopped again: the stop of coding review {number} repeated, nothing sent.',
+}
+READ_ROLES = (('a', "Reading 1 (the document's text)"), ('b', 'Reading 2 (the printed pages)'), ('c', 'Referee'))
+
+
+def mode() -> str:
+    """The check's switch (settings.SPECIALTY_CHECK, read here alone): 'off' sends nothing and every request is release
+    4's; 'record' runs the check and never stops a document; 'on' stops one. A value outside MODES - which only an
+    override in a test could give, settings.py refusing it at import - is refused."""
+    value = getattr(settings, 'SPECIALTY_CHECK', OFF)
+    if value not in MODES:
+        raise ImproperlyConfigured(f'SPECIALTY_CHECK must be one of {", ".join(MODES)}, not {value!r}.')
+    return value
+
+
+# --- a practice's specialties -----------------------------------------------------------------------------------------
+
+def _added(workspace) -> list:
+    """The specialties ``workspace`` codes beside its first, in the order added: each a slug CPT Studio codes, never the
+    first's, never twice (change() writes nothing else; anything else is read as not added)."""
+    value = getattr(workspace, 'added_specialties', None)
+    first = workspace.category.slug
+    out = []
+    for slug in value if isinstance(value, list) else ():
+        if isinstance(slug, str) and slug in fable_specialty.SUBJECTS and slug != first and slug not in out:
+            out.append(slug)
+    return out
+
+
+def held(workspace) -> list:
+    """Every specialty ``workspace`` codes: its first (its category's slug), then those added, in the order added."""
+    return [workspace.category.slug, *_added(workspace)]
+
+
+def names(workspace) -> list:
+    """The names of held(workspace): the first's its category's own name, each added one CPT Studio's
+    (fable_specialty.SUBJECTS, held equal to provision.SPECIALTIES' names)."""
+    return [workspace.category.name, *(fable_specialty.SUBJECTS[slug][0] for slug in _added(workspace))]
+
+
+def joined(items) -> str:
+    """One name alone; two as "A and B"; three or more as "A, B and C"."""
+    items = list(items)
+    if len(items) < 2:
+        return items[0] if items else ''
+    return f'{", ".join(items[:-1])} and {items[-1]}'
+
+
+def label(workspace) -> str:
+    """The practice's specialties as every page names them (the session, the shell, the report, the console): its one
+    name when it codes one specialty - exactly what those pages said before - else the names joined."""
+    return joined(names(workspace))
+
+
+def practice(workspace) -> list:
+    """[(slug, name)] of the practice's specialties as the check's requests name them: in SUBJECTS order, with a slug
+    CPT Studio does not code (a test's synthetic category) last, by slug - so the order of adding never changes a
+    request. Names are CPT Studio's own (SUBJECTS), else the category's."""
+    order = list(fable_specialty.SUBJECTS)
+    pairs = {slug: fable_specialty.SUBJECTS[slug][0] for slug in _added(workspace)}
+    first = workspace.category
+    pairs[first.slug] = fable_specialty.SUBJECTS[first.slug][0] if first.slug in fable_specialty.SUBJECTS else first.name
+    return sorted(pairs.items(), key=lambda item: ((0, order.index(item[0]), '') if item[0] in fable_specialty.SUBJECTS
+                                                   else (1, 0, item[0])))
+
+
+class ChangeRefused(Exception):
+    """change() declined: ``message`` is the operator's sentence (the specification, 7.6), ``status`` its answer."""
+
+    def __init__(self, message, status=409):
+        super().__init__(message)
+        self.message, self.status = message, status
+
+
+def change(workspace, act, slug) -> list:
+    """The one writer of Workspace.added_specialties (the console's act, studio.console.specialties, under provisioning's
+    lock and the workspace row's NO KEY UPDATE lock): ``act`` ADD or REMOVE of ``slug``, one of CPT Studio's specialties.
+    The first specialty never moves (an earlier release reads it alone). Writes the list (None when empty) and returns
+    it; ChangeRefused, writing nothing, for an unknown act or slug, a closed practice, a specialty it already codes, its
+    first, or one it does not code. It never stops or starts anything: a document already checked keeps its outcome."""
+    if act not in (ADD, REMOVE) or not isinstance(slug, str) or slug not in fable_specialty.SUBJECTS:
+        raise ChangeRefused(CHOOSE_SPECIALTY, 400)
+    if workspace.closed_at is not None:
+        raise ChangeRefused(CLOSED_PRACTICE)
+    name = fable_specialty.SUBJECTS[slug][0]
+    current = held(workspace)
+    added = current[1:]
+    if act == ADD:
+        if slug in current:
+            raise ChangeRefused(ALREADY_CODES.format(name=name))
+        added = [*added, slug]
+    else:
+        if slug == current[0]:
+            raise ChangeRefused(FIRST_STAYS.format(name=workspace.category.name))
+        if slug not in added:
+            raise ChangeRefused(DOES_NOT_CODE.format(name=name))
+        added = [item for item in added if item != slug]
+    Workspace.objects.filter(pk=workspace.pk).update(added_specialties=added or None)
+    workspace.added_specialties = added or None
+    return added
+
+
+def workspace_card(workspace) -> dict:
+    """The console's Specialties card (ops_workspace.html): the first specialty, each added one and the specialties that
+    can still be added - from the row as loaded, no statement."""
+    added = _added(workspace)
+    taken = {workspace.category.slug, *added}
+    return {'first': workspace.category.name,
+            'added': [(slug, fable_specialty.SUBJECTS[slug][0]) for slug in added],
+            'addable': [(slug, name) for slug, (name, _subjects) in fable_specialty.SUBJECTS.items() if slug not in taken],
+            'closed': workspace.closed_at is not None}
+
+
+# --- the record of a round's check ----------------------------------------------------------------------------------
+
+def _iso(moment) -> str:
+    return moment.astimezone(dt_timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
+
+
+def _record(current, outcome, settled_by, practice_slugs, *, specialty=None, found=(), quote=None, page=None, why='',
+            reads=None, person=None, chosen=None, repeated_from=None) -> dict:
+    """A round's record, version 1, every key present (module docstring)."""
+    return {'v': VERSION, 'mode': current, 'outcome': outcome, 'settled_by': settled_by,
+            'practice': list(practice_slugs), 'specialty': specialty, 'found': list(found), 'quote': quote,
+            'page': page, 'why': why, 'reads': reads if reads is not None else {'a': None, 'b': None, 'c': None},
+            'person': person, 'chosen': chosen, 'repeated_from': repeated_from}
+
+
+def _stored(round_) -> dict:
+    return round_.specialty_check if isinstance(getattr(round_, 'specialty_check', None), dict) else {}
+
+
+def _passed(record) -> bool:
+    """Whether a round's record lets its document be coded without another check: a pass, a person's "Code it", the
+    note type a doctor chose, or a decision made in record mode (which never stops)."""
+    return isinstance(record, dict) and (record.get('outcome') in PASSED or record.get('mode') == RECORD)
+
+
+def stop_text(record, workspace) -> str:
+    """The stop's sentence (round.error; the specification, 7.1): the specialties named from server data, never a word
+    of the document - the quote is added only where the page reads the record (studio.customer)."""
+    practice_names = label(workspace)
+    found = ' or '.join(fable_specialty.SUBJECTS[slug][0] for slug in record.get('found') or ()
+                        if slug in fable_specialty.SUBJECTS)
+    outcome = record.get('outcome')
+    if outcome == OTHER:
+        return (STOP_OTHER if found else STOP_OTHER_UNNAMED).format(found=found, practice=practice_names)
+    if outcome == MIXED:
+        return (STOP_MIXED if found else STOP_MIXED_UNNAMED).format(found=found, practice=practice_names)
+    if record.get('why') == fable_specialty.NO_ANSWER:
+        return STOP_NO_ANSWER
+    return STOP_UNSURE.format(practice=practice_names)
+
+
+def quote_of(round_):
+    """(the verified words, their page or None) a stopped round shows its practice - a round failed state.SPECIALTY_STOP
+    whose record names another specialty's care with words the check verified in the document - else None. Read from
+    the column already loaded: no statement."""
+    if round_ is None or round_.state != Round.FAILED or round_.failure_kind != state.SPECIALTY_STOP:
+        return None
+    record = _stored(round_)
+    quote = record.get('quote')
+    if record.get('outcome') not in (OTHER, MIXED) or not isinstance(quote, str) or not quote.strip():
+        return None
+    page = record.get('page')
+    return quote, (page if type(page) is int else None)
+
+
+# --- the check: the gate in the code job (the specification, 5.1) -----------------------------------------------------
+
+class _Missing(Exception):
+    """A read's outcome could not be recorded (jobs._send's ``refused`` with UNKNOWN): it may have reached the vendor,
+    so it is never sent again and counts as no answer."""
+
+
+def _refused(round_, kind, **_unused):
+    """The check's ``refused`` for jobs._send: an outcome that could not be recorded is a missing read; a standing hold,
+    the ceiling or a failed count fails the round with the coder's own sentence (jobs._fail), never charged."""
+    if kind == jobs.UNKNOWN:
+        raise _Missing(kind)
+    jobs._fail(round_, kind)
+
+
+def _kept(round_, purpose, request):
+    """The newest run of ``purpose`` on the round's revision made for exactly this request (its sha256): one statement,
+    on the revision's foreign-key index. A Resume, a requeue and a Retry of the same revision with the same practice
+    set reuse it; a set changed meanwhile builds another request and reads afresh."""
+    return (Run.objects.filter(revision_id=round_.revision_id, purpose=purpose, request_sha256=request.sha256)
+            .order_by('-created_at', '-pk').first())
+
+
+def _never_again(run) -> bool:
+    """Whether ``run`` may have been billed with no usable answer, so it is never sent again: an unknown outcome no
+    operator reconciled, one still marked sending, or a failure that answered with usage (declined, too long)."""
+    if run.state == Run.UNKNOWN:
+        return run.reconciled_at is None
+    if run.state == Run.SENDING:
+        return True
+    return run.state == Run.FAILED and bool(run.sent) and bool(run.usage)
+
+
+def _read(job, round_, purpose, request, document, coder, slugs) -> Read:
+    """One read: a paid one reused, an unknown one never sent again, else sent through jobs._send (after the worker's
+    stopping is read: F1). A read whose send was refused before it answered fails the round with that run's own kind
+    (jobs._settled), never charged; a Retry sends it again."""
+    kept = _kept(round_, purpose, request)
+    if kept is not None and kept.state == Run.SUCCEEDED:
+        run = kept
+    elif kept is not None and _never_again(kept):
+        return Read.missing(kept, fable_specialty.UNKNOWN_RUN)
+    else:
+        if jobs.worker_stopping():
+            raise jobs.Requeue(STOPPING)
+        try:
+            run = jobs._send(job, round_, purpose, request, coder, refused=_refused)
+        except _Missing:
+            return Read.missing(None, fable_specialty.UNKNOWN_RUN)
+    if run.state == Run.SUCCEEDED:
+        try:
+            message = jobs.stored_message(run)
+        except ValueError:
+            return Read.missing(run, fable_specialty.UNREADABLE)
+        return fable_specialty.read_answer(message, purpose=purpose, practice_slugs=slugs, document=document, run=run)
+    if _never_again(run):
+        return Read.missing(run, fable_specialty.UNKNOWN_RUN if run.state in (Run.UNKNOWN, Run.SENDING)
+                            else fable_specialty.UNUSABLE)
+    jobs._settled(round_, run, document)  # fails the round with the run's own kind
+    raise jobs.StageFailure(jobs.failure_text(jobs.FAILED))  # never reached: _settled fails a run that did not succeed
+
+
+def _fail_from(round_, record, workspace):
+    """End ``round_`` as stopped by the check: its record's sentence, failure kind state.SPECIALTY_STOP."""
+    jobs._fail(round_, state.SPECIALTY_STOP, text=stop_text(record, workspace))
+
+
+def gate(job, round_, document, coder):
+    """The check (the specification, 5.1), between the document's preparation and the coder's first request: returns
+    to code on, or raises jobs.StageFailure (the stop, or a read refused before it answered), jobs.Requeue (the worker
+    is stopping, or no provider slot) or jobs.StageCancelled (the member's Stop)."""
+    current = mode()
+    if current == OFF:
+        return  # 1. off: every request is release 4's
+    own = _stored(round_)
+    if own:  # 2. the round's own record: a Resume or a requeue after it was written
+        if _passed(own):
+            return
+        if own.get('outcome') in STOPS and own.get('mode') == ON and current == ON:
+            # a crash came between the record and the fail: fail exactly as the decision did, sending nothing
+            _fail_from(round_, own, Workspace.objects.select_related('category').get(pk=job.encounter.workspace_id))
+    if round_.reader_run_id is not None:
+        return  # 3. begun before the switch: it already has a reader run
+    earlier = list(Round.objects.filter(encounter_id=round_.encounter_id, number__lt=round_.number)
+                   .order_by('-number').values('number', 'state', 'failure_kind', 'error', 'specialty_check'))
+    if any(row['state'] == Round.DONE for row in earlier) or any(_passed(row['specialty_check']) for row in earlier):
+        return  # 4. coded before, or a pass, a person's choice or the doctor's note type before
+    newest = earlier[0] if earlier else None
+    if (newest is not None and newest['state'] == Round.FAILED
+            and newest['failure_kind'] in (state.SPECIALTY_STOP, state.SPECIALTY_NOT_CODED)):
+        # 5. the backstop (D5): a round made past start_round after a stop copies the stop and sends nothing
+        copied = newest['specialty_check'] if isinstance(newest['specialty_check'], dict) else {}
+        record = _record(current, copied.get('outcome') if copied.get('outcome') in STOPS else UNSURE, REPEATED,
+                         copied.get('practice') if isinstance(copied.get('practice'), list) else [])
+        record.update({key: copied[key] for key in ('found', 'quote', 'page', 'why', 'reads', 'chosen') if key in copied})
+        record['repeated_from'] = newest['number']
+        jobs._update_round(round_, specialty_check=record)
+        audit.record(job.encounter.workspace, 'specialty.checked', encounter=job.encounter, round=str(round_.pk),
+                     outcome=record['outcome'], settled_by=REPEATED, mode=current, practice=record['practice'],
+                     found=record['found'])
+        jobs._fail(round_, newest['failure_kind'], text=newest['error'] or None)
+    # 6. the practice's specialties, as the check is asked about them now
+    workspace = Workspace.objects.select_related('category').get(pk=job.encounter.workspace_id)
+    asked = practice(workspace)
+    slugs = [slug for slug, _name in asked]
+    effort = settings.SPECIALTY_CHECK_EFFORT
+
+    def read(purpose, **told):
+        made = fable_specialty.request(document, purpose=purpose, practice=asked, effort=effort, **told)
+        shown = fable_specialty.variant(document, citations=purpose != fable_specialty.PAGES)
+        return _read(job, round_, purpose, made, shown, coder, slugs)
+    a = read(fable_specialty.TEXT)  # 7. the two reads, one after the other
+    b = read(fable_specialty.PAGES)
+    decision = fable_specialty.decide(a, b)  # 8. the agreement rule; the referee only when it needs one
+    c = None
+    if decision.needs_referee:
+        c = read(fable_specialty.REFEREE, a=a, b=b)
+        decision = fable_specialty.decide(a, b, c)
+    record = _record(current, decision.outcome, decision.settled_by, slugs, specialty=decision.specialty,
+                     found=decision.found if decision.outcome in (OTHER, MIXED) else (),
+                     quote=decision.quote if decision.outcome in (OTHER, MIXED) else None,
+                     page=decision.page if decision.outcome in (OTHER, MIXED) else None, why=decision.why,
+                     reads={'a': fable_specialty.answer_json(a), 'b': fable_specialty.answer_json(b),
+                            'c': fable_specialty.answer_json(c)})
+    jobs._update_round(round_, specialty_check=record)  # 9. the record, then the audit row: fixed words only
+    audit.record(workspace, 'specialty.checked', encounter=job.encounter, round=str(round_.pk),
+                 outcome=record['outcome'], settled_by=record['settled_by'], mode=current, practice=slugs,
+                 found=record['found'])
+    if decision.passes or current == RECORD:
+        if jobs.worker_stopping():
+            raise jobs.Requeue(STOPPING)  # F1: a parked worker never goes on to the coder's two sends after a check
+        return
+    _fail_from(round_, record, workspace)
+
+
+# --- the person's choices (the specification, 5.3) --------------------------------------------------------------------
+
+def practice_person(encounter, user) -> bool:
+    """Whether ``user`` may choose for a document the check stopped: a person's account (never an automated agent)
+    holding an active owner or reviewer membership of the document's practice. One statement; none for an account
+    known to be no person's."""
+    if user is None or getattr(user, 'actor_kind', None) != models.User.HUMAN:
+        return False
+    return models.Membership.objects.filter(
+        user_id=user.pk, workspace_id=encounter.workspace_id, active=True,
+        role__in=(models.Membership.OWNER, models.Membership.REVIEWER), user__is_active=True,
+        user__actor_kind=models.User.HUMAN).exists()
+
+
+def code_it(locked, stopped, new, user):
+    """"Code it": the round a person's Retry made after a stop (jobs.retry, in its transaction) carries that person's
+    record - who, when, after which round - so it is never checked, and the act is audited with its actor. It starts
+    nothing (jobs.retry did, inside the billing guard)."""
+    stored = _stored(stopped)
+    asked = stored.get('practice') if isinstance(stored.get('practice'), list) else []
+    record = _record(mode(), PERSON, PERSON, asked,
+                     person={'by': str(user.pk), 'at': _iso(timezone.now()), 'after': stopped.number})
+    jobs._update_round(new, specialty_check=record)
+    audit.record(locked.workspace, 'specialty.code_it', encounter=locked, actor=user, round=str(new.pk),
+                 number=new.number, after=stopped.number)
+    return new
+
+
+def leave(encounter, user):
+    """"Don't code it" (POST /api/encounters/<id>/not-coded): final - the stopped round's failure kind becomes
+    state.SPECIALTY_NOT_CODED, its sentence NOT_CODED_TEXT, its record names who chose and when - and audited. It moves
+    no money (billing reads a round's state, number and finished_at alone), so it needs no billing guard and a closed
+    practice may still choose it. jobs.Refused, writing nothing: a destroyed document, a document busy, one not waiting
+    for the choice, or anyone but a person at the practice. Returns the document's state now: state.NOT_CODED."""
+    with transaction.atomic():
+        locked = jobs._locked(encounter)
+        if locked.destroyed_at is not None:
+            raise jobs.Refused(jobs.DESTROYED_MESSAGE)
+        if jobs.busy(locked):
+            raise jobs.Refused(jobs.BUSY_MESSAGE)
+        round_ = jobs.latest_round(locked)
+        if round_ is None or round_.state != Round.FAILED or round_.failure_kind != state.SPECIALTY_STOP:
+            raise jobs.Refused(jobs.SPECIALTY_NOT_WAITING)
+        if not practice_person(locked, user):
+            raise jobs.Refused(jobs.SPECIALTY_PRACTICE_ONLY)
+        chosen = {'choice': NOT_CODED, 'by': str(user.pk), 'at': _iso(timezone.now())}
+        jobs._update_round(round_, failure_kind=state.SPECIALTY_NOT_CODED, error=NOT_CODED_TEXT,
+                           specialty_check={**_stored(round_), 'chosen': chosen})
+        audit.record(locked.workspace, 'specialty.not_coded', encounter=locked, actor=user, round=str(round_.pk),
+                     number=round_.number)
+        return state.refresh(locked)
+
+
+def from_template(encounter, slug) -> bool:
+    """The dictation hand-off's one call (in the signing transaction, right after intake.create_encounter): a note
+    signed on a note type of ``slug``, one of the practice's own specialties, is recorded as that specialty on its
+    first round, still queued with no record, so the check never runs on it; True. Any other slug - the general set's,
+    a removed specialty's, a note type that could not be loaded, None - changes nothing: False, and the note is checked
+    like a paste. Two statements and one update; it never raises for its input and never holds the signature up."""
+    if not isinstance(slug, str) or not slug:
+        return False
+    workspace = Workspace.objects.select_related('category').get(pk=encounter.workspace_id)
+    if slug not in held(workspace):
+        return False
+    first = Round.objects.filter(encounter_id=encounter.pk, number=1, state=Round.QUEUED).first()
+    if first is None or _stored(first):
+        return False
+    record = _record(mode(), TEMPLATE, TEMPLATE, [item for item, _name in practice(workspace)], specialty=slug)
+    jobs._update_round(first, specialty_check=record)
+    audit.record(workspace, 'specialty.template', encounter=encounter, round=str(first.pk), specialty=slug)
+    return True
+
+
+# --- the console (the specification, 5.6 and 7.6) ----------------------------------------------------------------------
+
+def runs_of(encounter) -> list:
+    """The check's runs of ``encounter``, oldest first: one statement (its foreign-key index), as bulk's date runs."""
+    return list(Run.objects.filter(encounter_id=encounter.pk, purpose__in=fable_specialty.PURPOSES)
+                .select_related('reconciled_by').order_by('created_at', 'pk'))
+
+
+def _outcome_line(record, people) -> str:
+    outcome, settled = record.get('outcome'), record.get('settled_by')
+    found = ' or '.join(fable_specialty.SUBJECTS[slug][0] for slug in record.get('found') or ()
+                        if slug in fable_specialty.SUBJECTS)
+    chosen = record.get('chosen') if isinstance(record.get('chosen'), dict) else None
+    if chosen is not None:
+        return OUTCOME_LINES[NOT_CODED].format(person=people.get(chosen.get('by'), 'Someone'),
+                                               time=_shown_time(chosen.get('at')))
+    if settled == REPEATED:
+        return OUTCOME_LINES[REPEATED].format(number=record.get('repeated_from'))
+    if outcome == PERSON:
+        person = record.get('person') if isinstance(record.get('person'), dict) else {}
+        return OUTCOME_LINES[PERSON].format(person=people.get(person.get('by'), 'Someone'),
+                                            time=_shown_time(person.get('at')))
+    if outcome == TEMPLATE:
+        return OUTCOME_LINES[TEMPLATE].format(name=fable_specialty.SUBJECTS.get(record.get('specialty'),
+                                                                                (record.get('specialty'),))[0])
+    if record.get('mode') == RECORD:
+        return OUTCOME_LINES[RECORD]
+    if outcome == OURS:
+        return OUTCOME_LINES.get((OURS, settled), OUTCOME_LINES[(OURS, fable_specialty.AGREED)])
+    if outcome in (OTHER, MIXED):
+        return (OUTCOME_LINES[outcome].format(found=found) if found
+                else OUTCOME_LINES[f'{outcome}-unnamed'])
+    return OUTCOME_LINES[UNSURE]
+
+
+def _shown_time(value) -> str:
+    return value.replace('T', ' ').rstrip('Z') if isinstance(value, str) else ''
+
+
+def card(rounds, *, content: bool):
+    """The console's Specialty check card of a document (ops_encounter.html), from its rounds as the page read them,
+    newest first: the newest round carrying a record - checked against which specialties, its outcome, who settled it,
+    the three reads (role, verdict, specialty named, words verified) and who chose and when - with, for a person's
+    "Code it", the stop it followed. The verified words only with the content open (``content``). None when no round
+    carries a record. One statement, for the names of the people who chose, only when someone did."""
+    rounds = list(rounds)
+    by_number = {item.number: item for item in rounds}
+    newest = next((item for item in rounds if _stored(item)), None)
+    if newest is None:
+        return None
+    record = _stored(newest)
+    stop_round = newest
+    if record.get('outcome') == PERSON:
+        after = (record.get('person') or {}).get('after') if isinstance(record.get('person'), dict) else None
+        stop_round = by_number.get(after, newest)
+    shown = _stored(stop_round)
+    ids = {value.get('by') for value in (record.get('person'), record.get('chosen'), shown.get('chosen'))
+           if isinstance(value, dict) and isinstance(value.get('by'), str)}
+    people = {}
+    if ids:
+        valid = [ident for ident in ids if _uuid_text(ident)]
+        people = {str(user.pk): user.label() for user in models.User.objects.filter(pk__in=valid)}
+    reads = shown.get('reads') if isinstance(shown.get('reads'), dict) else {}
+    rows = []
+    for key, role in READ_ROLES:
+        entry = reads.get(key)
+        if not isinstance(entry, dict):
+            continue
+        slug = entry.get('practice_specialty') or entry.get('other_specialty')
+        named = (fable_specialty.NONE_NAME if slug == fable_specialty.NONE
+                 else fable_specialty.SUBJECTS.get(slug, (slug or '',))[0])
+        rows.append({'role': role, 'verdict': entry.get('verdict') or 'no usable answer', 'named': named,
+                     'verified': bool(entry.get('quote_ok')), 'why': entry.get('why') or '',
+                     'sure': entry.get('sure')})
+    asked = [fable_specialty.SUBJECTS.get(slug, (slug,))[0] for slug in record.get('practice') or ()]
+    quote = shown.get('quote') if isinstance(shown.get('quote'), str) else None
+    return {'round': newest.number, 'stop_round': stop_round.number if stop_round is not newest else None,
+            'checked_against': joined(asked), 'outcome': _outcome_line(record, people),
+            'stop_outcome': _outcome_line(shown, people) if stop_round is not newest else None,
+            'settled_by': record.get('settled_by') or '', 'mode': record.get('mode') or '', 'reads': rows,
+            'has_quote': quote is not None, 'quote': quote if content else None,
+            'page': shown.get('page') if content else None}
+
+
+def _uuid_text(value) -> bool:
+    try:
+        uuid.UUID(str(value))
+    except (TypeError, ValueError, AttributeError):
+        return False
+    return True

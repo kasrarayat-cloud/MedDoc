@@ -12,6 +12,8 @@ read (studio.operator.operator_view).
     GET  /ops/workspaces                    every workspace with its specialty, people and documents; the create form
     POST /ops/workspaces/new                a workspace for a specialty that exists
     GET  /ops/workspaces/<workspace>        one workspace's people, with the same acts, and the add form for it
+    POST /ops/workspaces/<workspace>/specialties   D572: a specialty added to or removed from the practice (its first
+                                            stays): act add|remove, specialty, requested_by
     GET  /ops/spending                      the coding runs' estimated cost by day, workspace and document
     GET  /ops/activity                      every audit event of every workspace, newest first (workspace and kind filters)
     GET  /ops/activity/sign-ins             every sign-in attempt, newest first
@@ -29,8 +31,9 @@ What it never does:
 
 Every act is audited in the workspace it concerns, with ids, values and counts and never a password:
 operator.member_added, operator.role_changed, operator.password_reset, operator.access_off, operator.access_on,
-operator.workspace_created. Those rows name no encounter, so the customer's activity (studio.customer.activity_json, an
-encounter's own events) never shows them. Adding a person and creating a workspace take provisioning's own lock
+operator.workspace_created, and from D572 operator.specialty_added and operator.specialty_removed. Those rows name no
+encounter, so the customer's activity (studio.customer.activity_json, an encounter's own events) never shows them.
+Adding a person, creating a workspace and changing its specialties take provisioning's own lock
 (studio/management/commands/provision.py PROVISION_LOCK), so a console act and a provisioning run never interleave, and a
 new workspace's name is Latin letters, digits and a few marks, stored exactly as typed, follows provisioning's rules, and
 reads alike no other workspace's.
@@ -57,7 +60,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
-from . import audit, jobs, models, paging, read_audit, security_events, session_store, spend
+from . import audit, jobs, models, paging, read_audit, security_events, session_store, specialty, spend
 from .fable import pricing
 from .management.commands import provision
 from .operator import _methods as methods
@@ -108,6 +111,9 @@ DONE = {
                       'comes back.'),
     'same-access': 'Access was already that way: nothing changed.',
     'created': 'The workspace was created. Add its people below.',
+    # D572: a practice's specialties (studio.specialty.change)
+    'specialty-added': specialty.ADDED_DONE,
+    'specialty-removed': specialty.REMOVED_DONE,
     'unlocked': 'The sign-in delay was cleared. The person can sign in again at once.',
 }
 # Release 1, C3 (ADM-14 (7)): every act that changes access asks who at the practice requested it - the practice's
@@ -120,7 +126,10 @@ KINDS = {
     # provider.counting (release 1, D4: Lane 4's record of a token count, before each send) belongs to the coding view
     'coding': ('Coding reviews', ('coding.round_queued', 'coding.round_done', 'coding.round_failed', 'pipeline.stopped',
                                   'pipeline.resumed', 'provider.counting', 'provider.sending', 'provider.finished',
-                                  'provider.count_failed', 'provider.reconciled')),
+                                  'provider.count_failed', 'provider.reconciled',
+                                  # D572: the specialty check and the practice's choices after a stop
+                                  'specialty.checked', 'specialty.code_it', 'specialty.not_coded',
+                                  'specialty.template')),
     'decisions': ('Approvals and rejections', ('decision.recorded',)),
     'answers': ('Answers', ('answers.recorded',)),
     'downloads': ('Reports made', ('export.created',)),
@@ -150,6 +159,13 @@ EVENT_LABELS = {
     'operator.access_off': 'Access turned off',
     'operator.access_on': 'Access turned on',
     'operator.workspace_created': 'Workspace created',
+    # D572: a practice's specialties, the specialty check, and the practice's choices after a stop
+    'operator.specialty_added': 'Specialty added',
+    'operator.specialty_removed': 'Specialty removed',
+    'specialty.checked': 'Specialty checked',
+    'specialty.code_it': 'Coded after a specialty stop',
+    'specialty.not_coded': 'Not coded after a specialty stop',
+    'specialty.template': 'Specialty from the dictation template',
     'operator.signin_cleared': 'Sign-in delay cleared',
     # release 1: the practice's own acts (C4) and a report asked for again (C5)
     'member.access_off': 'Access turned off by an owner',
@@ -289,6 +305,8 @@ def _workspace_context(workspace, **extra) -> dict:
     from . import billing_console  # here, not at the top: studio.billing_console reads this module (lane BS's)
     return _context('workspaces', workspace=workspace, rows=membership_rows(workspace.memberships.all(), operator_ids()),
                     documents=workspace.encounters.filter(destroyed_at__isnull=True).count(),
+                    # D572: the practice's specialties, named on the lead line, and their card - from the row as read
+                    specialty_label=specialty.label(workspace), specialties=specialty.workspace_card(workspace),
                     # release 4 (lane S0's slot; lane BS's fragment ops_billing_card.html): the Billing card, or None
                     billing_card=billing_console.workspace_card(workspace), **extra)
 
@@ -622,6 +640,8 @@ def _workspaces_context(**extra) -> dict:
                           documents=Count('encounters', distinct=True,
                                           filter=Q(encounters__destroyed_at__isnull=True)))
                 .order_by('name', 'pk'))
+    for row in rows:  # D572: every specialty a practice codes, read with its row (no statement)
+        row.specialty_label = specialty.label(row)
     return _context('workspaces', workspaces=[row for row in rows if row.closed_at is None],
                     closed=[row for row in rows if row.closed_at is not None],
                     categories=list(Category.objects.order_by('name', 'pk')), **extra)
@@ -766,6 +786,37 @@ def workspace_page(request, workspace_id):
                   _workspace_context(workspace, done=DONE.get(request.GET.get('done', ''))))
 
 
+@operator_view
+@methods('POST')
+@requires_recent_second_factor()
+def specialties(request, workspace_id):
+    """D572: a specialty added to or removed from a practice (act add or remove, specialty: one of
+    provision.SPECIALTIES) - its first stays, an earlier release reading it alone. Who at the practice asked for it is
+    required and recorded (C3). Under provisioning's lock (_lock) and the workspace row's own NO KEY UPDATE lock - no
+    other row, so an audit row's or a settle's KEY SHARE on it is never waited on - studio.specialty.change writes it,
+    and operator.specialty_added or operator.specialty_removed records it with the slug and who asked. A refusal
+    re-renders the workspace page with its sentence and writes nothing. It never stops or starts a document: one
+    already checked keeps its outcome, and one stopped keeps waiting for the practice's choice."""
+    workspace = _workspace(workspace_id)
+    try:
+        requested_by = _requested_by(request)
+        act, slug = request.POST.get('act', ''), request.POST.get('specialty', '')
+        if slug not in provision.SPECIALTIES:
+            raise Refused(specialty.CHOOSE_SPECIALTY)
+        with transaction.atomic():
+            _lock()
+            locked = Workspace.objects.select_for_update(no_key=True).get(pk=workspace.pk)
+            try:
+                specialty.change(locked, act, slug)
+            except specialty.ChangeRefused as exc:
+                raise Refused(exc.message, exc.status) from None
+            audit.record(locked, 'operator.specialty_added' if act == specialty.ADD else 'operator.specialty_removed',
+                         actor=request.user, category=slug, requested_by=requested_by)
+    except Refused as exc:
+        return _refused(request, exc, _workspace(workspace_id))
+    return see_other(f'/ops/workspaces/{workspace.pk}?done=specialty-{"added" if act == specialty.ADD else "removed"}')
+
+
 # --- spending ----------------------------------------------------------------------------------------------------------
 
 CENT = Decimal('0.01')
@@ -894,8 +945,8 @@ def upload_figures(runs) -> dict:
 
 
 def spending(now=None, range_=DEFAULT_RANGE) -> dict:
-    """Every coding run (the reader's and the checker's: jobs.PURPOSES) that was sent, is being sent or has an unknown
-    outcome, its known cost or its worst case (studio.spend.run_spend, the reading every console page shares), summed by
+    """Every coding run (spend.SPENDING_PURPOSES: the coder's sends, jobs.PURPOSES, and from D572 the specialty
+    check's reads) that was sent, is being sent or has an unknown outcome, its known cost or its worst case (studio.spend.run_spend, the reading every console page shares), summed by
     day (UTC, the day it was sent) over ``range_`` (RANGES: 7, 30 or 90 days ending today, or every run), and since the
     start by workspace and document. A run whose cost is not known is counted apart, never as zero. Release 4 (lane OP):
     the range, the chart, and the cost of one upload, one answers round and one document over the range."""
@@ -903,7 +954,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
     days_window = RANGE_DAYS.get(range_, RANGE_DAYS[DEFAULT_RANGE])
     first_day = spend.window_start(days_window, now)
     today = now.astimezone(dt_timezone.utc).date()
-    runs = (Run.objects.filter(Q(sent=True) | Q(state__in=IN_FLIGHT), purpose__in=jobs.PURPOSES)
+    runs = (Run.objects.filter(Q(sent=True) | Q(state__in=IN_FLIGHT), purpose__in=spend.SPENDING_PURPOSES)
             .select_related('encounter', 'encounter__workspace', 'encounter__workspace__category')
             # the document by its id alone: no title is read (release 1, C2), the page names it by its reference
             .only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at', 'encounter',
@@ -943,7 +994,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
                                                                           item['workspace'].name))
         day_rows = [{'day': day, **_shown(days[day])} for day in sorted(days, reverse=True)]
         figures = upload_figures(in_range)
-    other = Run.objects.filter(sent=True).exclude(purpose__in=jobs.PURPOSES).count()
+    other = Run.objects.filter(sent=True).exclude(purpose__in=spend.SPENDING_PURPOSES).count()
     return {
         'total': _shown(total), 'recent': _shown(recent), 'days_window': days_window,
         'days': day_rows,

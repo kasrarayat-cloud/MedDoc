@@ -228,10 +228,12 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
          'loader': 'load_anthropic_credentials', 'setting': 'ANTHROPIC_CREDENTIALS_FILE',
          'required': ('ANTHROPIC_API_KEY',), 'optional': ('ANTHROPIC_WORKSPACE_ID',)}
 # Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
-# container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT.
+# container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT - and, from
+# D572, the specialty check's switch (SPECIALTY_CHECK), a fifth written the same way.
 FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
                         'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
-                        'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES'}
+                        'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES',
+                        'specialty_check': 'CPT_STUDIO_SPECIALTY_CHECK'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
 # in release 1. The owner approved a paid test of five synthetic documents at both efforts (D433); at 'high' every
@@ -264,6 +266,15 @@ ICD10 = 'checker'
 AUTO_ANSWER = 'off'
 ANSWER_EFFORT = 'high'
 FEATURE_SPECIALTIES = ('all',)
+# D572 (the owner's direction; the build specification DESIGN.md 9.1.2): the specialty check, given as
+# FEATURE_SETTINGS_ENV names it to every container the four above are given (runtime_env, through feature_settings_env)
+# and recorded among an app receipt's 'features'. 'on': a document that looks like another specialty, or that the
+# check cannot tell, stops before coding and is never charged until a person at the practice chooses Code it.
+# cptstudio/settings.py's default stays 'off' whatever this says (D-X-41); 'record' (checked and recorded, never
+# stopped) is the fallback if the paid check shows too many false stops, and 'off' turns it off - each by a reviewed
+# change of this constant and an app phase. Its effort is the coder's (settings.SPECIALTY_CHECK_EFFORT, given no value
+# here). An earlier release's settings read named keys only, so a switch-back's pair ignores it.
+SPECIALTY_CHECK = 'on'
 # Release 4 (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, section 0's S0-1 and S0-2, section
 # 9): billing, a flat price a document, with no payment company (R4-5). Its mode is the app phase's --billing - off,
 # record or enforce, cptstudio/settings.py's BILLING_MODES - which runtime_env writes as BILLING_ENV into the web and
@@ -1348,7 +1359,9 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'stop', 'studio', 'unlock', 'workspaces', 'fonts', 'lib', 'search',
                # release 4 (lane S0's routes: billing's and the Spending export)
                'billing', 'activity.csv', 'funds-request', 'method', 'export.csv', 'bonus', 'refund', 'payment',
-               'credit-limit')
+               'credit-limit',
+               # D572: a practice's specialties (the console's act) and a member's "Don't code it"
+               'specialties', 'not-coded')
 _SEGMENT = (r'(?:' + '|'.join(re.escape(word) for word in ROUTE_WORDS) + rf'|{_UUID}'
             r'|[a-z0-9_-]{1,64}\.[0-9a-f]{12}\.(?:css|js|mjs|svg|png|ico|woff2?|ttf|txt|map|json)(?:\.gz|\.br)?)')
 _PATH = rf'/(?:{_SEGMENT}(?:/{_SEGMENT})*/?)?'
@@ -3361,10 +3374,12 @@ def feature_settings_env() -> dict[str, str]:
     its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
     (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
     constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it - ('all',) as 'all',
-    never spelled out as today's slugs, so a category added later is inside the scope too (D-X-92)."""
+    never spelled out as today's slugs, so a category added later is inside the scope too (D-X-92). D572: and the
+    specialty check's switch, SPECIALTY_CHECK, as the constant holds it."""
     return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
             FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
-            FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
+            FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES),
+            FEATURE_SETTINGS_ENV['specialty_check']: SPECIALTY_CHECK}
 
 
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
