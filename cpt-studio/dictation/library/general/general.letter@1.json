@@ -21,7 +21,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "One letter per dictation. No greeting or closing is needed: the recipient is typed above and your signature prints last.",
+    "One letter per dictation. Say whom it is to and why in its purpose; your signature prints last.",
     "A letter is signed and printed, and never sent for coding."
   ],
   "sedation_elsewhere": null,
@@ -94,7 +94,7 @@
       "scope": "note",
       "section": "purpose",
       "applies": "",
-      "ask": "Which visit, procedure or test is this letter about, and its date?",
+      "ask": "Which visit, procedure or test is this letter about?",
       "label": "Visit or test",
       "why": "A letter names the visit or test it reports, so its reader can match it."
     },
@@ -104,7 +104,7 @@
       "scope": "note",
       "section": "recommendations",
       "applies": "",
-      "ask": "What is the next step, and when?",
+      "ask": "What is the next step?",
       "label": "Next step",
       "why": "A referral reply or a results letter says what happens next."
     }

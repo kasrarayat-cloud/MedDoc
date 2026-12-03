@@ -1280,6 +1280,22 @@ test('with more than two templates offered, the fit mark offers the one the writ
   assert.ok(!again(unknown).some(pair => pair[0] === 'gi.egd'));
 });
 
+test('the Dictate screen shows the chosen template\'s own two lines, and before a choice only the lines all share', () => {
+  // D562: a practice is offered more than one kind of note, and an operation's lines would contradict a procedure's
+  const operation = ['Everything done in this operation goes in one note.', 'Never say the patient\'s name.'];
+  const procedure = ['One procedure per dictation.', 'Never say the patient\'s name.'];
+  const shell = { ...SHELL, templates: [
+    { id: 'neuro.acdf', version: 1, title: 'ACDF', cues: [], lines: operation },
+    { id: 'general.procedure', version: 1, title: 'Procedure note', cues: [], lines: procedure }] };
+  const lines = html => [...html.matchAll(/<p class="dictate-line">([^<]*)<\/p>/g)].map(match => match[1]);
+  assert.deepEqual(lines(D.dictateView(shell, { name: '' })), [D.escapeHtml('Never say the patient\'s name.')],
+    'before a choice: only what every offered template says');
+  assert.deepEqual(lines(D.dictateView(shell, { name: '', chosen: 'neuro.acdf' })), operation.map(D.escapeHtml));
+  assert.deepEqual(lines(D.dictateView(shell, { name: '', chosen: 'general.procedure' })), procedure.map(D.escapeHtml));
+  assert.match(D.dictateView(shell, { name: '' }), /<div id="dictateLines">/, 'the lines sit where a choice redraws them');
+  assert.deepEqual(D.dictateLines(SHELL), SHELL.templates[0].lines, 'gastroenterology\'s two share their two lines');
+});
+
 test('a letter is signed and printed and its Sign box and signed screen say it is not sent for coding', () => {
   const shell = { ...SHELL, templates: [...SHELL.templates,
     { id: 'general.letter', version: 1, title: 'Referral or results letter', cues: [], lines: [], coded: false }] };

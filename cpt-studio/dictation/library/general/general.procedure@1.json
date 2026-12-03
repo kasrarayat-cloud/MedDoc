@@ -53,6 +53,26 @@
       "instruct": "Write the reason as dictated, with the diagnosis or symptom the doctor named."
     },
     {
+      "key": "postop_diagnosis",
+      "title": "Post-procedure diagnosis",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis after the procedure, or say that it is unchanged.",
+      "instruct": "Write the post-procedure diagnosis as dictated. If the doctor said it is unchanged, write that in his words; never copy the indication into it yourself."
+    },
+    {
+      "key": "team",
+      "title": "Assistants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Assistants and what each did, if any.",
+      "instruct": "Write each assistant and the part of the procedure each did, only as said."
+    },
+    {
       "key": "consent",
       "title": "Consent and time-out",
       "required": false,
@@ -69,8 +89,8 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Local anesthetic, sedation or anesthesia: who gave it, drugs, doses, and times if you gave it.",
-      "instruct": "Write the anesthesia or sedation, who gave it, each drug with its dose and route, and any times, exactly as dictated. If an anesthesia professional gave it, keep that."
+      "speak": "Anesthetic or sedation: who gave it, drugs, doses, monitoring, and times if you gave it.",
+      "instruct": "Write the anesthesia or sedation, who gave it, each drug with its dose and route, the monitoring, and any times, exactly as dictated. If an anesthesia professional gave it, keep that."
     },
     {
       "key": "technique",
@@ -93,23 +113,33 @@
       "instruct": "Write one numbered item per finding in the order dictated, in the doctor's words. Describe a normal finding only as dictated."
     },
     {
-      "key": "specimens",
-      "title": "Specimens",
+      "key": "implants",
+      "title": "Implants",
       "required": false,
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Specimens taken and where each was sent, if any.",
-      "instruct": "Write each specimen, its site and where it was sent, only as said."
+      "speak": "Devices or implants placed, with their type and size, if any.",
+      "instruct": "Write each device or implant with its type and size, only as said."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Specimens taken and where each was sent, or say there were none.",
+      "instruct": "Write each specimen, its site and where it was sent, as dictated. Write that there were none only if the doctor said so."
     },
     {
       "key": "ebl",
       "title": "Estimated blood loss",
-      "required": false,
+      "required": true,
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "The estimated blood loss, if you record it.",
+      "speak": "The estimated blood loss.",
       "instruct": "Write the estimated blood loss exactly as said."
     },
     {
@@ -145,14 +175,14 @@
   ],
   "facts": [
     {
-      "key": "site_side",
+      "key": "side",
       "kind": "coding",
       "scope": "note",
       "section": "procedure",
-      "applies": "",
-      "ask": "Where was it done, and on which side?",
-      "label": "Site and side",
-      "why": "The site and side decide how a procedure is reported and are checked against the site marking."
+      "applies": "only for a procedure with a side",
+      "ask": "Which side: left, right or both?",
+      "label": "Side",
+      "why": "The side decides how a procedure on one side or both is reported, and is checked against the site marking."
     },
     {
       "key": "guidance",
@@ -160,7 +190,7 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "Was imaging guidance used: ultrasound, fluoroscopy or CT? Or none?",
+      "ask": "Which imaging guidance was used, if any: ultrasound, fluoroscopy or CT?",
       "label": "Imaging guidance",
       "why": "Imaging guidance is often reported separately or changes how the procedure is reported."
     },
@@ -190,29 +220,29 @@
       "scope": "note",
       "section": "consent",
       "applies": "",
-      "ask": "Was informed consent obtained, and was a time-out done before the procedure?",
-      "label": "Consent and time-out",
-      "why": "Informed consent and a time-out are documented before every invasive procedure."
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure."
     },
     {
-      "key": "specimens_sent",
+      "key": "time_out",
       "kind": "quality",
       "scope": "note",
-      "section": "specimens",
-      "applies": "only when tissue or fluid was removed",
-      "ask": "Which specimens were taken, and where was each sent?",
-      "label": "Specimens",
-      "why": "Every specimen removed is documented with where it was sent."
+      "section": "consent",
+      "applies": "",
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site."
     },
     {
-      "key": "complications",
+      "key": "assistants",
       "kind": "coding",
       "scope": "note",
-      "section": "complications",
-      "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "section": "team",
+      "applies": "only when an assistant took part",
+      "ask": "Who assisted you?",
+      "label": "Assistants",
+      "why": "Assistants are named with the tasks they did, and their work may be reported on its own."
     }
   ],
   "clinician_label": "Performing clinician"

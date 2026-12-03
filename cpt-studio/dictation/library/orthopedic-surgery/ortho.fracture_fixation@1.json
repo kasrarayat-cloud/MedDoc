@@ -24,7 +24,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
     "Never say the patient's name or date of birth: they are typed above."
   ],
   "sedation_elsewhere": null,
@@ -56,7 +56,7 @@
       "movable": false,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "The fracture treated, the side, and how: open or closed reduction, and the fixation.",
+      "speak": "The fracture treated, the side, and how: open, closed or percutaneous, and the fixation.",
       "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
     },
     {
@@ -66,7 +66,7 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Co-surgeons and assistants, and what each did, if any.",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
       "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
     },
     {
@@ -90,6 +90,26 @@
       "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
     },
     {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
+    },
+    {
       "key": "technique",
       "title": "Description of the procedure",
       "required": true,
@@ -106,7 +126,7 @@
       "movable": false,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "What you found: the fracture, its pattern, and the soft tissues.",
+      "speak": "What you found at the operation, and the soft tissues.",
       "instruct": "Write the operative findings as dictated, keeping sides, levels, sizes and grades as said. Describe a normal structure only as dictated."
     },
     {
@@ -192,34 +212,34 @@
   ],
   "facts": [
     {
-      "key": "fracture",
+      "key": "classification",
       "kind": "coding",
       "scope": "note",
       "section": "preop_diagnosis",
       "applies": "",
-      "ask": "Which bone and which part of it, which side, and the pattern or classification?",
-      "label": "Fracture",
-      "why": "The bone, its part, the side and the pattern decide how fracture care is reported."
+      "ask": "The fracture's classification?",
+      "label": "Fracture classification",
+      "why": "The fracture's pattern and classification decide how it is coded and guide its care."
     },
     {
-      "key": "open_closed",
+      "key": "open_grade",
       "kind": "coding",
       "scope": "note",
       "section": "preop_diagnosis",
-      "applies": "",
-      "ask": "Open or closed fracture, and for an open one its grade?",
-      "label": "Open or closed",
-      "why": "Open fractures are reported differently, and their grade guides treatment."
+      "applies": "only for an open fracture",
+      "ask": "The open fracture's grade?",
+      "label": "Open fracture grade",
+      "why": "An open fracture is coded by its grade."
     },
     {
-      "key": "reduction",
+      "key": "treatment",
       "kind": "coding",
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Open or closed reduction?",
-      "label": "Reduction",
-      "why": "Open and closed treatment of a fracture are reported differently."
+      "ask": "Was the treatment closed, open or percutaneous?",
+      "label": "Treatment",
+      "why": "Closed, open and percutaneous treatment of a fracture are reported differently."
     },
     {
       "key": "fixation",
@@ -237,8 +257,8 @@
       "scope": "note",
       "section": "technique",
       "applies": "only for an open fracture",
-      "ask": "For an open fracture: the debridement, its depth, and what was removed?",
-      "label": "Debridement",
+      "ask": "How deep was the debridement?",
+      "label": "Debridement depth",
       "why": "Debridement of an open fracture is reported by its depth."
     },
     {
@@ -252,14 +272,14 @@
       "why": "Neurovascular status is documented around every fracture operation."
     },
     {
-      "key": "complications",
+      "key": "assistants",
       "kind": "coding",
       "scope": "note",
-      "section": "complications",
-      "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
     }
   ],
   "clinician_label": "Surgeon"

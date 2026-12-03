@@ -5,8 +5,8 @@
   "specialty": "orthopedic-surgery",
   "kind": "procedure",
   "form": "report",
-  "title": "Total joint arthroplasty",
-  "print_title": "Total Joint Arthroplasty Operative Report",
+  "title": "Joint arthroplasty (total or partial)",
+  "print_title": "Joint Arthroplasty Operative Report",
   "goes_to_coding": true,
   "standards": [
     "TJC-RC.02.01.03",
@@ -24,7 +24,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
     "Never say the patient's name or date of birth: they are typed above."
   ],
   "sedation_elsewhere": null,
@@ -56,7 +56,7 @@
       "movable": false,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "The joint replaced, the side, and whether it is a first replacement or a revision.",
+      "speak": "The joint replaced, the side, and whether it is a first replacement, a conversion or a revision.",
       "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
     },
     {
@@ -66,7 +66,7 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Co-surgeons and assistants, and what each did, if any.",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
       "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
     },
     {
@@ -90,14 +90,34 @@
       "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
     },
     {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
+    },
+    {
       "key": "technique",
       "title": "Description of the procedure",
       "required": true,
       "movable": false,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Position, approach, tourniquet, bone cuts, trials, cement, implants, closure.",
-      "instruct": "Write the procedure in the order dictated: positioning, the approach, any tourniquet, the bone preparation, the trials, the cement, the final implants, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
+      "speak": "Position, approach, tourniquet, bone preparation, trials, closure.",
+      "instruct": "Write the procedure in the order dictated: positioning, the approach, any tourniquet, the bone preparation, the trials, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
     },
     {
       "key": "findings",
@@ -116,8 +136,8 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Each component: its maker, type and size, as on the label.",
-      "instruct": "Write each component with its maker, type and size exactly as said. Add no component, maker or size that was not said."
+      "speak": "Each component: its maker, type, size and fixation, as on its label.",
+      "instruct": "Write each component with its maker, type, size and fixation exactly as said. Add no component, maker or size that was not said."
     },
     {
       "key": "specimens",
@@ -187,18 +207,28 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which joint, and which side?",
+      "ask": "Which joint, on which side?",
       "label": "Joint and side",
       "why": "The joint and side decide how a joint replacement is reported and are checked against the site marking."
     },
     {
-      "key": "revision",
+      "key": "conversion_revision",
       "kind": "coding",
       "scope": "note",
       "section": "procedure",
-      "applies": "",
-      "ask": "Is this a first replacement, or a revision, and of which components?",
-      "label": "First replacement or revision",
+      "applies": "only for a conversion or a revision",
+      "ask": "Is this a conversion of an earlier operation on the joint, or a revision?",
+      "label": "Conversion or revision",
+      "why": "A conversion and a revision are each reported differently from a first replacement."
+    },
+    {
+      "key": "revised_components",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only for a revision",
+      "ask": "Which components were revised?",
+      "label": "Revised components",
       "why": "A revision is reported by the components revised."
     },
     {
@@ -207,7 +237,7 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "The approach, for example anterior, posterior or medial parapatellar?",
+      "ask": "Which approach, for example anterior, posterior or medial parapatellar?",
       "label": "Approach",
       "why": "The approach is recorded for every joint replacement and is part of the registry data."
     },
@@ -222,14 +252,14 @@
       "why": "The fixation of each component is part of the registry data."
     },
     {
-      "key": "components",
+      "key": "component_labels",
       "kind": "quality",
       "scope": "note",
       "section": "implants",
       "applies": "",
-      "ask": "Each component's maker, type and size?",
-      "label": "Components",
-      "why": "Each implanted component is identified for the registry and for any recall."
+      "ask": "The catalog and lot number of each component, as on its label?",
+      "label": "Component labels",
+      "why": "Each implanted component is identified by its catalog and lot numbers for the registry and for any recall."
     },
     {
       "key": "tourniquet",
@@ -237,9 +267,19 @@
       "scope": "note",
       "section": "technique",
       "applies": "only when a tourniquet was used",
-      "ask": "The tourniquet pressure and its time?",
-      "label": "Tourniquet",
-      "why": "Tourniquet pressure and time are documented whenever a tourniquet is used."
+      "ask": "How long was the tourniquet up?",
+      "label": "Tourniquet time",
+      "why": "The tourniquet time is documented whenever a tourniquet is used."
+    },
+    {
+      "key": "navigation",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Was computer navigation or a robot used?",
+      "label": "Navigation",
+      "why": "Computer-assisted navigation may be reported in addition to the joint replacement."
     },
     {
       "key": "clot_prevention",
@@ -252,14 +292,14 @@
       "why": "Prevention of blood clots is planned for every hip and knee replacement."
     },
     {
-      "key": "complications",
+      "key": "assistants",
       "kind": "coding",
       "scope": "note",
-      "section": "complications",
-      "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
     }
   ],
   "clinician_label": "Surgeon"

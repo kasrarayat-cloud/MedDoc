@@ -24,7 +24,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
     "Never say the patient's name or date of birth: they are typed above."
   ],
   "sedation_elsewhere": null,
@@ -56,7 +56,7 @@
       "movable": false,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Each procedure done, with its levels: decompression, discectomy, fusion, instrumentation, graft.",
+      "speak": "Each procedure done, with its levels and side: decompression, discectomy, fusion, instrumentation, graft.",
       "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
     },
     {
@@ -66,7 +66,7 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Co-surgeons and assistants, and what each did, if any.",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
       "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
     },
     {
@@ -88,6 +88,26 @@
       "mode": "exact",
       "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
       "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
     },
     {
       "key": "technique",
@@ -197,9 +217,19 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which levels were operated on, and how many interspaces were decompressed or fused?",
+      "ask": "Which levels were operated on?",
       "label": "Levels",
       "why": "The number of levels and interspaces decides how a spine operation is reported."
+    },
+    {
+      "key": "side",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which side was operated on: left, right or both?",
+      "label": "Side",
+      "why": "A decompression is reported by side, and the side is checked against the site marking."
     },
     {
       "key": "approach",
@@ -207,7 +237,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "The approach: posterior, transforaminal, anterior or lateral?",
+      "ask": "Which approach: posterior, transforaminal, anterior or lateral?",
       "label": "Approach",
       "why": "The approach changes how a fusion or a decompression is reported."
     },
@@ -217,9 +247,19 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when a decompression was done",
-      "ask": "Which decompression: laminectomy, laminotomy, foraminotomy or facetectomy, with or without discectomy?",
+      "ask": "Which decompression was done: laminectomy, laminotomy, foraminotomy or facetectomy?",
       "label": "Decompression",
-      "why": "The kind of decompression and whether a disc was removed decide how it is reported."
+      "why": "The kind of decompression decides how it is reported."
+    },
+    {
+      "key": "discectomy",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only when a decompression was done",
+      "ask": "At which levels was a disc removed?",
+      "label": "Discectomy",
+      "why": "Whether a disc was removed with the decompression changes how it is reported."
     },
     {
       "key": "fusion",
@@ -227,7 +267,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when a fusion was done",
-      "ask": "Which fusion: posterolateral, interbody or both, and at which levels?",
+      "ask": "Which fusion was done: posterolateral, interbody or both?",
       "label": "Fusion",
       "why": "A posterolateral and an interbody fusion are reported differently."
     },
@@ -236,10 +276,10 @@
       "kind": "coding",
       "scope": "note",
       "section": "procedure",
-      "applies": "",
-      "ask": "Is this a first operation at these levels, or a revision or re-exploration?",
-      "label": "First operation or revision",
-      "why": "A revision or re-exploration is reported differently from a first operation."
+      "applies": "only for a revision or a re-exploration",
+      "ask": "Is this a revision or a re-exploration at these levels?",
+      "label": "Revision or re-exploration",
+      "why": "A revision or a re-exploration is reported differently from a first operation."
     },
     {
       "key": "instrumentation",
@@ -247,9 +287,9 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when instrumentation was placed",
-      "ask": "Instrumentation: pedicle screws and rods or other, and how many levels does it span?",
+      "ask": "Which instrumentation was placed, from which level to which?",
       "label": "Instrumentation",
-      "why": "Instrumentation is reported by its kind and the levels it spans."
+      "why": "Instrumentation is reported by its kind and the number of vertebral segments it spans."
     },
     {
       "key": "interbody_device",
@@ -257,7 +297,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when an interbody device was placed",
-      "ask": "Which interbody device, at which interspaces?",
+      "ask": "Which interbody device was placed, at which interspaces?",
       "label": "Interbody device",
       "why": "An interbody device is reported for each interspace."
     },
@@ -267,7 +307,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when bone graft was used",
-      "ask": "Which bone graft: local autograft, autograft through a separate incision, allograft or a bone substitute?",
+      "ask": "Which bone graft: local autograft, autograft through a separate incision, morselized or structural allograft, marrow aspirate, or a substitute?",
       "label": "Bone graft",
       "why": "Bone graft is reported by its kind and its source; autograft through a separate incision is reported on its own."
     },
@@ -277,7 +317,7 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "How was the correct level confirmed: fluoroscopy, X-ray or navigation?",
+      "ask": "How was the correct level confirmed?",
       "label": "Level confirmation",
       "why": "Confirming the level with imaging guards against wrong-level spine surgery."
     },
@@ -287,19 +327,29 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "Was navigation or a robot used?",
+      "ask": "Was computer-assisted navigation or a robot used?",
       "label": "Navigation",
-      "why": "Computer-assisted navigation is reported in addition to the operation."
+      "why": "Computer-assisted navigation may be reported in addition to the operation."
     },
     {
-      "key": "complications",
+      "key": "microscope",
       "kind": "coding",
       "scope": "note",
-      "section": "complications",
+      "section": "technique",
       "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "ask": "Was the operating microscope used?",
+      "label": "Operating microscope",
+      "why": "Use of the operating microscope may be reported in addition to some spine and cranial operations."
+    },
+    {
+      "key": "assistants",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
     }
   ],
   "clinician_label": "Surgeon"

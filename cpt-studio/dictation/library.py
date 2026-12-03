@@ -47,16 +47,18 @@ it, so its record's clinician_label is ENDOSCOPIST and its file carries no such 
   "Clinician"): words only - a capital letter, then lowercase letters and single spaces;
 - `specialty`: `general` (the set every category is offered) or one of the five category slugs;
 - the id's first part names the specialty (ID_PREFIX: `general.`, `gi.`, `neuro.`, `ortho.`, `vein.`, `bariatric.`);
-- `sedation_elsewhere` is null for a template with no sedation-time question, else @1's object;
+- `sedation_elsewhere` is null for a template with no sedation-time question (no fact `sedation_time`), and @1's object,
+  on that fact, for one with it;
 - `kind: letter` is a note that is signed and printed and never coded: `goes_to_coding` false for a letter and true for
   every other kind (SPEC 3.7); a letter's facts are of kind `letter`, every other template's `coding` or `quality`. Its
-  form is the one form printed, `report`: there is no letter form, no `fixed_text` and no tidy section, so a letter is
-  dictated whole, greeting and closing included;
+  form is the one form printed, `report`: there is no letter form, no `fixed_text` and no tidy section, so everything a
+  letter prints in its sections is dictated (no greeting or closing is built for it);
 - every kind ends with an optional "Additional comments" section and has a required one;
-- the fixed lines - the print title, each section title, each fact label, the clinician label, and the sedation
-  choice's words and line - hold no digit; a title, label or clinician label holds no colon and does not end as a
-  sentence ('.', '?', '!'), so it can only name, never state (characters only: no word is read here; the test that no
-  fixed line asserts a clinical fact is tests/test_dictation_templates.py's).
+- the fixed lines name and never state: the print title, the title, each section title and each fact label are made of
+  letters (any script), spaces and the marks - ( ) ' / , & only, so they hold no number of any kind, no colon or
+  look-alike and no sentence's end; the clinician label is words only (above); the sedation choice's words and line
+  hold no number. Characters only: no word is read here; the test that no fixed line asserts a clinical fact is
+  tests/test_dictation_templates.py's.
 """
 from __future__ import annotations
 
@@ -176,9 +178,14 @@ DATE_SHAPE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}\Z')
 SHA_SHAPE = re.compile(r'[0-9a-f]{64}\Z')
 # @2's clinician label: words only, so the header line it labels names a role and can state nothing.
 LABEL_SHAPE = re.compile(r'[A-Z][a-z]+( [a-z]+)*\Z')
-# @2's fixed lines: no digit in any script (a number on a fixed line would be a count, a dose, a time or a size)
-DIGIT = re.compile(r'\d')
+# @2's fixed lines: a title, a label or the print title is made of letters (any script), spaces and these marks only -
+# so it holds no number of any kind (a count, a dose, a time or a size: decimal, superscript, fraction or roman), no
+# colon or look-alike (which would make a name a statement), and no sentence's end
+NAME_MARKS = frozenset(" -()'/,&")
+COLONS = frozenset(':\uff1a\u2236\ufe55\ufe13\ua789\u02d0')  # the colon and its look-alikes
 SENTENCE_ENDS = ('.', '?', '!')
+# the sedation answer's key: V1-D-26's third answer is offered on this one fact (dictation.note.checks.SEDATION_TIME)
+SEDATION_TIME = 'sedation_time'
 # A CPT or HCPCS shape anywhere in a template (SPEC 3.7): five digits standing alone, or a letter then four digits
 # (45385, G0105). Any script's digits and letters count, so a code cannot be written in other numerals.
 FIVE_DIGITS = re.compile(r'(?<!\d)\d{5}(?!\d)')
@@ -449,14 +456,26 @@ def _key(value, where):
     return value
 
 
+def _numeric(character) -> bool:
+    return unicodedata.category(character).startswith('N')
+
+
 def _names_only(value, where):
-    """@2's rule for a fixed line that names: no digit, no colon, and no sentence end (see the module)."""
-    if DIGIT.search(value):
+    """@2's rule for a fixed line that names: letters, spaces and NAME_MARKS only - so no number of any kind, no colon
+    or look-alike, and no sentence's end or other mark (see the module). Each rule is read over the whole line, in this
+    order, so a refusal names the rule broken."""
+    if any(_numeric(character) for character in value):
         raise TemplateRefused(f'{where} holds a digit: a fixed line names, it never counts or measures (@2)')
-    if ':' in value:
+    if any(character in COLONS for character in value):
         raise TemplateRefused(f'{where} holds a colon: a fixed line names, it never states (@2)')
-    if value.endswith(SENTENCE_ENDS):
-        raise TemplateRefused(f'{where} ends as a sentence: a fixed line names, it never states (@2)')
+    if any(character in SENTENCE_ENDS or (unicodedata.category(character) in ('Po', 'Pe', 'Pf')
+                                          and character not in NAME_MARKS) for character in value):
+        raise TemplateRefused(f'{where} ends as a sentence or holds a mark a name does not: a fixed line names, it '
+                              f'never states (@2)')
+    for character in value:
+        if not (character.isalpha() or character in NAME_MARKS):
+            raise TemplateRefused(f'{where} holds the character U+{ord(character):04X}: a fixed line is letters, '
+                                  f'spaces and {"".join(sorted(NAME_MARKS - {" "}))} only (@2)')
     return value
 
 
@@ -582,6 +601,9 @@ def validate(data) -> None:
         _text(fact['why'], 'why', f'{where}.why')
         fact_scopes[key] = (scope, section_key)
 
+    if second and (data['sedation_elsewhere'] is None) == (SEDATION_TIME in fact_scopes):
+        raise TemplateRefused('a @2 template carries sedation_elsewhere exactly when it asks the sedation time: '
+                              f'its fact {SEDATION_TIME!r} (V1-D-26)')
     if second and data['sedation_elsewhere'] is None:
         return
     elsewhere = _object(data['sedation_elsewhere'], ELSEWHERE_KEYS, 'sedation_elsewhere', rules.not_in_keys)
@@ -595,8 +617,11 @@ def validate(data) -> None:
     if elsewhere['choice'] == elsewhere['line']:
         raise TemplateRefused('sedation_elsewhere\'s choice and line are the same words')
     if second:
+        if named != SEDATION_TIME:
+            raise TemplateRefused(f'sedation_elsewhere names a fact other than {SEDATION_TIME!r}, the one it is '
+                                  f'offered on (V1-D-26)')
         for name in ('choice', 'line'):
-            if DIGIT.search(elsewhere[name]):
+            if any(_numeric(character) for character in elsewhere[name]):
                 raise TemplateRefused(f'sedation_elsewhere.{name} holds a digit: a fixed line never counts or measures '
                                       f'(@2)')
 

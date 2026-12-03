@@ -9,8 +9,7 @@
   "print_title": "Joint Injection or Aspiration Note",
   "goes_to_coding": true,
   "standards": [
-    "TJC-UNIVERSAL-PROTOCOL",
-    "TJC-RC.02.01.03"
+    "TJC-UNIVERSAL-PROTOCOL"
   ],
   "typed_fields": [
     "patient",
@@ -104,7 +103,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which joint, and which side?",
+      "ask": "Which joint, on which side?",
       "label": "Joint and side",
       "why": "Joint injections and aspirations are reported by the size of the joint and by each side done."
     },
@@ -114,9 +113,9 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "Was ultrasound guidance used, with an image recorded?",
-      "label": "Ultrasound guidance",
-      "why": "An injection with ultrasound guidance and a recorded image is reported differently."
+      "ask": "Which imaging guidance was used, if any: ultrasound with an image recorded, fluoroscopy, CT or MR?",
+      "label": "Imaging guidance",
+      "why": "An injection with ultrasound guidance and a recorded image is reported as one service; fluoroscopic, CT or MR guidance is reported in addition."
     },
     {
       "key": "drugs",
@@ -124,19 +123,39 @@
       "scope": "note",
       "section": "technique",
       "applies": "only when a drug was injected",
-      "ask": "Each drug injected: its name, dose and volume?",
+      "ask": "Each drug injected, with its dose?",
       "label": "Drugs and doses",
-      "why": "Each drug injected is reported by its name and dose."
+      "why": "A drug injected is reported by its name and dose; a local anesthetic is usually not reported on its own."
     },
     {
-      "key": "aspirate_detail",
+      "key": "discarded",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when a single-dose vial was used",
+      "ask": "How much of each single-dose vial was discarded?",
+      "label": "Discarded drug amount",
+      "why": "An amount discarded from a single-dose vial is reported with the drug."
+    },
+    {
+      "key": "aspirate",
       "kind": "quality",
       "scope": "note",
       "section": "technique",
       "applies": "only when fluid was drawn off",
-      "ask": "How much fluid was drawn off, how did it look, and was it sent for testing?",
+      "ask": "The volume and look of the fluid drawn off?",
       "label": "Aspirate",
-      "why": "The fluid drawn off is described, and any test sent is documented."
+      "why": "The fluid drawn off is described."
+    },
+    {
+      "key": "aspirate_tests",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when fluid was drawn off",
+      "ask": "Which tests was the fluid sent for?",
+      "label": "Fluid tests",
+      "why": "Any test the fluid is sent for is documented."
     },
     {
       "key": "consent",
@@ -144,19 +163,19 @@
       "scope": "note",
       "section": "consent",
       "applies": "",
-      "ask": "Was informed consent obtained, and was a time-out done before the procedure?",
-      "label": "Consent and time-out",
-      "why": "Informed consent and a time-out are documented before every invasive procedure."
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure."
     },
     {
-      "key": "complications",
-      "kind": "coding",
+      "key": "time_out",
+      "kind": "quality",
       "scope": "note",
-      "section": "complications",
+      "section": "consent",
       "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site."
     }
   ],
   "clinician_label": "Performing clinician"

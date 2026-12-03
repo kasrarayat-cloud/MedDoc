@@ -12,8 +12,7 @@
     "TJC-RC.02.01.03",
     "CMS-482.51",
     "TJC-UNIVERSAL-PROTOCOL",
-    "NASS-SMAX",
-    "NASS-COVERAGE"
+    "NASS-SMAX"
   ],
   "typed_fields": [
     "patient",
@@ -24,7 +23,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
     "Never say the patient's name or date of birth: they are typed above."
   ],
   "sedation_elsewhere": null,
@@ -66,7 +65,7 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Co-surgeons and assistants, and what each did, if any.",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
       "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
     },
     {
@@ -88,6 +87,26 @@
       "mode": "exact",
       "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
       "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
     },
     {
       "key": "technique",
@@ -197,7 +216,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which levels were operated on, and how many interspaces?",
+      "ask": "Which levels were operated on?",
       "label": "Levels",
       "why": "Each interspace decompressed and fused is reported separately."
     },
@@ -217,7 +236,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when an interbody device was placed",
-      "ask": "Which interbody device or spacer, at which interspaces?",
+      "ask": "Which interbody device or spacer was placed, at which interspaces?",
       "label": "Interbody device",
       "why": "An interbody device is reported for each interspace."
     },
@@ -227,9 +246,9 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when a plate was placed",
-      "ask": "Was an anterior plate placed, and which levels does it span?",
+      "ask": "From which level to which does the anterior plate span?",
       "label": "Anterior plate",
-      "why": "Anterior instrumentation is reported by the levels it spans."
+      "why": "Anterior instrumentation is reported by the number of vertebral segments it spans."
     },
     {
       "key": "graft",
@@ -237,7 +256,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when bone graft was used",
-      "ask": "Which graft: allograft, autograft through a separate incision, or a bone substitute?",
+      "ask": "Which bone graft: local autograft, autograft through a separate incision, morselized or structural allograft, marrow aspirate, or a substitute?",
       "label": "Bone graft",
       "why": "Bone graft is reported by its kind and its source; autograft through a separate incision is reported on its own."
     },
@@ -247,19 +266,19 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "How was the correct level confirmed: fluoroscopy, X-ray or navigation?",
+      "ask": "How was the correct level confirmed?",
       "label": "Level confirmation",
       "why": "Confirming the level with imaging guards against wrong-level spine surgery."
     },
     {
-      "key": "complications",
+      "key": "assistants",
       "kind": "coding",
       "scope": "note",
-      "section": "complications",
-      "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
     }
   ],
   "clinician_label": "Surgeon"

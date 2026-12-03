@@ -33,7 +33,7 @@
       "movable": false,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "The operation, its date, and who performed it, as you record them.",
+      "speak": "The operation, its date, and who did it: you, your group or another surgeon.",
       "instruct": "Write the operation, its date and who performed it, only as dictated. Never work out the number of days since the operation."
     },
     {
@@ -63,8 +63,8 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Labs, imaging and outside records reviewed or ordered, and your reading.",
-      "instruct": "Write each test, record or image the doctor reviewed or ordered and its result as dictated, with dates as said. Write only what the doctor said."
+      "speak": "Labs, imaging and outside records reviewed or ordered, any discussion with another clinician, and your reading.",
+      "instruct": "Write each test, record or image the doctor reviewed or ordered, its result, and any discussion with another clinician, as dictated, with dates as said. Write only what the doctor said."
     },
     {
       "key": "assessment",
@@ -87,6 +87,16 @@
       "instruct": "Write one numbered item per part of the plan, in the doctor's words. Never work out a date or an interval."
     },
     {
+      "key": "time",
+      "title": "Time",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Total time on the date of the visit, and what it included, if you report by time.",
+      "instruct": "Keep the minutes and what they covered exactly as said. Never add up or work out a time."
+    },
+    {
       "key": "additional",
       "title": "Additional comments",
       "required": false,
@@ -99,33 +109,13 @@
   ],
   "facts": [
     {
-      "key": "global_period",
-      "kind": "coding",
-      "scope": "note",
-      "section": "operation",
-      "applies": "",
-      "ask": "Is this visit inside the operation's global period, and is it routine aftercare or for another problem?",
-      "label": "Global period",
-      "why": "Routine aftercare inside a global period is part of the operation's payment; another problem may be reported on its own."
-    },
-    {
-      "key": "complication",
-      "kind": "coding",
-      "scope": "note",
-      "section": "assessment",
-      "applies": "",
-      "ask": "Is there a complication of the operation, and what was done about it?",
-      "label": "Complication",
-      "why": "A complication treated in the global period may change how the visit is reported."
-    },
-    {
       "key": "wound",
       "kind": "quality",
       "scope": "note",
       "section": "exam",
       "applies": "",
       "ask": "How is the wound or incision?",
-      "label": "Wound",
+      "label": "Wound check",
       "why": "The wound is the core of the post-operative examination."
     },
     {
@@ -135,7 +125,7 @@
       "section": "data",
       "applies": "only when tissue was sent for pathology",
       "ask": "Was the pathology result reviewed with the patient?",
-      "label": "Pathology result",
+      "label": "Pathology result review",
       "why": "A pathology result is told to the patient and documented."
     }
   ],

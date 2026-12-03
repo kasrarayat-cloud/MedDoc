@@ -5,8 +5,8 @@
   "specialty": "bariatrics-weight-loss",
   "kind": "procedure",
   "form": "report",
-  "title": "Laparoscopic sleeve gastrectomy",
-  "print_title": "Laparoscopic Sleeve Gastrectomy Operative Report",
+  "title": "Sleeve gastrectomy",
+  "print_title": "Sleeve Gastrectomy Operative Report",
   "goes_to_coding": true,
   "standards": [
     "TJC-RC.02.01.03",
@@ -23,7 +23,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
     "Never say the patient's name or date of birth: they are typed above."
   ],
   "sedation_elsewhere": null,
@@ -55,7 +55,7 @@
       "movable": false,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Each procedure done: sleeve gastrectomy, and any hiatal hernia repair or other procedure.",
+      "speak": "Each procedure done: sleeve gastrectomy, the approach, and any hiatal hernia repair or other procedure.",
       "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
     },
     {
@@ -65,7 +65,7 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Co-surgeons and assistants, and what each did, if any.",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
       "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
     },
     {
@@ -87,6 +87,26 @@
       "mode": "exact",
       "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
       "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
     },
     {
       "key": "technique",
@@ -171,6 +191,36 @@
   ],
   "facts": [
     {
+      "key": "approach",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Was the operation laparoscopic, robotic or open?",
+      "label": "Approach",
+      "why": "Laparoscopic and open bariatric operations are reported differently."
+    },
+    {
+      "key": "conversion",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only for a laparoscopic or robotic operation",
+      "ask": "Was the operation converted to open?",
+      "label": "Conversion to open",
+      "why": "An operation converted to open is reported as an open one."
+    },
+    {
+      "key": "revision",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only for a revision or a conversion",
+      "ask": "Is this a revision or a conversion of an earlier bariatric operation?",
+      "label": "Revision or conversion",
+      "why": "A revision or a conversion is reported differently from a first bariatric operation."
+    },
+    {
       "key": "bougie",
       "kind": "quality",
       "scope": "note",
@@ -178,7 +228,7 @@
       "applies": "",
       "ask": "The bougie size?",
       "label": "Bougie size",
-      "why": "The bougie size shapes the sleeve and is part of the bariatric registry data."
+      "why": "The bougie size shapes the sleeve and is documented with it."
     },
     {
       "key": "pylorus_distance",
@@ -188,7 +238,7 @@
       "applies": "",
       "ask": "How far from the pylorus did the stapling start?",
       "label": "Distance from the pylorus",
-      "why": "The distance from the pylorus is part of the bariatric registry data."
+      "why": "Where the stapling started shapes the sleeve and is documented with it."
     },
     {
       "key": "staple_line",
@@ -198,7 +248,7 @@
       "applies": "",
       "ask": "Was the staple line reinforced or oversewn?",
       "label": "Staple line reinforcement",
-      "why": "Staple line reinforcement is part of the bariatric registry data."
+      "why": "How the staple line was finished is documented for every sleeve gastrectomy."
     },
     {
       "key": "leak_test",
@@ -206,29 +256,39 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "Was a leak test done, by which method, and its result?",
+      "ask": "Was a leak test done?",
       "label": "Leak test",
-      "why": "An intraoperative leak test and its result are part of the bariatric registry data."
+      "why": "An intraoperative leak test is documented for every stapled bariatric operation."
+    },
+    {
+      "key": "leak_result",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when a leak test was done",
+      "ask": "The leak test's result?",
+      "label": "Leak test result",
+      "why": "The result of the leak test is documented with it."
     },
     {
       "key": "hiatal_hernia",
       "kind": "quality",
       "scope": "note",
       "section": "procedure",
-      "applies": "",
-      "ask": "Was a hiatal hernia repaired at the same operation?",
+      "applies": "only when a hiatal hernia was found",
+      "ask": "Was the hiatal hernia repaired at the same operation?",
       "label": "Hiatal hernia repair",
-      "why": "A hiatal hernia repaired at the same operation is documented and is part of the bariatric registry data."
+      "why": "A hiatal hernia repaired at the same operation is documented with it."
     },
     {
-      "key": "complications",
+      "key": "assistants",
       "kind": "coding",
       "scope": "note",
-      "section": "complications",
-      "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
     }
   ],
   "clinician_label": "Surgeon"

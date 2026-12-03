@@ -104,7 +104,7 @@
       "movable": false,
       "shape": "numbered",
       "mode": "exact",
-      "speak": "Your conclusions, one at a time.",
+      "speak": "Your conclusions, one at a time, and who was told of an urgent finding.",
       "instruct": "Write one numbered item per conclusion, in the doctor's words. Add no conclusion the doctor did not say."
     },
     {
@@ -130,23 +130,33 @@
   ],
   "facts": [
     {
-      "key": "legs_extent",
+      "key": "legs",
       "kind": "coding",
       "scope": "note",
       "section": "study",
       "applies": "",
-      "ask": "Both legs or one, and was the study complete or limited?",
-      "label": "Legs and extent",
-      "why": "A complete study of both legs and a limited or one-leg study are reported differently."
+      "ask": "Both legs or one?",
+      "label": "Legs studied",
+      "why": "A study of both legs and a study of one are reported differently."
     },
     {
-      "key": "reflux_testing",
+      "key": "extent",
+      "kind": "coding",
+      "scope": "note",
+      "section": "study",
+      "applies": "",
+      "ask": "A complete study or a limited one?",
+      "label": "Study extent",
+      "why": "A complete study and a limited one are reported differently."
+    },
+    {
+      "key": "reflux_position",
       "kind": "quality",
       "scope": "note",
       "section": "technique",
-      "applies": "",
-      "ask": "Was reflux tested with the patient standing or tilted, and by which maneuver?",
-      "label": "Reflux testing",
+      "applies": "only for a reflux study",
+      "ask": "Was reflux tested standing or tilted?",
+      "label": "Position for reflux testing",
       "why": "Reflux is tested standing or tilted for the result to be valid."
     },
     {
@@ -154,8 +164,8 @@
       "kind": "quality",
       "scope": "note",
       "section": "superficial",
-      "applies": "",
-      "ask": "The reflux time of each refluxing vein, with its unit?",
+      "applies": "only for a reflux study",
+      "ask": "The reflux time of each refluxing superficial vein, with its unit?",
       "label": "Reflux times",
       "why": "Reflux is graded by its duration, so each time is recorded with its unit."
     },
@@ -164,20 +174,20 @@
       "kind": "quality",
       "scope": "note",
       "section": "superficial",
-      "applies": "",
-      "ask": "The diameter of each vein measured, and where it was measured?",
+      "applies": "only for a reflux study",
+      "ask": "The diameter of each superficial vein measured, at its site?",
       "label": "Vein diameters",
       "why": "Vein diameters and where they were measured guide which veins are treated."
     },
     {
-      "key": "deep_clot",
+      "key": "clot_notified",
       "kind": "quality",
       "scope": "note",
-      "section": "deep",
-      "applies": "",
-      "ask": "Any clot in the deep veins, and where?",
-      "label": "Deep vein clot",
-      "why": "A deep vein clot found on a venous study changes the plan and is reported promptly."
+      "section": "impression",
+      "applies": "only when a clot was found",
+      "ask": "Who was told of the clot?",
+      "label": "Clot notification",
+      "why": "A clot found on a venous study changes the plan, and who was told is documented."
     }
   ],
   "clinician_label": "Interpreting physician"

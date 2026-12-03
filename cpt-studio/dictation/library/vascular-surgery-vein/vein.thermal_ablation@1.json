@@ -129,9 +129,19 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which vein, in which leg, and was another vein treated in the same leg in this session?",
+      "ask": "Which vein was treated, in which leg?",
       "label": "Vein and leg",
-      "why": "The first vein treated in a leg and each further vein in the same leg are reported differently."
+      "why": "The vein and the leg decide how a vein treatment is reported."
+    },
+    {
+      "key": "other_vein",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Was another vein treated in the same leg through its own access in this session?",
+      "label": "Another vein in the same leg",
+      "why": "Each further vein treated through its own access in the same leg is reported on its own."
     },
     {
       "key": "device",
@@ -149,19 +159,29 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "Where was the tip placed, and how far from the deep vein junction?",
+      "ask": "How far from the deep vein junction was the tip placed?",
       "label": "Tip position",
       "why": "The distance from the deep vein junction is documented to guard against clot reaching the deep vein."
     },
     {
-      "key": "energy_length",
+      "key": "energy",
       "kind": "quality",
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "The energy delivered and the length of vein treated?",
-      "label": "Energy and length",
-      "why": "The energy and the length treated are documented for every thermal ablation."
+      "ask": "The energy delivered?",
+      "label": "Ablation energy",
+      "why": "The energy delivered is documented for every thermal ablation."
+    },
+    {
+      "key": "length",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "The length of vein treated?",
+      "label": "Ablation length",
+      "why": "The length treated is documented for every thermal ablation."
     },
     {
       "key": "sedation_by",
@@ -184,6 +204,26 @@
       "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time."
     },
     {
+      "key": "consent",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure."
+    },
+    {
+      "key": "time_out",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site."
+    },
+    {
       "key": "deep_vein_check",
       "kind": "quality",
       "scope": "note",
@@ -192,16 +232,6 @@
       "ask": "Was the deep vein junction checked with ultrasound after the ablation?",
       "label": "Deep vein check",
       "why": "An ultrasound check after ablation looks for heat-induced clot at the junction."
-    },
-    {
-      "key": "complications",
-      "kind": "coding",
-      "scope": "note",
-      "section": "complications",
-      "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
     }
   ],
   "clinician_label": "Performing clinician"

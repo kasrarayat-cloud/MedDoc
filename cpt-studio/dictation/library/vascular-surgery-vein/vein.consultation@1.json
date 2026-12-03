@@ -5,8 +5,8 @@
   "specialty": "vascular-surgery-vein",
   "kind": "visit",
   "form": "report",
-  "title": "Vein consultation",
-  "print_title": "Vein Consultation",
+  "title": "Vein consultation or new patient",
+  "print_title": "Vein Evaluation",
   "goes_to_coding": true,
   "standards": [
     "AMA-EM-2023",
@@ -30,7 +30,7 @@
   "sections": [
     {
       "key": "reason",
-      "title": "Reason for consultation",
+      "title": "Reason for visit",
       "required": true,
       "movable": false,
       "shape": "paragraphs",
@@ -171,14 +171,24 @@
       "why": "New, established and consultation visits are reported differently."
     },
     {
+      "key": "requester",
+      "kind": "coding",
+      "scope": "note",
+      "section": "reason",
+      "applies": "only for a consultation requested by another clinician",
+      "ask": "Who requested the consultation?",
+      "label": "Requesting clinician",
+      "why": "A consultation is documented with the clinician who requested it."
+    },
+    {
       "key": "symptoms_by_leg",
       "kind": "quality",
       "scope": "note",
       "section": "hpi",
       "applies": "",
-      "ask": "Which symptoms, in which leg, and for how long?",
+      "ask": "Which symptoms, in which leg?",
       "label": "Symptoms by leg",
-      "why": "Symptoms and their duration in each leg are documented before vein treatment is planned."
+      "why": "Symptoms in each leg are documented before vein treatment is planned."
     },
     {
       "key": "ceap",
@@ -188,37 +198,37 @@
       "applies": "",
       "ask": "The clinical CEAP class of each leg?",
       "label": "CEAP class",
-      "why": "The CEAP class records the severity of chronic venous disease in each leg."
+      "why": "The CEAP class describes the chronic venous disease of each leg."
     },
     {
       "key": "compression_trial",
-      "kind": "coding",
+      "kind": "quality",
       "scope": "note",
       "section": "conservative",
       "applies": "",
-      "ask": "Compression stockings: the strength, how long they were worn, and the result?",
+      "ask": "How long were compression stockings tried?",
       "label": "Compression trial",
       "why": "Many payers read the compression history before they cover a vein treatment."
     },
     {
-      "key": "past_clot",
-      "kind": "quality",
-      "scope": "note",
-      "section": "venous_history",
-      "applies": "",
-      "ask": "Any past blood clot in the legs?",
-      "label": "Past blood clot",
-      "why": "A past deep vein clot changes the plan and the risks of vein treatment."
-    },
-    {
       "key": "duplex_reviewed",
-      "kind": "coding",
+      "kind": "quality",
       "scope": "note",
       "section": "duplex",
       "applies": "only when a duplex study was reviewed",
-      "ask": "Which duplex study did you review, and its findings by vein and leg?",
+      "ask": "Which duplex study did you review?",
       "label": "Duplex study",
       "why": "The duplex findings that support a treatment plan are documented with it."
+    },
+    {
+      "key": "report_back",
+      "kind": "quality",
+      "scope": "note",
+      "section": "plan",
+      "applies": "only for a consultation requested by another clinician",
+      "ask": "Will your opinion be sent back to the requesting clinician?",
+      "label": "Report to the requester",
+      "why": "A consultant's opinion is sent back in writing to the clinician who asked for it."
     },
     {
       "key": "problems",
@@ -226,9 +236,29 @@
       "scope": "note",
       "section": "assessment",
       "applies": "",
-      "ask": "Which problems did you address, and is each new, stable, worse or chronic?",
+      "ask": "Which problems did you address?",
       "label": "Problems addressed",
       "why": "The problems addressed are one element of medical decision making."
+    },
+    {
+      "key": "risk",
+      "kind": "coding",
+      "scope": "note",
+      "section": "plan",
+      "applies": "",
+      "ask": "What management did you decide on?",
+      "label": "Management decisions",
+      "why": "The risk of the management chosen is one element of medical decision making."
+    },
+    {
+      "key": "total_time",
+      "kind": "coding",
+      "scope": "note",
+      "section": "time",
+      "applies": "only when the visit is reported by time",
+      "ask": "If you report by time: the total minutes on the date of the visit?",
+      "label": "Total time",
+      "why": "A visit reported by time needs the total time spent on the date of the encounter."
     }
   ],
   "clinician_label": "Clinician"

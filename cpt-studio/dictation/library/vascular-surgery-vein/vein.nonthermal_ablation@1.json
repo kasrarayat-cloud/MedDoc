@@ -129,9 +129,19 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which vein, in which leg, and was another vein treated in the same leg in this session?",
+      "ask": "Which vein was treated, in which leg?",
       "label": "Vein and leg",
-      "why": "The first vein treated in a leg and each further vein in the same leg are reported differently."
+      "why": "The vein and the leg decide how a vein treatment is reported."
+    },
+    {
+      "key": "other_vein",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Was another vein treated in the same leg through its own access in this session?",
+      "label": "Another vein in the same leg",
+      "why": "Each further vein treated through its own access in the same leg is reported on its own."
     },
     {
       "key": "method",
@@ -149,9 +159,9 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "For adhesive: the volume delivered; for mechanochemical: the sclerosant, its strength and volume?",
-      "label": "Agent and amount",
-      "why": "The agent and the amount delivered are documented for every non-thermal ablation."
+      "ask": "The amount of adhesive or sclerosant delivered?",
+      "label": "Agent amount",
+      "why": "The amount delivered is documented for every non-thermal ablation."
     },
     {
       "key": "tip_position",
@@ -159,7 +169,7 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "Where was the tip placed, and how far from the deep vein junction?",
+      "ask": "How far from the deep vein junction was the tip placed?",
       "label": "Tip position",
       "why": "The distance from the deep vein junction is documented to guard against clot reaching the deep vein."
     },
@@ -184,14 +194,24 @@
       "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time."
     },
     {
-      "key": "complications",
-      "kind": "coding",
+      "key": "consent",
+      "kind": "quality",
       "scope": "note",
-      "section": "complications",
+      "section": "consent",
       "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure."
+    },
+    {
+      "key": "time_out",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site."
     }
   ],
   "clinician_label": "Performing clinician"

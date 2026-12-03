@@ -64,16 +64,16 @@ REV5_ORGAN = ('an organ said on its own opens the sentence of the finding after 
 # The pins (measured on lane T's first T2 commit; see the module's docstring; re-measured for D562, when a
 # gastroenterology practice was offered the general set too: its requests name those templates as the others).
 PINNED = {
-    'gi.colonoscopy@1': {'request': 'd0f03393e016e665e4855f2b57c2ece932a606dcef60917678e834eea835a3c5',
-                         'template_text': '694a54cc1bf4f1be880cb430d7718e201bb24bd6a21058b69d9e4125df7535dc'},
-    'gi.egd@1': {'request': '1d224b834d9225c5ea813c12d66025a95f1f802ef4f572cfd91dbccbabe65b71',
-                 'template_text': '5f41568fbe6e53daf49fab503d3a70e1fa89b2bee0a7ba1463be076712b5188c'},
+    'gi.colonoscopy@1': {'request': '5c3a54c1ca6a4c0add30f66773b8daf89267dd6615770fcf2edd2c80dfc04b25',
+                         'template_text': 'f18d8fa77669ee0299200bbb1b584d790d894254edce7c041b204a509bc032ea'},
+    'gi.egd@1': {'request': '48ed498ce8dac158c3558a707713dd2fadc8bc63f11f8145fd0c3edc363f1929',
+                 'template_text': '30398a660189f4df0f1112d2018b4cba24adecc54c4bdce1b05f7c472e5581f9'},
 }
 SYSTEM_SHA256 = '1e64128071f9dfe2959fcd699ac88f0eee5bcb152ebea81bca23c70a8208f1bd'
 DOCUMENT_SHA256 = 'cbf2c1fbdc4d2427c56cc01b39b760841a1f303aa5c44ac32ffddb3d9ddc1ae6'
 # the bodies the real SDK (anthropic 2.11.0, httpx2 2.16.2) sends for the colonoscopy request: count, then stream
-WIRE = {'count': '8813a0d0f4b4310d236abb2cf8702e554708c3a614664047c7986d6cb60f4253',
-        'send': 'a18c9a7e839140989c89d19b500accfbb7744624d0cba9aac27d505f92a9c85a'}
+WIRE = {'count': 'f270ef9c3b2c24d0961d1fa03b882e39fbf49b643fd1c9127155d9f6e152833f',
+        'send': '3fa2019126ccf6a939b554e50353ffafae7b1753abeae447f0a7f8d11d5f921a'}
 
 
 def SCHEMA_FOR(template, other_ids):

@@ -101,13 +101,14 @@ def fixture(template_id, category, segments, facts):
 
 # --- the general set, each in another category -----------------------------------------------------------------------
 fixture('general.consultation', 'neurosurgery', [
-    ('reason', 'reason', 'Doctor Rivera asked me to see the patient for headaches and asked whether imaging is needed.'),
+    ('reason', 'reason', 'The primary care doctor asked me to see the patient for headaches and asked whether imaging '
+                         'is needed.'),
     ('hpi', 'hpi', 'Um, the headaches began three months ago, are worse in the morning, and there is no vomiting.'),
     ('exam', 'exam', 'Blood pressure one thirty over eighty and the neurological examination is normal.'),
     ('data', 'data', 'I reviewed the outside head CT from last month, which shows no mass.'),
     ('assessment', 'assessment', 'Tension type headache, new to me.'),
     ('plan', 'plan', 'Start amitriptyline ten milligrams at night.'),
-    ('copy', 'copy_to', 'A copy goes to Doctor Rivera with my opinion.'),
+    ('copy', 'copy_to', 'A copy of my opinion goes back to the primary care doctor.'),
 ], {'visit_type': D('reason'), 'requester': D('reason'), 'report_back': D('copy'), 'problems': D('assessment'),
     'data_reviewed': D('data'), 'risk': D('plan')})
 
@@ -123,7 +124,8 @@ fixture('general.follow_up', 'vascular-surgery-vein', [
 fixture('general.procedure', 'bariatrics-weight-loss', [
     ('procedure', 'procedure', 'Procedure was an excision of a two centimeter lipoma of the left upper back.'),
     ('indication', 'indication', 'Indication is a growing painful lump.'),
-    ('consent', 'consent', 'Informed consent was obtained and a time out was done.'),
+    ('consent', 'consent', 'Informed consent was obtained.'),
+    ('time_out', 'consent', 'A time out was done before the incision.'),
     ('anesthesia', 'anesthesia', 'Um, local anesthesia with one percent lidocaine five milliliters, given by me, '
                                  'with no sedation.'),
     ('technique', 'technique', 'An elliptical incision was made, the lipoma was removed whole, and the skin was '
@@ -131,30 +133,33 @@ fixture('general.procedure', 'bariatrics-weight-loss', [
     ('findings', 'findings', 'A two centimeter encapsulated fatty mass.'),
     ('specimens', 'specimens', 'The mass was sent to pathology.'),
     ('complications', 'complications', 'There were no complications.'),
-], {'site_side': D('procedure'), 'sedation_by': D('anesthesia'), 'sedation_time': NA('anesthesia'),
-    'consent': D('consent'), 'specimens_sent': D('specimens'), 'complications': D('complications')})
+    # the post-procedure diagnosis and the blood loss not dictated: two required sections the doctor answers at review
+], {'side': D('procedure'), 'sedation_by': D('anesthesia'), 'sedation_time': NA('anesthesia'),
+    'consent': D('consent'), 'time_out': D('time_out')})
 
 fixture('general.postoperative', 'orthopedic-surgery', [
-    ('operation', 'operation', 'Seen after a right carpal tunnel release on November second by me.'),
+    ('operation', 'operation', 'Seen after a right carpal tunnel release on November second, done by me.'),
     ('interval', 'interval', 'Um, the numbness at night has gone and the pain is mild.'),
     ('exam', 'exam', 'The incision is healing with no redness.'),
     ('assessment', 'assessment', 'Recovering as expected.'),
     # no plan dictated: its required section is a gap the doctor answers at review
-], {'global_period': D('operation'), 'wound': D('exam'), 'pathology': NA('operation')})
+], {'wound': D('exam'), 'pathology': NA('operation')})
 
 fixture('general.letter', 'gastroenterology', [
-    ('purpose', 'purpose', 'This letter is to Doctor Okafor with the results of the stress test he asked about.'),
+    ('purpose', 'purpose', 'This letter is to the referring cardiologist with the results of the stress test he asked '
+                           'about.'),
     ('summary', 'summary', 'Um, the stress test on November twentieth was done on the treadmill.'),
     ('results', 'results', 'It showed no sign of reduced blood flow to the heart.'),
     ('recommendations', 'recommendations', 'Continue the current medicines and see me in one year.'),
-], {'subject': D('purpose'), 'next_step': D('recommendations')})
+], {'subject': D('purpose')})  # the next step left open: the doctor answers it at review
 
 # --- neurosurgery ----------------------------------------------------------------------------------------------------
 fixture('neuro.lumbar_spine', 'neurosurgery', [
     ('preop', 'preop_diagnosis', 'Preoperative diagnosis is lumbar stenosis with spondylolisthesis at L4-L5.'),
     ('postop', 'postop_diagnosis', 'Postoperative diagnosis is the same.'),
-    ('procedure', 'procedure', 'Procedure was a first time L4-L5 laminectomy and posterior transforaminal interbody '
-                               'fusion with pedicle screws, one interbody cage and local autograft.'),
+    ('procedure', 'procedure', 'Procedure was a first time L4-L5 laminectomy on both sides and a posterior '
+                               'transforaminal interbody fusion with pedicle screws from L4 to L5, one interbody cage '
+                               'and local autograft.'),
     ('anesthesia', 'anesthesia', 'General anesthesia was given by the anesthesia team.'),
     ('indications', 'indications', 'Leg pain and claudication for one year despite therapy and injections.'),
     ('technique', 'technique', 'Uh, the patient was prone, the level was confirmed with fluoroscopy and no navigation '
@@ -164,27 +169,26 @@ fixture('neuro.lumbar_spine', 'neurosurgery', [
     ('specimens', 'specimens', 'There were no specimens.'),
     ('ebl', 'ebl', 'Estimated blood loss two hundred milliliters.'),
     ('complications', 'complications', 'No complications and no dural tear.'),
-], {'levels': D('procedure'), 'approach': D('procedure'), 'decompression': D('procedure'), 'fusion': D('procedure'),
-    'revision': D('procedure'), 'instrumentation': D('procedure'), 'interbody_device': D('procedure'),
-    'graft': D('procedure'), 'level_confirmation': D('technique'), 'navigation': D('technique'),
-    'complications': D('complications')})
+], {'levels': D('procedure'), 'side': D('procedure'), 'approach': D('procedure'), 'decompression': D('procedure'),
+    'fusion': D('procedure'), 'revision': D('procedure'), 'instrumentation': D('procedure'),
+    'interbody_device': D('procedure'), 'graft': D('procedure'), 'level_confirmation': D('technique'),
+    'navigation': D('technique')})
 
 fixture('neuro.acdf', 'neurosurgery', [
     ('preop', 'preop_diagnosis', 'Preoperative diagnosis is cervical radiculopathy at C5-C6.'),
     ('postop', 'postop_diagnosis', 'Postoperative diagnosis is the same.'),
     ('procedure', 'procedure', 'Procedure was an anterior cervical discectomy and fusion at C5-C6 with an allograft '
-                               'spacer and an anterior plate.'),
+                               'spacer and an anterior plate from C5 to C6.'),
     ('anesthesia', 'anesthesia', 'General anesthesia by the anesthesia team.'),
     ('indications', 'indications', 'Right arm pain for six months despite therapy.'),
     ('technique', 'technique', 'Um, a right sided approach was used and the level was confirmed with fluoroscopy.'),
     ('findings', 'findings', 'A large disc osteophyte complex compressing the right C6 root.'),
-    ('implants', 'implants', 'One allograft spacer at C5-C6 and a two level plate from C5 to C6.'),
+    ('implants', 'implants', 'One allograft spacer at C5-C6 and an anterior plate from C5 to C6.'),
     ('specimens', 'specimens', 'No specimens.'),
     ('ebl', 'ebl', 'Estimated blood loss twenty milliliters.'),
     ('complications', 'complications', 'There were no complications.'),
 ], {'levels': D('procedure'), 'approach_side': D('technique'), 'interbody_device': D('procedure'),
-    'plate': D('procedure'), 'graft': D('procedure'), 'level_confirmation': D('technique'),
-    'complications': D('complications')})
+    'plate': D('procedure'), 'graft': D('procedure'), 'level_confirmation': D('technique')})
 
 fixture('neuro.cranial', 'neurosurgery', [
     ('preop', 'preop_diagnosis', 'Preoperative diagnosis is a left frontal mass.'),
@@ -192,26 +196,26 @@ fixture('neuro.cranial', 'neurosurgery', [
     ('procedure', 'procedure', 'Procedure was a left frontal craniotomy for resection of the mass.'),
     ('anesthesia', 'anesthesia', 'General anesthesia by the anesthesia team.'),
     ('indications', 'indications', 'Uh, a growing mass with seizures.'),
-    ('technique', 'technique', 'Pins were placed, stereotactic navigation was used, and the bone flap was replaced '
-                               'with plates.'),
+    ('technique', 'technique', 'Pins were placed, computer navigation was used, and the bone flap was replaced with '
+                               'plates.'),
     ('findings', 'findings', 'A firm extra axial tumor, removed entirely.'),
     ('specimens', 'specimens', 'The tumor was sent to pathology and the frozen section showed meningioma.'),
     ('ebl', 'ebl', 'Estimated blood loss three hundred milliliters.'),
     ('complications', 'complications', 'There were no complications.'),
 ], {'side_location': D('procedure'), 'approach': D('procedure'), 'navigation': D('technique'),
-    'bone_flap': D('technique'), 'resection_extent': D('findings'), 'frozen_section': D('specimens'),
-    'complications': D('complications')})
+    'bone_flap': D('technique'), 'resection_extent': D('findings'), 'frozen_section': D('specimens')})
 
 fixture('neuro.office_visit', 'neurosurgery', [
-    ('reason', 'reason', 'New patient referred for low back and left leg pain.'),
-    ('hpi', 'hpi', 'Um, the pain goes down the left leg to the foot for two months, with no bladder or bowel change.'),
+    ('reason', 'reason', 'New patient seen for low back and left leg pain.'),
+    ('hpi', 'hpi', 'Um, the pain goes down the left leg to the foot for two months, with no bladder or bowel change, '
+                   'no saddle numbness and no worsening weakness.'),
     ('exam', 'exam', 'Strength is five out of five in both legs, sensation is decreased over the left foot, and the '
                      'reflexes are symmetric.'),
     ('imaging', 'imaging', 'I reviewed the MRI images myself, which show an L5-S1 disc herniation on the left.'),
     ('assessment', 'assessment', 'Left S1 radiculopathy from a disc herniation.'),
     ('plan', 'plan', 'Physical therapy and an epidural injection referral.'),
-], {'visit_type': D('reason'), 'warning_symptoms': D('hpi'), 'neuro_exam': D('exam'),
-    'imaging_reviewed': D('imaging'), 'problems': D('assessment'), 'risk': D('plan')})
+], {'visit_type': D('reason'), 'requester': NA('reason'), 'warning_symptoms': D('hpi'),
+    'imaging_reviewed': D('imaging'), 'report_back': NA('reason'), 'problems': D('assessment'), 'risk': D('plan')})
 
 # --- orthopedic surgery ----------------------------------------------------------------------------------------------
 fixture('ortho.arthroscopy', 'orthopedic-surgery', [
@@ -227,9 +231,9 @@ fixture('ortho.arthroscopy', 'orthopedic-surgery', [
     ('specimens', 'specimens', 'No specimens.'),
     ('ebl', 'ebl', 'Minimal blood loss.'),
     ('complications', 'complications', 'No complications.'),
-], {'joint_side': D('procedure'), 'compartments': D('procedure'), 'tourniquet': NA('technique'),
-    'finding_treatment': {1: D('finding_one'), 2: NA('finding_two')},
-    'cartilage_grade': {1: NA('finding_one'), 2: D('finding_two')}, 'complications': D('complications')})
+], {'joint_side': D('procedure'), 'compartments': D('procedure'), 'repair': NA('procedure'),
+    'tourniquet': NA('technique'), 'finding_treatment': {1: D('finding_one'), 2: NA('finding_two')},
+    'cartilage_grade': {1: NA('finding_one'), 2: D('finding_two')}})
 
 fixture('ortho.arthroplasty', 'orthopedic-surgery', [
     ('preop', 'preop_diagnosis', 'Preoperative diagnosis is osteoarthritis of the left knee.'),
@@ -245,9 +249,9 @@ fixture('ortho.arthroplasty', 'orthopedic-surgery', [
     ('ebl', 'ebl', 'Estimated blood loss one hundred milliliters.'),
     ('complications', 'complications', 'No complications.'),
     ('disposition', 'disposition', 'To recovery in stable condition with aspirin twice a day to prevent clots.'),
-], {'joint_side': D('procedure'), 'revision': D('procedure'), 'approach': D('technique'), 'fixation': D('implants'),
-    'components': D('implants'), 'tourniquet': D('technique'), 'clot_prevention': D('disposition'),
-    'complications': D('complications')})
+], {'joint_side': D('procedure'), 'conversion_revision': NA('procedure'), 'revised_components': NA('procedure'),
+    'approach': D('technique'), 'fixation': D('implants'), 'tourniquet': D('technique'),
+    'clot_prevention': D('disposition')})
 
 fixture('ortho.fracture_fixation', 'orthopedic-surgery', [
     ('preop', 'preop_diagnosis', 'Preoperative diagnosis is a closed displaced fracture of the right distal radius.'),
@@ -262,18 +266,19 @@ fixture('ortho.fracture_fixation', 'orthopedic-surgery', [
     ('ebl', 'ebl', 'Estimated blood loss twenty milliliters.'),
     ('complications', 'complications', 'No complications.'),
     ('disposition', 'disposition', 'The hand was warm and pink with intact sensation after the operation.'),
-], {'fracture': D('preop'), 'open_closed': D('preop'), 'reduction': D('procedure'), 'fixation': D('implants'),
-    'debridement': NA('preop'), 'neurovascular': D('disposition'), 'complications': D('complications')})
+], {'open_grade': NA('preop'), 'treatment': D('procedure'), 'fixation': D('implants'), 'debridement': NA('preop'),
+    'neurovascular': D('disposition')})
 
 fixture('ortho.joint_injection', 'orthopedic-surgery', [
     ('procedure', 'procedure', 'Procedure was an injection of the left knee.'),
     ('indication', 'indication', 'Indication is knee osteoarthritis.'),
-    ('consent', 'consent', 'Consent was obtained and a time out was done.'),
+    ('consent', 'consent', 'Consent was obtained.'),
+    ('time_out', 'consent', 'A time out was done.'),
     ('technique', 'technique', 'Um, a lateral approach was used with ultrasound guidance and the image was saved.'),
     ('medication', 'technique', 'Forty milligrams of triamcinolone with four milliliters of lidocaine were injected.'),
     ('complications', 'complications', 'No complications.'),
-], {'joint_side': D('procedure'), 'guidance': D('technique'), 'drugs': D('medication'), 'consent': D('consent'),
-    'aspirate_detail': NA('procedure'), 'complications': D('complications')})
+], {'joint_side': D('procedure'), 'guidance': D('technique'), 'drugs': D('medication'), 'aspirate': NA('procedure'),
+    'aspirate_tests': NA('procedure'), 'consent': D('consent'), 'time_out': D('time_out')})
 
 fixture('ortho.office_visit', 'orthopedic-surgery', [
     ('reason', 'reason', 'New patient with right shoulder pain.'),
@@ -283,12 +288,12 @@ fixture('ortho.office_visit', 'orthopedic-surgery', [
     ('imaging', 'imaging', 'I reviewed the shoulder X-rays myself and they show no fracture.'),
     ('assessment', 'assessment', 'Right rotator cuff strain.'),
     ('plan', 'plan', 'Physical therapy and naproxen.'),
-], {'visit_type': D('reason'), 'injury': D('hpi'), 'msk_exam': D('exam'), 'imaging_reviewed': D('imaging'),
-    'problems': D('assessment'), 'risk': D('plan')})
+], {'visit_type': D('reason'), 'requester': NA('reason'), 'injury': D('hpi'), 'injury_date': D('hpi'),
+    'imaging_reviewed': D('imaging'), 'report_back': NA('reason'), 'problems': D('assessment'), 'risk': D('plan')})
 
 # --- vascular surgery (vein) -----------------------------------------------------------------------------------------
 fixture('vein.consultation', 'vascular-surgery-vein', [
-    ('reason', 'reason', 'New patient referred by Doctor Lin for right leg varicose veins.'),
+    ('reason', 'reason', 'New patient seen at the request of the primary care doctor for right leg varicose veins.'),
     ('hpi', 'hpi', 'Um, aching and heaviness of the right leg for two years, worse at the end of the day.'),
     ('history', 'venous_history', 'No history of blood clots.'),
     ('conservative', 'conservative', 'Twenty to thirty compression stockings for three months without relief.'),
@@ -297,9 +302,9 @@ fixture('vein.consultation', 'vascular-surgery-vein', [
     ('duplex', 'duplex', 'I reviewed the duplex, which shows great saphenous reflux on the right.'),
     ('assessment', 'assessment', 'Symptomatic right great saphenous reflux.'),
     ('plan', 'plan', 'Plan radiofrequency ablation of the right great saphenous vein.'),
-], {'visit_type': D('reason'), 'symptoms_by_leg': D('hpi'), 'ceap': D('class'),
-    'compression_trial': D('conservative'), 'past_clot': D('history'), 'duplex_reviewed': D('duplex'),
-    'problems': D('assessment')})
+], {'visit_type': D('reason'), 'requester': D('reason'), 'symptoms_by_leg': D('hpi'), 'ceap': D('class'),
+    'compression_trial': D('conservative'), 'duplex_reviewed': D('duplex'), 'problems': D('assessment'),
+    'risk': D('plan')})
 
 fixture('vein.duplex', 'vascular-surgery-vein', [
     ('study', 'study', 'Complete venous duplex of both legs for reflux.'),
@@ -309,8 +314,8 @@ fixture('vein.duplex', 'vascular-surgery-vein', [
     ('superficial', 'superficial', 'The right great saphenous vein is six millimeters at the thigh with reflux of two '
                                    'seconds.'),
     ('impression', 'impression', 'Right great saphenous vein reflux.'),
-], {'legs_extent': D('study'), 'reflux_testing': D('technique'), 'reflux_times': D('superficial'),
-    'diameters': D('superficial'), 'deep_clot': D('deep')})
+], {'legs': D('study'), 'extent': D('study'), 'reflux_position': D('technique'), 'reflux_times': D('superficial'),
+    'diameters': D('superficial')})  # who was told of a clot left open: the doctor answers it at review
 
 fixture('vein.thermal_ablation', 'vascular-surgery-vein', [
     ('procedure', 'procedure', 'Procedure was radiofrequency ablation of the right great saphenous vein, the only '
@@ -321,9 +326,9 @@ fixture('vein.thermal_ablation', 'vascular-surgery-vein', [
                                'centimeters from the junction, and forty centimeters were treated in seven cycles.'),
     ('findings', 'findings', 'The deep vein junction was checked with ultrasound after the ablation and was clear.'),
     ('complications', 'complications', 'No complications.'),
-], {'vein_leg': D('procedure'), 'device': D('procedure'), 'tip_position': D('technique'),
-    'energy_length': D('technique'), 'sedation_by': D('anesthesia'), 'sedation_time': NA('anesthesia'),
-    'deep_vein_check': D('findings'), 'complications': D('complications')})
+], {'vein_leg': D('procedure'), 'other_vein': D('procedure'), 'device': D('procedure'),
+    'tip_position': D('technique'), 'length': D('technique'), 'sedation_by': D('anesthesia'),
+    'sedation_time': NA('anesthesia'), 'deep_vein_check': D('findings')})
 
 fixture('vein.nonthermal_ablation', 'vascular-surgery-vein', [
     ('procedure', 'procedure', 'Procedure was cyanoacrylate adhesive closure of the left small saphenous vein, the '
@@ -333,9 +338,9 @@ fixture('vein.nonthermal_ablation', 'vascular-surgery-vein', [
     ('technique', 'technique', 'Um, the catheter tip was placed five centimeters from the junction under ultrasound '
                                'and one point two milliliters of adhesive were delivered.'),
     ('complications', 'complications', 'No complications.'),
-], {'vein_leg': D('procedure'), 'method': D('procedure'), 'agent_amount': D('technique'),
-    'tip_position': D('technique'), 'sedation_by': D('anesthesia'), 'sedation_time': NA('anesthesia'),
-    'complications': D('complications')})
+], {'vein_leg': D('procedure'), 'other_vein': D('procedure'), 'method': D('procedure'),
+    'agent_amount': D('technique'), 'tip_position': D('technique'), 'sedation_by': D('anesthesia'),
+    'sedation_time': NA('anesthesia')})
 
 fixture('vein.sclerotherapy', 'vascular-surgery-vein', [
     ('procedure', 'procedure', 'Procedure was sclerotherapy of several reticular veins of the right leg only.'),
@@ -343,8 +348,7 @@ fixture('vein.sclerotherapy', 'vascular-surgery-vein', [
     ('technique', 'technique', 'Uh, polidocanol half a percent liquid, four milliliters in total, in twelve '
                                'injections.'),
     ('complications', 'complications', 'No complications.'),
-], {'legs_veins': D('procedure'), 'sclerosant': D('technique'), 'purpose': D('indication'),
-    'complications': D('complications')})
+], {'legs': D('procedure'), 'veins_per_leg': D('procedure'), 'sclerosant_form': D('technique')})
 
 fixture('vein.phlebectomy', 'vascular-surgery-vein', [
     ('procedure', 'procedure', 'Procedure was ambulatory phlebectomy of the right leg.'),
@@ -354,7 +358,7 @@ fixture('vein.phlebectomy', 'vascular-surgery-vein', [
                                'the right leg.'),
     ('complications', 'complications', 'No complications.'),
 ], {'leg': D('procedure'), 'incisions': D('technique'), 'sedation_by': D('anesthesia'),
-    'sedation_time': NA('anesthesia'), 'complications': D('complications')})
+    'sedation_time': NA('anesthesia')})
 
 # --- bariatrics (weight loss) ----------------------------------------------------------------------------------------
 fixture('bariatric.weight_management', 'bariatrics-weight-loss', [
@@ -366,8 +370,8 @@ fixture('bariatric.weight_management', 'bariatrics-weight-loss', [
     ('assessment', 'assessment', 'Class two obesity with diabetes and sleep apnea.'),
     ('plan', 'plan', 'Start semaglutide and refer to the bariatric surgery program.'),
     ('counseling', 'counseling', 'Behavioral counseling on diet and activity for twenty minutes.'),
-], {'visit_type': D('reason'), 'bmi': D('exam'), 'conditions': D('conditions'), 'prior_attempts': D('history'),
-    'weight_medicine': D('plan'), 'counseling_detail': D('counseling')})
+], {'visit_type': D('reason'), 'requester': NA('reason'), 'bmi': D('exam'), 'conditions': D('conditions'),
+    'weight_medicine': D('plan'), 'counseling_time': D('counseling'), 'problems': D('assessment')})
 
 fixture('bariatric.endoscopic_sleeve', 'bariatrics-weight-loss', [
     ('procedure', 'procedure', 'Procedure was an endoscopic sleeve gastroplasty.'),
@@ -378,23 +382,23 @@ fixture('bariatric.endoscopic_sleeve', 'bariatrics-weight-loss', [
     ('finding', 'findings', 'A normal stomach before the sleeve.'),
     ('complications', 'complications', 'No complications.'),
     ('recommendations', 'recommendations', 'Clear liquids for one week and acid suppression.'),
-], {'indication_bmi': D('indication'), 'anesthesia_detail': D('anesthesia'), 'sutures': D('technique'),
-    'extent': D('technique'), 'complications': D('complications')})
+], {'bmi': D('indication'), 'sutures': D('technique'), 'extent': D('technique')})
 
 fixture('bariatric.sleeve_gastrectomy', 'bariatrics-weight-loss', [
     ('preop', 'preop_diagnosis', 'Preoperative diagnosis is morbid obesity with BMI forty two and diabetes.'),
     ('postop', 'postop_diagnosis', 'Postoperative diagnosis is the same.'),
-    ('procedure', 'procedure', 'Procedure was a laparoscopic sleeve gastrectomy with no hiatal hernia repair.'),
+    ('procedure', 'procedure', 'Procedure was a laparoscopic sleeve gastrectomy, not converted to open.'),
     ('anesthesia', 'anesthesia', 'General anesthesia by the anesthesia team.'),
     ('indications', 'indications', 'Um, BMI forty two with diabetes after a supervised program.'),
     ('technique', 'technique', 'A thirty six French bougie was used, stapling began five centimeters from the pylorus, '
                                'the staple line was reinforced, and the air leak test was negative.'),
-    ('findings', 'findings', 'A large fatty liver.'),
+    ('findings', 'findings', 'A large fatty liver and no hiatal hernia.'),
     ('specimens', 'specimens', 'The gastric specimen was sent to pathology.'),
     ('ebl', 'ebl', 'Estimated blood loss twenty milliliters.'),
     ('complications', 'complications', 'No complications.'),
-], {'bougie': D('technique'), 'pylorus_distance': D('technique'), 'staple_line': D('technique'),
-    'leak_test': D('technique'), 'hiatal_hernia': D('procedure'), 'complications': D('complications')})
+], {'approach': D('procedure'), 'conversion': D('procedure'), 'bougie': D('technique'),
+    'pylorus_distance': D('technique'), 'staple_line': D('technique'), 'leak_test': D('technique'),
+    'leak_result': D('technique'), 'hiatal_hernia': NA('findings')})
 
 fixture('bariatric.gastric_bypass', 'bariatrics-weight-loss', [
     ('preop', 'preop_diagnosis', 'Preoperative diagnosis is morbid obesity with BMI forty five and reflux.'),
@@ -409,11 +413,11 @@ fixture('bariatric.gastric_bypass', 'bariatrics-weight-loss', [
     ('specimens', 'specimens', 'No specimens.'),
     ('ebl', 'ebl', 'Estimated blood loss thirty milliliters.'),
     ('complications', 'complications', 'No complications.'),
-], {'approach': D('procedure'), 'limb_lengths': D('technique'), 'pouch': D('technique'), 'anastomoses': D('technique'),
-    'mesenteric_defects': D('technique'), 'leak_test': D('technique'), 'complications': D('complications')})
+], {'approach': D('procedure'), 'roux_limb': D('technique'), 'bp_limb': D('technique'), 'pouch': D('technique'),
+    'mesenteric_defects': D('technique'), 'leak_test': D('technique'), 'leak_result': D('technique')})
 
 fixture('bariatric.follow_up', 'bariatrics-weight-loss', [
-    ('reason', 'reason', 'Seen one year after a sleeve gastrectomy on December first last year.'),
+    ('reason', 'reason', 'Seen one year after a sleeve gastrectomy on December first last year, done by me.'),
     ('interval', 'interval', 'Um, eating well with no vomiting or reflux.'),
     ('supplements', 'supplements', 'Takes a multivitamin twice a day, calcium citrate and vitamin B twelve.'),
     ('exam', 'exam', 'Weight one hundred eighty pounds, down sixty pounds since the operation.'),
@@ -421,4 +425,4 @@ fixture('bariatric.follow_up', 'bariatrics-weight-loss', [
     ('assessment', 'assessment', 'Good weight loss after sleeve gastrectomy.'),
     ('plan', 'plan', 'Continue supplements and see me in six months.'),
 ], {'operation': D('reason'), 'weight_change': D('exam'), 'supplements_taken': D('supplements'),
-    'nutrition_labs': D('data'), 'problems': D('assessment')})
+    'nutrition_labs': D('data'), 'problems': D('assessment'), 'risk': D('plan')})

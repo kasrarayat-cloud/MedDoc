@@ -9,7 +9,6 @@
   "print_title": "Sclerotherapy Procedure Note",
   "goes_to_coding": true,
   "standards": [
-    "SVS-AVF-AVLS-2022",
     "SVS-AVF-2011",
     "CEAP-2020"
   ],
@@ -100,44 +99,64 @@
   ],
   "facts": [
     {
-      "key": "legs_veins",
+      "key": "legs",
       "kind": "coding",
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which leg or legs, and one vein or several veins in each leg?",
-      "label": "Legs and veins",
-      "why": "Sclerotherapy is reported by leg and by whether one vein or several were injected."
+      "ask": "Which leg or legs?",
+      "label": "Legs",
+      "why": "Sclerotherapy is reported for each leg treated."
     },
     {
-      "key": "sclerosant",
+      "key": "veins_per_leg",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "One vein or several veins in each leg?",
+      "label": "Veins per leg",
+      "why": "Sclerotherapy of one vein and of several veins in a leg are reported differently."
+    },
+    {
+      "key": "sclerosant_form",
       "kind": "coding",
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "Which sclerosant, its strength, liquid or foam (and which foam), and the total volume?",
-      "label": "Sclerosant",
-      "why": "The agent, its form and which foam was used decide how sclerotherapy is reported."
+      "ask": "Which sclerosant and form: liquid, physician-made foam or a manufactured foam?",
+      "label": "Sclerosant and form",
+      "why": "Which agent and foam was used decides how sclerotherapy is reported."
     },
     {
-      "key": "purpose",
+      "key": "guidance",
       "kind": "coding",
       "scope": "note",
-      "section": "indication",
+      "section": "technique",
       "applies": "",
-      "ask": "Is this treatment for symptoms, or cosmetic?",
-      "label": "Symptoms or cosmetic",
-      "why": "Treatment of spider veins for appearance alone is cosmetic and is not covered as a medical service."
+      "ask": "Was ultrasound guidance used?",
+      "label": "Ultrasound guidance",
+      "why": "Ultrasound guidance of a sclerotherapy injection may be reported on its own."
     },
     {
-      "key": "complications",
-      "kind": "coding",
+      "key": "consent",
+      "kind": "quality",
       "scope": "note",
-      "section": "complications",
+      "section": "consent",
       "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure."
+    },
+    {
+      "key": "time_out",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site."
     }
   ],
   "clinician_label": "Performing clinician"

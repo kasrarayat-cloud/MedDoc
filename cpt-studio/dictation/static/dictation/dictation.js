@@ -1368,10 +1368,17 @@ function cuesView(template) {
     + '</ol></div>';
 }
 
-function dictateLines(shell) {
-  const lines = [];
-  for (const template of templatesOf(shell)) for (const line of strings(template.lines)) if (!lines.includes(line)) lines.push(line);
-  return lines;
+// The Dictate screen's two lines (V1-D-21, V1-D-26) are the chosen template's own; before one is chosen, only the lines
+// every offered template shares: once a practice is offered more than one kind of note (D562), their lines differ, and
+// an operation's would contradict a procedure's.
+function dictateLines(shell, template = null) {
+  if (template) return strings(template.lines);
+  const all = templatesOf(shell).map(each => strings(each.lines));
+  return all.length ? all[0].filter(line => all.every(lines => lines.includes(line))) : [];
+}
+
+function dictateLinesView(shell, template = null) {
+  return dictateLines(shell, template).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('');
 }
 
 function dictateView(shell, { resume = null, name = '', editingName = false, chosen = '' } = {}) {
@@ -1384,7 +1391,7 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
     + '<div class="field"><label for="template">Template</label><select id="template"><option value="" selected>Choose a template</option>'
     + templates.map(t => `<option value="${escapeHtml(t.id)}"${t.id === chosen ? ' selected' : ''}>${escapeHtml(text(t.title))}</option>`).join('')
     + '</select></div>'
-    + dictateLines(shell).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
+    + `<div id="dictateLines">${dictateLinesView(shell, chosenTemplate)}</div>`
     + '<fieldset class="typed"><legend>Typed, never spoken</legend>'
     + TYPED_FIELDS.map(([key, label, kind]) => {
       if (kind === 'select') {
@@ -2500,6 +2507,8 @@ function onChange(event) {
     page.chosen = String(target.value || '');
     const holder = $('#cues');
     if (holder) holder.innerHTML = cuesView(chosenTemplate());
+    const lines = $('#dictateLines');
+    if (lines) lines.innerHTML = dictateLinesView(page.shell, chosenTemplate());
   }
   if (target.id === 'template' || target.id === 'attest') {
     const recorder = page.recorder;
@@ -2579,7 +2588,7 @@ if (typeof module === 'object' && module.exports) {
     scheduleIdle, showIdleWarning, hideIdleWarning, leaveSignedOut, sessionEnded, signOutIdle, goToLogin, goToAccount,
     startIdleWatch, idleStep, api, apiBytes, call, ApiError, errorText, readCookie, captureFlags, storedTakes, edgeCounts,
     offsetsOf, Segmenter, segmentHeaders, sendSegment, appliedSettings, Recorder, Player, hearRange, wordKey, alignWords,
-    timedWords, wordsChanged, listView, dictateView, dictateLines, cuesView, signerView, statusView, wordsView, noteView,
+    timedWords, wordsChanged, listView, dictateView, dictateLines, dictateLinesView, cuesView, signerView, statusView, wordsView, noteView,
     noteLines, shownText, holders, openCount, entryView, entryChoices, notInNoteView, itemView, fitView, signBoxText, noteCoded,
     reviewEntries, reviewFit, itemAct, noteTemplateId, entryPlay, lineSentence, noteAct, decide, answerItem,
     refusalView, signedView, messageView, readShell, endAll, pauseRecording, dictationGone, studioGone, route, showList,

@@ -12,6 +12,8 @@ Each test names the bad shape it fails on:
   sentence's end on a @2 fixed line); this test holds the words: ASSERTING below, read against every template's fixed
   lines, and shown to refuse planted ones;
 - an instruction that invites the writer to add what was not said;
+- a question that asks two things, or asks whether something was present: lane N offers "Not done" and "Not applicable"
+  on every labelled question, so one fixed answer line would speak for two things, or say what nobody said;
 - a template missing an element its standard requires (REQUIRED below: the sections, each a dictated part, and the
   questions each template must carry);
 - each rule of the format's second version broken once, from a valid @2 template;
@@ -202,6 +204,16 @@ class OfferedByCategoryTests(LibraryCase):
                         self.assertFalse(library.is_enabled(template_id, 1, category))
                         self.assertNotIn(template_id, [t.id for t in library.enabled_templates(category)])
 
+    def test_the_offer_names_the_categories_provisioning_makes(self):
+        # a slug spelled otherwise than provisioning's would silently leave its practices with the general set alone
+        from django.utils.text import slugify
+        from studio.management.commands import provision
+        d558 = {slugify(name) for name in ('Vascular surgery (vein)', 'Bariatrics (weight loss)')}  # D558's two
+        self.assertEqual(d558, {'vascular-surgery-vein', 'bariatrics-weight-loss'})
+        self.assertLessEqual(set(library.OFFERED), set(provision.SPECIALTIES) | d558)
+        self.assertEqual(set(library.OFFERED), set(CATEGORIES))
+        self.assertEqual(set(library.FOLDERS), set(CATEGORIES) | {library.GENERAL})
+
     def test_a_category_with_no_list_of_its_own_gets_the_general_set_and_no_category_gets_nothing(self):
         self.assertEqual([template_id for template_id, _ in library.offered('cardiology')], GENERAL)
         self.assertFalse(library.is_enabled('gi.colonoscopy', 1, 'cardiology'))
@@ -284,81 +296,89 @@ class FixedLinesTests(LibraryCase):
 
 OPERATIVE = ('preop_diagnosis', 'postop_diagnosis', 'procedure', 'anesthesia', 'indications', 'technique', 'findings',
              'specimens', 'ebl', 'complications')  # TJC RC.02.01.03 and CMS 482.51(b)(6), each a dictated section
-OPERATIVE_OPTIONAL = ('team', 'disposition')  # assistants and their tasks; the condition after
+# the surgeons and assistants with their tasks; consent and the time-out (TJC Universal Protocol); the operation's
+# times; the condition after
+OPERATIVE_OPTIONAL = ('team', 'consent', 'times', 'disposition')
 VISIT = ('reason', 'assessment', 'plan')
-# template: (required sections, sections present (optional allowed), facts it must ask)
+# medical decision making's elements, asked one at a time (AMA 2023), and the total time of a visit reported by time
+MDM = ('problems', 'risk', 'total_time')
+# a consultation: the visit type, who asked for it, and the opinion sent back
+CONSULT = ('visit_type', 'requester', 'report_back')
+SAFETY = ('consent', 'time_out')  # TJC Universal Protocol: informed consent and the time-out, each its own question
+# template: (required sections, sections present (optional allowed), questions it must ask)
 REQUIRED = {
     'general.consultation': (VISIT + ('hpi',), ('exam', 'data', 'copy_to', 'time'),
-                             ('visit_type', 'requester', 'report_back', 'problems', 'data_reviewed', 'risk',
-                              'total_time')),
-    'general.follow_up': (VISIT + ('interval',), ('exam', 'data', 'time'),
-                          ('patient_status', 'problems', 'data_reviewed', 'risk', 'total_time')),
-    'general.procedure': (('procedure', 'indication', 'anesthesia', 'technique', 'findings', 'complications'),
-                          ('consent', 'specimens', 'ebl', 'disposition'),
-                          ('site_side', 'guidance', 'sedation_by', 'sedation_time', 'consent', 'complications')),
-    'general.postoperative': (('operation', 'interval', 'exam', 'assessment', 'plan'), ('data',),
-                              ('global_period', 'complication', 'wound')),
+                             CONSULT + MDM + ('data_reviewed',)),
+    'general.follow_up': (VISIT + ('interval',), ('exam', 'data', 'time'), ('patient_status', 'data_reviewed') + MDM),
+    'general.procedure': (('procedure', 'indication', 'postop_diagnosis', 'anesthesia', 'technique', 'findings',
+                           'specimens', 'ebl', 'complications'), ('team', 'consent', 'implants', 'disposition'),
+                          ('side', 'guidance', 'sedation_by', 'sedation_time', 'assistants') + SAFETY),
+    'general.postoperative': (('operation', 'interval', 'exam', 'assessment', 'plan'), ('data', 'time'),
+                              ('wound', 'pathology')),
     'general.letter': (('purpose', 'recommendations'), ('summary', 'results', 'follow_up'), ('subject', 'next_step')),
     'neuro.lumbar_spine': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants', 'neuromonitoring', 'drains'),
-                           ('levels', 'approach', 'decompression', 'fusion', 'revision', 'instrumentation',
-                            'interbody_device', 'graft', 'level_confirmation', 'navigation', 'complications')),
+                           ('levels', 'side', 'approach', 'decompression', 'discectomy', 'fusion', 'revision',
+                            'instrumentation', 'interbody_device', 'graft', 'level_confirmation', 'navigation',
+                            'microscope', 'assistants')),
     'neuro.acdf': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants', 'neuromonitoring', 'drains'),
                    ('levels', 'approach_side', 'interbody_device', 'plate', 'graft', 'level_confirmation',
-                    'complications')),
+                    'assistants')),
     'neuro.cranial': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants', 'neuromonitoring', 'drains'),
-                      ('side_location', 'approach', 'navigation', 'resection_extent', 'frozen_section',
-                       'complications')),
-    'neuro.office_visit': (VISIT + ('hpi', 'exam'), ('imaging', 'scores', 'time'),
-                           ('visit_type', 'warning_symptoms', 'neuro_exam', 'imaging_reviewed', 'problems', 'risk')),
+                      ('side_location', 'approach', 'navigation', 'bone_flap', 'resection_extent', 'frozen_section',
+                       'microscope', 'assistants')),
+    'neuro.office_visit': (VISIT + ('hpi', 'exam'), ('spine_exam', 'imaging', 'scores', 'data', 'time'),
+                           CONSULT + MDM + ('warning_symptoms', 'imaging_reviewed')),
     'ortho.arthroscopy': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants',),
                           ('joint_side', 'compartments', 'finding_treatment', 'cartilage_grade', 'repair',
-                           'tourniquet', 'complications')),
+                           'tourniquet', 'assistants')),
     'ortho.arthroplasty': (OPERATIVE + ('implants',), OPERATIVE_OPTIONAL + ('drains',),
-                           ('joint_side', 'revision', 'approach', 'fixation', 'components', 'clot_prevention',
-                            'complications')),
+                           ('joint_side', 'conversion_revision', 'revised_components', 'approach', 'fixation',
+                            'component_labels', 'tourniquet', 'navigation', 'clot_prevention', 'assistants')),
     'ortho.fracture_fixation': (OPERATIVE + ('implants',), OPERATIVE_OPTIONAL + ('imaging', 'drains'),
-                                ('fracture', 'open_closed', 'reduction', 'fixation', 'debridement', 'neurovascular',
-                                 'complications')),
-    'ortho.joint_injection': (('procedure', 'indication', 'technique', 'complications'), ('consent',),
-                              ('joint_side', 'guidance', 'drugs', 'aspirate_detail', 'consent', 'complications')),
-    'ortho.office_visit': (VISIT + ('hpi', 'exam'), ('imaging', 'time'),
-                           ('visit_type', 'injury', 'msk_exam', 'imaging_reviewed', 'problems', 'risk')),
-    'vein.consultation': (VISIT + ('hpi', 'exam'), ('venous_history', 'conservative', 'classification', 'duplex'),
-                          ('visit_type', 'symptoms_by_leg', 'ceap', 'compression_trial', 'past_clot',
-                           'duplex_reviewed', 'problems')),
+                                ('classification', 'open_grade', 'treatment', 'fixation', 'debridement',
+                                 'neurovascular', 'assistants')),
+    'ortho.joint_injection': (('procedure', 'indication', 'technique', 'complications'), ('consent', 'instructions'),
+                              ('joint_side', 'guidance', 'drugs', 'discarded', 'aspirate', 'aspirate_tests')
+                              + SAFETY),
+    'ortho.office_visit': (VISIT + ('hpi', 'exam'), ('imaging', 'data', 'time'),
+                           CONSULT + MDM + ('injury', 'injury_date', 'imaging_reviewed')),
+    'vein.consultation': (VISIT + ('hpi', 'exam'),
+                          ('venous_history', 'conservative', 'classification', 'duplex', 'time'),
+                          CONSULT + MDM + ('symptoms_by_leg', 'ceap', 'compression_trial', 'duplex_reviewed')),
     'vein.duplex': (('study', 'indication', 'technique', 'deep', 'superficial', 'impression'),
                     ('perforators', 'comparison'),
-                    ('legs_extent', 'reflux_testing', 'reflux_times', 'diameters', 'deep_clot')),
+                    ('legs', 'extent', 'reflux_position', 'reflux_times', 'diameters', 'clot_notified')),
     'vein.thermal_ablation': (('procedure', 'indication', 'anesthesia', 'technique', 'complications'),
                               ('consent', 'findings', 'aftercare'),
-                              ('vein_leg', 'device', 'tip_position', 'energy_length', 'sedation_by', 'sedation_time',
-                               'deep_vein_check', 'complications')),
+                              ('vein_leg', 'other_vein', 'device', 'tip_position', 'energy', 'length', 'sedation_by',
+                               'sedation_time', 'deep_vein_check') + SAFETY),
     'vein.nonthermal_ablation': (('procedure', 'indication', 'anesthesia', 'technique', 'complications'),
                                  ('consent', 'findings', 'aftercare'),
-                                 ('vein_leg', 'method', 'agent_amount', 'tip_position', 'sedation_by',
-                                  'sedation_time', 'complications')),
+                                 ('vein_leg', 'other_vein', 'method', 'agent_amount', 'tip_position', 'sedation_by',
+                                  'sedation_time') + SAFETY),
     'vein.sclerotherapy': (('procedure', 'indication', 'technique', 'complications'), ('consent', 'aftercare'),
-                           ('legs_veins', 'sclerosant', 'purpose', 'complications')),
+                           ('legs', 'veins_per_leg', 'sclerosant_form', 'guidance') + SAFETY),
     'vein.phlebectomy': (('procedure', 'indication', 'anesthesia', 'technique', 'complications'),
                          ('consent', 'aftercare'),
-                         ('leg', 'incisions', 'sedation_by', 'sedation_time', 'complications')),
-    'bariatric.weight_management': (VISIT + ('weight_history', 'comorbidities', 'exam'),
-                                    ('medications', 'lifestyle', 'data', 'counseling', 'time'),
-                                    ('visit_type', 'bmi', 'conditions', 'prior_attempts', 'weight_medicine',
-                                     'counseling_detail', 'total_time')),
+                         ('leg', 'incisions', 'sedation_by', 'sedation_time') + SAFETY),
+    'bariatric.weight_management': (VISIT + ('comorbidities', 'exam'),
+                                    ('weight_history', 'medications', 'lifestyle', 'data', 'counseling', 'time'),
+                                    CONSULT + ('problems', 'total_time', 'bmi', 'conditions', 'weight_medicine',
+                                               'counseling_time')),
     'bariatric.endoscopic_sleeve': (('procedure', 'indication', 'anesthesia', 'technique', 'findings',
-                                     'complications', 'recommendations'), ('consent', 'history', 'disposition'),
-                                    ('indication_bmi', 'anesthesia_detail', 'sutures', 'extent', 'complications')),
+                                     'complications', 'recommendations'),
+                                    ('consent', 'history', 'specimens', 'disposition'),
+                                    ('bmi', 'sutures', 'extent', 'antithrombotics')),
     'bariatric.sleeve_gastrectomy': (OPERATIVE, OPERATIVE_OPTIONAL + ('drains',),
-                                     ('bougie', 'pylorus_distance', 'staple_line', 'leak_test', 'hiatal_hernia',
-                                      'complications')),
+                                     ('approach', 'conversion', 'revision', 'bougie', 'pylorus_distance',
+                                      'staple_line', 'leak_test', 'leak_result', 'hiatal_hernia', 'assistants')),
     'bariatric.gastric_bypass': (OPERATIVE, OPERATIVE_OPTIONAL + ('drains',),
-                                 ('approach', 'limb_lengths', 'pouch', 'anastomoses', 'mesenteric_defects',
-                                  'leak_test', 'complications')),
+                                 ('approach', 'conversion', 'revision', 'roux_limb', 'bp_limb', 'pouch',
+                                  'mesenteric_defects', 'leak_test', 'leak_result', 'assistants')),
     'bariatric.follow_up': (('reason', 'interval', 'supplements', 'exam', 'assessment', 'plan'),
                             ('medications', 'data', 'time'),
-                            ('operation', 'weight_change', 'supplements_taken', 'nutrition_labs', 'global_period',
-                             'problems')),
+                            ('operation', 'weight_change', 'supplements_taken', 'nutrition_labs', 'contraception')
+                            + MDM),
 }
 # a procedure whose clinician may give moderate sedation himself asks for its times and offers V1-D-26's third answer
 SEDATION = ('general.procedure', 'vein.thermal_ablation', 'vein.nonthermal_ablation', 'vein.phlebectomy')
@@ -399,6 +419,45 @@ class RequiredElementsTests(LibraryCase):
                 else:
                     self.assertIsNone(template.sedation_elsewhere)
                     self.assertNotIn('sedation_time', [fact.key for fact in template.facts])
+
+
+# --- each question asks one thing -------------------------------------------------------------------------------------
+
+# Lane N offers "Not done" and "Not applicable" on every labelled question, and prints "<label>: not done." for the
+# first: so a question joined to a second ("Was consent obtained, and was a time-out done?") would print one line for
+# two things, and a question whether something was present ("Any complications?") would print "Complications: not
+# done." - a sentence nobody said. Whether something was present is dictated in its section (a required one where a standard
+# asks for it); a question asks one thing.
+SECOND_QUESTION = re.compile(
+    r'\b(and|or) (how|when|where|why|was|were|did|do|does|is|are|has|have|what|who|whom|which)\b', re.I)
+PRESENCE = re.compile(r'(any|was there|were there|did .* occur)\b', re.I)
+
+
+def asks_two(ask) -> bool:
+    """True when ``ask`` is not one question (one question mark, at its end), joins a second question to it, or asks
+    whether something was present."""
+    return (ask.count('?') != 1 or not ask.endswith('?') or bool(SECOND_QUESTION.search(ask))
+            or bool(PRESENCE.match(ask)))
+
+
+class QuestionsTests(LibraryCase):
+    def test_each_question_asks_one_thing_and_none_asks_whether_something_was_present(self):
+        for template in d562():
+            for fact in template.facts:
+                with self.subTest(template=template.ref, fact=fact.key):
+                    self.assertFalse(asks_two(fact.ask), fact.ask)
+
+    def test_the_check_refuses_a_planted_question_that_asks_two_things_or_asks_for_a_presence(self):
+        for ask in ('Was consent obtained, and was a time-out done?', 'How and when did the injury happen?',
+                    'Which levels, and how was the level confirmed?', 'Was consent obtained? Was a time-out done?',
+                    'Any complications?', 'Was there a clot?', 'Were there complications, and what was done?',
+                    'Did any complication occur?', 'The bougie size'):
+            with self.subTest(ask=ask):
+                self.assertTrue(asks_two(ask))
+        for ask in ('Was informed consent obtained?', 'Was a time-out done before the procedure?',
+                    'Which joint, on which side?', 'Who assisted you or operated with you?'):  # the controls
+            with self.subTest(control=ask):
+                self.assertFalse(asks_two(ask))
 
 
 # --- the second format's rules, each broken once ----------------------------------------------------------------------
@@ -443,6 +502,26 @@ class Format2RefusalTests(LibraryCase):
             'a sedation answer on a missing fact': (lambda d: d['sedation_elsewhere'].update(fact='sedation_minutes'),
                                                     'names a fact the template does not have'),
             'no additional comments last': (lambda d: d['sections'].pop(), 'does not end with an optional'),
+            'a sedation time without its third answer': (lambda d: d.update(sedation_elsewhere=None),
+                                                         'exactly when it asks the sedation time'),
+            'a third answer without the sedation time': (
+                lambda d: d.update(facts=[fact for fact in d['facts'] if fact['key'] != 'sedation_time']),
+                'exactly when it asks the sedation time'),
+            'a third answer on another fact': (lambda d: d['sedation_elsewhere'].update(fact='sedation_by'),
+                                               'names a fact other than'),
+            'a title with a superscript two': (lambda d: d.update(title='Procedure note \u00b2'), 'holds a digit'),
+            'a label with a fraction': (lambda d: d['facts'][0].update(label='Side \u00bd'), 'holds a digit'),
+            'a section title with a roman numeral': (lambda d: d['sections'][1].update(title='Indication \u2162'),
+                                                     'holds a digit'),
+            'a label with a full-width colon': (lambda d: d['facts'][0].update(label='Side\uff1aleft'),
+                                                'holds a colon'),
+            'a label with a semicolon': (lambda d: d['facts'][0].update(label='Side; left'),
+                                         'holds a mark a name does not'),
+            'a print title with a plus': (lambda d: d.update(print_title='Procedure Note+'),
+                                          'holds the character U+002B'),
+            'a sedation line with a superscript': (
+                lambda d: d['sedation_elsewhere'].update(line='Moderate sedation: in the other note\u00b2.'),
+                'holds a digit'),
         }
         for name, (change, fragment) in cases.items():
             with self.subTest(case=name):

@@ -9,8 +9,7 @@
   "print_title": "Endoscopic Sleeve Gastroplasty Report",
   "goes_to_coding": true,
   "standards": [
-    "QI-ALL-2024",
-    "ASMBS-IFSO-2022"
+    "QI-ALL-2024"
   ],
   "typed_fields": [
     "patient",
@@ -21,7 +20,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "One procedure per dictation. Two procedures in one session? Dictate each as its own note.",
     "Never say the patient's name or date of birth: they are typed above."
   ],
   "sedation_elsewhere": null,
@@ -97,6 +96,16 @@
       "instruct": "Write one numbered item per finding in the order dictated, in the doctor's words. Describe a normal finding only as dictated."
     },
     {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Biopsies or other specimens, and where each was sent, if any.",
+      "instruct": "Write each specimen and where it was sent, only as said."
+    },
+    {
       "key": "complications",
       "title": "Complications",
       "required": true,
@@ -113,7 +122,7 @@
       "movable": false,
       "shape": "numbered",
       "mode": "exact",
-      "speak": "Diet stages, medicines, follow-up.",
+      "speak": "Diet stages, medicines, blood thinners, follow-up.",
       "instruct": "Write the plan as numbered items in the doctor's words. Never work out a diet stage, an interval or a date."
     },
     {
@@ -139,24 +148,14 @@
   ],
   "facts": [
     {
-      "key": "indication_bmi",
+      "key": "bmi",
       "kind": "quality",
       "scope": "note",
       "section": "indication",
       "applies": "",
-      "ask": "The BMI and the weight-related conditions that make the patient a candidate?",
-      "label": "BMI and conditions",
-      "why": "The BMI and weight-related conditions establish the indication for an endoscopic bariatric procedure."
-    },
-    {
-      "key": "anesthesia_detail",
-      "kind": "quality",
-      "scope": "note",
-      "section": "anesthesia",
-      "applies": "",
-      "ask": "Who gave anesthesia, and was the patient intubated?",
-      "label": "Anesthesia",
-      "why": "The type of anesthesia and who gave it are documented for every endoscopic procedure."
+      "ask": "The BMI?",
+      "label": "BMI",
+      "why": "The BMI is part of the indication for an endoscopic bariatric procedure."
     },
     {
       "key": "sutures",
@@ -164,9 +163,9 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "The device, the suture pattern, and the number of sutures?",
-      "label": "Sutures",
-      "why": "The device, the pattern and the number of sutures describe the sleeve that was made."
+      "ask": "How many sutures were placed?",
+      "label": "Number of sutures",
+      "why": "The number of sutures describes the sleeve that was made."
     },
     {
       "key": "extent",
@@ -174,19 +173,19 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "From where to where was the sleeve made, and was the fundus included?",
+      "ask": "From where to where was the sleeve made?",
       "label": "Extent",
       "why": "The extent of the sleeve describes the restriction that was made."
     },
     {
-      "key": "complications",
-      "kind": "coding",
+      "key": "antithrombotics",
+      "kind": "quality",
       "scope": "note",
-      "section": "complications",
-      "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "section": "recommendations",
+      "applies": "only when the patient takes blood thinners",
+      "ask": "When should blood thinners be restarted?",
+      "label": "Blood thinner restart",
+      "why": "The blood thinner plan is a priority quality indicator for every endoscopic procedure."
     }
   ],
   "clinician_label": "Endoscopist"

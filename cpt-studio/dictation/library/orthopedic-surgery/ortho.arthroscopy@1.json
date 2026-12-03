@@ -22,7 +22,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
     "Never say the patient's name or date of birth: they are typed above."
   ],
   "sedation_elsewhere": null,
@@ -64,7 +64,7 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Co-surgeons and assistants, and what each did, if any.",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
       "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
     },
     {
@@ -88,14 +88,34 @@
       "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
     },
     {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
+    },
+    {
       "key": "technique",
       "title": "Description of the procedure",
       "required": true,
       "movable": false,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Position, portals, tourniquet, what was done in each compartment, closure.",
-      "instruct": "Write the procedure in the order dictated: positioning, the portals, any tourniquet, the examination of each compartment, what was done in each, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
+      "speak": "Position, portals, tourniquet, closure.",
+      "instruct": "Write the procedure in the order dictated: positioning, the portals, any tourniquet, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
     },
     {
       "key": "findings",
@@ -104,8 +124,8 @@
       "movable": false,
       "shape": "numbered",
       "mode": "exact",
-      "speak": "Each compartment or structure, one at a time: cartilage, meniscus or labrum, ligaments, tendons.",
-      "instruct": "Write one numbered item per compartment or structure in the order dictated, keeping every side, size and grade as said. Describe a normal structure only as dictated."
+      "speak": "Each compartment or structure, one at a time: what you saw and what you did to it.",
+      "instruct": "Write one numbered item per compartment or structure in the order dictated, with what was seen and what was done to it, keeping every side, size and grade as said. Describe a normal structure only as dictated."
     },
     {
       "key": "implants",
@@ -175,7 +195,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which joint, and which side?",
+      "ask": "Which joint, on which side?",
       "label": "Joint and side",
       "why": "The joint and side decide how an arthroscopy is reported and are checked against the site marking."
     },
@@ -185,7 +205,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which compartments or structures did you treat, and what was done in each?",
+      "ask": "Which compartments or structures did you treat?",
       "label": "Compartments",
       "why": "Work in each compartment of the knee, or on each structure of the shoulder, may be reported on its own."
     },
@@ -195,7 +215,7 @@
       "scope": "finding",
       "section": "findings",
       "applies": "only when the structure was treated",
-      "ask": "What was done to it, and with what?",
+      "ask": "What was done to it?",
       "label": "Treatment",
       "why": "What was done to each structure decides how the arthroscopy is reported."
     },
@@ -205,9 +225,9 @@
       "scope": "finding",
       "section": "findings",
       "applies": "only for a cartilage lesion",
-      "ask": "Its grade, and its size?",
+      "ask": "Its grade?",
       "label": "Cartilage grade",
-      "why": "A cartilage lesion's grade and size are documented to guide later care."
+      "why": "A cartilage lesion's grade is documented to guide later care."
     },
     {
       "key": "repair",
@@ -215,7 +235,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "only when a repair or reconstruction was done",
-      "ask": "For a repair or reconstruction: which structure, the technique, and the anchors or graft used?",
+      "ask": "How was the repair or reconstruction done?",
       "label": "Repair or reconstruction",
       "why": "Repairs and reconstructions are reported by the structure and the technique."
     },
@@ -225,19 +245,19 @@
       "scope": "note",
       "section": "technique",
       "applies": "only when a tourniquet was used",
-      "ask": "The tourniquet pressure and its time?",
-      "label": "Tourniquet",
-      "why": "Tourniquet pressure and time are documented whenever a tourniquet is used."
+      "ask": "How long was the tourniquet up?",
+      "label": "Tourniquet time",
+      "why": "The tourniquet time is documented whenever a tourniquet is used."
     },
     {
-      "key": "complications",
+      "key": "assistants",
       "kind": "coding",
       "scope": "note",
-      "section": "complications",
-      "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
     }
   ],
   "clinician_label": "Surgeon"

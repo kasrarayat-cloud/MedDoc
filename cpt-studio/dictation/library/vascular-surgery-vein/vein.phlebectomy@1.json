@@ -9,7 +9,6 @@
   "print_title": "Ambulatory Phlebectomy Procedure Note",
   "goes_to_coding": true,
   "standards": [
-    "SVS-AVF-AVLS-2022",
     "SVS-AVF-2011",
     "CEAP-2020"
   ],
@@ -154,14 +153,24 @@
       "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time."
     },
     {
-      "key": "complications",
-      "kind": "coding",
+      "key": "consent",
+      "kind": "quality",
       "scope": "note",
-      "section": "complications",
+      "section": "consent",
       "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure."
+    },
+    {
+      "key": "time_out",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site."
     }
   ],
   "clinician_label": "Performing clinician"

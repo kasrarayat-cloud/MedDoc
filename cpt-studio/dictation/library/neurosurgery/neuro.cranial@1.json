@@ -22,7 +22,7 @@
     "referring_clinician"
   ],
   "dictate_lines": [
-    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
     "Never say the patient's name or date of birth: they are typed above."
   ],
   "sedation_elsewhere": null,
@@ -64,7 +64,7 @@
       "movable": true,
       "shape": "paragraphs",
       "mode": "exact",
-      "speak": "Co-surgeons and assistants, and what each did, if any.",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
       "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
     },
     {
@@ -86,6 +86,26 @@
       "mode": "exact",
       "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
       "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
     },
     {
       "key": "technique",
@@ -195,7 +215,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "Which side, and which location: left, right, both or midline, and which lobe or region?",
+      "ask": "Which region, on which side?",
       "label": "Side and location",
       "why": "The side and location are checked against the site marking and decide how a cranial procedure is reported."
     },
@@ -205,7 +225,7 @@
       "scope": "note",
       "section": "procedure",
       "applies": "",
-      "ask": "The approach: craniotomy, craniectomy, burr hole, twist drill or endoscopic?",
+      "ask": "Which approach: craniotomy, craniectomy, burr hole, twist drill or endoscopic?",
       "label": "Approach",
       "why": "The approach decides how a cranial procedure is reported."
     },
@@ -215,9 +235,9 @@
       "scope": "note",
       "section": "technique",
       "applies": "",
-      "ask": "Was stereotactic navigation used?",
+      "ask": "Was computer-assisted navigation used?",
       "label": "Navigation",
-      "why": "Stereotactic navigation is reported in addition to the procedure."
+      "why": "Navigation may be reported in addition to a cranial operation, but never with a stereotactic procedure's own code."
     },
     {
       "key": "bone_flap",
@@ -225,8 +245,8 @@
       "scope": "note",
       "section": "technique",
       "applies": "only when a bone flap was raised",
-      "ask": "Was the bone flap replaced, or kept out?",
-      "label": "Bone flap",
+      "ask": "Was the bone flap replaced?",
+      "label": "Bone flap replacement",
       "why": "Whether the bone flap was replaced or kept out matters for later care."
     },
     {
@@ -250,14 +270,24 @@
       "why": "An intraoperative pathology result guides the operation and is documented with it."
     },
     {
-      "key": "complications",
+      "key": "microscope",
       "kind": "coding",
       "scope": "note",
-      "section": "complications",
+      "section": "technique",
       "applies": "",
-      "ask": "Any adverse event, and what was done?",
-      "label": "Complications",
-      "why": "Complications are documented for every procedure and may change how it is reported."
+      "ask": "Was the operating microscope used?",
+      "label": "Operating microscope",
+      "why": "Use of the operating microscope may be reported in addition to some spine and cranial operations."
+    },
+    {
+      "key": "assistants",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
     }
   ],
   "clinician_label": "Surgeon"
