@@ -1345,7 +1345,9 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'stop', 'studio', 'unlock', 'workspaces', 'fonts', 'lib', 'search',
                # release 4 (lane S0's routes: billing's and the Spending export)
                'billing', 'activity.csv', 'funds-request', 'method', 'export.csv', 'bonus', 'refund', 'payment',
-               'credit-limit')
+               'credit-limit',
+               # the bulk upload (studio/bulk_api.py: GET /api/bulk and POST /api/bulk/dates)
+               'bulk', 'dates')
 _SEGMENT = (r'(?:' + '|'.join(re.escape(word) for word in ROUTE_WORDS) + rf'|{_UUID}'
             r'|[a-z0-9_-]{1,64}\.[0-9a-f]{12}\.(?:css|js|mjs|svg|png|ico|woff2?|ttf|txt|map|json)(?:\.gz|\.br)?)')
 _PATH = rf'/(?:{_SEGMENT}(?:/{_SEGMENT})*/?)?'

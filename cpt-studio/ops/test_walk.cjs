@@ -3525,6 +3525,26 @@ test('release 4 (S0\'s contract, section 10): the preview serves the page\'s sec
   assert.equal((await previewCall('GET', '/static/studio/extra.js')).status, 404);
 });
 
+test('the bulk upload: the preview serves every file the page shells name - bulk.js and bulk.css among them - as the site serves the others', async () => {
+  // read from the shells, so a file the page loads and the preview does not serve fails here, not as a browser's
+  // refusal in every walk test that loads the page (the full suite on de200fc48: 19 of them)
+  const named = new Set();
+  for (const shell of ['index.html', 'login.html']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'studio', 'templates', 'studio', shell), 'utf8');
+    for (const [, name] of text.matchAll(/static 'studio\/([^']+)'/g)) if (!name.startsWith('lib/')) named.add(name);
+  }
+  assert.ok(['app.js', 'billing.js', 'bulk.js', 'bulk.css', 'session_news.js'].every(name => named.has(name)), [...named].join(', '));
+  for (const name of named) {
+    assert.ok(preview.STATIC_TYPES[name], `${name}: the preview serves it`);
+    const answer = await previewCall('GET', `/static/studio/${name}`);
+    assert.equal(answer.status, 200, name);
+    assert.equal(answer.headers['Content-Type'], preview.STATIC_TYPES[name], name);
+    assert.equal(answer.text, fs.readFileSync(path.join(__dirname, '..', 'studio', 'static', 'studio', name), 'utf8'), name);
+  }
+  assert.equal(preview.STATIC_TYPES['bulk.js'], 'text/javascript; charset=utf-8');
+  assert.equal(preview.STATIC_TYPES['bulk.css'], 'text/css; charset=utf-8');
+});
+
 test('release 4 (J1 to J5; G1): the preview\'s billing is off unless a state is asked for - the session\'s billing null, every billing route 404', async () => {
   for (const asked of [{}, { 'X-Preview-Session': 'agent' }, { 'X-Preview-Session': 'owner' }, { 'X-Preview-Billing': 'no-such-state' }]) {
     const session = await previewCall('GET', '/api/session', { headers: asked });

@@ -89,6 +89,8 @@
 // amount's 400, a monthly practice's or the same method's 409 - and change no state: the next read is the state's own
 // again. "X-Preview-Session: owner" serves the reviewer fixture's session as an owner's (role owner, team managed), so
 // the owner's acts show; billing's can_act follows it.
+// The bulk upload: bulk.js and bulk.css are served as the page's other files are. Its two routes (GET /api/bulk and
+// POST /api/bulk/dates) are not played here: its view reads them only once it is shown, and the walk does not open it.
 
 const http = require('node:http');
 const fs = require('node:fs');
@@ -109,7 +111,9 @@ const CSRF = crypto.randomBytes(16).toString('hex');
 const STATIC_TYPES = { 'styles.css': 'text/css; charset=utf-8', 'app.js': 'text/javascript; charset=utf-8', 'session_news.js': 'text/javascript; charset=utf-8',
   'favicon.svg': 'image/svg+xml',
   // release 4 (lane S0's contract, section 10): the page's second script and its stylesheet (lane CB's files)
-  'billing.js': 'text/javascript; charset=utf-8', 'billing.css': 'text/css; charset=utf-8' };
+  'billing.js': 'text/javascript; charset=utf-8', 'billing.css': 'text/css; charset=utf-8',
+  // the bulk upload's script and stylesheet, which the page shell loads after billing's
+  'bulk.js': 'text/javascript; charset=utf-8', 'bulk.css': 'text/css; charset=utf-8' };
 // The PDF library the review page loads for a PDF view (studio/static/studio/lib/): exactly the files its manifest lists,
 // served with exactly the headers the site sends for them (Django and WhiteNoise, through studio.access.
 // SecurityHeadersMiddleware, which wraps WhiteNoise: tests/test_frontend.py holds the two equal), so a local check sees

@@ -125,6 +125,23 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
 - Upload: a file (PDF, DOCX, TXT) or pasted text, an optional title, the date of service, the insurance (`#insurance`:
   Medicare / Medicaid / Commercial or other / Not sure) and the synthetic attestation. A repeated submit of one attempt
   opens the document it already made.
+- Upload many (the bulk upload, `static/studio/bulk.js` and `bulk.css`): a view of its own, `#bulk` ("Upload many", a
+  menu entry the registry adds before Team; the upload dialog links it, `#uploadManyLink`), drawn into the registry's
+  place `section#bulk` and asking the server only through the registry's api. An owner or reviewer chooses up to 200
+  PDFs (`#bulkFiles`, or a drop on `.bulk-drop`); a file that is no PDF by its name, empty or over 15 MB is listed as
+  not taken. Insurance is the same for all (`select[name=bulkInsurance]`) or chosen per file (`radio[name=bulkMode]`;
+  Not sure allowed); the attestation (`#bulkAttest`) is required. Upload (`[data-bulk=upload]`) posts the files one at
+  a time, each under its own attempt key; a file refused on its own is marked so and the batch goes on; billing's
+  refusal, the upload limit (with how long to wait), the end of the session, a role that no longer uploads or a server
+  that cannot be reached stops it, and every file not uploaded is listed with why (`.bulk-missing`), to be tried again
+  (`[data-bulk=retry]`: the same files, the same keys). Each uploaded file's row shows its state, its date and where it
+  came from with the note's own words, read every 5 s while something moves. "Dates to confirm" (`.bulk-pending`)
+  lists the practice's documents waiting for a person: why, the dates the note gives to pick (`[data-bulk=pick]`), a
+  date box (`[data-bulk-date]`) and Leave out (`[data-bulk-leave]`), and one button, Confirm and start coding
+  (`[data-bulk=confirm]`). A member who cannot upload reads the list without its controls. Every server string is
+  escaped; nothing is kept but in the page's memory. These hooks are drawn by `bulk.js` at run time (its markup is run
+  by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
+  `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
 - Processing: the page polls the encounter; the member may leave and come back. Stop, Resume and Retry appear only when
   the server offers them (`progress.can_stop`, `can_resume`, `can_retry`).
 - Questions: answering sends every answer at once and starts a new round, which reads the document again with every
@@ -604,23 +621,6 @@ fills them): every hook above is kept; the page adds the registry `window.CPTStu
 empty - `#billingLine` (the sidebar's line), `#overviewBilling` (the Overview's notice), `#uploadPrice` (the upload
 dialog's price line and refusal) and the view `#billing` (its menu entry in every role's menu). The billing script
 draws money from the server's figures only.
-
-### The bulk upload's view (`static/studio/bulk.js`, `bulk.css`)
-
-A view of its own, `#bulk` ("Upload many", a menu entry the registry adds before Team; the upload dialog links it, `#uploadManyLink`),
-drawn into the registry's place `section#bulk` and asking the server only through the registry's api. An owner or reviewer
-chooses up to 200 PDFs (`#bulkFiles`, or a drop on `.bulk-drop`); a file that is no PDF by its name, empty or over 15 MB is
-listed as not taken. Insurance is the same for all (`select[name=bulkInsurance]`) or chosen per file (`radio[name=bulkMode]`;
-Not sure allowed); the attestation (`#bulkAttest`) is required. Upload (`[data-bulk=upload]`) posts the files one at a
-time, each under its own attempt key; a file refused on its own is marked so and the batch goes on; billing's refusal,
-the upload limit (with how long to wait), the end of the session, a role that no longer uploads or a server that cannot
-be reached stops it, and every file not uploaded is listed with why (`.bulk-missing`), to be tried again
-(`[data-bulk=retry]`: the same files, the same keys). Each uploaded file's row shows its state, its date and where it
-came from with the note's own words, read every 5 s while something moves. "Dates to confirm" (`.bulk-pending`) lists
-the practice's documents waiting for a person: why, the dates the note gives to pick (`[data-bulk=pick]`), a date box
-(`[data-bulk-date]`) and Leave out (`[data-bulk-leave]`), and one button, Confirm and start coding (`[data-bulk=confirm]`).
-A member who cannot upload reads the list without its controls. Every server string is escaped; nothing is kept but in
-the page's memory.
 
 ## 9. Install and verify
 
