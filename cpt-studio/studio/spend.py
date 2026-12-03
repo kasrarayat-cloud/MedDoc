@@ -27,9 +27,9 @@ from django.utils import timezone
 from . import dates, jobs, models
 
 Run = models.ProviderRun
-# The runs the Spending page and every figure here read: the coding sends (jobs.PURPOSES) and the bulk upload's read
-# of a document's date of service (dates.DATE_READER: studio.bulk sends it through the same provider path)
-SPENDING_PURPOSES = jobs.PURPOSES + (dates.DATE_READER,)
+# The runs the Spending page and every figure here read: the coding sends (jobs.PURPOSES) and the bulk upload's three
+# reads of a document's date of service (dates.PURPOSES: studio.bulk sends them through the same provider path)
+SPENDING_PURPOSES = jobs.PURPOSES + dates.PURPOSES
 SETTLED = (Run.SUCCEEDED, Run.FAILED)
 MILLIONTH = Decimal('0.000001')
 

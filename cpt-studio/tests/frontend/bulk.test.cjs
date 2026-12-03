@@ -4,7 +4,8 @@
 // a file refused on its own, the documents waiting for their date confirmed with one click or left out, the page's
 // escaping, and the read-only view of a member who cannot upload - and through the REAL page registry (app.js's
 // registry(), as refutation 1 drove it): the batch kept through a sign-in (X3) and the view's refreshes marked as polls
-// (X4). Synthetic data only. Run: node --test tests/frontend/bulk.test.cjs
+// (X4). Refutation 2's page findings (OC4, OC8, P-REDRAW, P-INS, P-PERSON, L1, L2, W1) each have their test below.
+// Synthetic data only. Run: node --test tests/frontend/bulk.test.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -104,7 +105,7 @@ test('an answer stops the batch, refuses its file alone, or uploads it', () => {
   assert.deepEqual(billing, { kind: 'stop', reason: 'billing', text: 'Uploads are paused: what is available is below the price of one document.' });
   const limit = bulk.outcome({ status: 429, body: { error: 'rate_limited', retry_after: 42 } });
   assert.equal(limit.kind, 'stop');
-  assert.equal(limit.text, 'Not uploaded yet: another batch of yours is still being uploaded, and CPT Studio takes one batch at a time. Try these again in 42 seconds.');
+  assert.equal(limit.text, 'Not uploaded yet: CPT Studio takes one batch at a time, and another batch of yours had a file uploaded just now. Try these again in 42 seconds.');
   assert.deepEqual(bulk.outcome({ status: 429, body: null }), { kind: 'stop', reason: 'limit', retryAfter: null, text: bulk.BUSY_TEXT },
     'nginx\'s own 429 (no JSON): the server is taking many uploads');
   assert.deepEqual(bulk.outcome({ status: 200, body: { id: ID(2), already_uploaded: true } }), { kind: 'uploaded', id: ID(2), already: true });
@@ -120,16 +121,26 @@ test('an answer stops the batch, refuses its file alone, or uploads it', () => {
   assert.deepEqual(bulk.outcome({ status: 409, body: { error: 'This upload was already received.', details: {} } }),
     { kind: 'refused', text: 'This upload was already received.' });
   assert.equal(bulk.outcome({ status: 503, body: { error: 'This action is not available right now.' } }).kind, 'stop');
+  // refutation 2: another person's batch (P-PERSON) and a closed practice (L1) stop the batch, as a full batch does
+  assert.deepEqual(bulk.outcome({ status: 409, body: { error: 'Started by another person.', details: { bulk: 'batch_person' } } }),
+    { kind: 'stop', reason: 'batch_person', text: 'Started by another person.' });
+  assert.deepEqual(bulk.outcome({ status: 400, body: { error: 'This practice is closed.', details: { bulk: 'closed' } } }),
+    { kind: 'stop', reason: 'closed', text: 'This practice is closed.' });
+  assert.equal(bulk.outcome({ status: 400, body: { error: 'This practice is closed.', details: {} } }).kind, 'refused');
 });
 
 test('a row of the list is read defensively; where a date came from is said with the note\'s own words', () => {
   assert.equal(bulk.readRow({ id: 'x', state: 'needs_date' }), null);
-  // settled with no person only when the two reads agreed (D555): said with the words of the label they agreed on
+  // settled with no person when two readings agreed, or a third chose one of their dates (D566): said with the words
   const settled = bulk.readRow(row(1, { state: 'processing', state_label: 'Processing', service_date: '2026-09-14',
-    date: { source: 'agreed', quote: 'DOS: 09/14/2026', page: 1, reason: null, found: [], suggested: null } }));
-  assert.equal(bulk.dateMarkup(settled), '<strong>Sep 14, 2026</strong> <span class="bulk-source">read from the note:</span> <q>DOS: 09/14/2026</q>');
+    date: { source: 'agreed', quote: 'DOS: 09/14/2026', page: 1, reads: ['a', 'b'], reason: null, found: [], suggested: null } }));
+  assert.equal(bulk.dateMarkup(settled), '<strong>Sep 14, 2026</strong> <span class="bulk-source">two readings agreed:</span> <q>DOS: 09/14/2026</q>');
+  assert.deepEqual(settled.reads, ['a', 'b']);
+  const refereed = bulk.readRow(row(6, { service_date: '2026-10-14', date: { source: 'referee', quote: 'Encounter Date: 10/14/2026', reads: ['c', 'b', 'x'] } }));
+  assert.equal(bulk.dateMarkup(refereed), '<strong>Oct 14, 2026</strong> <span class="bulk-source">a third reading chose it:</span> <q>Encounter Date: 10/14/2026</q>');
+  assert.deepEqual(refereed.reads, ['c', 'b'], 'a reading this page does not know is never named');
   const escaped = bulk.readRow(row(2, { service_date: '2026-09-15', date: { source: 'agreed', quote: '<i>DOS 09/15/2026</i>' } }));
-  assert.ok(bulk.dateMarkup(escaped).includes('read from the note:</span> <q>&lt;i&gt;DOS 09/15/2026&lt;/i&gt;</q>'));
+  assert.ok(bulk.dateMarkup(escaped).includes('two readings agreed:</span> <q>&lt;i&gt;DOS 09/15/2026&lt;/i&gt;</q>'));
   for (const gone of ['label', 'read']) {  // the sources of the rule D555 replaced: never shown as one
     assert.equal(bulk.readRow(row(5, { service_date: '2026-09-15', date: { source: gone, quote: 'DOS 09/15/2026' } })).source, null, gone);
   }
@@ -141,13 +152,14 @@ test('a row of the list is read defensively; where a date came from is said with
 });
 
 test('why a document waits is said in plain words, never its reason\'s word - and never calls a date it offers another event\'s', () => {
-  for (const reason of ['disagrees', 'unconfirmed', 'day_first', 'other_event', 'unchecked', 'no_date', 'stopped', 'billing', 'not_started']) {
+  for (const reason of ['unsure', 'no_date', 'stopped', 'billing', 'not_started']) {
     assert.equal(bulk.reasonText(reason), bulk.REASONS[reason], reason);
   }
-  for (const reason of ['hold', 'busy', 'unknown', 'not_run', 'sent_before', 'storage']) assert.equal(bulk.reasonText(reason), bulk.NOT_READ_TEXT);
-  // only the reason under which nothing of the system's read is offered names another event
-  assert.deepEqual(Object.keys(bulk.REASONS).filter(reason => /another event/.test(bulk.REASONS[reason])), ['other_event']);
-  assert.ok(bulk.REASONS.other_event.includes('not offered'));
+  for (const reason of ['hold', 'busy', 'unknown', 'not_run', 'sent_before', 'storage', 'unconfirmed', 'other_event']) {
+    assert.equal(bulk.reasonText(reason), bulk.NOT_READ_TEXT, reason);
+  }
+  // OC7: no sentence says anything of a date it offers but what the readings said
+  assert.deepEqual(Object.values(bulk.REASONS).filter(words => /another event|not confirmed|not offered/.test(words)), []);
 });
 
 test('the confirm takes a real date or Leave out, and only for a document still waiting', () => {
@@ -158,19 +170,22 @@ test('the confirm takes a real date or Leave out, and only for a document still 
 });
 
 test('the compact list: each document, why it waits, the date the system read filled in, the dates the note labels to pick, a date box and Leave out - escaped', () => {
-  const ui = Object.assign(bulk.freshUi(), { canReview: true, pendingLoaded: true, pending: [bulk.readRow(row(1, {
-    title: '<script>x</script>.pdf', date: { reason: 'disagrees', found: [{ date: '2026-09-14', quote: 'DOS: 09/14/2026' },
-      { date: '2026-09-16', quote: 'Seen again 09/16/2026' }], suggested: { date: '2026-09-16', quote: 'Seen again "09/16/2026"', page: 1 } } }))] });
+  const listed = [bulk.readRow(row(1, {
+    title: '<script>x</script>.pdf', date: { reason: 'unsure', found: [{ date: '2026-09-14', quote: 'DOS: 09/14/2026', read: 'a' },
+      { date: '2026-09-16', quote: 'Seen again 09/16/2026', read: 'b' }],
+      suggested: { date: '2026-09-16', quote: 'Seen again "09/16/2026"', page: 1, read: 'c', why: 'The <b>visit</b> line.' } } }))];
+  const ui = Object.assign(bulk.freshUi(), { canReview: true, pendingLoaded: true, pending: listed, listed });
   const html = bulk.pendingMarkup(ui);
   const tree = dom(html);
   assert.equal(tree.all('li[data-pending]').length, 1);
   assert.ok(html.includes('&lt;script&gt;x&lt;/script&gt;.pdf'));
-  assert.ok(!html.includes('<script>'));
-  // the system's read: filled in (one click confirms it), shown with the note's words; never offered twice
+  assert.ok(!html.includes('<script>') && !html.includes('<b>'));
+  // the reading's suggestion: filled in (one click confirms it), shown with the note's words and why; never twice
   assert.equal(tree.one(`input[data-bulk-date="${ID(1)}"]`).attr('value'), '2026-09-16');
-  assert.ok(html.includes('Read by the system: <strong>Sep 16, 2026</strong> from <q>Seen again &quot;09/16/2026&quot;</q>'));
-  assert.deepEqual(tree.all('button[data-bulk="pick"]').map(el => el.attr('data-date')), ['2026-09-14']);
-  assert.ok(html.includes(bulk.REASONS.disagrees));
+  assert.ok(html.includes('Suggested by a third reading: <strong>Sep 16, 2026</strong> from <q>Seen again &quot;09/16/2026&quot;</q><small>The &lt;b&gt;visit&lt;/b&gt; line.</small>'));
+  assert.deepEqual(tree.all('button[data-bulk="pick"]').map(el => [el.attr('data-date'), el.text]),
+    [['2026-09-14', 'The note\'s text: Sep 14, 2026, “DOS: 09/14/2026”']]);
+  assert.ok(html.includes(bulk.REASONS.unsure));
   assert.ok(tree.one(`input[data-bulk-leave="${ID(1)}"]`));
   assert.ok(tree.one('button[data-bulk="confirm"]'));
   assert.ok(!/ on[a-z]+=| style=/.test(html), 'no handler or style attribute in what it draws');
@@ -336,22 +351,19 @@ test('billing\'s word before a batch: paused, or fewer documents left than files
 // --- refutation 1 (REFUTE-1.md) and the lead's ruling D555: the one-click confirm, the practice, the pace -------------
 
 test('F6 (page): what the list offers is never the reading it refused, and no sentence calls a date it offers another event\'s', () => {
-  // a note written day first: its date is offered read day first, the page says so, and the US reading is nowhere
-  const dayFirst = bulk.readRow(row(7, { date: { source: null, quote: null, page: null, reason: 'day_first',
-    found: [{ date: '2026-04-03', quote: 'DOS: 03/04/2026' }], suggested: null, day_first: true } }));
-  const html = bulk.pendingMarkup({ ...bulk.freshUi(), pending: [dayFirst], pendingLoaded: true, canReview: true });
-  assert.ok(!html.includes('data-date="2026-03-04"'), 'the reading R1 refuses is never a pick');
-  assert.ok(html.includes('data-date="2026-04-03"') && html.includes('Apr 3, 2026: “DOS: 03/04/2026”'));
-  assert.ok(html.includes(bulk.REASONS.day_first));
-  // the system read another event's date: nothing of it offered, and the sentence says so
-  const other = bulk.readRow(row(8, { date: { source: null, quote: null, page: null, reason: 'other_event', found: [], suggested: null } }));
-  const otherHtml = bulk.pendingMarkup({ ...bulk.freshUi(), pending: [other], pendingLoaded: true, canReview: true });
-  assert.equal(dom(otherHtml).all('button[data-bulk="pick"]').length, 0);
-  assert.equal(dom(otherHtml).one(`input[data-bulk-date="${ID(8)}"]`).attr('value'), '');
-  assert.ok(otherHtml.includes(bulk.REASONS.other_event));
-  // a note read day first whose date the system read: the sentence adds that its dates are shown read day first
-  const read = bulk.readRow(row(9, { date: { reason: 'unconfirmed', found: [], suggested: { date: '2026-04-03', quote: 'Date: 03/04/2026' }, day_first: true } }));
-  assert.ok(bulk.pendingMarkup({ ...bulk.freshUi(), pending: [read], pendingLoaded: true, canReview: true }).includes(bulk.DAY_FIRST_TEXT));
+  // the list offers only what the readings said, each date named by its reading and shown with its words; a date a
+  // row does not carry is offered nowhere, and no sentence of the list names another event
+  const unsure = bulk.readRow(row(7, { date: { reason: 'unsure', suggested: null,
+    found: [{ date: '2026-09-16', quote: 'Date of surgery: 09/16/2026', read: 'a' }, { date: '2026-10-14', quote: 'Seen 10/14/2026', read: 'b' }] } }));
+  const html = bulk.pendingMarkup({ ...bulk.freshUi(), listed: [unsure], pendingLoaded: true, canReview: true });
+  assert.deepEqual(dom(html).all('button[data-bulk="pick"]').map(el => el.text),
+    ['The note\'s text: Sep 16, 2026, “Date of surgery: 09/16/2026”', 'The pages as printed: Oct 14, 2026, “Seen 10/14/2026”']);
+  assert.equal(dom(html).one(`input[data-bulk-date="${ID(7)}"]`).attr('value'), '', 'nothing filled in that no reading suggested');
+  assert.ok(html.includes('The readings:') && !/another event/.test(html));
+  const none = bulk.readRow(row(8, { date: { reason: 'no_date', found: [], suggested: null } }));
+  const noneHtml = bulk.pendingMarkup({ ...bulk.freshUi(), listed: [none], pendingLoaded: true, canReview: true });
+  assert.equal(dom(noneHtml).all('button[data-bulk="pick"]').length, 0);
+  assert.ok(noneHtml.includes(bulk.REASONS.no_date));
 });
 
 test('the one click: the date the system read is filled in, and one Confirm sends it with the person\'s own choices', async () => {
@@ -361,8 +373,8 @@ test('the one click: the date the system read is filled in, and one Confirm send
       sent = init.json;
       return { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: item.leave_out ? 'left_out' : 'started' })) } };
     }
-    return listOf(sent ? [] : [row(1, { date: { reason: 'unconfirmed', found: [], suggested: { date: '2026-09-15', quote: 'performed on 09/15/2026', page: 1 } } }),
-      row(2, { date: { reason: 'disagrees', found: [{ date: '2026-09-14', quote: 'DOS: 09/14/2026' }], suggested: { date: '2026-09-16', quote: 'Seen 09/16/2026' } } }),
+    return listOf(sent ? [] : [row(1, { date: { reason: 'unsure', found: [], suggested: { date: '2026-09-15', quote: 'performed on 09/15/2026', page: 1, read: 'c' } } }),
+      row(2, { date: { reason: 'unsure', found: [{ date: '2026-09-14', quote: 'DOS: 09/14/2026', read: 'a' }], suggested: { date: '2026-09-16', quote: 'Seen 09/16/2026', read: 'c' } } }),
       row(3)]);
   };
   const { reg, place, page } = view(answers);
@@ -465,11 +477,15 @@ async function withRealRegistry(answer, fn) {
   }
 }
 
-// this tab's session storage, as the browser wiring gives it (a page that leaves and one that comes back share it)
+// this tab's session storage, as the browser wiring gives it (a page that leaves and one that comes back share it):
+// one key a person, STORE_KEY.<the person's id>
 function tabStore() {
   const kept = new Map();
-  return { kept, get: () => (kept.has('k') ? kept.get('k') : null), set: value => kept.set('k', value), remove: () => kept.delete('k') };
+  return { kept, get: key => (kept.has(key) ? kept.get(key) : null), set: (key, value) => kept.set(key, value),
+    remove: key => kept.delete(key) };
 }
+const PERSON_A1 = 'fa000000-0000-4000-8000-0000000000a1';
+const keyOf = user => `${bulk.STORE_KEY}.${user}`;
 
 const realFiles = () => [1, 2, 3].map(n => Object.assign(new File([new Uint8Array(2048 + n)], `note-${n}.pdf`, { lastModified: 1_700_000_000_000 + n })));
 
@@ -496,8 +512,9 @@ test('X3: a session that ends mid-batch keeps the batch before the page leaves, 
     const keys = sent.map(form => form.get('client_key'));
     const batch = sent[0].get('batch');
     // what the page that left kept: the batch, its practice, its person, each file's key and state - no file's name
-    const raw = store.get();
+    const raw = store.get(keyOf(PERSON_A1));
     assert.ok(raw && !raw.includes('note-'), raw);
+    assert.deepEqual([...store.kept.keys()], [keyOf(PERSON_A1)], 'one key, this person\'s');
     const kept = JSON.parse(raw);
     assert.deepEqual([kept.batch, kept.practice, kept.files.map(item => item.status)], [batch, WORKSPACE, ['uploaded', 'pending', 'pending']]);
     // after the sign-in: a new page, the same tab - offered to go on, and the same files go on in the same batch
@@ -515,7 +532,7 @@ test('X3: a session that ends mid-batch keeps the batch before the page leaves, 
       [[batch, keys[1], WORKSPACE], [batch, (() => { const k = JSON.parse(raw).files[2].key; return k; })(), WORKSPACE]],
       'file 1 never sent again; files 2 and 3 under the batch and the keys they had');
     assert.deepEqual(second.state.ui.entries.map(entry => entry.status), ['uploaded', 'uploaded', 'uploaded']);
-    assert.equal(store.get(), null, 'nothing left to send: nothing kept');
+    assert.equal(store.get(keyOf(PERSON_A1)), null, 'nothing left to send: nothing kept');
   });
 });
 
@@ -523,19 +540,21 @@ test('X3: a kept batch is offered only to its own person in its own practice, an
   const store = tabStore();
   const ui = Object.assign(bulk.freshUi(), { batch: ID(80), batchPractice: WORKSPACE });
   ui.record.set(bulk.fingerprint(realFiles()[0]), { key: ID(81), status: 'pending', id: '', insurance: 'unknown' });
-  store.set(bulk.batchRecord(ui, 'fa000000-0000-4000-8000-0000000000a2', Date.now()));  // another person's
+  const other = 'fa000000-0000-4000-8000-0000000000a2';
+  store.set(keyOf(other), bulk.batchRecord(ui, other, Date.now()));  // another person's, under their own key
   await withRealRegistry(() => ({ status: 200, body: { documents: [], workspace: WORKSPACE } }), async () => {
     const place = { innerHTML: '', isConnected: true, contains: () => true };
     const page = bulk.createBulk({ registry: app.registry(), location: global.location, random: RANDOM, setTimer: () => 1, clearTimer: () => {}, store });
     await page.renderView(place);
     assert.ok(!place.innerHTML.includes('stopped before every file'));
-    assert.equal(store.get(), null, 'another person\'s batch: dropped unread');
-    store.set(bulk.batchRecord(ui, 'fa000000-0000-4000-8000-0000000000a1', Date.now()));  // this person's
+    assert.ok(store.get(keyOf(other)), 'another person\'s batch: never read here, never dropped (L2)');
+    store.set(keyOf(PERSON_A1), bulk.batchRecord(ui, PERSON_A1, Date.now()));  // this person's
     const again = bulk.createBulk({ registry: app.registry(), location: global.location, random: RANDOM, setTimer: () => 1, clearTimer: () => {}, store });
     await again.renderView(place);
     assert.ok(place.innerHTML.includes('data-bulk="forget"'));
     again.onClick({ target: { closest: () => ({ getAttribute: () => 'forget' }) } });
-    assert.equal(store.get(), null);
+    assert.equal(store.get(keyOf(PERSON_A1)), null);
+    assert.ok(store.get(keyOf(other)), 'forgetting this person\'s batch leaves another person\'s');
     assert.equal(again.state.ui.restored, null);
   });
 });
@@ -564,4 +583,302 @@ test('X4: the view\'s own refreshes, every 5 s while its rows move, are marked a
     // the reads the person's own acts made (opening the view, the upload) are theirs
     assert.ok(calls.slice(0, before).filter(call => call.url.startsWith('/api/bulk')).every(call => call.headers['X-CPT-Poll'] === undefined));
   });
+});
+
+// --- refutation 2 (the multi-lens workflow on c0f58795; the lead's D565) and the owner's D566 ----------------------------
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const pick = (page, id, date) => page.onClick({ target: { closest: () => ({ getAttribute: name => ({ 'data-bulk': 'pick', 'data-id': id, 'data-date': date })[name] }) } });
+const BATCH_ID = '7b000000-0000-4000-8000-000000000001';
+
+// A batch still being read: note 0 (uploaded first) is still reading; notes 1 and 2 wait; ``state.stage`` 2: note 0's
+// read has landed, a reading's pick filled in (the overconfirm lens's batchAnswers)
+function batchAnswers(state, gate = null) {
+  return (path, init) => {
+    if (path === bulk.DATES_URL) {
+      state.sent = init.json;
+      return { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } };
+    }
+    const zero = state.stage === 1 ? row(0, { state: 'reading_date', state_label: 'Reading the date of service' })
+      : row(0, { date: { reason: 'unsure', found: [], suggested: { date: '2026-09-16', quote: 'Date of surgery: 09/16/2026', page: 1, read: 'c' } } });
+    const rows = [zero,
+      row(1, { date: { reason: 'unsure', found: [], suggested: { date: '2026-10-14', quote: 'Date of Service: 10/14/2026', page: 1, read: 'c' } } }),
+      row(2, { date: { reason: 'unsure', found: [{ date: '2026-10-20', quote: 'DOS: 10/20/2026', read: 'a' }], suggested: { date: '2026-10-21', quote: 'Seen 10/21/2026', page: 1, read: 'c' } } })];
+    if (gate && state.stage === 2 && path.startsWith(`${bulk.LIST_URL}?batch=`)) return gate.then(() => listOf(rows));
+    return listOf(rows);
+  };
+}
+
+function timedView(answers, timers, options = {}) {
+  const reg = registry(answers, options);
+  const place = options.slot || slot();
+  const page = bulk.createBulk({ registry: reg, location: { hash: '#bulk' }, random: RANDOM, Form: FakeForm,
+    setTimer: fn => { timers.push(fn); return timers.length; }, clearTimer: () => {} });
+  page.start(null);
+  return { reg, place, page };
+}
+
+test('OC4: one Confirm sends only the rows the person had in front of them, never a row a refresh brought in since', async () => {
+  const state = { stage: 1, sent: null };
+  const timers = [];
+  const { place, page } = timedView(batchAnswers(state), timers);
+  page.state.ui.batch = BATCH_ID;  // the batch this page uploaded: its rows move, so the view reads them every 5 s
+  await page.renderView(place);
+  const before = dom(place.innerHTML).all('li[data-pending]').map(el => el.attr('data-pending'));
+  assert.deepEqual(before, [ID(1), ID(2)], 'control: the person sees notes 1 and 2');
+  pick(page, ID(2), '2026-10-20');
+  state.stage = 2;  // five seconds later note 0's read has landed
+  timers[timers.length - 1]();
+  await settle();
+  const after = dom(place.innerHTML).all('li[data-pending]').map(el => el.attr('data-pending'));
+  assert.deepEqual(after, [ID(1), ID(2)], 'the list the person is reading is not redrawn under them');
+  assert.ok(place.innerHTML.includes(bulk.CHANGED_TEXT) && dom(place.innerHTML).one('button[data-bulk="show"]'),
+    'the page says the list has changed');
+  await page.confirm();
+  assert.deepEqual(state.sent.items, [{ id: ID(1), service_date: '2026-10-14' }, { id: ID(2), service_date: '2026-10-20' }]);
+  // after the Confirm the list is drawn again: note 0 now, with nothing of it sent
+  assert.deepEqual(dom(place.innerHTML).all('li[data-pending]').map(el => el.attr('data-pending')), [ID(0), ID(1), ID(2)]);
+});
+
+test('OC4: one Confirm never sends a row the page has not drawn, whichever read answers first', async () => {
+  let open;
+  const gate = new Promise(resolve => { open = resolve; });
+  const state = { stage: 1, sent: null };
+  const timers = [];
+  const { place, page } = timedView(batchAnswers(state, gate), timers);
+  page.state.ui.batch = BATCH_ID;
+  await page.renderView(place);
+  pick(page, ID(2), '2026-10-20');
+  state.stage = 2;
+  timers[timers.length - 1]();
+  await settle();
+  const onScreen = dom(place.innerHTML).all('li[data-pending]').map(el => el.attr('data-pending'));
+  const clicked = page.confirm();  // the person clicks Confirm while the batch's read is still out
+  open();
+  await clicked;
+  assert.deepEqual(state.sent.items.map(item => item.id).filter(id => !onScreen.includes(id)), []);
+});
+
+test('OC8: Leave out, ticked and then unticked, gives the row back the date a reading suggested', async () => {
+  const prefilled = row(1, { date: { reason: 'unsure', found: [], suggested: { date: '2026-09-15', quote: 'Date of Service: 09/15/2026', page: 1, read: 'c' } } });
+  const { place, page } = view(() => listOf([prefilled]));
+  await page.renderView(place);
+  const box = () => dom(place.innerHTML).one(`input[data-bulk-date="${ID(1)}"]`).attr('value');
+  assert.equal(box(), '2026-09-15', 'control: the suggestion is filled in');
+  const change = checked => ({ target: { id: '', name: '', checked, hasAttribute: name => name === 'data-bulk-leave', getAttribute: () => ID(1) } });
+  page.onChange(change(true));
+  assert.deepEqual(bulk.confirmItems(page.state.ui.listed, page.state.ui.typed), [{ id: ID(1), leave_out: true }]);
+  page.onChange(change(false));  // the person changes their mind
+  assert.equal(box(), '2026-09-15');
+  assert.deepEqual(bulk.confirmItems(page.state.ui.listed, page.state.ui.typed), [{ id: ID(1), service_date: '2026-09-15' }]);
+  // a date the person typed survives the tick and the untick
+  page.onChange({ target: { id: '', name: '', value: '2026-09-17', hasAttribute: name => name === 'data-bulk-date', getAttribute: () => ID(1) } });
+  page.onChange(change(true));
+  page.onChange(change(false));
+  assert.equal(box(), '2026-09-17');
+});
+
+// A slot that finds its two parts, as the browser's does, recording every write: the whole view, or its upper part
+function partedSlot() {
+  const writes = [];
+  const top = { set innerHTML(value) { writes.push('top'); this.html = value; }, get innerHTML() { return this.html; } };
+  return { writes, isConnected: true, contains: () => true, top,
+    set innerHTML(value) { writes.push('all'); this.html = value; }, get innerHTML() { return this.html; },
+    querySelector: selector => (selector === '#bulkTop' ? top : null) };
+}
+
+test('P-REDRAW: the view\'s refreshes and the upload never redraw the list of dates to confirm', async () => {
+  const timers = [];
+  let n = 0;
+  const place = partedSlot();
+  const answers = path => {
+    if (path === bulk.UPLOAD_URL) return { status: 201, body: { id: ID(100 + (n += 1)) } };
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([row(101, { state: 'reading_date', state_label: 'Reading the date of service' })]);
+    return listOf([row(1, { date: { reason: 'unsure', found: [], suggested: { date: '2026-09-14', quote: 'Seen in clinic on 09/14/2026', page: 1, read: 'c' } } })]);
+  };
+  const { page } = timedView(answers, timers, { slot: place });
+  await page.renderView(place);
+  assert.ok(place.innerHTML.includes(`data-bulk-date="${ID(1)}"`), 'control: the list is drawn');
+  // the person starts typing the month (a date box fires change at every segment that makes a date)
+  page.onChange({ target: { id: '', name: '', value: '2026-01-14', hasAttribute: name => name === 'data-bulk-date', getAttribute: () => ID(1) } });
+  place.writes.length = 0;
+  // a batch uploads meanwhile (a draw before each file), and the 5 s refreshes land
+  page.chooseFiles([file('1.pdf'), file('2.pdf')]);
+  place.writes.length = 0;  // choosing files is the person's own act
+  page.state.ui.attested = true;
+  await page.upload();
+  timers[timers.length - 1]();
+  await settle();
+  assert.ok(place.writes.length > 0 && place.writes.every(part => part === 'top'),
+    `only the upper part was redrawn: ${JSON.stringify(place.writes)}`);
+  // the person finishes the month, and the date sent is the one they typed
+  page.onChange({ target: { id: '', name: '', value: '2026-10-14', hasAttribute: name => name === 'data-bulk-date', getAttribute: () => ID(1) } });
+  assert.deepEqual(bulk.confirmItems(page.state.ui.listed, page.state.ui.typed), [{ id: ID(1), service_date: '2026-10-14' }]);
+});
+
+test('P-INS: a batch kept through a sign-in sends the insurance its rows show, the same for all or each file\'s own', async () => {
+  for (const [name, choose, expected] of [
+    ['the same for all', page => page.onChange({ target: { name: 'bulkInsurance', value: 'medicare', hasAttribute: () => false } }), ['medicare', 'medicare']],
+    ['each file', page => {
+      page.onChange({ target: { name: 'bulkMode', value: 'each', hasAttribute: () => false } });
+      page.onChange({ target: { name: 'insurance-0', value: 'medicare', hasAttribute: () => false } });
+      page.onChange({ target: { name: 'insurance-1', value: 'medicaid', hasAttribute: () => false } });
+      page.onChange({ target: { name: 'insurance-2', value: 'commercial', hasAttribute: () => false } });
+    }, ['medicaid', 'commercial']]]) {
+    const store = tabStore();
+    let refused = true;
+    const sent = [];
+    await withRealRegistry((method, url, calls, init) => {
+      if (method === 'POST' && url === '/api/encounters') {
+        sent.push(init.body);
+        const posts = calls.filter(call => call.method === 'POST').length;
+        if (posts === 1) return { status: 201, body: { id: ID(1) } };
+        if (refused) return { status: 401, body: { error: 'signed_out', reason: 'idle' } };
+        return { status: 201, body: { id: ID(posts) } };
+      }
+      return { status: 200, body: { documents: [], needs_date: 0, limit: 200, batch: null, workspace: WORKSPACE } };
+    }, async () => {
+      const first = bulk.createBulk({ registry: app.registry(), location: global.location, random: RANDOM, setTimer: () => 1, clearTimer: () => {}, store });
+      await first.renderView({ innerHTML: '', isConnected: true, contains: () => true });
+      first.chooseFiles(realFiles());
+      choose(first);
+      first.state.ui.attested = true;
+      await first.upload();
+      refused = false;
+      const place = { innerHTML: '', isConnected: true, contains: () => true };
+      const second = bulk.createBulk({ registry: app.registry(), location: global.location, random: RANDOM, setTimer: () => 1, clearTimer: () => {}, store });
+      await second.renderView(place);
+      second.chooseFiles(realFiles());
+      const shown = dom(place.innerHTML).all('tr[data-entry]').slice(1).map(el => el.all('td')[1].text);
+      second.state.ui.attested = true;
+      const before = sent.length;
+      await second.upload();
+      const resent = sent.slice(before).map(form => form.get('insurance'));
+      assert.deepEqual(resent, expected, `${name}: the rows showed ${JSON.stringify(shown)}`);
+    });
+  }
+});
+
+test('L1: a practice closed mid-batch stops the batch: every later file would be refused the same way', async () => {
+  let uploads = 0;
+  const closed = 'This practice is closed, so no new document can be added. Its documents can still be read.';
+  const { reg, place, page } = view(path => {
+    if (path !== bulk.UPLOAD_URL) return listOf([]);
+    uploads += 1;
+    return uploads === 1 ? { status: 201, body: { id: ID(1) } } : { status: 400, body: { error: closed, details: { bulk: 'closed' } } };
+  });
+  await page.renderView(place);
+  page.chooseFiles(Array.from({ length: 50 }, (_, i) => file(`note-${i}.pdf`, 15 * 1024 * 1024)));
+  page.state.ui.attested = true;
+  await page.upload();
+  assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 2, 'the batch stops at the closed answer');
+  assert.equal(page.state.ui.stopped, closed);
+  assert.equal(dom(place.innerHTML).one('button[data-bulk="retry"]'), null, 'nothing offered that would be refused again');
+});
+
+test('P-PERSON (page): a file of another person\'s batch stops the batch, with nothing to try again', async () => {
+  let uploads = 0;
+  const { reg, place, page } = view(path => {
+    if (path !== bulk.UPLOAD_URL) return listOf([]);
+    uploads += 1;
+    return uploads === 1 ? { status: 201, body: { id: ID(1) } }
+      : { status: 409, body: { error: 'This batch was started by another person.', details: { bulk: 'batch_person' } } };
+  });
+  await page.renderView(place);
+  page.chooseFiles([file('1.pdf'), file('2.pdf'), file('3.pdf')]);
+  page.state.ui.attested = true;
+  await page.upload();
+  assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 2);
+  assert.equal(dom(place.innerHTML).one('button[data-bulk="retry"]'), null);
+});
+
+test('L2: a batch kept for one person survives another person signing in on the same tab', async () => {
+  const store = tabStore();
+  const files = () => [0, 1, 2].map(i => ({ name: `visit-${i}.pdf`, size: 4096 + i, lastModified: 1764720000000 + i }));
+  const make = (userId, answers) => {
+    const reg = registry(answers);
+    reg.session = () => ({ can_review: true, workspace: { id: WORKSPACE }, user: { id: userId } });
+    const page = bulk.createBulk({ registry: reg, location: { hash: '#bulk' }, random: RANDOM, Form: FakeForm,
+      setTimer: () => 1, clearTimer: () => {}, store });
+    page.start(null);
+    return { page, reg, place: slot() };
+  };
+  let n = 0;
+  const x1 = make('user-x', path => (path.startsWith('/api/bulk') ? listOf([])
+    : (n += 1) === 1 ? { status: 201, body: { id: ID(1) } } : { status: 401, body: null }));
+  await x1.page.renderView(x1.place);
+  x1.page.chooseFiles(files());
+  x1.page.state.ui.attested = true;
+  await x1.page.upload();
+  const kept = JSON.parse(store.get(keyOf('user-x'))).batch;
+  // Y signs in on the tab, opens Upload many and uploads a batch of their own
+  const y = make('user-y', path => (path.startsWith('/api/bulk') ? listOf([]) : { status: 201, body: { id: ID(50) } }));
+  await y.page.renderView(y.place);
+  assert.equal(y.page.state.ui.restored, null, 'X\'s batch is never shown to Y');
+  y.page.chooseFiles([{ name: 'y.pdf', size: 999, lastModified: 1 }]);
+  y.page.state.ui.attested = true;
+  await y.page.upload();
+  // X signs in again on the tab and chooses the same files: offered the kept batch, and only the rest goes, in it
+  const x2 = make('user-x', path => (path.startsWith('/api/bulk') ? listOf([]) : { status: 201, body: { id: ID(60) } }));
+  await x2.page.renderView(x2.place);
+  assert.ok(x2.page.state.ui.restored, 'X is offered their kept batch');
+  x2.page.chooseFiles(files());
+  x2.page.state.ui.attested = true;
+  await x2.page.upload();
+  const sent = x2.reg.calls.filter(call => call.path === bulk.UPLOAD_URL).map(call => call.form.get('batch'));
+  assert.deepEqual(sent, [kept, kept], 'visit-0, uploaded before, is never sent again');
+});
+
+test('a batch is kept only for the person who started it, never under a second sign-in\'s name', async () => {
+  // my own attack on repair 2 (AT-2): A's batch runs; a colleague signs in on the same browser; the next file is
+  // refused as another person's batch (P-PERSON) - and the batch is never kept under the colleague's key
+  const store = tabStore();
+  let who = 'user-a';
+  let n = 0;
+  const reg = registry(path => {
+    if (path !== bulk.UPLOAD_URL) return listOf([]);
+    n += 1;
+    if (n === 1) { who = 'user-c'; return { status: 201, body: { id: ID(1) } }; }
+    return { status: 409, body: { error: 'This batch was started by another person.', details: { bulk: 'batch_person' } } };
+  });
+  reg.session = () => ({ can_review: true, workspace: { id: WORKSPACE }, user: { id: who } });
+  const page = bulk.createBulk({ registry: reg, location: { hash: '#bulk' }, random: RANDOM, Form: FakeForm,
+    setTimer: () => 1, clearTimer: () => {}, store });
+  page.start(null);
+  await page.renderView(slot());
+  page.chooseFiles([file('1.pdf'), file('2.pdf'), file('3.pdf')]);
+  page.state.ui.attested = true;
+  await page.upload();
+  assert.equal(store.get(keyOf('user-c')), null, 'nothing kept under the colleague\'s name');
+  const kept = JSON.parse(store.get(keyOf('user-a')));
+  assert.deepEqual([kept.user, kept.files.map(item => item.status)], ['user-a', ['uploaded', 'pending', 'pending']],
+    'the batch stays its own person\'s, whole');
+});
+
+test('W1: the batch\'s one-at-a-time answer never says another batch is still being uploaded', () => {
+  const said = bulk.outcome({ status: 429, body: { error: 'rate_limited', retry_after: 58 } });
+  assert.ok(!/still being uploaded/.test(said.text), said.text);
+  assert.ok(said.text.includes('Try these again in 58 seconds.'));
+});
+
+test('a full batch\'s rest goes as another batch, with the same keys', async () => {
+  let n = 0;
+  const { reg, place, page } = view(path => {
+    if (path !== bulk.UPLOAD_URL) return listOf([]);
+    n += 1;
+    if (n === 3) return { status: 409, body: { error: 'A batch takes at most 2 files. Upload the rest as another batch.', details: { bulk: 'batch_full' } } };
+    return { status: 201, body: { id: ID(n) } };
+  });
+  await page.renderView(place);
+  page.chooseFiles([file('1.pdf'), file('2.pdf'), file('3.pdf'), file('4.pdf')]);
+  page.state.ui.attested = true;
+  await page.upload();
+  assert.equal(dom(place.innerHTML).one('button[data-bulk="retry"]').text, bulk.REST_TEXT);
+  const first = reg.calls.filter(call => call.path === bulk.UPLOAD_URL).map(call => [call.form.get('batch'), call.form.get('client_key')]);
+  await page.retry();
+  const rest = reg.calls.filter(call => call.path === bulk.UPLOAD_URL).slice(first.length).map(call => [call.form.get('batch'), call.form.get('client_key')]);
+  assert.equal(new Set(rest.map(([batch]) => batch)).size, 1);
+  assert.notEqual(rest[0][0], first[0][0], 'another batch');
+  assert.deepEqual(rest.map(([, key]) => key), [first[2][1], page.state.ui.entries[3].key], 'the same keys');
+  assert.deepEqual(page.state.ui.entries.map(entry => entry.status), ['uploaded', 'uploaded', 'uploaded', 'uploaded']);
 });

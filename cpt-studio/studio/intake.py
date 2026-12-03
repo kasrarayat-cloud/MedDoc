@@ -49,8 +49,28 @@ class DuplicateUpload(Exception):
 
 
 class AccessEnded(Exception):
-    """A file of a batch whose member's access to the batch's practice ended (the bulk upload, studio.bulk: X1): read
-    under the membership's row lock, in the transaction that would store it; nothing is stored."""
+    """A file of a batch whose member's access to the batch's practice ended (the bulk upload, studio.bulk: X1) - or
+    whose role there no longer uploads (``role``: REFUTE-2's X1R, a role made viewer between the view's check and the
+    store): read under the membership's row lock, in the transaction that would store it; nothing is stored."""
+
+    def __init__(self, role: bool = False):
+        super().__init__('role' if role else 'access')
+        self.role = role
+
+
+class PracticeClosed(ValidationError):
+    """The practice was closed (release 1, D1): CLOSED_TEXT, as before; studio.api tells a batch's page so, which
+    stops the batch there (REFUTE-2's L1: every file after it would be refused the same way)."""
+
+
+class BatchWait(Exception):
+    """A file of another batch while the member's last batch had a file stored less than BULK_BATCH_IDLE_SECONDS ago,
+    read again under the membership's row lock (REFUTE-2's K1: two batches' first files at the same moment): ``seconds``
+    to wait; nothing is stored."""
+
+    def __init__(self, seconds: int):
+        super().__init__(str(seconds))
+        self.seconds = seconds
 
 
 class BatchDuplicate(Exception):
@@ -176,12 +196,19 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
     with transaction.atomic():
         # X1: the practice the batch was started in, and the member's access to it - read under the membership's row
         # lock (FOR NO KEY UPDATE: an owner turning the access off waits for this file, or this file for the change)
-        if batch is not None and models.Membership.objects.select_for_update(no_key=True).filter(
-                pk=membership.pk, active=True).values_list('pk', flat=True).first() is None:
-            raise AccessEnded()
+        if batch is not None:
+            held = (models.Membership.objects.select_for_update(no_key=True).filter(pk=membership.pk)
+                    .values_list('active', 'role').first())
+            if held is None or not held[0]:
+                raise AccessEnded()
+            if held[1] not in (models.Membership.OWNER, models.Membership.REVIEWER):
+                raise AccessEnded(role=True)  # REFUTE-2's X1R: the role is read again with the access
         if jobs.practice_closed(membership.workspace_id):  # D1: read inside the transaction that would add the document
-            raise ValidationError(CLOSED_TEXT)
+            raise PracticeClosed(CLOSED_TEXT)
         if batch is not None:  # under the membership's lock: a member's batch files are taken one at a time
+            wait = bulk.batch_wait(user, batch)  # one batch at a time, read again here (K1: two first files at once)
+            if wait:
+                raise BatchWait(wait)
             existing = bulk.batch_duplicate(membership.workspace_id, batch, hashlib.sha256(data).hexdigest())
             if existing is not None:
                 raise BatchDuplicate(existing)

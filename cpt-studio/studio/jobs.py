@@ -72,7 +72,7 @@ from typing import NamedTuple, Optional
 
 from django.conf import settings
 from django.db import DatabaseError, IntegrityError, close_old_connections, connection, transaction
-from django.db.models import Count, F, OuterRef, Q, Subquery
+from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -93,6 +93,7 @@ log = logging.getLogger(__name__)
 Job, Round, Run = models.Job, models.CodingRound, models.ProviderRun
 CODE = 'code'  # Job.kind of the coding stage
 DATE = 'date'  # Job.kind of the bulk upload's date stage (studio.bulk.stage_date): before a document's round 1
+BATCH_KEY = 'batch'  # Encounter.user_values key naming a bulk upload's batch (studio.bulk.BATCH_KEY is this one)
 READER, CHECKER = 'coding_reader', 'coding_checker'  # ProviderRun.purpose of its two sends
 # Release 3 (FEATURES-SPEC R3-11; D-F-14): ProviderRun.purpose of the document search's two sends, the finder's and the
 # answer checker's (13 and 14 of the column's 16 characters; studio_run_round3 names both, migration 0028)
@@ -2012,13 +2013,28 @@ def _practice_running():
     return Coalesce(Subquery(running), 0)
 
 
+def _bulk_work():
+    """1 for a job of the bulk upload's own work - a date read, or the first round of a document of a batch (one with
+    no round after its first, and no Resume: a later round, or a Resume, is a person's own request) - else 0: the
+    claim's second key (REFUTE-2's Q1: a colleague's single upload waited 95 minutes behind its own practice's
+    confirmed batch of 200), so within one practice a single upload, and any round a person asks for, is taken before
+    the practice's batch work, which keeps its own order, the oldest first."""
+    later = Round.objects.filter(encounter_id=OuterRef('encounter_id'), number__gt=1)
+    return Case(When(kind=DATE, then=Value(1)),
+                When(Q(encounter__user_values__has_key=BATCH_KEY) & ~Exists(later)
+                     & ~Q(idempotency_key__contains=':resume:'), then=Value(1)),
+                default=Value(0), output_field=IntegerField())
+
+
 def claim_next():
     """Claim the next runnable job of a kind this worker runs - the oldest job of the practice with the fewest jobs
-    running (_practice_running) - expiring or cancelling as needed. Only the job's own row is locked."""
+    running (_practice_running), a practice's batch work after its other work (_bulk_work) - expiring or cancelling
+    as needed. Only the job's own row is locked."""
     with transaction.atomic():
         job = (Job.objects.select_for_update(skip_locked=True, of=('self',))
-               .filter(state=Job.QUEUED, kind__in=list(STAGES)).annotate(practice_running=_practice_running())
-               .order_by('practice_running', 'created_at').first())
+               .filter(state=Job.QUEUED, kind__in=list(STAGES))
+               .annotate(practice_running=_practice_running(), bulk_work=_bulk_work())
+               .order_by('practice_running', 'bulk_work', 'created_at').first())
         if job is None:
             return None
         now = timezone.now()

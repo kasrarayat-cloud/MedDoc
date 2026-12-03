@@ -16,7 +16,7 @@ from django.utils import timezone
 from studio import jobs, models
 from tests.support import coding as f
 
-Job = models.Job
+Job, Round = models.Job, models.CodingRound
 BATCH = 100
 
 
@@ -103,3 +103,70 @@ class FairClaimTests(TestCase):
         Job.objects.filter(pk=date_job.pk).update(created_at=self.start + timedelta(seconds=10))
         self.assertEqual(self.claims(2), ['Practice A', 'Practice B'])
         self.assertIn(jobs.DATE, jobs.STAGES)
+
+
+class BatchWorkLastTests(TestCase):
+    """REFUTE-2's Q1 (a colleague's single upload claimed after ~95 minutes behind its own practice's confirmed batch of
+    200): within one practice, a single upload's job - and any round a person asks for - is claimed before the
+    practice's batch work (its date reads, its documents' first rounds), which keeps its own order, the oldest first;
+    between practices the fewest-running rule still comes first (jobs._bulk_work, the claim's second key)."""
+
+    def setUp(self):
+        super().setUp()
+        self.start = timezone.now() - timedelta(hours=1)
+        self.ws = f.workspace('Practice A')
+        self.user = f.member(self.ws)
+        self.batch_doc = self.document(batch=True)
+        self.single_doc = self.document(batch=False)
+
+    def document(self, *, batch, ws=None):
+        enc = f.encounter(ws or self.ws, self.user)
+        if batch:
+            enc.user_values = {'insurance': 'unknown', 'batch': str(uuid.uuid4())}  # jobs.BATCH_KEY
+            enc.save(update_fields=['user_values'])
+        f.paste(enc, self.user)
+        return enc
+
+    def job(self, enc, kind, offset):
+        job = jobs.enqueue(kind, encounter=enc, revision=enc.current_revision, key=f'{kind}:{uuid.uuid4()}')
+        Job.objects.filter(pk=job.pk).update(created_at=self.start + timedelta(seconds=offset))
+        return job.pk
+
+    def test_a_single_upload_is_claimed_before_its_practice_s_batch_work_which_keeps_its_order(self):
+        batch = [self.job(self.batch_doc, jobs.DATE, 0), self.job(self.batch_doc, jobs.CODE, 1),
+                 self.job(self.batch_doc, jobs.DATE, 2)]
+        single = self.job(self.single_doc, jobs.CODE, 100)
+        self.assertEqual([jobs.claim_next().pk for _ in range(4)], [single] + batch)
+
+    def test_a_later_round_of_a_batch_s_document_is_a_person_s_request(self):
+        date_job = self.job(self.batch_doc, jobs.DATE, 0)
+        answered = self.document(batch=True)
+        Round.objects.create(encounter=answered, revision=answered.current_revision, number=2, trigger=Round.ANSWERS,
+                             context={})
+        later = self.job(answered, jobs.CODE, 100)
+        self.assertEqual([jobs.claim_next().pk for _ in range(2)], [later, date_job])
+
+    def test_a_resume_of_a_batch_document_s_first_round_is_a_person_s_request(self):
+        """My own attack on repair 2 (AT-1): a member's Resume of a batch document's round 1 (its round stopped or
+        expired) is that member's request, never batch work waiting behind the practice's batch."""
+        date_job = self.job(self.batch_doc, jobs.DATE, 0)
+        stopped = self.document(batch=True)
+        round_ = Round.objects.create(encounter=stopped, revision=stopped.current_revision, number=1,
+                                      trigger=Round.UPLOAD, context={})
+        resumed = jobs.enqueue(jobs.CODE, encounter=stopped, revision=stopped.current_revision,
+                               key=f'{jobs.CODE}:{round_.pk}:resume:{uuid.uuid4()}')
+        Job.objects.filter(pk=resumed.pk).update(created_at=self.start + timedelta(seconds=100))
+        self.assertEqual([jobs.claim_next().pk for _ in range(2)], [resumed.pk, date_job])
+
+    def test_between_practices_the_fewest_running_still_comes_first(self):
+        other_ws = f.workspace('Practice B')
+        other = self.document(batch=True, ws=other_ws)
+        self.job(self.single_doc, jobs.CODE, 0)
+        first = jobs.claim_next()  # practice A's single upload: A has one running now
+        b_batch = self.job(other, jobs.CODE, 50)
+        a_single = self.job(self.document(batch=False), jobs.CODE, 10)
+        self.assertEqual((first.encounter_id, jobs.claim_next().pk, jobs.claim_next().pk),
+                         (self.single_doc.pk, b_batch, a_single))
+        self.assertEqual(jobs.BATCH_KEY, 'batch')
+        from studio import bulk
+        self.assertEqual(bulk.BATCH_KEY, jobs.BATCH_KEY)

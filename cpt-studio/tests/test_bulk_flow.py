@@ -1,12 +1,14 @@
 """The bulk upload (studio.bulk): each file an ordinary upload with every rule of the one-file upload, made with no
-coding round and a date job, bound to the practice its batch was started in, under the batch's own limit; the worker's
-date stage (the strict labelled reader and the AI read of every file under the coding path's send discipline: settled
-with no person only when the two agree, else a person's one-click confirm with the AI's checked pick prefilled); the
-person's dates and files left out; billing's hold from the upload and the batch that stops where funds stop; what the
-customer and the operator read. Synthetic PDFs drawn with reportlab; the coder is a fake; nothing reaches the network.
+coding round and a date job, bound to the practice its batch was started in and the person who started it, under the
+batch's own limit; the worker's date stage - three reads by Fable under the coding path's send discipline (the owner's
+D566, D567 and D568): settled with no person when reads A and B agree, or when the referee C is sure of a date one of
+them gave, else a person's one-click confirm with the referee's pick prefilled; the person's dates and files left out
+(a person's, never an automated account's); billing's hold from the upload and the batch that stops where funds stop;
+what the customer and the operator read. Synthetic PDFs drawn with reportlab; the coder is a fake answering each read;
+nothing reaches the network.
 
-The dates a settle depends on are drawn from today (SEEN: 80 days ago), never fixed: the strict reader's plausible
-window counts back from the upload, so a fixed date would leave it one day."""
+The dates a settle depends on are drawn from today (SEEN: 80 days ago), never fixed: the plausible window counts back
+from the upload, so a fixed date would leave it one day."""
 import json
 import uuid
 from datetime import timedelta
@@ -33,8 +35,18 @@ NOT_FOUND = {'date': None, 'quote': None, 'page': None}
 
 
 def agreeing(**kwargs):
-    """The AI read of LABELLED that agrees with its label: the date of service, quoted with the label."""
+    """Read A of LABELLED: the date of service, quoted with the label."""
     return b.answered({'date': SEEN_ISO, 'quote': f'DOS: {SEEN_US}', 'page': 1}, **kwargs)
+
+
+def seeing(**kwargs):
+    """Read B of LABELLED: the same date, as the page shows it."""
+    return b.seen(SEEN_ISO, f'DOS: {SEEN_US}', **kwargs)
+
+
+def agreeing_coder(**kwargs):
+    """A coder whose reads A and B agree on LABELLED's date: settled with no referee."""
+    return b.DateCoder(agreeing(**kwargs), view=seeing())
 
 
 # One batch at a time a person (settings.BULK_BATCH_IDLE_SECONDS) is the batch's own rule, tested on its own
@@ -199,55 +211,118 @@ class LimitTests(BulkCase):
         self.assertEqual(configured.BULK_BATCH_IDLE_SECONDS, 60)  # this class runs the setting's own value
 
 
-# --- the worker's date stage ---------------------------------------------------------------------------------------
+# --- the worker's date stage: three reads by Fable (D566, D567, D568) ------------------------------------------------
 
-class AgreementTests(BulkCase):
-    def test_the_label_and_the_ai_read_agreeing_settle_the_document_and_start_round_1(self):
+class AgreedTests(BulkCase):
+    def test_reads_a_and_b_agreeing_settle_the_document_and_start_round_1(self):
         enc = self.uploaded(LABELLED, insurance='commercial')
-        coder = self.use(b.DateCoder(agreeing()))
+        coder = self.use(agreeing_coder())
         job = self.run_date()
         self.assertEqual((job.state, job.result), (Job.SUCCEEDED, {'date': 'settled', 'source': bulk.AGREED}))
         enc = self.read(enc)
         self.assertEqual(enc.user_values['service_date'], SEEN_ISO)
         read = enc.user_values[bulk.DATE_READ_KEY]
-        run = Run.objects.get(encounter=enc)
-        self.assertEqual((read['source'], read['quote'], read['label'], read['read_quote'], read['page'], read['run']),
-                         (bulk.AGREED, f'DOS: {SEEN_US}', 'dos', f'DOS: {SEEN_US}', 1, str(run.pk)))
+        runs = {run.purpose: run for run in Run.objects.filter(encounter=enc)}
+        self.assertEqual(set(runs), {bulk.DATE_READER, bulk.DATE_VIEWER})  # no referee: the two agreed
+        self.assertEqual((read['source'], read['reads'], read['quote'], read['page'], read['runs']),
+                         (bulk.AGREED, ['a', 'b'], f'DOS: {SEEN_US}', 1,
+                          {'a': str(runs[bulk.DATE_READER].pk), 'b': str(runs[bulk.DATE_VIEWER].pk)}))
         round_ = state.latest_round(enc)
         self.assertEqual((round_.number, round_.trigger, round_.state), (1, Round.UPLOAD, Round.QUEUED))
         self.assertEqual((round_.context['service_date'], round_.context['insurance']), (SEEN_ISO, 'commercial'))
         self.assertEqual(enc.state, state.PROCESSING)
         code_job = Job.objects.get(encounter=enc, kind=jobs.CODE)
         self.assertEqual((code_job.state, code_job.requested_by_id), (Job.QUEUED, self.reviewer.pk))
-        self.assertEqual((len(coder.sent), len(coder.counts)), (1, 1))  # every file is read by the AI, once
-        self.assertEqual((run.purpose, run.state), (bulk.DATE_READER, Run.SUCCEEDED))
+        self.assertGreater(code_job.deadline_at, timezone.now() + bulk.BULK_QUEUE_DEADLINE - timedelta(minutes=5))
+        self.assertEqual((coder.reads, len(coder.counts)), (['a', 'b'], 2))  # every file read twice, each once
+        self.assertEqual({run.state for run in runs.values()}, {Run.SUCCEEDED})
         event = models.AuditEvent.objects.get(encounter=enc, event=bulk.READ_EVENT)
-        self.assertEqual(event.data, {'source': bulk.AGREED, 'run': str(run.pk)})  # ids and words, never the date
+        self.assertEqual(event.data, {'source': bulk.AGREED, 'reads': ['a', 'b'],
+                                      'runs': sorted(str(run.pk) for run in runs.values())})  # never the date
         self.assertNotIn(str(SEEN.year), json.dumps(list(models.AuditEvent.objects.filter(encounter=enc)
                                                          .values('data'))))
 
-    def test_the_label_alone_never_settles(self):
-        for name, coder, reason in (
-                ('the AI found no date', b.DateCoder(b.answered(NOT_FOUND)), 'no_date'),
-                ('the AI read another date', b.DateCoder(b.answered({'date': '2026-09-15',
-                                                                     'quote': 'Findings: synthetic 2026-09-15'})),
-                 'unchecked'),
-                ('the AI read was not made', None, 'unavailable')):
-            with self.subTest(name=name):
-                enc = self.uploaded(LABELLED, batch=uuid.uuid4())
-                patcher = mock.patch.object(fable_client, 'coder', return_value=coder)
-                patcher.start()
-                try:
-                    self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': reason})
-                finally:
-                    patcher.stop()
-                enc = self.read(enc)
-                self.assertEqual(enc.state, bulk.NEEDS_DATE)
-                self.assertNotIn('service_date', enc.user_values)
-                read = enc.user_values[bulk.DATE_READ_KEY]
-                self.assertEqual(read['found'], [{'date': SEEN_ISO, 'quote': f'DOS: {SEEN_US}'}])  # beside, one click
-                self.assertNotIn('suggested', read)
-                self.assertFalse(Round.objects.filter(encounter=enc).exists())
+    def test_every_read_is_fable_the_coder_s_model_at_the_coder_s_effort(self):
+        """D567: reads A, B and the referee C are Fable (claude-fable-5-2), the coder's own request; pinned on the model
+        field of each request sent and each run recorded."""
+        self.uploaded(b.note('POST-OPERATIVE VISIT (synthetic)', 'Seen on 10/14/2026.', 'Date of surgery: 09/16/2026'))
+        coder = self.use(b.DateCoder(b.answered({'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026'}),
+                                     view=b.seen('2026-10-14', 'Seen on 10/14/2026.'),
+                                     referee=b.ruled('2026-10-14', 'Seen on 10/14/2026.')))
+        self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.REFEREE})
+        self.assertEqual(coder.models(), [('a', 'claude-fable-5-2'), ('b', 'claude-fable-5-2'), ('c', 'claude-fable-5-2')])
+        self.assertEqual({request.params['output_config']['effort'] for request in coder.sent}, {settings.CODING_EFFORT})
+        runs = Run.objects.filter(purpose__in=bulk.DATE_PURPOSES).order_by('created_at')
+        self.assertEqual([(run.purpose, run.requested_model, run.adapter_version) for run in runs],
+                         [(bulk.DATE_READER, 'claude-fable-5-2', 'cptstudio-date-reader@3'),
+                          (bulk.DATE_VIEWER, 'claude-fable-5-2', 'cptstudio-date-viewer@1'),
+                          (bulk.DATE_REFEREE, 'claude-fable-5-2', 'cptstudio-date-referee@1')])
+
+    def test_reads_that_disagree_ask_the_referee_whose_sure_pick_of_one_of_them_settles_it(self):
+        enc = self.uploaded(b.note('POST-OPERATIVE VISIT (synthetic)', 'Seen on 10/14/2026, four weeks after surgery.',
+                                   'Date of surgery: 09/16/2026'))
+        coder = self.use(b.DateCoder(b.answered({'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026'}),
+                                     view=b.seen('2026-10-14', 'Seen on 10/14/2026'),
+                                     referee=b.ruled('2026-10-14', 'Seen on 10/14/2026', reason='The visit is seen '
+                                                     'on 10/14/2026; 09/16/2026 is the surgery.')))
+        self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.REFEREE})
+        read = self.date_read(enc)
+        self.assertEqual((read['source'], read['reads'], read['quote'], read['why']),
+                         (bulk.REFEREE, ['c', 'b'], 'Seen on 10/14/2026',
+                          'The visit is seen on 10/14/2026; 09/16/2026 is the surgery.'))
+        self.assertEqual(state.latest_round(self.read(enc)).context['service_date'], '2026-10-14')
+        self.assertEqual(coder.reads, ['a', 'b', 'c'])
+
+    def test_an_unsure_referee_leaves_it_to_a_person_its_pick_prefilled_and_both_reads_beside_it(self):
+        enc = self.uploaded(b.note('POST-OPERATIVE VISIT (synthetic)', 'Seen on 10/14/2026.', 'Date of surgery: 09/16/2026'))
+        self.use(b.DateCoder(b.answered({'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026'}),
+                             view=b.seen('2026-10-14', 'Seen on 10/14/2026.'),
+                             referee=b.ruled('2026-10-14', 'Seen on 10/14/2026.', sure=False, reason='Two dates.')))
+        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unsure'})
+        read = self.date_read(enc)
+        self.assertEqual(read['suggested'], {'date': '2026-10-14', 'quote': 'Seen on 10/14/2026.', 'page': 1,
+                                             'read': 'c', 'why': 'Two dates.'})
+        self.assertEqual(read['found'], [{'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026', 'read': 'a'}])
+        self.assertEqual((self.read(enc).state, Round.objects.filter(encounter=enc).exists()), (bulk.NEEDS_DATE, False))
+
+    def test_a_referee_s_date_neither_read_gave_waits_for_a_person(self):
+        enc = self.uploaded(b.note('OFFICE VISIT (synthetic)', 'Seen on 10/14/2026.', 'Printed 10/15/2026'))
+        self.use(b.DateCoder(b.answered({'date': '2026-10-15', 'quote': 'Printed 10/15/2026'}),
+                             view=b.unseen(), referee=b.ruled('2026-10-14', 'Seen on 10/14/2026.')))
+        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unsure'})
+        self.assertEqual(self.date_read(enc)['suggested']['date'], '2026-10-14')
+
+    def test_no_read_finding_a_date_goes_to_a_person_with_no_referee(self):
+        enc = self.uploaded(UNLABELLED)
+        coder = self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
+        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'no_date'})
+        self.assertEqual(coder.reads, ['a', 'b'])
+        read = self.date_read(enc)
+        self.assertEqual((read['reason'], read['found']), ('no_date', []))
+        self.assertNotIn('suggested', read)
+
+    def test_b_naming_the_date_another_event_s_asks_the_referee(self):
+        enc = self.uploaded(b.note('POST-OPERATIVE VISIT (synthetic)', 'Date of surgery: 09/16/2026'))
+        coder = self.use(b.DateCoder(b.answered({'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026'}),
+                                     view=b.seen('2026-09-16', 'Date of surgery: 09/16/2026', event='the knee surgery',
+                                                 this_encounter=False),
+                                     referee=b.ruled(None, sure=False, reason='The visit\'s own date is not shown.')))
+        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unsure'})
+        self.assertEqual(coder.reads, ['a', 'b', 'c'])
+        self.assertIn('It said that date belongs to: the knee surgery, and that this is not the encounter',
+                      coder.sent[2].params['messages'][0]['content'][1]['text'])
+        self.assertEqual(self.date_read(enc)['suggested'], {'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026',
+                                                            'page': 1, 'read': 'ab'})
+
+    def test_a_date_older_than_the_window_never_settles_and_is_prefilled_for_a_person(self):
+        old = (dates.today_utc() - timedelta(days=800))
+        written = old.strftime('%m/%d/%Y')
+        enc = self.uploaded(b.note('OFFICE VISIT (synthetic)', f'DOS: {written}'))
+        self.use(b.DateCoder(b.answered({'date': old.isoformat(), 'quote': f'DOS: {written}'}),
+                             view=b.seen(old.isoformat(), f'DOS: {written}'),
+                             referee=b.ruled(old.isoformat(), f'DOS: {written}')))
+        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unsure'})
+        self.assertEqual(self.date_read(enc)['suggested']['date'], old.isoformat())
 
     def test_a_document_no_longer_reading_is_left_alone(self):
         enc = self.uploaded()
@@ -257,89 +332,42 @@ class AgreementTests(BulkCase):
 
 
 class AiReadTests(BulkCase):
-    def test_the_ai_read_alone_never_settles_its_checked_pick_waits_prefilled_and_is_recorded_as_a_paid_run(self):
+    def test_each_read_is_a_paid_run_audited_and_counted_on_the_spending_page(self):
         enc = self.uploaded(UNLABELLED)
-        coder = self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'performed on 09/15/2026', 'page': 1},
-                                                cite='The procedure was performed on 09/15/2026.')))
-        job = self.run_date()
-        self.assertEqual(job.result, {'date': 'needs_person', 'reason': 'unconfirmed'})
-        enc = self.read(enc)
-        self.assertEqual(enc.state, bulk.NEEDS_DATE)
-        self.assertNotIn('service_date', enc.user_values)
-        run = Run.objects.get(encounter=enc)
-        read = enc.user_values[bulk.DATE_READ_KEY]
-        self.assertEqual((read['source'], read['suggested'], read['found'], read['run']),
-                         (None, {'date': '2026-09-15', 'quote': 'performed on 09/15/2026', 'page': 1}, [], str(run.pk)))
-        self.assertEqual((run.purpose, run.state, run.sent, run.provider, run.adapter_version, run.requested_model),
-                         (bulk.DATE_READER, Run.SUCCEEDED, True, 'anthropic', dates.ADAPTER_VERSION, fable_client.MODEL))
-        self.assertEqual((run.scope['worst_basis'], run.scope['input_tokens_counted'], run.requested_by_id),
-                         ('count', 2_000, self.reviewer.pk))
-        self.assertNotIn('data', str(run.request_body['messages'][0]['content'][0]['source']['data']))
-        self.assertEqual(len(coder.sent), 1)
-        events = list(models.AuditEvent.objects.filter(encounter=enc).values_list('event', flat=True))
-        self.assertEqual(events, ['encounter.created', bulk.QUEUED_EVENT, 'provider.counting', 'provider.sending',
-                                  'provider.finished', bulk.NEEDED_EVENT])
-        self.assertFalse(Round.objects.filter(encounter=enc).exists())
-        # counted on the console's Spending page, by day, practice and document
+        self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'performed on 09/15/2026', 'page': 1},
+                                        cite='The procedure was performed on 09/15/2026.'),
+                             view=b.seen('2026-09-15', 'The procedure was performed on 09/15/2026.')))
+        self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.AGREED})
+        runs = list(Run.objects.filter(encounter=enc).order_by('created_at'))
+        self.assertEqual([(run.purpose, run.state, run.sent, run.provider) for run in runs],
+                         [(bulk.DATE_READER, Run.SUCCEEDED, True, 'anthropic'),
+                          (bulk.DATE_VIEWER, Run.SUCCEEDED, True, 'anthropic')])
+        self.assertEqual({(run.scope['worst_basis'], run.scope['input_tokens_counted'], run.requested_by_id)
+                          for run in runs}, {('count', 2_000, self.reviewer.pk)})
+        events = list(models.AuditEvent.objects.filter(encounter=enc).values_list('event', 'data__purpose'))
+        self.assertEqual(events, [('encounter.created', None), (bulk.QUEUED_EVENT, None),
+                                  ('provider.counting', bulk.DATE_READER), ('provider.sending', bulk.DATE_READER),
+                                  ('provider.finished', bulk.DATE_READER), ('provider.counting', bulk.DATE_VIEWER),
+                                  ('provider.sending', bulk.DATE_VIEWER), ('provider.finished', bulk.DATE_VIEWER),
+                                  (bulk.READ_EVENT, None), ('coding.round_queued', None)])
         spent = operator_spending()
-        self.assertEqual((spent['total']['runs'], spent['documents'][0]['reference']), (1, str(enc.pk)[:8]))
-        self.assertIn(run, list(spend.window_runs(None)))
-        # the person's one click: the pick, prefilled, confirmed
-        results = self.confirm([{'id': str(enc.pk), 'service_date': read['suggested']['date']}]).json()['results']
-        self.assertEqual(results, [{'id': str(enc.pk), 'outcome': 'started'}])
-        self.assertEqual(state.latest_round(self.read(enc)).context['service_date'], '2026-09-15')
+        self.assertEqual((spent['total']['runs'], spent['documents'][0]['reference']), (2, str(enc.pk)[:8]))
+        self.assertEqual(set(spend.window_runs(None)), set(runs))
+        self.assertEqual(set(spend.SPENDING_PURPOSES) & set(dates.PURPOSES), set(dates.PURPOSES))
 
-    def test_an_answer_that_is_not_checked_waits_for_a_person_with_nothing_unchecked_offered(self):
+    def test_a_read_that_failed_leaves_the_others_to_settle_it(self):
         enc = self.uploaded(UNLABELLED)
-        self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'Surgery done 09/15/2026'})))
-        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unchecked'})
-        enc = self.read(enc)
-        self.assertEqual(enc.state, bulk.NEEDS_DATE)
-        self.assertNotIn('service_date', enc.user_values)
-        read = enc.user_values[bulk.DATE_READ_KEY]
-        self.assertEqual((read['source'], read['reason'], read['found']), (None, 'unchecked', []))
-        self.assertNotIn('suggested', read)  # a date whose quote was not found in the note is never offered
-        self.assertFalse(Round.objects.filter(encounter=enc).exists())
-        self.assertEqual(models.AuditEvent.objects.get(encounter=enc, event=bulk.NEEDED_EVENT).data,
-                         {'reason': 'unchecked'})
-
-    def test_the_two_reads_disagreeing_wait_for_a_person_with_both_shown(self):
-        # the label's date is the note's only recent one; the AI reads an older date the note gives (a history line)
-        enc = self.uploaded(b.note('OPERATIVE REPORT (synthetic)', f'DOS: {SEEN_US}',
-                                   'Colonoscopy performed 03/15/2021 showed two polyps.'))
-        self.use(b.DateCoder(b.answered({'date': '2021-03-15', 'quote': 'Colonoscopy performed 03/15/2021'},
-                                        cite='Colonoscopy performed 03/15/2021 showed two polyps.')))
-        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'disagrees'})
-        read = self.date_read(enc)
-        self.assertEqual(read['found'], [{'date': SEEN_ISO, 'quote': f'DOS: {SEEN_US}'}])
-        self.assertEqual(read['suggested'], {'date': '2021-03-15', 'quote': 'Colonoscopy performed 03/15/2021',
-                                             'page': 1})
-
-    def test_another_recent_date_anywhere_keeps_the_two_reads_from_settling_it(self):
-        # repair 1's own attack (A1): the note's own date in prose, a lone label naming another event, the AI erring
-        # with the label - two recent dates in the note, so a person decides
-        enc = self.uploaded(b.note('POST-OPERATIVE VISIT (synthetic)', 'Seen on 10/14/2026, four weeks after surgery.',
-                                   'Date of surgery: 09/16/2026'))
-        self.use(b.DateCoder(b.answered({'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026'})))
-        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unconfirmed'})
-        self.assertFalse(Round.objects.filter(encounter=enc).exists())
-
-    def test_several_labelled_dates_and_the_ai_naming_one_of_them_wait_for_a_person(self):
-        enc = self.uploaded(TWO_DATES)
-        self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'Procedure date: 09/15/2026'},
-                                        cite='Procedure date: 09/15/2026')))
-        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unconfirmed'})
-        read = self.date_read(enc)
-        self.assertEqual((read['suggested']['date'], read['found']),
-                         ('2026-09-15', [{'date': '2026-09-14', 'quote': 'DOS: 09/14/2026'}]))
+        declined = fable_client.message_outcome(b.answer_message({'date': None}, stop='refusal'), sent=True)
+        coder = self.use(b.DateCoder(declined, view=b.seen('2026-09-15', 'performed on 09/15/2026'),
+                                     referee=b.ruled('2026-09-15', 'performed on 09/15/2026')))
+        self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.REFEREE})
+        self.assertEqual((coder.reads, self.date_read(enc)['reads']), (['a', 'b', 'c'], ['c', 'b']))
 
     def test_every_failed_or_refused_read_waits_for_a_person_and_nothing_is_sent_again(self):
-        for name, coder, reason, sent in (
-                ('declined', b.DateCoder(fable_client.message_outcome(b.answer_message({'date': None}, stop='refusal'),
-                                                                      sent=True)), 'declined', 1),
-                ('lost', b.DateCoder(ConnectionError('the connection was lost')), 'unknown', 1),
-                ('no count', b.DateCoder(counted=None), 'busy', 0),
-                ('disabled', None, 'unavailable', 0)):
+        for name, coder, reason, reads in (
+                ('both lost', b.DateCoder(ConnectionError('lost'), view=ConnectionError('lost')), 'unknown', ['a', 'b']),
+                ('no count', b.DateCoder(counted=None), 'busy', []),
+                ('disabled', None, 'unavailable', [])):
             with self.subTest(name=name):
                 enc = self.uploaded(UNLABELLED, batch=uuid.uuid4())
                 patcher = mock.patch.object(fable_client, 'coder', return_value=coder)
@@ -349,19 +377,38 @@ class AiReadTests(BulkCase):
                 finally:
                     patcher.stop()
                 self.assertEqual(self.read(enc).state, bulk.NEEDS_DATE)
-                self.assertEqual(len(coder.sent) if coder else 0, sent)
-        lost = Run.objects.get(state=Run.UNKNOWN)
-        self.assertTrue(lost.sent)
-        self.assertEqual(lost.purpose, bulk.DATE_READER)
+                self.assertEqual(coder.reads if coder else [], reads)
+        lost = Run.objects.filter(state=Run.UNKNOWN)
+        self.assertEqual(sorted(run.purpose for run in lost), [bulk.DATE_READER, bulk.DATE_VIEWER])
+        self.assertTrue(all(run.sent for run in lost))
 
-    def test_a_read_already_sent_is_never_sent_again(self):
+    def test_a_read_already_sent_is_never_sent_again_and_one_that_succeeded_is_read_again(self):
         enc = self.uploaded(UNLABELLED)
         Run.objects.create(encounter=enc, revision=enc.current_revision, provider='anthropic', adapter_version='x',
                            request_body={}, contexts=[], state=Run.UNKNOWN, sent=True, purpose=bulk.DATE_READER,
-                           endpoint=fable_client.ENDPOINT)
-        coder = self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'performed on 09/15/2026'})))
-        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'sent_before'})
-        self.assertEqual((coder.sent, coder.counts), ([], []))
+                           endpoint=fable_client.ENDPOINT, scope={'worst_usd': '1.000000'})  # held at its worst case
+        coder = self.use(b.DateCoder(view=b.seen('2026-09-15', 'performed on 09/15/2026'),
+                                     referee=b.ruled('2026-09-15', 'performed on 09/15/2026')))
+        self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.REFEREE})
+        self.assertEqual(coder.reads, ['b', 'c'])  # A was sent before: never again
+
+    def test_a_stage_queued_again_reads_the_reads_it_made_again_and_sends_none_of_them_twice(self):
+        enc = self.uploaded(UNLABELLED)
+        coder = self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'performed on 09/15/2026'}),
+                                     view=b.seen('2026-09-15', 'performed on 09/15/2026')))
+        real = jobs._take_slot
+        taken = []
+
+        def take():  # a slot for read A; none free for read B
+            taken.append(1)
+            if len(taken) == 2:
+                raise jobs.Requeue('every provider slot is in use')
+            return real()
+        with mock.patch.object(jobs, '_take_slot', side_effect=take), mock.patch.object(jobs.time, 'sleep'):
+            self.assertEqual(self.run_date().state, Job.QUEUED)
+        self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.AGREED})
+        self.assertEqual(coder.reads, ['a', 'b'])
+        self.assertEqual(Run.objects.filter(encounter=enc).count(), 2)
 
     def test_a_standing_hold_sends_nothing(self):
         enc = self.uploaded(UNLABELLED)
@@ -372,13 +419,14 @@ class AiReadTests(BulkCase):
         self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'hold'})
         self.assertEqual((coder.sent, coder.counts), ([], []))
 
-    def test_an_account_refusal_sets_a_hold_as_the_coding_path_does(self):
+    def test_an_account_refusal_sets_a_hold_as_the_coding_path_does_and_nothing_more_is_sent(self):
         self.uploaded(UNLABELLED)
         refused = fable_client.Outcome(state='failed', sent=True, failure_kind=jobs.HOLD, http_status=401,
                                        error_type='authentication_error', hold='auth', error='refused (HTTP 401)')
-        self.use(b.DateCoder(refused))
+        coder = self.use(b.DateCoder(refused))
         self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'hold'})
         self.assertTrue(jobs.standing_holds().exists())
+        self.assertEqual(coder.reads, ['a'])
 
     def test_the_ceiling_counts_the_worst_case_from_the_api_s_count(self):
         self.uploaded(UNLABELLED)
@@ -413,17 +461,21 @@ class AiReadTests(BulkCase):
             self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unavailable'})
         self.assertEqual(coder.sent, [])
 
-    def test_a_scanned_page_with_no_text_is_checked_only_through_the_api_s_own_citation_and_never_settles(self):
+    def test_a_scanned_page_is_read_as_seen_and_a_quote_only_through_the_api_s_own_citation(self):
         enc = self.uploaded(b.blank_pdf())
-        self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'Date of service 09/15/2026'})))
-        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unchecked'})
-        self.assertNotIn('suggested', self.date_read(enc))
+        self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'Date of service 09/15/2026'}),
+                             view=b.seen('2026-09-15', 'Date of service 09/15/2026', where='the scanned page'),
+                             referee=b.ruled('2026-09-15', 'Date of service 09/15/2026', where='the scanned page')))
+        # A's quote is in no text the PDF has (a scan): A's guard refuses it; B places it by page; the referee settles
+        self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.REFEREE})
+        self.assertEqual(self.date_read(enc)['reads'], ['c', 'a', 'b'])
+        Job.objects.filter(kind=jobs.CODE, state=Job.QUEUED).update(state=Job.CANCELLED)  # its round 1's code job
         enc2 = self.uploaded(b.blank_pdf(), batch=uuid.uuid4())
         self.use(b.DateCoder(b.answered({'date': '2026-09-15', 'quote': 'Date of service 09/15/2026'},
-                                        cite='Date of service 09/15/2026')))
-        self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'unconfirmed'})  # no label read
-        self.assertEqual(self.date_read(enc2)['suggested']['date'], '2026-09-15')
-        self.assertEqual([self.read(item).state for item in (enc, enc2)], [bulk.NEEDS_DATE] * 2)
+                                        cite='Date of service 09/15/2026'),
+                             view=b.seen('2026-09-15', 'Date of service 09/15/2026', where='the scanned page')))
+        self.assertEqual(self.run_date().result, {'date': 'settled', 'source': bulk.AGREED})  # A's quote cited
+        self.assertEqual(self.read(enc2).user_values['service_date'], '2026-09-15')
 
 
 def operator_spending():
@@ -436,7 +488,7 @@ def operator_spending():
 class ConfirmTests(BulkCase):
     def waiting(self, data=UNLABELLED, **kwargs):
         enc = self.uploaded(data, batch=uuid.uuid4(), **kwargs)
-        self.use(b.DateCoder(b.answered({'date': None, 'quote': None, 'page': None})))
+        self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
         self.run_date()
         self.assertEqual(self.read(enc).state, bulk.NEEDS_DATE)
         return enc
@@ -456,18 +508,30 @@ class ConfirmTests(BulkCase):
         self.assertEqual(models.AuditEvent.objects.filter(encounter=enc, event=bulk.READ_EVENT,
                                                           actor=self.reviewer).count(), 1)
 
+    def test_an_automated_account_never_confirms_a_date(self):
+        """REFUTE-2's A1: the dates the reads could not settle are a person's to give."""
+        enc = self.waiting()
+        agent = self.client_for(self.agent)
+        self.assertEqual(self.agent.actor_kind, models.User.AGENT)
+        self.assertEqual(agent.get('/api/bulk').status_code, 200)
+        for item in ({'id': str(enc.pk), 'service_date': '2026-09-15'}, {'id': str(enc.pk), 'leave_out': True}):
+            with self.subTest(item=item):
+                answer = self.confirm([item], client=agent)
+                self.assertEqual((answer.status_code, answer.json()['error']), (403, bulk.PERSON_CONFIRMS_TEXT))
+        self.assertEqual(self.read(enc).state, bulk.NEEDS_DATE)
+
     def test_each_item_is_judged_on_its_own(self):
         first, second, third = self.waiting(), self.waiting(), self.waiting()
         later = (dates.today_utc() + timedelta(days=7)).isoformat()  # never a fixed date: the window moves with today
         other_enc = self.waiting()
         models.Encounter.objects.filter(pk=other_enc.pk).update(workspace=self.other_ws)
-        settled = self.uploaded(LABELLED, batch=uuid.uuid4())
+        reading = self.uploaded(LABELLED, batch=uuid.uuid4())
         results = self.confirm([
             {'id': str(first.pk), 'service_date': later},  # later than tomorrow
             {'id': str(second.pk), 'service_date': '1999-12-31'},
             {'id': str(third.pk), 'service_date': '2026-02-30'},
             {'id': str(other_enc.pk), 'service_date': '2026-09-15'},  # another practice's: as one not waiting
-            {'id': str(settled.pk), 'service_date': '2026-09-15'},  # reading, not waiting for a person
+            {'id': str(reading.pk), 'service_date': '2026-09-15'},  # reading, not waiting for a person
         ]).json()['results']
         self.assertEqual([item['outcome'] for item in results], ['refused'] * 5)
         self.assertEqual([item['error'] for item in results],
@@ -572,7 +636,7 @@ class BillingTests(BulkCase):
         self.pay(4000)
         enc = self.uploaded(UNLABELLED)
         self.assertEqual(self.figures().held_cents, 800)  # held from its upload, with no round yet
-        self.use(b.DateCoder(b.answered({'date': None, 'quote': None, 'page': None})))
+        self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
         self.run_date()
         self.assertEqual((self.read(enc).state, self.figures().held_cents), (bulk.NEEDS_DATE, 800))
         self.confirm([{'id': str(enc.pk), 'leave_out': True}])
@@ -582,7 +646,7 @@ class BillingTests(BulkCase):
     def test_the_hold_runs_on_into_round_1_and_the_charge_is_its_own(self):
         self.pay(4000)
         enc = self.uploaded(LABELLED)
-        self.use(b.DateCoder(agreeing()))
+        self.use(agreeing_coder())
         self.run_date()
         self.assertEqual((state.latest_round(enc).state, self.figures().held_cents), (Round.QUEUED, 800))
 
@@ -590,13 +654,13 @@ class BillingTests(BulkCase):
         self.pay(4000)
         enc = self.uploaded(LABELLED)
         refusal = billing.Refused(billing.RESTART_PAUSED, code=billing.BILL_OVERDUE)
-        self.use(b.DateCoder(agreeing()))
+        self.use(agreeing_coder())
         with mock.patch.object(billing, 'restart_guard', side_effect=refusal):
             self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'billing'})
         enc = self.read(enc)
         self.assertEqual(enc.state, bulk.NEEDS_DATE)
         self.assertEqual(enc.user_values[bulk.DATE_READ_KEY]['suggested'],
-                         {'date': SEEN_ISO, 'quote': f'DOS: {SEEN_US}', 'page': 1})
+                         {'date': SEEN_ISO, 'quote': f'DOS: {SEEN_US}', 'page': 1, 'read': 'ab'})
         self.assertFalse(Round.objects.filter(encounter=enc).exists())
         self.assertEqual(Job.objects.get(encounter=enc).state, Job.SUCCEEDED)  # its stage ended, waiting for a person
 
@@ -610,7 +674,7 @@ class BillingTests(BulkCase):
             seen.append(str(encounter.pk))
             return real(encounter)
         with mock.patch.object(billing, 'restart_guard', side_effect=recording):
-            self.use(b.DateCoder(agreeing()))
+            self.use(agreeing_coder())
             self.run_date()
         self.assertEqual(seen, [str(enc.pk)])
 
@@ -627,7 +691,7 @@ class CustomerTests(BulkCase):
         self.assertEqual([reading['progress'][key] for key in ('can_stop', 'can_resume', 'can_retry')], [False] * 3)
         self.assertEqual(reading['readiness'], {'draft': False, 'approved': False,
                                                 'blockers': [bulk.BLOCKERS[bulk.READING]]})
-        self.use(b.DateCoder(b.answered({'date': None, 'quote': None, 'page': None})))
+        self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
         self.run_date()
         waiting = self.client.get(f'/api/encounters/{enc.pk}').json()
         self.assertEqual((waiting['state'], waiting['progress']['phase'], waiting['progress']['busy']),
@@ -638,10 +702,10 @@ class CustomerTests(BulkCase):
 
     def test_the_list_of_bulk_documents_is_the_practice_s_own_and_recorded_before_it_is_served(self):
         waiting = self.uploaded(UNLABELLED)
-        self.use(b.DateCoder(b.answered({'date': None, 'quote': None, 'page': None})))
+        self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
         self.run_date()
         settled = self.uploaded(LABELLED)
-        self.use(b.DateCoder(agreeing()))
+        self.use(agreeing_coder())
         self.run_date()
         self.uploaded(LABELLED, client=self.client_for(self.outsider), batch=uuid.uuid4(),
                       workspace=self.other_ws.pk)  # another practice's batch
@@ -651,16 +715,16 @@ class CustomerTests(BulkCase):
         self.assertEqual([row['id'] for row in body['documents']], [str(waiting.pk)])
         self.assertEqual((body['needs_date'], body['workspace']), (1, str(self.ws.pk)))
         row = body['documents'][0]
-        self.assertEqual((row['state'], row['date']['reason'], row['date']['source'], row['date']['day_first']),
-                         (bulk.NEEDS_DATE, 'no_date', None, False))
+        self.assertEqual((row['state'], row['date']['reason'], row['date']['source'], row['date']['reads']),
+                         (bulk.NEEDS_DATE, 'no_date', None, []))
         record = models.AccessRecord.objects.filter(view='member.list').latest('created_at')
         self.assertEqual((record.encounter_ids, record.filters), ([str(waiting.pk)], {'list': 'bulk'}))
         batch = self.client.get(f'/api/bulk?batch={self.batch}').json()
         self.assertEqual([row['id'] for row in batch['documents']], [str(waiting.pk), str(settled.pk)])
         self.assertEqual(batch['documents'][1]['state'], state.PROCESSING)
         self.assertEqual(batch['documents'][1]['date'], {'source': bulk.AGREED, 'quote': f'DOS: {SEEN_US}', 'page': 1,
-                                                         'reason': None, 'found': [], 'suggested': None,
-                                                         'day_first': False})
+                                                         'reads': ['a', 'b'], 'reason': None, 'found': [],
+                                                         'suggested': None})
         for bad in ('?batch=x', f'?batch={self.batch}&batch={self.batch}'):
             with self.subTest(query=bad):
                 self.assertEqual(self.client.get(f'/api/bulk{bad}').status_code, 400)
@@ -694,12 +758,13 @@ class ContractTests(BulkCase):
 class OperatorTests(BulkCase):
     def test_the_console_names_the_date_read_and_the_waiting_state(self):
         enc = self.uploaded(UNLABELLED)
-        self.use(b.DateCoder(b.answered({'date': None, 'quote': None, 'page': None})))
+        self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
         self.run_date()
         view = operator.encounter_view(self.read(enc))
         self.assertEqual(view['state_label'], bulk.LABELS[bulk.NEEDS_DATE])
-        self.assertEqual([item['role'] for item in view['date_runs']], ['Date of service read'])
-        self.assertEqual(operator.RUN_LABELS[bulk.DATE_READER], 'Date of service read')
+        self.assertEqual([item['role'] for item in view['date_runs']],
+                         ['Date of service read (the text)', 'Date of service read (the pages as printed)'])
+        self.assertEqual(operator.RUN_LABELS[bulk.DATE_REFEREE], 'Date of service referee')
 
     def test_the_console_list_labels_a_waiting_document_from_its_state_alone(self):
         enc = self.uploaded(UNLABELLED)
@@ -715,10 +780,10 @@ class RefutationTests(BulkCase):
     def test_r5_a_stop_asked_for_while_the_date_is_read_is_kept_and_nothing_is_coded(self):
         enc = self.uploaded(LABELLED)
 
-        def stop_while_sending(request):  # a member's Stop lands while the read is in flight
+        def stop_while_sending(request):  # a member's Stop lands while read B is in flight
             jobs.stop_encounter(models.Encounter.objects.get(pk=enc.pk), self.reviewer)
-            return agreeing()
-        self.use(b.DateCoder(stop_while_sending))
+            return seeing()
+        self.use(b.DateCoder(agreeing(), view=stop_while_sending))
         job = self.run_date()
         enc = self.read(enc)
         self.assertFalse(Round.objects.filter(encounter=enc).exists())  # was round 1 queued, the Stop lifted

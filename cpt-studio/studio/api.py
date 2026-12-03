@@ -443,10 +443,14 @@ def encounters(request):
         return JsonResponse({'id': str(exc.encounter.pk), 'already_uploaded': True}, status=200)
     except intake.BatchFull:
         raise ApiError(409, bulk.BATCH_FULL_TEXT.format(limit=settings.BULK_FILES_PER_BATCH), bulk=bulk.BATCH_FULL)
-    except intake.AccessEnded:
-        raise ApiError(403, bulk.BATCH_ACCESS_TEXT)
+    except intake.AccessEnded as exc:
+        raise ApiError(403, REVIEWER_ONLY if exc.role else bulk.BATCH_ACCESS_TEXT)
+    except intake.BatchWait as exc:  # one batch at a time, read again under the membership's lock (REFUTE-2's K1)
+        raise RateLimited(exc.seconds)
     except intake.UploadKeyRefused as exc:
         raise ApiError(409, str(exc))
+    except intake.PracticeClosed as exc:  # a batch's page stops on it (REFUTE-2's L1); one file's answer as before
+        raise ApiError(400, ' '.join(exc.messages), **({'bulk': bulk.BATCH_CLOSED} if batch is not None else {}))
     except ValidationError as exc:  # intake's and storage's own sentences about the file
         raise ApiError(400, ' '.join(exc.messages))
     return JsonResponse({'id': str(encounter.pk)}, status=201)
@@ -462,7 +466,8 @@ def _batch_membership(user, value, batch):
     """The member's active membership of the practice a batch file names (``value``: the practice the page started the
     batch in) - never another practice's, whichever is active now (the lead's ruling D555, X1): 400 when it names none,
     403 when the member has no active membership of it (their access there ended mid-batch), 409 when the batch holds a
-    document of another practice."""
+    document of another practice or another person's document (REFUTE-2's P-PERSON: a colleague signing in on the same
+    browser while a batch runs never has its files put under their name)."""
     practice = bulk.practice_id(value)
     if practice is None:
         raise ApiError(400, bulk.BATCH_PRACTICE_TEXT)
@@ -472,6 +477,8 @@ def _batch_membership(user, value, batch):
         raise ApiError(403, bulk.BATCH_ACCESS_TEXT)
     if bulk.batch_elsewhere(batch, practice):
         raise ApiError(409, bulk.BATCH_OTHER_PRACTICE_TEXT)
+    if bulk.batch_other_person(batch, user):  # REFUTE-2's P-PERSON: one batch, one person
+        raise ApiError(409, bulk.BATCH_PERSON_TEXT, bulk=bulk.BATCH_PERSON)
     return membership
 
 

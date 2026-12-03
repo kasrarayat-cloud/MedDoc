@@ -5,8 +5,8 @@ browser logic's own tests (tests/frontend/bulk.test.cjs, node) run, every test t
 No code built from a string and no markup written but through innerHTML; no request but through the page's registry
 (window.CPTStudio.api: the page's build, the CSRF header, this origin, the page's own handling of a session that ended)
 and no address but the bulk upload's three; one thing kept in the browser - the batch, in this tab's session storage
-under one key, through the browser wiring alone (the lead's ruling D555, X3) - and nothing else anywhere; no
-navigation away and no form posted; no
+under one key a person, through the browser wiring alone (the lead's ruling D555, X3; REFUTE-2's L2) - and nothing else
+anywhere; no navigation away and no form posted; no
 handler, style attribute or form target in what it draws; no regular expression look-behind (Safari before 16.4 would
 refuse the whole file); no name in the page's one global scope; the customer words (the shared denylist and
 tests/test_frontend.py's words); no design token defined and every token read with a fallback; every class its own
@@ -36,8 +36,11 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # first commit: measured there at 10,235 B (bulk.js) and 1,334 B (bulk.css), each given room for the refutation's
 # repairs. Moving one is a change made in the open, with its figures in its commit: bulk.js's moved 12,500 -> 15,000 B
 # with the independent refutation's repair (D555: the one-click confirm, the batch kept through a sign-in, its
-# practice, its pace, the polls) - 10,551 B at 63682b1b9, 13,952 B with the repair (bulk.css 1,344 -> 1,394 B).
-BUDGETS = {'bulk.js': 15000, 'bulk.css': 2000}
+# practice, its pace, the polls) - 10,551 B at 63682b1b9, 13,952 B with the repair (bulk.css 1,344 -> 1,394 B); and
+# 15,000 -> 17,000 B with repair 2 (REFUTE-2 and the owner's D566: the readings' words and sources, the list kept
+# under the person while the view refreshes, the batch's new stops, one kept batch a person) - 15,526 B by gzip -9 at
+# repair 2 (bulk.css 1,394 -> 1,537 B).
+BUDGETS = {'bulk.js': 17000, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
     "names every file not uploaded",
@@ -54,6 +57,19 @@ NAMED_TESTS = (
     "X3: a session that ends mid-batch keeps the batch before the page leaves, and after the sign-in the same files go "
     "on in the same batch with the same keys, the uploaded ones never sent again",
     "X4: the view's own refreshes, every 5 s while its rows move, are marked as polls - never the person's activity (B5)",
+    # refutation 2 (the multi-lens workflow on c0f58795) and the owner's D566
+    'OC4: one Confirm sends only the rows the person had in front of them, never a row a refresh brought in since',
+    'OC4: one Confirm never sends a row the page has not drawn, whichever read answers first',
+    'OC8: Leave out, ticked and then unticked, gives the row back the date a reading suggested',
+    "P-REDRAW: the view's refreshes and the upload never redraw the list of dates to confirm",
+    "P-INS: a batch kept through a sign-in sends the insurance its rows show, the same for all or each file's own",
+    'L1: a practice closed mid-batch stops the batch: every later file would be refused the same way',
+    "P-PERSON (page): a file of another person's batch stops the batch, with nothing to try again",
+    'L2: a batch kept for one person survives another person signing in on the same tab',
+    "W1: the batch's one-at-a-time answer never says another batch is still being uploaded",
+    "a full batch's rest goes as another batch, with the same keys",
+    # my own attack on repair 2 (AT-2)
+    "a batch is kept only for the person who started it, never under a second sign-in's name",
 )
 
 
@@ -95,12 +111,14 @@ class ScriptRuleTests(SimpleTestCase):
         script = source(SCRIPT)
         for store in ('localStorage', 'indexedDB', 'cookie', 'caches.', 'openDatabase', 'serviceWorker'):
             self.assertNotIn(store, script)
-        # this tab's session storage, read once, in the browser wiring (below the pure part node runs), under one key
+        # this tab's session storage, read once, in the browser wiring (below the pure part node runs), under one key a
+        # person - STORE_KEY and the person's id, made in one place (REFUTE-2's L2)
         self.assertEqual(script.count('sessionStorage'), 1)
         self.assertGreater(script.index('sessionStorage'), script.index('// --- browser wiring'))
         self.assertEqual(re.findall(r"STORE_KEY = '([^']+)'", script), ['cptstudio.bulk.batch'])
-        self.assertEqual(re.findall(r'(?:getItem|setItem|removeItem)\(([^)]*)\)', script),
-                         ['STORE_KEY', 'STORE_KEY, value', 'STORE_KEY'])
+        self.assertEqual(re.findall(r'(?:getItem|setItem|removeItem)\(([^)]*)\)', script), ['key', 'key, value', 'key'])
+        self.assertEqual(re.findall(r'kept\??\.(?:get|set|remove)\(([^,)]*)', script), ['keyOf(user'] * 4)  # the key, made by keyOf, at every read and write
+        self.assertEqual(script.count('const keyOf = user => `${STORE_KEY}.${user}`;'), 1)
         self.assertIsNone(re.search(r'location\s*\.\s*(?:assign|replace|reload|href)|window\.open|\.href\s*=|\.submit\(\)'
                                     r'|\.hash\s*=(?!=)|<form\b', script))
 

@@ -221,36 +221,44 @@ the batch there and names every file not uploaded). It answers `201 {"id"}` as a
 coding round, in state `reading_date`, with its date-of-service read queued in round 1's place; round 1 is made once
 the date is known. While billing is on, the document holds its price from its upload.
 
-The batch is bound to its practice (the lead's ruling D555): every file is checked against the member's active
-membership of the practice it names - read again under that membership's row lock as the file is stored - and stored
-there or refused, never in the practice active now: no `workspace`, `400`; no active membership of it (access ended
-mid-batch), `403`; a batch already holding a document of another practice, `409`. A file the batch already holds in
-that practice (the same bytes: sent again after a sign-in) answers `200 {"id", "already_uploaded": true}` - its
-document; nothing is made, held, coded or charged again. Batch files have their own limit in place of the member's
-upload limit, which single uploads keep (30 in 10 minutes, D8): at most `BULK_FILES_PER_BATCH` (200) files a batch
-(the next `409 {"error", "details": {"bulk": "batch_full"}}`), and one batch at a time a person - a file of another
-batch while their batch's latest file was stored less than `BULK_BATCH_IDLE_SECONDS` (60) ago answers `429
-rate_limited` with the seconds to wait, before the file is read (the owner's default of 2026-12-03).
+The batch is bound to its practice and to the person who started it (the lead's ruling D555; REFUTE-2's P-PERSON):
+every file is checked against the member's active membership of the practice it names - read again, with its role,
+under that membership's row lock as the file is stored - and stored there or refused, never in the practice active
+now: no `workspace`, `400`; no active membership of it (access ended mid-batch), `403`; a role that no longer uploads,
+`403`; a batch already holding a document of another practice, `409`; a batch already holding another person's
+document, `409 {"error", "details": {"bulk": "batch_person"}}`. A closed practice answers a batch file `400 {"error",
+"details": {"bulk": "closed"}}` (a single upload's answer is unchanged). A file the batch already holds in that
+practice (the same bytes: sent again after a sign-in) answers `200 {"id", "already_uploaded": true}` - its document;
+nothing is made, held, coded or charged again. Batch files have their own limit in place of the member's upload
+limit, which single uploads keep (30 in 10 minutes, D8): at most `BULK_FILES_PER_BATCH` (200) files a batch (the next
+`409 {"error", "details": {"bulk": "batch_full"}}`), and one batch at a time a person - a file of another batch while
+another batch of theirs had a file stored less than `BULK_BATCH_IDLE_SECONDS` (60) ago, whatever its files carry,
+answers `429 rate_limited` with the seconds to wait, before the file is read and again under the membership's lock
+(the owner's default of 2026-12-03; REFUTE-2's K1).
 
 ### `GET /api/bulk[?batch=<uuid>]` (any member)
 
 The practice's bulk documents, oldest first, at most 200: with `batch`, that batch's in every state (the page's
 progress), else those still waiting for their date (`reading_date`, `needs_date`). `{"documents": [row], "needs_date":
 n, "limit": 200, "batch": <uuid or null>, "workspace": <the practice's id>}`; a row is the list's row (`id`, `title`,
-`state`, `state_label`, `service_date`, `insurance`, `created_at`) and `date`: `{source: agreed | person | null,
-quote, page, reason, found: [{date, quote}], suggested: {date, quote, page} | null, day_first}`. A date is settled with
-no person only when two reads agree (the lead's ruling D555): the strict labelled reader's one date (the note's label,
-`quote`) and the system's read of every file (`page`) - `agreed`; else a person gives it. While it waits: why
-(`reason`: `disagrees`, `unconfirmed`, `day_first`, `other_event`, `unchecked`, `no_date`, or why the read was not
-made: `stopped`, `hold`, `busy`, `ceiling`, `unavailable`, `unknown`, `failed`, `declined`, `too_long`, `document`,
-`storage`, `not_run`, `sent_before`, `billing`, `not_started`), the system's checked pick to confirm with one click
-(`suggested`: its quote is the note's own words, its date a whole date there, never one the note gives for another
-event), the dates the note labels as its date of service with their words (`found`), and whether the note writes its
-dates day first (`day_first`: the dates offered are read so). A batch id that is not one UUID answers `400`. Recorded as `member.list` naming the documents shown, filters `{"list": "bulk"}` (and `batch`). A document
-left reading with no read queued or running (a Stop, an expired queue) is first moved to `needs_date`.
+`state`, `state_label`, `service_date`, `insurance`, `created_at`) and `date`: `{source: agreed | referee | person |
+null, quote, page, reads, reason, found: [{date, quote, read}], suggested: {date, quote, page, read, why} | null}`. The
+date is decided by three reads, each Fable - the coder's own model and request (the owner's D566, D567, D568): read
+`a` (the note's text, its quote checked to be the document's own words), read `b` (the PDF as a person sees it
+printed) and, only when they do not settle it, the referee `c`. It settles with no person when `a` and `b` give the
+same plausible date `b` names this encounter's (`agreed`, `reads` `["a", "b"]`), or when the referee is sure of a
+plausible date one of them gave (`referee`, `reads` naming it and the reads it sided with); `quote` is the words that
+state it. Else a person gives it. While it waits: why (`reason`: `unsure`, `no_date`, or why a read was not made or the
+date did not start: `stopped`, `hold`, `busy`, `ceiling`, `unavailable`, `unknown`, `failed`, `declined`, `too_long`,
+`document`, `storage`, `not_run`, `sent_before`, `billing`, `not_started`), the referee's pick (or the date both reads
+gave) to confirm with one click (`suggested`, with its words and `why`), and the reads' own dates with their words
+(`found`: `read` `a` or `b`). A batch id that is not one UUID answers `400`. Recorded as `member.list` naming the
+documents shown, filters `{"list": "bulk"}` (and `batch`). A document left reading with no read queued or running (a
+Stop, an expired queue) is first moved to `needs_date`.
 
-### `POST /api/bulk/dates` (owner or reviewer)
+### `POST /api/bulk/dates` (owner or reviewer, a person)
 
+An automated account is refused `403` (REFUTE-2's A1: these are the dates the reads could not settle).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true}]}` (1 to 200, each id once) -> `200
 {"results": [{"id", "outcome": "started" | "left_out" | "refused", "error"?, "billing"?}], "workspace"}`. Each item is
 judged on its own: a date (a real day, not later than tomorrow UTC, not before 2000) settles a document waiting in

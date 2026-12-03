@@ -1,6 +1,7 @@
 """Synthetic factories for the bulk upload's tests (studio.bulk, studio.dates): PDFs drawn with reportlab as the acc2
 runner's own tests drew them (/home/claude/cpt-acc2-20261201/tools/tests/test_keyrepair.py draw and lines), a fake coder
-for the date read, and the upload as the page posts it. Synthetic text only; nothing reaches the network."""
+for the three date reads (A the text read, B the page read, C the referee: told apart by their system text), and the
+upload as the page posts it. Synthetic text only; nothing reaches the network."""
 from __future__ import annotations
 
 import io
@@ -96,28 +97,73 @@ def answered(answer, **kwargs):
                                         request_id='req_synthetic_date')
 
 
+def seen(date, words, *, event='the office visit this note documents', this_encounter=True, page=1,
+         where='the top of the page', **kwargs):
+    """Read B's outcome: the date a reader of the rendered pages gives, the words printed beside it, where it read them
+    and what event the date belongs to (studio.dates.read_view's JSON)."""
+    return answered({'date': date, 'words': words, 'page': page, 'where': where, 'event': event,
+                     'this_encounter': this_encounter}, before='The pages show the date of service.', **kwargs)
+
+
+def unseen(**kwargs):
+    """Read B's outcome when the pages show no date of service."""
+    return answered({'date': None, 'words': None, 'page': None, 'where': None, 'event': None, 'this_encounter': None},
+                    before='The pages do not show the date of service.', **kwargs)
+
+
+def ruled(date, words='', *, sure=True, reason='The pages make the date of service clear.', page=1,
+          where='the top of the page', **kwargs):
+    """Read C's outcome: the referee's date (or None), its words, whether it is sure, and its reason."""
+    return answered({'date': date, 'words': words or None, 'page': page if date else None,
+                     'where': where if date else None, 'sure': sure, 'reason': reason},
+                    before='The referee looked at the pages.', **kwargs)
+
+
+READ_NAMES = ('a', 'b', 'c')
+
+
+def read_of(request):
+    """'a', 'b' or 'c': which date read ``request`` is, by its system text (None for any other request). The names are
+    looked up as they stand, so this reads a tree that has only read A (the branch before the three reads) too."""
+    systems = {getattr(dates, 'SYSTEM', None): 'a', getattr(dates, 'VIEWER_SYSTEM', None): 'b',
+               getattr(dates, 'REFEREE_SYSTEM', None): 'c'}
+    systems.pop(None, None)
+    return systems.get(request.stored.get('system'))
+
+
 class DateCoder:
-    """Stands in for the live coder for the date read alone: ``outcome`` (an Outcome, a callable of the request giving
-    one, or an exception to raise from send). Counts a request's input tokens as the live coder does (``counted``: the
-    count, None for one that failed). Records every request sent (``sent``) and counted (``counts``); a request whose
-    system text is not the date read's raises AssertionError (no coding send is ever expected here)."""
+    """Stands in for the live coder for the date reads alone: ``outcome`` read A's, ``view`` read B's and ``referee``
+    read C's - each an Outcome, a callable of the request giving one, or an exception to raise from send; a read given
+    none is not expected (AssertionError: recorded in ``unexpected``, and the read is then lost as the coder's send
+    raising). Counts a request's input tokens as the live coder does (``counted``: the count, None for one that
+    failed). Records every request sent (``sent``, ``reads``: which read each was) and counted (``counts``); a request
+    that is no date read raises AssertionError (no coding send is ever expected here)."""
     mode, endpoint = 'test', fable_client.ENDPOINT
 
-    def __init__(self, outcome=None, counted=2_000):
-        self.outcome, self.counted, self.sent, self.counts = outcome, counted, [], []
+    def __init__(self, outcome=None, counted=2_000, *, view=None, referee=None):
+        self.outcome, self.view, self.referee, self.counted = outcome, view, referee, counted
+        self.sent, self.reads, self.counts, self.unexpected = [], [], [], []
 
     def count_input_tokens(self, request):
         self.counts.append(request)
         return self.counted
 
     def send(self, request):
-        assert request.stored['system'] == dates.SYSTEM, 'only the date read is sent here'
+        read = read_of(request)
+        assert read is not None, 'only the date reads are sent here'
         self.sent.append(request)
-        if isinstance(self.outcome, BaseException):
-            raise self.outcome
-        if self.outcome is None:
-            raise AssertionError('the date read was not expected to be sent')
-        return self.outcome(request) if callable(self.outcome) else self.outcome
+        self.reads.append(read)
+        outcome = {'a': self.outcome, 'b': self.view, 'c': self.referee}[read]
+        if isinstance(outcome, BaseException):
+            raise outcome
+        if outcome is None:
+            self.unexpected.append(read)
+            raise AssertionError(f'date read {read} was not expected to be sent')
+        return outcome(request) if callable(outcome) else outcome
+
+    def models(self):
+        """The model each request named, by read: [(read, model)] (D567: every read is Fable, the coder's model)."""
+        return [(read, request.params['model']) for read, request in zip(self.reads, self.sent)]
 
 
 def upload(client, data, *, batch=None, workspace=None, insurance='medicare', name='synthetic-note.pdf', key=None,

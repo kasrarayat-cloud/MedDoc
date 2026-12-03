@@ -49,6 +49,9 @@
   border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
 .bulk-result[data-outcome="refused"] { color: var(--bad-ink, #8a2b1f); }
 .bulk-read { margin: 6px 0 0; font-size: .875rem; overflow-wrap: anywhere; }
+.bulk-read small { display: block; color: var(--muted, #5b665f); }
+.bulk-changed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; padding: 10px 12px;
+  border-radius: 10px; background: var(--soft, #f2f4ee); font-size: .9375rem; }
 .bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
 .bulk-restored { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft, #f2f4ee); }
 .bulk-restored p { margin: 0 0 8px; font-size: .9375rem; }

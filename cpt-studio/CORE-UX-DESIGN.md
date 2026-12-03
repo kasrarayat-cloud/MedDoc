@@ -132,20 +132,24 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   not taken. Insurance is the same for all (`select[name=bulkInsurance]`) or chosen per file (`radio[name=bulkMode]`;
   Not sure allowed); the attestation (`#bulkAttest`) is required. Upload (`[data-bulk=upload]`) posts the files one at
   a time, at most one a second, each under its own attempt key and naming the practice the batch was started in; a
-  file refused on its own is marked so and the batch goes on; billing's refusal, the batch's limit (another batch still
-  uploading, with how long to wait; a batch holding 200 files), the end of the session, access to the practice ended, a
-  role that no longer uploads or a server that cannot be reached stops it, and every file not uploaded is listed with
-  why (`.bulk-missing`), to be tried again (`[data-bulk=retry]`: the same files, the same keys). The batch is kept in
-  the tab's session storage (its id, practice and person, each file's key and state under a fingerprint - never a
-  name), so after a sign-in or a reload the view offers to go on with it (`.bulk-restored`; `[data-bulk=forget]` starts
-  a new batch instead): the same files chosen again go on in the same batch with the same keys, the uploaded ones never
-  sent again. Each uploaded file's row shows its state, its date and where it came from with the note's own words, read
-  every 5 s while something moves (marked as polls: never the person's activity). "Dates to confirm"
-  (`.bulk-pending`) lists the practice's documents waiting for a person - two readings did not settle their date: why,
-  in a sentence that never calls a date it offers another event's; the date the system read filled in with the note's
-  words (`.bulk-read`), so one Confirm and start coding (`[data-bulk=confirm]`) confirms it; the dates the note labels
-  to pick (`[data-bulk=pick]`); a date box (`[data-bulk-date]`) and Leave out (`[data-bulk-leave]`). A member who
-  cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
+  file refused on its own is marked so and the batch goes on; billing's refusal, the batch's limit (another batch of
+  theirs had a file uploaded just now, with how long to wait; a batch holding 200 files - its rest then goes as another
+  batch), the end of the session, access to the practice ended, a role that no longer uploads, a closed practice,
+  another person's batch or a server that cannot be reached stops it, and every file not uploaded is listed with why
+  (`.bulk-missing`), to be tried again where it can be (`[data-bulk=retry]`: the same files, the same keys). The batch
+  is kept in the tab's session storage, one batch a person (its id, practice and person, each file's key, state and
+  insurance under a fingerprint - never a name), so after a sign-in or a reload the view offers that person to go on
+  with it (`.bulk-restored`; `[data-bulk=forget]` starts a new batch instead): the same files chosen again go on in the
+  same batch with the same keys and insurance, the uploaded ones never sent again. Each uploaded file's row shows its
+  state, its date and where it came from - two readings agreed, a third reading chose it, or a person - with the note's
+  own words, read every 5 s while something moves (marked as polls: never the person's activity); a settled date is
+  corrected on its document. "Dates to confirm" (`.bulk-pending`) lists the practice's few documents the readings
+  could not settle: why; the date a third reading suggests filled in with the note's words and its reason
+  (`.bulk-read`), so one Confirm and start coding (`[data-bulk=confirm]`) confirms it; the readings' own dates to pick,
+  each named by its reading (`[data-bulk=pick]`); a date box (`[data-bulk-date]`) and Leave out (`[data-bulk-leave]`).
+  The view's refreshes never redraw that list - a date being typed and the focus stay - and say when it has changed
+  (`.bulk-changed`, `[data-bulk=show]`); a Confirm sends only the rows drawn. A member who cannot upload reads the list
+  without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
   at run time (its markup is run
   by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
   `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.

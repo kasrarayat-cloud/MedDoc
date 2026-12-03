@@ -71,8 +71,11 @@ MAX_NOTE_CHARS = 2000
 LIST_LIMIT = 200
 ANSWER_TEXT_CHARS = 400_000  # a run's stored answer shown at most this long
 UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
-# what the console calls each send: the coding sends' (jobs.PURPOSE_LABELS, D-X-68) and the bulk upload's date read
-RUN_LABELS = {**jobs.PURPOSE_LABELS, bulk.DATE_READER: 'Date of service read'}
+# what the console calls each send: the coding sends' (jobs.PURPOSE_LABELS, D-X-68) and the bulk upload's three date
+# reads (studio.dates: A, B and the referee C)
+RUN_LABELS = {**jobs.PURPOSE_LABELS, bulk.DATE_READER: 'Date of service read (the text)',
+              bulk.DATE_VIEWER: 'Date of service read (the pages as printed)',
+              bulk.DATE_REFEREE: 'Date of service referee'}
 DONE = {'reconciled': 'The reconciliation was recorded.', 'retried': 'A new coding round was queued.',
         'released': 'The standing holds were released.'}
 
@@ -514,9 +517,9 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
             'total': total, 'ceiling_text': total['ceiling_text'],
             'encounter': encounter, 'reference': short_reference(encounter.pk),
             'state_label': state.label(encounter.state) if latest else no_round_label(encounter),
-            # the bulk upload (studio.bulk): the read of the document's date of service, before its round 1
+            # the bulk upload (studio.bulk): the reads of the document's date of service, before its round 1
             'date_runs': [run_view(run, content=content) for run in models.ProviderRun.objects.filter(
-                encounter_id=encounter.pk, purpose=bulk.DATE_READER).select_related('reconciled_by')
+                encounter_id=encounter.pk, purpose__in=bulk.DATE_PURPOSES).select_related('reconciled_by')
                 .order_by('created_at', 'pk')],
             'source': source, 'revision': revision,
             'pasted_chars': len(revision.pasted_text or '') if revision is not None and source is None else None,

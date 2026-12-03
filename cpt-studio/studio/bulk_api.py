@@ -10,7 +10,8 @@ every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_
                                     quotes): recorded as member.list, naming the documents shown, before it is served.
                                     Documents left in READING with no date job are first moved to NEEDS_DATE
                                     (bulk.sweep, this practice's only).
-    POST /api/bulk/dates            an owner or reviewer: {items: [{id, service_date: "YYYY-MM-DD"} | {id,
+    POST /api/bulk/dates            an owner or reviewer, a person (an automated account is refused 403: these are
+                                    the dates the reads could not settle): {items: [{id, service_date: "YYYY-MM-DD"} | {id,
                                     leave_out: true}]}, each on its own (bulk.confirm) -> 200 {results: [{id, outcome:
                                     started | left_out | refused, error?, billing?}]}; the body's shape is refused 400
                                     before anything is read or written.
@@ -23,7 +24,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import bulk, read_audit
+from . import bulk, models, read_audit
 from .access import active_membership
 from .api import ApiError, _payload, _recorded, _require_reviewer, _page_in_practice, api_view
 
@@ -91,6 +92,8 @@ def bulk_dates(request):
     """A person's dates for the documents waiting for theirs, and the files left out (module docstring)."""
     membership = active_membership(request.user)
     _require_reviewer(membership)
+    if getattr(request.user, 'actor_kind', None) == models.User.AGENT:  # REFUTE-2's A1: a person confirms these dates
+        raise ApiError(403, bulk.PERSON_CONFIRMS_TEXT)
     items = _items(_payload(request))
     results = bulk.confirm(membership, request.user, items)
     return JsonResponse(_page_in_practice({'results': results}, membership))

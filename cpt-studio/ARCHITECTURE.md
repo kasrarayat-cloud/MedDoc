@@ -175,7 +175,9 @@ upload, answers or retry -> `jobs.start_round` (round n+1, queued, with the cont
 The worker (`run_worker`) is one process running `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads (default 4), each claiming
 queued jobs with `SELECT ... FOR UPDATE OF job SKIP LOCKED` on its own connection - since the bulk upload, the oldest
 job of the practice with the fewest jobs running (`jobs._practice_running`), so one practice's batch of a hundred never
-keeps another practice's documents waiting behind all of it (5.13; within a practice, the oldest first). One chain per encounter: every action that
+keeps another practice's documents waiting behind all of it, and within a practice its other work before its batch work
+(`jobs._bulk_work`: a date read, or a batch document's first round), so a single upload never waits behind its own
+practice's batch (5.13; otherwise the oldest first). One chain per encounter: every action that
 queues a job holds the encounter row lock and refuses while one is queued or running. Each send takes one of N provider
 slot locks without waiting (none free: the job is queued again after 2 s; the process also counts its own sends in
 flight, so a send whose database session ended keeps the other threads out), checks a member's Stop, a standing hold
@@ -662,38 +664,45 @@ counting `documents`, `objects`, `controls` and `fields`), nothing of it is rebu
 A member uploads many PDFs at once (the owner's request of 2026-12-02). Each file is an ordinary upload through
 `intake.create_encounter` with the batch's id - every rule of the one-file upload, billing's admission and billable row
 included - but made with no coding round, in `bulk.READING`, and a `date` job (`jobs.DATE`) in place of round 1's code
-job: its date of service picks the code-set release, so it is read first. The rule is structural (the lead's ruling
-D555, after the independent refutation REFUTE-1; no list of evidence words settles anything). The worker's date stage
-(`bulk.stage_date`): (1) the strict labelled reader (`dates.service_date`: the acc2 runner's, reused with its refuted
-rules and its strictness - over the PDF's text as laid out, read by pypdf in a bounded child of the worker, one at a
-time) names a date only when the whole document gives exactly one distinct date under a service label, inside the
-plausible window (two years before the upload to tomorrow UTC: a payer's timely filing), never when a note written day
-first holds an ambiguous numeric date, a date in that window sits under another event's label anywhere
-(`dates.OTHER_LABEL`: a birth, an injury, a print, a signature, another visit, an order...), or any other date in that
-window stands anywhere in the document - labelled or not, and in a dotted, year-first or yearless form the reader only
-holds on (`dates.loose_mentions`), never reads; (2) the AI read of every file - claude-fable-5-2 through the provider
-path (`bulk._send`: `jobs._send`'s discipline with its own primitives - the Stop, a slot, a standing hold, the count's audit row then the
-ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded; a `ProviderRun` of
-purpose `date_reader`, never sent twice, counted on the console's Spending page and shown on the document's console
-page) - checked by `dates.verify` (its quote the note's own words, in a passage the API cited or in the PDF's text, its
-one date a whole date token there read in the note's own order, words of the note beside it); (3) `dates.decide`: the
-document settles with no person only when the two reads agree on one date; else it waits in `bulk.NEEDS_DATE` for a
-person's one click (`POST /api/bulk/dates`): the AI's checked pick prefilled with its quote - unless the strict reader
-read that date as another event's (under its label, or after a label in words), when it is not offered - the strict
-reader's labelled dates beside it (read in the note's order: never the reading R1 refuses), a typed date, or leaving
-the file out (`bulk.LEFT_OUT`, never coded). Settling writes `user_values.service_date` and `user_values.date_read`
-(where the date came from, with the note's own words) and starts round 1 (trigger upload) inside
-`billing.restart_guard`. A batch is bound to the practice it was started in (`api._batch_membership`, and
-`intake._create` under the membership's row lock), a file the batch already holds (the same bytes) answers as
-already uploaded, and batch files have their own limit - 200 a batch, one batch at a time a person
-(`bulk.batch_wait`) - beside D8's 30 in 10 minutes for single uploads. No migration: the states are `Encounter.state` values of a document with no round
+job: its date of service picks the code-set release, so it is read first. Agents decide it - three reads by Fable, the
+coder's own model, through the coder's own request (`fable.client.build_request`: its model, output limit, effort and
+fallbacks) - and code keeps only small mechanical guards on their output (the owner's D566, D567 and D568, after the
+second independent refutation found the text reads blind to what a person sees; no list of labels, words or date forms
+reads, settles, holds or flags a date - the strict labelled reader of D555 is gone). The worker's date stage
+(`bulk.stage_date`): read A (`dates.DATE_READER`) - the PDF with citations, asked for this encounter's date and the
+note's words that state it; its guard (`dates.verify`): a real date from 2000 to tomorrow UTC, its quote really the
+document's text (the PDF's own text, read by pypdf in a bounded child of the worker, or a passage the API cited), never
+starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
+(no citations: the API renders each page, so Form XObject headers and footers, rotated and scanned pages and filled form
+fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
+whether it is this encounter's; its guard (`dates.check_view`): a real date, its words in the document's text or the page
+it names and where on it. The date settles with no person when A and B give the same date, B names it this encounter's,
+and it is plausible (two years before the upload to tomorrow UTC: a payer's timely filing) - source `agreed`. Else, when
+any read gave a date, the referee C (`dates.DATE_REFEREE`): the same PDF as B, with both answers, gives one date, its
+words and place, whether it is sure, and why; a sure, plausible date that A or B gave settles - source `referee`. Else the
+document waits in `bulk.NEEDS_DATE` for a person's one click (`POST /api/bulk/dates`, a person's, never an automated
+account's): the referee's pick (or the date both reads gave) prefilled with its words, A's and B's dates beside it, a
+typed date, or leaving the file out (`bulk.LEFT_OUT`, never coded). Each read is a `ProviderRun` of its purpose, under
+`jobs._send`'s discipline with its own primitives (`bulk._send`: the Stop, a slot, a standing hold, the count's audit row
+then the ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded), never sent
+twice, counted on the console's Spending page and shown on the document's console page. Settling writes
+`user_values.service_date` and `user_values.date_read` (where the date came from: the reads that agreed, with the words
+that state it) and starts round 1 (trigger upload) inside
+`billing.restart_guard`. A batch is bound to the practice it was started in and to the person who started it
+(`api._batch_membership`, and `intake._create` under the membership's row lock, the role read again there), a file the
+batch already holds (the same bytes) answers as already uploaded, and batch files have their own limit - 200 a batch,
+one batch at a time a person whatever its files carry (`bulk.batch_wait`, read again under the lock) - beside D8's 30
+in 10 minutes for single uploads. A batch's work - its date jobs and its documents' first rounds - waits in the queue up
+to `bulk.BULK_QUEUE_DEADLINE` (a day), behind its practice's other work (5.2). No migration: the states are `Encounter.state` values of a document with no round
 (`state.refresh` keeps them), shown by `customer.stored_state`; the counts, filter and sort read them as `earlier`.
 Billing (`billing._held_documents`) holds a billable document with no round, not destroyed and not left out, so a
 batch's uploads are admitted against what the ones before hold. `studio.maintenance`'s tick moves a document left
 reading with no date job to `NEEDS_DATE`. Review again of such a document is refused (`api.retry`). The page's view
 draws through the registry (`bulk.js`; `app.js`'s registry api takes its FormData, and marks its timed refreshes as
 polls), sends at most one file a second (nginx's upload zone), and keeps its batch - its id, practice and person, each
-file's attempt key and state under a fingerprint, never a name - in the tab's session storage through a sign-in.
+file's attempt key, state and insurance under a fingerprint, never a name - in the tab's session storage through a
+sign-in, under one key a person. Its refreshes redraw the view's upper part only: the list of dates to confirm is drawn
+when the view opens and after the person's own acts, and a Confirm sends only the rows drawn.
 
 ## 6. Security
 
