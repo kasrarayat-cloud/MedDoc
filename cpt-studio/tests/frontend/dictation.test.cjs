@@ -2875,3 +2875,378 @@ test('MERGE: an item whose sentence says Write it again offers the note\'s templ
   assert.deepEqual(D.writeAgainButtons(SHELL, { template: { id: 'gi.egd', version: 1 } }).match(/data-template="[^"]+"/g),
     ['data-template="gi.egd"', 'data-template="gi.colonoscopy"'], 'gastroenterology\'s two: the same one, then the other');
 });
+
+// --- repair 2 (laneINT2/REVIEW-REPAIR-2.md): round 2's page findings, each ported from its lens's probe ---------------
+const NOT_KEPT = 'What you recorded was not kept.';  // D.NOT_KEPT_TEXT (a page before the repair has none)
+const starts = () => requests.filter(request => request.url === '/api/dictations' && request.method === 'POST');
+
+// '#new' with the template and the box, its first take held while the start is out (model.hold places it)
+async function newDictationTake(seconds, patient = 'ZZPATIENTZZ Alpha') {
+  const screen = formDocument(patient);
+  doc = screen.doc;
+  hash.value = '#new';
+  await D.route();
+  await chooseAndTick(screen.els);
+  const node = FakeNode.made.at(-1);
+  const recorder = D.page.recorder;  // the take's own recorder, as it was pressed
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, seconds));
+  D.talkUp();
+  node.feed(tone(48000, 0.5));
+  await settle(20);
+  return { screen, node, recorder };
+}
+
+test('FAIL2-R2-1: a start that fails for a passing reason is sent again, and what was recorded meanwhile is stored', async () => {
+  for (const failure of ['offline', { status: 502, html: true }, { status: 503, body: { error: 'Try again later.' } },
+    { status: 429, body: { error: 'Too many requests.' } }]) {
+    reset();
+    useModel();
+    model.ids = [DICTATION_ID];
+    let sent = 0;
+    model.hold = (url, init) => (init.method === 'POST' && url === '/api/dictations' && ++sent === 1 ? 'before' : false);
+    const { screen } = await newDictationTake(20);  // 20 s held: segment 1 sealed at 15 s waits for the start
+    assert.equal(held.length, 1, 'the start is out');
+    held.shift().release(failure);
+    await settle(20);
+    const name = typeof failure === 'string' ? failure : failure.status;
+    assert.equal(screen.els['#dictateError'].textContent, D.UNSENT_TEXT, `${name}: the doctor is told what waits`);
+    assert.equal(D.onBeforeUnload({ preventDefault() {} }), '', `${name}: leaving asks first`);
+    timers.advance(70000);
+    await settle(60);
+    assert.equal(starts().length, 2, `${name}: the same start is sent again`);
+    assert.deepEqual(JSON.parse(starts()[1].body), JSON.parse(starts()[0].body));
+    const stored = model.rows.get(DICTATION_ID);
+    assert.ok(stored && stored.segments.size >= 2, `${name}: every piece recorded is stored (${stored?.segments.size})`);
+    assert.equal(screen.els['#dictateError'].textContent, D.SENT_AGAIN_TEXT, `${name}: and the doctor is told`);
+    D.endAll('test');
+  }
+});
+
+test('PG2-5: a start refused for good says the take was not kept and the screen arms again; Talk is never left drawn pressed', async () => {
+  reset();
+  useModel();
+  model.ids = [DICTATION_ID];
+  let refuse = true;
+  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations' && refuse
+    ? { status: 400, body: { error: 'This note type cannot be used right now, so nothing was changed.' } } : modelServe(url, init));
+  const { screen, recorder } = await newDictationTake(2);
+  assert.match(screen.els['#dictateError'].textContent, /This note type cannot be used right now/);
+  assert.match(screen.els['#dictateError'].textContent, new RegExp(NOT_KEPT.replace('.', '\\.')), 'the loss is said');
+  assert.equal(screen.els['#talk']['aria-pressed'], 'false', 'Talk is not drawn pressed');
+  assert.ok(D.page.recorder && D.page.recorder !== recorder && D.page.recorder.armed, 'the microphone is armed again');
+  assert.equal(screen.els['#template'].disabled || screen.els['#attest'].disabled, false, 'the boxes open again');
+  refuse = false;  // the doctor holds Talk again: the start goes, and Finish finishes it
+  const node = FakeNode.made.at(-1);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, 2));
+  D.talkUp();
+  const finishing = D.finishDictation();
+  node.feed(tone(48000, 0.5));
+  await finishing;
+  await settle(20);
+  assert.equal(model.rows.get(DICTATION_ID)?.state, 'transcribing');
+  D.endAll('test');
+});
+
+test('PG2-3: a take paused while its start is out is stored when the start is sent again, never wiped', async () => {
+  reset();
+  useModel();
+  model.ids = [DICTATION_ID];
+  let sent = 0;
+  model.hold = (url, init) => (init.method === 'POST' && url === '/api/dictations' && ++sent === 1 ? 'after' : false);
+  await newDictationTake(6);
+  hash.value = '';  // he goes to his list before the start answers
+  await D.route();
+  await settle(20);
+  letGo('lost');  // the server made the dictation; its answer is lost
+  await settle(20);
+  assert.equal(D.onBeforeUnload({ preventDefault() {} }), '', 'the take waits here, and leaving asks first');
+  timers.advance(70000);
+  await settle(60);
+  assert.equal(starts().length, 2, 'the start is sent again (the server answers the repeat with its dictation)');
+  assert.equal(segmentPosts(DICTATION_ID).length, 1, 'the take is sent');
+  assert.equal(model.rows.get(DICTATION_ID).segments.size, 1, 'and stored');
+  D.endAll('test');
+});
+
+test('PG2-1: a hidden tab\'s pause that cannot send says so on its screen; a piece refused while paused is said and never armed over', async () => {
+  reset();
+  useModel();
+  model.rows.set(DICTATION_ID, modelRow(DICTATION_ID, START_KEY));
+  const screen = formDocument('');
+  doc = screen.doc;
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle(20);
+  const node = FakeNode.made.at(-1);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, 2));
+  D.talkUp();
+  node.feed(tone(48000, 0.5));
+  model.segmentsDown = true;  // the store answers 503
+  doc.hidden = true;  // he looks at another window: the take is paused and sent
+  D.onVisibility();
+  await settle(20);
+  doc.hidden = false;
+  D.onVisibility();
+  await settle(20);
+  assert.equal(screen.els['#dictateError'].textContent, D.UNSENT_TEXT, 'back on the tab, he reads why nothing records');
+  model.segmentsDown = false;
+  timers.advance(70000);
+  await settle(40);
+  assert.equal(model.rows.get(DICTATION_ID).segments.size, 1);
+  assert.equal(screen.els['#dictateError'].textContent, D.SENT_AGAIN_TEXT);
+  D.endAll('test');
+
+  // another tab stored piece 1 meanwhile: this tab's piece 1 is refused while it pauses
+  reset();
+  useModel();
+  const row = modelRow(DICTATION_ID, START_KEY);
+  model.rows.set(DICTATION_ID, row);
+  const second = formDocument('');
+  doc = second.doc;
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle(20);
+  const node2 = FakeNode.made.at(-1);
+  node2.feed(tone(48000, 0.6));
+  D.talkDown();
+  node2.feed(tone(48000, 2));
+  D.talkUp();
+  node2.feed(tone(48000, 0.5));
+  row.segments.set(1, { key: 'another-tabs-key', size: 1000 });
+  doc.hidden = true;
+  D.onVisibility();
+  await settle(20);
+  doc.hidden = false;
+  D.onVisibility();
+  await settle(20);
+  assert.equal(second.els['#dictateError'].textContent, MODEL_SAYS.segment_conflict, 'the refusal is said');
+  assert.equal(D.page.recorder, null, 'no recorder is armed over a refused piece');
+  D.endAll('test');
+});
+
+test('PG2-2: Finish never names a dictation address without its id; a start failing inside its post-roll is sent again', async () => {
+  reset();
+  let sent = 0;
+  await assert.rejects(D.call('/api/dictations//finish', { method: 'POST' }), 'an address without its id is never sent');
+  assert.equal(requests.length, 0);
+  useModel();
+  model.ids = [DICTATION_ID];
+  model.hold = (url, init) => (init.method === 'POST' && url === '/api/dictations' && ++sent === 1 ? 'before' : false);
+  const { node } = await newDictationTake(2);
+  const finishing = D.finishDictation();
+  node.feed(tone(48000, 0.5));
+  held.shift().release({ status: 503, body: { error: 'Try again later.' } });  // inside Finish's post-roll wait
+  await settle(20);
+  timers.advance(70000);
+  await settle(40);
+  await finishing;
+  await settle(20);
+  const urls = requests.map(request => request.url);
+  assert.deepEqual(urls.filter(url => url.includes('//')), [], 'no address without its id');
+  assert.deepEqual(urls.filter(url => url.endsWith('/finish')), [`/api/dictations/${DICTATION_ID}/finish`]);
+  assert.equal(model.rows.get(DICTATION_ID).state, 'transcribing');
+  D.endAll('test');
+});
+
+test('PG2-4: Space answers the Discard dialog, and no take is recorded behind it', async () => {
+  reset();
+  useModel();
+  model.rows.set(DICTATION_ID, modelRow(DICTATION_ID, START_KEY));
+  const screen = formDocument('');
+  doc = screen.doc;
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle(20);
+  const recorder = D.page.recorder;
+  assert.ok(recorder && recorder.armed);
+  FakeNode.made.at(-1).feed(tone(48000, 0.6));
+  click({ action: 'discard' });
+  assert.equal(screen.els['#discardDialog'].open, true);
+  const keep = { tagName: 'BUTTON' };
+  const down = { ...SPACE, target: keep, preventDefault() { this.prevented = true; } };
+  const up = { ...SPACE, target: keep, preventDefault() { this.prevented = true; } };
+  D.onKeyDown(down);
+  assert.equal(recorder.held, false, 'no take behind the dialog');
+  D.onKeyUp(up);
+  assert.equal(Boolean(down.prevented || up.prevented), false, 'Space is the dialog\'s: its button answers it');
+  D.endAll('test');
+});
+
+test('PG2-8: Space ticks the synthetic box from the keyboard, armed or not', async () => {
+  reset();
+  const screen = formDocument('ZZPATIENTZZ Alpha');
+  doc = screen.doc;
+  hash.value = '#new';
+  await D.route();
+  screen.els['#template'].value = 'gi.colonoscopy';
+  D.onChange({ target: screen.els['#template'] });
+  const box = { tagName: 'INPUT', type: 'checkbox' };
+  const press = () => {
+    const events = [{ ...SPACE, target: box, preventDefault() { this.prevented = true; } },
+      { ...SPACE, target: box, preventDefault() { this.prevented = true; } }];
+    D.onKeyDown(events[0]);
+    D.onKeyUp(events[1]);
+    return events.some(event => event.prevented);
+  };
+  assert.equal(press(), false, 'nothing armed: Space ticks the box');
+  screen.els['#attest'].checked = true;
+  D.onChange({ target: screen.els['#attest'] });
+  await settle(12);
+  assert.ok(D.page.recorder?.armed);
+  assert.equal(press(), false, 'armed: Space on the box is still the box\'s (it unticks it)');
+  assert.equal(D.page.recorder.held, false);
+  D.endAll('test');
+});
+
+test('PG2-6: a list read that fails after the doctor went back to his recording draws nothing over it', async () => {
+  reset();
+  useModel();
+  model.rows.set(DICTATION_ID, modelRow(DICTATION_ID, START_KEY));
+  const screen = formDocument('');
+  doc = screen.doc;
+  model.hold = (url, init) => ((init.method || 'GET') === 'GET' && url === '/api/dictations' ? 'before' : false);
+  hash.value = '';
+  D.route();  // his list: its read is slow
+  await settle(20);
+  model.hold = () => false;
+  hash.value = `#d/${DICTATION_ID}`;  // Back to the dictation he was recording
+  await D.route();
+  await settle(20);
+  assert.equal(D.page.screen, 'dictate');
+  held.shift().release({ status: 503, html: true });
+  await settle(20);
+  assert.doesNotMatch(screen.els['#main'].innerHTML, /Your dictations/, 'the list\'s failure is not drawn over the recording');
+  assert.equal(D.page.screen, 'dictate');
+  D.endAll('test');
+});
+
+test('PG2-7: a start sent locks the template and the box until it answers', async () => {
+  reset();
+  useModel();
+  model.ids = [DICTATION_ID];
+  model.hold = (url, init) => (init.method === 'POST' && url === '/api/dictations' ? 'after' : false);
+  const screen = formDocument('ZZPATIENTZZ Alpha');
+  doc = screen.doc;
+  hash.value = '#new';
+  await D.route();
+  await chooseAndTick(screen.els);
+  const node = FakeNode.made.at(-1);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  await settle(12);
+  assert.equal(held.length, 1, 'the start is out');
+  assert.equal(screen.els['#template'].disabled && screen.els['#attest'].disabled, true, 'locked from the first press');
+  screen.els['#template'].value = 'gi.egd';  // a change made all the same changes nothing
+  D.onChange({ target: screen.els['#template'] });
+  assert.equal(D.page.chosen, 'gi.colonoscopy');
+  D.talkUp();
+  letGo();
+  await settle(20);
+  D.endAll('test');
+});
+
+test('SIGN2-2, SIGN2-3: nothing is sent while a Sign answers, and a Sign another tab overtook is said on the signed screen', async () => {
+  reset();
+  const review = resolved(REVIEW());
+  const detail = state => ({ id: DICTATION_ID, state, template: { id: 'gi.colonoscopy', version: 1 }, review,
+    transcript: { machine: null, doctor: { text: 'w' } }, times: { signed: 'Signed 14 Jan 2027, 9:30 PM PST' } });
+  const dialog = dialogElement();
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = () => ({ status: 200, body: detail('review') });
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  respond = url => (url.endsWith('/sign') ? { hold: true } : { status: 200, body: detail('signed') });
+  click({ action: 'sign-go' });
+  await settle();
+  click({ action: 'delete-sentence', sentence: 's1' });  // a Delete while the Sign answers
+  await settle();
+  assert.deepEqual(requests.filter(request => request.url.endsWith('/note')).map(request => request.url), [],
+    'no act is sent while the Sign answers');
+  held.shift().release({ status: 409, body: { error: 'The note changed since this page loaded. Reload the page and check it again.',
+    details: { refusal: 'changed' } } });  // another tab signed first
+  await settle(20);
+  assert.equal(D.page.screen, 'signed');
+  assert.equal(screen.state.error.signedError, 'The note changed since this page loaded. Reload the page and check it again.',
+    'the refusal is said on the signed screen');
+  D.endAll('test');
+});
+
+test('PG2-9: every end of the wipe list clears the Sign box\'s words', () => {
+  reset();
+  const signText = element({ tagName: 'P', textContent: 'Sign this note for ZZPATIENTZZ Synthetic, born 1 Jan 1970?' });
+  doc = documentWith({ '#signText': signText });
+  D.endAll('test');
+  assert.equal(signText.textContent, '');
+});
+
+test('PG2-10: one failed poll keeps the Transcribing screen, and the next read shows the words', async () => {
+  reset();
+  const screen = formDocument('');
+  doc = screen.doc;
+  const transcribing = { id: DICTATION_ID, state: 'transcribing', template: { id: 'gi.colonoscopy', version: 1 }, times: {},
+    processing: { job: null, responding: true }, transcript: { machine: null, doctor: null } };
+  respond = () => ({ status: 200, body: transcribing });
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle();
+  assert.equal(D.page.screen, 'status');
+  respond = () => 'offline';
+  timers.advance(3500);
+  await settle(20);
+  assert.equal(D.page.screen, 'status', 'one dropped poll keeps the screen');
+  const reads = requests.length;
+  respond = () => ({ status: 200, body: { ...transcribing, state: 'failed', failure_kind: 'busy' } });
+  timers.advance(60000);
+  await settle(20);
+  assert.ok(requests.length > reads, 'it polls again');
+  assert.equal(D.page.screen, 'failed', 'and draws what the server says now');
+  D.endAll('test');
+});
+
+test('PG2-11: a play the doctor left behind announces nothing', async () => {
+  reset();
+  const status = element({ tagName: 'DIV', textContent: '' });
+  doc = documentWith({ '#status': status });
+  let fail;
+  const player = { wiped: false, play: () => new Promise((_resolve, reject) => { fail = reject; }), wipe() { this.wiped = true; } };
+  Object.assign(D.page, { player, screen: 'words', drawnNav: D.page.nav });
+  click({ action: 'play-all' });
+  player.wipe();  // he went to his list: the player was wiped while its parts loaded
+  D.page.player = null;
+  fail(new D.ApiError('This dictation was discarded or deleted, so it is no longer here.'));
+  await settle();
+  assert.equal(status.textContent, '', 'no false "discarded" announcement');
+});
+
+test('PG2-12: a sentence\'s Edit puts the focus in its box', async () => {
+  reset();
+  const focused = [];
+  const box = { value: '', focus() { focused.push('lineEdit'); } };
+  const screen = liveDocument({ '#lineEdit': box, '#signDialog': dialogElement(), '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = () => ({ status: 200, body: { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    review: resolved(REVIEW()), transcript: { machine: null, doctor: { text: 'w' } } } });
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'edit-sentence', sentence: 's2' });
+  assert.deepEqual(focused, ['lineEdit']);
+  D.endAll('test');
+});
+
+test('FID2R-3: two findings\' rows of one judged question each name their finding', () => {
+  const judged = (item, number) => ({ id: `fact:finding_treatment:${item}`, fact: 'finding_treatment', item, label: 'Treatment',
+    question: 'What was done to it?', where: `Findings, item ${number}`, state: 'resolved', reason: 'dictated',
+    words: 'was debrided.', missing: '', choices: ['typed', 'not_done', 'not_applicable'], elsewhere_choice: '', elsewhere_line: '' });
+  const html = D.factsView({ facts: [judged('i7', 1), judged('i8', 2)] });
+  const rows = [...html.matchAll(/<li class="fact"[^>]*>(.*?)<div class="choices">/g)].map(match => match[1]);
+  assert.equal(rows.length, 2);
+  assert.notEqual(rows[0], rows[1], 'the two rows read alike');
+  assert.match(rows[0], /Findings, item 1/);
+  assert.match(rows[1], /Findings, item 2/);
+});

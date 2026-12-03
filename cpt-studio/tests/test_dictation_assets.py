@@ -39,8 +39,9 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # declared once, in a loop; the templates branch, D562, declared 3 more on the walk repair's 57: the fit mark among more
 # than two templates, a letter's Sign box and signed screen, and since its refutation the Dictate screen's lines as the
 # chosen template's own - so 84 when the two met; 86 since the merge's own two, laneINT2/MERGE-TEMPLATES.md: the signed
-# screen of a letter and of a waiting note, and an item's Write it again among more than two templates - 88 tests run)
-MIN_DECLARED = 86
+# screen of a letter and of a waiting note, and an item's Write it again among more than two templates - 88 tests run;
+# 101 since repair 2's fifteen, laneINT2/REVIEW-REPAIR-2.md: round 2's page findings - 103 tests run)
+MIN_DECLARED = 101
 NAMED_TESTS = (
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',
@@ -71,6 +72,12 @@ NAMED_TESTS = (
     "MERGE: a signed letter never reads as waiting for coding, and a coded note keeps both FAIL-1's lines",
     "MERGE: an item whose sentence says Write it again offers the note's template and each other one the practice is "
     'offered',
+    # repair 2 (laneINT2/REVIEW-REPAIR-2.md): round 2's audio losses and the Sign race
+    'FAIL2-R2-1: a start that fails for a passing reason is sent again, and what was recorded meanwhile is stored',
+    'PG2-1: a hidden tab\'s pause that cannot send says so on its screen; a piece refused while paused is said and never '
+    'armed over',
+    'PG2-2: Finish never names a dictation address without its id; a start failing inside its post-roll is sent again',
+    'SIGN2-2, SIGN2-3: nothing is sent while a Sign answers, and a Sign another tab overtook is said on the signed screen',
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

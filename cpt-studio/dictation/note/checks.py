@@ -1267,6 +1267,8 @@ class Evaluation:
                 words = self.words_of(set().union(*runs)) if runs else ''
             facts.append({'id': f"fact:{slot['fact']['key']}:{slot['item']}", 'fact': slot['fact']['key'],
                           'item': slot['item'], 'label': slot['fact']['label'], 'question': slot['fact']['ask'],
+                          # FID2R-3 of round 2: a finding's fact names its finding ("Findings, item 2"), as its flag does
+                          'where': self._where(slot['fact']['section'], slot['item'], numbering) if slot['item'] else '',
                           'state': slot['state'], 'reason': slot['reason'], 'words': words,
                           'missing': slot['answers'][0]['missing'] if len(slot['answers']) == 1 else '',
                           # FID-2 (the review repair; SPEC 3.6: facts judged dictated are listed with their words,

@@ -64,6 +64,8 @@ const FULL_TEXT = 'Recording stopped: this dictation holds the most pieces one d
 // FAIL-2: a segment that cannot be sent stops the recording, so no more than what waits here can ever be lost
 const UNSENT_TEXT = 'The recording is not reaching the server. Recording stopped; what you said is kept on this page and sent when the connection is back. Do not leave or reload this page.';
 const SENT_AGAIN_TEXT = 'The recording reached the server. You can go on.';
+// FAIL2-R2-1, PG2-5: a start the server refused for good (never a passing failure, which is sent again) keeps nothing
+const NOT_KEPT_TEXT = 'What you recorded was not kept.';
 // PAGE-8: every Discard asks first; a discard deletes at once and for good
 const DISCARD_TEXT = 'Discard this dictation? Its recording, its words and its note are deleted at once and cannot be brought back.';
 // ID-1, PAGE-2: Sign signs exactly the lines drawn on the screen, never a line an open box hides
@@ -578,7 +580,12 @@ function dictationOf(path) {
   return match && UUID.test(match[1]) ? match[1] : '';
 }
 
+// A dictation's own address names its id (PG2-2: Finish once went to /api/dictations//finish, whose HTML 404 read as the
+// gate's and ended every other dictation's pause): an address without one is never sent.
+const DICTATION_PATH = /^\/api\/dictations\/[0-9a-f-]{36}(?:[/?]|$)/;
+
 async function call(path, { method = 'GET', json, body, headers: extra = {}, poll = false } = {}) {
+  if (path.startsWith(`${API}/`) && !DICTATION_PATH.test(path)) throw new ApiError(UNREADABLE_TEXT, -1);
   const headers = { Accept: 'application/json', [CLIENT_HEADER]: CLIENT_VERSION, ...extra };
   if (poll) headers[POLL_HEADER] = '1';
   if (method !== 'GET') headers['X-CSRFToken'] = csrfValue();
@@ -1745,8 +1752,9 @@ function factsView(review, editing = null) {
     const said = yours
       ? `${escapeHtml(FACT_YOURS[fact.reason])}${fact.reason === 'sedation_elsewhere' && text(fact.elsewhere_line) ? `: “${escapeHtml(fact.elsewhere_line)}”` : ''}`
       : `${escapeHtml(FACT_STATES[fact.reason])}${text(fact.words) ? `: “${escapeHtml(fact.words)}”` : ''}`;
+    // FID2R-3: two findings' rows of one question are told apart by the finding each names
     return `<li class="fact" id="fact-${escapeHtml(id)}"><p><strong>${escapeHtml(text(fact.question) || text(fact.label))}</strong> `
-      + `<span class="detail">${said}</span></p>`
+      + `<span class="detail">${text(fact.where) ? `${escapeHtml(fact.where)} - ` : ''}${said}</span></p>`
       + `<div class="choices">${answers.map(answer => `<button type="button" class="button" data-action="answer-fact" `
         + `data-fact="${escapeHtml(id)}" data-choice="${escapeHtml(answer)}"${answer === 'typed' ? ' data-text="1"' : ''}>`
         + `${escapeHtml(FACT_ANSWERS[answer])}</button>`).join('')}</div>`
@@ -1890,6 +1898,7 @@ function signedView(detail) {
       : waits ? `</p><p class="note" id="codingWaits">${escapeHtml(CODING_WAITS_TEXT)}</p>`
       : ` <a class="link" href="${coded}">Sent for coding: open in CPT Studio</a></p>`)
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
+    + '<p class="form-error" id="signedError" role="alert" hidden></p>'
     + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button></div></section>';
 }
 
@@ -2006,6 +2015,8 @@ function endAll(reason, { pauses = true } = {}) {
   clearTyped();
   draw('');
   for (const dialog of $$('dialog')) if (dialog.open) dialog.close();
+  const signText = $('#signText');  // PG2-9: the box's sentence names the patient and his birth date
+  if (signText) signText.textContent = '';
 }
 
 // A hidden tab, leaving the Dictate screen, the idle warning, a segment that cannot be sent: the recording so far is
@@ -2039,14 +2050,22 @@ function pauseRecording(reason) {
         next: recorder.stored.segments + 1, segments: recorder.stored.segments, bytes: recorder.stored.bytes,
         capture: { ...recorder.capture } });
     }
-    const behind = unsent && !recorder.queue.length;
-    recorder.wipe();  // a segment that could not be sent is lost, never kept in memory
+    // everything it recorded stored: the doctor told it was not reaching the server (FAIL-2) is told it did
+    const kept = Boolean(recorder.dictationId) && !recorder.queue.length && !recorder.failed;
+    const told = recorder.told || (unsent && kept);
+    recorder.wipe();  // a segment the server refused is lost, and said; nothing is kept in memory
     page.pauses.delete(recorder);
     form?.recorders.delete(recorder);
     if (page.screen !== 'dictate') return;
-    if (page.form === form) {
+    if (page.form === form || (page.form && samePause(page.form, recorder))) {
       drawClock(recorder);
-      if (behind && !recorder.failed) showError('dictateError', SENT_AGAIN_TEXT);
+      if (recorder.failed) {
+        // PG2-1: a piece refused while paused is said on its screen, and no recorder is armed over it
+        showError('dictateError', recorder.failed.message);
+        announce(recorder.failed.message);
+        return;
+      }
+      if (told && kept) showError('dictateError', SENT_AGAIN_TEXT);
     }
     // the Dictate screen now shown arms again: this dictation's (a reopened screen of it too: maybeArm resumes after what
     // this pause stored), or another's that waited for nothing
@@ -2132,6 +2151,7 @@ async function route() {
 }
 
 async function showList() {
+  const nav = page.nav;
   page.screen = 'list';
   page.dictationId = '';
   try {
@@ -2142,7 +2162,10 @@ async function showList() {
       page.poll = env.setTimeout(() => { if (page.screen === 'list') refreshList(); }, POLL_MS);
     }
   } catch (error) {
-    if (error.status !== 401 && error.status !== 404) draw(messageView('Your dictations', error.message));
+    // PG2-6: a list read the doctor has left (Back to his recording) draws nothing over the screen he is on
+    if (page.nav === nav && page.screen === 'list' && error.status !== 401 && error.status !== 404) {
+      draw(messageView('Your dictations', error.message));
+    }
   }
 }
 
@@ -2166,7 +2189,13 @@ async function openDictation(id, { poll = false } = {}) {
   try {
     detail = await api(`${API}/${id}`, { poll });
   } catch (error) {
-    if (page.nav === nav && error.status !== 401 && error.status !== 404) draw(messageView('Dictation', error.message));
+    if (page.nav !== nav || error.status === 401 || error.status === 404) return;
+    if (poll && retryable(error) && page.screen === 'status' && page.dictationId === id) {
+      // PG2-10: a poll that could not reach the server keeps the screen; the next read goes after a longer wait
+      page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'status') openDictation(id, { poll: true }); }, POLL_MS * 4);
+      return;
+    }
+    draw(messageView('Dictation', error.message));
     return;
   }
   if (page.nav !== nav || page.dictationId !== id) return;  // the doctor went elsewhere meanwhile: nothing is drawn
@@ -2233,6 +2262,7 @@ function showDictate(detail) {
   if (detail) adoptPaused(page.form);
   page.chosen = detail ? text(detail.template?.id) : '';
   draw(dictateView(page.shell, { resume: detail, name: page.printName, editingName: page.editingName, chosen: page.chosen }));
+  lockForm(page.form, Boolean(detail));  // a new screen's boxes are its own, open until its own start (PG2-7)
   maybeArm();
 }
 
@@ -2261,13 +2291,27 @@ function drawClock(recorder) {
 }
 
 function recorderChanged(recorder) {
-  if (page.recorder !== recorder) return;
+  if (recorder.failed && recorder.form) recorder.form.refused = true;
+  if (page.recorder !== recorder) {
+    // PG2-1: a pause of the dictation this screen shows (its recorder left the page's slot when it paused) says its
+    // trouble here too - a hidden tab's pause that cannot send, or a piece of it refused
+    const form = page.form;
+    if (page.screen !== 'dictate' || !form || !page.pauses.has(recorder) || !(recorder.form === form || samePause(form, recorder))) return;
+    if (recorder.failed) showError('dictateError', recorder.failed.message);
+    else if (recorder.behind && !recorder.told) {
+      recorder.told = true;
+      showError('dictateError', UNSENT_TEXT);
+      announce(UNSENT_TEXT);
+    }
+    return;
+  }
   setTalk(recorder.armed && recorder.ready && !recorder.stopped && !recorder.behind);
   drawClock(recorder);
   if (recorder.failed) showError('dictateError', recorder.failed.message);
   else if (recorder.behind) {
     // a segment could not be sent (or the connection cannot keep up): the recording stops now and what was recorded
     // is sent when the connection is back; the doctor is told, and the page asks before it is left (FAIL-2)
+    recorder.told = true;
     showError('dictateError', UNSENT_TEXT);
     announce(UNSENT_TEXT);
     if (!recorder.pausing && !recorder.ended) pauseRecording('unsent');
@@ -2289,7 +2333,8 @@ function samePause(form, recorder) {
 async function maybeArm() {
   if (!canArm()) return;
   const form = page.form;
-  if (!form || form.discarded) return;
+  // a piece of this dictation refused (PG2-1): its screen says to reload, and no recorder is armed over it
+  if (!form || form.discarded || form.refused) return;
   if (page.recorder && (page.recorder.armed || page.recorder.arming)) return;
   if (pauseInFlight(form)) return;  // its pause arms the next one when it has sent
   const detail = page.dictation;
@@ -2345,6 +2390,8 @@ function typedValues() {
 function ensureStarted(recorder) {
   const form = recorder.form;
   if (!form) return Promise.reject(new ApiError(UNREADABLE_TEXT));
+  // PG2-2: a take that was not kept starts nothing (a second start would make a dictation it never reaches)
+  if (recorder.ended || recorder.wiped) return Promise.reject(form.refusal || new ApiError(NOT_KEPT_TEXT));
   if (recorder.dictationId) return Promise.resolve(recorder.dictationId);
   if (form.dictationId) {
     adoptId(form, form.dictationId);
@@ -2354,38 +2401,86 @@ function ensureStarted(recorder) {
   const template = chosenTemplate();
   form.startBody = { client_key: form.key, template_id: template.id, template_version: template.version, typed: typedValues(),
     synthetic_attestation: true, mic_settings: recorder.settings };
+  form.refusal = null;
+  lockForm(form, true);  // PG2-7: what the start names is locked once it is sent, never only when it answers
   form.starting = (async () => {
     try {
-      const answer = await api(API, { method: 'POST', json: form.startBody });
-      const id = typeof answer.id === 'string' && UUID.test(answer.id) ? answer.id : '';
-      if (!id) throw new ApiError(UNREADABLE_TEXT);
-      form.dictationId = id;
-      if (form.discarded) {
-        discardLate(form, id);
-        throw new ApiError(GONE_TEXT);
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          const answer = await api(API, { method: 'POST', json: form.startBody });
+          const id = typeof answer.id === 'string' && UUID.test(answer.id) ? answer.id : '';
+          if (!id) throw new ApiError(UNREADABLE_TEXT);
+          form.dictationId = id;
+          if (form.discarded) {
+            discardLate(form, id);
+            throw new ApiError(GONE_TEXT);
+          }
+          if (page.form === form) page.dictationId = id;
+          adoptId(form, id);
+          return id;
+        } catch (error) {
+          if (form.discarded) {
+            if (!form.dictationId) discardLate(form, '');  // the answer was lost: the start is asked again for its id
+            throw error;
+          }
+          // FAIL2-R2-1: a passing failure (a dropped connection, 5xx, 429) sends the same start again - the server
+          // answers a repeat with the dictation it made - while what was recorded waits here, the doctor told (FAIL-2)
+          if (retryable(error) && !idle.gone && liveRecorders(form).length) {
+            for (const live of liveRecorders(form)) {
+              if (live.behind) continue;
+              live.behind = true;
+              live.onChange();
+            }
+            form.retrying = true;  // nothing in flight meanwhile: a Discard sends its own late discard at once
+            await delay(Math.min(30000, 1000 * 2 ** Math.min(attempt, 5)));
+            form.retrying = false;
+            if (form.discarded) {
+              if (!form.dictationId) discardLate(form, '');  // discarded meanwhile: its start is asked again for its id
+              throw error;
+            }
+            if (!idle.gone && liveRecorders(form).length) continue;
+            throw error;  // an end of the wipe list meanwhile: nothing is left to start for
+          }
+          startRefused(form, error);
+          throw form.refusal || error;
+        }
       }
-      if (page.form === form) {
-        page.dictationId = id;
-        for (const field of $$('[data-typed], #template, #attest')) field.disabled = true;
-      }
-      adoptId(form, id);
-      return id;
-    } catch (error) {
-      if (form.discarded) {
-        if (!form.dictationId) discardLate(form, '');  // the answer was lost: the start is asked again for its id
-        throw error;
-      }
-      if (page.recorder === recorder) {
-        recorder.end('refused');
-        page.recorder = null;
-      }
-      if (page.form === form) showError('dictateError', error.message);
-      throw error;
     } finally {
       form.starting = null;
     }
   })();
   return form.starting;
+}
+
+// The live recorders of a Dictate screen's dictation: its own, paused or not.
+function liveRecorders(form) {
+  return [...form.recorders].filter(recorder => !recorder.ended && !recorder.wiped);
+}
+
+// The template, the box and the typed fields of a start, locked while it is sent (PG2-7) and opened again if refused.
+function lockForm(form, locked) {
+  if (page.form !== form) return;
+  for (const field of $$('[data-typed], #template, #attest')) field.disabled = locked;
+}
+
+// A start the server refused for good (FAIL2-R2-1, PG2-5): none of its takes can be stored, so they end and the doctor
+// is told they were not kept; the screen arms again, its boxes open, never left dead with Talk drawn pressed.
+function startRefused(form, error) {
+  for (const recorder of [...form.recorders]) {
+    recorder.end('refused');
+    page.pauses.delete(recorder);
+    form.recorders.delete(recorder);
+    if (page.recorder === recorder) page.recorder = null;
+  }
+  form.startBody = null;
+  if (error.status === 401 || error.status === 404) return;  // a wipe-list end has already ended the page
+  form.refusal = new ApiError(`${error.message} ${NOT_KEPT_TEXT}`, error.status, error.data);
+  lockForm(form, false);
+  if (page.form !== form || page.screen !== 'dictate') return;
+  setTalk(false);
+  showError('dictateError', form.refusal.message);
+  announce(form.refusal.message);
+  maybeArm();
 }
 
 // The started dictation's id given to every live recorder of its form, whose waiting segments then go.
@@ -2442,6 +2537,7 @@ function startable() {
 function talkDown() {
   const recorder = page.recorder;
   if (!recorder || page.screen !== 'dictate' || !page.form || recorder.form !== page.form || recorder.behind) return;
+  if (dialogOpen()) return;  // PG2-4: never a take behind the Discard (or any) dialog
   if (!recorder.dictationId && !page.form.dictationId && !page.dictation && !startable()) return;
   if (!recorder.press()) return;
   $('#talk')?.setAttribute('aria-pressed', 'true');
@@ -2454,7 +2550,10 @@ function talkDown() {
 function talkUp() {
   holdPings(false);
   const held = [page.recorder, ...page.pauses].filter(recorder => recorder && recorder.held);
-  if (!held.length) return;
+  if (!held.length) {
+    $('#talk')?.setAttribute('aria-pressed', 'false');  // PG2-5: a take ended under the hand is not drawn as held
+    return;
+  }
   for (const recorder of held) recorder.release();
   $('#talk')?.setAttribute('aria-pressed', 'false');
   if (page.screen === 'dictate') announce('Not recording');
@@ -2493,6 +2592,7 @@ async function finishDictation() {
   try {
     await recorder.finish();
     if (!recorder.dictationId) await ensureStarted(recorder);
+    if (recorder.ended || recorder.wiped || !UUID.test(recorder.dictationId)) throw form.refusal || new ApiError(NOT_KEPT_TEXT);
     await recorder.sent();
     await sendFinish(recorder.dictationId, recorder.stored, recorder.capture, recorder.startKey);
     if (page.recorder === recorder) page.recorder = null;
@@ -2516,7 +2616,8 @@ function sendFinish(id, stored, capture, startKey = '') {
 }
 
 // Each screen's own box for a refusal (a Discard is offered on every screen but the signed one).
-const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError' };
+const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError',
+  signed: 'signedError' };
 
 // Whether a Discard here would delete anything: any screen of a dictation, or a Dictate screen whose dictation was
 // started, is starting, or holds recorded audio.
@@ -2568,7 +2669,8 @@ async function discardDictation() {
   dropPlayer();
   clearTyped();
   if (!id) {
-    if (form && !form.starting && form.startBody) discardLate(form, '');  // a start whose answer never came
+    // a start whose answer never came, or that waits to be sent again (FAIL2-R2-1)
+    if (form && form.startBody && (!form.starting || form.retrying)) discardLate(form, '');
     if (page.nav === nav) go('');
     return undefined;
   }
@@ -2641,7 +2743,14 @@ function hear(index) {
   const words = box ? timedWords(page.words, box.value) : page.words;
   const range = hearRange(words[index]);
   page.plays += 1;
-  page.player?.play(range ? range.from : 0, range ? range.to : null).catch(error => announce(error.message));
+  playOn(range ? range.from : 0, range ? range.to : null);
+}
+
+// A play of the screen's recording; its failure is said only while that recording is still the page's (PG2-11: a
+// player wiped by leaving the screen threw "discarded or deleted" about a dictation that was neither).
+function playOn(from, to) {
+  const player = page.player;
+  player?.play(from, to).catch(error => { if (page.player === player && !player.wiped) announce(error.message); });
 }
 
 async function confirmWords() {
@@ -2681,7 +2790,7 @@ async function noteAct(op) {
   const id = page.dictationId;
   const draft = page.dictation?.review?.draft;
   const nav = page.nav;
-  if (!id || !Number.isSafeInteger(draft)) return;
+  if (!id || !Number.isSafeInteger(draft) || page.signingNow) return;  // SIGN2-2: nothing is sent while a Sign answers
   // an act in flight: Sign waits for its answer AND its redraw (ID-1, PAGE-2; SG-1: a box still drawn meanwhile - its
   // Cancel redraws the note as it was - never offers Sign over a note the server has already changed)
   page.acting += 1;
@@ -2705,7 +2814,7 @@ async function noteAct(op) {
       offerSign();
     }
   }
-  if (refused && page.nav === nav) showError('noteError', refused.message);
+  if (refused && page.nav === nav) showError(ERROR_BOXES[page.screen] || 'noteError', refused.message);
 }
 
 // Sign as the note screen offers it now, once an act's answer is drawn.
@@ -2739,6 +2848,7 @@ function offerHolders(sentence) {
 function startLineEdit(index, value, target) {
   page.editing = { line: index, value, target };
   showNote(page.dictation);
+  $('#lineEdit')?.focus?.();  // PG2-12: the box drawn takes the focus its Edit button had
 }
 
 function lineIndexOf(review, predicate) {
@@ -2833,22 +2943,24 @@ async function signGo() {
     showError('noteError', REDRAWN_TEXT);
     return;
   }
-  const button = $('#signButton');
-  if (button) button.disabled = true;
   page.acting += 1;
+  page.signingNow = true;  // SIGN2-2: no act of the note is sent while its Sign answers; its buttons are off
+  for (const control of $$('#main button, #main textarea')) control.disabled = true;
   let refused = null;
   try {
     await api(`${API}/${id}/sign`, { method: 'POST', json: { shown_sha256: digest } });
   } catch (error) {
     refused = error;
   } finally {
+    page.signingNow = false;
     if (page.nav === nav) page.acting = Math.max(0, page.acting - 1);
   }
   if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
   if (refused && (refused.status === 401 || refused.status === 404)) return;
   if (!refused) dropPlayer();
   await openDictation(id);
-  if (refused && page.nav === nav) showError('noteError', refused.message);
+  // SIGN2-3: said in the box of the screen now drawn - the signed one too, when another tab signed meanwhile
+  if (refused && page.nav === nav) showError(ERROR_BOXES[page.screen] || 'noteError', refused.message);
 }
 
 // "Write it again" (V1-D-21) and "Try again" (V1-D-9): lane N's write-again act, {template}; the server takes the
@@ -2901,7 +3013,7 @@ function playEntry(entryId, { kept = false } = {}) {
   const entry = entryById(page.dictation?.review, entryId);
   const play = entry ? entryPlay(page.dictation, kept ? { positions: entry.kept } : entry) : null;
   const range = play ? hearRange(play) : null;
-  page.player?.play(range ? range.from : 0, range ? range.to : null).catch(error => announce(error.message));
+  playOn(range ? range.from : 0, range ? range.to : null);
 }
 
 // --- events ------------------------------------------------------------------------------------------------------------
@@ -2917,6 +3029,18 @@ function editable(target) {
 
 function isSpace(event) {
   return event.code === 'Space' || event.key === ' ';
+}
+
+// Where Space keeps its own meaning: a box that takes text, a select, a check box it ticks (PG2-8: the synthetic box
+// could not be ticked from the keyboard), or anything while a dialog is open (PG2-4: its buttons answer Space).
+function spaceIsOwn(target) {
+  if (editable(target) || dialogOpen()) return true;
+  return String(target?.tagName || '').toUpperCase() === 'INPUT'
+    && ['checkbox', 'radio'].includes(String(target.type || '').toLowerCase());
+}
+
+function dialogOpen() {
+  return $$('dialog').some(dialog => dialog.open);
 }
 
 // The acts a click may make while the screen in #main is one being left (its next one still loading): going elsewhere,
@@ -2952,7 +3076,7 @@ function onClick(event) {
     page.discarding = null;
     $('#discardDialog')?.close();
   } else if (action === 'transcribe-again') transcribeAgain();
-  else if (action === 'play-all') page.player?.play(0, null).catch(error => announce(error.message));
+  else if (action === 'play-all') playOn(0, null);
   else if (action === 'hear') hear(Number(data.i));
   else if (action === 'confirm-words') confirmWords();
   else if (action === 'decide') decide(data.entry, data.choice, data.sentence);
@@ -3020,6 +3144,7 @@ function onClick(event) {
 function onChange(event) {
   const target = event.target;
   if (!target) return;
+  if ((target.id === 'template' || target.id === 'attest') && (page.form?.starting || page.form?.dictationId)) return;
   if (target.id === 'template') {
     page.chosen = String(target.value || '');
     const holder = $('#cues');
@@ -3046,7 +3171,7 @@ function onInput(event) {
 // Hold Space (or a foot switch that sends it) to talk, once the microphone is armed: anywhere on the Dictate screen
 // but a text box, and never as a click on another button (Finish, Discard).
 function onKeyDown(event) {
-  if (!isSpace(event) || page.screen !== 'dictate' || !page.recorder?.armed || editable(event.target)) return;
+  if (!isSpace(event) || page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target)) return;
   event.preventDefault?.();
   if (!event.repeat) talkDown();
 }
@@ -3055,7 +3180,8 @@ function onKeyDown(event) {
 function onKeyUp(event) {
   if (!isSpace(event)) return;
   const held = [page.recorder, ...page.pauses].some(recorder => recorder && recorder.held);
-  if (!held && (page.screen !== 'dictate' || editable(event.target))) return;
+  // nothing held: Space is the talk key's only where its press was (an armed microphone, not a box's or dialog's own)
+  if (!held && (page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target))) return;
   event.preventDefault?.();
   talkUp();
 }
@@ -3132,6 +3258,8 @@ if (typeof module === 'object' && module.exports) {
     TRANSCRIPTION_FAILURES, NOTE_FAILURES, newForm, quietRecorder, unsentAudio, onBeforeUnload, askDiscard, discardGo,
     somethingToDiscard, discardLate, adoptId, drawnNote, signReady, transcribeAgain, factsView, factAct, writeAgainButtons,
     playEntry, pauseInFlight, showNote,
+    // repair 2 (laneINT2/REVIEW-REPAIR-2.md)
+    NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn, startLineEdit,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

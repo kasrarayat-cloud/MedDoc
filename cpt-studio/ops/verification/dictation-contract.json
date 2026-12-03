@@ -46,7 +46,7 @@
     "review_entry": {"keys": {"id": "string", "start": "integer", "end": "integer", "positions": {"items": "integer"}, "words": "string", "kind": "string", "reason": "string", "reason_label": "string", "decided": "boolean", "decision": "string", "choices": {"items": {"ref": "review_entry_choice"}}, "offers": {"items": {"ref": "review_offer"}}, "kept_as": {"items": "integer"}, "kept_as_words": "string", "used_positions": {"items": "integer"}}},
     "review_word": {"keys": {"position": "integer", "text": "string", "printed": "boolean", "entry": "string"}},
     "review_segment": {"keys": {"label": "string", "words": {"items": {"ref": "review_word"}}}},
-    "review_fact": {"keys": {"id": "string", "fact": "string", "item": "string", "label": "string", "question": "string", "state": "string", "reason": "string", "words": "string", "missing": "string", "choices": {"items": "string"}, "elsewhere_choice": "string", "elsewhere_line": "string"}},
+    "review_fact": {"keys": {"id": "string", "fact": "string", "item": "string", "label": "string", "question": "string", "where": "string", "state": "string", "reason": "string", "words": "string", "missing": "string", "choices": {"items": "string"}, "elsewhere_choice": "string", "elsewhere_line": "string"}},
     "review_fit": {"keys": {"fits": "boolean", "better_template": "string", "misfit": "boolean", "kind": "string", "sentence": "string"}},
     "review_template": {"keys": {"id": "string", "version": "integer", "title": "string", "print_title": "string"}},
     "review_sign_box": {"keys": {"patient": "string", "date_of_birth": "string", "name_to_print": "string"}},

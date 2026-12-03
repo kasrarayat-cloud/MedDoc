@@ -290,3 +290,35 @@ class ValueQuestionTests(template_sign.TemplateSignTests):
 for _name in list(vars(template_sign.TemplateSignTests)):
     if _name.startswith('test_'):
         setattr(ValueQuestionTests, _name, None)
+
+
+@override_settings(BILLING='off')
+class JudgedFindingTests(template_sign.TemplateSignTests):
+    """FID2R-3 (LOW): a question asked of each finding, judged from the doctor's words in two findings, lists two rows
+    the page told apart by nothing; each now names its finding, as its flag does."""
+
+    def test_each_findings_judged_fact_names_its_finding(self):
+        name, category = 'ortho.arthroscopy', 'orthopedic-surgery'
+        version = offered_version(name, category)
+        fixed = fixtures.build(name, category, [
+            ('procedure', 'procedure', 'Procedure was a right knee arthroscopy with partial meniscectomy.'),
+            ('medial', 'findings', 'A medial meniscus tear was debrided.'),
+            ('lateral', 'findings', 'A lateral meniscus fray was debrided.'),
+            ('complications', 'complications', 'There were no complications.'),
+        ], {'finding_treatment': {1: ('dictated', 'medial'), 2: ('dictated', 'lateral')}}, version=version)
+        with mock.patch.dict(fixtures.FIXTURES, {name: fixed}):
+            self.enter(name)
+            with mock.patch.dict(replay_answers.FIXED, {name: fixed}):
+                dictation, _template = self.replayed(name)
+        review = self.detail(dictation)['review']
+        judged = [fact for fact in review['facts'] if fact['fact'] == 'finding_treatment']
+        self.assertEqual([fact['state'] for fact in judged], ['resolved', 'resolved'])
+        self.assertEqual([fact.get('where') for fact in judged], ['Findings, item 1', 'Findings, item 2'])
+        self.assertEqual(self.contract_problems(review, 'review'), [])
+        self.assertEqual([fact.get('where') for fact in review['facts'] if fact['item'] == ''],
+                         [''] * len([fact for fact in review['facts'] if fact['item'] == '']))
+
+
+for _name in list(vars(template_sign.TemplateSignTests)):
+    if _name.startswith('test_'):
+        setattr(JudgedFindingTests, _name, None)
