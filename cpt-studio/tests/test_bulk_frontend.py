@@ -42,8 +42,11 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # repair 2 (bulk.css 1,394 -> 1,537 B); and 17,000 -> 24,000 B with repair 3 (REFUTE-3, wf_f321f7d2-988: a read applied
 # only when it is the newest, Confirm reading the rows on the page, the upper part drawn in parts and the list kept in its
 # place, focus kept, the list's errors, insurance, the batches waiting, read again, files already in the practice) -
-# 21,712 B at the HIGH's commit, from 15,626 B at 5f43c91eb, the same instrument.
-BUDGETS = {'bulk.js': 24000, 'bulk.css': 2000}
+# 21,712 B at the HIGH's commit, from 15,626 B at 5f43c91eb, the same instrument; and 24,000 -> 27,000 B with repair 4
+# (REFUTE-4: a relist carried out only by the read the person's act asked for, a row changed since drawn told in place,
+# a Leave out holding no reading's date, the focus put back after every act and poll, the batch's Stop reaching every
+# file it can stop) - 24,844 B with the page's repair, from 22,428 B at 56b3c1a36, the same instrument.
+BUDGETS = {'bulk.js': 27000, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
     "names every file not uploaded",
@@ -101,6 +104,21 @@ NAMED_TESTS = (
     "A2: Leave out ticked and unticked on a row the person never changed keeps no date of theirs - a new suggestion "
     "shows",
     'A4: a box that shows a whole date the page cannot send stops the Confirm - never a row skipped unsaid',
+    # refutation 4 (on 56b3c1a36)
+    'R4-PAGE-1: a relist whose read failed is never carried out by a later poll - the row being typed in stays, and the '
+    'page says the list changed',
+    'R4-PAGE-1: "Show the new list" whose read failed leaves the rows as they are until the person asks again',
+    'R4-PAGE-2: Leave out ticked, the list drawn again, Leave out unticked - the box shows the new suggestion, and Confirm '
+    'sends it',
+    'R4-PAGE-3: a drawn row read again with another date keeps the notice, and the row says it changed - in place',
+    "R4-PAGE-6: an act whose own control goes puts the focus on what comes next - never the page's body",
+    "R4-PAGE-6: a 5 s read that draws the batch's table again keeps the focus on the link that had it",
+    "R4-PAGE-4: a document a read showed moving, gone since, is said gone - and the reads and the batch's Stop end",
+    'R4-PAGE-5: the insurance radio the person chose keeps the focus when its part is drawn again',
+    'R4-PAGE-7: a year typed short as three digits (10/14/202) stops the Confirm as any year not typed whole does',
+    "R4-QUEUE-2 and R4-MONEY-1 (page): the batch's Stop reaches every file still read, coded or held, and says what it "
+    'could not stop',
+    "DATE4-2 (page): a reading whose outcome is unknown says it waits for an operator's check - no Read again until then",
 )
 
 

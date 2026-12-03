@@ -151,8 +151,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   asked); a settled date is corrected on its document. The view's upper part is drawn in parts (`#bulkTop` holds
   `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its rows `#bulkBatchBody` and its buttons `#bulkActions` -, and
   `#bulkNotice`), each drawn again only when it changed: Stop after this file (`[data-bulk=stop]`) is never replaced
-  while the files go; once they are sent, Stop reading these files' dates (`[data-bulk=stopreads]`) stops the reads
-  still going. "Dates to confirm" (`.bulk-pending`, in `#bulkList`, which keeps its place on the screen while the
+  while the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being
+  read, coded, or held for a paused reading, and says how many it stopped and what it could not. "Dates to confirm" (`.bulk-pending`, in `#bulkList`, which keeps its place on the screen while the
   parts above it change) lists the practice's documents the readings could not settle, the person's own first: why;
   the date a third reading suggests filled in with the note's words and its reason (`.bulk-read`), so one Confirm and
   start coding (`[data-bulk=confirm]`) confirms it; the readings' own dates to pick, each named by its reading and with
@@ -160,10 +160,15 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   (`[data-bulk-leave]`), each named by its document; and, for dates that were not read, Read those dates again
   (`[data-bulk=readagain]`). Where more documents wait than the list shows, it says how many and offers their batches
   (`select[name=bulkListBatch]`). The view's refreshes never redraw that list - a date being typed and the focus stay -
-  and say when it has changed (`.bulk-changed`, `[data-bulk=show]`), or that it could not be read (the rows stay, and
-  it is read again); the person's own acts on a row change it in place, and a Confirm sends exactly what the rows drawn
+  and say when it has changed (`.bulk-changed`, `[data-bulk=show]`; each drawn row the server now has otherwise marked
+  in place, `.bulk-row-changed`), or that it could not be read (the rows stay, and it is read again); a list the
+  person's own act asked for is drawn by that act's read alone - failed, it is not drawn by a later refresh; the
+  person's own acts on a row change it in place, and a Confirm sends exactly what the rows drawn
   show at the click: a box showing no whole date of service (typed in part, or its year typed short or long) stops
-  it, said, the box focused. A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
+  it, said, the box focused. An act whose own control the redraw takes away puts the focus on what comes next (Stop
+  after this file once Upload is pressed, the file chooser after Choose other files, the list's heading after Show the
+  new list, the part's heading otherwise), never on the page's body. A member who cannot upload reads the list without
+  its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
   at run time (its markup is run
   by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
   `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.

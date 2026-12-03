@@ -28,6 +28,8 @@ class LiveEl extends El {
 
   set innerHTML(html) {
     this.doc.writes.push(this.attrs.id || this.tag);
+    // the children replaced leave the page, as a browser's do: no longer connected, never ``contains``-ed
+    for (const child of this.children) if (typeof child !== 'string') child.parent = null;
     this.children = dom(String(html)).children.map(child => (typeof child === 'string' ? child : live(child, this, this.doc)));
   }
 

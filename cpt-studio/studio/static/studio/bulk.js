@@ -54,6 +54,7 @@
   // the states a batch's row is still moving in: its date read, or its coding
   const MOVING = new Set(['reading_date', 'processing']);
   const READING = 'reading_date';
+  const PROCESSING = 'processing';  // a document whose coding review is queued or running (studio.state)
   const WAITING = 'needs_date';
   const LEFT_OUT = 'left_out';
   // where a settled date came from: two readings agreeing, a third siding with one of them, or a person
@@ -96,7 +97,9 @@
   const CHANGED_TEXT = 'The dates to confirm have changed since this list was drawn.';
   const SHOW_TEXT = 'Show the new list';
   const AGAIN_TEXT = 'Upload these again anyway';
-  const STOP_READS_TEXT = 'Stop reading these files\' dates';
+  // the batch's own Stop: every file of it still being read, coded, or waiting for a paused reading to resume
+  // (REFUTE-4's R4-QUEUE-2 and R4-MONEY-1: a file past its reading, or held, could not be stopped from the batch)
+  const STOP_READS_TEXT = 'Stop this batch';
   const NOT_MATCHED_TEXT = 'None of these files is one of the batch that stopped (by its name, size and last change). They go on in that batch: a file it already holds is not uploaded again.';
   // why a document waits for a person (date_read.reason): a few plain sentences, never the reason's own word, and
   // none of them says anything of a date it offers but what the readings said
@@ -107,10 +110,18 @@
     stopped: 'Reading the date was stopped.',
     billing: 'The date was read, but coding could not start for billing. Confirm it once billing allows it.',
     not_started: 'The date was read, but coding could not start. Confirm it to start coding.',
-    hold: 'Reading dates is paused on this installation. They are read again once it resumes; you can enter this one now.',
+    // a held date is read again by itself once reading resumes, and coding then starts with no one's confirm if the
+    // readings settle it: said so, never "coding starts once it is confirmed" (REFUTE-4's R4-MONEY-1)
+    hold: 'Reading dates is paused on this installation. Once it resumes this date is read again, and coding starts if the readings settle it; you can enter it now, or leave the file out.',
+    unknown: 'A reading of this date was sent, but whether it was answered is not known.',
   };
   const NOT_READ_TEXT = 'The date could not be read automatically this time.';
   const AGAIN_NOTE = 'It can be read again.';
+  // a reading whose outcome is unknown waits for an operator's check before anything is read again (REFUTE-4's DATE4-2:
+  // Read again was offered, sent nothing, and then closed the way for good)
+  const CHECK_NOTE = 'It can be read again once an operator has checked that reading.';
+  // a drawn row the server now has otherwise, marked in place (REFUTE-4's R4-PAGE-3)
+  const ROW_CHANGED_TEXT = 'Changed since this list was drawn: Show the new list to see it as it is now.';
 
   // --- pure: words, values and markup ---------------------------------------------------------------------------------
 
@@ -131,6 +142,7 @@
     const match = ISO_DAY.exec(text(value));
     if (!match) return '';
     const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    if (year < 1000) return '';  // a year typed short is no year this page reads (REFUTE-4's R4-PAGE-7)
     const date = new Date(Date.UTC(year, month - 1, day));
     if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return '';
     return `${MONTHS[month - 1]} ${day}, ${year}`;
@@ -297,7 +309,8 @@
       source: Object.hasOwn(SOURCES, date.source) ? date.source : null, quote: text(date.quote), reason: text(date.reason),
       reads: Array.isArray(date.reads) ? date.reads.filter(name => ['a', 'b', 'c'].includes(name)) : [],
       found: suggested ? found.filter(item => item.date !== suggested.date) : found, suggested,
-      again: date.again === true, mine: row.mine === true, batch: UUID.test(text(row.batch)) ? row.batch : '' };
+      again: date.again === true, checking: date.checking === true, mine: row.mine === true,
+      batch: UUID.test(text(row.batch)) ? row.batch : '' };
   }
 
   // A list answer: its rows, its practice, and - for the list of dates to confirm - how many documents wait in the
@@ -366,13 +379,19 @@
     if (!ui.entries.length) return '';
     const rowsById = new Map(ui.rows.map(row => [row.id, row]));
     const missing = ui.entries.filter(entry => entry.status === 'refused' || entry.status === 'not_uploaded');
-    return `<div class="section-heading"><h2 id="bulkBatchTitle">This batch</h2>`
+    return `<div class="section-heading"><h2 id="bulkBatchTitle" tabindex="-1">This batch</h2>`
       + `<p id="bulkSummary" role="status">${escapeHtml(summaryText(ui.entries, ui.busy))}</p></div>`
       + (ui.stopped ? `<p class="bulk-stopped" id="bulkStopped">${escapeHtml(ui.stopped)}</p>` : '')
       + (ui.matchNote ? `<p class="bulk-stopped">${escapeHtml(ui.matchNote)}</p>` : '')
       + `<div class="bulk-scroll"><table class="bulk-table"><thead><tr><th scope="col">File</th><th scope="col">Insurance</th><th scope="col">Status</th></tr></thead>`
       + `<tbody>${ui.entries.map((entry, index) => entryMarkup(entry, index, ui, rowsById)).join('')}</tbody></table></div>`
       + (missing.length && !ui.busy ? `<div class="bulk-missing"><h3>Not uploaded (${missing.length})</h3><ul>${missing.map(entry => `<li>${escapeHtml(entry.name)}: ${escapeHtml(entry.why)}</li>`).join('')}</ul></div>` : '');
+  }
+
+  // A row of a batch its Stop still reaches: its date being read, its coding review queued or running (REFUTE-4's
+  // R4-QUEUE-2), or its date waiting for a paused reading to resume, which would read and code it by itself (R4-MONEY-1)
+  function canStop(row) {
+    return row.state === READING || row.state === PROCESSING || (row.state === WAITING && row.reason === 'hold');
   }
 
   // The batch's buttons, a part of their own: while the files go, Stop after this file - drawn once and left in place
@@ -386,10 +405,10 @@
     // nothing to try again in a closed practice or another person's batch: every file would be refused the same way
     const retry = ui.entries.some(entry => entry.status === 'not_uploaded') && !['closed', 'batch_person'].includes(ui.stopReason);
     const again = ui.entries.some(entry => entry.status === 'refused' && entry.earlier);
-    const reading = ui.rows.some(row => row.state === READING);
+    const stoppable = ui.rows.some(canStop);
     return (retry ? `<button type="button" class="button primary" data-bulk="retry">${ui.stopReason === 'batch_full' ? REST_TEXT : 'Try the files not uploaded again'}</button>` : '')
       + (again ? `<button type="button" class="button secondary" data-bulk="again">${escapeHtml(AGAIN_TEXT)}</button>` : '')
-      + (reading && ui.canReview ? `<button type="button" class="button secondary" data-bulk="stopreads">${escapeHtml(STOP_READS_TEXT)}</button>` : '')
+      + (stoppable && ui.canReview ? `<button type="button" class="button secondary" data-bulk="stopreads">${escapeHtml(STOP_READS_TEXT)}</button>` : '')
       + '<button type="button" class="button secondary" data-bulk="clear">Choose other files</button>';
   }
 
@@ -403,7 +422,7 @@
 
   function chooserMarkup(ui) {
     if (ui.entries.length) return '';
-    return '<section class="card bulk-choose" aria-labelledby="bulkChooseTitle"><div class="section-heading"><h2 id="bulkChooseTitle">Choose the files</h2></div>'
+    return '<section class="card bulk-choose" aria-labelledby="bulkChooseTitle"><div class="section-heading"><h2 id="bulkChooseTitle" tabindex="-1">Choose the files</h2></div>'
       + (ui.restored ? `<div class="bulk-restored" role="status"><p>${escapeHtml(restoredText(ui.restored))}</p>`
         + `<button type="button" class="button secondary" data-bulk="forget">${escapeHtml(FORGET_TEXT)}</button></div>` : '')
       + (ui.keptElsewhere ? `<p class="bulk-muted">${escapeHtml(OTHER_KEPT)}</p>` : '')
@@ -423,7 +442,7 @@
     if (!ui.entries.length || ui.started) return '';
     const n = toSend(ui.entries);
     const already = ui.entries.length - n;
-    return '<section class="card bulk-settings" aria-labelledby="bulkSettingsTitle"><div class="section-heading"><h2 id="bulkSettingsTitle">Insurance and upload</h2></div>'
+    return '<section class="card bulk-settings" aria-labelledby="bulkSettingsTitle"><div class="section-heading"><h2 id="bulkSettingsTitle" tabindex="-1">Insurance and upload</h2></div>'
       + '<fieldset class="bulk-mode"><legend>Insurance</legend>'
       + `<label><input type="radio" name="bulkMode" value="same"${ui.perFile ? '' : ' checked'}> The same for all</label> `
       // the one select is used only for "the same for all": chosen for each file, it is not in use (PAGE-2)
@@ -453,7 +472,12 @@
   // A row's date as the page's memory holds it: the person's own choice, else the date a reading suggested (prefilled:
   // one click). What a Confirm sends is read from the rows drawn on the page (seen), never from here, where the page can
   function chosenDate(row, typed) {
-    return typed.get(row.id) || { date: row.suggested ? row.suggested.date : '', leave: false };
+    const suggested = row.suggested ? row.suggested.date : '';
+    const entry = typed.get(row.id);
+    if (!entry) return { date: suggested, leave: false };
+    // Leave out ticked on a row the person never changed: no date of theirs - its box shows the row's suggestion as the
+    // list has it now, never a superseded reading's (REFUTE-4's R4-PAGE-2)
+    return entry.own || !entry.leave ? entry : { ...entry, date: suggested };
   }
 
   // A batch to pick, when the list shows fewer documents than wait (PAGE-5): the person's own first
@@ -483,7 +507,8 @@
         + `${text(pick.quote) ? ` from <q>${escapeHtml(text(pick.quote))}</q>` : ''}${text(pick.why) ? `<small>${escapeHtml(text(pick.why))}</small>` : ''}</p>` : '';
       const title = escapeHtml(row.title);
       return `<li class="bulk-pending-row" data-pending="${escapeHtml(row.id)}"><div><a href="#doc/${escapeHtml(encodeURIComponent(row.id))}">${title}</a>`
-        + `<small>${escapeHtml(reasonText(row.reason))}${row.again ? ` ${escapeHtml(AGAIN_NOTE)}` : ''}</small>`
+        + `<small>${escapeHtml(reasonText(row.reason))}${row.again ? ` ${escapeHtml(AGAIN_NOTE)}` : row.checking ? ` ${escapeHtml(CHECK_NOTE)}` : ''}</small>`
+        + `<small class="bulk-row-changed" data-changed="${escapeHtml(row.id)}"${ui.changedRows?.has(row.id) ? '' : ' hidden'}>${escapeHtml(ROW_CHANGED_TEXT)}</small>`
         + read
         + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${pick ? 'Other readings:' : 'The readings:'}</span>${chips.map(chip => (can
           ? `<button type="button" class="chip" data-bulk="pick" data-id="${escapeHtml(row.id)}" data-date="${escapeHtml(chip.date)}">${escapeHtml(chip.words)}</button>`
@@ -496,7 +521,7 @@
     }).join('');
     const again = can ? rows.filter(row => row.again).length : 0;
     return `<section class="card bulk-pending" aria-labelledby="bulkPendingTitle"><div class="section-heading"><h2 id="bulkPendingTitle" tabindex="-1">Dates to confirm</h2><span class="small-badge">${total}</span>`
-      + '<p>The readings of these notes did not settle their date of service. The date a reading suggests is filled in: confirm it, choose another reading\'s date, enter another, or leave the file out. Coding starts once a date is confirmed.</p></div>'
+      + '<p>The readings of these notes did not settle their date of service. The date a reading suggests is filled in: confirm it, choose another reading\'s date, enter another, or leave the file out. Coding starts once a date is confirmed, or once a paused reading resumes and settles it.</p></div>'
       + (choose ? `<p class="bulk-muted">${escapeHtml(ui.listBatch ? 'The list shows one batch\'s documents.' : `${total} documents wait for their date; the list shows ${rows.length}.`)} <label>Show <select name="bulkListBatch"><option value="">Every batch, yours first</option>${ui.batchesWaiting.map(item => batchOption(item, ui.listBatch)).join('')}</select></label></p>` : '')
       + `<ul class="bulk-pending-list">${items}</ul>`
       + (ui.confirmError ? `<p class="form-error" role="alert" id="bulkConfirmError">${escapeHtml(ui.confirmError)}</p>` : '<p id="bulkConfirmError" hidden></p>')
@@ -543,7 +568,7 @@
 
   function viewMarkup(ui) {
     if (ui.otherPractice && !ui.entries.length) return `<p class="empty-state">${escapeHtml(OTHER_PRACTICE)}</p>`;
-    return `<div class="bulk-view"><div class="heading-row bulk-heading"><div><h1>${escapeHtml(VIEW_TITLE)}</h1><p>${escapeHtml(ui.canReview ? INTRO : READ_ONLY)}</p></div></div>`
+    return `<div class="bulk-view"><div class="heading-row bulk-heading"><div><h1 id="bulkViewTitle" tabindex="-1">${escapeHtml(VIEW_TITLE)}</h1><p>${escapeHtml(ui.canReview ? INTRO : READ_ONLY)}</p></div></div>`
       + `<div id="bulkTop">${topMarkup(ui)}</div>`
       + `<div id="bulkList">${listMarkup(ui)}</div>`
       + '</div>';
@@ -563,7 +588,7 @@
   }
 
   const RESULT_WORDS = { started: 'Confirmed: coding has started.', left_out: 'Left out: it will not be coded.',
-    reading: 'Its date is being read again.', stopped: 'Reading its date was stopped.' };
+    reading: 'Its date is being read again.', stopped: 'Stopped.' };
 
   // What a confirm did, in one sentence for the page's notice: how many started coding, and how many were left out
   function confirmedText(results) {
@@ -571,10 +596,12 @@
     const started = all.filter(item => item.outcome === 'started').length;
     const left = all.filter(item => item.outcome === 'left_out').length;
     const reading = all.filter(item => item.outcome === 'reading').length;
+    const stopped = all.filter(item => item.outcome === 'stopped').length;
     const parts = [];
     if (started) parts.push(`${started} confirmed: coding has started`);
     if (left) parts.push(`${left} left out`);
     if (reading) parts.push(`${reading} being read again`);
+    if (stopped) parts.push(`${stopped} stopped`);
     return parts.length ? `${parts.join('; ')}.` : '';
   }
 
@@ -601,7 +628,38 @@
     if (action) return `[data-bulk="${action}"]`;
     if (el.id) return `#${el.id}`;
     const name = el.getAttribute('name');
-    return name ? `[name="${name}"]` : null;
+    // radios share their name: each is its value (REFUTE-4's R4-PAGE-5 - the focus went to the other one)
+    if (name && el.getAttribute('type') === 'radio') return `[name="${name}"][value="${el.getAttribute('value')}"]`;
+    if (name) return `[name="${name}"]`;
+    // a link of the batch's table: the document it opens (R4-PAGE-6 - a poll's redraw left the focus on the page's body)
+    const href = el.getAttribute('href');
+    return href && /^#doc\/[0-9a-f-]{36}$/.test(href) ? `[href="${href}"]` : null;
+  }
+
+  // Where the focus goes when a draw took away the control that had it (REFUTE-4's R4-PAGE-6: it was left on the page's
+  // body): the control that act leads to, else the heading of the part it was in, else the view's first heading there is
+  const NEXT_FOCUS = {
+    '[data-bulk="upload"]': ['[data-bulk="stop"]', '#bulkBatchTitle'],
+    '[data-bulk="retry"]': ['[data-bulk="stop"]', '#bulkBatchTitle'],
+    '[data-bulk="again"]': ['[data-bulk="stop"]', '#bulkBatchTitle'],
+    '[data-bulk="clear"]': ['#bulkFiles', '#bulkChooseTitle'],
+    '[data-bulk="forget"]': ['#bulkFiles', '#bulkChooseTitle'],
+    '#bulkFiles': ['#bulkSettingsTitle'],
+    '[data-bulk="show"]': ['#bulkPendingTitle'],
+  };
+  const PART_FOCUS = {
+    bulkList: ['#bulkPendingTitle'], bulkNotice: ['#bulkPendingTitle'], bulkActions: ['#bulkBatchTitle'],
+    bulkBatchBody: ['#bulkBatchTitle'], bulkBatch: ['#bulkBatchTitle'], bulkSettings: ['#bulkSettingsTitle'],
+    bulkChoose: ['#bulkChooseTitle'],
+  };
+  const VIEW_FOCUS = ['#bulkBatchTitle', '#bulkPendingTitle', '#bulkSettingsTitle', '#bulkChooseTitle', '#bulkViewTitle'];
+
+  // What a row of the list shows, to tell a row the server now has otherwise from the row drawn (REFUTE-4's R4-PAGE-3:
+  // ids alone took the notice back while a drawn row's date was superseded)
+  function rowShows(row) {
+    return JSON.stringify([row.id, row.state, row.title, row.reason, row.again, row.checking,
+      row.suggested ? [row.suggested.date, text(row.suggested.quote), text(row.suggested.read), text(row.suggested.why)] : null,
+      row.found.map(item => [item.date, text(item.quote), text(item.read), text(item.event), item.this_encounter])]);
   }
 
   // --- browser wiring: one instance per page, its registry and browser parts given ------------------------------------
@@ -617,7 +675,7 @@
       stopAsked: false, stopped: '', stopReason: '', perFile: false, insurance: 'unknown', attested: false, error: '',
       confirmError: '', confirming: false, canReview: false, billing: null, practice: '', otherPractice: false,
       batchPractice: '', batchUser: '', record: new Map(), restored: null, keptElsewhere: false, matchNote: '',
-      total: null, batchesWaiting: [], listBatch: '' };
+      total: null, batchesWaiting: [], listBatch: '', changedRows: new Set() };
   }
 
   // ``store``: this tab's session storage behind {get, set, remove}, each of a key (browser wiring; none in a test that
@@ -627,7 +685,7 @@
   // moved and nothing scrolls)
   function createBulk({ registry, location: address, random, setTimer, clearTimer, Form, store, wait, clock, screen } = {}) {
     const state = { registry: isRegistry(registry) ? registry : null, ui: freshUi(), slot: null, timer: null,
-      reads: 0, relist: false, registered: false, lastPost: null, drawn: new Map() };
+      reads: 0, relist: false, registered: false, lastPost: null, drawn: new Map(), lost: null };
     const ui = () => state.ui;
     const shown = () => Boolean(state.slot) && state.slot.isConnected !== false && address?.hash === VIEW_HASH;
     const session = () => {
@@ -670,14 +728,31 @@
 
     const find = selector => (state.slot && typeof state.slot.querySelector === 'function' ? state.slot.querySelector(selector) : null);
 
-    // ``el``'s content replaced by ``html``, the focus kept on the control that had it (found again by controlKey)
+    // ``el``'s content replaced by ``html``, the focus kept on the control that had it (found again by controlKey); a
+    // control the redraw took away leaves the focus to be put back once the draw is done (refocus)
     function replace(el, html) {
       const active = typeof view.active === 'function' ? view.active() : null;
-      const key = active && typeof el.contains === 'function' && el.contains(active) ? controlKey(active) : null;
+      const inside = Boolean(active) && typeof el.contains === 'function' && el.contains(active);
+      const key = inside ? controlKey(active) : null;
       el.innerHTML = html;
-      if (!key || typeof el.querySelector !== 'function') return;
-      const again = el.querySelector(key) || (el.id === 'bulkList' ? el.querySelector('#bulkPendingTitle') : null);
+      if (!inside) return;
+      const again = key && typeof el.querySelector === 'function' ? el.querySelector(key) : null;
       if (again && typeof again.focus === 'function') again.focus();
+      else state.lost = { part: text(el.id), key };
+    }
+
+    // The focus put back after a draw took away the control that had it - never left on the page's body (REFUTE-4's
+    // R4-PAGE-6): the control that act leads to, else the heading of the part it was in, else the view's first heading
+    function refocus() {
+      const lost = state.lost;
+      state.lost = null;
+      if (!lost || typeof view.active !== 'function') return;
+      const active = view.active();
+      if (active && active.isConnected !== false && state.slot?.contains?.(active)) return;  // put back already
+      for (const selector of [...(NEXT_FOCUS[lost.key] || []), ...(PART_FOCUS[lost.part] || []), ...VIEW_FOCUS]) {
+        const target = find(selector);
+        if (target && typeof target.focus === 'function') { target.focus(); return; }
+      }
     }
 
     // The list keeps its place on the screen while the parts above it are drawn again (PAGE-7): the page scrolls by
@@ -701,7 +776,7 @@
       const top = part && !m.otherPractice ? find('#bulkTop') : null;
       if (part === 'list') {
         const list = find('#bulkList');
-        if (list) { replace(list, listMarkup(m)); return; }
+        if (list) { replace(list, listMarkup(m)); refocus(); return; }
       } else if (part === 'top' && top) {
         const parts = topParts(m);
         steady(() => {
@@ -719,10 +794,12 @@
             fresh.add(id);
           }
         });
+        refocus();
         return;
       }
-      state.slot.innerHTML = viewMarkup(m);
+      replace(state.slot, viewMarkup(m));
       state.drawn = new Map(topParts(m));
+      refocus();
     }
 
     function stopPolling() {
@@ -762,8 +839,13 @@
         for (const row of list.rows) read.set(row.id, row);
         const here = new Set(list.rows.map(row => row.id));
         // a document of this batch no read finds any more (destroyed): it moves no longer (REFUTE-3's PAGE-12)
+        // - its row dropped too, whatever a read showed of it before: it is said gone, and the batch's reads and Stop
+        // end (REFUTE-4's R4-PAGE-4)
         for (const entry of m.entries) {
-          if (entry.status === 'uploaded' && entry.batch === batch && !here.has(entry.id)) entry.gone = true;
+          if (entry.status === 'uploaded' && entry.batch === batch && !here.has(entry.id)) {
+            entry.gone = true;
+            read.delete(entry.id);
+          }
         }
       });
       m.rows = [...read.values()];
@@ -805,6 +887,11 @@
       const m = ui();
       const { asked, batches, list } = await readAll(poll);
       if (number !== state.reads || ui() !== m) return;
+      // the person's relist is this read's to carry out - the newest asked since their act - or, when it failed, it is
+      // dropped: no later poll ever draws the list again under the person (REFUTE-4's R4-PAGE-1); the list says it
+      // could not be read and, once a read succeeds, whether it has changed (Show the new list)
+      const relisting = state.relist;
+      state.relist = false;
       applyBatches(m, asked, batches);
       const read = applyList(m, list);
       if (m.otherPractice) {
@@ -813,16 +900,28 @@
         if (m.listed.length) { m.listed = []; draw('list'); }
       }
       const waiting = m.pending.filter(row => row.state === WAITING);
-      if (read && (state.relist || !m.listed.length)) {
+      if (read && (relisting || !m.listed.length)) {
         m.listed = waiting;
         m.listChanged = false;
-        state.relist = false;
+        m.changedRows = new Set();
         draw('list');
       } else if (read) {
-        m.listChanged = waiting.map(row => row.id).join() !== m.listed.map(row => row.id).join();
+        // a drawn row the server now has otherwise - another date, another reason, read again, gone - or a row not
+        // drawn: the list has changed, and each drawn row that did is marked in place (REFUTE-4's R4-PAGE-3)
+        const now = new Map(waiting.map(row => [row.id, rowShows(row)]));
+        m.changedRows = new Set(m.listed.filter(row => now.get(row.id) !== rowShows(row)).map(row => row.id));
+        m.listChanged = m.changedRows.size > 0 || waiting.some(row => !m.listed.some(drawnRow => drawnRow.id === row.id));
+        markChanged(m);
       }
       draw('top');
       schedule();
+    }
+
+    // Each drawn row's mark of a change, shown or hidden in place: no row is drawn again (P-REDRAW)
+    function markChanged(m) {
+      const list = find('#bulkList');
+      if (!list || typeof list.querySelectorAll !== 'function') return;
+      for (const mark of list.querySelectorAll('[data-changed]')) mark.hidden = !m.changedRows.has(mark.getAttribute('data-changed'));
     }
 
     function renderView(slot) {
@@ -849,6 +948,7 @@
         else if (pending) m.restored = record;
         else if (raw) forget();  // another person's is never read
       }
+      m.confirmError = '';
       draw();
       return refresh(false, true);
     }
@@ -1001,7 +1101,8 @@
         // whole one this page reads as no date (a year typed as 26 shows 0026; a six-digit year)
         const value = box ? text(box.value) : '';
         const bad = !left && (box?.validity?.badInput === true || (value !== '' && !dayText(value)));
-        if (id && box) out.set(id, { date: value, leave: left, bad });
+        // what the page shows is what is sent: the person's own, whatever the page's memory holds (chosenDate)
+        if (id && box) out.set(id, { date: value, leave: left, bad, own: true });
       }
       return out;
     }
@@ -1019,10 +1120,15 @@
       if (answer.status === 200) {
         m.results = readResults(answer.body);
         for (const [id, result] of m.results) if (result.outcome !== 'refused') m.typed.delete(id);
-        const told = confirmedText(m.results);
+        // a stop refused is said in the notice: the batch's rows have no place of their own for it (R4-QUEUE-2)
+        const stops = new Set(items.filter(item => item.stop).map(item => item.id));
+        const refused = [...m.results].filter(([id, result]) => stops.has(id) && result.outcome === 'refused');
+        const told = [confirmedText(m.results), refused.length
+          ? `${refused.length} could not be stopped: ${refused[0][1].text}` : ''].filter(Boolean).join(' ');
         if (told) state.registry.toast(told);
       } else {
-        m.confirmError = text(answer.body?.error) || (answer.status === 0 ? CONFIRM_OFFLINE : UNKNOWN_TEXT);
+        // the page's own sentence when the server could not be reached (the registry's says nothing of the confirm)
+        m.confirmError = answer.status === 0 ? CONFIRM_OFFLINE : (text(answer.body?.error) || UNKNOWN_TEXT);
         sayInList(m.confirmError);  // said now, in the list as drawn: its rows stay as the person left them (PAGE-3)
       }
       await refresh(false, true);
@@ -1083,11 +1189,12 @@
       return items.length ? send(items) : undefined;
     }
 
-    // Stop the reads of this batch's dates that have not ended (a batch uploaded by mistake: REFUTE-3's Q3-S1)
+    // Stop this batch (a batch uploaded by mistake: REFUTE-3's Q3-S1): every file of it still being read, coded, or
+    // held for a paused reading (canStop; REFUTE-4's R4-QUEUE-2 and R4-MONEY-1)
     function stopReads() {
       const m = ui();
       if (m.busy || m.confirming || !m.canReview) return undefined;
-      const items = m.rows.filter(row => row.state === READING).map(row => ({ id: row.id, stop: true }));
+      const items = m.rows.filter(canStop).map(row => ({ id: row.id, stop: true }));
       return items.length ? send(items) : undefined;
     }
 
@@ -1115,7 +1222,7 @@
         forget();
         const left = { pending: m.pending, listed: m.listed, listChanged: m.listChanged, pendingLoaded: m.pendingLoaded,
           typed: m.typed, practice: m.practice, canReview: m.canReview, total: m.total, batchesWaiting: m.batchesWaiting,
-          listBatch: m.listBatch, billing: m.billing };
+          listBatch: m.listBatch, billing: m.billing, changedRows: m.changedRows };
         state.ui = Object.assign(freshUi(), left);
         draw('top');
       } else if (action === 'pick') {
@@ -1132,7 +1239,7 @@
         }
       } else if (action === 'confirm') confirm();
       else if (action === 'readagain') readAgain();
-      else if (action === 'show') refresh(false, true);
+      else if (action === 'show') { m.confirmError = ''; refresh(false, true); }
     }
 
     function onChange(event) {
@@ -1157,6 +1264,7 @@
       } else if (target.name === 'bulkListBatch') {
         const chosen = text(target.value);
         m.listBatch = UUID.test(chosen) ? chosen : '';
+        m.confirmError = '';
         refresh(false, true);
       } else if (target.hasAttribute?.('data-bulk-date')) {
         const id = target.getAttribute('data-bulk-date');
@@ -1169,10 +1277,15 @@
         const before = m.typed.get(id) || { date: '', leave: false };
         if (found) {  // in place: the box keeps what it holds, out of use while the file is left out
           found.box.disabled = target.checked === true;
-          // unticked with nothing of the person's own, the row's entry is dropped: the box shows the suggestion
-          // again and the page's memory never holds a reading's date as if the person had chosen it
-          if (target.checked !== true && !before.own) m.typed.delete(id);
-          else m.typed.set(id, { date: text(found.box.value), leave: target.checked === true, emptied: text(found.box.value) === '', own: Boolean(before.own) });
+          // unticked with nothing of the person's own, the row's entry is dropped and the box shows the row's suggestion
+          // as the list has it now; ticked, the memory holds no reading's date as if the person had chosen it
+          // (REFUTE-3's A2; REFUTE-4's R4-PAGE-2: ticked, drawn again, unticked)
+          if (target.checked !== true && !before.own) {
+            m.typed.delete(id);
+            found.box.value = chosenDate(m.listed.find(item => item.id === id) || { id, suggested: null }, m.typed).date;
+          } else if (before.own) {
+            m.typed.set(id, { date: text(found.box.value), leave: target.checked === true, emptied: text(found.box.value) === '', own: true });
+          } else m.typed.set(id, { date: '', leave: true, own: false });
           return;
         }
         // OC8: unticked with nothing of the person's own, the row is given back the date a reading suggested; a box the
@@ -1219,7 +1332,8 @@
       TOO_MANY, EMPTY, OFFLINE_TEXT, SESSION_TEXT, OUTDATED_TEXT, STOPPED_TEXT, STOPPING_TEXT, ALREADY_TEXT, BUSY_TEXT,
       READ_ONLY, CONFIRM_NONE, NOT_ATTESTED, NONE_CHOSEN, FORGET_TEXT, REST_TEXT, CHANGED_TEXT, SHOW_TEXT, AGAIN_TEXT,
       STOP_READS_TEXT, LIST_OFFLINE, LIST_FAILED, CONFIRM_OFFLINE, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT,
-      NOT_MATCHED_TEXT, AGAIN_NOTE, BAD_DATE_TEXT, SOURCES, READS, topMarkup, topParts, toSend,
+      NOT_MATCHED_TEXT, AGAIN_NOTE, BAD_DATE_TEXT, SOURCES, READS, topMarkup, topParts, toSend, CHECK_NOTE,
+      ROW_CHANGED_TEXT, rowShows, canStop,
     };
   }
 

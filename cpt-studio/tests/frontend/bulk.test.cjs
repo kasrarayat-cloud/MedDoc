@@ -152,10 +152,11 @@ test('a row of the list is read defensively; where a date came from is said with
 });
 
 test('why a document waits is said in plain words, never its reason\'s word - and never calls a date it offers another event\'s', () => {
-  for (const reason of ['unsure', 'no_date', 'old', 'stopped', 'billing', 'not_started', 'hold']) {
+  // REFUTE-4's DATE4-2: a reading whose outcome is unknown is said so (its row says when it can be read again)
+  for (const reason of ['unsure', 'no_date', 'old', 'stopped', 'billing', 'not_started', 'hold', 'unknown']) {
     assert.equal(bulk.reasonText(reason), bulk.REASONS[reason], reason);
   }
-  for (const reason of ['busy', 'unknown', 'not_run', 'sent_before', 'storage', 'unconfirmed', 'other_event']) {
+  for (const reason of ['busy', 'not_run', 'sent_before', 'storage', 'unconfirmed', 'other_event']) {
     assert.equal(bulk.reasonText(reason), bulk.NOT_READ_TEXT, reason);
   }
   // OC7: no sentence says anything of a date it offers but what the readings said
@@ -1410,4 +1411,270 @@ test('A4: a box that shows a whole date the page cannot send stops the Confirm -
   await page.confirm();
   assert.deepEqual(reg.calls.find(call => call.path === bulk.DATES_URL).json.items,
     [{ id: ID(1), service_date: '2026-09-15' }, { id: ID(2), service_date: '2026-10-14' }]);
+});
+
+// --- refutation 4 (wf on 56b3c1a36): the page's findings ---------------------------------------------------------
+const pause = () => new Promise(resolve => setTimeout(resolve, 10));
+const lastSent = reg => reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items).at(-1);
+const processing = n => row(n, { state: 'processing', state_label: 'Processing', service_date: '2026-09-14',
+  date: { source: 'agreed', quote: 'DOS 09/14/2026', reads: ['a', 'b'] } });
+const held = n => row(n, { date: { source: null, reason: 'hold', found: [], suggested: null } });
+
+test('R4-PAGE-1: a relist whose read failed is never carried out by a later poll - the row being typed in stays, and the page says the list changed', async () => {
+  const net = { down: false };
+  let rows = [suggesting(1, '2026-09-14', 'Seen 09/14/2026'), suggesting(2, '2026-09-15', 'Seen 09/15/2026'),
+    suggesting(3, '2026-09-16', 'Seen 09/16/2026')];
+  const { doc, timers, reg, page } = liveView((path, init) => {
+    if (net.down) return { status: 0, body: { error: 'The server could not be reached. Check the connection and try again.' } };
+    if (path === bulk.DATES_URL) return { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } };
+    return listOf(rows);
+  });
+  await page.renderView(doc.slot);
+  net.down = true;
+  await page.confirm();  // nothing confirmed: the POST and its relist's read fail
+  assert.ok(timers.length > 0, 'the list is read again (PAGE-3)');
+  const li = doc.slot.querySelector(`li[data-pending="${ID(2)}"]`);
+  const input = box(doc, ID(2));
+  input.focus();
+  input.value = '2026-10-01';  // the person part-way through retyping row 2 (10/01: the month and one digit of the day)
+  page.onChange({ target: input });
+  rows = [suggesting(4, '2026-09-13', 'Seen 09/13/2026'), ...rows];  // meanwhile a document joins the list at its top
+  net.down = false;
+  const poll = timers.pop();
+  timers.length = 0;
+  poll();
+  await pause();
+  // (elements compared by identity, as booleans: an element's diff is no message, and takes minutes to build)
+  assert.ok(doc.slot.querySelector(`li[data-pending="${ID(2)}"]`) === li, 'a poll drew the row being typed in again');
+  assert.ok(doc.active === input, 'the focus stays in the box being typed in');
+  assert.ok(doc.slot.querySelector(`li[data-pending="${ID(4)}"]`) === null, 'a row that arrived since is drawn above the rows checked');
+  assert.ok(doc.slot.innerHTML.includes(bulk.CHANGED_TEXT), 'the page says the list has changed');
+  assert.ok(doc.slot.innerHTML.includes(bulk.CONFIRM_OFFLINE), 'the page said nothing was confirmed, in its own words');
+  input.value = '2026-10-14';
+  page.onChange({ target: input });
+  await page.confirm();
+  assert.deepEqual(lastSent(reg), [{ id: ID(1), service_date: '2026-09-14' }, { id: ID(2), service_date: '2026-10-14' },
+    { id: ID(3), service_date: '2026-09-16' }]);
+});
+
+test('R4-PAGE-1: "Show the new list" whose read failed leaves the rows as they are until the person asks again', async () => {
+  let fail = false;
+  let rows = [suggesting(1, '2026-09-14', 'Seen 09/14/2026'), suggesting(2, '2026-09-15', 'Seen 09/15/2026')];
+  const { doc, timers, page } = liveView(() => (fail ? { status: 503, body: { error: 'Service unavailable.' } } : listOf(rows)));
+  await page.renderView(doc.slot);
+  rows = [...rows, suggesting(3, '2026-09-16', 'Seen 09/16/2026')];
+  await page.refresh(true);
+  fail = true;
+  page.onClick({ target: doc.slot.querySelector('[data-bulk="show"]') });
+  await pause();
+  fail = false;
+  const li = doc.slot.querySelector(`li[data-pending="${ID(2)}"]`);
+  const poll = timers.pop();
+  timers.length = 0;
+  poll();
+  await pause();
+  assert.ok(doc.slot.querySelector(`li[data-pending="${ID(2)}"]`) === li, 'the poll carried out the person\'s relist');
+  assert.ok(page.state.ui.listChanged, 'the page still offers the new list');
+  page.onClick({ target: doc.slot.querySelector('[data-bulk="show"]') });  // the person asks again
+  await pause();
+  assert.ok(doc.slot.querySelector(`li[data-pending="${ID(3)}"]`), 'their own act draws it');
+});
+
+test('R4-PAGE-2: Leave out ticked, the list drawn again, Leave out unticked - the box shows the new suggestion, and Confirm sends it', async () => {
+  let suggestion = '2026-09-15';
+  const { doc, reg, page } = liveView((path, init) => (path === bulk.DATES_URL
+    ? { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } }
+    : listOf([suggesting(1, suggestion, `Seen ${suggestion}`)])));
+  await page.renderView(doc.slot);
+  const tick = leaveBox(doc, ID(1));
+  tick.checked = true;
+  page.onChange({ target: tick });
+  suggestion = '2026-10-20';  // read again elsewhere (a colleague's Read again, a hold's re-read): another suggestion
+  await page.refresh(false, true);  // drawn again (the person's own act elsewhere)
+  assert.deepEqual([box(doc, ID(1)).value, box(doc, ID(1)).disabled, leaveBox(doc, ID(1)).checked], ['2026-10-20', true, true],
+    'the box under the new suggestion holds the superseded one');
+  const again = leaveBox(doc, ID(1));
+  again.checked = false;
+  page.onChange({ target: again });
+  assert.equal(box(doc, ID(1)).value, '2026-10-20');
+  await page.confirm();
+  assert.deepEqual(lastSent(reg), [{ id: ID(1), service_date: '2026-10-20' }]);
+  assert.equal(page.state.ui.typed.has(ID(1)), false, 'the page\'s memory keeps no reading\'s date as the person\'s');
+});
+
+test('R4-PAGE-3: a drawn row read again with another date keeps the notice, and the row says it changed - in place', async () => {
+  let phase = 1;
+  const w = suggesting(50, '2026-09-10', 'Seen 09/10/2026');
+  const { doc, page } = liveView(() => listOf(phase === 1 ? [w, suggesting(1, '2026-09-15', 'Seen 09/15/2026')]
+    : phase === 2 ? [w] : phase === 3 ? [w, suggesting(1, '2026-10-20', 'Procedure date: 10/20/2026')]
+      : [w, suggesting(1, '2026-09-15', 'Seen 09/15/2026')]));
+  await page.renderView(doc.slot);
+  const li = doc.slot.querySelector(`li[data-pending="${ID(1)}"]`);
+  const mark = () => li.querySelector(`[data-changed="${ID(1)}"]`);
+  phase = 2;  // X read again elsewhere: not waiting while it is read
+  await page.refresh(true);
+  assert.equal(page.state.ui.listChanged, true);
+  phase = 3;  // X back, another date suggested
+  await page.refresh(true);
+  assert.equal(page.state.ui.listChanged, true, 'the notice was taken back while X shows a superseded date');
+  assert.equal(mark()?.hidden, false, 'X says it changed');
+  assert.ok(doc.slot.querySelector(`li[data-pending="${ID(1)}"]`) === li, 'the row was drawn again');
+  assert.equal(box(doc, ID(1)).value, '2026-09-15', 'what the person sees stays as drawn until they ask');
+  phase = 4;  // X as it was drawn: nothing changed after all
+  await page.refresh(true);
+  assert.deepEqual([page.state.ui.listChanged, mark().hidden], [false, true]);
+});
+
+test('R4-PAGE-6: an act whose own control goes puts the focus on what comes next - never the page\'s body', async () => {
+  let rows = [suggesting(1, '2026-09-14', 'Seen 09/14/2026')];
+  let n = 0;
+  const holder = {};
+  const { doc, page } = liveView((path, init) => {
+    if (path === bulk.UPLOAD_URL) {
+      n += 1;
+      if (n === 1) holder.during = doc.active;  // where the focus is while the files go
+      return { status: 201, body: { id: ID(100 + n) } };
+    }
+    if (path === bulk.DATES_URL) return { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'stopped' })) } };
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf(holder.stopped ? [row(101, { date: { reason: 'stopped' } })] : [reading(101)]);
+    return listOf(rows);
+  });
+  await page.renderView(doc.slot);
+  // Show the new list: the list's heading
+  rows = [...rows, suggesting(2, '2026-09-15', 'Seen 09/15/2026')];
+  await page.refresh(true);
+  const show = doc.slot.querySelector('[data-bulk="show"]');
+  show.focus();
+  page.onClick({ target: show });
+  await pause();
+  assert.equal(doc.active?.id, 'bulkPendingTitle', 'after Show the new list');
+  // Upload: the batch's Stop after this file, while the files go
+  page.chooseFiles([file('a.pdf')]);
+  page.state.ui.attested = true;
+  const upload = doc.slot.querySelector('[data-bulk="upload"]');
+  upload.focus();
+  await page.upload();
+  assert.equal(holder.during?.getAttribute('data-bulk'), 'stop', 'after Upload');
+  assert.ok(doc.active?.isConnected, 'the focus is somewhere on the page when the batch ends');
+  // Stop this batch: its heading, once the button is gone
+  const stop = doc.slot.querySelector('[data-bulk="stopreads"]');
+  stop.focus();
+  holder.stopped = true;
+  page.onClick({ target: stop });
+  await pause();
+  assert.ok(doc.slot.querySelector('[data-bulk="stopreads"]') === null, 'the batch\'s Stop is gone');
+  assert.equal(doc.active?.id, 'bulkBatchTitle', 'after Stop this batch');
+  // Choose other files: the file chooser
+  const clear = doc.slot.querySelector('[data-bulk="clear"]');
+  clear.focus();
+  page.onClick({ target: clear });
+  assert.equal(doc.active?.id, 'bulkFiles', 'after Choose other files');
+});
+
+test('R4-PAGE-6: a 5 s read that draws the batch\'s table again keeps the focus on the link that had it', async () => {
+  let n = 0;
+  let settled = false;
+  const { doc, page } = liveView(path => {
+    if (path === bulk.UPLOAD_URL) return { status: 201, body: { id: ID(100 + (n += 1)) } };
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([reading(101), settled ? processing(102) : reading(102)]);
+    return listOf([]);
+  });
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('a.pdf'), file('b.pdf')]);
+  page.state.ui.attested = true;
+  await page.upload();
+  const link = doc.slot.querySelector(`#bulkBatchBody a[href="#doc/${ID(101)}"]`);
+  link.focus();
+  settled = true;  // another row moves: the table is drawn again
+  await page.refresh(true);
+  assert.ok(doc.slot.querySelector(`#bulkBatchBody a[href="#doc/${ID(101)}"]`) !== link, 'the table was drawn again');
+  assert.equal(doc.active?.getAttribute('href'), `#doc/${ID(101)}`, 'the focus left the row\'s link');
+  assert.ok(doc.active.isConnected);
+});
+
+test('R4-PAGE-4: a document a read showed moving, gone since, is said gone - and the reads and the batch\'s Stop end', async () => {
+  let n = 0;
+  let phase = 1;
+  const { doc, timers, page } = liveView(path => {
+    if (path === bulk.UPLOAD_URL) return { status: 201, body: { id: ID(n += 1) } };
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf(phase === 1 ? [reading(1), reading(2)] : [processing(2)].map(item => ({ ...item, state: 'ready', state_label: 'Ready to review' })));
+    return listOf([]);
+  });
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('a.pdf'), file('b.pdf')]);
+  page.state.ui.attested = true;
+  await page.upload();
+  assert.ok(doc.slot.querySelector('[data-bulk="stopreads"]'));
+  phase = 2;  // document 1 destroyed (stopped and disposed of), document 2 ready
+  timers.length = 0;
+  await page.refresh(true);
+  assert.deepEqual({ reads: timers.length, gone: doc.slot.querySelector('tr[data-entry="0"]').text.includes('No longer among'),
+    stop: doc.slot.querySelector('[data-bulk="stopreads"]') !== null }, { reads: 0, gone: true, stop: false });
+});
+
+test('R4-PAGE-5: the insurance radio the person chose keeps the focus when its part is drawn again', async () => {
+  const { doc, page } = liveView(() => listOf([]));
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('a.pdf'), file('b.pdf')]);
+  const each = doc.slot.querySelector('input[name="bulkMode"][value="each"]');
+  each.focus();
+  each.checked = true;
+  page.onChange({ target: each });
+  assert.equal(doc.active?.getAttribute('value'), 'each');
+  assert.ok(doc.active.isConnected && doc.active.checked !== false);
+});
+
+test('R4-PAGE-7: a year typed short as three digits (10/14/202) stops the Confirm as any year not typed whole does', async () => {
+  assert.deepEqual(['0202-10-14', '0999-01-01', '0100-01-01'].map(bulk.dayText), ['', '', '']);
+  assert.equal(bulk.dayText('1999-01-01'), 'Jan 1, 1999', 'a whole year is read (the server judges its window)');
+  const { doc, reg, page } = liveView((path, init) => (path === bulk.DATES_URL
+    ? { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } }
+    : listOf([suggesting(1, '2026-09-15', 'Seen 09/15/2026'), suggesting(2, '2026-09-16', 'Seen 09/16/2026')])));
+  await page.renderView(doc.slot);
+  const odd = box(doc, ID(2));
+  odd.value = '0202-10-14';
+  odd.validity = { badInput: false };
+  page.onChange({ target: odd });
+  await page.confirm();
+  assert.equal(reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0);
+  assert.ok(doc.slot.innerHTML.includes(bulk.BAD_DATE_TEXT));
+  assert.ok(doc.active === odd, 'the box to finish is focused');
+});
+
+test('R4-QUEUE-2 and R4-MONEY-1 (page): the batch\'s Stop reaches every file still read, coded or held, and says what it could not stop', async () => {
+  let n = 0;
+  const { doc, reg, page } = liveView((path, init) => {
+    if (path === bulk.UPLOAD_URL) return { status: 201, body: { id: ID(n += 1) } };
+    if (path === bulk.DATES_URL) {
+      return { status: 200, body: { results: init.json.items.map((item, index) => (index === 2
+        ? { id: item.id, outcome: 'refused', error: 'Its coding review has ended.' } : { id: item.id, outcome: 'stopped' })) } };
+    }
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([reading(1), processing(2), held(3), suggesting(4, '2026-09-15', 'Seen 09/15/2026')]);
+    return listOf([]);
+  });
+  await page.renderView(doc.slot);
+  page.chooseFiles([1, 2, 3, 4].map(i => file(`${i}.pdf`)));
+  page.state.ui.attested = true;
+  await page.upload();
+  const stop = doc.slot.querySelector('[data-bulk="stopreads"]');
+  assert.equal(stop?.text.trim(), bulk.STOP_READS_TEXT);
+  page.onClick({ target: stop });
+  await pause();
+  assert.deepEqual(lastSent(reg), [ID(1), ID(2), ID(3)].map(id => ({ id, stop: true })), 'a file past its reading, or held, is stopped too');
+  assert.ok(reg.toasts.some(words => words.includes('2 stopped') && words.includes('1 could not be stopped: Its coding review has ended.')), reg.toasts.join(' | '));
+  // every file held for a paused reading: the batch's Stop is still offered
+  const ui = Object.assign(bulk.freshUi(), { canReview: true, entries: [{ status: 'uploaded', id: ID(3), name: '3.pdf', size: 1, insurance: 'unknown' }],
+    rows: [bulk.readRow(held(3))] });
+  assert.ok(bulk.actionsMarkup(ui).includes('data-bulk="stopreads"'));
+});
+
+test('DATE4-2 (page): a reading whose outcome is unknown says it waits for an operator\'s check - no Read again until then', () => {
+  const blocked = bulk.readRow(row(1, { date: { reason: 'unknown', again: false, checking: true, found: [], suggested: null } }));
+  const open = bulk.readRow(row(2, { date: { reason: 'unknown', again: true, found: [], suggested: null } }));
+  const ui = Object.assign(bulk.freshUi(), { canReview: true, pendingLoaded: true, pending: [blocked, open], listed: [blocked, open] });
+  const tree = dom(bulk.pendingMarkup(ui));
+  const said = id => tree.one(`li[data-pending="${id}"]`).text;
+  assert.ok(said(ID(1)).includes(bulk.REASONS.unknown) && said(ID(1)).includes(bulk.CHECK_NOTE) && !said(ID(1)).includes(bulk.AGAIN_NOTE));
+  assert.ok(said(ID(2)).includes(bulk.AGAIN_NOTE) && !said(ID(2)).includes(bulk.CHECK_NOTE));
+  assert.equal(tree.one('button[data-bulk="readagain"]').text, 'Read that date again', 'only the row that can be read again counts');
 });
