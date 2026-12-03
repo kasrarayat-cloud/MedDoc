@@ -335,11 +335,11 @@ def _record_field(record, name):
     return getattr(record, name, None)
 
 
-def enabled_template(template_id, version):
-    """(id, version, sha256) of the enabled template ``template_id`` at ``version`` (dictation.library, lane T), or None
-    for one that is not enabled - or whose record does not give its sha256 (a start never stores a template it cannot
-    name exactly)."""
-    for record in library.enabled_templates():
+def enabled_template(template_id, version, category):
+    """(id, version, sha256) of the template ``template_id`` at ``version`` that a practice of the category ``category``
+    is offered (dictation.library.offered, lane T; D562), or None for one it is not offered - or whose record does not
+    give its sha256 (a start never stores a template it cannot name exactly)."""
+    for record in library.enabled_templates(category):
         if _record_field(record, 'id') == template_id and _record_field(record, 'version') == version:
             digest = _record_field(record, 'sha256')
             if isinstance(digest, str) and _SHA256.fullmatch(digest):
@@ -379,7 +379,7 @@ def start(request, membership):
         printzone.zone()
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
-    chosen = enabled_template(template_id, version)
+    chosen = enabled_template(template_id, version, membership.workspace.category.slug)
     if chosen is None:
         _refuse(400, 'template_unavailable')
     now = timezone.now()

@@ -1,24 +1,33 @@
-"""Dictation's template library (lane T; BUILD-PLAN 2.2; SPEC 3.7 and DS-27 as revision 5 and D-DB-18 restrict them).
+"""Dictation's template library (lane T; BUILD-PLAN 2.2; SPEC 3.7 and DS-27 as revision 5 and D-DB-18 restrict them;
+D562's templates for every category, laneT's library extended in templates/TEMPLATES.md).
 
 A template is data, never logic: titles, speaking cues, instructions to the note writer and the questions a review asks
-(D441, D358; D4 R1). This module holds the format's validator (structure only), the loader and the enabled list.
+(D441, D358; D4 R1). This module holds the formats' validator (structure only), the loader and the lists a practice is
+offered.
 
 - load(template_id, version): one released template, validated, as a Template record; TemplateUnavailable otherwise.
-- enabled_templates(): the v1 templates a doctor may choose, in picker order (gi.colonoscopy@1, gi.egd@1).
-- other_templates(template): the enabled templates other than ``template`` (what the note writer is told of, and what
-  better_template may name).
+- offered(category): the (id, version) pairs a practice of the category ``category`` (its Category slug, the one
+  `manage.py dictation_access` reads) is offered, in picker order: its specialty's own templates, then the general set
+  every category is offered (D562: "Dictation should be for all medical categories"). Gastroenterology's own two are
+  revision 5's, unchanged (gi.colonoscopy@1, gi.egd@1).
+- enabled_templates(category): those templates, each validated; is_enabled(template_id, version, category).
+- other_templates(template, category): the templates the category is offered other than ``template`` (what the note
+  writer is told of, and what better_template may name).
 
 **Nothing is loaded or checked at import, and there is no Django system check** (D-DB-18, V1-D-11): a registered check
 runs for `manage.py check`, `migrate`, the test runner and `run_worker`, so one of Dictation's could stop CPT Studio. A
-broken file fails DS-27's tests in CI instead (tests/test_dictation_library.py), and at run time the loader validates a
-template the first time Dictation uses it, refusing inside Dictation with TemplateUnavailable, whose words are the
-sentence a doctor may be shown; the rule it broke is in `.reason`, fixed words that hold no template text.
+broken file fails DS-27's tests in CI instead (tests/test_dictation_library.py, tests/test_dictation_templates.py), and at
+run time the loader validates a template the first time Dictation uses it, refusing inside Dictation with
+TemplateUnavailable, whose words are the sentence a doctor may be shown; the rule it broke is in `.reason`, fixed words
+that hold no template text.
 
 **Released files are never edited** (SPEC 3.7, D4 R9): a change is a new version. LEDGER.json lists each released
 `id@version` with the sha256 of its canonical JSON (the template's identity, which Dictation.template_sha256 records), the
 sha256 of the file's bytes, and its release date; the loader refuses a file whose bytes or content do not match its row.
 
-The format, `dictation-template@1`, as revision 5 restricts SPEC 3.7 (every key required, none optional):
+Two formats, every key of each required, none optional:
+
+`dictation-template@1`, as revision 5 restricts SPEC 3.7 (gastroenterology's two released templates; unchanged):
 - template: schema, id, version, specialty, kind, form, title, print_title, goes_to_coding, standards, typed_fields,
   dictate_lines (the Dictate screen's two lines: V1-D-21, V1-D-26), sedation_elsewhere (V1-D-26's third answer to the
   sedation-time question: the fact it is offered on, the words of the choice and the fixed line it prints), sections,
@@ -30,7 +39,24 @@ The format, `dictation-template@1`, as revision 5 restricts SPEC 3.7 (every key 
   not_applicable: DS-D-16), ask (the question), label (what a fixed answer line prints), why (one line of reason).
 Refused, beyond any unknown or missing key: `kind: letter`, `form: letter`, `fixed_text`, `alt_titles`, `mode: tidy`, the
 `by_organ` and `table` shapes, a `parts` or `part` field, and a typed field outside the Dictate screen's six (V1-D-1, -2,
--3, -8, -25; DS-D-17).
+-3, -8, -25; DS-D-17). A @1 template's clinician line prints "Endoscopist" (V1-D-3's endoscopist line): its format fixes
+it, so its record's clinician_label is ENDOSCOPIST and its file carries no such key.
+
+`dictation-template@2`, @1 widened for every category and nothing else (D562):
+- the keys of @1 and `clinician_label`, the label of the header line that prints the name to print ("Surgeon",
+  "Clinician"): words only - a capital letter, then lowercase letters and single spaces;
+- `specialty`: `general` (the set every category is offered) or one of the five category slugs;
+- the id's first part names the specialty (ID_PREFIX: `general.`, `gi.`, `neuro.`, `ortho.`, `vein.`, `bariatric.`);
+- `sedation_elsewhere` is null for a template with no sedation-time question, else @1's object;
+- `kind: letter` is a note that is signed and printed and never coded: `goes_to_coding` false for a letter and true for
+  every other kind (SPEC 3.7); a letter's facts are of kind `letter`, every other template's `coding` or `quality`. Its
+  form is the one form printed, `report`: there is no letter form, no `fixed_text` and no tidy section, so a letter is
+  dictated whole, greeting and closing included;
+- every kind ends with an optional "Additional comments" section and has a required one;
+- the fixed lines - the print title, each section title, each fact label, the clinician label, and the sedation
+  choice's words and line - hold no digit; a title, label or clinician label holds no colon and does not end as a
+  sentence ('.', '?', '!'), so it can only name, never state (characters only: no word is read here; the test that no
+  fixed line asserts a clinical fact is tests/test_dictation_templates.py's).
 """
 from __future__ import annotations
 
@@ -45,10 +71,28 @@ from pathlib import Path, PurePosixPath
 LIBRARY = Path(__file__).resolve().parent / 'library'
 LEDGER_NAME = 'LEDGER.json'
 FORMAT = 'dictation-template@1'
+FORMAT_2 = 'dictation-template@2'
+FORMATS = (FORMAT, FORMAT_2)
 LEDGER_FORMAT = 'dictation-template-ledger@1'
-# The enabled templates, in the picker's order (V1-D-1). No template is preselected: the page's control starts empty
-# (V1-D-21), so this order is only the order the choices are drawn in.
-ENABLED = (('gi.colonoscopy', 1), ('gi.egd', 1))
+
+GENERAL = 'general'
+# What a practice is offered, by its Category slug (provision.SPECIALTIES; D558 named the last two), in the picker's
+# order; then the general set, offered to every category (D562). No template is preselected: the page's control starts
+# empty (V1-D-21), so this order is only the order the choices are drawn in. Gastroenterology's row is revision 5's
+# ENABLED (V1-D-1), unchanged.
+OFFERED = {
+    'gastroenterology': (('gi.colonoscopy', 1), ('gi.egd', 1)),
+    'neurosurgery': (('neuro.lumbar_spine', 1), ('neuro.acdf', 1), ('neuro.cranial', 1), ('neuro.office_visit', 1)),
+    'orthopedic-surgery': (('ortho.arthroscopy', 1), ('ortho.arthroplasty', 1), ('ortho.fracture_fixation', 1),
+                           ('ortho.joint_injection', 1), ('ortho.office_visit', 1)),
+    'vascular-surgery-vein': (('vein.consultation', 1), ('vein.duplex', 1), ('vein.thermal_ablation', 1),
+                              ('vein.nonthermal_ablation', 1), ('vein.sclerotherapy', 1), ('vein.phlebectomy', 1)),
+    'bariatrics-weight-loss': (('bariatric.weight_management', 1), ('bariatric.endoscopic_sleeve', 1),
+                               ('bariatric.sleeve_gastrectomy', 1), ('bariatric.gastric_bypass', 1),
+                               ('bariatric.follow_up', 1)),
+}
+GENERAL_SET = (('general.consultation', 1), ('general.follow_up', 1), ('general.procedure', 1),
+               ('general.postoperative', 1), ('general.letter', 1))
 
 UNAVAILABLE = 'This note type cannot be used right now, so nothing was changed.'
 
@@ -58,21 +102,32 @@ TYPED_FIELDS = ('patient', 'date_of_birth', 'date_of_service', 'place_of_service
 
 TEMPLATE_KEYS = ('schema', 'id', 'version', 'specialty', 'kind', 'form', 'title', 'print_title', 'goes_to_coding',
                  'standards', 'typed_fields', 'dictate_lines', 'sedation_elsewhere', 'sections', 'facts')
+TEMPLATE_KEYS_2 = TEMPLATE_KEYS + ('clinician_label',)
 SECTION_KEYS = ('key', 'title', 'required', 'movable', 'shape', 'mode', 'speak', 'instruct')
 FACT_KEYS = ('key', 'kind', 'scope', 'section', 'applies', 'ask', 'label', 'why')
 ELSEWHERE_KEYS = ('fact', 'choice', 'line')
 LEDGER_KEYS = ('schema', 'released')
 LEDGER_ROW_KEYS = ('template', 'file', 'sha256', 'file_sha256', 'released')
 
-SPECIALTIES = ('gastroenterology',)
+SPECIALTIES = ('gastroenterology',)  # @1's
+SPECIALTIES_2 = (GENERAL, 'gastroenterology', 'neurosurgery', 'orthopedic-surgery', 'vascular-surgery-vein',
+                 'bariatrics-weight-loss')
+FOLDERS = SPECIALTIES_2  # the library's folders: one per specialty a template may name
+ID_PREFIX = {GENERAL: 'general', 'gastroenterology': 'gi', 'neurosurgery': 'neuro', 'orthopedic-surgery': 'ortho',
+             'vascular-surgery-vein': 'vein', 'bariatrics-weight-loss': 'bariatric'}
 KINDS = ('procedure', 'visit')
+KINDS_2 = ('procedure', 'visit', 'letter')
+LETTER = 'letter'
 FORMS = ('report',)
 SHAPES = ('paragraphs', 'numbered')
 MODES = ('exact',)
 FACT_KINDS = ('coding', 'quality')
+FACT_KINDS_2 = ('coding', 'quality', 'letter')
 SCOPES = ('note', 'finding')
 DICTATE_LINES = 2
 ADDITIONAL_TITLE = 'Additional comments'
+# The clinician line's label of a @1 template: V1-D-3's endoscopist line (the format fixes it; see the module).
+ENDOSCOPIST = 'Endoscopist'
 
 # Keys and values of SPEC 3.7's format that revision 5 takes out of v1, each refused with its reason, ahead of the
 # generic "unknown key" refusal, so a fixture shows which rule it broke.
@@ -92,10 +147,26 @@ NOT_IN_V1_VALUES = {
     ('shape', 'by_organ'): 'shape by_organ: upper endoscopy findings are numbered in v1 (V1-D-8)',
     ('shape', 'table'): 'shape table: no table sections in v1 (DS-D-17)',
 }
+# @2 keeps every one of them out but the letter kind (see the module).
+NOT_IN_V2_KEYS = {
+    'fixed_text': 'fixed_text is not built: a letter is dictated whole, its greeting and closing included (@2)',
+    'alt_titles': NOT_IN_V1_KEYS['alt_titles'],
+    'parts': NOT_IN_V1_KEYS['parts'],
+    'part': NOT_IN_V1_KEYS['part'],
+    'groups': NOT_IN_V1_KEYS['groups'],
+    'table_columns': NOT_IN_V1_KEYS['table_columns'],
+    'composes': NOT_IN_V1_KEYS['composes'],
+}
+NOT_IN_V2_VALUES = {
+    ('form', 'letter'): 'form letter: there is one printed form, so a letter prints in the report form (@2)',
+    ('mode', 'tidy'): NOT_IN_V1_VALUES[('mode', 'tidy')],
+    ('shape', 'by_organ'): 'shape by_organ: no organ headings in v1 (V1-D-8)',
+    ('shape', 'table'): NOT_IN_V1_VALUES[('shape', 'table')],
+}
 
 LIMITS = {'id': 60, 'title': 40, 'print_title': 60, 'standard': 40, 'key': 40, 'section_title': 60, 'speak': 120,
           'instruct': 600, 'applies': 200, 'ask': 160, 'label': 40, 'why': 200, 'dictate_line': 160, 'choice': 160,
-          'line': 160}
+          'line': 160, 'clinician_label': 40}
 MAX_FILE_BYTES = 256 * 1024
 MAX_VERSION = 999
 ID_SHAPE = re.compile(r'[a-z]+(\.[a-z_]+)+\Z')
@@ -103,6 +174,11 @@ KEY_SHAPE = re.compile(r'[a-z][a-z_]*\Z')
 STANDARD_SHAPE = re.compile(r'[A-Z][A-Z0-9.-]*\Z')
 DATE_SHAPE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}\Z')
 SHA_SHAPE = re.compile(r'[0-9a-f]{64}\Z')
+# @2's clinician label: words only, so the header line it labels names a role and can state nothing.
+LABEL_SHAPE = re.compile(r'[A-Z][a-z]+( [a-z]+)*\Z')
+# @2's fixed lines: no digit in any script (a number on a fixed line would be a count, a dose, a time or a size)
+DIGIT = re.compile(r'\d')
+SENTENCE_ENDS = ('.', '?', '!')
 # A CPT or HCPCS shape anywhere in a template (SPEC 3.7): five digits standing alone, or a letter then four digits
 # (45385, G0105). Any script's digits and letters count, so a code cannot be written in other numerals.
 FIVE_DIGITS = re.compile(r'(?<!\d)\d{5}(?!\d)')
@@ -130,6 +206,23 @@ class TemplateUnavailable(Exception):
     def __init__(self, reason: str):
         super().__init__(UNAVAILABLE)
         self.reason = reason
+
+
+@dataclass(frozen=True)
+class _Rules:
+    """One format's allowed sets and its named refusals."""
+    template_keys: tuple
+    specialties: tuple
+    kinds: tuple
+    fact_kinds: tuple
+    not_in_keys: dict
+    not_in_values: dict
+
+
+RULES = {
+    FORMAT: _Rules(TEMPLATE_KEYS, SPECIALTIES, KINDS, FACT_KINDS, NOT_IN_V1_KEYS, NOT_IN_V1_VALUES),
+    FORMAT_2: _Rules(TEMPLATE_KEYS_2, SPECIALTIES_2, KINDS_2, FACT_KINDS_2, NOT_IN_V2_KEYS, NOT_IN_V2_VALUES),
+}
 
 
 @dataclass(frozen=True)
@@ -185,10 +278,12 @@ class Template:
     standards: tuple
     typed_fields: tuple
     dictate_lines: tuple
-    sedation_elsewhere: SedationElsewhere
+    sedation_elsewhere: SedationElsewhere | None  # None: a @2 template with no sedation-time question
     sections: tuple
     facts: tuple
     _canonical: bytes
+    format: str = FORMAT
+    clinician_label: str = ENDOSCOPIST  # the clinician line's label: @2's own; ENDOSCOPIST for every @1 template
 
     @property
     def ref(self) -> str:
@@ -300,14 +395,15 @@ def _walk_text(value, where):
             _walk_text(item, f'{where}[{index}]')
 
 
-def _object(value, keys, where):
-    """``value`` as an object holding exactly ``keys``: a key revision 5 took out of v1 is refused with its reason,
-    then any other unknown key, then any missing one."""
+def _object(value, keys, where, not_in=None):
+    """``value`` as an object holding exactly ``keys``: a key its format takes out (``not_in``, @1's by default) is
+    refused with its reason, then any other unknown key, then any missing one."""
+    not_in = NOT_IN_V1_KEYS if not_in is None else not_in
     if not isinstance(value, dict):
         raise TemplateRefused(f'{where} is not an object')
     for key in value:
-        if key in NOT_IN_V1_KEYS and key not in keys:
-            raise TemplateRefused(f'{where} has {key!r}: {NOT_IN_V1_KEYS[key]}')
+        if key in not_in and key not in keys:
+            raise TemplateRefused(f'{where} has {key!r}: {not_in[key]}')
     unknown = [key for key in value if key not in keys]
     if unknown:
         raise TemplateRefused(f'{where} has an unknown key {unknown[0]!r}')
@@ -317,9 +413,10 @@ def _object(value, keys, where):
     return value
 
 
-def _choice(value, allowed, name, where):
-    if (name, value) in NOT_IN_V1_VALUES:
-        raise TemplateRefused(f'{where} has {NOT_IN_V1_VALUES[(name, value)]}')
+def _choice(value, allowed, name, where, not_in=None):
+    not_in = NOT_IN_V1_VALUES if not_in is None else not_in
+    if isinstance(value, str) and (name, value) in not_in:
+        raise TemplateRefused(f'{where} has {not_in[(name, value)]}')
     if not isinstance(value, str) or value not in allowed:
         raise TemplateRefused(f'{where}.{name} is {value!r}, outside {", ".join(allowed)}')
     return value
@@ -352,23 +449,49 @@ def _key(value, where):
     return value
 
 
+def _names_only(value, where):
+    """@2's rule for a fixed line that names: no digit, no colon, and no sentence end (see the module)."""
+    if DIGIT.search(value):
+        raise TemplateRefused(f'{where} holds a digit: a fixed line names, it never counts or measures (@2)')
+    if ':' in value:
+        raise TemplateRefused(f'{where} holds a colon: a fixed line names, it never states (@2)')
+    if value.endswith(SENTENCE_ENDS):
+        raise TemplateRefused(f'{where} ends as a sentence: a fixed line names, it never states (@2)')
+    return value
+
+
 def validate(data) -> None:
-    """Refuse ``data`` (a parsed template) unless it is a valid v1 `dictation-template@1` (see the module); raises
+    """Refuse ``data`` (a parsed template) unless it is a valid `dictation-template@1` or `@2` (see the module); raises
     TemplateRefused naming the first rule broken. Structure only: no clinical word is read."""
-    _object(data, TEMPLATE_KEYS, 'the template')
+    second = isinstance(data, dict) and data.get('schema') == FORMAT_2
+    rules = RULES[FORMAT_2 if second else FORMAT]
+    _object(data, rules.template_keys, 'the template', rules.not_in_keys)
     _walk_text(data, 'the template')
-    if data['schema'] != FORMAT:
-        raise TemplateRefused(f'the template\'s schema is not {FORMAT}')
+    if data['schema'] not in FORMATS:
+        raise TemplateRefused(f'the template\'s schema is not {FORMAT} or {FORMAT_2}')
     if not isinstance(data['id'], str) or not ID_SHAPE.match(data['id']) or len(data['id']) > LIMITS['id']:
         raise TemplateRefused('the template\'s id is not of the form specialty.name')
     if type(data['version']) is not int or not 1 <= data['version'] <= MAX_VERSION:
         raise TemplateRefused(f'the template\'s version is not a whole number from 1 to {MAX_VERSION}')
-    _choice(data['specialty'], SPECIALTIES, 'specialty', 'the template')
-    kind = _choice(data['kind'], KINDS, 'kind', 'the template')
-    _choice(data['form'], FORMS, 'form', 'the template')
+    specialty = _choice(data['specialty'], rules.specialties, 'specialty', 'the template', rules.not_in_values)
+    if second and data['id'].split('.')[0] != ID_PREFIX[specialty]:
+        raise TemplateRefused(f'the template\'s id does not start with {ID_PREFIX[specialty]}., its specialty\'s prefix')
+    kind = _choice(data['kind'], rules.kinds, 'kind', 'the template', rules.not_in_values)
+    _choice(data['form'], FORMS, 'form', 'the template', rules.not_in_values)
     _text(data['title'], 'title', 'the template\'s title')
     _text(data['print_title'], 'print_title', 'the template\'s print_title')
-    if data['goes_to_coding'] is not True:
+    if second:
+        _names_only(data['title'], 'the template\'s title')
+        _names_only(data['print_title'], 'the template\'s print_title')
+        if kind == LETTER and data['goes_to_coding'] is not False:
+            raise TemplateRefused('the template\'s goes_to_coding is not false: a letter is never coded (SPEC 3.7)')
+        if kind != LETTER and data['goes_to_coding'] is not True:
+            raise TemplateRefused('the template\'s goes_to_coding is not true: every note but a letter is coded')
+        label = _text(data['clinician_label'], 'clinician_label', 'the template\'s clinician_label')
+        if not LABEL_SHAPE.match(label):
+            raise TemplateRefused('the template\'s clinician_label is not a label of words (a capital, then lowercase '
+                                  'letters and single spaces)')
+    elif data['goes_to_coding'] is not True:
         raise TemplateRefused('the template\'s goes_to_coding is not true: every v1 note is coded (V1-D-1 has no '
                               'letter)')
     standards = data['standards']
@@ -404,18 +527,20 @@ def validate(data) -> None:
     section_shapes = {}
     for index, section in enumerate(sections):
         where = f'sections[{index}]'
-        _object(section, SECTION_KEYS, where)
+        _object(section, SECTION_KEYS, where, rules.not_in_keys)
         key = _key(section['key'], f'{where}.key')
         if key in section_shapes:
             raise TemplateRefused(f'two sections have the key {key!r}')
         _text(section['title'], 'section_title', f'{where}.title')
+        if second:
+            _names_only(section['title'], f'{where}.title')
         _flag(section['required'], f'{where}.required')
         _flag(section['movable'], f'{where}.movable')
-        section_shapes[key] = _choice(section['shape'], SHAPES, 'shape', where)
-        _choice(section['mode'], MODES, 'mode', where)
+        section_shapes[key] = _choice(section['shape'], SHAPES, 'shape', where, rules.not_in_values)
+        _choice(section['mode'], MODES, 'mode', where, rules.not_in_values)
         _text(section['speak'], 'speak', f'{where}.speak')
         _text(section['instruct'], 'instruct', f'{where}.instruct')
-    if kind in KINDS:
+    if kind in rules.kinds:
         if not any(section['required'] for section in sections):
             raise TemplateRefused(f'a {kind} template has no required section')
         last = sections[-1]
@@ -433,14 +558,17 @@ def validate(data) -> None:
     fact_scopes = {}
     for index, fact in enumerate(facts):
         where = f'facts[{index}]'
-        _object(fact, FACT_KEYS, where)
+        _object(fact, FACT_KEYS, where, rules.not_in_keys)
         key = _key(fact['key'], f'{where}.key')
         if key in fact_scopes:
             raise TemplateRefused(f'two facts have the key {key!r}')
-        if fact['kind'] == 'letter':
+        if not second and fact['kind'] == 'letter':
             raise TemplateRefused(f'{where} has kind letter: letters are not in v1 (V1-D-1)')
-        _choice(fact['kind'], FACT_KINDS, 'kind', where)
-        scope = _choice(fact['scope'], SCOPES, 'scope', where)
+        fact_kind = _choice(fact['kind'], rules.fact_kinds, 'kind', where, rules.not_in_values)
+        if second and (fact_kind == LETTER) != (kind == LETTER):
+            raise TemplateRefused(f'{where} has kind {fact_kind}: a letter\'s facts are of kind letter, and only a '
+                                  f'letter\'s (@2)')
+        scope = _choice(fact['scope'], SCOPES, 'scope', where, rules.not_in_values)
         section_key = fact['section']
         if section_key not in section_shapes:
             raise TemplateRefused(f'{where} names a section the template does not have: {section_key!r}')
@@ -449,10 +577,14 @@ def validate(data) -> None:
         _text(fact['applies'], 'applies', f'{where}.applies', may_be_empty=True)
         _text(fact['ask'], 'ask', f'{where}.ask')
         _text(fact['label'], 'label', f'{where}.label')
+        if second:
+            _names_only(fact['label'], f'{where}.label')
         _text(fact['why'], 'why', f'{where}.why')
         fact_scopes[key] = (scope, section_key)
 
-    elsewhere = _object(data['sedation_elsewhere'], ELSEWHERE_KEYS, 'sedation_elsewhere')
+    if second and data['sedation_elsewhere'] is None:
+        return
+    elsewhere = _object(data['sedation_elsewhere'], ELSEWHERE_KEYS, 'sedation_elsewhere', rules.not_in_keys)
     named = elsewhere['fact']
     if named not in fact_scopes:
         raise TemplateRefused('sedation_elsewhere names a fact the template does not have')
@@ -462,21 +594,28 @@ def validate(data) -> None:
     _text(elsewhere['line'], 'line', 'sedation_elsewhere.line')
     if elsewhere['choice'] == elsewhere['line']:
         raise TemplateRefused('sedation_elsewhere\'s choice and line are the same words')
+    if second:
+        for name in ('choice', 'line'):
+            if DIGIT.search(elsewhere[name]):
+                raise TemplateRefused(f'sedation_elsewhere.{name} holds a digit: a fixed line never counts or measures '
+                                      f'(@2)')
 
 
 def build(data, digest: str) -> Template:
     """The Template record of validated ``data`` whose canonical sha256 is ``digest``."""
     elsewhere = data['sedation_elsewhere']
+    second = data['schema'] == FORMAT_2
     return Template(
         id=data['id'], version=data['version'], sha256=digest, specialty=data['specialty'], kind=data['kind'],
         form=data['form'], title=data['title'], print_title=data['print_title'],
         goes_to_coding=data['goes_to_coding'], standards=tuple(data['standards']),
         typed_fields=tuple(data['typed_fields']), dictate_lines=tuple(data['dictate_lines']),
-        sedation_elsewhere=SedationElsewhere(fact=elsewhere['fact'], choice=elsewhere['choice'],
-                                             line=elsewhere['line']),
+        sedation_elsewhere=None if elsewhere is None else SedationElsewhere(
+            fact=elsewhere['fact'], choice=elsewhere['choice'], line=elsewhere['line']),
         sections=tuple(Section(**{key: section[key] for key in SECTION_KEYS}) for section in data['sections']),
         facts=tuple(Fact(**{key: fact[key] for key in FACT_KEYS}) for fact in data['facts']),
-        _canonical=canonical(data))
+        _canonical=canonical(data), format=data['schema'],
+        clinician_label=data['clinician_label'] if second else ENDOSCOPIST)
 
 
 def parse(raw: bytes, *, specialty: str | None = None, file_name: str | None = None) -> Template:
@@ -523,7 +662,7 @@ def read_ledger(root: Path | None = None) -> dict:
             raise TemplateRefused(f'{where} does not name an id@version')
         path = row['file']
         parts = PurePosixPath(path).parts if isinstance(path, str) else ()
-        if (len(parts) != 2 or parts[0] not in SPECIALTIES or parts[1] != f'{ref}.json'
+        if (len(parts) != 2 or parts[0] not in FOLDERS or parts[1] != f'{ref}.json'
                 or str(PurePosixPath(*parts)) != path):
             raise TemplateRefused(f'{where} names a file that is not <specialty>/<id>@<version>.json')
         for name in ('sha256', 'file_sha256'):
@@ -582,17 +721,31 @@ def load(template_id, version) -> Template:
         return _loaded.setdefault(key, template)
 
 
-def enabled_templates() -> tuple:
-    """The enabled templates, in picker order (ENABLED), each validated; TemplateUnavailable when any of them cannot be
-    used, so no screen offers a list with one silently missing."""
-    return tuple(load(template_id, version) for template_id, version in ENABLED)
+def offered(category) -> tuple:
+    """The (id, version) pairs a practice of the category ``category`` (its Category slug) is offered, in picker order:
+    its specialty's own (OFFERED), then the general set (GENERAL_SET), which every category is offered. A category with
+    no row of its own is offered the general set alone. TemplateUnavailable when no category is given: no list is
+    guessed for a practice the caller could not name."""
+    if not isinstance(category, str) or not category:
+        raise TemplateUnavailable('no practice category was given')
+    return OFFERED.get(category, ()) + GENERAL_SET
 
 
-def is_enabled(template_id, version) -> bool:
-    return (template_id, version) in ENABLED
+def enabled_templates(category) -> tuple:
+    """The templates ``category`` is offered, in picker order (offered), each validated; TemplateUnavailable when any of
+    them cannot be used, so no screen offers a list with one silently missing."""
+    return tuple(load(template_id, version) for template_id, version in offered(category))
 
 
-def other_templates(template: Template) -> tuple:
-    """The enabled templates other than ``template`` (another id), in picker order: the ones the note writer is told of
-    and the only ones its better_template may name (SPEC:1191 as revision 5 amends it)."""
-    return tuple(other for other in enabled_templates() if other.id != template.id)
+def is_enabled(template_id, version, category) -> bool:
+    """Whether ``template_id`` at ``version`` is offered to ``category``; False for a category no list is made for."""
+    try:
+        return (template_id, version) in offered(category)
+    except TemplateUnavailable:
+        return False
+
+
+def other_templates(template: Template, category) -> tuple:
+    """The templates ``category`` is offered other than ``template`` (another id), in picker order: the ones the note
+    writer is told of and the only ones its better_template may name (SPEC:1191 as revision 5 amends it)."""
+    return tuple(other for other in enabled_templates(category) if other.id != template.id)

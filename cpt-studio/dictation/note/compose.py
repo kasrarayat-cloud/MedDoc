@@ -68,10 +68,11 @@ def template_record(template_id, version):
         return None
 
 
-def other_templates(chosen_id) -> dict:
-    """{id: print title} of the enabled templates other than ``chosen_id`` (N10, V1-D-21)."""
+def other_templates(chosen_id, category) -> dict:
+    """{id: print title} of the templates a practice of the category ``category`` is offered other than ``chosen_id``
+    (N10, V1-D-21; D562)."""
     try:
-        enabled = list(library.enabled_templates())
+        enabled = list(library.enabled_templates(category))
     except Exception as refused:  # without the list a named template cannot be offered: the fit stays a misfit
         log.warning('the enabled note templates could not be read (%s)', type(refused).__name__)
         return {}
@@ -114,13 +115,14 @@ def load(dictation, *, draft=None):
     membership = membership_of(dictation)
     name_row = print_name_of(membership)
     author = membership.user if membership is not None else None
-    workspace = house_models.Workspace.objects.only('name').get(pk=dictation.workspace_id)
+    workspace = (house_models.Workspace.objects.select_related('category').only('name', 'category__slug')
+                 .get(pk=dictation.workspace_id))
     transcript = dm.TranscriptVersion.objects.only('segments').get(pk=draft.transcript_id)
     evaluation = checks.evaluate(
         template_record(draft.template_id, draft.template_version), draft.answer, transcript.segments,
         acts=acts_of(draft), typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
         username=author.get_username() if author is not None else '',
-        other_templates=other_templates(draft.template_id), practice_name=workspace.name)
+        other_templates=other_templates(draft.template_id, workspace.category.slug), practice_name=workspace.name)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
     return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership)

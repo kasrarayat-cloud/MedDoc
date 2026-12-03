@@ -1,0 +1,591 @@
+"""D562's templates, for every category (templates/TEMPLATES.md; DICTATION-SPEC 3.7 and 2.4; the owner's 2026-12-03
+direction "Dictaiton should be for all medical categories").
+
+Each test names the bad shape it fails on:
+- a released template the loader, the validator or lane N's answer schema refuses (every one, gastroenterology's two
+  included, loads and validates as it is offered);
+- a template offered to the wrong category: a practice is offered its own specialty's templates, then the general set,
+  and nothing else, by its Category slug (dictation.library.offered); gastroenterology's two unchanged;
+- a fixed line - a print title, a section title, a fact label, the clinician label, the sedation line - that asserts a
+  fact the doctor did not dictate: SPEC 3.7, "Settings change wording and order, never facts", and D3 4.3, no "normal"
+  block. The product holds no word list (SPEC 2.4: its validator reads characters only, and refuses a digit, a colon or a
+  sentence's end on a @2 fixed line); this test holds the words: ASSERTING below, read against every template's fixed
+  lines, and shown to refuse planted ones;
+- an instruction that invites the writer to add what was not said;
+- a template missing an element its standard requires (REQUIRED below: the sections, each a dictated part, and the
+  questions each template must carry);
+- each rule of the format's second version broken once, from a valid @2 template;
+- a fixture (tests/dictation_template_fixtures.py) whose segments the confirmation would cut otherwise, or that lane N's
+  reader refuses;
+- lane N reading the clinician label or the coding flag wrongly; the start, Write it again and the note stage taking a
+  template the practice is not offered; the access command refusing a category the general set serves.
+Synthetic data only.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import re
+import shutil
+import tempfile
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from django.test import SimpleTestCase, TestCase, override_settings
+
+from dictation import library
+from dictation import models as dm
+from dictation import views
+from dictation.management.commands import dictation_access as access_command
+from dictation.note import checks, prompt, replay_answers
+from dictation.note import schema as note_schema
+from tests import dictation_support as ds
+from tests import dictation_template_fixtures as fixtures
+from tests.test_dictation_api import doctor_client, typed
+from tests.test_frontend import PLAIN_STATIC
+
+GI = 'gastroenterology'
+CATEGORIES = ('gastroenterology', 'neurosurgery', 'orthopedic-surgery', 'vascular-surgery-vein', 'bariatrics-weight-loss')
+# The brief (D562), category by category, in picker order; then the general set every category is offered.
+GENERAL = ['general.consultation', 'general.follow_up', 'general.procedure', 'general.postoperative', 'general.letter']
+OWN = {
+    'gastroenterology': ['gi.colonoscopy', 'gi.egd'],
+    'neurosurgery': ['neuro.lumbar_spine', 'neuro.acdf', 'neuro.cranial', 'neuro.office_visit'],
+    'orthopedic-surgery': ['ortho.arthroscopy', 'ortho.arthroplasty', 'ortho.fracture_fixation', 'ortho.joint_injection',
+                           'ortho.office_visit'],
+    'vascular-surgery-vein': ['vein.consultation', 'vein.duplex', 'vein.thermal_ablation', 'vein.nonthermal_ablation',
+                              'vein.sclerotherapy', 'vein.phlebectomy'],
+    'bariatrics-weight-loss': ['bariatric.weight_management', 'bariatric.endoscopic_sleeve',
+                               'bariatric.sleeve_gastrectomy', 'bariatric.gastric_bypass', 'bariatric.follow_up'],
+}
+GI_PINS = {'gi.colonoscopy': '808ea00db9409be2bb6abf765a44e8ecb9add6028b3784acf53840209c7ffa52',
+           'gi.egd': '7927bd7dfe11dd26283a8792d6f8e2d13d8530e7e812d6cc31da159a08dcef0f'}
+
+# What a fixed line may never say (this test's word list; never the product's): a negative or a normal, an outcome, an
+# act done, a side, a unit, a count, a drug, or a verb that makes a name a statement. A fixed line names a part of the
+# note; the doctor's dictation, or his own answer beside the label, says what happened.
+ASSERTING = frozenset((
+    # negatives and normals
+    'no', 'none', 'not', 'nil', 'without', 'negative', 'normal', 'normally', 'unremarkable', 'wnl', 'denies', 'denied',
+    'absent', 'intact', 'clear', 'benign', 'stable', 'unchanged', 'resolved', 'healed', 'healing', 'free',
+    # outcomes
+    'tolerated', 'uneventful', 'uneventfully', 'uncomplicated', 'successful', 'successfully', 'well', 'good',
+    'excellent', 'adequate', 'satisfactory', 'complete', 'completed', 'fine', 'routine',
+    # acts done
+    'performed', 'obtained', 'administered', 'achieved', 'confirmed', 'verified', 'reviewed', 'discussed',
+    'documented', 'signed', 'marked', 'sent', 'removed', 'placed', 'injected', 'prescribed', 'ordered', 'done',
+    'treated', 'repaired', 'closed', 'drained', 'excised', 'biopsied', 'retrieved', 'achieved', 'used',
+    # sides, units, counts
+    'left', 'right', 'bilateral', 'unilateral', 'mg', 'mcg', 'ml', 'cc', 'cm', 'mm', 'kg', 'units', 'milligrams',
+    'milliliters', 'centimeters', 'millimeters', 'minutes', 'hours', 'zero', 'one', 'two', 'three', 'four', 'five',
+    'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'hundred', 'single', 'double',
+    # drugs
+    'lidocaine', 'bupivacaine', 'ropivacaine', 'propofol', 'fentanyl', 'midazolam', 'ketamine', 'heparin', 'cefazolin',
+    'vancomycin', 'polidocanol', 'tetradecyl', 'cyanoacrylate', 'triamcinolone', 'methylprednisolone',
+    'dexamethasone', 'epinephrine', 'aspirin', 'enoxaparin', 'semaglutide', 'phentermine', 'metformin',
+    # verbs that make a name a statement
+    'is', 'was', 'were', 'are', 'has', 'had', 'have',
+))
+# The sedation line and its choice are the doctor's own answer, and print only when he chooses it ("My moderate sedation
+# is documented in the other procedure note"): they may state that act, never a drug, a dose, a time, a side or a
+# negative.
+LINE_ASSERTING = frozenset(word for word in ASSERTING
+                           if word not in ('documented', 'is', 'was', 'were', 'are', 'has', 'had', 'have'))
+
+
+def asserting(text, words=ASSERTING) -> list:
+    """The words of ``text`` a fixed line may not hold, in order (empty: it only names). Two words offered as a choice
+    ("Open or closed") name the question and assert neither, so they are read as one name."""
+    named = re.sub(r'\b[a-z]+ or [a-z]+\b', ' ', text.lower())
+    return [word for word in re.findall(r'[a-z]+', named) if word in words]
+
+
+def released():
+    return [library.load(ref.split('@')[0], int(ref.split('@')[1])) for ref in library.read_ledger()]
+
+
+def d562():
+    return [template for template in released() if template.format == library.FORMAT_2]
+
+
+def fixed_lines(template) -> list:
+    """(where, text, words) of each fixed line of ``template``: what prints whatever the doctor dictates (the print
+    title, each section title, the clinician label) or only beside his own answer (each fact's label, the sedation line
+    and its choice)."""
+    lines = [('print_title', template.print_title, ASSERTING), ('title', template.title, ASSERTING),
+             ('clinician_label', template.clinician_label, ASSERTING)]
+    lines += [(f'section {section.key}', section.title, ASSERTING) for section in template.sections]
+    lines += [(f'label {fact.key}', fact.label, ASSERTING) for fact in template.facts]
+    if template.sedation_elsewhere is not None:
+        lines += [('sedation line', template.sedation_elsewhere.line, LINE_ASSERTING),
+                  ('sedation choice', template.sedation_elsewhere.choice, LINE_ASSERTING)]
+    return lines
+
+
+class LibraryCase(SimpleTestCase):
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+
+# --- every template loads, validates and builds what the note writer is sent ----------------------------------------
+
+class EveryTemplateLoadsTests(LibraryCase):
+    def test_every_released_template_loads_validates_and_builds_its_schema_and_text_in_each_category_it_is_offered(self):
+        templates = released()
+        self.assertEqual(len(templates), 27)  # gastroenterology's two and D562's twenty-five
+        for template in templates:
+            with self.subTest(template=template.ref):
+                library.validate(template.as_data())
+                self.assertEqual(template.sha256, library.sha256_hex(library.canonical(template.as_data())))
+                categories = [category for category in CATEGORIES if (template.id, 1) in library.offered(category)]
+                self.assertTrue(categories, 'offered to no category')
+                for category in categories:
+                    others = library.other_templates(template, category)
+                    schema = note_schema.answer_schema(template, tuple(other.id for other in others))
+                    self.assertEqual(schema['properties']['sections']['items']['properties']['section']['enum'],
+                                     [section.key for section in template.sections])
+                    self.assertEqual(schema['properties']['template_fit']['properties']['better_template']['enum'],
+                                     [''] + [other.id for other in others])
+                    text = prompt.template_text(template, others)
+                    self.assertIn(f'The chosen template: {template.title} (id {template.id}', text)
+
+    def test_every_d562_template_is_format_two_its_id_its_specialty_and_its_clinician_label_words(self):
+        templates = d562()
+        self.assertEqual(sorted(template.id for template in templates),
+                         sorted(GENERAL + [i for category in CATEGORIES[1:] for i in OWN[category]]))
+        for template in templates:
+            with self.subTest(template=template.ref):
+                self.assertEqual(template.id.split('.')[0], library.ID_PREFIX[template.specialty])
+                self.assertRegex(template.clinician_label, r'^[A-Z][a-z]+( [a-z]+)*$')
+                self.assertEqual(template.typed_fields, library.TYPED_FIELDS)
+                self.assertEqual({section.mode for section in template.sections}, {'exact'})
+                self.assertEqual(template.sections[-1].title, 'Additional comments')
+                self.assertFalse(template.sections[-1].required)
+                self.assertEqual(template.form, 'report')
+                for fact in template.facts:
+                    self.assertTrue(fact.label.strip() and fact.ask.strip() and fact.why.strip())
+                    self.assertEqual(fact.allows_not_applicable, bool(fact.applies))
+                    if fact.scope == 'finding':
+                        self.assertEqual(template.section(fact.section).shape, 'numbered')
+
+    def test_gastroenterology_keeps_its_two_released_templates_unchanged(self):
+        for template_id, sha256 in GI_PINS.items():
+            template = library.load(template_id, 1)
+            self.assertEqual((template.sha256, template.format, template.clinician_label),
+                             (sha256, library.FORMAT, 'Endoscopist'))
+            self.assertNotIn('clinician_label', template.as_data())
+
+
+# --- who is offered what --------------------------------------------------------------------------------------------
+
+class OfferedByCategoryTests(LibraryCase):
+    def test_each_category_is_offered_its_own_then_the_general_set(self):
+        for category in CATEGORIES:
+            with self.subTest(category=category):
+                self.assertEqual([template_id for template_id, _ in library.offered(category)], OWN[category] + GENERAL)
+                enabled = library.enabled_templates(category)
+                self.assertEqual([template.id for template in enabled], OWN[category] + GENERAL)
+                for template in enabled:
+                    self.assertIn(template.specialty, (category, library.GENERAL))
+                    self.assertTrue(library.is_enabled(template.id, template.version, category))
+
+    def test_no_template_is_offered_to_a_category_of_another_specialty(self):
+        for category in CATEGORIES:
+            for other in CATEGORIES:
+                if other == category:
+                    continue
+                for template_id in OWN[other]:
+                    with self.subTest(category=category, template=template_id):
+                        self.assertFalse(library.is_enabled(template_id, 1, category))
+                        self.assertNotIn(template_id, [t.id for t in library.enabled_templates(category)])
+
+    def test_a_category_with_no_list_of_its_own_gets_the_general_set_and_no_category_gets_nothing(self):
+        self.assertEqual([template_id for template_id, _ in library.offered('cardiology')], GENERAL)
+        self.assertFalse(library.is_enabled('gi.colonoscopy', 1, 'cardiology'))
+        for nothing in (None, '', 7):
+            with self.subTest(category=nothing):
+                with self.assertRaises(library.TemplateUnavailable):
+                    library.offered(nothing)
+                self.assertFalse(library.is_enabled('general.consultation', 1, nothing))
+
+    def test_the_other_templates_are_the_categorys_less_the_chosen_one(self):
+        template = library.load('ortho.arthroscopy', 1)
+        others = [other.id for other in library.other_templates(template, 'orthopedic-surgery')]
+        self.assertEqual(others, [i for i in OWN['orthopedic-surgery'] if i != 'ortho.arthroscopy'] + GENERAL)
+        letter = library.load('general.letter', 1)
+        self.assertEqual([o.id for o in library.other_templates(letter, GI)], OWN[GI] + GENERAL[:-1])
+
+
+# --- fixed lines name, they never state ------------------------------------------------------------------------------
+
+class FixedLinesTests(LibraryCase):
+    def test_no_fixed_line_of_any_template_asserts_a_fact(self):
+        for template in released():  # gastroenterology's two are the control: written before this list existed
+            for where, text, words in fixed_lines(template):
+                with self.subTest(template=template.ref, where=where):
+                    self.assertEqual(asserting(text, words), [], text)
+
+    def test_the_check_refuses_a_planted_fixed_line_that_asserts_a_fact(self):
+        base = library.load('general.procedure', 1)
+        planted = {
+            ('sections', 'title', 'Complications: none'): ['none'],
+            ('sections', 'title', 'No complications'): ['no'],
+            ('sections', 'title', 'Procedure tolerated well'): ['tolerated', 'well'],
+            ('facts', 'label', 'Consent obtained'): ['obtained'],
+            ('facts', 'label', 'Normal exam'): ['normal'],
+            ('facts', 'label', 'Left side'): ['left'],
+            ('print_title', None, 'Uncomplicated Procedure Note'): ['uncomplicated'],
+            ('clinician_label', None, 'Normal'): ['normal'],
+            ('sedation', 'line', 'Moderate sedation: midazolam two milligrams given by me.'): ['midazolam', 'two',
+                                                                                              'milligrams'],
+        }
+        for (part, field, text), words in planted.items():
+            with self.subTest(planted=text):
+                data = copy.deepcopy(base.as_data())
+                if part in ('sections', 'facts'):
+                    data[part][1][field] = text
+                elif part == 'sedation':
+                    data['sedation_elsewhere'][field] = text
+                else:
+                    data[part] = text
+                template = library.build(data, 'x' * 64)
+                found = [found for _, line, check in fixed_lines(template) if line == text
+                         for found in asserting(line, check)]
+                self.assertEqual(found, words)
+        # and the product's validator, which reads characters only, refuses the ones a character shows
+        for change, fragment in (
+                (lambda d: d['sections'][1].update(title='Complications: none'), 'holds a colon'),
+                (lambda d: d['facts'][1].update(label='Sedation: 2 mg'), 'holds a digit'),
+                (lambda d: d['sections'][1].update(title='There were no complications.'), 'ends as a sentence'),
+                (lambda d: d['sedation_elsewhere'].update(line='Moderate sedation: 20 minutes.'), 'holds a digit')):
+            data = copy.deepcopy(base.as_data())
+            change(data)
+            with self.subTest(refused=fragment), self.assertRaises(library.TemplateRefused) as caught:
+                library.validate(data)
+            self.assertIn(fragment, caught.exception.reason)
+
+    def test_every_instruction_keeps_the_doctors_words_and_none_invites_an_addition(self):
+        keeps = ('as dictated', 'as said', 'only as', 'in the doctor\'s words', 'in his words', 'only what', 'only the',
+                 'exactly as', 'only if')
+        invites = ('fill in', 'assume', 'if not mentioned', 'if not said, write', 'by default', 'standard language',
+                   'boilerplate', 'typical', 'usual', 'routinely', 'infer', 'complete the', 'normal values')
+        for template in d562():
+            for section in template.sections:
+                with self.subTest(template=template.ref, section=section.key):
+                    text = section.instruct.lower()
+                    self.assertTrue(any(phrase in text for phrase in keeps), section.instruct)
+                    self.assertFalse([phrase for phrase in invites if phrase in text], section.instruct)
+
+
+# --- each template carries its standard's required elements ---------------------------------------------------------
+
+OPERATIVE = ('preop_diagnosis', 'postop_diagnosis', 'procedure', 'anesthesia', 'indications', 'technique', 'findings',
+             'specimens', 'ebl', 'complications')  # TJC RC.02.01.03 and CMS 482.51(b)(6), each a dictated section
+OPERATIVE_OPTIONAL = ('team', 'disposition')  # assistants and their tasks; the condition after
+VISIT = ('reason', 'assessment', 'plan')
+# template: (required sections, sections present (optional allowed), facts it must ask)
+REQUIRED = {
+    'general.consultation': (VISIT + ('hpi',), ('exam', 'data', 'copy_to', 'time'),
+                             ('visit_type', 'requester', 'report_back', 'problems', 'data_reviewed', 'risk',
+                              'total_time')),
+    'general.follow_up': (VISIT + ('interval',), ('exam', 'data', 'time'),
+                          ('patient_status', 'problems', 'data_reviewed', 'risk', 'total_time')),
+    'general.procedure': (('procedure', 'indication', 'anesthesia', 'technique', 'findings', 'complications'),
+                          ('consent', 'specimens', 'ebl', 'disposition'),
+                          ('site_side', 'guidance', 'sedation_by', 'sedation_time', 'consent', 'complications')),
+    'general.postoperative': (('operation', 'interval', 'exam', 'assessment', 'plan'), ('data',),
+                              ('global_period', 'complication', 'wound')),
+    'general.letter': (('purpose', 'recommendations'), ('summary', 'results', 'follow_up'), ('subject', 'next_step')),
+    'neuro.lumbar_spine': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants', 'neuromonitoring', 'drains'),
+                           ('levels', 'approach', 'decompression', 'fusion', 'revision', 'instrumentation',
+                            'interbody_device', 'graft', 'level_confirmation', 'navigation', 'complications')),
+    'neuro.acdf': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants', 'neuromonitoring', 'drains'),
+                   ('levels', 'approach_side', 'interbody_device', 'plate', 'graft', 'level_confirmation',
+                    'complications')),
+    'neuro.cranial': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants', 'neuromonitoring', 'drains'),
+                      ('side_location', 'approach', 'navigation', 'resection_extent', 'frozen_section',
+                       'complications')),
+    'neuro.office_visit': (VISIT + ('hpi', 'exam'), ('imaging', 'scores', 'time'),
+                           ('visit_type', 'warning_symptoms', 'neuro_exam', 'imaging_reviewed', 'problems', 'risk')),
+    'ortho.arthroscopy': (OPERATIVE, OPERATIVE_OPTIONAL + ('implants',),
+                          ('joint_side', 'compartments', 'finding_treatment', 'cartilage_grade', 'repair',
+                           'tourniquet', 'complications')),
+    'ortho.arthroplasty': (OPERATIVE + ('implants',), OPERATIVE_OPTIONAL + ('drains',),
+                           ('joint_side', 'revision', 'approach', 'fixation', 'components', 'clot_prevention',
+                            'complications')),
+    'ortho.fracture_fixation': (OPERATIVE + ('implants',), OPERATIVE_OPTIONAL + ('imaging', 'drains'),
+                                ('fracture', 'open_closed', 'reduction', 'fixation', 'debridement', 'neurovascular',
+                                 'complications')),
+    'ortho.joint_injection': (('procedure', 'indication', 'technique', 'complications'), ('consent',),
+                              ('joint_side', 'guidance', 'drugs', 'aspirate_detail', 'consent', 'complications')),
+    'ortho.office_visit': (VISIT + ('hpi', 'exam'), ('imaging', 'time'),
+                           ('visit_type', 'injury', 'msk_exam', 'imaging_reviewed', 'problems', 'risk')),
+    'vein.consultation': (VISIT + ('hpi', 'exam'), ('venous_history', 'conservative', 'classification', 'duplex'),
+                          ('visit_type', 'symptoms_by_leg', 'ceap', 'compression_trial', 'past_clot',
+                           'duplex_reviewed', 'problems')),
+    'vein.duplex': (('study', 'indication', 'technique', 'deep', 'superficial', 'impression'),
+                    ('perforators', 'comparison'),
+                    ('legs_extent', 'reflux_testing', 'reflux_times', 'diameters', 'deep_clot')),
+    'vein.thermal_ablation': (('procedure', 'indication', 'anesthesia', 'technique', 'complications'),
+                              ('consent', 'findings', 'aftercare'),
+                              ('vein_leg', 'device', 'tip_position', 'energy_length', 'sedation_by', 'sedation_time',
+                               'deep_vein_check', 'complications')),
+    'vein.nonthermal_ablation': (('procedure', 'indication', 'anesthesia', 'technique', 'complications'),
+                                 ('consent', 'findings', 'aftercare'),
+                                 ('vein_leg', 'method', 'agent_amount', 'tip_position', 'sedation_by',
+                                  'sedation_time', 'complications')),
+    'vein.sclerotherapy': (('procedure', 'indication', 'technique', 'complications'), ('consent', 'aftercare'),
+                           ('legs_veins', 'sclerosant', 'purpose', 'complications')),
+    'vein.phlebectomy': (('procedure', 'indication', 'anesthesia', 'technique', 'complications'),
+                         ('consent', 'aftercare'),
+                         ('leg', 'incisions', 'sedation_by', 'sedation_time', 'complications')),
+    'bariatric.weight_management': (VISIT + ('weight_history', 'comorbidities', 'exam'),
+                                    ('medications', 'lifestyle', 'data', 'counseling', 'time'),
+                                    ('visit_type', 'bmi', 'conditions', 'prior_attempts', 'weight_medicine',
+                                     'counseling_detail', 'total_time')),
+    'bariatric.endoscopic_sleeve': (('procedure', 'indication', 'anesthesia', 'technique', 'findings',
+                                     'complications', 'recommendations'), ('consent', 'history', 'disposition'),
+                                    ('indication_bmi', 'anesthesia_detail', 'sutures', 'extent', 'complications')),
+    'bariatric.sleeve_gastrectomy': (OPERATIVE, OPERATIVE_OPTIONAL + ('drains',),
+                                     ('bougie', 'pylorus_distance', 'staple_line', 'leak_test', 'hiatal_hernia',
+                                      'complications')),
+    'bariatric.gastric_bypass': (OPERATIVE, OPERATIVE_OPTIONAL + ('drains',),
+                                 ('approach', 'limb_lengths', 'pouch', 'anastomoses', 'mesenteric_defects',
+                                  'leak_test', 'complications')),
+    'bariatric.follow_up': (('reason', 'interval', 'supplements', 'exam', 'assessment', 'plan'),
+                            ('medications', 'data', 'time'),
+                            ('operation', 'weight_change', 'supplements_taken', 'nutrition_labs', 'global_period',
+                             'problems')),
+}
+# a procedure whose clinician may give moderate sedation himself asks for its times and offers V1-D-26's third answer
+SEDATION = ('general.procedure', 'vein.thermal_ablation', 'vein.nonthermal_ablation', 'vein.phlebectomy')
+
+
+class RequiredElementsTests(LibraryCase):
+    def test_each_template_carries_its_standards_required_elements(self):
+        self.assertEqual(sorted(REQUIRED), sorted(template.id for template in d562()))
+        for template in d562():
+            required, present, facts = REQUIRED[template.id]
+            keys = {section.key: section for section in template.sections}
+            with self.subTest(template=template.ref):
+                for key in required:
+                    self.assertIn(key, keys, f'{key} missing')
+                    self.assertTrue(keys[key].required, f'{key} is not required')
+                for key in present:
+                    self.assertIn(key, keys, f'{key} missing')
+                self.assertLessEqual(set(facts), {fact.key for fact in template.facts})
+
+    def test_a_letter_is_never_coded_and_every_other_template_is(self):
+        for template in released():
+            with self.subTest(template=template.ref):
+                self.assertEqual(template.goes_to_coding, template.kind != 'letter')
+                if template.kind == 'letter':
+                    self.assertEqual({fact.kind for fact in template.facts}, {'letter'})
+                else:
+                    self.assertLessEqual({fact.kind for fact in template.facts}, {'coding', 'quality'})
+
+    def test_the_templates_where_the_clinician_may_give_moderate_sedation_offer_the_third_answer(self):
+        for template in d562():
+            with self.subTest(template=template.ref):
+                if template.id in SEDATION:
+                    elsewhere = template.sedation_elsewhere
+                    self.assertEqual(elsewhere.fact, checks.SEDATION_TIME)  # the one fact lane N offers it on
+                    self.assertEqual(template.fact('sedation_time').applies, 'only when you gave moderate sedation')
+                    self.assertEqual(elsewhere.line,
+                                     'Moderate sedation: documented in the other procedure note of this session.')
+                else:
+                    self.assertIsNone(template.sedation_elsewhere)
+                    self.assertNotIn('sedation_time', [fact.key for fact in template.facts])
+
+
+# --- the second format's rules, each broken once ----------------------------------------------------------------------
+
+def fresh2(template_id='general.procedure'):
+    return copy.deepcopy(library.load(template_id, 1).as_data())
+
+
+class Format2RefusalTests(LibraryCase):
+    def refused(self, data, fragment):
+        with self.assertRaises(library.TemplateRefused) as caught:
+            library.validate(data)
+        self.assertIn(fragment, caught.exception.reason)
+
+    def test_the_fixture_bases_are_valid(self):
+        for template_id in ('general.procedure', 'general.letter', 'general.consultation'):
+            library.validate(fresh2(template_id))
+
+    def test_each_rule_broken_once(self):
+        cases = {
+            'no clinician label': (lambda d: d.pop('clinician_label'), "lacks the key 'clinician_label'"),
+            'a clinician label with a colon': (lambda d: d.update(clinician_label='Surgeon: Dr'),
+                                               'not a label of words'),
+            'a clinician label in lower case': (lambda d: d.update(clinician_label='surgeon'), 'not a label of words'),
+            'a clinician label with a digit': (lambda d: d.update(clinician_label='Surgeon one2'),
+                                               'not a label of words'),
+            'a title with a digit': (lambda d: d.update(title='Procedure note 2'), 'holds a digit'),
+            'a print title as a sentence': (lambda d: d.update(print_title='Procedure Note.'), 'ends as a sentence'),
+            'a section title with a colon': (lambda d: d['sections'][2].update(title='Consent: obtained'),
+                                             'holds a colon'),
+            'a label as a sentence': (lambda d: d['facts'][0].update(label='Site and side?'), 'ends as a sentence'),
+            'a sedation choice with a digit': (lambda d: d['sedation_elsewhere'].update(
+                choice='My sedation of 12 minutes is in the other note'), 'holds a digit'),
+            'a procedure not coded': (lambda d: d.update(goes_to_coding=False), 'goes_to_coding is not true'),
+            'an id of another specialty': (lambda d: d.update(id='ortho.procedure'), 'its specialty\'s prefix'),
+            'a specialty outside the list': (lambda d: d.update(specialty='cardiology'), 'specialty is'),
+            'the letter form': (lambda d: d.update(form='letter'), 'a letter prints in the report form'),
+            'fixed text': (lambda d: d.update(fixed_text={'closing': 'Yours'}), 'fixed_text is not built'),
+            'a tidy section': (lambda d: d['sections'][0].update(mode='tidy'), 'mode tidy'),
+            'a fact of kind letter outside a letter': (lambda d: d['facts'][0].update(kind='letter'),
+                                                       "a letter's facts are of kind letter"),
+            'a sedation answer on a missing fact': (lambda d: d['sedation_elsewhere'].update(fact='sedation_minutes'),
+                                                    'names a fact the template does not have'),
+            'no additional comments last': (lambda d: d['sections'].pop(), 'does not end with an optional'),
+        }
+        for name, (change, fragment) in cases.items():
+            with self.subTest(case=name):
+                data = fresh2()
+                change(data)
+                self.refused(data, fragment)
+        letter = {
+            'a letter coded': (lambda d: d.update(goes_to_coding=True), 'a letter is never coded'),
+            'a letter with a coding fact': (lambda d: d['facts'][0].update(kind='coding'),
+                                            "a letter's facts are of kind letter"),
+        }
+        for name, (change, fragment) in letter.items():
+            with self.subTest(case=name):
+                data = fresh2('general.letter')
+                change(data)
+                self.refused(data, fragment)
+
+    def test_a_null_sedation_answer_is_a_second_format_s_and_a_label_key_is_not_a_first_format_s(self):
+        data = fresh2('general.consultation')
+        self.assertIsNone(data['sedation_elsewhere'])
+        library.validate(data)  # @2: no sedation-time question, no third answer
+        gi = copy.deepcopy(library.load('gi.colonoscopy', 1).as_data())
+        gi['sedation_elsewhere'] = None
+        self.refused(gi, 'sedation_elsewhere is not an object')  # @1 keeps it required
+        gi = copy.deepcopy(library.load('gi.colonoscopy', 1).as_data())
+        gi['clinician_label'] = 'Surgeon'
+        self.refused(gi, "unknown key 'clinician_label'")  # @1's label is its format's own, never data
+        gi = copy.deepcopy(library.load('gi.colonoscopy', 1).as_data())
+        gi['specialty'] = 'neurosurgery'
+        self.refused(gi, 'specialty is')  # @1 is gastroenterology's alone
+
+
+# --- the fixtures, lane N's view of a template, the routes and the access command -------------------------------------
+
+class FixturesTests(LibraryCase):
+    def test_one_fixture_per_d562_template_each_read_by_lane_n_and_kept_whole_by_the_confirmation(self):
+        self.assertEqual(sorted(fixtures.FIXTURES), sorted(template.id for template in d562()))
+        categories = set()
+        for name, fixed in fixtures.FIXTURES.items():
+            with self.subTest(fixture=name):
+                self.assertTrue(library.is_enabled(*fixed.template, fixed.category))
+                note_schema.read_answer(json.dumps(fixed.answer))
+                text = ' '.join(fixed.segments)
+                cut = views.doctor_transcript(text, SimpleNamespace(words=[]))['segments']
+                self.assertEqual([segment['text'] for segment in cut], list(fixed.segments))
+                categories.add(fixed.category)
+        self.assertEqual(categories, set(CATEGORIES))  # the general set is walked in every category
+
+
+class TemplateViewTests(LibraryCase):
+    def test_lane_n_reads_the_clinician_label_and_the_coding_flag_from_lane_ts_record(self):
+        cases = {'gi.colonoscopy': ('Endoscopist', True), 'neuro.lumbar_spine': ('Surgeon', True),
+                 'general.consultation': ('Clinician', True), 'vein.duplex': ('Interpreting physician', True),
+                 'general.letter': ('Clinician', False)}
+        for template_id, (label, coded) in cases.items():
+            with self.subTest(template=template_id):
+                view = checks.TemplateView(library.load(template_id, 1))
+                self.assertEqual((view.clinician_label, view.goes_to_coding), (label, coded))
+        # a record without them (lane N's own stand-ins) reads as gastroenterology's: the endoscopist, coded
+        view = checks.TemplateView({'id': 'gi.stand_in', 'version': 1, 'title': 'Stand-in', 'print_title': 'Stand-in',
+                                    'sections': [{'key': 'procedure', 'title': 'Procedure', 'required': True,
+                                                  'shape': 'paragraphs'}], 'facts': []})
+        self.assertEqual((view.clinician_label, view.goes_to_coding), ('Endoscopist', True))
+
+
+@override_settings(DICTATION='on', SYNTHETIC_ONLY=True, FILES_ENCRYPTION='off', FILES_KEK_FILE='')
+class CategoryRouteTests(TestCase):
+    """The start takes only a template the practice's category is offered; the page shell lists exactly those."""
+
+    def practice_doctor(self, slug):
+        practice = ds.practice(slug=slug)
+        user, membership = ds.reviewer(practice)
+        return practice, user, doctor_client(user)
+
+    def start(self, client, template_id):
+        body = {'client_key': str(uuid.uuid4()), 'template_id': template_id, 'template_version': 1, 'typed': typed(),
+                'synthetic_attestation': True}
+        return client.post('/api/dictations', json.dumps(body), content_type='application/json')
+
+    def test_a_start_with_a_template_the_practice_is_not_offered_is_refused_and_writes_nothing(self):
+        cases = (('neurosurgery', 'gi.colonoscopy', 400), ('neurosurgery', 'ortho.arthroscopy', 400),
+                 (GI, 'neuro.lumbar_spine', 400), ('orthopedic-surgery', 'vein.duplex', 400),
+                 ('neurosurgery', 'neuro.lumbar_spine', 201), ('neurosurgery', 'general.letter', 201),
+                 (GI, 'general.consultation', 201), ('orthopedic-surgery', 'ortho.joint_injection', 201))
+        for slug, template_id, status in cases:
+            with self.subTest(category=slug, template=template_id):
+                practice, user, client = self.practice_doctor(slug)
+                before = dm.Dictation.objects.count()
+                response = self.start(client, template_id)
+                self.assertEqual(response.status_code, status, response.content[:300])
+                if status == 400:
+                    self.assertEqual(response.json()['error'], views.SENTENCES['template_unavailable'])
+                    self.assertEqual(dm.Dictation.objects.count(), before)
+                else:
+                    made = dm.Dictation.objects.get(pk=response.json()['id'])
+                    self.assertEqual((made.template_id, made.template_sha256),
+                                     (template_id, library.load(template_id, 1).sha256))
+
+    def test_the_page_shell_offers_exactly_the_categorys_templates_and_says_which_are_coded(self):
+        for slug in ('neurosurgery', 'orthopedic-surgery'):
+            with self.subTest(category=slug):
+                practice, user, client = self.practice_doctor(slug)
+                with override_settings(STORAGES=PLAIN_STATIC):
+                    response = client.get('/dictation/')
+                self.assertEqual(response.status_code, 200)
+                shown = json.loads(response.context['templates_json'])
+                self.assertEqual([(item['id'], item['version']) for item in shown], list(library.offered(slug)))
+                self.assertEqual({item['id']: item['coded'] for item in shown}['general.letter'], False)
+                self.assertTrue(all(item['coded'] for item in shown if item['id'] != 'general.letter'))
+
+
+class AccessCommandGeneralSetTests(SimpleTestCase):
+    """`manage.py dictation_access` switches a practice on only where it has templates: its own folder, or the general
+    set's, which every category is offered (D562)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.library = Path(self.tmp.name) / 'library'
+        (self.library / 'gastroenterology').mkdir(parents=True)
+        (self.library / 'gastroenterology' / 'gi.colonoscopy@1.json').write_text('{}', encoding='utf-8')
+        patcher = mock.patch.object(access_command, 'library_dir', return_value=self.library)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_general_set_serves_a_category_without_a_folder_of_its_own(self):
+        self.assertFalse(access_command.has_library('cardiology'))  # the control: no general set yet
+        (self.library / 'general').mkdir()
+        self.assertFalse(access_command.has_library('cardiology'))  # an empty folder is no library
+        (self.library / 'general' / 'general.letter@1.json').write_text('{}', encoding='utf-8')
+        for slug in ('cardiology', 'neurosurgery', 'gastroenterology'):
+            self.assertTrue(access_command.has_library(slug), slug)
+        for slug in ('../library/general', 'Cardiology', '', None):
+            self.assertFalse(access_command.has_library(slug), slug)
+        shutil.rmtree(self.library / 'general')
+        (self.library / 'general').symlink_to(self.library / 'gastroenterology', target_is_directory=True)
+        self.assertFalse(access_command.has_library('cardiology'))  # a linked general folder is no library
+
+    def test_the_real_library_has_a_folder_for_each_category_and_the_general_set(self):
+        patcher = mock.patch.object(access_command, 'library_dir', return_value=library.LIBRARY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for slug in CATEGORIES + ('cardiology',):
+            self.assertTrue(access_command.has_library(slug), slug)
+        for folder in library.FOLDERS:
+            self.assertTrue((library.LIBRARY / folder).is_dir(), folder)

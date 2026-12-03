@@ -1,0 +1,163 @@
+{
+  "schema": "dictation-template@2",
+  "id": "ortho.joint_injection",
+  "version": 1,
+  "specialty": "orthopedic-surgery",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Joint injection or aspiration",
+  "print_title": "Joint Injection or Aspiration Note",
+  "goes_to_coding": true,
+  "standards": [
+    "TJC-UNIVERSAL-PROTOCOL",
+    "TJC-RC.02.01.03"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One procedure per dictation. Two procedures in one session? Dictate each as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Injection, aspiration or both, the joint and the side.",
+      "instruct": "Name the procedure that was done, the joint and the side, in the doctor's words. Name only what was said."
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why it was done.",
+      "instruct": "Write the reason as dictated."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "technique",
+      "title": "Technique",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Approach, needle, guidance; each drug with its dose and volume; the fluid drawn off and where it went.",
+      "instruct": "Write how it was done in the order dictated: position, skin preparation, approach, the needle and any guidance; each drug with its strength, dose and volume; and the volume and look of any fluid drawn off and where it was sent. Keep every number with its unit exactly as said. Add no step, drug, dose or volume that was not said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any adverse event, and what was done.",
+      "instruct": "Write any adverse event and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "instructions",
+      "title": "Instructions",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The aftercare advice given, if you record it.",
+      "instruct": "Write the aftercare advice only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "joint_side",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which joint, and which side?",
+      "label": "Joint and side",
+      "why": "Joint injections and aspirations are reported by the size of the joint and by each side done."
+    },
+    {
+      "key": "guidance",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Was ultrasound guidance used, with an image recorded?",
+      "label": "Ultrasound guidance",
+      "why": "An injection with ultrasound guidance and a recorded image is reported differently."
+    },
+    {
+      "key": "drugs",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when a drug was injected",
+      "ask": "Each drug injected: its name, dose and volume?",
+      "label": "Drugs and doses",
+      "why": "Each drug injected is reported by its name and dose."
+    },
+    {
+      "key": "aspirate_detail",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when fluid was drawn off",
+      "ask": "How much fluid was drawn off, how did it look, and was it sent for testing?",
+      "label": "Aspirate",
+      "why": "The fluid drawn off is described, and any test sent is documented."
+    },
+    {
+      "key": "consent",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was informed consent obtained, and was a time-out done before the procedure?",
+      "label": "Consent and time-out",
+      "why": "Informed consent and a time-out are documented before every invasive procedure."
+    },
+    {
+      "key": "complications",
+      "kind": "coding",
+      "scope": "note",
+      "section": "complications",
+      "applies": "",
+      "ask": "Any adverse event, and what was done?",
+      "label": "Complications",
+      "why": "Complications are documented for every procedure and may change how it is reported."
+    }
+  ],
+  "clinician_label": "Performing clinician"
+}

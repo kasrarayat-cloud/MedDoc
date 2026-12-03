@@ -1,0 +1,253 @@
+{
+  "schema": "dictation-template@2",
+  "id": "neuro.office_visit",
+  "version": 1,
+  "specialty": "neurosurgery",
+  "kind": "visit",
+  "form": "report",
+  "title": "Office visit with neurological exam",
+  "print_title": "Neurosurgery Office Visit",
+  "goes_to_coding": true,
+  "standards": [
+    "AMA-EM-2023",
+    "CMS-DG-1997"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One visit per dictation. A procedure done at the visit is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "reason",
+      "title": "Reason for visit",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the patient is seen today: the chief complaint, or who asked you to see the patient and why.",
+      "instruct": "Write the reason for the visit as dictated. Name a requesting clinician only if the doctor named one."
+    },
+    {
+      "key": "hpi",
+      "title": "History of present illness",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Pain and where it goes, numbness, weakness, gait, bladder or bowel change, and how long.",
+      "instruct": "Write the history as dictated. Keep each symptom, its side, its distribution, its duration and each negative as said. Add no symptom or negative that was not said."
+    },
+    {
+      "key": "past_history",
+      "title": "Past medical and surgical history",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Past illnesses and operations, if relevant.",
+      "instruct": "Write only the conditions and operations the doctor said, with their dates as said."
+    },
+    {
+      "key": "medications",
+      "title": "Medications",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Current medicines, if you list them.",
+      "instruct": "Write each medicine with its dose, route and frequency exactly as dictated. Add no medicine, dose or frequency that was not said."
+    },
+    {
+      "key": "allergies",
+      "title": "Allergies",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Allergies and their reactions, if you record them.",
+      "instruct": "Write each allergy and its reaction as dictated. Write that there are none only if the doctor said so."
+    },
+    {
+      "key": "social_history",
+      "title": "Social history",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Tobacco, alcohol, work, activity and living situation, if relevant.",
+      "instruct": "Write only what was said, keeping amounts and durations as said."
+    },
+    {
+      "key": "ros",
+      "title": "Review of systems",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The systems you asked about, with what the patient said.",
+      "instruct": "Write only the systems and answers the doctor said. Never write that other systems are negative unless the doctor said so."
+    },
+    {
+      "key": "exam",
+      "title": "Neurological examination",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Mental status, cranial nerves, strength by muscle group, sensation, reflexes, coordination, gait.",
+      "instruct": "Write each examination finding as dictated, by side and level, keeping strength grades, reflex grades and sensory levels exactly as said. Add no normal finding that was not said."
+    },
+    {
+      "key": "spine_exam",
+      "title": "Spine examination",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Inspection, tenderness, range of motion and provocative tests, if done.",
+      "instruct": "Write each spine examination finding as dictated, keeping sides and degrees as said."
+    },
+    {
+      "key": "imaging",
+      "title": "Imaging",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each image or study reviewed: type, date, level or side, and your reading.",
+      "instruct": "Write each image or study and the doctor's reading of it as dictated, keeping dates, levels and sides as said."
+    },
+    {
+      "key": "scores",
+      "title": "Pain and function scores",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "A pain scale or a disability index, if you measured one.",
+      "instruct": "Write each score with its name exactly as said. Never work out a score."
+    },
+    {
+      "key": "assessment",
+      "title": "Assessment",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each problem, its status and your impression, one at a time.",
+      "instruct": "Write one numbered item per problem in the order dictated, in the doctor's words. Add no diagnosis or status the doctor did not say."
+    },
+    {
+      "key": "plan",
+      "title": "Plan",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Treatment, therapy, injections, surgery offered, follow-up.",
+      "instruct": "Write one numbered item per part of the plan, in the doctor's words. An operation the doctor offers or plans stays planned: never write it as done. Never work out an interval or a date."
+    },
+    {
+      "key": "time",
+      "title": "Time",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Total time on the date of the visit, and what it included, if you report by time.",
+      "instruct": "Keep the minutes and what they covered exactly as said. Never add up or work out a time."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "visit_type",
+      "kind": "coding",
+      "scope": "note",
+      "section": "reason",
+      "applies": "",
+      "ask": "A new patient, an established patient, or a consultation requested by another clinician?",
+      "label": "Visit type",
+      "why": "New, established and consultation visits are reported differently."
+    },
+    {
+      "key": "warning_symptoms",
+      "kind": "quality",
+      "scope": "note",
+      "section": "hpi",
+      "applies": "",
+      "ask": "Any bowel or bladder change, saddle numbness, or weakness getting worse?",
+      "label": "Warning symptoms",
+      "why": "These symptoms change the urgency of a spine or nerve problem and are documented when asked."
+    },
+    {
+      "key": "neuro_exam",
+      "kind": "quality",
+      "scope": "note",
+      "section": "exam",
+      "applies": "",
+      "ask": "Strength, sensation and reflexes, by side, and any long-tract sign?",
+      "label": "Neurological examination",
+      "why": "Strength, sensation and reflexes by side are the core of the neurological examination."
+    },
+    {
+      "key": "imaging_reviewed",
+      "kind": "coding",
+      "scope": "note",
+      "section": "imaging",
+      "applies": "only when images or studies were reviewed",
+      "ask": "Which images did you look at yourself, and which reports did you only read?",
+      "label": "Imaging",
+      "why": "Your own reading of an image counts differently from a report in medical decision making."
+    },
+    {
+      "key": "problems",
+      "kind": "coding",
+      "scope": "note",
+      "section": "assessment",
+      "applies": "",
+      "ask": "Which problems did you address, and is each new, stable, worse or chronic?",
+      "label": "Problems addressed",
+      "why": "The problems addressed are one element of medical decision making."
+    },
+    {
+      "key": "risk",
+      "kind": "coding",
+      "scope": "note",
+      "section": "plan",
+      "applies": "",
+      "ask": "Which treatments did you start, stop or change, and which tests or procedures did you decide on?",
+      "label": "Management decisions",
+      "why": "The risk of the management chosen is one element of medical decision making."
+    },
+    {
+      "key": "total_time",
+      "kind": "coding",
+      "scope": "note",
+      "section": "time",
+      "applies": "only when the visit is reported by time",
+      "ask": "If you report by time: the total minutes on the date of the visit, and what they included?",
+      "label": "Total time",
+      "why": "A visit reported by time needs the total time spent on the date of the encounter."
+    }
+  ],
+  "clinician_label": "Clinician"
+}

@@ -1,0 +1,235 @@
+{
+  "schema": "dictation-template@2",
+  "id": "vein.consultation",
+  "version": 1,
+  "specialty": "vascular-surgery-vein",
+  "kind": "visit",
+  "form": "report",
+  "title": "Vein consultation",
+  "print_title": "Vein Consultation",
+  "goes_to_coding": true,
+  "standards": [
+    "AMA-EM-2023",
+    "SVS-AVF-AVLS-2022",
+    "CEAP-2020",
+    "RVCSS-2010"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One visit per dictation. A procedure done at the visit is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "reason",
+      "title": "Reason for consultation",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Who referred the patient and why, or the leg problem.",
+      "instruct": "Write the reason for the visit as dictated. Name a requesting clinician only if the doctor named one."
+    },
+    {
+      "key": "hpi",
+      "title": "History of present illness",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "By leg: pain, heaviness, swelling, cramps, itching, how long, and the effect on daily life.",
+      "instruct": "Write the symptoms by leg as dictated, keeping each symptom, its leg, its duration and each negative as said. Add no symptom or negative that was not said."
+    },
+    {
+      "key": "venous_history",
+      "title": "Venous history",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Blood clots, earlier vein treatment, pregnancies, family history.",
+      "instruct": "Write the venous history only as dictated, keeping dates and legs as said."
+    },
+    {
+      "key": "conservative",
+      "title": "Treatment tried",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Compression stockings: strength, how long worn, result; elevation, exercise, weight loss.",
+      "instruct": "Write each treatment tried, with its strength, how long and its result, exactly as said."
+    },
+    {
+      "key": "medications",
+      "title": "Medications",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Current medicines, if you list them.",
+      "instruct": "Write each medicine with its dose, route and frequency exactly as dictated. Add no medicine, dose or frequency that was not said."
+    },
+    {
+      "key": "allergies",
+      "title": "Allergies",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Allergies and their reactions, if you record them.",
+      "instruct": "Write each allergy and its reaction as dictated. Write that there are none only if the doctor said so."
+    },
+    {
+      "key": "exam",
+      "title": "Examination",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "By leg: varicose veins and their size, swelling, skin changes, an ulcer and its size.",
+      "instruct": "Write each examination finding by leg as dictated, keeping sizes and sites as said. Add no normal finding that was not said."
+    },
+    {
+      "key": "classification",
+      "title": "Classification",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The CEAP class and the venous severity score of each leg, if you give them.",
+      "instruct": "Write each class and score with its leg exactly as said. Never work out a class or a score."
+    },
+    {
+      "key": "duplex",
+      "title": "Duplex results",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Duplex findings reviewed: reflux, vein sizes, clots.",
+      "instruct": "Write the duplex findings as dictated, keeping each vein, leg, size and time as said."
+    },
+    {
+      "key": "assessment",
+      "title": "Assessment",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each problem, its status and your impression, one at a time.",
+      "instruct": "Write one numbered item per problem in the order dictated, in the doctor's words. Add no diagnosis or status the doctor did not say."
+    },
+    {
+      "key": "plan",
+      "title": "Plan",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Compression, the treatment planned and which veins, follow-up.",
+      "instruct": "Write one numbered item per part of the plan, in the doctor's words. A treatment the doctor plans stays planned: never write it as done. Never work out an interval or a date."
+    },
+    {
+      "key": "time",
+      "title": "Time",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Total time on the date of the visit, and what it included, if you report by time.",
+      "instruct": "Keep the minutes and what they covered exactly as said. Never add up or work out a time."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "visit_type",
+      "kind": "coding",
+      "scope": "note",
+      "section": "reason",
+      "applies": "",
+      "ask": "A new patient, an established patient, or a consultation requested by another clinician?",
+      "label": "Visit type",
+      "why": "New, established and consultation visits are reported differently."
+    },
+    {
+      "key": "symptoms_by_leg",
+      "kind": "quality",
+      "scope": "note",
+      "section": "hpi",
+      "applies": "",
+      "ask": "Which symptoms, in which leg, and for how long?",
+      "label": "Symptoms by leg",
+      "why": "Symptoms and their duration in each leg are documented before vein treatment is planned."
+    },
+    {
+      "key": "ceap",
+      "kind": "quality",
+      "scope": "note",
+      "section": "classification",
+      "applies": "",
+      "ask": "The clinical CEAP class of each leg?",
+      "label": "CEAP class",
+      "why": "The CEAP class records the severity of chronic venous disease in each leg."
+    },
+    {
+      "key": "compression_trial",
+      "kind": "coding",
+      "scope": "note",
+      "section": "conservative",
+      "applies": "",
+      "ask": "Compression stockings: the strength, how long they were worn, and the result?",
+      "label": "Compression trial",
+      "why": "Many payers read the compression history before they cover a vein treatment."
+    },
+    {
+      "key": "past_clot",
+      "kind": "quality",
+      "scope": "note",
+      "section": "venous_history",
+      "applies": "",
+      "ask": "Any past blood clot in the legs?",
+      "label": "Past blood clot",
+      "why": "A past deep vein clot changes the plan and the risks of vein treatment."
+    },
+    {
+      "key": "duplex_reviewed",
+      "kind": "coding",
+      "scope": "note",
+      "section": "duplex",
+      "applies": "only when a duplex study was reviewed",
+      "ask": "Which duplex study did you review, and its findings by vein and leg?",
+      "label": "Duplex study",
+      "why": "The duplex findings that support a treatment plan are documented with it."
+    },
+    {
+      "key": "problems",
+      "kind": "coding",
+      "scope": "note",
+      "section": "assessment",
+      "applies": "",
+      "ask": "Which problems did you address, and is each new, stable, worse or chronic?",
+      "label": "Problems addressed",
+      "why": "The problems addressed are one element of medical decision making."
+    }
+  ],
+  "clinician_label": "Clinician"
+}

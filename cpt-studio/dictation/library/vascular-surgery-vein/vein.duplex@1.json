@@ -1,0 +1,184 @@
+{
+  "schema": "dictation-template@2",
+  "id": "vein.duplex",
+  "version": 1,
+  "specialty": "vascular-surgery-vein",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Venous duplex result",
+  "print_title": "Venous Duplex Ultrasound Report",
+  "goes_to_coding": true,
+  "standards": [
+    "IAC-VASCULAR",
+    "SVS-AVF-AVLS-2022",
+    "SVS-AVF-2011"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One study per dictation: both legs of one study are one note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "study",
+      "title": "Study",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The study done, which legs, and whether complete or limited.",
+      "instruct": "Name the study, the legs examined and whether it was complete or limited, as dictated."
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the study was done.",
+      "instruct": "Write the reason for the study as dictated."
+    },
+    {
+      "key": "technique",
+      "title": "Technique",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Position, the reflux tests used, and any limits of the study.",
+      "instruct": "Write how the study was done as dictated: the patient's position, the reflux maneuvers, and any limit of the study."
+    },
+    {
+      "key": "deep",
+      "title": "Deep veins",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "By leg: patency, compressibility, any clot, and reflux with its time.",
+      "instruct": "Write the deep vein findings by leg as dictated, keeping each vein named, each reflux time with its unit and each clot's site exactly as said."
+    },
+    {
+      "key": "superficial",
+      "title": "Superficial veins",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "By leg: each vein's diameter, reflux and its time, the junctions.",
+      "instruct": "Write the superficial vein findings by leg as dictated, keeping each vein, each diameter with its unit and where it was measured, each reflux time with its unit, and the junctions exactly as said."
+    },
+    {
+      "key": "perforators",
+      "title": "Perforator veins",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any refluxing perforator: its site, diameter and reflux time.",
+      "instruct": "Write each perforator with its site, diameter and reflux time exactly as said."
+    },
+    {
+      "key": "other",
+      "title": "Other findings",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Other findings, for example a cyst or swelling.",
+      "instruct": "Write other findings only as dictated."
+    },
+    {
+      "key": "impression",
+      "title": "Impression",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Your conclusions, one at a time.",
+      "instruct": "Write one numbered item per conclusion, in the doctor's words. Add no conclusion the doctor did not say."
+    },
+    {
+      "key": "comparison",
+      "title": "Comparison",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "A prior study compared, if any.",
+      "instruct": "Write the comparison only as dictated, with the prior study's date as said."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "legs_extent",
+      "kind": "coding",
+      "scope": "note",
+      "section": "study",
+      "applies": "",
+      "ask": "Both legs or one, and was the study complete or limited?",
+      "label": "Legs and extent",
+      "why": "A complete study of both legs and a limited or one-leg study are reported differently."
+    },
+    {
+      "key": "reflux_testing",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Was reflux tested with the patient standing or tilted, and by which maneuver?",
+      "label": "Reflux testing",
+      "why": "Reflux is tested standing or tilted for the result to be valid."
+    },
+    {
+      "key": "reflux_times",
+      "kind": "quality",
+      "scope": "note",
+      "section": "superficial",
+      "applies": "",
+      "ask": "The reflux time of each refluxing vein, with its unit?",
+      "label": "Reflux times",
+      "why": "Reflux is graded by its duration, so each time is recorded with its unit."
+    },
+    {
+      "key": "diameters",
+      "kind": "quality",
+      "scope": "note",
+      "section": "superficial",
+      "applies": "",
+      "ask": "The diameter of each vein measured, and where it was measured?",
+      "label": "Vein diameters",
+      "why": "Vein diameters and where they were measured guide which veins are treated."
+    },
+    {
+      "key": "deep_clot",
+      "kind": "quality",
+      "scope": "note",
+      "section": "deep",
+      "applies": "",
+      "ask": "Any clot in the deep veins, and where?",
+      "label": "Deep vein clot",
+      "why": "A deep vein clot found on a venous study changes the plan and is reported promptly."
+    }
+  ],
+  "clinician_label": "Interpreting physician"
+}

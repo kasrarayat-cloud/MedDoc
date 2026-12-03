@@ -1,0 +1,193 @@
+{
+  "schema": "dictation-template@2",
+  "id": "bariatric.endoscopic_sleeve",
+  "version": 1,
+  "specialty": "bariatrics-weight-loss",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Endoscopic sleeve gastroplasty",
+  "print_title": "Endoscopic Sleeve Gastroplasty Report",
+  "goes_to_coding": true,
+  "standards": [
+    "QI-ALL-2024",
+    "ASMBS-IFSO-2022"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The procedure planned, and what was done.",
+      "instruct": "Name the procedure that was planned and the procedure that was done, with each intervention, in the doctor's words."
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "BMI, weight-related conditions, earlier attempts, and why an endoscopic procedure.",
+      "instruct": "Write the indication as dictated, keeping the BMI, the conditions and the earlier attempts as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "history",
+      "title": "History and examination",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Relevant history, ASA class, examination.",
+      "instruct": "Write the relevant history and examination as dictated. Do not add an ASA class or an examination finding that was not said."
+    },
+    {
+      "key": "anesthesia",
+      "title": "Anesthesia",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Who gave anesthesia, and the type.",
+      "instruct": "Write the type of anesthesia and who gave it, as dictated."
+    },
+    {
+      "key": "technique",
+      "title": "Technique",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The scope, the device, marking, the suture pattern, the number of sutures, and the extent.",
+      "instruct": "Write the procedure in the order dictated: the scope, the device, any marking, the suture pattern, the number of sutures and plications, and the extent of the sleeve. Keep every count and landmark exactly as said. Add no step that was not said."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each finding before the sleeve was made, and the final appearance.",
+      "instruct": "Write one numbered item per finding in the order dictated, in the doctor's words. Describe a normal finding only as dictated."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any adverse event, and what was done.",
+      "instruct": "Write any adverse event and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "recommendations",
+      "title": "Recommendations",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Diet stages, medicines, follow-up.",
+      "instruct": "Write the plan as numbered items in the doctor's words. Never work out a diet stage, an interval or a date."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The patient's condition and where the patient went, if you record them here.",
+      "instruct": "Write the condition and destination only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "indication_bmi",
+      "kind": "quality",
+      "scope": "note",
+      "section": "indication",
+      "applies": "",
+      "ask": "The BMI and the weight-related conditions that make the patient a candidate?",
+      "label": "BMI and conditions",
+      "why": "The BMI and weight-related conditions establish the indication for an endoscopic bariatric procedure."
+    },
+    {
+      "key": "anesthesia_detail",
+      "kind": "quality",
+      "scope": "note",
+      "section": "anesthesia",
+      "applies": "",
+      "ask": "Who gave anesthesia, and was the patient intubated?",
+      "label": "Anesthesia",
+      "why": "The type of anesthesia and who gave it are documented for every endoscopic procedure."
+    },
+    {
+      "key": "sutures",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "The device, the suture pattern, and the number of sutures?",
+      "label": "Sutures",
+      "why": "The device, the pattern and the number of sutures describe the sleeve that was made."
+    },
+    {
+      "key": "extent",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "From where to where was the sleeve made, and was the fundus included?",
+      "label": "Extent",
+      "why": "The extent of the sleeve describes the restriction that was made."
+    },
+    {
+      "key": "complications",
+      "kind": "coding",
+      "scope": "note",
+      "section": "complications",
+      "applies": "",
+      "ask": "Any adverse event, and what was done?",
+      "label": "Complications",
+      "why": "Complications are documented for every procedure and may change how it is reported."
+    }
+  ],
+  "clinician_label": "Endoscopist"
+}

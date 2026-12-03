@@ -1,0 +1,245 @@
+{
+  "schema": "dictation-template@2",
+  "id": "bariatric.gastric_bypass",
+  "version": 1,
+  "specialty": "bariatrics-weight-loss",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Gastric bypass (Roux-en-Y)",
+  "print_title": "Roux-en-Y Gastric Bypass Operative Report",
+  "goes_to_coding": true,
+  "standards": [
+    "TJC-RC.02.01.03",
+    "CMS-482.51",
+    "ACS-MBSAQIP",
+    "ASMBS-IFSO-2022"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "Everything done in this operation goes in one note: each procedure, side and level as you go.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "preop_diagnosis",
+      "title": "Preoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis before the operation: the BMI and the weight-related conditions.",
+      "instruct": "Write the preoperative diagnosis as dictated, keeping the BMI and each condition as said."
+    },
+    {
+      "key": "postop_diagnosis",
+      "title": "Postoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis after the operation, or say that it is the same.",
+      "instruct": "Write the postoperative diagnosis as dictated. If the doctor said it is the same as before, write that in his words; never copy the preoperative diagnosis into it yourself."
+    },
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each procedure done: the bypass, and any hiatal hernia repair or other procedure.",
+      "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
+    },
+    {
+      "key": "team",
+      "title": "Surgeons and assistants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Co-surgeons and assistants, and what each did, if any.",
+      "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
+    },
+    {
+      "key": "anesthesia",
+      "title": "Anesthesia",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The type of anesthesia, who gave it, and any nerve block.",
+      "instruct": "Write the type of anesthesia, who gave it and any nerve block, as dictated."
+    },
+    {
+      "key": "indications",
+      "title": "Indications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
+      "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "technique",
+      "title": "Description of the procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Approach, pouch size, limb lengths, how each anastomosis was made, mesenteric defects, leak test, closure.",
+      "instruct": "Write the procedure in the order dictated: the approach, the gastric pouch and its size, the length of each limb, how each anastomosis was made, closure of the mesenteric defects, the leak test, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "What you found.",
+      "instruct": "Write the operative findings as dictated, keeping sides, levels, sizes and grades as said. Describe a normal structure only as dictated."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each specimen and where it was sent, or say there were none.",
+      "instruct": "Write each specimen and where it was sent, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "ebl",
+      "title": "Estimated blood loss",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The estimated blood loss, and any transfusion or cell saver.",
+      "instruct": "Write the estimated blood loss, and any transfusion or cell saver, exactly as said."
+    },
+    {
+      "key": "drains",
+      "title": "Drains",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Drains placed and where, if any.",
+      "instruct": "Write each drain and where it was placed, only as said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any intraoperative complication, and what was done.",
+      "instruct": "Write any complication and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The patient's condition and where the patient went after the operation.",
+      "instruct": "Write the condition and destination after the operation only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "approach",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Laparoscopic, robotic or open?",
+      "label": "Approach",
+      "why": "A laparoscopic and an open gastric bypass are reported differently."
+    },
+    {
+      "key": "limb_lengths",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "The lengths of the Roux limb and the biliopancreatic limb?",
+      "label": "Limb lengths",
+      "why": "Limb lengths are recorded for every gastric bypass, and a long limb may be reported differently."
+    },
+    {
+      "key": "pouch",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "The size of the gastric pouch?",
+      "label": "Pouch size",
+      "why": "The pouch size is part of the bariatric registry data."
+    },
+    {
+      "key": "anastomoses",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "How were the gastrojejunostomy and the jejunojejunostomy made?",
+      "label": "Anastomoses",
+      "why": "How each anastomosis was made is documented for every gastric bypass."
+    },
+    {
+      "key": "mesenteric_defects",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Were the mesenteric defects closed?",
+      "label": "Mesenteric defects",
+      "why": "Closing the mesenteric defects lowers the risk of internal hernia and is documented."
+    },
+    {
+      "key": "leak_test",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Was a leak test done, by which method, and its result?",
+      "label": "Leak test",
+      "why": "An intraoperative leak test and its result are part of the bariatric registry data."
+    },
+    {
+      "key": "complications",
+      "kind": "coding",
+      "scope": "note",
+      "section": "complications",
+      "applies": "",
+      "ask": "Any adverse event, and what was done?",
+      "label": "Complications",
+      "why": "Complications are documented for every procedure and may change how it is reported."
+    }
+  ],
+  "clinician_label": "Surgeon"
+}

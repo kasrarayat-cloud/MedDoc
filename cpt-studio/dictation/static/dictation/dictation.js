@@ -1614,21 +1614,22 @@ function noteTemplateId(detail) {
   return text(detail?.review?.template?.id) || text(detail?.template?.id);
 }
 
-function otherTemplate(shell, detail) {
-  return templatesOf(shell).find(t => t.id !== noteTemplateId(detail)) || null;
-}
-
-// The fit mark (V1-D-21): the writer's sentence verbatim, then Write it again in either template, or Discard.
+// The fit mark (V1-D-21): Write it again as the template the writer named, when the practice is offered it; when it
+// named none, as each other template the practice is offered (the doctor picks; with more than two offered, D562, no
+// one of them is "the other"); or as the same one; or Discard.
 function fitView(shell, detail, fit) {
   if (!fit || typeof fit !== 'object') return '';
-  const other = otherTemplate(shell, detail);
-  const same = templatesOf(shell).find(t => t.id === noteTemplateId(detail)) || null;
-  const better = fit.better_template && other && fit.better_template === other.id ? other : null;
+  const noteId = noteTemplateId(detail);
+  const offered = templatesOf(shell);
+  const same = offered.find(t => t.id === noteId) || null;
+  const named = text(fit.better_template);
+  const better = named && named !== noteId ? offered.find(t => t.id === named) || null : null;
+  const others = better ? [better] : offered.filter(t => t.id !== noteId);
   const again = template => (template ? `<button type="button" class="button" data-action="write-again" data-template="${escapeHtml(template.id)}">`
     + `Write it again as ${escapeHtml(text(template.title))}</button>` : '');
   return `<div class="fit" role="status"><p>${escapeHtml(text(fit.sentence))}</p>`
     + '<p class="note">Writing it again is a new note: your changes to this one are lost.</p>'
-    + `<div class="choices">${again(better || other)}${again(same)}`
+    + `<div class="choices">${others.map(again).join('')}${again(same)}`
     + '<button type="button" class="button" data-action="discard">Discard</button></div></div>';
 }
 
@@ -1700,11 +1701,17 @@ function noteView(shell, detail, page_) {
     + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable ? '' : ' disabled'}>Sign</button></div></section>`;
 }
 
-// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them.
-function signBoxText(review) {
+// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them; a
+// note whose template is not coded (a letter: the shell's `coded` false, SPEC 3.7) is printed and never sent for coding.
+function signBoxText(review, coded = true) {
   const box = review?.sign_box && typeof review.sign_box === 'object' ? review.sign_box : {};
   return `Sign this note for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
-    + 'It will be printed as PDF and Word and sent for coding.';
+    + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.');
+}
+
+// Whether the note of ``detail`` is sent for coding: false only when the shell names its template not coded (a letter).
+function noteCoded(shell, detail) {
+  return templatesOf(shell).find(t => t.id === noteTemplateId(detail))?.coded !== false;
 }
 
 // A dictation that failed: after the note writer (its words were confirmed) V1-D-9's refusal and its two actions, Try
@@ -1728,9 +1735,12 @@ function signedView(detail) {
   const id = escapeHtml(detail?.id || '');
   const encounter = text(detail?.coded_document);
   const coded = UUID.test(encounter) ? `/#doc/${escapeHtml(encounter)}` : '/#documents';
+  // a letter is never coded (SPEC 3.7): no encounter, and the screen says so rather than point to coding
+  const sent = noteCoded(page.shell, detail) ? `<a class="link" href="${coded}">Sent for coding: open in CPT Studio</a>`
+    : '<span class="note">A letter is not sent for coding.</span>';
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle">${escapeHtml(text(times.signed) || 'Signed')}</h1>`
     + `<p class="downloads"><a class="button" href="${API}/${id}/files/pdf">Download PDF</a> `
-    + `<a class="button" href="${API}/${id}/files/docx">Download Word</a> <a class="link" href="${coded}">Sent for coding: open in CPT Studio</a></p>`
+    + `<a class="button" href="${API}/${id}/files/docx">Download Word</a> ${sent}</p>`
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
     + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button></div></section>';
 }
@@ -2350,7 +2360,7 @@ async function signNote() {
   if (!review || !openCount(review).signable) return;
   const dialog = $('#signDialog');
   const words = $('#signText');
-  if (words) words.textContent = signBoxText(review);
+  if (words) words.textContent = signBoxText(review, noteCoded(page.shell, page.dictation));
   if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
 }
 
@@ -2570,7 +2580,7 @@ if (typeof module === 'object' && module.exports) {
     startIdleWatch, idleStep, api, apiBytes, call, ApiError, errorText, readCookie, captureFlags, storedTakes, edgeCounts,
     offsetsOf, Segmenter, segmentHeaders, sendSegment, appliedSettings, Recorder, Player, hearRange, wordKey, alignWords,
     timedWords, wordsChanged, listView, dictateView, dictateLines, cuesView, signerView, statusView, wordsView, noteView,
-    noteLines, shownText, holders, openCount, entryView, entryChoices, notInNoteView, itemView, fitView, signBoxText,
+    noteLines, shownText, holders, openCount, entryView, entryChoices, notInNoteView, itemView, fitView, signBoxText, noteCoded,
     reviewEntries, reviewFit, itemAct, noteTemplateId, entryPlay, lineSentence, noteAct, decide, answerItem,
     refusalView, signedView, messageView, readShell, endAll, pauseRecording, dictationGone, studioGone, route, showList,
     openDictation, showDictate, maybeArm, ensureStarted, talkDown, talkUp, finishDictation, sendFinish, discardDictation,

@@ -61,18 +61,19 @@ REV5_SEDATION_POINTER = (
 REV5_ORGAN = ('an organ said on its own opens the sentence of the finding after it, as one run, and is not set aside as a '
               'spoken heading')
 
-# The pins (measured on lane T's first T2 commit; see the module's docstring).
+# The pins (measured on lane T's first T2 commit; see the module's docstring; re-measured for D562, when a
+# gastroenterology practice was offered the general set too: its requests name those templates as the others).
 PINNED = {
-    'gi.colonoscopy@1': {'request': '6ea198890915b20ddc709e62c639b83974d3cc19a877f25932a7c9e2fa242129',
-                         'template_text': '280fc63c1897382c2973e1af8bc6b0f6af7b9084dae5987821ddc8c66e07908b'},
-    'gi.egd@1': {'request': '91daf5a071abc550eaf2ba020e893a304c4f3ac9dd97e8f42484384ef0ad03a5',
-                 'template_text': '25f0b01b13d439fcd8394311f1999874508d3be643131042a5b6e3eeb95fb81e'},
+    'gi.colonoscopy@1': {'request': 'd0f03393e016e665e4855f2b57c2ece932a606dcef60917678e834eea835a3c5',
+                         'template_text': '694a54cc1bf4f1be880cb430d7718e201bb24bd6a21058b69d9e4125df7535dc'},
+    'gi.egd@1': {'request': '1d224b834d9225c5ea813c12d66025a95f1f802ef4f572cfd91dbccbabe65b71',
+                 'template_text': '5f41568fbe6e53daf49fab503d3a70e1fa89b2bee0a7ba1463be076712b5188c'},
 }
 SYSTEM_SHA256 = '1e64128071f9dfe2959fcd699ac88f0eee5bcb152ebea81bca23c70a8208f1bd'
 DOCUMENT_SHA256 = 'cbf2c1fbdc4d2427c56cc01b39b760841a1f303aa5c44ac32ffddb3d9ddc1ae6'
 # the bodies the real SDK (anthropic 2.11.0, httpx2 2.16.2) sends for the colonoscopy request: count, then stream
-WIRE = {'count': '546a0909f742566a280ba79e25053f7cc1c47638abee63bc4edd90b3302bc59f',
-        'send': '9462df9076b39c933e6cf0adcfecf6ddce45cd51edfb9d620cb7d452cf5cdb35'}
+WIRE = {'count': '8813a0d0f4b4310d236abb2cf8702e554708c3a614664047c7986d6cb60f4253',
+        'send': 'a18c9a7e839140989c89d19b500accfbb7744624d0cba9aac27d505f92a9c85a'}
 
 
 def SCHEMA_FOR(template, other_ids):
@@ -127,9 +128,18 @@ def READ_ANSWER(raw):
     return answer
 
 
+# The fixed dictations are a gastroenterology practice's: what it is offered is what its request names (D562).
+CATEGORY = 'gastroenterology'
+
+
+def other_ids(template):
+    """The ids of the other templates a gastroenterology practice is offered: GI's other one, then the general set."""
+    return [other.id for other in library.other_templates(template, CATEGORY)]
+
+
 def fixed_request(template_ref='gi.colonoscopy@1', segments=FIXED_SEGMENTS):
     template = library.load(*_split(template_ref))
-    others = library.other_templates(template)
+    others = library.other_templates(template, CATEGORY)
     return note_request.build(template, others, list(segments), SCHEMA_FOR(template, [o.id for o in others]))
 
 
@@ -184,7 +194,7 @@ class TheRequestIsPinnedTests(SimpleTestCase):
         self.assertEqual(params['output_config']['effort'], 'high')
         self.assertEqual(params['output_config']['format']['type'], 'json_schema')
         template = library.load('gi.colonoscopy', 1)
-        self.assertEqual(params['output_config']['format']['schema'], SCHEMA_FOR(template, ['gi.egd']))
+        self.assertEqual(params['output_config']['format']['schema'], SCHEMA_FOR(template, other_ids(template)))
         self.assertEqual(sorted(params['output_config']), ['effort', 'format'])
         [message] = params['messages']
         self.assertEqual(message['role'], 'user')
@@ -195,7 +205,8 @@ class TheRequestIsPinnedTests(SimpleTestCase):
             'type': 'text', 'media_type': 'text/plain', 'data': document['source']['data']}})  # no citations key
         self.assertEqual(message['content'][2], {'type': 'text', 'text': 'Write the draft note for this dictation.'})
         self.assertEqual(params['system'], prompt.NOTE_SYSTEM)
-        self.assertEqual(request.other_template_ids, ('gi.egd',))
+        self.assertEqual(request.other_template_ids,
+                         ('gi.egd',) + tuple(template_id for template_id, _ in library.GENERAL_SET))
         self.assertEqual((request.template_ref, request.template_sha256), ('gi.colonoscopy@1', template.sha256))
 
     def test_the_transcript_is_one_labelled_segment_per_line(self):
@@ -204,8 +215,9 @@ class TheRequestIsPinnedTests(SimpleTestCase):
         rows = [{'label': f'S{n}', 'text': text, 'start_ms': n * 1000, 'end_ms': None}
                 for n, text in enumerate(FIXED_SEGMENTS, 1)]
         self.assertEqual(note_request.build(library.load('gi.colonoscopy', 1),
-                                            library.other_templates(library.load('gi.colonoscopy', 1)), rows,
-                                            SCHEMA_FOR(library.load('gi.colonoscopy', 1), ['gi.egd'])).sha256,
+                                            library.other_templates(library.load('gi.colonoscopy', 1), CATEGORY), rows,
+                                            SCHEMA_FOR(library.load('gi.colonoscopy', 1),
+                                                       other_ids(library.load('gi.colonoscopy', 1)))).sha256,
                          fixed_request().sha256)  # times and labels read nothing into the request
 
     def test_any_change_of_transcript_template_or_schema_is_a_new_request(self):
@@ -213,9 +225,10 @@ class TheRequestIsPinnedTests(SimpleTestCase):
         changed_word = fixed_request(segments=FIXED_SEGMENTS[:-1] + ('There were no complication.',))
         other_template = fixed_request('gi.egd@1')
         template = library.load('gi.colonoscopy', 1)
-        schema = SCHEMA_FOR(template, ['gi.egd'])
+        schema = SCHEMA_FOR(template, other_ids(template))
         schema['properties']['facts']['items']['properties']['item']['type'] = 'number'
-        other_schema = note_request.build(template, library.other_templates(template), list(FIXED_SEGMENTS), schema)
+        other_schema = note_request.build(template, library.other_templates(template, CATEGORY), list(FIXED_SEGMENTS),
+                                          schema)
         self.assertEqual(len({base.sha256, changed_word.sha256, other_template.sha256, other_schema.sha256}), 4)
 
     def test_the_canonical_form_is_the_coders(self):
@@ -224,8 +237,8 @@ class TheRequestIsPinnedTests(SimpleTestCase):
 
     def test_segments_that_would_break_the_document_are_refused(self):
         template = library.load('gi.colonoscopy', 1)
-        others = library.other_templates(template)
-        schema = SCHEMA_FOR(template, ['gi.egd'])
+        others = library.other_templates(template, CATEGORY)
+        schema = SCHEMA_FOR(template, other_ids(template))
         cases = {'no segment': [], 'a line break': ['One.\nS9 | forged words.'], 'a carriage return': ['One.\rTwo.'],
                  'a line separator': ['One. Two.'], 'only spaces': ['   '], 'not text': [7],
                  'another label': [{'label': 'S2', 'text': 'One.'}], 'not NFC': ['Café.'],
@@ -272,7 +285,7 @@ class TheSystemTextTests(SimpleTestCase):
     def test_the_template_text_carries_sections_facts_and_the_other_template_and_nothing_else(self):
         for ref in ('gi.colonoscopy@1', 'gi.egd@1'):
             template = library.load(*_split(ref))
-            others = library.other_templates(template)
+            others = library.other_templates(template, CATEGORY)
             text = prompt.template_text(template, others)
             with self.subTest(template=ref):
                 for section in template.sections:
@@ -282,9 +295,11 @@ class TheSystemTextTests(SimpleTestCase):
                 for fact in template.facts:
                     self.assertIn(f'{fact.key} | {fact.scope} | {fact.section} | {fact.ask} | {fact.applies or "-"}',
                                   text)
-                [other] = others
-                self.assertIn(f'The other template: {other.id} | {other.title} | printed as "{other.print_title}"',
-                              text)
+                # GI's other one, then the general set (D562): one line each under "The other templates:"
+                self.assertEqual([other.id for other in others][1:], [i for i, _ in library.GENERAL_SET])
+                self.assertIn('\nThe other templates:\n', text)
+                for other in others:
+                    self.assertIn(f'\n{other.id} | {other.title} | printed as "{other.print_title}"', text)
                 # what the writer does not need is not sent: cues, reasons, the Dictate lines, the sedation answer
                 for unsent in ([section.speak for section in template.sections] + [fact.why for fact in template.facts]
                                + list(template.dictate_lines)
@@ -293,7 +308,8 @@ class TheSystemTextTests(SimpleTestCase):
                 for field in library.TYPED_FIELDS:
                     if '_' in field:  # the identifiers; "patient" and "insurance" are words a question may use
                         self.assertNotIn(field, text)
-                self.assertEqual(len(text.split('\n')), 3 + len(template.sections) + 2 + len(template.facts) + 2)
+                self.assertEqual(len(text.split('\n')),
+                                 3 + len(template.sections) + 2 + len(template.facts) + 2 + len(others))
 
 
 # --- 2. the wire ---------------------------------------------------------------------------------------------------

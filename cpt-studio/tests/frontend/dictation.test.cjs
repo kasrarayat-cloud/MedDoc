@@ -1260,6 +1260,53 @@ test('the fit mark shows the writer\'s sentence verbatim with Write it again in 
   assert.match(html, /id="signButton" disabled/);
 });
 
+test('with more than two templates offered, the fit mark offers the one the writer named, or each other one', () => {
+  // D562: a practice is offered its specialty's templates and the general set, so no one of them is "the other"
+  const offered = ['ortho.arthroscopy', 'ortho.arthroplasty', 'general.consultation', 'general.procedure', 'general.letter'];
+  const shell = { ...SHELL, templates: offered.map(id => ({ id, version: 1, title: `Title of ${id}`, cues: [], lines: [] })) };
+  const detail = { id: DICTATION_ID, template: { id: 'ortho.arthroscopy', version: 1 },
+    review: { ...REVIEW(), template: { ...REVIEW().template, id: 'ortho.arthroscopy' } } };
+  const named = D.fitView(shell, detail, { fits: false, better_template: 'general.procedure', misfit: true, kind: 'other',
+    sentence: 'It fits the procedure note better.' });
+  const again = html => [...html.matchAll(/data-action="write-again" data-template="([^"]+)">Write it again as ([^<]+)</g)]
+    .map(match => [match[1], match[2]]);
+  assert.deepEqual(again(named), [['general.procedure', 'Title of general.procedure'],
+    ['ortho.arthroscopy', 'Title of ortho.arthroscopy']], 'the named one (not the first other one), then the same one');
+  const none = D.fitView(shell, detail, { fits: false, better_template: '', misfit: true, kind: 'none', sentence: 'No fit.' });
+  assert.deepEqual(again(none).map(pair => pair[0]), ['ortho.arthroplasty', 'general.consultation', 'general.procedure',
+    'general.letter', 'ortho.arthroscopy'], 'each other one, for the doctor to pick, then the same one');
+  const unknown = D.fitView(shell, detail, { fits: false, better_template: 'gi.egd', misfit: true, kind: 'other', sentence: 'x' });
+  assert.equal(again(unknown).length, offered.length, 'a named template the practice is not offered is never a button');
+  assert.ok(!again(unknown).some(pair => pair[0] === 'gi.egd'));
+});
+
+test('a letter is signed and printed and its Sign box and signed screen say it is not sent for coding', () => {
+  const shell = { ...SHELL, templates: [...SHELL.templates,
+    { id: 'general.letter', version: 1, title: 'Referral or results letter', cues: [], lines: [], coded: false }] };
+  const letter = { id: DICTATION_ID, state: 'review', template: { id: 'general.letter', version: 1 },
+    review: { ...REVIEW(), template: { ...REVIEW().template, id: 'general.letter' } } };
+  const note = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: REVIEW() };
+  assert.equal(D.noteCoded(shell, letter), false);
+  assert.equal(D.noteCoded(shell, note), true, 'a template the shell does not mark is coded, as before');
+  assert.equal(D.noteCoded(null, letter), true, 'with no shell the page says what it always said');
+  assert.match(D.signBoxText(REVIEW(), D.noteCoded(shell, letter)), /It will be printed as PDF and Word\. A letter is not sent for coding\.$/);
+  assert.match(D.signBoxText(REVIEW(), D.noteCoded(shell, note)), /and sent for coding\.$/);
+  const before = D.page.shell;
+  D.page.shell = shell;
+  try {
+    const times = { signed: 'Signed 14 Jan 2027, 9:30 PM PST', deletion: 'The recording is deleted on 13 Feb 2027' };
+    const signedLetter = D.signedView({ ...letter, state: 'signed', review: { signed: true }, coded_document: null, times });
+    assert.match(signedLetter, /<span class="note">A letter is not sent for coding\.<\/span>/);
+    assert.doesNotMatch(signedLetter, /Sent for coding|#documents|#doc\//);
+    assert.match(signedLetter, new RegExp(`href="/api/dictations/${DICTATION_ID}/files/docx">Download Word<`));
+    const encounter = '7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    const signedNote = D.signedView({ ...note, state: 'signed', review: { signed: true }, coded_document: encounter, times });
+    assert.match(signedNote, new RegExp(`href="/#doc/${encounter}">Sent for coding: open in CPT Studio<`));
+  } finally {
+    D.page.shell = before;
+  }
+});
+
 test('the sedation question offers the other note as a third answer, and the refusal offers Try again or Discard', () => {
   const html = D.itemView(REVIEW().items[0]);
   assert.match(html, /Start and stop time of sedation\?/);

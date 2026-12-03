@@ -42,6 +42,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import wave
 from pathlib import Path
 
@@ -57,6 +58,7 @@ from dictation.speech import audio, elevenlabs, fake, replay
 from studio import models as house
 from studio.fable import document as fable_document
 from tests import dictation_support as ds
+from tests import dictation_template_fixtures as template_fixtures
 from tests import test_dictation_sign_path as sign_path
 from tests.support import rounds as r
 from tests.test_session_news import _TheSiteItself, _live_port, _playwright
@@ -106,11 +108,29 @@ def synthetic_wav(path: Path, seconds=WAV_SECONDS, rate=WAV_RATE):
 
 class DictationWalkTests(LiveServerTestCase):
     """G7 in Chromium: one doctor dictates, confirms, acts on every open part, signs and downloads; then discards a
-    second dictation (tests/frontend/dictation_walk_browser.cjs)."""
+    second dictation (tests/frontend/dictation_walk_browser.cjs). The dictation is the class's: a gastroenterology
+    practice's colonoscopy here (replay_answers.FIXED['colonoscopy']); OrthopedicWalkTests walks another category's
+    own template the same way (D562)."""
 
     host = '127.0.0.1'
     static_handler = _TheSiteItself
     maxDiff = None
+    FIXTURE_NAME = 'colonoscopy'
+    FIXTURE = replay_answers.FIXED['colonoscopy']
+    TITLE = 'Colonoscopy'  # the template's picker title, as the page names the dictation
+    MISHEARD = ('to the cecum,', 'to the secum,')  # the one word the speech answer mishears and the doctor fixes
+    KEPT = 'the record number is nine nine one.'  # the identifier the doctor puts back, or None
+    confirmed = CONFIRMED
+    machine = MACHINE
+
+    @classmethod
+    def store_answers(cls, directory):
+        """The note writer's replayed answers, stored under the sha256 of the requests the stage will build."""
+        replay_answers.store_all(directory)
+
+    @classmethod
+    def make_practice(cls):
+        return ds.practice()
 
     @classmethod
     def setUpClass(cls):
@@ -129,7 +149,7 @@ class DictationWalkTests(LiveServerTestCase):
             DICTATION='on', SYNTHETIC_ONLY=True, SPEECH_MODE='replay', SPEECH_REPLAY_DIR=str(root / 'speech'),
             NOTE_MODE='replay', NOTE_REPLAY_DIR=str(root / 'note'), FILES_ENCRYPTION='off', FILES_KEK_FILE='')
         cls._settings.enable()
-        replay_answers.store_all(root / 'note')
+        cls.store_answers(root / 'note')
         call_command('collectstatic', interactive=False, verbosity=0)  # the manifest storage, as the image is built
         super().setUpClass()
 
@@ -151,9 +171,9 @@ class DictationWalkTests(LiveServerTestCase):
                                for row in rows])
         recording = elevenlabs.audio_of(wav)
         request = elevenlabs.build(recording)
-        words = MACHINE.split(' ')
+        words = self.machine.split(' ')
         span = (recording.duration_ms - 600) / len(words)
-        script = fake.Script(name='walk', text=MACHINE, words=tuple(
+        script = fake.Script(name='walk', text=self.machine, words=tuple(
             (word, 300 + int(k * span), 300 + int(k * span + 0.8 * span), -0.05) for k, word in enumerate(words)))
         body = fake.vendor_body(script, duration_ms=recording.duration_ms, transcription_id=TRANSCRIPTION_ID)
         replay.record(self.root / 'speech', request.sha256, 200, json.dumps(body).encode('utf-8'))
@@ -204,8 +224,8 @@ class DictationWalkTests(LiveServerTestCase):
     def run_walk(self, user):
         wav = self.root / 'audio' / 'walk.wav'
         synthetic_wav(wav)
-        given = {'username': user.get_username(), 'name': NAME, 'wav': str(wav), 'template': 'gi.colonoscopy',
-                 'typed': TYPED, 'holds': HOLDS_MS, 'tap': TAP, 'confirmed': CONFIRMED, 'answer': ANSWER,
+        given = {'username': user.get_username(), 'name': NAME, 'wav': str(wav), 'template': self.FIXTURE.template[0],
+                 'typed': TYPED, 'holds': HOLDS_MS, 'tap': TAP, 'confirmed': self.confirmed, 'answer': ANSWER,
                  'place': PLACE}
         env = {**os.environ, 'DICTATION_WALK_INPUT': json.dumps(given), 'DICTATION_WALK_PASSWORD': PASSWORD}
         steps, snapshots = {}, {}
@@ -241,7 +261,7 @@ class DictationWalkTests(LiveServerTestCase):
 
     # --- the walk -----------------------------------------------------------------------------------------------------
     def test_a_doctor_dictates_confirms_acts_on_every_part_signs_and_downloads_through_the_real_lanes(self):
-        practice = ds.practice()
+        practice = self.make_practice()
         user, _ = ds.member(practice)  # no name to print yet: the page asks for it
         steps, snapshots = self.run_walk(user)
         log = steps['log']
@@ -346,19 +366,19 @@ class DictationWalkTests(LiveServerTestCase):
     def assertTheWordsWerePlayedAndConfirmed(self, steps, dictation):
         words = steps['words']
         machine = dm.TranscriptVersion.objects.get(dictation=dictation, kind=dm.TranscriptVersion.MACHINE)
-        self.assertEqual(words['subtitle'], f'Colonoscopy - {steps["log"]["answers"]["detail"]["transcribed"]["times"]["started"]}')
-        self.assertEqual(words['buttons'], MACHINE.split(' '))
+        self.assertEqual(words['subtitle'], f'{self.TITLE} - {steps["log"]["answers"]["detail"]["transcribed"]["times"]["started"]}')
+        self.assertEqual(words['buttons'], self.machine.split(' '))
         self.assertPlayedWhole(words['play_all'], dictation)
         tapped = [word for word in machine.words if word['kind'] == 'word'][TAP]
         start, end = max(0, tapped['start_ms'] / 1000 - 0.5), tapped['end_ms'] / 1000 + 0.5
         self.assertEqual([round(value, 3) for value in words['tap'][:2]], [round(start, 3), round(end - start, 3)],
                          'a tapped word plays from half a second before it, at lane W\'s own times')
         doctor = dm.TranscriptVersion.objects.get(dictation=dictation, kind=dm.TranscriptVersion.DOCTOR)
-        self.assertEqual(doctor.text, CONFIRMED)
+        self.assertEqual(doctor.text, self.confirmed)
         confirmed = house.AuditEvent.objects.get(event='dictation.transcript_confirmed')
         self.assertEqual((confirmed.data['words_changed'], confirmed.data['plays']), (1, 1),
                          'one word fixed; the one tap, as the page counted it')
-        self.assertEqual(steps['writing'], {'progress': 'Writing the note', 'title': 'Colonoscopy'})
+        self.assertEqual(steps['writing'], {'progress': 'Writing the note', 'title': self.TITLE})
 
     def assertTheNoteWasActedOnAndShownByteForByte(self, steps, dictation):
         first = steps['note']
@@ -405,16 +425,18 @@ class DictationWalkTests(LiveServerTestCase):
         self.assertEqual(signature.shown_sha256, sign['json']['shown_sha256'])
         identity, rest = lines[:2], lines[2:]
         self.assertEqual(identity, ['Patient: ZZPATIENTZZ Synthetic', 'Date of birth: 1 Jan 1970'])
-        template = library.load('gi.colonoscopy', 1)
+        template = library.load(*self.FIXTURE.template)
         self.assertEqual(rest[:6], [template.print_title, 'Date of service: 14 Jan 2027', f'Place of service: {PLACE}',
-                                    f'Endoscopist: {NAME}', 'Referring clinician: Dr Referring Example', ''])
+                                    f'{template.clinician_label}: {NAME}', 'Referring clinician: Dr Referring Example',
+                                    ''])
         signed = signature.text
         signature_line = signed.split('\n')[-1]
         self.assertEqual(signed, '\n'.join(rest) + '\n' + signature_line)
         self.assertRegex(signature_line, sign_path.SIGNATURE_LINE)
         self.assertNotIn('ZZPATIENTZZ', signed)
         self.assertIn(ANSWER, signed)
-        self.assertIn('the record number is nine nine one.', signed)  # the identifier put back, as the doctor chose
+        if self.KEPT:
+            self.assertIn(self.KEPT, signed)  # the identifier put back, as the doctor chose
         self.assertEqual(signature.text_sha256, hashlib.sha256(signed.encode('utf-8')).hexdigest())
         # N13: the coded document is the signed text
         link = dm.DictationLink.objects.get(dictation=dictation)
@@ -470,11 +492,11 @@ class DictationWalkTests(LiveServerTestCase):
         ready = next(answer for answer in lists if any(row['state'] == 'transcribed' for row in answer['dictations']))
         row = next(item for item in ready['dictations'] if item['id'] == str(dictation.pk))
         self.assertEqual(steps['list-transcribed']['rows'],
-                         [['Colonoscopy', row['times']['started'], 'Words ready to check', row['times']['deletion']]])
+                         [[self.TITLE, row['times']['started'], 'Words ready to check', row['times']['deletion']]])
         signed = lists[-1]
         row = next(item for item in signed['dictations'] if item['id'] == str(dictation.pk))
         self.assertEqual(steps['list-signed']['rows'],
-                         [[str(dictation.pk), 'Colonoscopy', row['times']['started'], 'Signed', row['times']['deletion']]])
+                         [[str(dictation.pk), self.TITLE, row['times']['started'], 'Signed', row['times']['deletion']]])
         self.assertRegex(row['times']['deletion'], r'^The recording is deleted on \d{1,2} [A-Z][a-z]{2} \d{4}$')
         discarded = steps['discarded']
         self.assertEqual((discarded['status'], discarded['rows']), (200, [str(dictation.pk)]))
@@ -486,3 +508,29 @@ class DictationWalkTests(LiveServerTestCase):
         runs = list(dm.DictationRun.objects.order_by('created_at').values_list('purpose', 'state', 'sent'))
         self.assertEqual(runs, [(dm.DictationRun.TRANSCRIBE, dm.DictationRun.SUCCEEDED, False),
                                 (dm.DictationRun.WRITE_NOTE, dm.DictationRun.SUCCEEDED, False)])
+
+
+class OrthopedicWalkTests(DictationWalkTests):
+    """G7 for another category (D562): an orthopedic practice's doctor dictates with the orthopedic arthroscopy template
+    - offered to his practice by its category, picked from the page's own list - confirms, acts on every open part,
+    signs and downloads through the same real lanes, in replay mode, held to every claim the GI walk is held to: the
+    note's header line is the template's own clinician label, and the signed, coded and printed texts are one text.
+    The dictation is tests/dictation_template_fixtures.py's; its answer is stored for the request the stage builds in
+    an orthopedic practice."""
+
+    FIXTURE_NAME = 'ortho.arthroscopy'
+    FIXTURE = template_fixtures.FIXTURES['ortho.arthroscopy']
+    TITLE = 'Knee or shoulder arthroscopy'
+    MISHEARD = ('meniscectomy,', 'menisectomy,')
+    KEPT = None
+    confirmed = ' '.join(FIXTURE.segments)
+    machine = confirmed.replace(*MISHEARD, 1)
+
+    @classmethod
+    def store_answers(cls, directory):
+        with mock.patch.dict(replay_answers.FIXED, {cls.FIXTURE_NAME: cls.FIXTURE}):
+            replay_answers.store(cls.FIXTURE_NAME, directory)
+
+    @classmethod
+    def make_practice(cls):
+        return ds.practice(slug=cls.FIXTURE.category)

@@ -35,8 +35,9 @@ def _value(record, name, default=None):
 def template_summary(record):
     """What the Dictate screen shows of one enabled template (SPEC 3.7's format, revision 5's V1-D-21 and V1-D-26):
     its id and version (what the start sends), its picker title, the speaking cue of each section in order (its title and
-    its `speak` text; no pre-filled text), and the Dictate screen's lines the template carries as data. Nothing else of
-    the template reaches the page."""
+    its `speak` text; no pre-filled text), the Dictate screen's lines the template carries as data, and whether its note
+    is sent for coding (`coded`: false for a letter, SPEC 3.7, so the Sign box never says a letter goes to coding).
+    Nothing else of the template reaches the page."""
     cues = []
     for section in _value(record, 'sections', ()) or ():
         title = _value(section, 'title', '')
@@ -45,7 +46,8 @@ def template_summary(record):
             cues.append({'title': title, 'cue': speak if isinstance(speak, str) else ''})
     lines = [line for line in (_value(record, 'dictate_lines', ()) or ()) if isinstance(line, str)]
     return {'id': str(_value(record, 'id')), 'version': int(_value(record, 'version')),
-            'title': str(_value(record, 'title', '')), 'cues': cues, 'lines': lines}
+            'title': str(_value(record, 'title', '')), 'cues': cues, 'lines': lines,
+            'coded': _value(record, 'goes_to_coding', True) is not False}
 
 
 def page(request):
@@ -57,7 +59,9 @@ def page(request):
         raise Http404()
     if request.method not in ('GET', 'HEAD'):
         return HttpResponseNotAllowed(['GET', 'HEAD'])
-    templates = [template_summary(record) for record in library.enabled_templates()]
+    # the templates the practice's category is offered (dictation.library.offered: its specialty's, then the general
+    # set every category is offered, D562)
+    templates = [template_summary(record) for record in library.enabled_templates(membership.workspace.category.slug)]
     # the latest row is in force (V1-D-3); it is the doctor's own name, shown back to him as "Signed as <name>"
     name = PrintName.objects.filter(membership=membership).order_by('-id').values_list('name', flat=True).first()
     context = {

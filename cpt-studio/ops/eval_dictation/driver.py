@@ -387,7 +387,8 @@ def run_next(criteria: Criteria, *, scripts_dir, run, writer, authorization_ref:
             template = library.load(template_id, int(version))
         except (ValueError, library.TemplateUnavailable):
             raise Refused(f'the template of script {script_id} cannot be used') from None
-        others = library.other_templates(template)
+        # the criteria name no practice: a script is measured as its template's own category is offered it (D562)
+        others = library.other_templates(template, template.specialty)
         request = note_request.build(template, others, segments,
                                      note_schema.answer_schema(template, tuple(other.id for other in others)))
         counted = writer.count_input_tokens(request)

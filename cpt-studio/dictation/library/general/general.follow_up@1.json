@@ -1,0 +1,193 @@
+{
+  "schema": "dictation-template@2",
+  "id": "general.follow_up",
+  "version": 1,
+  "specialty": "general",
+  "kind": "visit",
+  "form": "report",
+  "title": "Office follow-up visit",
+  "print_title": "Office Follow-up Visit",
+  "goes_to_coding": true,
+  "standards": [
+    "AMA-EM-2023",
+    "CMS-EM-GUIDE"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One visit per dictation. A procedure done at the visit is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "reason",
+      "title": "Reason for visit",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the patient is seen today, and the problems being followed.",
+      "instruct": "Write the reason for the visit as dictated. Name a requesting clinician only if the doctor named one."
+    },
+    {
+      "key": "interval",
+      "title": "Interval history",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "What has happened since the last visit: symptoms, treatment, results.",
+      "instruct": "Write the interval history as dictated. Keep each symptom, change, date and negative as said. Add no change the doctor did not say."
+    },
+    {
+      "key": "medications",
+      "title": "Medications",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Current medicines, if you list them.",
+      "instruct": "Write each medicine with its dose, route and frequency exactly as dictated. Add no medicine, dose or frequency that was not said."
+    },
+    {
+      "key": "allergies",
+      "title": "Allergies",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Allergies and their reactions, if you record them.",
+      "instruct": "Write each allergy and its reaction as dictated. Write that there are none only if the doctor said so."
+    },
+    {
+      "key": "ros",
+      "title": "Review of systems",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The systems you asked about, with what the patient said.",
+      "instruct": "Write only the systems and answers the doctor said. Never write that other systems are negative unless the doctor said so."
+    },
+    {
+      "key": "exam",
+      "title": "Examination",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Vital signs and the examination.",
+      "instruct": "Write the vital signs and each examination finding as dictated, keeping numbers, units and sides as said. Add no normal finding that was not said."
+    },
+    {
+      "key": "data",
+      "title": "Results and records",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Labs, imaging and outside records reviewed or ordered, and your reading.",
+      "instruct": "Write each test, record or image the doctor reviewed or ordered and its result as dictated, with dates as said. Write only what the doctor said."
+    },
+    {
+      "key": "assessment",
+      "title": "Assessment",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each problem, its status and your impression, one at a time.",
+      "instruct": "Write one numbered item per problem in the order dictated, in the doctor's words. Add no diagnosis or status the doctor did not say."
+    },
+    {
+      "key": "plan",
+      "title": "Plan",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Tests, treatment, prescriptions, procedures planned, follow-up.",
+      "instruct": "Write one numbered item per part of the plan, in the doctor's words. A procedure the doctor plans stays planned: never write it as done. Never work out a follow-up interval or a date."
+    },
+    {
+      "key": "time",
+      "title": "Time",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Total time on the date of the visit, and what it included, if you report by time.",
+      "instruct": "Keep the minutes and what they covered exactly as said. Never add up or work out a time."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "patient_status",
+      "kind": "coding",
+      "scope": "note",
+      "section": "reason",
+      "applies": "",
+      "ask": "Is the patient established with you or your group: seen by the same specialty in the past three years?",
+      "label": "Patient status",
+      "why": "An established patient's visit is reported differently from a new patient's."
+    },
+    {
+      "key": "problems",
+      "kind": "coding",
+      "scope": "note",
+      "section": "assessment",
+      "applies": "",
+      "ask": "Which problems did you address, and is each new, stable, worse or chronic?",
+      "label": "Problems addressed",
+      "why": "The problems addressed are one element of medical decision making."
+    },
+    {
+      "key": "data_reviewed",
+      "kind": "coding",
+      "scope": "note",
+      "section": "data",
+      "applies": "",
+      "ask": "Which tests, records or outside notes did you review or order, and did you discuss the case with another clinician?",
+      "label": "Tests and records",
+      "why": "The data reviewed and ordered are one element of medical decision making."
+    },
+    {
+      "key": "risk",
+      "kind": "coding",
+      "scope": "note",
+      "section": "plan",
+      "applies": "",
+      "ask": "Which treatments did you start, stop or change, and which tests or procedures did you decide on?",
+      "label": "Management decisions",
+      "why": "The risk of the management chosen is one element of medical decision making."
+    },
+    {
+      "key": "total_time",
+      "kind": "coding",
+      "scope": "note",
+      "section": "time",
+      "applies": "only when the visit is reported by time",
+      "ask": "If you report by time: the total minutes on the date of the visit, and what they included?",
+      "label": "Total time",
+      "why": "A visit reported by time needs the total time spent on the date of the encounter."
+    }
+  ],
+  "clinician_label": "Clinician"
+}

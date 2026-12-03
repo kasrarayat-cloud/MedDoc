@@ -1,0 +1,194 @@
+{
+  "schema": "dictation-template@2",
+  "id": "bariatric.follow_up",
+  "version": 1,
+  "specialty": "bariatrics-weight-loss",
+  "kind": "visit",
+  "form": "report",
+  "title": "Post-bariatric follow-up visit",
+  "print_title": "Post-bariatric Follow-up Visit",
+  "goes_to_coding": true,
+  "standards": [
+    "AACE-TOS-ASMBS-2019",
+    "CMS-GLOBAL-SURGERY",
+    "AMA-EM-2023"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One visit per dictation. A procedure done at the visit is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "reason",
+      "title": "Reason for visit",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The operation, its date, and the reason for today's visit.",
+      "instruct": "Write the operation, its date and the reason for the visit as dictated. Never work out the time since the operation."
+    },
+    {
+      "key": "interval",
+      "title": "Since the last visit",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Weight, eating, protein, fluids, vomiting, reflux, swallowing, dumping, bowel habits, mood.",
+      "instruct": "Write the course since the last visit as dictated. Keep each symptom, amount and negative as said. Add no symptom or negative that was not said."
+    },
+    {
+      "key": "supplements",
+      "title": "Vitamins and supplements",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each vitamin and supplement taken, and how often.",
+      "instruct": "Write each vitamin and supplement with its dose and frequency exactly as said. Add none that was not said."
+    },
+    {
+      "key": "medications",
+      "title": "Medications",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Medicines, and changes to diabetes or blood pressure medicines.",
+      "instruct": "Write each medicine and each change exactly as dictated. Add no medicine, dose or change that was not said."
+    },
+    {
+      "key": "exam",
+      "title": "Examination",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Weight, BMI, blood pressure, and the examination.",
+      "instruct": "Write each measurement with its unit and each finding as dictated. Never work out a BMI, a weight change or a percentage; add no normal finding that was not said."
+    },
+    {
+      "key": "data",
+      "title": "Results and records",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Labs, imaging and outside records reviewed or ordered, and your reading.",
+      "instruct": "Write each test, record or image the doctor reviewed or ordered and its result as dictated, with dates as said. Write only what the doctor said."
+    },
+    {
+      "key": "assessment",
+      "title": "Assessment",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each problem, its status and your impression, one at a time.",
+      "instruct": "Write one numbered item per problem in the order dictated, in the doctor's words. Add no diagnosis or status the doctor did not say."
+    },
+    {
+      "key": "plan",
+      "title": "Plan",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Diet, supplements, labs, medicines, follow-up.",
+      "instruct": "Write one numbered item per part of the plan, in the doctor's words. Never work out an interval or a date."
+    },
+    {
+      "key": "time",
+      "title": "Time",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Total time on the date of the visit, and what it included, if you report by time.",
+      "instruct": "Keep the minutes and what they covered exactly as said. Never add up or work out a time."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "operation",
+      "kind": "quality",
+      "scope": "note",
+      "section": "reason",
+      "applies": "",
+      "ask": "Which bariatric operation, and when?",
+      "label": "Operation and date",
+      "why": "The operation and its date set what is expected at this visit and which tests are due."
+    },
+    {
+      "key": "weight_change",
+      "kind": "quality",
+      "scope": "note",
+      "section": "exam",
+      "applies": "",
+      "ask": "The weight today, and the change since the operation?",
+      "label": "Weight change",
+      "why": "Weight loss since the operation is measured at every bariatric follow-up visit."
+    },
+    {
+      "key": "supplements_taken",
+      "kind": "quality",
+      "scope": "note",
+      "section": "supplements",
+      "applies": "",
+      "ask": "Which vitamins and supplements are taken, and how often?",
+      "label": "Supplements",
+      "why": "Lifelong vitamin and mineral supplements are checked at every visit after bariatric surgery."
+    },
+    {
+      "key": "nutrition_labs",
+      "kind": "quality",
+      "scope": "note",
+      "section": "data",
+      "applies": "only when labs were due or reviewed",
+      "ask": "Which nutrition labs were reviewed or ordered?",
+      "label": "Nutrition labs",
+      "why": "Nutrition labs are checked on a schedule after bariatric surgery."
+    },
+    {
+      "key": "global_period",
+      "kind": "coding",
+      "scope": "note",
+      "section": "reason",
+      "applies": "",
+      "ask": "Is this visit inside the operation's global period, by the operating surgeon, for routine aftercare?",
+      "label": "Global period",
+      "why": "Routine aftercare by the surgeon inside the global period is part of the operation's payment."
+    },
+    {
+      "key": "problems",
+      "kind": "coding",
+      "scope": "note",
+      "section": "assessment",
+      "applies": "",
+      "ask": "Which problems did you address, and is each new, stable, worse or chronic?",
+      "label": "Problems addressed",
+      "why": "The problems addressed are one element of medical decision making."
+    }
+  ],
+  "clinician_label": "Clinician"
+}
