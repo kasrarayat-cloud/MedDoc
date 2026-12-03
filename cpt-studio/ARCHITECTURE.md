@@ -314,8 +314,9 @@ person's choices: Code it (the guarded Retry, `jobs.retry` with `specialty.code_
 recorded, never checked again) and Don't code it (`POST /api/encounters/<id>/not-coded`, `specialty.leave`: final,
 never charged), a person at the practice alone. The check never runs again once a document was coded or a person
 chose, nor on a round begun before the switch. `CPT_STUDIO_SPECIALTY_CHECK`: `off` (the default; nothing sent),
-`record` (checked, never stopped) or `on` (the installer's). A dictated note signed on one of the practice's own note
-types is recorded as that specialty (`specialty.from_template`, the hand-off's call) and not checked.
+`record` (checked, never stopped; once the switch reads `on`, a decision it recorded for a document not yet coded is
+applied from the reads already paid for) or `on` (the installer's). A dictated note signed on one of the practice's own
+note types is recorded as that specialty (`specialty.from_template`, the hand-off's call) and not checked.
 
 ### 5.4 Spend, holds and unknown outcomes
 

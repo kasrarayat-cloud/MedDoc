@@ -1244,11 +1244,20 @@ cost - counted on the Spending page, never against a document's coding ceiling -
 and an unknown one never blocks an undo or a `switch-back` (they are kept out of
 `studio.jobs.PURPOSES`); one a dead worker left sending is settled by the
 worker's sweep of orphaned runs, as any run is, and the check counts it as no
-answer rather than send it again. A `switch-back` to release 4.1 shows a
-document the check stopped, and one its practice chose not to code, as "Could
-not finish", with its Retry - which codes it unchecked and charges it once: the
-switch-back's declaration counts the documents in both states
-(`other_specialty` and `not_coded`).
+answer rather than send it again. From `record` back to `on`: a document whose
+check ran under `record` but whose coding had not finished (queued again by the
+install's parked worker, stopped by a member, or failed and retried later) is
+decided again from the reads it already paid for, with nothing sent, and stops
+when they named another specialty or could not tell; a document coded under
+`record` stays coded. A `switch-back` to release 4.1 shows a document the check
+stopped, and one its practice chose not to code, as "Could not finish", with its
+Retry - which codes it unchecked and charges it once. Nothing on 4.1 refuses
+that Retry: any member may press it, the practice's review agent included, and
+so may an operator from the console, while the page beside it still reads this
+release's sentence ("Nothing was coded or charged", or "It is never charged").
+The switch-back's declaration counts the documents in both states
+(`other_specialty` and `not_coded`) and names them as documents that one Retry
+there, by anyone, codes and charges once.
 
 Release 3 installs `ICD10` `checker` from release 3.2 (D-R32-7: the owner's
 D500 supersedes D-F-4's hold until I9's report for this release, and no paired
