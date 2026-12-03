@@ -2938,7 +2938,7 @@ function onKeyUp(event) {
 function onBeforeUnload(event) {
   if (!unsentAudio()) return undefined;
   event.preventDefault?.();
-  if (event) event.returnValue = '';
+  if (event) event.returnValue = true;  // Chrome and Edge before 119 ask only for a truthy returnValue
   return '';
 }
 
