@@ -8979,3 +8979,82 @@ into our pending lists so we can take care of it later i have more important tas
 - Release 4 goes to its install now (R4-26): the running rounds finish; the package and its review start beside them;
   then the rehearsal, the PR and the install. Billing: enforce with payment-mode none if the rounds end all-LOW;
   otherwise billing off at the install (the new look live, billing dormant) and on by a later declared act.
+
+### Session record, 2026-12-03 (799ffbc5) — release 4.1: D-R41-1 to D-R41-5 (the accuracy follow-up's fix classes and the reference facts' switch-on), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (from main 3d74dea8d, release 4's install records; live is
+10120c4399f6) for the lead (session 799ffbc5) by the accuracy follow-up's build agent, documents only, in the first
+commit of the fixes they govern (AGENTS.md: rulings recorded by the receiving session before anything that depends on
+them). Under the number-claim protocol a label is claimed only when its row lands on main; until then these refer to
+themselves by this branch. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**: the lead's D564 (the four fix classes), D529 (the reference facts switched on live,
+its own small release), D517 and D506 (CMS_FACTS off on live until an installer change and a live import) and D561 (the
+accident-cause codes kept) in `/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`; the review's
+verdicts and skeptics, `/home/claude/cpt-acc2-20261201/cpt-review/`: gi/verdicts.json `e65d1be9da32222e...`,
+gi/skeptic.json `c6e6ff64f8a93f80...`, ns/verdicts.json `6d001538f667a0e3...`, ns/skeptic.json `08132c57838a0020...`,
+dx/verdicts.json `b8297a0ca1ba5592...`, dx/skeptic.json `bfa9df8d573741c1...`; the workflow's journal
+(wf_13497409-742/journal.jsonl `7dc5fbb18199c45b...`).
+
+**The owner's words these rest on.** D564, the lead's record of the review: "Fix classes (D-owner 'fix the class, not
+the document')"; D497 (2026-12-01): an instruction change is at most a few short plain principles, no lists of rules,
+codes or special cases, the instructions' length held near today's, nothing that holds or overrules Fable (his D306
+and D349); D358: no rule engine - instructions to Fable and plain data, the coder unchanged otherwise.
+
+## D-R41-1 - A line per site: "List each code once" yields where a modifier names each site
+The accuracy test's ORT-230 and ORT-216 merged two digits into one line of two units carrying both digits' modifiers;
+the second check added the second digit's own line, so approving the round as built billed a digit twice (both held,
+rightly). Both reads' own reasons said "two lines"; the reader's JSON obeyed READER_SYSTEM_DX's closing "List each code
+once.", which rules the two-line answer out. In READER_SYSTEM_DX that sentence becomes one principle: "List each code
+once, but when a code is done at more than one site and a modifier names each site, list it once per site, with that
+site's modifier and its own units: a line's modifiers apply to every unit on it." (studio/fable/prompts.py `_SITES`).
+It names no modifier, code or example; a code done at one site keeps one line of its units (ORT-215's one digit, two
+units) and a bilateral procedure's format is D-R41-2's. The checker caught both cases and is not told it.
+Release 2's READER_SYSTEM keeps "List each code once." byte for byte (D-X-41): it is sent only with ICD-10 off, which no
+live round is (ICD10 'checker', FEATURE_SPECIALTIES ('all',)), and changing it would move release 2's 22 request and 22
+wire pins, which no later lane re-pins. The lead's brief named "two places"; this is the builder's reading, recorded
+for the lead to confirm or overrule (a one-constant change if overruled, with those pins re-measured on purpose).
+
+## D-R41-2 - A procedure on both sides: the bilateral modifier, an add-on code too; a unit is never a side
+NEU-227 billed an add-on code done on both sides as two units with no side, and both reads agreed. One sentence in both
+DX texts: "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with
+that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side."
+(`_BILATERAL`). Limited to a code that takes the modifier (a code bilateral by its descriptor, or one the modifier does
+not apply to, is untouched); a line per side only where the practice has said its payer wants it, so the format is no
+new question; units count what the code counts.
+Why an instruction and not data (the lead's "use the platform's own CMS data if it holds the bilateral indicator ...;
+else an instruction"): the platform's CMS data does not hold it - the fee-schedule importer keeps status, global days,
+multiple procedure, endoscopic base and PC/TC (studio/reference/importers.py PFS_COLUMNS), and the eight CMS_FACTS
+files are MUE tables and HCPCS Level II modifiers. The RVU file on the host holds it, but D503 kept bilateral
+indicators out of the facts after its refutation (they push known miss classes the wrong way), the facts reach the
+checker alone and Medicare's tables only a Medicare claim (D506), and NEU-227 was a commercial claim both reads got
+wrong: a fact there would have reached no read of it.
+
+## D-R41-3 - An interpretation billed apart needs what the images showed
+GI-227 billed a radiological supervision and interpretation ready on "Fluoroscopic images interpreted by me" with no
+findings (CPT: a written report is part of an interpretation; NCCI: fluoroscopy is integral to GI endoscopy); GI-209,
+where the coder held such a line for want of an interpretation, is the model. One sentence in both DX texts, after
+D-R41-2's in its paragraph: "Bill a radiological supervision and interpretation apart from the procedure only when the
+document states what the images showed." (`_INTERPRETATION`). It asks nothing itself: a missing finding is a fact the
+note leaves missing, asked about through fix 2's sentence and released once the office has nothing to add, when the
+condition decides it (D511's lesson: a sentence's own "otherwise ask" gave two opposite orders after "nothing to add").
+Imaging guidance, which is no supervision and interpretation, is untouched.
+
+## D-R41-4 - The ICD-10-CM Index for the reads: designed, not built
+NEU-215: both reads said the Index has no "atypical" entry for meningioma; it has (Meningioma, atypical - see
+Neoplasm, meninges, uncertain behavior: D42.0), and their agreement passed D32.0 ready. Not built in release 4.1: the
+design - the CMS Index files on the host, the cost, where in the request, and how the entries are chosen without a
+rule engine (keyed off the reads' own output, never a code-side reading of the note, D358) - is written for the lead
+(the build record's Index design). It is a new input to the request, as D435's facts were: the owner's yes before any
+build.
+
+## D-R41-5 - The CMS reference facts on at install (the owner's D529)
+Release 3.2 built the facts dormant (CMS_FACTS 'off' wherever it installed; D506, D517), and release 4's act refused an
+installer naming CPT_STUDIO_CMS_FACTS or a FEATURE_SETTINGS_ENV other than its four keys. This release's installer
+turns them on: ops/install.py's CMS_FACTS 'checker', written beside release 3's four settings into every container
+they are written into (FEATURE_SETTINGS_ENV's fifth key, recorded in each app receipt's 'features'); and a new phase,
+cms-facts, that holds each of the eight pinned files (CMS_FACTS_FILES) to its pins and its download receipt and imports
+it with the importer's own command (cms_facts_command), run in the act before app, so the first round the new pair
+makes keeps its sources. The next release's package says so: its app check accepts the fifth key and its post-check
+reads CPT_STUDIO_CMS_FACTS=checker in the web and the worker, where release 4's read none. The live import is a ruled
+act under that release's committed declaration.
