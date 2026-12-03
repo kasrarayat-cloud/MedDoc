@@ -32,14 +32,18 @@ SCRIPTS = ('dictation.js', 'dictation-worklet.js')
 NODE_FILE = ROOT / 'tests' / 'frontend' / 'dictation.test.cjs'
 RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # the node file's declared tests when this gate was set: an emptied or thinned file fails here, whatever node reports
-# (51 since the sign repair, DICT-R-4 and DICT-R-5: the page on lane N's payload and acts)
-MIN_DECLARED = 51
+# (51 since the sign repair, DICT-R-4 and DICT-R-5: the page on lane N's payload and acts; 57 since the walk repair,
+# DICT-R-7 to DICT-R-9: the page on lane A's list, start, segments, resume, words screen and status screen)
+MIN_DECLARED = 57
 NAMED_TESTS = (
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',
     'every end of the wipe list ends every track and zeroes every buffer',
     "every act the page sends is lane N's: {draft, op}, a choice's op exactly as the server gave it",
     'the sign request carries the digest of exactly the lines the page drew',
+    "every request the page sends before Review has lane A's body and headers (its contract file)",
+    "the page sends each segment's own offsets, as lane A takes them (DICT-R-7), and the stored takes equal the recorded ones",
+    "the words screen plays lane A's audio parts, taps a word at lane W's own times, and confirms with lane A's body",
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

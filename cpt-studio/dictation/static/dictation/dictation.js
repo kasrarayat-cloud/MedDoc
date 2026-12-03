@@ -51,6 +51,7 @@ const TYPED_FIELDS = [
 ];
 const INSURANCE_CHOICES = [['medicare', 'Medicare'], ['medicaid', 'Medicaid'], ['commercial', 'Commercial or other'],
   ['unknown', 'Not sure']];
+const TYPED_CHARS = 200;
 
 const PRESS_TEXT = 'Press, then speak; let go after your last word. It also records a moment before you press and after you let go.';
 const BROWSER_TEXT = 'Dictation Studio works in desktop Chrome and Edge only.';
@@ -69,6 +70,7 @@ const UNREADABLE_TEXT = 'The server answered in a way this page cannot read. Rel
 const IDLE_TEXT = 'You will be signed out after a while without activity. The microphone is off; press the button again when you are back.';
 const SESSION_CAP_TEXT = 'This session has reached its time limit. The microphone is off; finish what you are typing, then sign in again.';
 const SENDING_TEXT = 'Sending the recording…';
+const PAUSED_TEXT = 'Waiting for the dictation service. It continues when it is back; nothing is lost.';
 const STATE_LABELS = {
   recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
   writing: 'Writing the note', review: 'Note ready to review', signed: 'Signed', failed: 'Needs your action',
@@ -624,29 +626,31 @@ function offsetsOf(value) {
   return value === undefined || value === null ? [] : null;
 }
 
-// The takes the stored offsets describe (each segment's presses, pre-rolls and releases are dictation offsets, never a
-// segment's own): a take's first sample is its press less its pre-roll; it ends where the next take begins, the last at
-// the recording's end; its release is the one release inside it, else its end (it was cut). A take after the first whose
-// pre-roll is shorter than the full ring is a seam: the page arms the ring full before the first press of a dictation
-// that already holds audio, so only a cut at the previous take's last sample shortens it. null when the offsets cannot
-// be read (no counts are given then).
-function storedTakes(segments, totalSamples, prerollFull) {
+// The takes the stored offsets describe, as lane A stores them (each segment's presses, pre-rolls and releases are
+// offsets into that segment's own samples, DICT-R-7; its `size` in bytes places it in the recording): a take's first
+// sample is its press less its pre-roll; it ends where the next take begins, the last at the recording's end; its
+// release is the one release inside it, else its end (it was cut). A take after the first whose pre-roll is shorter than
+// the full ring is a seam: the page arms the ring full before the first press of a dictation that already holds audio,
+// so only a cut at the previous take's last sample shortens it. null when the offsets cannot be read (no counts then).
+function storedTakes(segments, prerollFull) {
   const presses = [];
   const prerolls = [];
   const releases = [];
+  let base = 0;
   for (const segment of items(segments).slice().sort((a, b) => a.index - b.index)) {
     const p = offsetsOf(segment.presses);
     const r = offsetsOf(segment.prerolls);
     const e = offsetsOf(segment.releases);
-    if (!p || !r || !e || p.length !== r.length) return null;
-    presses.push(...p);
+    if (!p || !r || !e || p.length !== r.length || !Number.isSafeInteger(segment.size / 2)) return null;
+    presses.push(...p.map(at => base + at));
     prerolls.push(...r);
-    releases.push(...e);
+    releases.push(...e.map(at => base + at));
+    base += segment.size / 2;
   }
   const takes = presses.map((press, k) => ({ press, preroll: prerolls[k], first: press - prerolls[k] }))
     .sort((a, b) => a.first - b.first);
   takes.forEach((take, k) => {
-    take.end = k + 1 < takes.length ? takes[k + 1].first : totalSamples;
+    take.end = k + 1 < takes.length ? takes[k + 1].first : base;
     const inside = releases.filter(at => at >= take.press && at <= take.end);
     take.release = inside.length ? Math.max(...inside) : take.end;
     take.seam = k > 0 && take.preroll < prerollFull;
@@ -689,9 +693,12 @@ function edgeCounts(takes, words, prerollFull) {
 }
 
 // --- segments ---------------------------------------------------------------------------------------------------------
-// Takes cut into segments of SEGMENT_SAMPLES (15 seconds), each sent with the presses and pre-rolls of the takes whose
-// first sample is in it and the last release of each take whose last sample is in it, all dictation offsets. A full
-// segment stays open until a later sample arrives, so a take cut at once right at its end still finds it.
+// Takes cut into segments of SEGMENT_SAMPLES (15 seconds). The worklet's offsets are the dictation's; each segment is sent
+// with offsets into its own samples, as lane A takes them and lane W reads them (DICT-R-7; SPEC 3.2: "the sample offsets
+// where presses start in this segment"): the press and pre-roll of each take whose press sample is in it (below its
+// sample count), and the last release of each take released in it (at most its sample count). A full segment stays open
+// until a later sample arrives, and from a release (or Finish) until its take's end is reported, every segment that may
+// hold the release stays open (`holdFrom`): its take's end comes a post-roll later, when the next segment may have begun.
 class Segmenter {
   constructor({ startOffset = 0, nextIndex = 1, segmentSamples = SEGMENT_SAMPLES, maxSegments = MAX_SEGMENTS } = {}) {
     this.offset = startOffset;
@@ -703,6 +710,7 @@ class Segmenter {
     this.pending = [];
     this.full = false;
     this.lost = 0;
+    this.holdFrom = -1;
   }
 
   openSegment() {
@@ -737,9 +745,9 @@ class Segmenter {
   }
 
   place(start) {
-    const segment = this.holding(start.first);
+    const segment = this.holding(start.press);
     if (!segment) return false;
-    segment.presses.push(start.press);
+    segment.presses.push(start.press - segment.start);
     segment.prerolls.push(start.preroll);
     return true;
   }
@@ -747,17 +755,23 @@ class Segmenter {
   noteStart(event) {
     const start = { first: event.first, press: event.press, preroll: event.preroll };
     if (this.place(start)) return;
-    if (start.first >= this.offset) this.pending.push(start);
+    if (start.press >= this.offset) this.pending.push(start);  // its press sample has not arrived yet
     else this.lost += 1;
   }
 
   noteEnd(event) {
     const waiting = this.pending.findIndex(start => start.first === event.first);
-    if (waiting >= 0) this.pending.splice(waiting, 1);
+    if (waiting >= 0) this.pending.splice(waiting, 1);  // a take cut before its press sample came sends no press
+    this.holdFrom = -1;
     if (!(event.samples > 0)) return;  // a take that kept no sample sends nothing
-    const segment = this.holding(event.end - 1);
-    if (segment) segment.releases.push(event.release);
+    const segment = this.open.find(item => event.release >= item.start && event.release <= item.start + item.length);
+    if (segment) segment.releases.push(event.release - segment.start);
     else this.lost += 1;
+  }
+
+  // From a release (or Finish) on, keep open every segment that may hold it: the release comes at or after `offset`.
+  hold(offset) {
+    this.holdFrom = offset;
   }
 
   seal(segment) {
@@ -770,7 +784,9 @@ class Segmenter {
   }
 
   settle() {
-    while (this.open.length > 1) this.sealed.push(this.seal(this.open.shift()));
+    while (this.open.length > 1 && !(this.holdFrom >= 0 && this.open[0].start + this.open[0].length >= this.holdFrom)) {
+      this.sealed.push(this.seal(this.open.shift()));
+    }
   }
 
   sealAll() {
@@ -942,6 +958,8 @@ class Recorder {
       }
     } else if (event.type === 'ring-full') {
       this.ready = true;
+    } else if (event.type === 'continued') {
+      this.segmenter.hold(-1);  // a press inside the post-roll: the release is void, the take goes on
     } else if (event.type === 'stopped') {
       this.stopped = typeof event.reason === 'string' ? event.reason : 'stopped';
       this.held = false;
@@ -1013,6 +1031,7 @@ class Recorder {
   release() {
     if (!this.held) return;
     this.held = false;
+    this.segmenter.hold(this.segmenter.offset);
     if (this.node) this.node.port.postMessage({ type: 'release', t: env.now() });
   }
 
@@ -1025,6 +1044,7 @@ class Recorder {
         resolve();
       });
       this.held = false;
+      this.segmenter.hold(this.segmenter.offset);  // Finish releases a held take: its release is reported a post-roll later
       this.node.port.postMessage({ type, reason, t: env.now() });
     });
   }
@@ -1298,14 +1318,26 @@ function templateTitle(shell, id) {
   return text(templatesOf(shell).find(t => t.id === id)?.title);
 }
 
-function listView(data) {
+// Lane A's times of a dictation (types.times: `started`, `signed`, `deletion`), each the server's print-zone text.
+function timesOf(row) {
+  return row?.times && typeof row.times === 'object' ? row.times : {};
+}
+
+// A dictation's name on every screen: its note type's title, read from the page's own templates by lane A's
+// `template.id` (the list and the detail send the id, never a title).
+function dictationTitle(shell, row) {
+  return templateTitle(shell, text(row?.template?.id)) || 'Dictation';
+}
+
+// The doctor's own list as lane A sends it (types.list_row): each row's title, `times.started` and `times.deletion`.
+function listView(data, shell = page.shell) {
   const rows = items(data?.dictations).filter(row => typeof row.id === 'string' && UUID.test(row.id));
   const open = rows.filter(row => row.state !== 'signed');
   const signed = rows.filter(row => row.state === 'signed');
   const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}">`
-    + `<span class="row-title">${escapeHtml(text(item.title))}</span><span class="row-time">${escapeHtml(text(item.time))}</span>`
+    + `<span class="row-title">${escapeHtml(dictationTitle(shell, item))}</span><span class="row-time">${escapeHtml(text(timesOf(item).started))}</span>`
     + `<span class="row-state">${escapeHtml(STATE_LABELS[item.state] || 'Open')}</span>`
-    + (text(item.deletion) ? `<span class="row-note">${escapeHtml(item.deletion)}</span>` : '') + '</button></li>';
+    + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '') + '</button></li>';
   const group = (title, entries, empty) => `<h2>${title}</h2>`
     + (entries.length ? `<ul class="rows">${entries.map(row).join('')}</ul>` : `<p class="empty">${empty}</p>`);
   return '<section class="screen" aria-labelledby="listTitle"><div class="screen-head"><h1 id="listTitle">Your dictations</h1>'
@@ -1346,7 +1378,7 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
   const templates = templatesOf(shell);
   const chosenTemplate = templates.find(t => t.id === chosen) || null;
   const head = resume
-    ? `<h1 id="dictateTitle">${escapeHtml(text(resume.title) || 'Dictation')}</h1><p class="note">The recording continues where it stopped.</p>`
+    ? `<h1 id="dictateTitle">${escapeHtml(dictationTitle(shell, resume))}</h1><p class="note">The recording continues where it stopped.</p>`
     : '<h1 id="dictateTitle">New dictation</h1>';
   const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>`
     + '<div class="field"><label for="template">Template</label><select id="template"><option value="" selected>Choose a template</option>'
@@ -1360,8 +1392,9 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
           + INSURANCE_CHOICES.map(([value, words]) => `<option value="${value}"${value === 'unknown' ? ' selected' : ''}>${words}</option>`).join('')
           + '</select></div>';
       }
+      // a typed value holds at most lane A's 200 characters (limits.typed_field_chars), so no start is refused for it
       return `<div class="field"><label for="typed-${key}">${label}</label><input id="typed-${key}" data-typed="${key}" `
-        + `type="${kind}" ${inputAttrs()}></div>`;
+        + `type="${kind}"${kind === 'text' ? ` maxlength="${TYPED_CHARS}"` : ''} ${inputAttrs()}></div>`;
     }).join('')
     + '</fieldset>'
     + `<label class="check"><input type="checkbox" id="attest"> ${escapeHtml(SYNTHETIC_TEXT)}</label>`;
@@ -1370,25 +1403,33 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
     + '<div class="talk-row"><button type="button" id="talk" class="talk" aria-pressed="false" disabled>Hold to talk, or hold Space</button>'
     + '<span id="clock" class="clock" aria-live="off">0:00 of 15:00</span></div>'
     + `<p class="press-line">${escapeHtml(PRESS_TEXT)}</p>`
-    + `<div id="cues">${cuesView(chosenTemplate || (resume ? templates.find(t => t.id === resume.template_id) : null))}</div>`
+    + `<div id="cues">${cuesView(chosenTemplate || (resume ? templates.find(t => t.id === text(resume.template?.id)) : null))}</div>`
     + '<p class="form-error" id="dictateError" role="alert" hidden></p>'
     + '<div class="actions"><button type="button" class="button" data-action="discard">Discard</button>'
     + '<button type="button" class="button primary" data-action="finish" id="finishButton" disabled>Finish</button></div></section>';
 }
 
-function statusView(detail, words) {
-  return `<section class="screen" aria-labelledby="statusTitle"><h1 id="statusTitle">${escapeHtml(text(detail?.title) || 'Dictation')}</h1>`
-    + `<p class="progress" role="status">${escapeHtml(words)}</p>`
+// "Transcribing" or "Writing the note", and that processing is paused when the dictation loop's beat is old (SPEC 3.4,
+// DICT-R-9: lane A's `processing.responding` false); a refused Discard is shown here, in its own box (`statusError`).
+function statusView(detail, words, shell = page.shell) {
+  return `<section class="screen" aria-labelledby="statusTitle"><h1 id="statusTitle">${escapeHtml(dictationTitle(shell, detail))}</h1>`
+    + `<p class="progress" id="statusWords" role="status">${escapeHtml(words)}</p>`
+    + (paused(detail) ? `<p class="note" id="statusPaused">${escapeHtml(PAUSED_TEXT)}</p>` : '')
     + '<p class="note">You may start the next dictation meanwhile.</p>'
+    + '<p class="form-error" id="statusError" role="alert" hidden></p>'
     + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button>'
     + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
 }
 
-function wordsView(detail, typedText, machine) {
+function paused(detail) {
+  return detail?.processing?.responding === false;
+}
+
+function wordsView(detail, typedText, machine, shell = page.shell) {
   const words = timedWords(machine, typedText);
   return '<section class="screen review" aria-labelledby="wordsTitle"><div class="screen-head">'
     + `<h1 id="wordsTitle">Review: the words</h1><button type="button" class="button" data-action="play-all">Play all</button></div>`
-    + `<p class="subtitle">${escapeHtml(text(detail?.title))}</p>`
+    + `<p class="subtitle">${escapeHtml([dictationTitle(shell, detail), text(timesOf(detail).started)].filter(Boolean).join(' - '))}</p>`
     + '<p class="words" id="words">'
     + words.map((word, i) => `<button type="button" class="word${word.kept ? '' : ' typed'}" data-action="hear" data-i="${i}">${escapeHtml(word.text)}</button>`).join(' ')
     + '</p><div class="field"><label for="fixText">Fix the words by typing. Nothing rewrites your words.</label>'
@@ -1667,11 +1708,12 @@ function signBoxText(review) {
 }
 
 // A dictation that failed: after the note writer (its words were confirmed) V1-D-9's refusal and its two actions, Try
-// again or Discard; before it (the recording could not be transcribed), the server's sentence and Discard.
-function refusalView(detail) {
+// again or Discard; before it (the recording could not be transcribed), the page's sentence and Discard (lane A's detail
+// names the failure by `failure_kind`, a word for the record, and carries no sentence).
+function refusalView(detail, shell = page.shell) {
   const noteFailed = Boolean(detail?.transcript && typeof detail.transcript === 'object' && detail.transcript.doctor);
-  const sentence = noteFailed ? REFUSAL_TEXT : text(detail?.error) || 'This recording could not be transcribed. Discard it, and dictate again.';
-  return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle">${escapeHtml(text(detail?.title) || 'Dictation')}</h1>`
+  const sentence = noteFailed ? REFUSAL_TEXT : 'This recording could not be transcribed. Discard it, and dictate again.';
+  return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle">${escapeHtml(dictationTitle(shell, detail))}</h1>`
     + `<p class="refusal" role="status">${escapeHtml(sentence)}</p>`
     + '<p class="form-error" id="failedError" role="alert" hidden></p>'
     + '<div class="actions">'
@@ -1682,7 +1724,7 @@ function refusalView(detail) {
 // The signed note: every time and date is the server's text, drawn as sent (lane A's detail: `times.signed`, "Signed
 // 14 Jan 2027, 9:30 PM PST"; `times.deletion`, the recording's whole phrase; `coded_document`, the encounter's id).
 function signedView(detail) {
-  const times = detail?.times && typeof detail.times === 'object' ? detail.times : {};
+  const times = timesOf(detail);
   const id = escapeHtml(detail?.id || '');
   const encounter = text(detail?.coded_document);
   const coded = UUID.test(encounter) ? `/#doc/${escapeHtml(encounter)}` : '/#documents';
@@ -1700,7 +1742,7 @@ function messageView(title, words) {
 
 // --- the page ---------------------------------------------------------------------------------------------------------
 const page = {
-  shell: null, screen: '', dictation: null, dictationId: '', recorder: null, player: null, takes: new Map(),
+  shell: null, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
   leaving: false, outdated: false, poll: 0, editing: null, ask: null, startKey: '', starting: null, editingName: false,
   printName: '', chosen: '', plays: 0, onCap: null, words: [], resume: null,
 };
@@ -1774,7 +1816,6 @@ function endAll(reason) {
   if (page.recorder) page.recorder.end(reason);
   page.recorder = null;
   dropPlayer();
-  page.takes.clear();
   page.dictation = null;
   page.words = [];
   page.editing = null;
@@ -1792,8 +1833,9 @@ function pauseRecording(reason) {
   setTalk(false);
   recorder.pausing = recorder.pause(reason).then(() => {
     if (recorder.dictationId) {
-      page.takes.set(recorder.dictationId, (page.takes.get(recorder.dictationId) || []).concat(recorder.takes));
-      page.resume = { dictationId: recorder.dictationId, offset: recorder.stored.bytes / 2, next: recorder.stored.segments + 1 };
+      // what is stored, and the capture counts of every take so far (V1-D-24: Finish sends them all, not the last arm's)
+      page.resume = { dictationId: recorder.dictationId, offset: recorder.stored.bytes / 2, next: recorder.stored.segments + 1,
+        segments: recorder.stored.segments, bytes: recorder.stored.bytes, capture: { ...recorder.capture } };
     }
     recorder.wipe();  // a segment that could not be sent is lost, never kept in memory
     if (page.recorder === recorder) {
@@ -1893,8 +1935,11 @@ async function openDictation(id, { poll = false } = {}) {
   const state = detail.state;
   if (state === 'recording') return showDictate(detail);
   if (state === 'transcribing' || state === 'writing') {
+    const words = state === 'writing' ? 'Writing the note' : 'Transcribing';
+    // a poll that finds the same step leaves the screen as drawn, so a refused Discard stays shown
+    const same = $('#statusWords')?.textContent === words && Boolean($('#statusPaused')) === paused(detail);
+    if (!(poll && page.screen === 'status' && same)) draw(statusView(detail, words));
     page.screen = 'status';
-    draw(statusView(detail, state === 'writing' ? 'Writing the note' : 'Transcribing'));
     page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'status') openDictation(id, { poll: true }); }, POLL_MS);
     return;
   }
@@ -1914,6 +1959,20 @@ function chosenTemplate() {
   return templatesOf(page.shell).find(t => t.id === page.chosen) || null;
 }
 
+// What lane A's detail says is stored of a recording (types.segment_row: each stored segment's index and size): the
+// count, the bytes, the next sample's offset, and the next index (one past the highest stored).
+function storedOf(detail) {
+  const rows = items(detail?.segments).filter(row => Number.isSafeInteger(row.index) && Number.isSafeInteger(row.size));
+  const bytes = rows.reduce((sum, row) => sum + row.size, 0);
+  return { segments: rows.length, bytes, offset: bytes / 2, next: rows.reduce((top, row) => Math.max(top, row.index), 0) + 1,
+    capture: { drift: 0, clipped: 0 } };
+}
+
+// This page's own record of a recording it paused (pauseRecording), for the dictation `id`.
+function resumeOf(id) {
+  return page.resume && page.resume.dictationId && page.resume.dictationId === id ? page.resume : null;
+}
+
 function showDictate(detail) {
   page.screen = 'dictate';
   page.dictation = detail;
@@ -1921,7 +1980,7 @@ function showDictate(detail) {
   if (!detail) page.resume = null;
   page.startKey = '';
   page.starting = null;
-  page.chosen = detail ? text(detail.template_id) : '';
+  page.chosen = detail ? text(detail.template?.id) : '';
   draw(dictateView(page.shell, { resume: detail, name: page.printName, editingName: page.editingName, chosen: page.chosen }));
   maybeArm();
 }
@@ -1961,15 +2020,17 @@ async function maybeArm() {
   if (!canArm()) return;
   if (page.recorder && (page.recorder.armed || page.recorder.arming)) return;
   const detail = page.dictation;
-  const resumed = page.resume && page.resume.dictationId && page.resume.dictationId === page.dictationId ? page.resume : null;
-  const stored = resumed ? { offset: resumed.offset, next: resumed.next }
-    : detail ? { offset: Number.isSafeInteger(detail.bytes) ? detail.bytes / 2 : 0,
-      next: (Number.isSafeInteger(detail.segments) ? detail.segments : 0) + 1 } : null;
-  const recorder = page.recorder && !page.recorder.stopped ? page.recorder : new Recorder({
-    dictationId: page.dictationId, startOffset: stored ? stored.offset : 0, nextIndex: stored ? stored.next : 1,
-    prerollMs: page.shell.prerollMs, postrollMs: page.shell.postrollMs, workletUrl: page.shell.workletUrl,
-    onChange: () => recorderChanged(recorder),
-  });
+  const resumed = resumeOf(page.dictationId);
+  const stored = resumed || (detail ? storedOf(detail) : null);
+  let recorder = page.recorder && !page.recorder.stopped ? page.recorder : null;
+  if (!recorder) {
+    recorder = new Recorder({
+      dictationId: page.dictationId, startOffset: stored ? stored.offset : 0, nextIndex: stored ? stored.next : 1,
+      prerollMs: page.shell.prerollMs, postrollMs: page.shell.postrollMs, workletUrl: page.shell.workletUrl,
+      onChange: () => recorderChanged(recorder),
+    });
+    if (resumed) recorder.capture = { ...resumed.capture };
+  }
   page.recorder = recorder;
   recorder.arming = true;
   try {
@@ -2006,7 +2067,7 @@ function ensureStarted(recorder) {
     try {
       const answer = await api(API, { method: 'POST', json: {
         client_key: page.startKey, template_id: template.id, template_version: template.version, typed: typedValues(),
-        attested: true, mic_settings: recorder.settings } });
+        synthetic_attestation: true, mic_settings: recorder.settings } });
       const id = typeof answer.id === 'string' && UUID.test(answer.id) ? answer.id : '';
       if (!id) throw new ApiError(UNREADABLE_TEXT);
       recorder.dictationId = id;
@@ -2055,7 +2116,15 @@ function talkUp() {
 async function finishDictation() {
   const recorder = page.recorder;
   if (!recorder) {
-    if (page.dictation && page.dictationId) return sendFinish(page.dictationId, { segments: page.dictation.segments, bytes: page.dictation.bytes }, { drift: 0, clipped: 0 });
+    // nothing armed now: Finish sends what is stored, as this page paused it or as lane A's detail lists it
+    const stored = resumeOf(page.dictationId) || (page.dictation ? storedOf(page.dictation) : null);
+    if (!stored || !page.dictationId) return;
+    try {
+      await sendFinish(page.dictationId, stored, stored.capture);
+      go('');
+    } catch (error) {
+      if (error.status !== 401 && error.status !== 404) showError('dictateError', error.message);
+    }
     return;
   }
   holdPings(false);
@@ -2068,7 +2137,6 @@ async function finishDictation() {
     if (!recorder.dictationId) await ensureStarted(recorder);
     await recorder.sent();
     await sendFinish(recorder.dictationId, recorder.stored, recorder.capture);
-    page.takes.set(recorder.dictationId, (page.takes.get(recorder.dictationId) || []).concat(recorder.takes));
     if (page.recorder === recorder) page.recorder = null;
     recorder.wipe();
     clearTyped();
@@ -2083,6 +2151,9 @@ function sendFinish(id, stored, capture) {
   return api(`${API}/${id}/finish`, { method: 'POST', json: { segment_count: stored.segments, byte_total: stored.bytes },
     headers: { 'X-Dictation-Capture': `${capture.drift},${capture.clipped}` } });
 }
+
+// Each screen's own box for a refusal (a Discard is offered on every screen but the signed one).
+const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError' };
 
 async function discardDictation() {
   const id = page.dictationId || page.recorder?.dictationId || '';
@@ -2099,11 +2170,10 @@ async function discardDictation() {
   }
   try {
     await api(`${API}/${id}/discard`, { method: 'POST', json: {} });
-    page.takes.delete(id);
     go('');
   } catch (error) {
     if (error.status !== 401 && error.status !== 404) {
-      showError(page.screen === 'note' ? 'noteError' : page.screen === 'words' ? 'wordsError' : 'dictateError', error.message);
+      showError(ERROR_BOXES[page.screen] || 'dictateError', error.message);
       announce(error.message);
     }
   }
@@ -2133,14 +2203,20 @@ page.onCap = recorder => {
 };
 
 // --- Review: the words ---------------------------------------------------------------------------------------------------
+// The machine transcript's words as lane W stores them (dictation/speech/contract.py Word.stored(): `start_ms` and
+// `end_ms`, whole milliseconds or null), with their times in seconds for playback; a word without both has none.
 function machineWords(detail) {
-  return items(detail?.transcript?.machine?.words).filter(word => typeof word.text === 'string');
+  return items(detail?.transcript?.machine?.words).filter(word => typeof word.text === 'string').map(word => {
+    const timed = Number.isSafeInteger(word.start_ms) && Number.isSafeInteger(word.end_ms);
+    return { text: word.text, start: timed ? word.start_ms / 1000 : null, end: timed ? word.end_ms / 1000 : null };
+  });
 }
 
 function showWords(detail) {
   page.screen = 'words';
   page.words = machineWords(detail);
-  page.player = new Player(detail.id, detail.audio_parts);
+  page.plays = 0;
+  page.player = new Player(detail.id, detail.audio?.parts);
   const typed = text(detail?.transcript?.machine?.text) || page.words.map(word => word.text).join(' ');
   draw(wordsView(detail, typed, page.words));
 }
@@ -2161,25 +2237,16 @@ function hear(index) {
   page.player?.play(range ? range.from : 0, range ? range.to : null).catch(error => announce(error.message));
 }
 
-function confirmCounts(id, typedText) {
-  const counts = { words_changed: wordsChanged(page.words, typedText), plays: page.plays };
-  const prerollFull = page.shell.prerollMs * SAMPLES_PER_MS;
-  const capture = page.dictation?.capture;
-  const stored = capture && Array.isArray(capture.segments)
-    ? storedTakes(capture.segments, (Number.isSafeInteger(page.dictation?.bytes) ? page.dictation.bytes : 0) / 2, prerollFull) : null;
-  const takes = stored || page.takes.get(id) || null;
-  if (takes && takes.length) Object.assign(counts, edgeCounts(takes, page.words, prerollFull));
-  return counts;
-}
-
 async function confirmWords() {
   const id = page.dictationId;
   const box = $('#fixText');
   if (!id || !box) return;
   const typedText = box.value;
   try {
-    await api(`${API}/${id}/transcript`, { method: 'POST', json: { text: typedText, counts: confirmCounts(id, typedText) } });
-    page.takes.delete(id);
+    // lane A's confirmation (DICT-R-8): the words, the machine transcript the page showed, and the plays; lane A counts
+    // the words changed itself, and V1-D-12 (c)'s counts are measured from the stored answer and offsets, never sent
+    await api(`${API}/${id}/transcript`, { method: 'POST', json: { text: typedText,
+      machine_sha256: text(page.dictation?.transcript?.machine?.sha256), plays: page.plays } });
     dropPlayer();
     openDictation(id);
   } catch (error) {
@@ -2506,9 +2573,10 @@ if (typeof module === 'object' && module.exports) {
     reviewEntries, reviewFit, itemAct, noteTemplateId, entryPlay, lineSentence, noteAct, decide, answerItem,
     refusalView, signedView, messageView, readShell, endAll, pauseRecording, dictationGone, studioGone, route, showList,
     openDictation, showDictate, maybeArm, ensureStarted, talkDown, talkUp, finishDictation, sendFinish, discardDictation,
-    confirmCounts, confirmWords, signGo, signNote, writeAgain, onClick, onChange, onKeyDown, onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE,
+    confirmWords, signGo, signNote, writeAgain, onClick, onChange, onKeyDown, onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE,
     saveName, canArm, clearTyped, CANNOT_RECORD_TEXT,
-    durationText, TYPED_FIELDS, THEME_COOKIE, startTheme,
+    durationText, TYPED_FIELDS, THEME_COOKIE, startTheme, storedOf, resumeOf, machineWords, showWords, dictationTitle,
+    TYPED_CHARS, ERROR_BOXES,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

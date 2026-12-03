@@ -20,6 +20,8 @@ const D = require(path.join(STATIC, 'dictation.js'));
 const APP = require(path.join(ROOT, 'studio', 'static', 'studio', 'app.js'));
 const SESSION_NEWS = fs.readFileSync(path.join(ROOT, 'studio', 'static', 'studio', 'session_news.js'), 'utf8');
 const SOURCE = fs.readFileSync(path.join(STATIC, 'dictation.js'), 'utf8');
+// lane A's contract file: the page's requests are held to its routes, headers and limits
+const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'ops', 'verification', 'dictation-contract.json'), 'utf8'));
 
 const PREROLL = 400 * 16;  // DICTATION_PREROLL_MS's default, in 16 kHz samples
 const POSTROLL = 300 * 16;  // DICTATION_POSTROLL_MS's default
@@ -218,7 +220,6 @@ function reset() {
   Object.assign(D.page, { shell: SHELL, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
     leaving: false, outdated: false, poll: 0, editing: null, ask: null, startKey: '', starting: null, editingName: false,
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null });
-  D.page.takes.clear();
   timers.list = [];
   requests.length = 0;
   storageLog.length = 0;
@@ -541,42 +542,81 @@ test('a take with a whole pre-roll whose first word starts before its press coun
   assert.equal(counts.last_at_risk, 0);
 });
 
-test('stored offsets are dictation offsets: a press or release in segment 2 or later is placed where it was sent', () => {
+test('stored offsets are each segment\'s own (DICT-R-7): a press or release in segment 2 or later is placed by the sizes before it', () => {
   const segments = [
-    { index: 2, presses: '250000', prerolls: '6400', releases: '260000' },
-    { index: 1, presses: '6400,40000', prerolls: '6400,2000', releases: '20000,50000' },
+    { index: 2, size: 60000, presses: '10000', prerolls: '6400', releases: '20000' },
+    { index: 1, size: 480000, presses: '6400,40000', prerolls: '6400,2000', releases: '20000,50000' },
   ];
-  const takes = D.storedTakes(segments, 270000, PREROLL);
+  const takes = D.storedTakes(segments, PREROLL);
   assert.deepEqual(takes.map(t => [t.first, t.press, t.preroll, t.release, t.end, t.seam]), [
     [0, 6400, 6400, 20000, 38000, false], [38000, 40000, 2000, 50000, 243600, true], [243600, 250000, 6400, 260000, 270000, false]]);
-  assert.equal(D.storedTakes([{ index: 1, presses: '1,2', prerolls: '1', releases: '' }], 10, PREROLL), null, 'unequal lists: no counts');
-  assert.equal(D.storedTakes([{ index: 1, presses: '1;2', prerolls: '1', releases: '' }], 10, PREROLL), null, 'another shape: no counts');
+  assert.equal(D.storedTakes([{ index: 1, size: 20, presses: '1,2', prerolls: '1', releases: '' }], PREROLL), null, 'unequal lists: no counts');
+  assert.equal(D.storedTakes([{ index: 1, size: 20, presses: '1;2', prerolls: '1', releases: '' }], PREROLL), null, 'another shape: no counts');
+  assert.equal(D.storedTakes([{ index: 1, presses: '1', prerolls: '1', releases: '' }], PREROLL), null, 'no size: no place, no counts');
 });
 
-test('the page sends dictation offsets in segment 2 and later, and the stored takes equal the recorded ones', async () => {
+// Lane A's own reading of a segment's three offset headers (dictation/views.py capture_offsets; the contract's
+// capture_headers): each in its pattern, presses and pre-rolls of equal length, each press below the segment's sample
+// count, each release at most it, each pre-roll at most DICTATION_PREROLL_MS x 16. The problems, [] when lane A takes it.
+function laneARefuses(request) {
+  const samples = request.body.length / 2;
+  const problems = [];
+  const lists = {};
+  for (const name of ['X-Dictation-Presses', 'X-Dictation-Prerolls', 'X-Dictation-Releases']) {
+    const value = request.headers[name] ?? '';
+    if (!new RegExp(CONTRACT.capture_headers[name].pattern).test(value)) problems.push(`${name} ${value}`);
+    lists[name] = offsets(value);
+  }
+  const [presses, prerolls, releases] = Object.values(lists);
+  if (presses.length !== prerolls.length) problems.push('unequal presses and pre-rolls');
+  for (const at of presses) if (at >= samples) problems.push(`press ${at} not below ${samples}`);
+  for (const at of releases) if (at > samples) problems.push(`release ${at} past ${samples}`);
+  for (const at of prerolls) if (at > PREROLL) problems.push(`pre-roll ${at}`);
+  return problems;
+}
+
+test('the page sends each segment\'s own offsets, as lane A takes them (DICT-R-7), and the stored takes equal the recorded ones', async () => {
   reset();
   const { recorder, node } = await armed();
+  const seconds = samples => samples / 16000;
   node.feed(tone(48000, 0.6));
-  for (const [hold, gap] of [[8, 1], [8, 1], [3, 0.5], [2, 1]]) {
-    recorder.press();
-    node.feed(tone(48000, hold));
-    recorder.release();
-    node.feed(tone(48000, gap));
-  }
+  // take 1 ends (its post-roll included) 3,000 samples before segment 1 does
+  recorder.press();
+  node.feed(tone(48000, seconds(240000 - 3000 - PREROLL - POSTROLL)));
+  recorder.release();
+  node.feed(tone(48000, 1));
+  // take 2: its pre-roll begins in segment 1, its press is in segment 2
+  recorder.press();
+  node.feed(tone(48000, 3));
+  recorder.release();
+  node.feed(tone(48000, 1));
+  // take 3: released 2,000 samples before segment 2 ends; its post-roll runs on into segment 3
+  recorder.press();
+  node.feed(tone(48000, seconds(480000 - 2000 - recorder.offset)));
+  recorder.release();
+  node.feed(tone(48000, 1));
   await recorder.finish();
-  assert.deepEqual(recorder.takes.map(t => t.seam), [false, false, false, true]);
+  const [one, two, three] = recorder.takes;
+  assert.ok(one.end < 240000 && two.first < 240000 && two.press >= 240000, 'take 2 straddles segments 1 and 2');
+  assert.ok(three.release < 480000 && three.end > 480000, 'take 3 is released in segment 2 and ends in segment 3');
   const sent = uploads();
-  assert.ok(sent.length >= 2, 'more than one segment');
-  const stored = sent.map((request, k) => ({ index: Number(request.headers['X-Dictation-Segment']),
+  assert.deepEqual(sent.map(request => request.headers['X-Dictation-Segment']), ['1', '2', '3']);
+  for (const request of sent) assert.deepEqual(laneARefuses(request), [], `segment ${request.headers['X-Dictation-Segment']}`);
+  const header = (k, name) => offsets(sent[k].headers[name]);
+  assert.deepEqual([header(0, 'X-Dictation-Presses'), header(0, 'X-Dictation-Prerolls'), header(0, 'X-Dictation-Releases')],
+    [[one.press], [one.preroll], [one.release]], 'segment 1: take 1 alone');
+  assert.deepEqual([header(1, 'X-Dictation-Presses'), header(1, 'X-Dictation-Prerolls'), header(1, 'X-Dictation-Releases')],
+    [[two.press - 240000, three.press - 240000], [two.preroll, three.preroll], [two.release - 240000, three.release - 240000]],
+    'segment 2: takes 2 and 3, by their presses and releases, at its own offsets');
+  assert.ok(header(1, 'X-Dictation-Presses')[0] < two.preroll, 'take 2\'s pre-roll reaches back into segment 1');
+  assert.deepEqual([header(2, 'X-Dictation-Presses'), header(2, 'X-Dictation-Releases')], [[], []], 'segment 3: no press, no release');
+  const stored = sent.map(request => ({ index: Number(request.headers['X-Dictation-Segment']), size: request.body.length,
     presses: request.headers['X-Dictation-Presses'], prerolls: request.headers['X-Dictation-Prerolls'],
-    releases: request.headers['X-Dictation-Releases'], size: request.body.length, k }));
-  assert.deepEqual(stored.map(s => s.index), stored.map((_, k) => k + 1));
-  const later = stored.slice(1).flatMap(s => offsets(s.presses));
-  assert.ok(later.length && later.every(at => at >= 240000), 'a press in segment 2 is sent at its dictation offset');
-  const total = stored.reduce((sum, s) => sum + s.size, 0) / 2;
-  const derived = D.storedTakes(stored, total, PREROLL);
+    releases: request.headers['X-Dictation-Releases'] }));
+  const derived = D.storedTakes(stored, PREROLL);
   assert.deepEqual(derived.map(t => [t.first, t.press, t.preroll, t.release, t.end, t.seam]),
     recorder.takes.map(t => [t.first, t.press, t.preroll, t.release, t.end, t.seam]));
+  assert.equal(recorder.segmenter.lost, 0, 'no offset was lost');
 });
 
 // --- segments, uploads and the cap ---------------------------------------------------------------------------------------
@@ -880,7 +920,7 @@ test('no audio, typed text or name to print is written to Web Storage, IndexedDB
   const start = requests.find(request => request.url === '/api/dictations' && request.method === 'POST');
   assert.ok(start, 'the dictation started at the first press');
   assert.deepEqual(Object.keys(JSON.parse(start.body.length ? start.body : '{}')).sort(),
-    ['attested', 'client_key', 'mic_settings', 'template_id', 'template_version', 'typed']);
+    ['client_key', 'mic_settings', 'synthetic_attestation', 'template_id', 'template_version', 'typed']);
   assert.ok(!('deviceId' in JSON.parse(start.body).mic_settings), 'the microphone\'s id never leaves the page');
 });
 
@@ -1219,14 +1259,18 @@ test('the sedation question offers the other note as a third answer, and the ref
   assert.match(html, /Start and stop time of sedation\?/);
   assert.match(html, />My moderate sedation is documented in the upper endoscopy note of this session</);
   assert.match(html, />Type it<.*>Not done<.*>Not applicable</s);
-  const refusal = D.refusalView({ id: DICTATION_ID, title: 'Colonoscopy', state: 'failed', transcript: { doctor: { text: 'w' } } });
+  const refusal = D.refusalView({ id: DICTATION_ID, template: { id: 'gi.colonoscopy', version: 1 }, state: 'failed', transcript: { doctor: { text: 'w' } } });
   assert.match(refusal, /The note could not be written from this dictation\. Try again, or discard it\./);
   assert.match(refusal, /data-action="try-again">Try again</);
   assert.match(refusal, /data-action="discard">Discard</);
-  // a recording that could not be transcribed has no note to write again: Discard alone, the server's sentence
-  const speech = D.refusalView({ id: DICTATION_ID, title: 'Colonoscopy', state: 'failed', error: 'This recording could not be transcribed.' });
+  assert.match(refusal, /<h1 id="failedTitle">Colonoscopy<\/h1>/);
+  // a recording that could not be transcribed has no note to write again: Discard alone, the page's sentence (lane A's
+  // detail carries `failure_kind`, a word for the record, and no sentence)
+  const speech = D.refusalView({ id: DICTATION_ID, template: { id: 'gi.egd', version: 1 }, state: 'failed', failure_kind: 'document',
+    transcript: { machine: null, doctor: null } });
   assert.doesNotMatch(speech, /try-again/);
-  assert.match(speech, /This recording could not be transcribed\./);
+  assert.match(speech, /This recording could not be transcribed\. Discard it, and dictate again\./);
+  assert.match(speech, /<h1 id="failedTitle">Upper endoscopy<\/h1>/);
   assert.match(speech, /data-action="discard">Discard</);
 });
 
@@ -1237,9 +1281,11 @@ test('the Dictate screen: the name to print, no template chosen, the two lines, 
   assert.equal((unset.match(/ selected/g) || []).length, 2, 'only the empty choice and "Not sure" are preselected');
   assert.match(unset, /One procedure per dictation\. Both in one session\? Dictate each as its own note\./);
   assert.match(unset, /Two procedures in one session\? Give the sedation times in one note only, and say so in the other\./);
-  for (const [key] of D.TYPED_FIELDS.filter(([, , kind]) => kind !== 'select')) {
-    assert.match(unset, new RegExp(`<input id="typed-${key}" data-typed="${key}" type="[a-z]+" autocomplete="off" spellcheck="false">`));
+  for (const [key, , kind] of D.TYPED_FIELDS.filter(([, , kind]) => kind !== 'select')) {
+    const limit = kind === 'text' ? ` maxlength="${D.TYPED_CHARS}"` : '';  // lane A's limits.typed_field_chars
+    assert.match(unset, new RegExp(`<input id="typed-${key}" data-typed="${key}" type="${kind}"${limit} autocomplete="off" spellcheck="false">`));
   }
+  assert.equal(D.TYPED_CHARS, CONTRACT.limits.typed_field_chars);
   assert.match(unset, /<input id="printName" type="text" maxlength="120" autocomplete="off" spellcheck="false"/);
   assert.match(unset, /<input type="checkbox" id="attest"> This dictation is synthetic\. It contains no real patient information\./);
   assert.ok(unset.includes(D.BROWSER_TEXT));
@@ -1249,7 +1295,7 @@ test('the Dictate screen: the name to print, no template chosen, the two lines, 
   assert.match(set, /Signed as <strong id="signerName">Dr Synthetic &lt;Signer&gt;<\/strong> <button type="button" class="link" data-action="change-name">Change<\/button>/);
   assert.doesNotMatch(set, /id="printName"/);
   // every text box on every screen opts out of form history and spell check
-  const boxes = [unset, D.wordsView({ title: 'Colonoscopy' }, 'The cecum.', [{ text: 'The', start: 0, end: 0.2 }])].join('')
+  const boxes = [unset, D.wordsView({ template: { id: 'gi.colonoscopy', version: 1 } }, 'The cecum.', [{ text: 'The', start: 0, end: 0.2 }])].join('')
     .match(/<(input|textarea)\b[^>]*>/g).filter(tag => !/type="checkbox"/.test(tag));
   assert.ok(boxes.length >= 7);
   for (const tag of boxes) assert.match(tag, /autocomplete="off" spellcheck="false"/, tag);
@@ -1267,8 +1313,9 @@ test('the Signed line and every list time are the server\'s text, in a browser w
   assert.doesNotMatch(html, /15 Jan|5:30|UTC|\+00:00|2027-01-15/);
   assert.match(html, new RegExp(`href="/api/dictations/${DICTATION_ID}/files/pdf">Download PDF<`));
   const list = D.listView({ dictations: [
-    { id: DICTATION_ID, state: 'review', title: 'Colonoscopy', time: '14 Jan 2027, 9:30 PM PST', deletion: 'Deleted on 13 Feb if not signed', changed_at: '2027-01-15T05:30:00Z' },
-  ] });
+    { id: DICTATION_ID, state: 'review', failure_kind: '', template: { id: 'gi.colonoscopy', version: 1 },
+      times: { started: '14 Jan 2027, 9:30 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' } },
+  ] });  // lane A's row (types.list_row)
   assert.match(list, /<span class="row-time">14 Jan 2027, 9:30 PM PST<\/span>/);
   assert.match(list, /<span class="row-note">Deleted on 13 Feb if not signed<\/span>/);
   assert.doesNotMatch(list, /15 Jan|5:30 AM|UTC/);
@@ -1283,8 +1330,13 @@ test('server text is escaped wherever it is drawn', () => {
   review.transcript[0].words[0].text = evil;
   review.not_in_note[0].words = evil;
   review.items[0].label = evil;
-  const html = [D.noteView(SHELL, { id: DICTATION_ID, review }, D.page), D.listView({ dictations: [{ id: DICTATION_ID, title: evil, time: evil, deletion: evil, state: 'review' }] }),
-    D.signedView({ id: DICTATION_ID, times: { signed: evil, deletion: evil }, coded_document: evil }), D.refusalView({ error: evil, title: evil })].join('');
+  const html = [D.noteView(SHELL, { id: DICTATION_ID, review }, D.page),
+    D.listView({ dictations: [{ id: DICTATION_ID, template: { id: evil, version: 1 }, times: { started: evil, deletion: evil }, state: 'review' }] },
+      { templates: [{ id: evil, version: 1, title: evil }] }),
+    D.signedView({ id: DICTATION_ID, times: { signed: evil, deletion: evil }, coded_document: evil }),
+    D.refusalView({ template: { id: evil, version: 1 } }, { templates: [{ id: evil, version: 1, title: evil }] }),
+    D.wordsView({ template: { id: evil }, times: { started: evil } }, evil, [{ text: evil, start: 0, end: 1 }], { templates: [{ id: evil, version: 1, title: evil }] }),
+    D.statusView({ template: { id: evil } }, evil, { templates: [{ id: evil, version: 1, title: evil }] })].join('');
   assert.doesNotMatch(html, /<img|onerror=alert\(1\)>"/);
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;&quot;&#x27;&#x60;&amp;'));
 });
@@ -1409,7 +1461,7 @@ test('the wipe clears what was typed and keeps the sign-out form\'s own CSRF val
 test('after the session cap\'s warning the microphone is not armed again', async () => {
   reset();
   D.page.screen = 'dictate';
-  D.page.dictation = { id: DICTATION_ID, state: 'recording', segments: 0, bytes: 0, template_id: 'gi.colonoscopy' };
+  D.page.dictation = { id: DICTATION_ID, state: 'recording', segments: [], template: { id: 'gi.colonoscopy', version: 1 } };
   D.page.dictationId = DICTATION_ID;
   D.idle.idleEnd = clock.wall + 900000;
   D.idle.capEnd = clock.wall + 60000;  // the cap comes first, inside its warning
@@ -1490,4 +1542,214 @@ test('a segment the server refuses stops the recording and releases the micropho
   assert.equal(recorder.stopped, 'refused');
   assert.ok(media.tracks.every(track => track.readyState === 'ended'), 'the microphone is released');
   assert.equal(recorder.press(), false, 'nothing more is recorded');
+});
+
+// --- the page meets lane A on every screen (laneINT2's walk repair, WALK-REPAIR.md) -------------------------------------
+const OTHER_ID = '6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d';
+const THIRD_ID = '1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b';
+const route = name => CONTRACT.routes.find(item => item.name === name);
+// the body a route takes, by lane A's contract: no key it does not list, every key it lists that is not optional
+function bodyProblems(name, body) {
+  const listed = route(name).request.keys;
+  const sent = Object.keys(body);
+  return [...sent.filter(key => !(key in listed)).map(key => `${name}: ${key} is not lane A's`),
+    ...Object.entries(listed).filter(([key, about]) => !/^optional/.test(about) && !sent.includes(key))
+      .map(([key]) => `${name}: ${key} is missing`)];
+}
+const machineWord = (i, text, startMs, endMs) => ({ i, text, kind: 'word', char_start: null, char_end: null, start_ms: startMs,
+  end_ms: endMs, logprob: -0.1 });  // lane W's stored word (dictation/speech/contract.py Word.stored())
+
+test("the list draws lane A's rows: the note type's title from the page's templates, the server's started and deletion texts", () => {
+  const html = D.listView({ dictations: [
+    { id: DICTATION_ID, state: 'review', failure_kind: '', template: { id: 'gi.colonoscopy', version: 1 },
+      times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' } },
+    { id: OTHER_ID, state: 'signed', failure_kind: '', template: { id: 'gi.egd', version: 1 },
+      times: { started: '13 Jan 2027, 8:00 AM PST', signed: 'Signed 13 Jan 2027, 8:40 AM PST',
+        deletion: 'The recording is deleted on 12 Feb 2027' } },
+    { id: THIRD_ID, state: 'failed', failure_kind: 'document', template: { id: 'gi.retired', version: 3 },
+      times: { started: '12 Jan 2027, 7:00 AM PST', signed: null, deletion: 'Deleted on 11 Feb if not signed' } },
+  ], more: false, print_name: { set: true, name: 'Dr Synthetic Signer', printable: true } }, SHELL);
+  const rows = [...html.matchAll(/<button type="button" class="row" data-action="open" data-id="([^"]+)">(.*?)<\/button>/g)]
+    .map(([, id, inner]) => [id, ...[...inner.matchAll(/<span class="row-[a-z]+">([^<]*)<\/span>/g)].map(match => match[1])]);
+  assert.deepEqual(rows, [
+    [DICTATION_ID, 'Colonoscopy', '14 Jan 2027, 9:02 PM PST', 'Note ready to review', 'Deleted on 13 Feb if not signed'],
+    [THIRD_ID, 'Dictation', '12 Jan 2027, 7:00 AM PST', 'Needs your action', 'Deleted on 11 Feb if not signed'],
+    [OTHER_ID, 'Upper endoscopy', '13 Jan 2027, 8:00 AM PST', 'Signed', 'The recording is deleted on 12 Feb 2027'],
+  ]);
+  assert.ok(html.indexOf(THIRD_ID) < html.indexOf('<h2>Signed</h2>') && html.indexOf(OTHER_ID) > html.indexOf('<h2>Signed</h2>'));
+});
+
+test("the words screen plays lane A's audio parts, taps a word at lane W's own times, and confirms with lane A's body", async () => {
+  reset();
+  const main = element({ tagName: 'MAIN' });
+  const box = element({ tagName: 'TEXTAREA' });
+  doc = documentWith({ '#main': main, '#fixText': box, '#words': element({ tagName: 'P' }) });
+  const wav = new Uint8Array(44 + 3 * 32000);
+  const parts = [wav.slice(0, 40044), wav.slice(40044)];
+  const detail = { id: DICTATION_ID, state: 'transcribed', failure_kind: '', template: { id: 'gi.colonoscopy', version: 1 },
+    times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' },
+    segments: [{ index: 1, size: 96000 }], audio: { parts: 2, bytes: wav.length, ms: 3000 },
+    transcript: { machine: { text: 'The secum was reached.', sha256: 'c'.repeat(64), segments: [], words: [
+      machineWord(0, 'The', 100, 300), machineWord(1, 'secum', 1200, 1500), machineWord(2, 'was', null, null),
+      machineWord(3, 'reached.', 1700, 2100)] }, doctor: null }, review: null };
+  respond = url => {
+    const part = /audio\?part=(\d+)$/.exec(url);
+    if (part) return { status: 200, bytes: parts[Number(part[1])], html: false };
+    if (url.endsWith('/transcript')) return { status: 201, body: { id: DICTATION_ID, state: 'writing' } };
+    return { status: 200, body: { ...detail, state: 'writing' } };
+  };
+  D.page.dictationId = DICTATION_ID;
+  D.page.dictation = detail;
+  D.page.plays = 7;  // another dictation's plays are never this one's
+  D.showWords(detail);
+  assert.match(main.innerHTML, /<p class="subtitle">Colonoscopy - 14 Jan 2027, 9:02 PM PST<\/p>/);
+  assert.deepEqual(D.page.words.map(word => [word.text, word.start, word.end]),
+    [['The', 0.1, 0.3], ['secum', 1.2, 1.5], ['was', null, null], ['reached.', 1.7, 2.1]], 'lane W\'s milliseconds, as seconds');
+  assert.equal(D.page.player.parts, 2, 'the detail\'s audio.parts');
+  box.value = 'The cecum was reached.';
+  D.onClick({ target: { closest: () => ({ dataset: { action: 'hear', i: '3' } }) } });  // "reached." at 1.7 to 2.1 s
+  await settle(12);
+  assert.deepEqual(requests.map(request => request.url), [0, 1].map(part => `/api/dictations/${DICTATION_ID}/audio?part=${part}`));
+  assert.deepEqual(FakeContext.made[0].played[0].map(value => Math.round(value * 1000) / 1000), [1.2, 1.4],
+    'from half a second before the word to half a second after it');
+  await D.confirmWords();
+  const sent = requests.find(request => request.url.endsWith('/transcript'));
+  const body = JSON.parse(sent.body);
+  assert.deepEqual(bodyProblems('transcript', body), []);
+  assert.deepEqual(body, { text: 'The cecum was reached.', machine_sha256: 'c'.repeat(64), plays: 1 });
+  D.endAll('test');
+});
+
+test('a Discard refused on the Transcribing screen is shown there, a poll of the same step keeps it, and a paused loop is said', async () => {
+  reset();
+  const main = element({ tagName: 'MAIN' });
+  const shown = element({ tagName: 'P', hidden: true });
+  doc = documentWith({ '#main': main, '#statusError': shown, '#statusWords': element({ tagName: 'P', textContent: 'Transcribing' }) });
+  const detail = { id: DICTATION_ID, state: 'transcribing', failure_kind: '', template: { id: 'gi.egd', version: 1 },
+    times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' } };
+  const refusal = 'Transcribing. You can discard it when this ends.';  // lane A's discard_while_sending
+  assert.equal(CONTRACT.sentences.discard_while_sending, refusal);
+  respond = url => (url.endsWith('/discard') ? { status: 409, body: { error: refusal } } : { status: 200, body: detail });
+  await D.openDictation(DICTATION_ID);
+  assert.equal(D.page.screen, 'status');
+  assert.match(main.innerHTML, /<h1 id="statusTitle">Upper endoscopy<\/h1>/);
+  assert.match(main.innerHTML, /<p class="form-error" id="statusError" role="alert" hidden><\/p>/);
+  await D.discardDictation();
+  assert.deepEqual([shown.hidden, shown.textContent], [false, refusal]);
+  main.innerHTML = 'the screen as drawn, its refusal shown';
+  await D.openDictation(DICTATION_ID, { poll: true });
+  assert.equal(main.innerHTML, 'the screen as drawn, its refusal shown', 'the same step is not drawn again');
+  // SPEC 3.4 (DICT-R-9): the dictation loop's beat is old (lane A's processing.responding false): the screen says so
+  detail.processing = { job: { kind: 'transcribe', state: 'queued' }, speech_run: null, note_run: null, responding: false };
+  await D.openDictation(DICTATION_ID, { poll: true });
+  assert.match(main.innerHTML, /<p class="note" id="statusPaused">Waiting for the dictation service\. It continues when it is back; nothing is lost\.<\/p>/);
+  for (const responding of [true, null]) {
+    assert.doesNotMatch(D.statusView({ ...detail, processing: { ...detail.processing, responding } }, 'Transcribing'), /statusPaused/);
+  }
+  D.endAll('test');
+});
+
+test("a dictation reopened while recording resumes after lane A's stored segments, and Finish counts them", async () => {
+  reset();
+  const main = element({ tagName: 'MAIN' });
+  doc = documentWith({ '#main': main });
+  const detail = { id: DICTATION_ID, state: 'recording', failure_kind: '', template: { id: 'gi.egd', version: 1 },
+    times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' },
+    segments: [{ index: 1, size: 480000 }, { index: 2, size: 96000 }], audio: null,
+    transcript: { machine: null, doctor: null }, review: null };
+  respond = (url, init) => ((init.method || 'GET') === 'GET' ? { status: 200, body: detail } : { status: 200, body: {} });
+  await D.openDictation(DICTATION_ID);
+  await settle();
+  assert.match(main.innerHTML, /<h1 id="dictateTitle">Upper endoscopy<\/h1>/);
+  assert.match(main.innerHTML, /Each finding: the organ and where/, 'its own template\'s cues');
+  const recorder = D.page.recorder;
+  assert.deepEqual([recorder.segmenter.offset, recorder.segmenter.nextIndex, recorder.stored.segments, recorder.stored.bytes],
+    [288000, 3, 2, 576000]);
+  const node = FakeNode.made[0];
+  node.feed(tone(48000, 0.45));  // a whole ring first
+  recorder.press();
+  node.feed(tone(48000, 1));
+  recorder.release();
+  node.feed(tone(48000, 0.5));
+  await D.finishDictation();
+  const [upload] = uploads();
+  assert.equal(upload.headers['X-Dictation-Segment'], '3');
+  assert.deepEqual(laneARefuses(upload), []);
+  assert.equal(upload.headers['X-Dictation-Presses'], String(PREROLL), 'the press at segment 3\'s own offset');
+  const finish = requests.find(request => request.url.endsWith('/finish'));
+  assert.deepEqual(JSON.parse(finish.body), { segment_count: 3, byte_total: 576000 + upload.body.length });
+  D.endAll('test');
+});
+
+test('the capture counts of the takes before a pause reach Finish with the rest (V1-D-24)', async () => {
+  reset();
+  doc = documentWith({ '#main': element({ tagName: 'MAIN' }) });
+  D.page.screen = 'dictate';
+  D.page.dictationId = DICTATION_ID;
+  D.page.dictation = { id: DICTATION_ID, state: 'recording', template: { id: 'gi.colonoscopy', version: 1 }, segments: [] };
+  await D.maybeArm();
+  const first = D.page.recorder;
+  const before = FakeNode.made[0];
+  before.feed(tone(48000, 0.6));
+  first.press();
+  before.feed(tone(48000, 2, { amp: 3 }).map(value => Math.max(-1, Math.min(1, value))));  // clipped
+  first.release();
+  before.feed(tone(48000, 0.4));
+  assert.deepEqual(first.capture, { drift: 0, clipped: 1 });
+  await D.pauseRecording('hidden');
+  await settle();
+  const second = D.page.recorder;
+  assert.ok(second && second !== first, 'armed again for the same dictation');
+  assert.deepEqual(second.capture, { drift: 0, clipped: 1 }, 'the counts so far go with it');
+  const node = FakeNode.made[1];
+  node.feed(tone(48000, 0.45));
+  second.press();
+  node.feed(tone(48000, 1));
+  second.release();
+  node.feed(tone(48000, 0.5));
+  await D.finishDictation();
+  const finish = requests.find(request => request.url.endsWith('/finish'));
+  assert.equal(finish.headers['X-Dictation-Capture'], '0,1');
+  assert.deepEqual(uploads().map(request => request.headers['X-Dictation-Segment']), ['1', '2']);
+  D.endAll('test');
+});
+
+test("every request the page sends before Review has lane A's body and headers (its contract file)", async () => {
+  reset();
+  const name = element({ value: 'Dr Synthetic Signer' });
+  doc = documentWith({ '#attest': element({ id: 'attest', type: 'checkbox', checked: true }), '#printName': name,
+    '#signerHolder': element({ tagName: 'DIV' }), '#main': element({ tagName: 'MAIN' }) });
+  respond = (url, init) => (url === '/api/dictations' && init.method === 'POST' ? { status: 201, body: { id: DICTATION_ID, state: 'recording' } }
+    : { status: 200, body: {} });
+  D.page.screen = 'dictate';
+  await D.saveName();
+  const { recorder, node } = await armed({ dictationId: '' });
+  Object.assign(D.page, { recorder, chosen: 'gi.colonoscopy', printName: 'Dr Synthetic Signer' });
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, 2));
+  D.talkUp();
+  node.feed(tone(48000, 0.5));
+  await settle();
+  await D.finishDictation();
+  await settle();
+  const body = url => JSON.parse(requests.find(request => request.url === url && request.method === 'POST').body);
+  assert.deepEqual(bodyProblems('print_name', body('/api/dictation-print-name')), []);
+  const start = body('/api/dictations');
+  assert.deepEqual(bodyProblems('start', start), []);
+  assert.equal(start.synthetic_attestation, true, 'the ticked box, as lane A takes it');
+  assert.deepEqual(Object.keys(start.typed).sort(), Object.keys(CONTRACT.types.typed.keys).sort());
+  for (const upload of uploads()) {
+    for (const header of route('segments').request.headers) {
+      assert.match(upload.headers[header], new RegExp(CONTRACT.capture_headers[header].pattern), header);
+    }
+    assert.deepEqual(laneARefuses(upload), []);
+  }
+  const finish = requests.find(request => request.url.endsWith('/finish'));
+  assert.deepEqual(bodyProblems('finish', JSON.parse(finish.body)), []);
+  assert.match(finish.headers['X-Dictation-Capture'], new RegExp(CONTRACT.capture_headers['X-Dictation-Capture'].pattern));
+  D.page.dictationId = DICTATION_ID;
+  await D.discardDictation();
+  assert.deepEqual(bodyProblems('discard', body(`/api/dictations/${DICTATION_ID}/discard`)), []);
+  D.endAll('test');
 });
