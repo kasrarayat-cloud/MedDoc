@@ -9058,3 +9058,28 @@ it with the importer's own command (cms_facts_command), run in the act before ap
 makes keeps its sources. The next release's package says so: its app check accepts the fifth key and its post-check
 reads CPT_STUDIO_CMS_FACTS=checker in the web and the worker, where release 4's read none. The live import is a ruled
 act under that release's committed declaration.
+
+### Session record, 2026-12-03 (799ffbc5) — release 4.1: D-R41-6 (the ICD-10 follow-up built: official text retrieved for the second check), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` by the same build agent, documents only, in the commit before the code it
+governs. The lead's message during the build (the owner's D569, "put it into the task now", and his standing rule D568:
+Fable decides; code is only plumbing that retrieves official data - never a rule engine or word list that decides)
+widened D-R41-4 from a design to a build. Nothing above is changed and no line is removed.
+
+## D-R41-6 - The second check is given the official ICD-10-CM text: retrieved, never ruled (supersedes D-R41-4's "not built")
+In a round coded with ICD10 'checker' (D-F-4; live runs it), the checker's facts slot ends, after the list's facts and
+the CMS reference facts, with official text for the release in force on the round's date of service
+(studio.reference.icd10cm_official, read by studio.jobs alone): (a) the ICD-10-CM Official Guidelines' sections the
+lead named - I.A.12, I.B.4 to I.B.6, I.B.9, I.C.20, I.C.21.c.3, c.4, c.5 and c.8, and Section IV - word for word from
+CMS's PDF of the fiscal year (committed under studio/reference/guidelines/, each naming its source's url and sha256);
+(b) for every diagnosis the first coder proposed, the Tabular List's instructional notes on its code's chain, chapter
+to code; (c) the Alphabetic Index entry it was coded from, as the first coder named it in the reader JSON's new
+"index_entry" (the Index, the External Cause Index or the Neoplasm Table; the main term's first level, the named path,
+each cross-reference followed once). (b) and (c) come from CMS's Table-and-Index archive of the release, pinned by
+name, size and sha256 and placed in the files volume by the installer's new icd10cm-tables phase (before app); none
+installed, the guidelines alone. A part longer than the bound is not given at all, never cut. Nothing holds, drops,
+adds or changes a line, nothing reads the note, and no list of codes or words decides anything (D358, D568): the
+checker decides. Retrieval before the checker, not a tool loop: studio/fable/client.py sends no tools (no "tools" or
+"tool_choice" in it), so a loop would be a new client. The checker's texts are unchanged; the reader's JSON gains one
+field. The owner keeps accident-cause codes (D561): nothing here removes one. Its measurement is the lead's - a fresh
+keyed set, not the owner's 120 (D569).
