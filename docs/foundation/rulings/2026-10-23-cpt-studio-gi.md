@@ -9189,3 +9189,35 @@ in advance.
 Noted, not ruled (pre-existing, the re-check's item 10): First Coast's modifier-50 page says the modifier does not go on
 an add-on code, against D-R41-2's "an add-on code too"; CMS's indicator 1 on add-ons and its article A56681 accept it
 elsewhere, so the answer is the MAC's.
+
+### Session record, 2026-12-03 (cef75e21) — release 4.1: D-R41-1 and D-R41-2 reverted by the lead's D604 (D601's pre-decided fallback), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (at 7fa60f273) by the repair agent for the lead, documents only, in the
+fourth repair's first commit (AGENTS.md: rulings recorded by the receiving session before anything that depends on
+them). Nothing above is changed and no line is removed: D-R41-1, D-R41-2 and their amendments (OVR-1 and OVR-2's
+narrowing, D597, D601) stay as recorded, reverted here for release 4.1.
+
+**Source, read only**: the lead's D604 (2026-12-03T21:09:19Z) in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`. The third repair (7fa60f273) restated the
+bilateral sentence by "units count what the code counts", and its author named a residual itself: a loose reading pairs
+two different structures of a per-structure code, one on each side, as one bilateral unit where digit lines are right.
+That is a fourth over-reach of these sentences in four rounds - OVR-1 and OVR-2 (the first refutation), SENT-1 (its
+second round), R2C-1 (the re-check of the second repair), and this - the pattern D601's fallback was written for.
+
+## D-R41-1 and D-R41-2 reverted for release 4.1 (the lead's D604)
+Classes 1 (one line per site, D-R41-1) and 2 (the bilateral modifier, D-R41-2) are REVERTED for release 4.1: the
+reader's site sentence and the bilateral sentence leave both DX texts, so the reader's and the checker's texts equal
+main's (3d74dea8) exactly - the reader's "List each code once." back in its place - except for what stays: class 3's
+supervision-and-interpretation sentence (D-R41-3: "Bill a radiological supervision and interpretation apart from the procedure only when the document states what the images showed."), a paragraph of its own after the claim
+paragraph in both DX texts; the ICD-10 official block (the Official Guidelines' sections and the Tabular List's notes by
+exact code, with every guard - ID-1's among them; D-R41-6 as amended), which reaches the checker's request and not the
+system texts; the CMS facts switched on (D-R41-5); and the installer's fixes. Release 2's texts are unchanged (D-X-41).
+**What classes 1 and 2 must show before they return:** the live model's behaviour measured by a paid probe on the shapes
+these rounds found - ORT-230 and ORT-216 (two digits of one side merged on one line), NEU-227 (an add-on done on both
+sides billed as two units with no side), and the over-reach shapes: unequal sites per side (the left 2nd and 3rd toes
+and the right 2nd toe; three tendon sheaths; three puncta; an additional level on both sides and another on one), plural
+descriptors whose one unit covers several structures on a side (64455, 64454, 36475, 64616, 64493 to 64495), different
+structures one on each side (20550 in the right middle and the left ring finger), and summed areas (two ulcers of one
+depth); then a sentence written against that evidence, and its refutation.
+Told to the owner (D604): release 4.1 improves diagnoses (the official guideline text and the code notes) and radiology
+supervision and interpretation; the modifier fixes wait for measurement.
