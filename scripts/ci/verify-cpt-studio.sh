@@ -766,7 +766,13 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # more - the activity CSV's refusal scanned as an API answer is (its reader, and main() whole), the credit phrases
 # taking node's own white space between their words, and the page's uncaught errors as the run check page.errors
 # (its check, and main() whole) - three of which are named here; and one browser test, page.errors on pages of its
-# own, so the browser gate's floor is 164.
+# own, so the browser gate's floor is 164. The Excel download (D437; carried onto release 4's main, D544): 119 with the
+# Excel lane's six non-browser tests - the walk's reader of the approved Excel file (stored or deflated, each fault its
+# own check: the markers, the AMA line, the fourteen headers, the approved codes, the third sheet's approved diagnoses),
+# one Excel file a run, the export dialog read on every export, each download kept as one file inside --out at 0600, and
+# every document's folder under --out's own documents folder (two tests) - one of which is named here; and one browser
+# test, each download one file at 0600 in a browser launched as main launches it, so the browser gate's floor is
+# 171.
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -774,9 +780,10 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 113 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 119 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
+      || ! grep -qE '^ok [0-9]+ - the walk reads an Excel download as the server lays it out, stored or deflated, and each fault fails its own check$' "$1" \
       || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 3 on the page \(R3-16; D-X-74, D-X-76\): the diagnoses outside the codes list, the pointers, found answers with nothing picked, the earlier answers, the date and the banner$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 3 \(D-X-76; decisions-2 Q9\): the answers file goes in one send - every found answer used, the file's answers typed, the corrected date - and its round lists them$" "$1" \

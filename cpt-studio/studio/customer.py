@@ -1,4 +1,4 @@
-"""The customer contract (BUILD-SPEC 6; client contract customer-2026-11-30): every payload the customer page reads,
+"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-03): every payload the customer page reads,
 built from stored rows on each request.
 
 - session_json: GET /api/session.
@@ -31,7 +31,8 @@ Studio's own sentence where it gave none, where a review could not be placed on 
 the status it gave that line.
 
 Display hygiene (BUILD-SPEC 7.4): the text the coding review wrote - reasons, the second check's reasons, questions,
-documentation notes, the reasons of reviews no line could hold, and the evidence quotes its JSON gave - passes through
+documentation notes, the reasons of reviews no line could hold, the evidence quotes its JSON gave, and (release 3) the
+line of a diagnosis pointer that names no diagnosis - passes through
 shown(), which replaces vendor and model names (the shared denylist's name rules, ops/verification/customer-denylist.json;
 a test pins them) with "the system" and changes nothing else. Codes, modifiers, statuses and the passages the API cited
 from the document are never touched (a modifier is part of the code line Fable returned; a blank modifier item carries
@@ -1708,12 +1709,15 @@ def pointers_json(pointers, letters, codes, diagnoses=()) -> list:
     names the D or E line whose label it is, white space and letter case aside; a single value is a list of one - the
     console's reading too, so the page and the reports never call a pointer dangling that it resolves; refutation round
     1, contract-0 and truth-2): each named diagnosis's letter, its line and its code; one that names no diagnosis
-    {letter: null, line, code: null}, its line kept as written (D-F-5): nothing is chosen, capped or dropped."""
+    {letter: null, line, code: null}, its line kept as written (D-F-5) but for a vendor or model name in it, which reads
+    "the system" (shown) as in every other text the coding review wrote - the page, the reports and the Excel file all
+    read it here, so none of them prints one (the independent refutation of the Excel download, truth-1): nothing is
+    chosen, capped or dropped."""
     out = []
     for value, named in fable_result.resolve_pointers(pointers, list(diagnoses)):
         if named is None:
             written = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-            out.append({'letter': None, 'line': written, 'code': None})
+            out.append({'letter': None, 'line': shown(written), 'code': None})
         else:
             out.append({'letter': letters.get(named), 'line': named, 'code': codes.get(named)})
     return out
@@ -1721,7 +1725,8 @@ def pointers_json(pointers, letters, codes, diagnoses=()) -> list:
 
 def _pointer_key(item) -> str:
     """What a shown pointer (pointers_json) names, compared as lane C compares (white space and letter case aside): its
-    line - the diagnosis's when it names one, as written when it names none."""
+    line - the diagnosis's when it names one, as shown when it names none (as written, but that a vendor or model name
+    reads "the system": two such pointers read, and so compare, the same)."""
     return item['line'].strip().upper()
 
 
@@ -2160,6 +2165,8 @@ def _activity_text(event, numbers, members) -> str:
         named = f'{line} {data["code"]}' if isinstance(line, str) and line else data['code']
         return f'{who} {words} {named}.' if words else ''
     if name == 'export.created':
+        if data.get('fmt') == 'xlsx':  # D437: the approved report's Excel file, named apart from its PDF (D-X-18)
+            return f'Approved Excel file made by {who}.'
         return f'{"Approved" if data.get("kind") == Export.APPROVED else "Draft"} download made by {who}.'
     if name == 'pipeline.stopped':
         return f'Stopped by {who}.'

@@ -1,0 +1,49 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Ashgrove Regional Medical Center (fictional hospital)
+Operative report - laparoscopic biliopancreatic diversion with duodenal switch
+
+Patient: Fitzgerald Nwosu-Hartley (fictional)
+Synthetic record: SYN-BA-0010
+Date of operation: 2026-11-17
+Place of service: Hospital, operating room; inpatient admission
+Surgeon: Dr. Imogen Castellano, MD, Bariatric Surgery (fictional)
+First assistant: Dr. Felix Rademacher, MD, General Surgery (fictional)
+Anesthesia: general endotracheal anesthesia by Dr. Priyanka Holloway, MD, Anesthesiology (fictional)
+
+Preoperative diagnosis
+Obesity, class 3, BMI 62.3, with type 2 diabetes on metformin, obstructive sleep apnea on CPAP, hypertension and fatty liver disease.
+
+Postoperative diagnosis
+Same.
+
+Procedure
+Laparoscopic biliopancreatic diversion with duodenal switch: sleeve gastrectomy, duodenoileostomy and ileoileostomy, with a 150 cm alimentary limb and a 100 cm common channel. Intraoperative endoscopic leak test by the surgeon. The whole operation was laparoscopic; there was no conversion to an open operation.
+
+Indication
+38-year-old man with a BMI of 62.3 and diabetes, sleep apnea and hypertension, after supervised medical weight management. Because of his BMI above 60, the duodenal switch was chosen with him at his visit on 2026-10-01 after the center's evaluation.
+
+Description
+Supine, split legs; after induction and intubation, prepped and draped. Optical entry in the left upper quadrant; seven ports; liver retractor. The liver was enlarged and pale, consistent with fatty liver; no biopsy was taken.
+
+Sleeve gastrectomy: the greater curvature was devascularized from 4 cm proximal to the pylorus to the angle of His; the stomach was divided alongside a 42 French bougie with sequential firings of a linear stapler with staple line reinforcement.
+
+Duodenal division: the first part of the duodenum was dissected circumferentially and divided with a linear stapler 3 cm distal to the pylorus, preserving the right gastric artery.
+
+Limb measurement: the ileocecal valve was identified, and the small bowel was measured back from it with a marked grasper: 100 cm marked for the common channel, then 150 cm more for the alimentary limb, where the ileum was divided with a linear stapler.
+
+Duodenoileostomy: the distal ileal limb was brought up antecolic to the proximal duodenal stump and joined end to side with a hand-sewn two-layer anastomosis.
+
+Ileoileostomy: the biliopancreatic limb was joined side to side to the ileum 100 cm from the ileocecal valve with a linear stapler, the enterotomy closed with suture. The mesenteric defects and the Petersen space were closed with running nonabsorbable suture.
+
+Leak test: I passed a gastroscope through the sleeve and the duodenoileostomy and insufflated under saline: no leak, no bleeding.
+
+The resected stomach was removed in a retrieval bag through the left upper quadrant port site, sent to pathology. The gallbladder was left in place. Fascia at the 15 mm sites closed; skin closed with absorbable sutures. No drain.
+
+Findings: fatty-appearing enlarged liver; duodenal switch completed laparoscopically with a negative leak test.
+Estimated blood loss: 75 mL. Complications: none. Specimen: resected stomach, to pathology.
+
+Disposition
+Extubated; to the recovery room with CPAP, then to the surgical step-down unit.
+
+Electronically signed: Dr. Imogen Castellano, MD (fictional), 2026-11-17 16:50

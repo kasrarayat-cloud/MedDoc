@@ -2349,6 +2349,77 @@ class SpecialtyProvisionTests(TemporaryDirectoryTest):
         self.assertIn('--require-password-change', commands[0])
         self.assertIn('--by=Ada Lovelace', commands[0])
 
+    def test_vein_and_bariatrics_are_specialties_the_installer_provisions_as_the_others(self):
+        # owner direction 2026-12-03 (D558): each its own workspace, named after it unless --workspace-name says
+        # otherwise, its own pair of credentials files, and a review agent only when --agent-username names one
+        by = ('--by', 'Ada Lovelace')
+        for slug, name, owner, agent in (('vascular-surgery-vein', 'Vascular surgery (vein)', 'owner-vein',
+                                          'review-agent-vein'),
+                                         ('bariatrics-weight-loss', 'Bariatrics (weight loss)', 'owner-bariatrics',
+                                          'review-agent-bariatrics')):
+            with self.subTest(specialty=slug):
+                self.assertEqual(install.SPECIALTY_NAMES[slug], name)
+                args = self.parse('--phase', 'provision', '--owner-username', owner, '--agent-username', agent,
+                                  '--specialty', slug, *by)
+                self.assertEqual((args.specialty, args.workspace_name, args.owner_username, args.agent_username),
+                                 (slug, name, owner, agent))
+                self.assertEqual(self.parse('--phase', 'provision', '--owner-username', owner, '--specialty', slug,
+                                            *by).agent_username, None)
+                # the specialty's own name passes the installer's name rule when it is given explicitly
+                self.assertEqual(self.parse('--phase', 'provision', '--owner-username', owner, '--specialty', slug,
+                                            '--workspace-name', name, *by).workspace_name, name)
+                self.assertEqual(install.credentials_files(slug),
+                                 (f'initial-credentials-{slug}.json',
+                                  Path(f'/home/claude/.cpt-studio/agent-credentials-{slug}.json')))
+        self.refused('--phase', 'provision', '--owner-username', 'owner-vein', '--specialty', 'vascular-surgery', *by)
+        self.refused('--phase', 'provision', '--owner-username', 'owner-vein', '--specialty', 'Vascular surgery (vein)',
+                     *by)
+
+    def test_a_vein_provision_writes_only_its_own_files_and_names_its_specialty(self):
+        home = self.tmp / 'home'
+        home.mkdir(mode=0o700)
+        args = SimpleNamespace(phase='provision', revision=REVISION, receipts=str(self.tmp), reset_passwords=None,
+                               owner_username='owner-vein', agent_username='review-agent-vein',
+                               owner_display_name='', agent_display_name='CPT Studio review agent',
+                               workspace_name='Vascular surgery (vein)', specialty='vascular-surgery-vein',
+                               by='Ada Lovelace')
+        ctx = install.Context(args, self.tmp)
+        finals, commands = [], []
+
+        def fake_root_file(op, **params):
+            finals.append((op, params.get('final')))
+            return {'final_exists': False, 'staged_exists': False} if op == 'state' else {}
+
+        def fake_oneshot(image_id, command, env, **kwargs):
+            commands.append(command)
+            out = 'created human account owner-vein (owner)\ncreated agent account review-agent-vein (reviewer)\n'
+            return SimpleNamespace(returncode=0, stdout=out.encode(), stderr=b'')
+        for neighbour in ('agent-credentials.json', 'agent-credentials-neurosurgery.json',
+                          'agent-credentials-bariatrics-weight-loss.json'):
+            (home / neighbour).write_text('{"kept": true}', encoding='utf-8')
+        with mock.patch.object(install, 'installed_image', return_value='sha256:' + 'c' * 64), \
+                mock.patch.object(install, 'require_db'), \
+                mock.patch.object(install, 'read_protected_env', return_value=b''), \
+                mock.patch.object(install, 'AGENT_CREDENTIALS', home / 'agent-credentials.json'), \
+                mock.patch.object(install, 'root_file', fake_root_file), \
+                mock.patch.object(install, 'oneshot', fake_oneshot), \
+                mock.patch.object(install, 'app_script', side_effect=no_grants):
+            outcome = install.phase_provision(ctx)
+        self.assertEqual({final for _, final in finals}, {'initial-credentials-vascular-surgery-vein.json'})
+        self.assertEqual([op for op, _ in finals], ['state', 'stage', 'commit'])
+        self.assertEqual(commands[0][:4], ['manage', 'provision', '--specialty', 'vascular-surgery-vein'])
+        # the name is one '--option=value' item, its parentheses and spaces as they are (no shell between)
+        self.assertIn('--workspace-name=Vascular surgery (vein)', commands[0])
+        self.assertIn('--require-password-change', commands[0])
+        self.assertIn('--by=Ada Lovelace', commands[0])
+        self.assertTrue((home / 'agent-credentials-vascular-surgery-vein.json').exists())
+        for neighbour in ('agent-credentials.json', 'agent-credentials-neurosurgery.json',
+                          'agent-credentials-bariatrics-weight-loss.json'):
+            self.assertEqual((home / neighbour).read_text(encoding='utf-8'), '{"kept": true}')  # never touched
+        self.assertEqual((outcome['specialty'], outcome['accounts']),
+                         ('vascular-surgery-vein', {'owner-vein': 'created', 'review-agent-vein': 'created'}))
+        self.assertTrue(outcome['root_credentials'].endswith('/initial-credentials-vascular-surgery-vein.json'))
+
     def test_an_operator_account_is_never_a_practices_owner_or_agent_and_its_password_never_written(self):
         # refutation, installer lens A-4: platform-operator was accepted as --owner-username, and its new password
         # written to initial-credentials-*.json

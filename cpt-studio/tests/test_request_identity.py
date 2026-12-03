@@ -1657,9 +1657,10 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
         super().tearDownClass()
 
     def test_the_out_of_scope_workspaces_are_sent_release_1_s_requests(self):
-        # F1 (D-F-55): both features on, a neurosurgery and an orthopedic practice - release 1's requests, byte for byte
+        # F1 (D-F-55): both features on, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558) -
+        # release 1's requests, byte for byte
         with override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
-            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS):
                 ws = f.workspace(f'Out of scope: {slug}', slug=slug)
                 user = f.member(ws)
                 for case in CASES:
@@ -2210,9 +2211,10 @@ class TheDocumentSearchIsPinnedTests(TestCase):
         return tuple(sent)
 
     def test_a_practice_outside_the_features_scope_is_never_searched(self):
-        # F1 (D-F-55): AUTO_ANSWER=auto, a neurosurgery and an orthopedic practice - release 1's requests, no search
+        # F1 (D-F-55): AUTO_ANSWER=auto, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558) -
+        # release 1's requests, no search
         with override_settings(ICD10='off', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
-            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS):
                 ws = f.workspace(f'Out of scope: {slug}', slug=slug)
                 user = f.member(ws)
                 for case in CASES:

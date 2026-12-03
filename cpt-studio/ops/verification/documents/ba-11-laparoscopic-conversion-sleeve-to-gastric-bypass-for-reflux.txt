@@ -1,0 +1,49 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Ashgrove Regional Medical Center (fictional hospital)
+Operative report - laparoscopic conversion of sleeve gastrectomy to Roux-en-Y gastric bypass
+
+Patient: Bernadette Quigley-Asante (fictional)
+Synthetic record: SYN-BA-0011
+Date of operation: 2026-11-18
+Place of service: Hospital, operating room; inpatient admission
+Surgeon: Dr. Nathaniel Brookhart, MD, Bariatric Surgery (fictional)
+First assistant: Dr. Jonas Eberhardt, MD, General Surgery (fictional)
+Anesthesia: general endotracheal anesthesia by Dr. Mateo Lindgren, MD, Anesthesiology (fictional)
+
+Preoperative diagnosis
+Severe reflux esophagitis (Los Angeles grade C), a complication of her sleeve gastrectomy, refractory to twice-daily proton pump inhibitor; obesity, class 2, BMI 38.2.
+
+Postoperative diagnosis
+Same.
+
+Procedure
+Laparoscopic conversion of a sleeve gastrectomy to a Roux-en-Y gastric bypass, with a Roux limb of 120 cm and a biliopancreatic limb of 75 cm, extensive lysis of adhesions, closure of the mesenteric defects, and an intraoperative endoscopic leak test by the surgeon.
+
+Indication
+51-year-old woman who had a laparoscopic sleeve gastrectomy at another hospital on 2022-03-14 (BMI then 47; lowest BMI 31 in 2023, now 38.2). Since 2024 she has had daily heartburn and regurgitation, and upper endoscopy on 2026-09-30 showed Los Angeles grade C esophagitis without a hiatal hernia, despite pantoprazole twice daily. I attribute her reflux disease to the sleeve. Conversion to a gastric bypass was chosen at her visit on 2026-10-14.
+
+Description
+Supine, after induction and intubation; prepped and draped. Optical entry in the left upper quadrant; six ports. Dense adhesions of the left lobe of the liver, the omentum and the transverse colon to the whole length of the sleeve staple line had to be taken down sharply and with the energy device, with care to avoid the colon and the sleeve; this took about 80 minutes before the hiatus and the upper sleeve could be seen. No hiatal hernia was found.
+
+Gastric pouch: the upper sleeve was divided horizontally 5 cm below the gastroesophageal junction with a 60 mm linear stapler, through thickened tissue near the old staple line, leaving a pouch of about 30 mL; the remaining sleeve was left in place as the gastric remnant.
+
+Jejunum: divided 75 cm distal to the ligament of Treitz (biliopancreatic limb 75 cm). A Roux limb of 120 cm was measured and brought up antecolic and antegastric.
+
+Gastrojejunostomy: linear stapled, about 2.5 cm, the enterotomy closed in two layers over a 36 French bougie.
+
+Jejunojejunostomy: side-to-side linear stapled 120 cm along the Roux limb, the enterotomy closed with suture. The mesenteric defect and the Petersen space were closed with running nonabsorbable suture.
+
+Leak test: I passed a gastroscope and insufflated the pouch and the anastomosis under saline: no leak, no bleeding.
+
+Hemostasis confirmed; a drain was left beside the gastrojejunostomy. Fascia closed at the 15 mm site; skin closed with absorbable sutures.
+
+Operative time was 247 minutes. The adhesions and the work around the old staple line made this operation substantially longer and harder than a primary gastric bypass, which takes about 150 minutes in my practice.
+
+Findings: dense adhesions around the old sleeve; no hiatal hernia; conversion completed with a negative leak test.
+Estimated blood loss: 120 mL. Complications: none. Specimens: none.
+
+Disposition
+Extubated; recovery room, then the surgical ward on the bypass pathway.
+
+Electronically signed: Dr. Nathaniel Brookhart, MD (fictional), 2026-11-18 17:30

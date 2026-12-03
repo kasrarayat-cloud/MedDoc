@@ -1,0 +1,28 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Procedure note - cosmetic sclerotherapy of spider veins
+
+Patient: Henrietta Volkonsky (fictional)
+Synthetic record: SYN-VN-0010
+Date of procedure: 2026-11-17
+Place of service: Office procedure room
+Clinician: Dr. Corinne Valdemar, MD, Vascular Surgery (fictional)
+Patient status: Established patient.
+
+Indication
+42-year-old woman who wants the spider veins of her right thigh and calf treated for their appearance. She has no leg pain, swelling or other symptoms. At her visit on 2026-10-14 the examination showed clusters of red and blue spider veins (telangiectasias up to 1 mm) on the lateral right thigh and the right calf, with no varicose or reticular veins, and a duplex study the same day showed no venous reflux in either leg. The treatment is cosmetic; she was told it is not covered by her insurance, signed the practice's self-pay agreement, and paid the practice's fee today. Nothing is being billed to her insurance.
+
+Procedure
+Sclerotherapy of spider veins (telangiectasias) of the right thigh and right calf, one session. Only spider veins were injected; no reticular, varicose or truncal vein was treated, and no ultrasound was used.
+
+Description
+Standing photographs were taken for her record. Lying supine and then on her left side, the clusters were injected with 0.5% polidocanol liquid through a 30-gauge needle under magnification: 26 injections, 7 mL in total. Blanching was seen along each treated cluster. Cotton balls with tape and a thigh-high 20 to 30 mmHg stocking were applied.
+
+Complications: none.
+
+Plan
+1. Stocking in the daytime for three days; avoid hot baths and strenuous exercise for 48 hours.
+2. Review in eight weeks with photographs; further sessions at her choice, also self-pay.
+
+Electronically signed: Dr. Corinne Valdemar, MD (fictional), 2026-11-17 12:05

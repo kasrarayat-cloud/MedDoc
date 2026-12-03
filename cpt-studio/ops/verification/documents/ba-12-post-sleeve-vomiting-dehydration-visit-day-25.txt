@@ -1,0 +1,38 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Lantern Bay Weight and Metabolic Center, Bariatric Surgery Clinic (fictional practice)
+Office visit - after sleeve gastrectomy
+
+Patient: Ottoline Fairweather-Nkemelu (fictional)
+Synthetic record: SYN-BA-0012
+Date of service: 2026-11-19
+Place of service: Office (in person)
+Clinician: Dr. Nathaniel Brookhart, MD, Bariatric Surgery (fictional)
+Patient status: Established patient. I performed her laparoscopic sleeve gastrectomy at Ashgrove Regional Medical Center (fictional hospital) on 2026-10-25; today is postoperative day 25.
+Coverage: Medicare
+
+Reason for visit
+Same-day visit for vomiting and lightheadedness.
+
+History of present illness
+63-year-old woman, discharged on 2026-10-27 after an uneventful sleeve gastrectomy. For four days she has had nausea and vomiting within minutes of soft foods and sometimes after larger sips; she now manages about 500 mL of fluid a day. She feels lightheaded on standing and her urine is dark. No fever, no abdominal pain beyond mild upper abdominal discomfort, no blood in the vomit, no chest pain or shortness of breath. Bowel movements are normal. She is taking her proton pump inhibitor and vitamins.
+
+Examination
+Weight 104.0 kg (113.2 kg on the day of surgery). Temperature 36.8 C; pulse 104 lying and 118 standing; BP 104/66 lying and 92/60 standing. Dry mucous membranes. Abdomen soft, mildly tender in the epigastrium, no guarding; port sites healed. Calves soft and non-tender.
+
+In the clinic
+She drank 240 mL of oral rehydration solution over 30 minutes without vomiting. Blood was drawn and sent to the hospital laboratory, which reported within the hour: sodium 138 mmol/L, potassium 3.3 mmol/L, urea nitrogen 28 mg/dL, creatinine 1.1 mg/dL.
+
+Assessment
+1. Dehydration from persistent nausea and vomiting after sleeve gastrectomy.
+2. Mild hypokalemia.
+3. A narrowing of the sleeve at the incisura is suspected but not confirmed.
+
+Plan
+1. Upper gastrointestinal contrast study at the hospital tomorrow morning.
+2. Ondansetron 4 mg orally disintegrating tablets before meals; oral potassium chloride for five days; full liquids only, small sips every 10 minutes, goal of 1.5 liters a day.
+3. If the study shows a narrowing, upper endoscopy with balloon dilation later this week.
+4. If she cannot keep fluids down, go to the emergency department for intravenous fluids. Telephone check by our nurse tomorrow afternoon.
+No procedure was done today.
+
+Electronically signed: Dr. Nathaniel Brookhart, MD (fictional), 2026-11-19 12:25

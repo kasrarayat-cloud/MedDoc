@@ -8980,6 +8980,61 @@ into our pending lists so we can take care of it later i have more important tas
   then the rehearsal, the PR and the install. Billing: enforce with payment-mode none if the rounds end all-LOW;
   otherwise billing off at the install (the new look live, billing dormant) and on by a later declared act.
 
+## Owner direction, 2026-12-03 — Vascular surgery (vein) and Bariatrics (weight loss), added like the other categories
+
+Given on 2026-12-03 in session 799ffbc5 (DECISIONS D558, 06:40Z), verbatim:
+
+> i want to add both like other categories both of them with all subejts and fable just doing as doign for other
+> categories added into the task as well
+
+It followed the lead's research into the owner's department (vein care and weight loss): the specialties are Phlebology
+(Venous and Lymphatic Medicine, usually under Vascular Surgery) and Bariatrics (Bariatric and Metabolic Surgery, with
+Obesity Medicine for the non-surgical side). The category names are the lead's, offered to the owner with no objection:
+"Vascular surgery (vein)" and "Bariatrics (weight loss)".
+
+### Session interpretation, 2026-12-03 (799ffbc5, the building helper, on receipt) — recorded, not owner-ruled (DECISIONS D558)
+
+(a) Two workspace categories are added beside Gastroenterology, Neurosurgery and Orthopedic Surgery: "Vascular surgery
+(vein)", slug `vascular-surgery-vein`, and "Bariatrics (weight loss)", slug `bariatrics-weight-loss`. Each slug is its
+name's letters and digits joined by hyphens, as `orthopedic-surgery` is Orthopedic Surgery's, so provisioning's name
+rules (a new workspace may not name another specialty, read by its letters and digits, case aside) read a slug and its
+name alike.
+
+(b) "Like other categories" is read as D390 built Neurosurgery and Orthopedic Surgery ("like completely as GI"): each
+category gets its own workspace, provisioned by the installer with an owner and, opt-in, a review agent for the release
+checks (`owner-vein` and `review-agent-vein`; `owner-bariatrics` and `review-agent-bariatrics`), the owner's password
+root-only in `/etc/cpt-studio/initial-credentials-<slug>.json` and the agent's in its own user file, so provisioning
+one specialty never touches another's; one login serves one workspace until a switcher exists (D390); synthetic-only, as
+every workspace is. The specialty is shown wherever the others are (the session, the doctor's page and dashboard, the
+console, the PDF report), from the workspace's category, as today.
+
+(c) "Fable just doing as doing for other categories": no engine, code list, routing, specialty rule or subject table;
+D358 stands. The coding path does not read the specialty; nothing under `studio/fable/` and nothing in
+`studio/jobs.py`'s coding changes unless it is shown necessary, and then each line is named and refuted. Release 3's
+features reach the two categories through the scope the installer already gives, `all` (D459, D-X-92), with no change
+of the scope.
+
+(d) "With all subjects" is read as GI's, Neurosurgery's and Orthopedic Surgery's subcategories are read today: coverage
+by synthetic verification documents, one per subject family and one per variant the lead's list names - not a picker
+and not rules. Vascular surgery (vein): a consultation; the venous duplex reflux study (both legs, one leg);
+radiofrequency and laser ablation (first vein, additional veins); cyanoacrylate closure; mechanochemical ablation; foam;
+sclerotherapy (spider veins, usually cosmetic, among them); stab phlebectomy (10 to 20 incisions, more); a venous ulcer
+visit. Bariatrics (weight loss): medical weight management with BMI and comorbidities; obesity behavioural counselling;
+medical nutrition therapy; an anti-obesity medication follow-up; endoscopic sleeve gastroplasty (its 2026 code);
+intragastric balloon placement and removal; laparoscopic sleeve gastrectomy; gastric bypass; duodenal switch; a revision
+or conversion; a post-operative complication visit. Each document carries its author's expected codes, never
+adjudicated and never accuracy evidence, as the earlier specialties' do; a code the author is unsure of is named so in
+the document's notes, not guessed.
+
+(e) D390 (f)'s pattern holds for the paid check: one short and one realistic synthetic document per specialty, run one
+pair at a time on a rehearsal copy with the test key, never on live - money is the owner's (class d), so the pair runs
+on his approval and no building session runs it. The independent refutation runs before it. The live release waits for
+the owner's approval of the results (D390's rule); the release that installs the two is decided later (D558: likely
+with the Excel download and the reference facts, as release 4.1).
+
+(f) The AMA licence (D469) holds for the documents and their records: no CPT descriptor is reproduced beyond what the
+platform already prints; a code's basis is written in plain words.
+
 ### Session record, 2026-12-03 (799ffbc5) — release 4.1: D-R41-1 to D-R41-5 (the accuracy follow-up's fix classes and the reference facts' switch-on), recorded on the fixes' branch
 
 Recorded on `feat/cpt-accuracy-41-20261203` (from main 3d74dea8d, release 4's install records; live is

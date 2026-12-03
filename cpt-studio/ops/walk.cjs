@@ -67,7 +67,9 @@
  * request naming the round shown, the line and its code, the line - that line only - decided, and the History naming the
  * line with its code ("L2 45380"); the draft and the approved PDF reports
  * downloaded through the export dialog as real browser downloads and read with the walk's PDF reading, the page's request naming the round shown ({kind, fmt,
- * round}), each fetched again from its download_url and compared byte for byte; that approval then undone through the
+ * round}), each fetched again from its download_url and compared byte for byte - and once a run, for a run of at most
+ * four documents (the member's limit of ten reports in ten minutes), the approved report's Excel file the same way, read
+ * by xlsxProblems (owner direction D437); that approval then undone through the
  * row's Undo, the page's request naming the round shown, the line, its code and the id of the decision it undoes (the
  * one the page showed), and the line - that line only - open again; a 390x844 viewport with no horizontal scroll; every
  * /ops/ path 404 to the customer (GET, and POST with
@@ -76,9 +78,10 @@
  * customer API JSON body and header the page or the walk received (the downloads' answers aside) and every DOM text
  * node and wording attribute are scanned with ops/verification/customer-denylist.json (vendor and model names, tokens,
  * credits, sha256, request ids, /ops/ links ...); a string that is the document's own text or one of its quotes is not
- * scanned. The downloads are PDF reports, whose wording and answer headers ops/scan_customer.py reads (scan_pdf: read
- * joined over line breaks, only the printed quotations of the document set aside; scan_headers); the walk records
- * scan.files as skipped, never as passed, naming the files it saved, or saying none was downloaded.
+ * scanned. The downloads are the PDF reports and the Excel file, whose wording and answer headers ops/scan_customer.py
+ * reads (scan_pdf: read joined over line breaks, only the printed quotations of the document set aside; scan_xlsx, cell by
+ * cell; scan_headers); the walk records scan.files as skipped, never as passed, naming the files it saved, or saying none
+ * was downloaded.
  *
  * Release 3 (FEATURES-SPEC R3-15 to R3-18; D-X-72 to D-X-76) reads each document's diagnoses, pointers, found answers,
  * date of service and answer step, approves and undoes one diagnosis, and reads record.json through the bundle route
@@ -120,7 +123,7 @@ function amaLine() {
 const PLAYWRIGHT = process.env.CPT_VERIFY_PLAYWRIGHT || '/opt/meddoc-pro/node_modules/playwright';
 const EVIDENCE_SCHEMA = 'cpt-studio-walk-evidence@2';
 // studio/client_contract.py VERSION, with app.js and ops/verify_login.py (tests/test_cux_client_contract.py pins them).
-const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-11-30' };
+const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-03' };
 const VIEWPORTS = { desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 } };
 const UI_TIMEOUT_MS = 30000;
 // round 2 of lane RL (RL-r2-0-2): how long a step waits for the price line, or a Billing view with no document to name,
@@ -294,8 +297,12 @@ function pathnameOf(url) {
   }
 }
 
+// A name made safe for one folder or file of the run's evidence. It never holds a '/', so only '.' and '..' - the two
+// names a path joins to the folder itself or the one above it - could leave --out, and they become 'document': a
+// --docs file named '...pdf' (title '..') put its downloads in --out's parent and made that parent private (the Excel
+// lane's refutation round 2, page-3).
 function safeName(name) {
-  return String(name).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'document';
+  return String(name).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80).replace(/^\.\.?$/, '') || 'document';
 }
 
 function isLoopback(host) {
@@ -4030,6 +4037,29 @@ function undoProblems(before, after, code, list = 'codes') {
   return problems;
 }
 
+// What is wrong with the export dialog's options as the page drew them for `enc` (EXCEL-SPEC 3.4; the Excel lane's
+// refutation round 1, page-2); [] when nothing is: the draft group has no Excel button, the approved group holds the one
+// Excel button there is, and on a document without an approved line that button is disabled. `groups` is each
+// .export-group's buttons in order, {kind, fmt, xlsx (the .export-xlsx class), disabled}, and then, as a list of its own,
+// every option anywhere else in the dialog (round 2, page-2: a second Excel button drawn outside the groups was never
+// read): read by exportPdf, which every export step goes through, a draft's on a document with no approval included.
+function exportOptionsProblems(groups, enc) {
+  if (!Array.isArray(groups) || !groups.every(Array.isArray)) return ['the dialog\'s options were not read'];
+  const excel = item => item.xlsx === true || item.fmt === 'xlsx';
+  const problems = [];
+  const draft = groups.filter(group => group.some(item => item.kind === 'draft' && item.fmt === 'pdf'));
+  if (draft.some(group => group.some(excel))) problems.push('the draft group has an Excel button');
+  const buttons = groups.flat().filter(excel);
+  const approved = groups.find(group => group.some(item => item.kind === 'approved' && item.fmt === 'pdf')) || [];
+  const own = approved.filter(item => item.xlsx === true && item.kind === 'approved' && item.fmt === 'xlsx');
+  if (buttons.length !== 1 || own.length !== 1) {
+    problems.push(`${buttons.length} Excel button(s), ${own.length} of them the approved group's own, not the one`);
+  } else if (enc?.readiness?.approved !== true && own[0].disabled !== true) {
+    problems.push('the Excel button is enabled on a document without an approved line');
+  }
+  return problems;
+}
+
 // What is wrong with the JSON the page posted for a download of ``kind`` (FIX-SPEC-2 section 5: {kind, fmt, round}, the
 // round the page shows - so the server can refuse one made from a coding review the member never saw); [] when nothing is.
 function exportRequestProblems(body, enc, kind, fmt = 'pdf') {
@@ -4071,12 +4101,45 @@ function pdfPageLines(reading) {
   });
 }
 
-// The report of ``kind`` downloaded through the export dialog, as a member downloads it: its PDF button (the only report
-// CPT Studio makes, owner direction 2026-11-21), the request the page posted, the file saved and read by the walk's own
-// PDF reading, page by page, and the stored copy fetched again.
+// Where the browser writes each download, inside --out (EXCEL-SPEC 2.9; the Excel lane's refutation round 1,
+// phileak-2): a run killed before a download is moved leaves the browser's copy among the files the close-out shreds,
+// never in Playwright's temporary folder outside every reap.
+const BROWSER_DOWNLOADS = 'browser-downloads';
+
+// A folder of the run's evidence, made and kept readable by its owner only: every file the walk saves is a filled
+// export by posture.
+function privateFolder(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
+  return dir;
+}
+
+// How main launches the browser for a run into `out`: headless, its downloads written inside --out.
+function browserOptions(out) {
+  return { headless: true, downloadsPath: privateFolder(path.join(out, BROWSER_DOWNLOADS)) };
+}
+
+// A download kept as the one copy the run makes of it: the browser's own file moved to `file` - never copied, so no
+// second copy is left to be unlinked unshredded - and readable by its owner only.
+async function keepDownload(download, file) {
+  fs.renameSync(await download.path(), file);
+  fs.chmodSync(file, 0o600);
+}
+
+// The report of ``kind`` downloaded through the export dialog, as a member downloads it: its PDF button (the approved
+// report's Excel file is exportXlsx's), the request the page posted, the file saved and read by the walk's own PDF
+// reading, page by page, and the stored copy fetched again.
 async function exportPdf(page, ctx, enc, kind, outDir) {
   await page.locator('[data-action="export"]').first().click();
   await page.locator('#exportDialog[open]').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+  const options = await page.locator('#exportDialog').evaluate(dialog => {
+    const controls = '[data-export-kind], [data-export-fmt], .export-xlsx';
+    const read = item => ({ kind: item.getAttribute('data-export-kind'), fmt: item.getAttribute('data-export-fmt'),
+      xlsx: item.classList.contains('export-xlsx'), disabled: item.disabled === true });
+    const groups = [...dialog.querySelectorAll('#exportOptions .export-group')].map(group => [...group.querySelectorAll(controls)].map(read));
+    const outside = [...dialog.querySelectorAll(controls)].filter(item => !item.closest('#exportOptions .export-group')).map(read);
+    return outside.length ? [...groups, outside] : groups;
+  });
   const option = page.locator(`#exportOptions .export-pdf[data-export-kind="${kind}"][data-export-fmt="pdf"]`);
   if (await option.isDisabled()) {
     await page.keyboard.press('Escape');
@@ -4095,20 +4158,207 @@ async function exportPdf(page, ctx, enc, kind, outDir) {
     body = null;
   }
   const file = path.join(outDir, `${safeName(enc.id)}-${kind}.pdf`);
-  await download.saveAs(file);
+  await keepDownload(download, file);
   const bytes = fs.readFileSync(file);
   await page.keyboard.press('Escape');
   const reading = await readDocument(bytes);
   const pages = reading.error ? [] : pdfPageLines(reading).map(lines => lines.join('\n'));
   const result = { kind, fmt: 'pdf', status: response.status(), filename: report?.filename ?? null, body,
     suggested: download.suggestedFilename(), path: path.relative(ctx.out, file), sha256: sha256(bytes), size: bytes.length,
-    pages, text: pages.join('\n'), read_error: reading.error || null };
+    pages, text: pages.join('\n'), read_error: reading.error || null, options };
   if (typeof report?.download_url === 'string') {
     const again = await page.request.get(new URL(report.download_url, ctx.base).href, { headers: { ...CLIENT_HEADERS }, timeout: UI_TIMEOUT_MS });
     const second = await again.body();
     result.refetch = { status: again.status(), sha256: sha256(second), size: second.length };
   }
   return result;
+}
+
+// The approved report's Excel file (owner direction D437) as the walk reads it: a ZIP whose entries, stored or deflated,
+// are read with node's own zlib (so a deflated file reads too), and its sheets' cells by reference. Only what the walk
+// checks is read; every value beyond the codes is the Python suite's (tests/test_physician_xlsx.py). The second writer
+// (release 3's content, release 3.1's line): columns L to N appended, the approved diagnoses on a third sheet, the AMA's
+// line above every sheet's closing marker.
+const XLSX_NAME = /^CPT-Studio-approved-r\d+-\d{8}T\d{6}\.xlsx$/;
+const XLSX_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
+  'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes'];
+const XLSX_SHEETS = ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml'];
+// One Excel file a run, and only while the run's PDFs leave room for it in the member's limit of ten reports in ten
+// minutes: each document takes two, so four documents and the Excel file are nine (EXCEL-SPEC 3.4, C3-5). A 429 is
+// avoided, never handled: on live its first refusal of a window writes a security event nobody declared.
+const MEMBER_REPORTS = 10;
+const XLSX_MAX_DOCUMENTS = Math.floor((MEMBER_REPORTS - 1) / 2);
+
+function zipEntries(bytes) {
+  const buffer = Buffer.from(bytes);
+  let end = -1;
+  for (let at = buffer.length - 22; at >= Math.max(0, buffer.length - 65557); at -= 1) {
+    if (buffer.readUInt32LE(at) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  }
+  if (end < 0) throw new Error('it has no end of central directory');
+  const entries = new Map();
+  let at = buffer.readUInt32LE(end + 16);
+  for (let index = 0; index < buffer.readUInt16LE(end + 10); index += 1) {
+    if (buffer.readUInt32LE(at) !== 0x02014b50) throw new Error('its central directory is damaged');
+    const [method, size, nameLength] = [buffer.readUInt16LE(at + 10), buffer.readUInt32LE(at + 20), buffer.readUInt16LE(at + 28)];
+    const local = buffer.readUInt32LE(at + 42);
+    if (buffer.readUInt32LE(local) !== 0x04034b50) throw new Error('an entry is damaged');
+    const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+    const data = buffer.subarray(start, start + size);
+    if (data.length !== size || (method !== 0 && method !== 8)) throw new Error('an entry is cut short or compressed in a way it does not read');
+    entries.set(buffer.toString('utf8', at + 46, at + 46 + nameLength), method === 8 ? zlib.inflateRawSync(data) : data);
+    at += 46 + nameLength + buffer.readUInt16LE(at + 30) + buffer.readUInt16LE(at + 32);
+  }
+  return entries;
+}
+
+// A worksheet's cells, {reference: text}: an inline string's text (all its runs), or a number cell's value; character
+// references, the five entities and SpreadsheetML's _xHHHH_ escapes decoded, as a spreadsheet reads them.
+function sheetCells(xml) {
+  const decode = text => text.replace(/&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos));/g, (_, hex, dec, name) =>
+    (hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[name]))
+    .replace(/_x([0-9A-Fa-f]{4})_/g, (_, code) => String.fromCharCode(parseInt(code, 16)));
+  const cells = {};
+  for (const match of String(xml).matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const ref = /\br="([A-Z]+[0-9]+)"/.exec(match[1])?.[1];
+    const inner = match[2] || '';
+    const texts = [...inner.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(item => item[1]);
+    if (ref) cells[ref] = decode(texts.length ? texts.join('') : /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1] ?? '');
+  }
+  return cells;
+}
+
+// A worksheet's cells as {row number: {column letters: text}}.
+function sheetRows(xml) {
+  const rows = {};
+  for (const [ref, text] of Object.entries(sheetCells(xml))) {
+    const [, letters, row] = /^([A-Z]+)([0-9]+)$/.exec(ref);
+    (rows[row] ||= {})[letters] = text;
+  }
+  return rows;
+}
+
+// What is wrong with an Excel download for `enc`, as the walk reads it; [] when nothing is: a zip, no formula in any
+// worksheet, a synthetic marker opening and closing the first sheet with the AMA's line (studio/ama.py) above the
+// close, row 3 empty and the headers in row 4 (so the table stands alone), in column B from row 5 the codes `enc` shows
+// approved, in order, and on the third sheet, in column C from row 5, the diagnoses it shows approved, in order. A pure
+// function: the unit tests, the browser test and the Django suite's cross test (tests/test_exports.py, on the writer's
+// own bytes) run this one.
+function xlsxProblems(bytes, enc) {
+  const buffer = Buffer.from(bytes || []);
+  if (buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) return ['it is not a zip (it does not open with PK\\x03\\x04)'];
+  let entries;
+  try {
+    entries = zipEntries(buffer);
+  } catch (error) {
+    return [`its zip could not be read: ${error instanceof RangeError ? 'it is cut short' : error.message}`];
+  }
+  if (!entries.has('xl/workbook.xml') || !entries.has('xl/worksheets/sheet1.xml')) return ['it holds no workbook with a first sheet'];
+  const problems = [];
+  for (const name of XLSX_SHEETS.filter(item => entries.has(item))) {
+    if (/<(?:[A-Za-z_][\w.-]*:)?f(?=[\s/>])/.test(entries.get(name).toString('utf8'))) problems.push(`${name} holds a formula`);
+  }
+  const rows = sheetRows(entries.get('xl/worksheets/sheet1.xml').toString('utf8'));
+  const numbers = Object.keys(rows).map(Number).sort((a, b) => a - b);
+  const marker = number => Object.keys(rows[number] || {}).join() === 'A' && /synthetic/i.test(rows[number].A) && /not for billing/i.test(rows[number].A);
+  if (!numbers.length || numbers[0] !== 1 || !marker(1) || !marker(numbers[numbers.length - 1])) {
+    problems.push('its first sheet does not open and close with the synthetic marker');
+  }
+  const above = rows[numbers[numbers.length - 2]] || {};
+  if (Object.keys(above).join() !== 'A' || above.A !== amaLine()) problems.push('its first sheet has no AMA line above its closing marker');
+  if (rows[3]) problems.push('row 3 holds a cell: the headers and the codes do not stand alone');
+  const headers = [...'ABCDEFGHIJKLMN'].map(letter => (rows[4] || {})[letter]);
+  if (JSON.stringify(headers) !== JSON.stringify(XLSX_HEADERS)) problems.push('row 4 is not the fourteen headers');
+  const listed = numbers.filter(number => number >= 5 && rows[number].B !== undefined).map(number => rows[number].B);
+  const approved = (Array.isArray(enc?.codes) ? enc.codes : []).filter(code => code?.decision?.action === 'approve').map(code => String(code.code));
+  if (JSON.stringify(listed) !== JSON.stringify(approved)) {
+    problems.push(`column B lists ${JSON.stringify(listed)} from row 5, not the approved codes ${JSON.stringify(approved)} in order`);
+  }
+  // release 3 (R3-17): the third sheet lists the approved diagnoses, codes in C from row 5 (none: its sentence alone)
+  if (!entries.has(XLSX_SHEETS[2])) {
+    problems.push('it holds no third sheet (the approved diagnoses)');
+  } else {
+    const third = sheetRows(entries.get(XLSX_SHEETS[2]).toString('utf8'));
+    const diagnoses = Object.keys(third).map(Number).sort((a, b) => a - b).filter(number => number >= 5 && third[number].C !== undefined)
+      .map(number => third[number].C);
+    const wanted = diagnosesOf(enc).filter(dx => dx.decision?.action === 'approve').map(dx => String(dx.code));
+    if (JSON.stringify(diagnoses) !== JSON.stringify(wanted)) {
+      problems.push(`the third sheet lists ${JSON.stringify(diagnoses)} from row 5, not the approved diagnoses ${JSON.stringify(wanted)} in order`);
+    }
+  }
+  return problems;
+}
+
+// Why this document's walk makes no Excel file (a skip's reason), or null when it makes it: once a run, on the first
+// document whose approved PDF passed, and only for a run of at most XLSX_MAX_DOCUMENTS documents.
+function xlsxSkip(documents, made, pdfPassed) {
+  if (!(documents <= XLSX_MAX_DOCUMENTS)) {
+    return `not made: ${documents} documents' PDFs take ${2 * documents} of the member's ${MEMBER_REPORTS} reports in ten minutes, and the Excel file would be one more than the limit leaves room for`;
+  }
+  if (made) return 'made once a run, on the first document whose approved PDF passed';
+  if (!pdfPassed) return 'not made: this document\'s approved PDF did not pass';
+  return null;
+}
+
+// The approved report's Excel file downloaded through the export dialog as a member downloads it: its button, the request
+// the page posted, the file kept beside the PDFs (a filled export by posture, reaped with them: EXCEL-SPEC 2.9), read by
+// xlsxProblems, and the stored copy fetched again.
+async function exportXlsx(page, ctx, enc, outDir) {
+  await page.locator('[data-action="export"]').first().click();
+  await page.locator('#exportDialog[open]').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+  const option = page.locator('#exportOptions .export-xlsx[data-export-kind="approved"][data-export-fmt="xlsx"]');
+  if (await option.isDisabled()) {
+    await page.keyboard.press('Escape');
+    return { kind: 'approved', fmt: 'xlsx', error: 'the Excel option is disabled' };
+  }
+  const [download, response] = await Promise.all([
+    page.waitForEvent('download', { timeout: 120000 }),
+    page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/reports`, { timeout: 120000 }),
+    option.click(),
+  ]);
+  const report = await response.json().catch(() => null);
+  let body = null;
+  try {
+    body = response.request().postDataJSON();
+  } catch {
+    body = null;
+  }
+  const file = path.join(outDir, `${safeName(enc.id)}-approved.xlsx`);
+  await keepDownload(download, file);
+  const bytes = fs.readFileSync(file);
+  await page.keyboard.press('Escape');
+  const result = { kind: 'approved', fmt: 'xlsx', status: response.status(), filename: report?.filename ?? null, body,
+    suggested: download.suggestedFilename(), path: path.relative(ctx.out, file), sha256: sha256(bytes), size: bytes.length,
+    problems: xlsxProblems(bytes, enc) };
+  if (typeof report?.download_url === 'string') {
+    const again = await page.request.get(new URL(report.download_url, ctx.base).href, { headers: { ...CLIENT_HEADERS }, timeout: UI_TIMEOUT_MS });
+    const second = await again.body();
+    result.refetch = { status: again.status(), sha256: sha256(second), size: second.length };
+  }
+  return result;
+}
+
+// What a downloaded Excel file shows of itself: made (201, or 200 for the stored copy), named as the server names it,
+// posted for the approved report of the round shown, the same bytes when fetched again, and read by xlsxProblems.
+function xlsxChecks(item, enc) {
+  if (item.error) return [check('export.approved.xlsx', false, item.error)];
+  const asked = exportRequestProblems(item.body, enc, 'approved', 'xlsx');
+  const problems = Array.isArray(item.problems) ? item.problems : ['it was not read'];
+  const named = [item.filename, item.suggested].every(name => XLSX_NAME.test(name || ''));
+  return [
+    check('export.approved.xlsx', [200, 201].includes(item.status) && item.size > 0 && named,
+      `POST answered ${item.status}; ${item.size} bytes saved as ${item.suggested}${named ? '' : ', not a name the server gives an Excel file'}`),
+    check('export.approved.xlsx.request', asked.length === 0, asked.length ? `the page posted ${asked.join('; ')}`
+      : `the page posted approved, xlsx, round ${enc?.round?.number}`),
+    check('export.approved.xlsx.same_bytes', item.refetch?.status === 200 && item.refetch.sha256 === item.sha256,
+      item.refetch ? `the second download answered ${item.refetch.status}, ${item.refetch.size} bytes, ${item.refetch.sha256 === item.sha256 ? 'the same bytes' : 'other bytes'}`
+        : 'the file named no download_url to fetch again'),
+    check('export.approved.xlsx.read', problems.length === 0, problems.length ? problems.join('; ')
+      : 'no formula; the marker first and last; the headers in row 4; column B lists the approved codes in order'),
+  ];
 }
 
 async function probeOps(page, ctx, anonymous, enc) {
@@ -5140,6 +5390,9 @@ function exportChecks(item, enc, label) {
     out.push(check(`export.${label}.diagnoses`, unnamed.length === 0, unnamed.length ? `missing the diagnosis(es) ${unnamed.join(', ')}`
       : `names its ${diagnoses.length} ${label === 'approved' ? 'approved ' : ''}diagnosis(es)`));
   }
+  const drawn = exportOptionsProblems(item.options, enc);
+  out.push(check(`export.${label}.options`, drawn.length === 0, drawn.length ? drawn.join('; ')
+    : `the draft group has no Excel button; the approved group's one is ${enc?.readiness?.approved === true ? 'offered' : 'disabled: no approved line'}`));
   return out;
 }
 
@@ -5448,6 +5701,18 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
         // names the file).
       });
     }
+    await step('export.approved.xlsx', async () => {
+      const approvedPdf = record.checks.filter(item => item.id === 'export.approved' || item.id.startsWith('export.approved.'));
+      const why = xlsxSkip(ctx.documents, ctx.xlsxMade, approvedPdf.length > 0 && approvedPdf.every(item => item.status === 'pass'));
+      if (why) {
+        add(skip('export.approved.xlsx', why));
+        return;
+      }
+      ctx.xlsxMade = true;
+      const made = await exportXlsx(page, ctx, enc, ctx.docDir);
+      record.downloads.push(made);
+      add(...xlsxChecks(made, enc));
+    });
     // Release 3 (I7; D-X-76): record.json through the bundle route, after the decisions, so it holds them; never on live
     // (decisions-3 M-Q2: readBundle).
     await step('bundle', async () => {
@@ -5570,7 +5835,7 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     ...(record.bundle?.status === 200 ? checkScan('scan.bundle', ctx.hits.bundle, 'record.json of the bundle')
       : [skip('scan.bundle', record.bundle?.live ? 'no bundle is read on live (decisions-3 M-Q2)' : 'no bundle was read')]),
     skip('scan.files', record.downloads.length
-      ? `the walk does not scan the PDF reports it downloaded (${record.downloads.map(item => item.path || item.suggested || item.kind).join(', ')}); ops/scan_customer.py scans their wording`
+      ? `the walk does not scan the PDF reports it downloaded${record.downloads.some(item => item.fmt === 'xlsx') ? ' or the Excel file' : ''} (${record.downloads.map(item => item.path || item.suggested || item.kind).join(', ')}); ops/scan_customer.py scans their wording`
       : 'no report was downloaded'));
   const unlisted = [...ctx.contract];
   add(check('contract.reads', unlisted.length === 0, unlisted.length
@@ -5630,7 +5895,7 @@ async function main(argv) {
     process.stderr.write(`walk: ${error.message}\n${USAGE}\n`);
     return 2;
   }
-  fs.mkdirSync(opts.out, { recursive: true });
+  privateFolder(opts.out);
   const evidenceFile = path.join(opts.out, 'evidence.json');
   const forms = [...new Set(secretForms(creds.password))].sort((a, b) => b.length - a.length);
   const print = text => process.stdout.write(scrubSecret(text, forms));
@@ -5652,13 +5917,13 @@ async function main(argv) {
     // adds the practice export and the PDF scan (walk.cjs --practice-export)
     a5_found_answer_changed: false, i7: null, i7_passed: false,
   };
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(browserOptions(opts.out));
   evidence.environment.browser = browser.version();
   const context = await browser.newContext({ acceptDownloads: true, viewport: VIEWPORTS.desktop });
   const page = await context.newPage();
   page.setDefaultTimeout(UI_TIMEOUT_MS);
   const ctx = { base: opts.baseUrl, admin: opts.adminUrl, out: opts.out, deadlineSeconds: opts.deadlineSeconds, scan: null,
-    hits: null, session: null, idleStays: 0 };
+    hits: null, session: null, idleStays: 0, documents: docs.length, xlsxMade: false };
   page.on('response', response => { captureResponse(response, ctx).catch(() => {}); });
   const pageErrors = watchPageErrors(page);  // round 4 of lane RL (RL-r4-0-3): every uncaught error, from the sign-in on
   const anonymous = await playwrightRequest.newContext();
@@ -5708,8 +5973,7 @@ async function main(argv) {
         print(`${evidence.run_error}\n`);
         break;
       }
-      ctx.docDir = path.join(opts.out, safeName(doc.title));
-      fs.mkdirSync(ctx.docDir, { recursive: true });
+      ctx.docDir = privateFolder(path.join(opts.out, 'documents', safeName(doc.title)));  // X3-6: no name meets STOP, evidence.json or browser-downloads
       print(`${doc.name} ... `);
       const record = await verifyDocument(page, ctx, { anonymous }, doc, opts);
       evidence.documents.push(record);
@@ -5754,7 +6018,9 @@ module.exports = {
   readViewer, readPdfPage, canvasBlocks, seenGeometry, scrollViewerTo, fetchView, pageScale, readTextFrame, decodePng,
   pngBlocks, measureSeen, pagesToRead, readPdfPages, documentReading, redrawChecks, chooseQuotes,
   servedRow, decisionRequestProblems, approvalProblems, undo, undoRequestProblems, undoProblems, exportPdf, pdfPageLines, REPORT_STATUS, RUNNING_LINES,
-  exportRequestProblems, activityNaming, opsChecks, exportChecks, summarize, documentResult,
+  BROWSER_DOWNLOADS, privateFolder, browserOptions, keepDownload, safeName,
+  exportRequestProblems, exportOptionsProblems, exportXlsx, xlsxProblems, xlsxChecks, xlsxSkip, XLSX_HEADERS, XLSX_MAX_DOCUMENTS, zipEntries, sheetCells,
+  activityNaming, opsChecks, exportChecks, summarize, documentResult,
   checkedOrigin, adminOriginOf, cookieNames, controlChecks, redirectsToOpsSignIn, OPS_SIGN_IN, REFUSED_SENTENCE, CSRF_FIELD,
   healthDigest, healthRecord, healthChecks, HEALTH_DIGEST_PREFIX, stayIfAsked, servedCsrfName, releaseAnswersDigest,
   evidenceProblems, writeEvidence, sessionProblems, stopRequested, main,
