@@ -195,6 +195,9 @@ EVENT_LABELS = {
     'dictation.write_again': 'Dictated note written again',
     'dictation.transcribe_again': 'Dictation sent to be transcribed again',
     'dictation.coding_waits': 'Dictated note signed; its coding waits for uploads to start again',
+    # D584: a signed note whose doctor may no longer dictate waits, in a practice with no active owner to request it
+    'dictation.coding_no_owner': "Dictated note's coding waits: its doctor no longer dictates and the practice has no "
+                                 'active owner',
     'dictation.signed': 'Dictated note signed',
     'dictation.handed_off': 'Dictated note sent for coding',
     'dictation.discarded': 'Dictation discarded',

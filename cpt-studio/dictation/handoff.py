@@ -48,6 +48,19 @@ not false (dictation.note.checks.TemplateView), so a signed letter has no Dictat
 coding waits. coded() reads the same goes_to_coding, the same way, for the signed draft's template; waiting_notes() and
 lane A's detail (`coding_waits`) take only a coded template's notes, so the dictation loop never hands a letter to
 coding and the page never says a letter's coding waits.
+
+A DEPARTED DOCTOR'S NOTE IS STILL CODED (the lead's ruling, D584; laneINT2/MERGE-TEMPLATES.md). A signed note whose coding
+waits and whose doctor is no longer an active member of its practice who may dictate (access.may_dictate: he left, his
+membership or his account was turned off, or he is a viewer now) is handed off under the practice's longest-standing
+active owner as the requester (longest_standing_owner: an owner membership that may dictate - active, a person's active
+account - the earliest made, by created_at and then id), the original signer recorded beside it: the signature stays his
+(its signed_by, the signature line in the text), and the dictation.handed_off row names both by id (requester, signer:
+ids, which the console keeps for the operator's record and never shows beside an event, studio.console.DETAIL_KEYS).
+It is charged like any upload, under the same billing rules: intake bills the practice, and while its uploads are paused
+the note waits (billing never blocks the signature, made long before). With no active owner the note waits outside the
+pass, with one plain line on the console (NO_OWNER, written once by hand_off_waiting), and is handed off once the
+practice has one. hand_off takes such a requester only when told (departed=True: the waiting pass alone, never the sign
+view) and checks it: the doctor's own membership may not dictate, and the requester is that owner.
 """
 from __future__ import annotations
 
@@ -58,7 +71,9 @@ from datetime import date, datetime
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Exists, Min, OuterRef
+from django.db.models import CharField, Exists, Min, OuterRef, Q
+from django.db.models.fields.json import KT
+from django.db.models.functions import Cast
 
 import logging
 
@@ -73,6 +88,8 @@ from .render import note_document
 
 log = logging.getLogger(__name__)
 WAITING_BATCH = 20  # the waiting hand-offs a tick tries at most
+# D584: the console line of a note whose doctor may no longer dictate, in a practice with no active owner
+NO_OWNER = 'dictation.coding_no_owner'
 
 REFUSED_TEXT = 'The signed note could not be sent for coding, so nothing was signed. Try again.'
 # the one date form the API reads (studio.api._DATE): date.fromisoformat alone also reads a basic or week date
@@ -114,18 +131,58 @@ def _signed_text(text, signature) -> str:
     return digest
 
 
-def _parties(dictation, signature, membership, user):
+def _parties(dictation, signature, membership, user, departed=False):
     state = getattr(signature, '_state', None)
     if state is None or state.adding:  # its id is a default, so an unsaved signature has one: the row must exist
         raise HandOffRefused('signature_not_saved')
     if signature.dictation_id != dictation.pk:
         raise HandOffRefused('not_this_dictation')
+    if departed:
+        _departed_parties(dictation, signature, membership, user)
+        return
     if user is None or dictation.author_id != user.pk or signature.signed_by_id != user.pk:
         raise HandOffRefused('not_the_dictating_doctor')
     if membership is None or membership.user_id != user.pk or membership.workspace_id != dictation.workspace_id:
         raise HandOffRefused('not_the_practice')
     if not access.may_dictate(membership):
         raise HandOffRefused('may_not_sign')
+
+
+def _departed_parties(dictation, signature, membership, user):
+    """D584's parties: the signer is still the dictating doctor, who may no longer dictate in the practice, and the
+    requester is that practice's longest-standing active owner."""
+    if user is None or dictation.author_id is None or signature.signed_by_id != dictation.author_id:
+        raise HandOffRefused('not_the_dictating_doctor')
+    if access.may_dictate(own_membership(dictation)):
+        raise HandOffRefused('doctor_may_dictate')  # he has not departed: the hand-off is his own
+    owner = longest_standing_owner(dictation.workspace_id)
+    if owner is None or membership is None or membership.pk != owner.pk or membership.user_id != user.pk:
+        raise HandOffRefused('not_the_owner')
+
+
+def own_membership(dictation):
+    """The dictating doctor's membership in the dictation's practice, or None."""
+    return (studio_models.Membership.objects.select_related('user', 'workspace')
+            .filter(user_id=dictation.author_id, workspace_id=dictation.workspace_id).first())
+
+
+def longest_standing_owner(workspace_id):
+    """The practice's longest-standing active owner (D584): of its owner memberships that may act - active, a person's
+    active account (access.may_dictate) - the earliest made (created_at, then id); None when it has none."""
+    owners = (studio_models.Membership.objects.select_related('user', 'workspace')
+              .filter(workspace_id=workspace_id, active=True, role=studio_models.Membership.OWNER)
+              .order_by('created_at', 'pk'))
+    return next((owner for owner in owners if access.may_dictate(owner)), None)
+
+
+def requester(dictation) -> tuple:
+    """(membership, departed): whom a waiting note's hand-off is made under - its doctor's own membership while he may
+    dictate (departed False); else, D584, the practice's longest-standing active owner (departed True), None when the
+    practice has no active owner."""
+    own = own_membership(dictation)
+    if access.may_dictate(own):
+        return own, False
+    return longest_standing_owner(dictation.workspace_id), True
 
 
 def _service_date(value) -> str:
@@ -156,12 +213,14 @@ def _title(text: str, signature) -> str:
     return title
 
 
-def hand_off(*, dictation, signature, text, membership, user, service_date, insurance):
-    """The SourceRevision the signed ``text`` became (see the module); HandOffRefused, writing nothing, otherwise."""
+def hand_off(*, dictation, signature, text, membership, user, service_date, insurance, departed=False):
+    """The SourceRevision the signed ``text`` became (see the module); HandOffRefused, writing nothing, otherwise.
+    ``departed`` (the waiting pass alone, D584): the requester is the practice's longest-standing active owner, not the
+    doctor who signed."""
     if not transaction.get_connection().in_atomic_block:
         raise HandOffRefused('not_in_transaction')
     try:
-        return _hand_off(dictation, signature, text, membership, user, service_date, insurance)
+        return _hand_off(dictation, signature, text, membership, user, service_date, insurance, departed)
     except CodingWaits:
         raise  # billing's pause: intake's savepoint wrote nothing, and the signature commits without its document yet
     except BaseException:
@@ -171,9 +230,9 @@ def hand_off(*, dictation, signature, text, membership, user, service_date, insu
         raise
 
 
-def _hand_off(dictation, signature, text, membership, user, service_date, insurance):
+def _hand_off(dictation, signature, text, membership, user, service_date, insurance, departed=False):
     digest = _signed_text(text, signature)
-    _parties(dictation, signature, membership, user)
+    _parties(dictation, signature, membership, user, departed)
     service, insured = _service_date(service_date), _insurance(insurance)
     title = _title(text, signature)
     try:
@@ -222,19 +281,44 @@ def coded(template_id, version) -> bool:
     return field(record, 'goes_to_coding') is not False
 
 
-def waiting_notes():
-    """The signed notes whose coding waits (no DictationLink) and can be handed off now but for billing: the practice
-    open, the note's template one that is coded (a letter is never coded, so it never waits: coded(), read for the
-    signed draft's template), and the dictating doctor still a member of it who may dictate - access.may_dictate's rule,
-    the one _parties checks, read here in SQL (tests/test_dictation_repair.py holds the two readers to each other). A
-    closed practice's note, or one whose doctor left or may no longer dictate, waits outside the pass and is handed off
-    if that changes."""
-    able = studio_models.Membership.objects.filter(
+def _able_doctor():
+    """The dictating doctor's membership while he may dictate: access.may_dictate's rule, the one requester() and _parties
+    read, in SQL (tests/test_dictation_repair.py holds the two readers to each other)."""
+    return studio_models.Membership.objects.filter(
         user_id=OuterRef('author_id'), workspace_id=OuterRef('workspace_id'), active=True,
         role__in=(studio_models.Membership.OWNER, studio_models.Membership.REVIEWER),
         user__actor_kind=studio_models.User.HUMAN, user__is_active=True)
-    notes = Dictation.objects.filter(state=Dictation.SIGNED, link__isnull=True,
-                                     workspace__closed_at__isnull=True).filter(Exists(able))
+
+
+def _able_owner():
+    """An active owner of the practice: longest_standing_owner's rule in SQL (D584; held to it by
+    tests/test_dictation_departed.py)."""
+    return studio_models.Membership.objects.filter(
+        workspace_id=OuterRef('workspace_id'), active=True, role=studio_models.Membership.OWNER,
+        user__actor_kind=studio_models.User.HUMAN, user__is_active=True)
+
+
+def waiting_notes():
+    """The signed notes whose coding waits (no DictationLink) and can be handed off now but for billing: the practice
+    open, the note's template one that is coded (a letter is never coded, so it never waits: coded(), read for the
+    signed draft's template), and a requester - the dictating doctor while he may dictate, else (D584) the practice's
+    longest-standing active owner. A closed practice's note, or one whose doctor may no longer dictate in a practice
+    with no active owner (ownerless_notes), waits outside the pass and is handed off once that changes."""
+    return _coded_signed().filter(Q(Exists(_able_doctor())) | Q(Exists(_able_owner())))
+
+
+def ownerless_notes():
+    """The signed notes that wait for want of a requester (D584): coded, the practice open, the doctor no longer a
+    member who may dictate and no active owner to hand them off under - those not yet given their console line."""
+    lined = (studio_models.AuditEvent.objects.annotate(named=KT('data__dictation'))
+             .filter(event=NO_OWNER, workspace_id=OuterRef('workspace_id'),
+                     named=Cast(OuterRef('pk'), output_field=CharField())))
+    return _coded_signed().filter(~Exists(_able_doctor()), ~Exists(_able_owner()), ~Exists(lined))
+
+
+def _coded_signed():
+    """The signed notes with no DictationLink in an open practice whose signed draft's template is coded."""
+    notes = Dictation.objects.filter(state=Dictation.SIGNED, link__isnull=True, workspace__closed_at__isnull=True)
     templates = set(notes.values_list('signature__draft__template_id', 'signature__draft__template_version'))
     for template_id, version in templates:
         if not coded(template_id, version):
@@ -247,12 +331,14 @@ def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:
     """One pass of the dictation loop (FAIL-1): the signed notes whose coding waits (waiting_notes), practice by
     practice - the practice whose oldest waiting note was signed first goes first - and in each oldest signed first,
     each handed off in a transaction of its own under its dictation's lock (skip_locked): its signature's own text, its
-    doctor's membership, its coding_context, while billing admits it. Billing's pause holds every note of its practice,
+    requester (requester(): its doctor, or D584's longest-standing active owner when he may no longer dictate), its
+    coding_context, while billing admits it. Billing's pause holds every note of its practice,
     so a practice's first note that waits ends that practice's turn, nothing written; a refusal or a failure is logged by
     its fixed code or its type and tried again at a later tick. Each practice tries at most ``limit`` notes a tick and the
     pass stops once ``limit`` are handed off, so no practice's waiting notes hold another practice's (SV-1 of the review
     repair's own attack: oldest first across every practice, a paused or a closed practice's twenty held the batch for
-    good). Counts only."""
+    good). Then each note that waits for want of a requester (ownerless_notes, D584) is given its one console line, at
+    most ``limit`` a tick. Counts only (the hand-offs')."""
     from .note import checks  # noqa: F401 - loaded before any transaction
     counts = {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0}
     notes = waiting_notes()
@@ -268,6 +354,9 @@ def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:
                 counts[outcome] += 1
             if outcome == 'waiting' or counts['handed_off'] >= limit:
                 break
+    # D584: a note whose doctor may no longer dictate, in a practice with no active owner, waits with one console line
+    for pk in list(ownerless_notes().order_by('signed_at', 'pk').values_list('pk', flat=True)[:limit]):
+        _line_no_owner(pk)
     return counts
 
 
@@ -283,15 +372,17 @@ def _hand_off_waiting(pk) -> str:
             if studio_models.Workspace.objects.filter(pk=locked.workspace_id, closed_at__isnull=False).exists():
                 return 'closed'  # closed since the pass read the notes: left as it is
             signature = NoteSignature.objects.get(dictation_id=pk)
-            membership = (studio_models.Membership.objects.select_related('user', 'workspace')
-                          .filter(user_id=locked.author_id, workspace_id=locked.workspace_id).first())
+            membership, departed = requester(locked)
             if membership is None:
-                raise HandOffRefused('not_the_practice')
+                return ''  # no requester since the pass read the notes: it waits, with its console line (ownerless_notes)
             service, insured = coding_context(locked, signature)
             revision = hand_off(dictation=locked, signature=signature, text=signature.text, membership=membership,
-                                user=membership.user, service_date=service, insurance=insured)
+                                user=membership.user, service_date=service, insurance=insured, departed=departed)
+            # D584: under the owner, the original signer recorded beside the requester
+            parties = {'requester': str(membership.user_id), 'signer': str(signature.signed_by_id)} if departed else {}
             audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter,
-                         dictation=str(pk), signature=str(signature.pk), revision=str(revision.pk), waited=True)
+                         dictation=str(pk), signature=str(signature.pk), revision=str(revision.pk), waited=True,
+                         **parties)
         return 'handed_off'
     except CodingWaits:
         return 'waiting'
@@ -301,3 +392,24 @@ def _hand_off_waiting(pk) -> str:
     except Exception as failed:  # noqa: BLE001 - its type only (never a message: ACC-2); a later tick tries again
         log.error('a waiting hand-off of dictation %s failed (%s); a later tick tries again', pk, type(failed).__name__)
         return 'refused'
+
+
+def _line_no_owner(pk) -> bool:
+    """D584: the one console line of a note that waits for want of a requester (ownerless_notes), written once under
+    its dictation's lock (skip_locked): ids only. True when it wrote it."""
+    try:
+        with transaction.atomic():
+            locked = (Dictation.objects.select_for_update(skip_locked=True, of=('self',))
+                      .filter(pk=pk, state=Dictation.SIGNED).first())
+            if locked is None or DictationLink.objects.filter(dictation_id=pk).exists() \
+                    or studio_models.Workspace.objects.filter(pk=locked.workspace_id, closed_at__isnull=False).exists() \
+                    or requester(locked)[0] is not None \
+                    or studio_models.AuditEvent.objects.filter(event=NO_OWNER, data__dictation=str(pk)).exists():
+                return False
+            signature = NoteSignature.objects.get(dictation_id=pk)
+            audit.record(locked.workspace, NO_OWNER, dictation=str(pk), signature=str(signature.pk))
+        return True
+    except Exception as failed:  # noqa: BLE001 - its type only (ACC-2); a later tick tries again
+        log.error('the console line of dictation %s could not be written (%s); a later tick tries again', pk,
+                  type(failed).__name__)
+        return False

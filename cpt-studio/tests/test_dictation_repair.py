@@ -677,14 +677,16 @@ class WaitingFairnessTests(TestCase):
 
     def test_the_pass_reads_access_may_dictate_s_rule_for_every_membership_shape(self):
         """waiting_notes() reads in SQL the rule access.may_dictate reads in Python (the one _parties checks): held to it
-        here for every shape of membership and account, so the two readers cannot drift apart."""
-        practice = ds.practice()
+        here for every shape of membership and account, so the two readers cannot drift apart. Each shape in a practice
+        of its own since the lead's ruling on departed doctors (D584; laneINT2/MERGE-TEMPLATES.md): a practice with an
+        active owner hands off every member's waiting note, under that owner when its doctor may no longer dictate, so
+        one practice's shapes would decide each other's (tests/test_dictation_departed.py holds the owner's rule)."""
         expected, shapes = set(), 0
         for active in (True, False):
             for role in (house.Membership.OWNER, house.Membership.REVIEWER, house.Membership.VIEWER):
                 for kind in (house.User.HUMAN, house.User.AGENT):
                     for user_active in (True, False):
-                        user, member = ds.reviewer(practice)
+                        user, member = ds.reviewer(ds.practice())
                         note = self.waiting(member, timezone.now() - timedelta(hours=1))
                         house.Membership.objects.filter(pk=member.pk).update(active=active, role=role)
                         house.User.objects.filter(pk=user.pk).update(actor_kind=kind, is_active=user_active)

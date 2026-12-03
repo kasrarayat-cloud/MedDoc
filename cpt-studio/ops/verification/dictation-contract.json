@@ -129,7 +129,7 @@
       "typed_as_started": "the Dictate screen's six typed fields as the start stored them; once a draft exists, the review part's identity and header lines (with every [Edit] applied) are what prints",
       "segments": "the stored segments' indexes and sizes, so a reloaded page resumes the recording",
       "client_key": "the start's key (the client_key the page's start sent), which every segment and Finish names again in X-Dictation-Start (PAGE-1)",
-      "coding_waits": "FAIL-1 (laneINT2/REVIEW-REPAIR-1.md; the owner's told default, D551): true for a signed note whose hand-off to coding waits because its practice's uploads were paused when it was signed (coded_document is then null); the dictation loop's tick hands it off once they start again, charged like an upload. Never true for a letter (D562: a template whose goes_to_coding is false is signed and printed and never coded; laneINT2/MERGE-TEMPLATES.md)",
+      "coding_waits": "FAIL-1 (laneINT2/REVIEW-REPAIR-1.md; the owner's told default, D551): true for a signed note whose hand-off to coding waits because its practice's uploads were paused when it was signed (coded_document is then null); the dictation loop's tick hands it off once they start again, charged like an upload. Never true for a letter (D562: a template whose goes_to_coding is false is signed and printed and never coded; laneINT2/MERGE-TEMPLATES.md). True too for a coded note whose doctor is no longer a member who may dictate while his practice has no active owner (D584): it is handed off under the practice's longest-standing active owner as soon as it has one, the original signer recorded beside the requester",
       "processing": "the latest DictationJob's kind and state, the latest speech and note runs' state and outcome (lane W's words), and whether the dictation loop beat within studio.jobs.WORKER_SILENT_SECONDS (null: never beat)",
       "records": "one AccessRecord dictation.detail before the answer, naming the dictation in filters - at most one a minute per sign-in and dictation, polled (X-CPT-Poll: 1) or not: a read within READ_AUDIT_DETAIL_DEDUPE_SECONDS of this sign-in's last served row for it, on the same UTC day, writes none"
     },
@@ -305,7 +305,7 @@
     "dictation.speech_sending": {"writer": "W"}, "dictation.speech_finished": {"writer": "W"},
     "dictation.note_counting": {"writer": "T"}, "dictation.note_sending": {"writer": "T"}, "dictation.note_finished": {"writer": "T"},
     "dictation.note_edited": {"writer": "N"}, "dictation.write_again": {"writer": "N"}, "dictation.signed": {"writer": "N"}, "dictation.handed_off": {"writer": "N"},
-    "dictation.coding_waits": {"writer": "N"},
+    "dictation.coding_waits": {"writer": "N"}, "dictation.coding_no_owner": {"writer": "R", "data": ["dictation", "signature"]},
     "dictation.expired": {"writer": "F2"}, "dictation.audio_deleted": {"writer": "F2"}, "dictation.vendor_copy_deleted": {"writer": "W"}
   },
   "kept_log_lines": {
