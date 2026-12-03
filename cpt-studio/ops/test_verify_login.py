@@ -312,7 +312,8 @@ class SignInTests(Base):
         self.assertIn('login demo-reviewer at http://127.0.0.1', out)
 
     def test_every_request_names_the_fable_coding_builds_customer_page(self):
-        # the client contract of release 4 (customer-2026-12-03, lane S0's build; before it release 3's, D-X-43;
+        # the client contract of the release after release 4 (customer-2026-12-03, the Excel download's build, D-X-20;
+        # before it release 4's, lane S0's build of 2026-11-30, and before that release 3's, D-X-43;
         # studio/client_contract.py VERSION, pinned equal by tests/test_cux_client_contract.py): a call naming another
         # build is answered 409 client_outdated
         self.assertEqual((vl.CLIENT_HEADER, vl.CLIENT_VERSION), ('X-CPT-Studio-Client', 'customer-2026-12-03'))
