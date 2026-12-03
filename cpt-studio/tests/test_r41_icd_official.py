@@ -28,15 +28,24 @@ The refutation's repair (REPAIR-1), each test failing first on 73ede8cab:
 - GivenAboveAndBoundTests (RET-9, ID-4): a level is named "as given above" only when its notes are in the block, and
   the block, with the line naming the diagnoses its bound leaves out, stays within its bound.
 - SeventhCharacterTests (RET-11's Tabular half): the seventh character's note comes with its characters' meanings.
+- ArchiveReadOnceTests (INST-4, INST-3): a release's archive is parsed once a process, the worker's threads reaching it
+  cold together waiting for the one read; an archive installed after a worker first looked, or a read that failed
+  once, is read on the next request - no "not installed" kept for the life of the process.
+- ResumeKeepsTheBlockTests (ID-2, INST-3; R3-6): a round keeps whether its block was given the Tabular notes, and from
+  which archive, so a Resume sends the request first built whatever was installed between the passes; an archive it
+  kept that is gone fails the round before its checker is sent.
 
 The Table-and-Index archive is a subset of CMS's FY2026-April one - its Tabular List alone (tests/fixtures/icd10cm_tables,
 whole elements, MANIFEST.json naming the source's sha256) -, zipped here under the official member name and pinned for
 the test as icd10cm_official.TABLES pins the real ones. Synthetic answers; nothing reaches the network."""
+import errno
 import hashlib
 import importlib
 import io
 import re
 import tempfile
+import threading
+import time
 import zipfile
 from datetime import date, datetime
 from datetime import timezone as dt_timezone
@@ -562,3 +571,177 @@ class OfficialBlockHoldsNoReaderTextTests(TestCase):
         self.assertNotIn('Meningioma', text)
         self.assertEqual([line for line in block_of(text) if re.match(r'D[0-9]', line)],
                          ['D1 K64.4, the Tabular List on its code:', 'D2 K64.1, the Tabular List on its code:'])
+
+
+class ArchiveReadOnceTests(OfficialRoundCase):
+    """INST-4 and INST-3: tables() parses a release's archive once a process - concurrent first reads wait for the one
+    read in progress - and keeps no "not installed" for the life of the process: an archive placed after the worker
+    first looked, or a read that failed once, is read on the next request."""
+
+    def archive(self) -> Path:
+        return Path(settings.STATE_DIR) / 'reference' / f"{self.pin['sha256']}.zip"
+
+    def test_four_threads_reaching_a_cold_archive_together_parse_it_once(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        real_parse, parses, results = self.module.parse_tables, [], []
+
+        def slow_parse(members):  # a parse that takes a while, as the real archive's ~2.5 s does
+            parses.append(threading.get_ident())
+            time.sleep(0.4)
+            return real_parse(members)
+        start = threading.Barrier(4)
+
+        def worker():
+            start.wait()
+            results.append(self.module.tables('FY2026-April'))
+        with mock.patch.object(self.module, 'parse_tables', side_effect=slow_parse):
+            threads = [threading.Thread(target=worker) for _ in range(4)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(30)
+        self.assertEqual(len(parses), 1)
+        self.assertEqual(len(results), 4)
+        self.assertTrue(all(found is results[0] and found is not None for found in results))
+
+    def test_an_archive_placed_after_the_worker_first_looked_is_read_on_the_next_request(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        hidden = self.archive().with_suffix('.hidden')
+        self.archive().rename(hidden)
+        self.assertIsNone(self.module.tables('FY2026-April'))  # not installed yet
+        self.assertIsNone(self.module.tables('FY2026-April'))  # and still not
+        hidden.rename(self.archive())  # the icd10cm-tables phase places it; the worker is not restarted
+        self.assertIsNotNone(self.module.tables('FY2026-April'))
+        _, fake = self.run_case(f.GI, ['K64.1', 'K64.4'])
+        self.assertIn('D2 K64.4, the Tabular List on its code:', self.checker_text(fake))
+
+    def test_a_read_that_failed_once_is_tried_again(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        real_read, calls = Path.read_bytes, []
+
+        def flaky(path):
+            if path == self.archive() and not calls:
+                calls.append(path)
+                raise OSError(errno.EIO, 'Input/output error')
+            return real_read(path)
+        with mock.patch.object(Path, 'read_bytes', flaky):
+            self.assertIsNone(self.module.tables('FY2026-April'))
+            self.assertIsNotNone(self.module.tables('FY2026-April'))
+        self.assertEqual(len(calls), 1)
+
+    def test_an_archive_that_is_not_the_pinned_file_is_read_again_only_once_its_file_changes(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        good = self.archive().read_bytes()
+        self.archive().write_bytes(b'not the pinned archive')
+        real_read, reads = Path.read_bytes, []
+
+        def counted(path):
+            if path == self.archive():
+                reads.append(path)
+            return real_read(path)
+        with mock.patch.object(Path, 'read_bytes', counted):
+            self.assertIsNone(self.module.tables('FY2026-April'))
+            self.assertIsNone(self.module.tables('FY2026-April'))
+            self.assertEqual(len(reads), 1)  # unchanged since: not read again
+            replacement = self.archive().with_suffix('.new')
+            replacement.write_bytes(good)
+            replacement.rename(self.archive())  # the pinned file installed in its place
+            self.assertIsNotNone(self.module.tables('FY2026-April'))
+            self.assertEqual(len(reads), 2)
+
+
+class _Dies(BaseException):
+    """The worker process dies here: nothing in studio catches a BaseException that is not an Exception."""
+
+
+class ResumeKeepsTheBlockTests(OfficialRoundCase):
+    """ID-2 and INST-3 (R3-6): whether a round's official block was given the Tabular notes, and from which archive, is
+    kept on the round (diagnosis_reference's DX_OFFICIAL), so a later pass - a Resume after the worker died - rebuilds
+    the request first built whatever was installed or removed between them; an archive the round kept that is no longer
+    installed as kept fails the round before its checker is sent (fail closed)."""
+
+    DIAGNOSES = ['K64.1', 'K64.4']
+
+    def archive(self) -> Path:
+        return Path(settings.STATE_DIR) / 'reference' / f"{self.pin['sha256']}.zip"
+
+    def interrupted(self):
+        """Pass one of a round: the reader sent and paid, then the worker dies at the checker's send (the request built
+        is kept), the startup sweep, and a member's Resume. (the round, the checker request first built)."""
+        ws = f.workspace(f'Practice resume {models.Workspace.objects.count()}', slug=f.GI)
+        self.user = f.member(ws)
+        enc = f.encounter(ws, self.user, service_date=DAY, insurance='commercial')
+        reader = f.reader_result([f.pointed(f.code('99213'), 'D1')],
+                                 diagnoses=[f.diagnosis(code, 'ready') for code in self.DIAGNOSES])
+        coder, built, real_send = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader))), {}, jobs._send
+
+        def send(job_, round_arg, purpose, request, coder_, **kwargs):
+            if purpose == jobs.CHECKER:
+                built['checker'] = request
+                raise _Dies()
+            return real_send(job_, round_arg, purpose, request, coder_, **kwargs)
+        with override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',)):
+            round_ = jobs.start_round(enc, f.upload(enc, self.user), models.CodingRound.UPLOAD, self.user)
+            with mock.patch.object(fable_client, 'coder', return_value=coder), \
+                    mock.patch.object(jobs, '_send', side_effect=send):
+                with self.assertRaises(_Dies):
+                    jobs.run_job(jobs.claim_next())
+            jobs.mark_stale(startup=True)
+            self.assertIsNotNone(jobs.resume(enc, self.user))
+        self.assertEqual([role for role, _ in coder.calls], ['reader'])
+        return round_, built['checker']
+
+    def second_pass(self, round_):
+        """The resumed pass in a new worker process (nothing this process read is kept): (the fake, the round)."""
+        self.module.tables.cache_clear()
+        checker = f.checker_result([r.review('L1', '99213')],
+                                   diagnosis_reviews=[f.dx_review(f'D{n}', code)
+                                                      for n, code in enumerate(self.DIAGNOSES, start=1)])
+        fake = f.FakeCoder(checker=f.succeeded(r.dx_checker_message(checker)))
+        with override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',)), \
+                mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        return fake, round_
+
+    def kept(self, round_):
+        round_.refresh_from_db()
+        return (round_.diagnosis_reference or {}).get('official')
+
+    def test_the_archive_present_on_both_passes_gives_the_request_first_built(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        round_, first = self.interrupted()
+        self.assertEqual(self.kept(round_), {'tables': self.pin['sha256']})  # kept while the round is coded
+        fake, round_ = self.second_pass(round_)
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertEqual([role for role, _ in fake.calls], ['checker'])
+        self.assertEqual(fake.calls[0][1].sha256, first.sha256)
+        self.assertIn('D2 K64.4, the Tabular List on its code:', fake.calls[0][1].params['messages'][0]['content'][1]['text'])
+        # the final record keeps D-X-81's shape (tests/test_r3_dx_job.py pins it)
+        self.assertEqual(set(round_.diagnosis_reference), {'service_date_used', 'lookups', 'cpt_lines'})
+
+    def test_an_archive_installed_between_the_passes_leaves_the_request_first_built(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        hidden = self.archive().with_suffix('.hidden')
+        self.archive().rename(hidden)
+        self.module.tables.cache_clear()
+        round_, first = self.interrupted()
+        self.assertNotIn('the Tabular List on its code', first.params['messages'][0]['content'][1]['text'])
+        self.assertEqual(self.kept(round_), {'tables': None})
+        hidden.rename(self.archive())  # installed between the passes
+        fake, round_ = self.second_pass(round_)
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertEqual(fake.calls[0][1].sha256, first.sha256)
+
+    def test_an_archive_the_round_kept_and_gone_fails_the_round_before_its_checker(self):
+        self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
+        round_, first = self.interrupted()
+        self.assertIn('the Tabular List on its code', first.params['messages'][0]['content'][1]['text'])
+        self.archive().rename(self.archive().with_suffix('.gone'))  # removed between the passes
+        with self.assertLogs('studio.jobs', 'ERROR'):
+            fake, round_ = self.second_pass(round_)
+        self.assertEqual(round_.state, models.CodingRound.FAILED)
+        self.assertEqual(fake.calls, [])  # no checker sent
+        self.assertFalse(models.ProviderRun.objects.filter(scope__round=str(round_.pk), purpose=jobs.CHECKER,
+                                                           request_sha256__isnull=False)
+                         .exclude(request_sha256=first.sha256).exists())

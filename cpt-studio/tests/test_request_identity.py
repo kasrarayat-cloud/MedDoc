@@ -761,7 +761,10 @@ RELEASE_3_BLOBS = {
     # level named given above only when its notes are in the block, the bound holding with the left-out line (RET-9,
     # ID-4); the seventh character's meanings (RET-11) - the 26 ICD10=checker checker rows above move, for the heading;
     # it was ced306f9)
-    'studio/reference/icd10cm_official.py': '20735025ef3d0c6518804eb683d82dcf929795ce',
+    # (REPAIR-1, 2026-12-03, INST-4 and INST-3: a release's archive read once a process, the first reads serialized; a
+    # missing or unpinned archive looked for again once its file changes, a read error on the next request - what is
+    # rendered is unchanged, so no pinned request moves; it was 20735025)
+    'studio/reference/icd10cm_official.py': 'caa8a0d8592e3722fd06d5e22a12fc3065f52733',
     'studio/reference/guidelines/icd10cm-guidelines-fy2026.json': '70b77c1093561df5f87996a4cf3588b7b458845b',
     'studio/reference/guidelines/icd10cm-guidelines-fy2027.json': '1e7d531881fc398688aba57069e4d4bfe6e1fc40',
 }

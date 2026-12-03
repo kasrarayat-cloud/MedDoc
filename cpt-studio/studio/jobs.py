@@ -140,6 +140,19 @@ DX_LISTS_INSTALLED = 'installed'
 # diagnosis's code is one the release in force's list holds - the only codes that enter the checker's official
 # ICD-10-CM block (_official_rows)
 DX_LISTED_STATES = ('valid', 'header')
+# Release 4.1 (D-R41-6 as amended (d); the refutation's ID-2 and INST-3): the key of diagnosis_reference under which a
+# round coded with ICD10=checker keeps, while it is coded, what its official ICD-10-CM block was first built with -
+# {'tables': the Table-and-Index archive's sha256 when the block was given its Tabular notes, else None} - written on
+# the pass that first builds it, so every later pass that can send its checker (a Resume, a requeue: each comes before
+# the round's final record) rebuilds the request first built whatever was installed since (R3-6). The final record
+# (_diagnosis_fields) keeps D-X-81's shape, as pinned; what the checker was sent stays in its own stored request.
+DX_OFFICIAL = 'official'
+
+
+class KeptTablesChanged(ValueError):
+    """The Table-and-Index archive a round's official block was first built with is not installed as the round keeps it:
+    the coding stage fails the round before its checker is sent (fail closed, as cms_facts.KeptSourcesChanged and
+    _told_release are), so no checker is sent a block other than the one first built."""
 # a date of service as the lists and the page read it (YYYY-MM-DD: studio.reference.icd10cm, studio.customer)
 _DX_DATE_SHAPE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 PROVIDER_LOCK_KEY = 0x435054535455  # 'CPTSTU': slot n is the advisory lock PROVIDER_LOCK_KEY + n
@@ -1473,8 +1486,30 @@ def _with_official(facts: str, round_, reader, icd10, lookup: dict) -> str:
         return facts
     release = releases.pop()
     rows = _official_rows(reader, lookup, release)
-    block = _icd10_official(rows, release, date.fromisoformat(day), _icd10_tables(release) if rows else None)
+    kept = stored.get(DX_OFFICIAL)
+    if isinstance(kept, dict):  # a later pass: the archive the block was first built with, or none (ID-2, INST-3)
+        found = _kept_tables(kept, release) if rows else None
+    else:
+        found = _icd10_tables(release) if rows else None
+        _update_round(round_, diagnosis_reference={
+            **stored, DX_OFFICIAL: {'tables': found['sha256'] if found is not None else None}})
+    block = _icd10_official(rows, release, date.fromisoformat(day), found)
     return '\n\n'.join(part for part in (facts, block) if part)
+
+
+def _kept_tables(kept: dict, release: str):
+    """The archive a round's official block was first built with (``kept``, its DX_OFFICIAL entry): None when it was
+    built without one, whatever is installed now; else the archive of ``release`` - the release the round's kept first
+    lookup found in force, the same on every pass - as read now, which must be that one: KeptTablesChanged when it is
+    not installed as kept (fail closed)."""
+    sha256 = kept.get('tables')
+    if sha256 is None:
+        return None
+    found = _icd10_tables(release)
+    if found is None or found.get('sha256') != sha256:
+        raise KeptTablesChanged(f'the Table-and-Index archive of {release} this round was first built with is not '
+                                'installed as it was')
+    return found
 
 
 def _official_rows(reader, lookup: dict, release: str) -> list:
@@ -1628,6 +1663,8 @@ def _diagnosis_fields(round_, first: dict, combined: dict, checker: Optional[dic
        'cpt_lines': {each code line, L or M, whose code reads as an ICD-10-CM code and whose fact says it is in an
                      installed release or that its lookup could not tell (DX_CPT_LINE_STATES): {'code' as written,
                      'dotted', 'state'}}}
+    (While the round is coded, release 4.1's DX_OFFICIAL entry sits beside them - what its checker's official block
+    was first built with - and this record, written once its checker has answered, leaves it out.)
     (D-X-74 (b) as the lead's D-X-101 amends it: lane U shows "{code} also reads as ICD-10-CM {dotted}; if it was
     meant as a diagnosis, it belongs with the diagnoses." beside such a line, its status unchanged). The second lookup: the checker's missed diagnoses and every code line it added whose code reads as one,
     after the combination (D-X-53), and each candidate correction (release 3.2, D-R32-5)."""

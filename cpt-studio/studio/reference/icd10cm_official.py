@@ -30,8 +30,14 @@ with the line naming the diagnoses its bound leaves out, stays within MAX_BLOCK_
 Facts, never rules (D358, D568): nothing here holds, drops, adds, changes or annotates a line, nothing reads the note,
 and nothing but the checker's request reads what it renders (studio.jobs is its one importer). The Table-and-Index
 archives are CMS's own (TABLES: each pinned by size and sha256), placed by the installer in the files volume as
-reference/<sha256>.zip (ops/install.py's icd10cm-tables phase), read once a process and held to their sha256; an
-archive not installed - or a release with none - gives (b) nothing, and the guidelines alone are given.
+reference/<sha256>.zip (ops/install.py's icd10cm-tables phase, which finds each by its size and sha256 whatever its
+file name), and held to their sha256 when read; an archive not installed - or a release with none - gives (b) nothing,
+and the guidelines alone are given. A release's archive is read once a process: the first reads are serialized, so
+the worker's threads reaching a cold archive together wait for one read, never parse it each (the refutation's INST-4:
+four parses peaked over a gigabyte against the worker's 1,536 MB); and an archive found missing, or not the pinned file,
+is looked for again as soon as its file changes, a read error on the next request - never a "not installed" kept for
+the life of the process (INST-3). Whether a round's block was given the Tabular notes, and from which archive, is kept
+on the round by studio.jobs, so every pass rebuilds the request first built (R3-6; ID-2).
 """
 from __future__ import annotations
 
@@ -40,7 +46,9 @@ import hashlib
 import io
 import json
 import logging
+import os
 import re
+import threading
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -150,26 +158,97 @@ def parse_tables(members: dict) -> dict:
     return {'chains': chains}
 
 
-@functools.lru_cache(maxsize=3)
+# The archives read in this process, by release (at most one each: TABLES' releases), and - by release - the state of
+# the archive's file when it was last found missing or not the pinned file (_file_state), so it is read again only once
+# that state changes. Written under _READING alone, which also serializes every read: one archive is parsed at a time,
+# once (INST-4). A read error is not kept: the next request tries again (INST-3).
+_READ: dict = {}
+_MISSED: dict = {}
+_READING = threading.Lock()
+
+
+def _file_state(path: Path):
+    """(device, inode, size, mtime_ns) of ``path``'s file, or None when there is none: a file installed, replaced or
+    removed since gives another state."""
+    try:
+        found = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return (found.st_dev, found.st_ino, found.st_size, found.st_mtime_ns)
+
+
 def tables(version: str) -> Optional[dict]:
     """The installed Table-and-Index archive of release ``version`` (TABLES), read and held to its pinned size and
-    sha256 once a process: parse_tables' reading with the archive's 'sha256', or None - no pin for the release, no
-    archive at STATE_DIR/reference/<sha256>.zip, or one that is not the pinned file (logged)."""
+    sha256: parse_tables' reading with the archive's 'sha256', or None - no pin for the release, no archive at
+    STATE_DIR/reference/<sha256>.zip, one that is not the pinned file, or a read error (each logged). Read once a
+    process: threads that reach a release's first read together wait for the one read (the lock), never parse it each;
+    a missing or unpinned archive is read again once its file's state changes (installed, replaced), and a read error
+    on the next call - nothing keeps "not installed" for the life of the process."""
     pinned = TABLES.get(version)
     if pinned is None:
         return None
-    path = Path(settings.STATE_DIR) / 'reference' / f"{pinned['sha256']}.zip"
+    found = _READ.get(version)
+    if found is not None:
+        return found
+    with _READING:
+        found = _READ.get(version)
+        if found is not None:  # read by the call this one waited for
+            return found
+        path = Path(settings.STATE_DIR) / 'reference' / f"{pinned['sha256']}.zip"
+        try:
+            state = _file_state(path)
+        except OSError as exc:
+            log.warning('the ICD-10-CM Table-and-Index archive of %s could not be read (%s); tried again on the next '
+                        'request', version, type(exc).__name__)
+            return None
+        if version in _MISSED and _MISSED[version] == state:
+            return None  # as it was found missing or not the pinned file, unchanged since
+        found = _read(version, pinned, path, state)
+        if found is not None:
+            _READ[version] = found
+            _MISSED.pop(version, None)
+        return found
+
+
+def _read(version: str, pinned: dict, path: Path, state) -> Optional[dict]:
+    """The archive at ``path`` read and parsed, or None - missing or not the pinned file (its ``state`` kept in _MISSED,
+    so it is not read again until that changes), or a read error (kept nowhere: tried again on the next call)."""
+    if state is None:
+        log.info('the ICD-10-CM Table-and-Index archive of %s is not installed', version)
+        _MISSED[version] = None
+        return None
     try:
         data = path.read_bytes()
-    except OSError:
-        log.info('the ICD-10-CM Table-and-Index archive of %s is not installed', version)
+    except FileNotFoundError:  # removed since its state was read
+        _MISSED[version] = None
+        return None
+    except OSError as exc:
+        log.warning('the ICD-10-CM Table-and-Index archive of %s could not be read (%s); tried again on the next '
+                    'request', version, type(exc).__name__)
         return None
     if len(data) != pinned['size'] or hashlib.sha256(data).hexdigest() != pinned['sha256']:
         log.warning('the ICD-10-CM Table-and-Index archive of %s is not the pinned file: not read', version)
+        _MISSED[version] = state
         return None
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        members = {'tabular': archive.read(MEMBER.format(year=pinned['year']))}
-    return {**parse_tables(members), 'sha256': pinned['sha256']}
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            members = {'tabular': archive.read(MEMBER.format(year=pinned['year']))}
+        del data
+        return {**parse_tables(members), 'sha256': pinned['sha256']}
+    except (KeyError, zipfile.BadZipFile, ET.ParseError) as exc:  # the pinned bytes themselves: the same every read
+        log.warning('the ICD-10-CM Table-and-Index archive of %s could not be parsed (%s)', version, type(exc).__name__)
+        _MISSED[version] = state
+        return None
+
+
+def _forget() -> None:
+    """Everything this process read or found missing, forgotten (a new process; the tests)."""
+    with _READING:
+        _READ.clear()
+        _MISSED.clear()
+
+
+tables.cache_clear = _forget  # the name the tests (and functools' caches) use
 
 
 def tabular_notes(found: dict, code: str, given: Optional[set] = None) -> Optional[list]:
