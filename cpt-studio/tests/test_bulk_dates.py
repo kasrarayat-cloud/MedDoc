@@ -381,3 +381,24 @@ class RefutationTests(SimpleTestCase):
                 message = b.answer_message({'date': date, 'quote': quote})
                 verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
                 self.assertEqual((verdict['accepted'], verdict['reason']), (False, 'other_event'))  # was accepted
+
+    def test_r7_the_words_around_a_bare_date_quote_are_read_too(self):
+        page = ('Operative report.\nPrinted 09/20/2026 10:41\nInfant DOB: 03/15/2025\n'
+                'The procedure was performed without complication.')
+        strict = dates.service_date([page], today=TODAY)
+        self.assertEqual(strict['reason'], 'no_label')
+        for date, quote, reason in (('2026-09-20', '09/20/2026', 'other_event'), ('2025-03-15', '03/15/2025', 'birth_date')):
+            with self.subTest(quote=quote):
+                message = b.answer_message({'date': date, 'quote': quote})
+                verdict = dates.verify(dates.read_answer(message), message, texts_of(page), strict, today=TODAY)
+                self.assertEqual((verdict['accepted'], verdict['reason']), (False, reason))  # was accepted
+        # found through the API's citation, the passage it cited is read the same way
+        message = b.answer_message({'date': '2026-09-20', 'quote': '09/20/2026'}, cite='Printed 09/20/2026 10:41')
+        verdict = dates.verify(dates.read_answer(message), message, texts_of(''), strict, today=TODAY)
+        self.assertEqual((verdict['accepted'], verdict['reason']), (False, 'other_event'))
+        # a bare date whose own line names nothing else is still believed
+        page = 'Operative report\n09/14/2026\nThe procedure was performed.'
+        message = b.answer_message({'date': '2026-09-14', 'quote': '09/14/2026'})
+        verdict = dates.verify(dates.read_answer(message), message, texts_of(page),
+                               dates.service_date([page], today=TODAY), today=TODAY)
+        self.assertTrue(verdict['accepted'], verdict)

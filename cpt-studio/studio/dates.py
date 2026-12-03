@@ -436,20 +436,46 @@ def norm(text: str) -> str:
 
 def quote_found(quote: str, message, texts: dict) -> Optional[dict]:
     """Where the note holds ``quote`` word for word (norm on both sides): {'where': 'citation' and its page, or
-    'text' and its page} - a passage the API cited in this answer first, then the PDF's own text (plain, then as laid
-    out) - or None."""
+    'text' and its page, 'context'} - a passage the API cited in this answer first, then the PDF's own text (plain,
+    then as laid out) - or None. ``context`` is what the quote stands in, folded as norm folds it: the whole passage
+    the API cited, or every line of the page the quote touches (the refutation's R7: a bare date quoted alone, as
+    "09/20/2026" from "Printed 09/20/2026", must not escape the words around it)."""
     wanted = norm(quote)
     if len(wanted) < QUOTE_MIN_CHARS:
         return None
     for cited, page in cited_passages(message):
-        if wanted in norm(cited):
-            return {'where': 'citation', 'page': page}
+        folded = norm(cited)
+        if wanted in folded:
+            return {'where': 'citation', 'page': page, 'context': folded}
     if texts.get('ok'):
         for kind in ('plain', 'layout'):
             for index, page_text in enumerate(texts.get(kind) or []):
-                if isinstance(page_text, str) and wanted in norm(page_text):
-                    return {'where': 'text', 'page': index + 1}
+                context = _lines_around(page_text, wanted) if isinstance(page_text, str) else None
+                if context is not None:
+                    return {'where': 'text', 'page': index + 1, 'context': context}
     return None
+
+
+def _lines_around(page_text: str, wanted: str) -> Optional[str]:
+    """Every line of ``page_text`` that the folded quote ``wanted`` touches, folded and joined, or None when the page
+    does not hold it. The page's lines, each folded, joined by one space, are exactly norm of the page."""
+    spans, parts, offset = [], [], 0
+    for line in page_text.split('\n'):
+        folded = norm(line)
+        if not folded:
+            continue
+        if parts:
+            offset += 1
+        spans.append((offset, offset + len(folded)))
+        parts.append(folded)
+        offset += len(folded)
+    joined = ' '.join(parts)
+    at = joined.find(wanted)
+    if at < 0:
+        return None
+    end = at + len(wanted)
+    touched = [index for index, (first, last) in enumerate(spans) if first < end and last > at]
+    return ' '.join(parts[index] for index in touched) if touched else wanted
 
 
 def verify(answer: dict, message, texts: dict, strict: dict, *, today: Optional[dt.date] = None) -> dict:
@@ -482,6 +508,7 @@ def verify(answer: dict, message, texts: dict, strict: dict, *, today: Optional[
         out['reason'] = 'quote_not_found'
         return out
     out.update(quote=one_line(quote), page=found['page'] or answer.get('page'), where=found['where'])
+    around = f"{quote} {found.get('context') or ''}"  # the quote and what it stands in (R7)
     written = dates_in(quote)
     if real not in written:
         out['reason'] = 'quote_without_the_date'
@@ -489,10 +516,10 @@ def verify(answer: dict, message, texts: dict, strict: dict, *, today: Optional[
     if len(written) > 1:
         out['reason'] = 'quote_with_other_dates'
         return out
-    if BIRTH.search(quote):
+    if BIRTH.search(around):
         out['reason'] = 'birth_date'
         return out
-    if OTHER_EVENT.search(quote):
+    if OTHER_EVENT.search(around):
         out['reason'] = 'other_event'
         return out
     if ambiguous(quote) and day_first(evidence_text(message, texts)):
