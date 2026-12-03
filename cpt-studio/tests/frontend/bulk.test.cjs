@@ -1349,3 +1349,41 @@ test('Q3-S1 (page): the reads of a batch\'s dates are stopped in one act from th
   await settle();
   assert.deepEqual(reg.calls.find(call => call.path === bulk.DATES_URL).json.items, [{ id: ID(1), stop: true }, { id: ID(2), stop: true }]);
 });
+
+// --- my own attack on repair 3 -----------------------------------------------------------------------------------------
+
+test('A1: a box that shows no whole date stops the Confirm - nothing is sent as if it were empty', async () => {
+  const { doc, page, reg } = liveView((path, init) => (path === bulk.DATES_URL
+    ? { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } }
+    : listOf([suggesting(1, '2026-09-15', 'Seen 09/15/2026'), suggesting(2, '2026-09-16', 'Seen 09/16/2026')])));
+  await page.renderView(doc.slot);
+  const half = box(doc, ID(2));
+  half.value = '';  // the person typed 10/1 of 10/14/2026: the browser shows it, its value is empty, its input bad
+  half.validity = { badInput: true };
+  page.onChange({ target: half });
+  await page.confirm();
+  assert.equal(reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, 'nothing sent while a box shows half a date');
+  assert.ok(doc.slot.innerHTML.includes(bulk.BAD_DATE_TEXT));
+  assert.equal(doc.active, half, 'the box to finish is focused');
+  half.validity = { badInput: false };
+  half.value = '2026-10-14';
+  page.onChange({ target: half });
+  await page.confirm();
+  assert.deepEqual(reg.calls.find(call => call.path === bulk.DATES_URL).json.items,
+    [{ id: ID(1), service_date: '2026-09-15' }, { id: ID(2), service_date: '2026-10-14' }]);
+});
+
+test('A2: Leave out ticked and unticked on a row the person never changed keeps no date of theirs - a new suggestion shows', async () => {
+  let suggestion = '2026-09-14';
+  const { doc, page } = liveView(() => listOf([suggesting(1, suggestion, `Seen ${suggestion}`)]));
+  await page.renderView(doc.slot);
+  const tick = leaveBox(doc, ID(1));
+  tick.checked = true;
+  page.onChange({ target: tick });
+  tick.checked = false;
+  page.onChange({ target: tick });
+  assert.equal(page.state.ui.typed.has(ID(1)), false, 'a reading\'s date is never kept as the person\'s choice');
+  suggestion = '2026-09-20';  // the row read again meanwhile: another suggestion
+  await page.refresh(false, true);
+  assert.equal(box(doc, ID(1)).value, '2026-09-20');
+});

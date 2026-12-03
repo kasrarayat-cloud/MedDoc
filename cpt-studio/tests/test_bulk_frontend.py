@@ -96,6 +96,10 @@ NAMED_TESTS = (
     'MONEY-3 and MONEY-4: no word of billing says uploads stop where billing refuses nothing',
     'R3-DATE-2 and Q3-T1 (page): the dates not read are read again in one act, never a row the person answered',
     "Q3-S1 (page): the reads of a batch's dates are stopped in one act from the batch",
+    # my own attack on repair 3
+    'A1: a box that shows no whole date stops the Confirm - nothing is sent as if it were empty',
+    "A2: Leave out ticked and unticked on a row the person never changed keeps no date of theirs - a new suggestion "
+    "shows",
 )
 
 

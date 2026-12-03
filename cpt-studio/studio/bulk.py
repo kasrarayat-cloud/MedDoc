@@ -756,6 +756,19 @@ def lock_batch(batch) -> None:
 
 
 BATCH_LOCK_KEY = 0x42554C4B  # 'BULK': the first key of a batch's lock (lock_batch)
+BYTES_LOCK_KEY = 0x42595445  # 'BYTE': the first key of a practice's lock on one file's bytes (lock_bytes)
+
+
+def lock_bytes(workspace_id, digest) -> None:
+    """The practice's lock on one file's bytes, in the caller's transaction (two keys, as lock_batch's): two uploads of
+    the same bytes in two batches at one moment - two people, two tabs - are taken one after the other, so the second
+    finds the first's document (practice_duplicate) and is answered as such, never made a second time (my own attack on
+    repair 3)."""
+    from django.db import connection
+
+    value = uuid.UUID(str(workspace_id)).int ^ int(digest[:30], 16)
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT pg_advisory_xact_lock(%s, %s)', [BYTES_LOCK_KEY, value % 2_147_483_647])
 
 
 def practice_duplicate(workspace_id, digest):

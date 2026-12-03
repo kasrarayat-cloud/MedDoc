@@ -863,3 +863,34 @@ class ConsoleLineTests(MoneyCase):
                  for name, enc in (('waiting', waiting), ('left_out', left))}
         self.assertEqual(lines, {'waiting': '$8.00 held until its date of service is known and its coding review finishes',
                                  'left_out': 'Not charged: left out when its date of service was asked for'})
+
+
+# --- my own attack on repair 3 ----------------------------------------------------------------------------------------
+
+@override_settings(BULK_BATCH_IDLE_SECONDS=0)
+class SameBytesAtOnceTests(r.CustomerCase, TransactionTestCase):
+    """A3: the practice's check for a file it already holds (MONEY-1) read no lock across batches - the same bytes in two
+    batches at one moment (two people, or two tabs) were both made, held, coded and charged."""
+
+    def test_the_same_bytes_in_two_batches_at_once_make_one_document(self):
+        colleague = f.member(self.ws)
+        data = b.note('THE SAME NOTE (synthetic)', 'Seen in clinic.')
+        barrier, out = threading.Barrier(2), [None, None]
+
+        def post(index, user):
+            try:
+                client = self.client_for(user)
+                barrier.wait(timeout=30)
+                out[index] = b.upload(client, data, batch=uuid.uuid4(), workspace=self.ws.pk).status_code
+            except Exception as exc:  # noqa: BLE001 - reported as the result
+                out[index] = repr(exc)
+            finally:
+                connections.close_all()
+        threads = [threading.Thread(target=post, args=(0, self.reviewer)), threading.Thread(target=post, args=(1, colleague))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=120)
+        made = Encounter.objects.filter(workspace=self.ws).count()
+        self.assertEqual(made, 1, f'the same bytes made {made} documents at once: {out}')
+        self.assertEqual(sorted(out, key=str), [201, 409])

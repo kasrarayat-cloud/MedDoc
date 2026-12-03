@@ -88,6 +88,8 @@
   const OTHER_PRACTICE_BUSY = 'You are now signed in to another practice. This batch goes on in the practice it was started in; reload the page once it is sent.';
   const OTHER_KEPT = 'An upload you started in another practice stopped before every file was sent. It is offered again when that practice is yours.';
   const CONFIRM_NONE = 'Enter a date, or choose Leave out, for at least one document first.';
+  // a box that shows what is no whole date (typed in part, or a day no calendar has): never sent as nothing, unsaid
+  const BAD_DATE_TEXT = 'A date box shows something that is not a whole date. Finish it or clear it, then confirm.';
   const FORGET_TEXT = 'Start a new batch instead';
   const REST_TEXT = 'Upload the rest as another batch';
   const CHANGED_TEXT = 'The dates to confirm have changed since this list was drawn.';
@@ -993,7 +995,8 @@
         const id = item.getAttribute('data-pending');
         const box = typeof item.querySelector === 'function' ? item.querySelector('input[data-bulk-date]') : null;
         const leave = typeof item.querySelector === 'function' ? item.querySelector('input[data-bulk-leave]') : null;
-        if (id && box) out.set(id, { date: text(box.value), leave: Boolean(leave && leave.checked === true) });
+        const left = Boolean(leave && leave.checked === true);
+        if (id && box) out.set(id, { date: text(box.value), leave: left, bad: !left && box.validity?.badInput === true });
       }
       return out;
     }
@@ -1042,8 +1045,17 @@
         const shownNow = now.get(row.id);
         const held = chosenDate(row, m.typed);
         if (shownNow && (shownNow.date !== held.date || shownNow.leave !== held.leave)) {
-          m.typed.set(row.id, { ...shownNow, emptied: shownNow.date === '' });
+          m.typed.set(row.id, { date: shownNow.date, leave: shownNow.leave, emptied: shownNow.date === '', own: true });
         }
+      }
+      // what is shown and is no whole date is never sent as nothing: the person finishes it or clears it first
+      const bad = m.listed.find(row => now.get(row.id)?.bad);
+      if (bad) {
+        m.confirmError = BAD_DATE_TEXT;
+        sayInList(BAD_DATE_TEXT);
+        const box = controls(bad.id)?.box;
+        if (box && typeof box.focus === 'function') box.focus();
+        return;
       }
       const items = confirmItems(m.listed, now);
       if (!items.length) {
@@ -1105,7 +1117,7 @@
         const id = button.getAttribute('data-id');
         const date = button.getAttribute('data-date');
         if (id && dayText(date)) {
-          m.typed.set(id, { date, leave: false });
+          m.typed.set(id, { date, leave: false, own: true });
           const found = controls(id);
           if (found) {  // in place: the row as it stands, its box given the reading's date
             found.box.value = date;
@@ -1145,18 +1157,22 @@
         const id = target.getAttribute('data-bulk-date');
         const value = text(target.value);
         // a box the person emptied is their own choice too (REFUTE-3's PAGE-14): never filled in again by a tick
-        m.typed.set(id, { date: value, leave: false, emptied: value === '' });
+        m.typed.set(id, { date: value, leave: false, emptied: value === '', own: true });
       } else if (target.hasAttribute?.('data-bulk-leave')) {
         const id = target.getAttribute('data-bulk-leave');
         const found = controls(id);
+        const before = m.typed.get(id) || { date: '', leave: false };
         if (found) {  // in place: the box keeps what it holds, out of use while the file is left out
           found.box.disabled = target.checked === true;
-          m.typed.set(id, { date: text(found.box.value), leave: target.checked === true, emptied: text(found.box.value) === '' });
+          // unticked with nothing of the person's own, the row's entry is dropped: the box shows the suggestion
+          // again and the page's memory never holds a reading's date as if the person had chosen it
+          if (target.checked !== true && !before.own) m.typed.delete(id);
+          else m.typed.set(id, { date: text(found.box.value), leave: target.checked === true, emptied: text(found.box.value) === '', own: Boolean(before.own) });
           return;
         }
-        const before = m.typed.get(id) || { date: '', leave: false };
-        // OC8: unticked with nothing of the person's own, the row is given back the date a reading suggested
-        if (target.checked !== true && !before.date && !before.emptied) m.typed.delete(id);
+        // OC8: unticked with nothing of the person's own, the row is given back the date a reading suggested; a box the
+        // person emptied is their own (PAGE-14)
+        if (target.checked !== true && !before.own) m.typed.delete(id);
         else m.typed.set(id, { ...before, leave: target.checked === true });
         draw('list');
       }
@@ -1198,7 +1214,7 @@
       TOO_MANY, EMPTY, OFFLINE_TEXT, SESSION_TEXT, OUTDATED_TEXT, STOPPED_TEXT, STOPPING_TEXT, ALREADY_TEXT, BUSY_TEXT,
       READ_ONLY, CONFIRM_NONE, NOT_ATTESTED, NONE_CHOSEN, FORGET_TEXT, REST_TEXT, CHANGED_TEXT, SHOW_TEXT, AGAIN_TEXT,
       STOP_READS_TEXT, LIST_OFFLINE, LIST_FAILED, CONFIRM_OFFLINE, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT,
-      NOT_MATCHED_TEXT, AGAIN_NOTE, SOURCES, READS, topMarkup, topParts, toSend,
+      NOT_MATCHED_TEXT, AGAIN_NOTE, BAD_DATE_TEXT, SOURCES, READS, topMarkup, topParts, toSend,
     };
   }
 
