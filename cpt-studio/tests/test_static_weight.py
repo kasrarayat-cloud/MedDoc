@@ -4,8 +4,9 @@
 The instrument is WhiteNoise's own compression (whitenoise.compress.Compressor.compress_gzip: gzip at level 9 with no
 name and no time, the .gz collectstatic writes beside each hashed file), release 2's section 8 instrument. Release 2's
 bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this test carries the gate for release 4:
-app.js may grow by 8,500 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000 B
-moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes. The early warning
+app.js may grow by 9,100 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000 B
+moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes, and to 9,100 B by D572's specialty
+check, before its page changes (a measured prototype: +568 B by node's gzip-9, rounded up to 600 B). The early warning
 is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
 two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
 own file has been measured (from its blob, never from a later tree).
@@ -27,7 +28,8 @@ RECORD = ROOT / 'tests' / 'frontend' / 'static-weight.json'
 WEIGHTS = json.loads(RECORD.read_text(encoding='utf-8'))
 BASE = '04cce3303c025dc825cf7d06dbf56389241164dd'  # release 3 as installed (PR #1542's merge): release 4's baseline
 BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c777211963b0526e684f7c355df30980e5ff6872'}
-BUDGETS = {'app.js': 8500, 'styles.css': 4000}  # release 4, lane CU's first commit; app.js's round 2 repair (D-X-71's method)
+# release 4, lane CU's first commit; app.js's round 2 repair; D572's specialty check (D-X-71's method)
+BUDGETS = {'app.js': 9100, 'styles.css': 4000}
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)
