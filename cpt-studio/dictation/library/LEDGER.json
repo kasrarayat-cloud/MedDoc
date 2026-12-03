@@ -74,8 +74,8 @@
     {
       "template": "neuro.office_visit@1",
       "file": "neurosurgery/neuro.office_visit@1.json",
-      "sha256": "022d06c8adec3591f1fb52eb67bf12cd9c1f0d59af9e5f2829ef2621b2d3155d",
-      "file_sha256": "9f8535ae5b95ed26144981193f0fa272e6550f36f1607b4a251f6972433f000c",
+      "sha256": "f42c0ea6f9a06ce5d7086371ff0cc8ff71b170017d49fc37eb02e23909952f60",
+      "file_sha256": "0b4d46f4bbacd8b72c179e82c7c48c0f90a5a29b00c44ae4813ae16386697ef0",
       "released": "2026-12-03"
     },
     {
@@ -158,8 +158,8 @@
     {
       "template": "bariatric.weight_management@1",
       "file": "bariatrics-weight-loss/bariatric.weight_management@1.json",
-      "sha256": "155d91e8be5ac7725d0fb026d8ac984b5be598d424349e16653a43029bfc67e4",
-      "file_sha256": "2ee7fee498cb457d599fd2683f034232e090ee79944e9aac775b7f2abe7b0008",
+      "sha256": "46c5c896b080f16741ad0032af89e072a5b8112ff9fe71686ac9e71777853e77",
+      "file_sha256": "5d94db4ad5a80242fddae1451f43863eb57cf5618ab478427192b2ea310efea8",
       "released": "2026-12-03"
     },
     {
@@ -179,8 +179,8 @@
     {
       "template": "bariatric.gastric_bypass@1",
       "file": "bariatrics-weight-loss/bariatric.gastric_bypass@1.json",
-      "sha256": "35381f3f1e898b2d79d1b93e01051364143e688e90f21e99a02e907e5ba1aaf5",
-      "file_sha256": "cfacff34c8c86741fbe9f948b6f0b036853977db8c8604248756f850d871e47b",
+      "sha256": "31aaa0537fe89e2ff368c33ca8a8ebacd307fee061c7a067058a6a26c6f23875",
+      "file_sha256": "c5716d66a38eec550e124b922088e8c2e85e4ee942ab43ed9134d5cb20c7fbd4",
       "released": "2026-12-03"
     },
     {

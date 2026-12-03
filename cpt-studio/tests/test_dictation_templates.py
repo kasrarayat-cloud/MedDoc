@@ -275,9 +275,10 @@ class FixedLinesTests(LibraryCase):
                 (lambda d: d['sedation_elsewhere'].update(line='Moderate sedation: 20 minutes.'), 'holds a digit')):
             data = copy.deepcopy(base.as_data())
             change(data)
-            with self.subTest(refused=fragment), self.assertRaises(library.TemplateRefused) as caught:
-                library.validate(data)
-            self.assertIn(fragment, caught.exception.reason)
+            with self.subTest(refused=fragment):
+                with self.assertRaises(library.TemplateRefused) as caught:
+                    library.validate(data)
+                self.assertIn(fragment, caught.exception.reason)
 
     def test_every_instruction_keeps_the_doctors_words_and_none_invites_an_addition(self):
         keeps = ('as dictated', 'as said', 'only as', 'in the doctor\'s words', 'in his words', 'only what', 'only the',
@@ -363,8 +364,8 @@ REQUIRED = {
                          ('leg', 'incisions', 'sedation_by', 'sedation_time') + SAFETY),
     'bariatric.weight_management': (VISIT + ('comorbidities', 'exam'),
                                     ('weight_history', 'medications', 'lifestyle', 'data', 'counseling', 'time'),
-                                    CONSULT + ('problems', 'total_time', 'bmi', 'conditions', 'weight_medicine',
-                                               'counseling_time')),
+                                    CONSULT + ('problems', 'data_reviewed', 'total_time', 'bmi', 'conditions',
+                                               'weight_medicine', 'counseling_time')),
     'bariatric.endoscopic_sleeve': (('procedure', 'indication', 'anesthesia', 'technique', 'findings',
                                      'complications', 'recommendations'),
                                     ('consent', 'history', 'specimens', 'disposition'),

@@ -241,6 +241,16 @@
       "why": "The problems addressed are one element of medical decision making."
     },
     {
+      "key": "data_reviewed",
+      "kind": "coding",
+      "scope": "note",
+      "section": "data",
+      "applies": "",
+      "ask": "Which tests, records or outside notes did you review or order?",
+      "label": "Tests and records",
+      "why": "The data reviewed and ordered are one element of medical decision making."
+    },
+    {
       "key": "total_time",
       "kind": "coding",
       "scope": "note",
