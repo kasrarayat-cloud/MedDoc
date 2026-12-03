@@ -67,6 +67,8 @@ require_request_identity() {  # <log>
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned \
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s \
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_the_checker_pins_never_move_with_another_test_module_s_fixture \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_and_the_archive_installed_is_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_and_the_archive_installed_goes_on_the_wire_as_pinned \
       TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_is_release_1_s \
       TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_goes_on_the_wire_as_release_1_s \
       TheCoderIsSentWhatRelease1SentTests.test_each_clean_word_file_in_the_features_scope_is_sent_as_release_1_sent_it \
@@ -604,23 +606,51 @@ release3_pins=(
   tests.test_r41_accuracy.GeneralRuleTests.test_every_member_of_each_class_in_every_category_payer_and_mode_is_told_the_same_sentences
   tests.test_r41_accuracy.GeneralRuleTests.test_a_round_coded_with_icd10_off_is_sent_release_2_s_texts_with_none_of_them
   tests.test_r41_accuracy.NoCodeReadsThemTests.test_no_module_but_prompts_names_the_constants_or_holds_their_words
-  # release 4.1, the ICD-10 follow-up (the lead's D569, on the owner's D568: code only retrieves official data): with
-  # ICD10 checker the second check is given the Official Guidelines' sections, the Tabular List's notes on every code
-  # the first coder proposed and the Index entry it named - the owner's eleven cases and the rule beyond them, the
-  # lines as the replayed reads wrote them; nothing with ICD10 on, no release in force, or no pinned archive (the
-  # guidelines alone); the guidelines files from CMS's PDFs; only studio.jobs imports the module
+  # REPAIR-1 (D-R41-1 as amended; the refutation's OVR-1 and OVR-2): the site sentence states its two limits - a
+  # code whose unit can cover several sites stays one line; a procedure done on both sides is listed as the bilateral
+  # sentence says - and the refutation's cases are told it through the job path
+  tests.test_r41_accuracy.NarrowedSitesTests.test_the_sentence_states_its_two_limits_and_yields_to_the_bilateral_sentence
+  tests.test_r41_accuracy.NarrowedSitesTests.test_the_refutation_s_cases_reads_are_told_it_and_the_round_holds_one_line_each
+  # release 4.1, the ICD-10 follow-up (the lead's D569, on the owner's D568: code only retrieves official data), as
+  # D-R41-6 stands after the lead's D592 and REPAIR-1: with ICD10 checker the second check is given the Official
+  # Guidelines' sections and the Tabular List's notes on every code the first coder proposed that the release's list
+  # holds - the owner's eleven cases and the rule beyond them, the lines as the replayed reads wrote them; the Index
+  # lookup and the reader's index_entry deferred (D592); nothing with ICD10 on, no release in force, or no pinned
+  # archive (the guidelines alone, under a heading that says so); the guidelines files from CMS's PDFs; only
+  # studio.jobs imports the module
   tests.test_r41_icd_official.ElevenCasesTests.test_each_of_the_eleven_cases_s_checker_is_given_the_official_text_it_turns_on
   tests.test_r41_icd_official.BeyondTheElevenTests.test_every_member_of_the_class_is_given_the_same_retrieval_and_kept_lines_stay
-  tests.test_r41_icd_official.BeyondTheElevenTests.test_the_reader_is_asked_for_the_index_entry_and_the_checker_s_texts_are_unchanged
+  tests.test_r41_icd_official.IndexLookupDeferredTests.test_the_reader_is_asked_for_no_index_entry_and_the_checker_s_texts_are_unchanged
+  tests.test_r41_icd_official.IndexLookupDeferredTests.test_no_index_text_reaches_the_checker_whatever_index_entry_the_reader_writes
+  tests.test_r41_icd_official.IndexLookupDeferredTests.test_the_archive_is_read_for_its_tabular_list_alone
+  tests.test_r41_icd_official.HeadingTests.test_with_no_archive_installed_nothing_claims_tabular_text
+  tests.test_r41_icd_official.HeadingTests.test_with_notes_following_the_heading_says_so_and_names_no_index
+  tests.test_r41_icd_official.HeadingTests.test_no_diagnosis_the_list_holds_gives_the_guidelines_heading
   tests.test_r41_icd_official.WhenNothingIsGivenTests.test_a_round_coded_with_icd10_on_is_given_none_of_it
   tests.test_r41_icd_official.WhenNothingIsGivenTests.test_a_first_lookup_that_found_no_release_in_force_gives_none_of_it
   tests.test_r41_icd_official.WhenNothingIsGivenTests.test_no_archive_installed_or_one_not_pinned_gives_the_guidelines_alone
   tests.test_r41_icd_official.GuidelinesFilesTests.test_each_fiscal_year_s_file_names_cms_s_pdf_and_holds_every_section_from_its_heading
   tests.test_r41_icd_official.GuidelinesFilesTests.test_only_studio_jobs_imports_the_module
-  # the build's own refutation: a shared first word never resolved by the file's order; a level given above named;
-  # the block bounded
-  tests.test_r41_icd_official.RefutationRepairTests.test_a_shared_first_word_is_chosen_by_the_named_path_or_named_never_guessed
-  tests.test_r41_icd_official.RefutationRepairTests.test_a_level_given_above_is_named_and_the_block_is_bounded
+  # REPAIR-1, the refutation's findings: nothing the reader wrote in the block but a code the release's list holds
+  # (ID-1, RET-6), the diagnoses as result reads them (RET-10), the seventh character's meanings (RET-11); a level
+  # given above only when its notes are in the block, the bound holding with its left-out line (RET-9, ID-4); the
+  # archive read once a process and never kept as missing (INST-4, INST-3); a Resume sent the request first built,
+  # a kept archive gone failing the round (ID-2)
+  tests.test_r41_icd_official.OfficialBlockHoldsNoReaderTextTests.test_a_code_written_with_line_breaks_never_enters_the_official_block
+  tests.test_r41_icd_official.OfficialBlockHoldsNoReaderTextTests.test_a_code_the_list_does_not_hold_or_of_any_length_is_left_out
+  tests.test_r41_icd_official.OfficialBlockHoldsNoReaderTextTests.test_an_index_entry_the_reader_writes_anyway_never_reaches_the_checker
+  tests.test_r41_icd_official.ReaderAsResultReadsItTests.test_a_diagnoses_written_as_one_object_is_d1
+  tests.test_r41_icd_official.SeventhCharacterTests.test_a_seventh_character_s_note_comes_with_its_characters_meanings
+  tests.test_r41_icd_official.GivenAboveAndBoundTests.test_a_level_is_named_given_above_only_when_its_notes_are_in_the_block
+  tests.test_r41_icd_official.GivenAboveAndBoundTests.test_the_block_with_its_left_out_line_never_passes_its_bound
+  tests.test_r41_icd_official.GivenAboveAndBoundTests.test_the_diagnoses_left_out_are_named_in_one_line
+  tests.test_r41_icd_official.ArchiveReadOnceTests.test_four_threads_reaching_a_cold_archive_together_parse_it_once
+  tests.test_r41_icd_official.ArchiveReadOnceTests.test_an_archive_placed_after_the_worker_first_looked_is_read_on_the_next_request
+  tests.test_r41_icd_official.ArchiveReadOnceTests.test_a_read_that_failed_once_is_tried_again
+  tests.test_r41_icd_official.ArchiveReadOnceTests.test_an_archive_that_is_not_the_pinned_file_is_read_again_only_once_its_file_changes
+  tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_the_archive_present_on_both_passes_gives_the_request_first_built
+  tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_an_archive_installed_between_the_passes_leaves_the_request_first_built
+  tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_an_archive_the_round_kept_and_gone_fails_the_round_before_its_checker
 )
 require_release3_pins() {  # <log>
   local pinned

@@ -77,6 +77,7 @@ renamed.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -1136,6 +1137,43 @@ class _Undone(Exception):
     """Raised to undo a savepoint's work on purpose (ImmutableModel rows cannot be deleted)."""
 
 
+# REPAIR-1 of release 4.1 (the refutation's ID-3): the ICD10=checker pins are measured both ways. With no Table-and-Index
+# archive - every class here that codes with ICD10=checker runs with a STATE_DIR of its own, empty, and the archive
+# cache cleared before and after it (forget_archives), so no file on the host, the files volume's
+# reference/<sha256>.zip as the icd10cm-tables phase places it, can move them (R3_SYNTHETIC_RELEASE's 'FY2027' is a
+# real TABLES key) - and with the tests' fixture archive installed and pinned as R3_SYNTHETIC_RELEASE's
+# (installed_archive): the checker request a live round sends, every listed code's Tabular notes in it
+# (R3_ICD10_CHECKER_TABLES_REQUESTS and _WIRE, below R3_ICD10_CHECKER_WIRE).
+def forget_archives():
+    """Every Table-and-Index archive this process read, or found missing, forgotten (studio.reference.icd10cm_official
+    keeps them by release, whatever STATE_DIR it read them from)."""
+    from studio.reference import icd10cm_official
+    icd10cm_official.tables.cache_clear()
+
+
+@contextlib.contextmanager
+def installed_archive():
+    """The tests' fixture Table-and-Index archive (tests/test_r41_icd_official.fixture_zip: a subset of CMS's FY2026-April
+    Tabular List) in STATE_DIR's reference/ folder, pinned in icd10cm_official.TABLES as R3_SYNTHETIC_RELEASE's version's
+    archive; removed and unpinned after, the cache forgotten both times."""
+    from studio.reference import icd10cm_official
+    from tests.test_r41_icd_official import fixture_zip
+    data = fixture_zip()
+    pin = {'name': 'fixture.zip', 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'year': '2026',
+           'url': 'https://www.cms.gov/files/zip/april-1-2026-code-tables-tabular-index.zip'}
+    folder = Path(settings.STATE_DIR) / 'reference'
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{pin['sha256']}.zip"
+    path.write_bytes(data)
+    forget_archives()
+    try:
+        with mock.patch.dict(icd10cm_official.TABLES, {R3_SYNTHETIC_RELEASE['version']: pin}):
+            yield pin
+    finally:
+        path.unlink()
+        forget_archives()
+
+
 def install_pinned_release():
     """R3_SYNTHETIC_RELEASE and its codes in lane R's tables (R3-2's fields), as the importer would leave them - every
     field the facts can carry fixed, never now - and nothing read from another test module."""
@@ -1287,6 +1325,145 @@ R3_ICD10_CHECKER_REQUESTS = {
     ),
 }
 # label -> (role, sha256 of the count's body, sha256 of the send's body), as RELEASE_1_WIRE (measured after the hold)
+# REPAIR-1 (ID-3): the ICD10=checker requests with the tests' fixture archive installed and pinned as
+# R3_SYNTHETIC_RELEASE's (installed_archive) - the reader's as with none, the checker's with each listed code's Tabular
+# notes - measured twice in two fresh processes on two test databases, equal value for value
+R3_ICD10_CHECKER_TABLES_REQUESTS = {
+    'paste': (
+        ('reader', '067cafec08b825e403a5e0c9ef2ffa1312887a657e9e4d5b95c1d592ce22543b',
+         '067cafec08b825e403a5e0c9ef2ffa1312887a657e9e4d5b95c1d592ce22543b', 2),
+        ('checker', '4cc6aaf29eb6507ffa8cc5798d3cb961b909bb17710e1d9ec9a051124a831cbe',
+         '4cc6aaf29eb6507ffa8cc5798d3cb961b909bb17710e1d9ec9a051124a831cbe', 2),
+    ),
+    'paste-crlf': (
+        ('reader', '067cafec08b825e403a5e0c9ef2ffa1312887a657e9e4d5b95c1d592ce22543b',
+         '067cafec08b825e403a5e0c9ef2ffa1312887a657e9e4d5b95c1d592ce22543b', 2),
+        ('checker', '4cc6aaf29eb6507ffa8cc5798d3cb961b909bb17710e1d9ec9a051124a831cbe',
+         '4cc6aaf29eb6507ffa8cc5798d3cb961b909bb17710e1d9ec9a051124a831cbe', 2),
+    ),
+    'pdf': (
+        ('reader', '89842f3d2438e0e07dc0a9bb2771efa778815026a1b5614bdca5e020933e35e3',
+         '2f6e85fc475a70737fc87674a2e26e81bd1b1859aa514b254d59a37ef5b58f14', 2),
+        ('checker', 'b9df19753f24c5c72a669d718cfd27b0c441a9b15a28b3b2b9e8d98b2b7f9464',
+         '37f7df1f7a6c9f938b9b5a3796f40a9a76689444f98b6ae1cd425f33324f93e1', 2),
+    ),
+    'txt': (
+        ('reader', '6924915da8a1d95e5ed413a11184b762169b523e78caab9a303a9951efa615ac',
+         '6924915da8a1d95e5ed413a11184b762169b523e78caab9a303a9951efa615ac', 2),
+        ('checker', '793a4ce9b86de3f651cec1ab4d3931334500ed379e21e31032e777b2448166fe',
+         '793a4ce9b86de3f651cec1ab4d3931334500ed379e21e31032e777b2448166fe', 2),
+    ),
+    'txt-bom': (
+        ('reader', '6924915da8a1d95e5ed413a11184b762169b523e78caab9a303a9951efa615ac',
+         '6924915da8a1d95e5ed413a11184b762169b523e78caab9a303a9951efa615ac', 2),
+        ('checker', '793a4ce9b86de3f651cec1ab4d3931334500ed379e21e31032e777b2448166fe',
+         '793a4ce9b86de3f651cec1ab4d3931334500ed379e21e31032e777b2448166fe', 2),
+    ),
+    'txt-cr': (
+        ('reader', '41a67153eeec27ac8b64421cb942c393e65b90c05cdc8e3e8e5c644283f3f9c1',
+         '41a67153eeec27ac8b64421cb942c393e65b90c05cdc8e3e8e5c644283f3f9c1', 2),
+        ('checker', '4969d6643ac612ab2dee8b62396913e5b74d39c41f4fb32a7d4105840be6ac63',
+         '4969d6643ac612ab2dee8b62396913e5b74d39c41f4fb32a7d4105840be6ac63', 2),
+    ),
+    'txt-crlf': (
+        ('reader', '41a67153eeec27ac8b64421cb942c393e65b90c05cdc8e3e8e5c644283f3f9c1',
+         '41a67153eeec27ac8b64421cb942c393e65b90c05cdc8e3e8e5c644283f3f9c1', 2),
+        ('checker', '4969d6643ac612ab2dee8b62396913e5b74d39c41f4fb32a7d4105840be6ac63',
+         '4969d6643ac612ab2dee8b62396913e5b74d39c41f4fb32a7d4105840be6ac63', 2),
+    ),
+    'txt-kept': (
+        ('reader', '408be5815ec2391713aeeb33ccef88411521c6bc5b96538508f01de14d2959aa',
+         '408be5815ec2391713aeeb33ccef88411521c6bc5b96538508f01de14d2959aa', 2),
+        ('checker', 'e18238fcf659ecf8b48b7251d48787754822d09f03d87bde4f19d3ed3bbed972',
+         'e18238fcf659ecf8b48b7251d48787754822d09f03d87bde4f19d3ed3bbed972', 2),
+    ),
+    'txt-lf': (
+        ('reader', '41a67153eeec27ac8b64421cb942c393e65b90c05cdc8e3e8e5c644283f3f9c1',
+         '41a67153eeec27ac8b64421cb942c393e65b90c05cdc8e3e8e5c644283f3f9c1', 2),
+        ('checker', '4969d6643ac612ab2dee8b62396913e5b74d39c41f4fb32a7d4105840be6ac63',
+         '4969d6643ac612ab2dee8b62396913e5b74d39c41f4fb32a7d4105840be6ac63', 2),
+    ),
+    'txt-nfc': (
+        ('reader', '24e3aa6c55499d3033a80d4f72eddfd8f0c17622d83ab5743f01749af569d24c',
+         '24e3aa6c55499d3033a80d4f72eddfd8f0c17622d83ab5743f01749af569d24c', 2),
+        ('checker', 'd634d0ebe8801044a59e55d4e84d75b5d51baf1534567120a358582d3e45a039',
+         'd634d0ebe8801044a59e55d4e84d75b5d51baf1534567120a358582d3e45a039', 2),
+    ),
+    'txt-nfd': (
+        ('reader', '24e3aa6c55499d3033a80d4f72eddfd8f0c17622d83ab5743f01749af569d24c',
+         '24e3aa6c55499d3033a80d4f72eddfd8f0c17622d83ab5743f01749af569d24c', 2),
+        ('checker', 'd634d0ebe8801044a59e55d4e84d75b5d51baf1534567120a358582d3e45a039',
+         'd634d0ebe8801044a59e55d4e84d75b5d51baf1534567120a358582d3e45a039', 2),
+    ),
+}
+R3_ICD10_CHECKER_TABLES_WIRE = {
+    'paste': (
+        ('reader', 'a220e2ed08ddfbd93c619cc4b32b8162c7c0e3f6689dd203f7ff3646710bc604',
+         'e611167270da848dadb27d5701a0ab3aa09dc4283b698571951024f62650d7c8'),
+        ('checker', '7fe1c39047c0d1e5a4d0555e242ab6eab0328a0fbf4c47457784721393330b6e',
+         'da1eadab15926c726c7494ccd9d6af8900dd9767f3ec0c6ec7183e8224df6f1b'),
+    ),
+    'paste-crlf': (
+        ('reader', 'a220e2ed08ddfbd93c619cc4b32b8162c7c0e3f6689dd203f7ff3646710bc604',
+         'e611167270da848dadb27d5701a0ab3aa09dc4283b698571951024f62650d7c8'),
+        ('checker', '7fe1c39047c0d1e5a4d0555e242ab6eab0328a0fbf4c47457784721393330b6e',
+         'da1eadab15926c726c7494ccd9d6af8900dd9767f3ec0c6ec7183e8224df6f1b'),
+    ),
+    'pdf': (
+        ('reader', '3aa88d3eac7ec37305b723c8b39b921b8c875a54cab8d4cb6b6a081ccb0eaeb1',
+         '55f7f618297bde5a78c6c1f8f7ba1650aa63767482d04dfbd374c9bd35c22d06'),
+        ('checker', 'dbac04909e05d034c4d83f654e213482feea9e6962fee5be5a472b45c4e639cd',
+         '0451dc608d67e572268478054e60435e80c91fe367fe75c3b17e33641c25d8b5'),
+    ),
+    'txt': (
+        ('reader', '1dda4705e023371dfbdcb00f16411165ab227353aee4cb593722028a62d2a767',
+         '0f78c6fcd548b2cc8ebabe76f2d8145d4918cd20f6b10d7a80a0b89069188631'),
+        ('checker', 'b6d810a471937a208baf2d3cca74734164eb1c948a74cb2444c6c0ad9c215ba7',
+         'acbff386021a21d36200a4d133d300d695dcb5052e10d53a6d5f70cc379f5e80'),
+    ),
+    'txt-bom': (
+        ('reader', '1dda4705e023371dfbdcb00f16411165ab227353aee4cb593722028a62d2a767',
+         '0f78c6fcd548b2cc8ebabe76f2d8145d4918cd20f6b10d7a80a0b89069188631'),
+        ('checker', 'b6d810a471937a208baf2d3cca74734164eb1c948a74cb2444c6c0ad9c215ba7',
+         'acbff386021a21d36200a4d133d300d695dcb5052e10d53a6d5f70cc379f5e80'),
+    ),
+    'txt-cr': (
+        ('reader', 'd1450c66588392ed15e7d70db0e84542fd870cbef75872bcd33a53d3a4ae661d',
+         '764670bd871a396309b863b5d9a94c91d717ccaa3e631ff8d0392fb6b1d8c599'),
+        ('checker', '32faacaeb2c1b20e6aeaf4f95c6826bf312517849ee42e1a4e62a2aa909b1410',
+         '5ab600ba739fe69da325deb6aeb6e6cec7e9fe4028bcef8bf17783c25cfa5d7f'),
+    ),
+    'txt-crlf': (
+        ('reader', 'd1450c66588392ed15e7d70db0e84542fd870cbef75872bcd33a53d3a4ae661d',
+         '764670bd871a396309b863b5d9a94c91d717ccaa3e631ff8d0392fb6b1d8c599'),
+        ('checker', '32faacaeb2c1b20e6aeaf4f95c6826bf312517849ee42e1a4e62a2aa909b1410',
+         '5ab600ba739fe69da325deb6aeb6e6cec7e9fe4028bcef8bf17783c25cfa5d7f'),
+    ),
+    'txt-kept': (
+        ('reader', '13a68c442736f6cba2152c0728c2e2d2327f7989df4091f3a5c557ba049461bc',
+         '353b4b83fff588ad50e811d09ef010b7100d5286bad9410528df975cf926d47e'),
+        ('checker', '578e62bc74b863156486b551a1ea3b58723afa1c7b7ab134128916e264a540f0',
+         'dd6899b26f51416c763d21090036ad747e73ff82aae967a15c743d110f0aef7b'),
+    ),
+    'txt-lf': (
+        ('reader', 'd1450c66588392ed15e7d70db0e84542fd870cbef75872bcd33a53d3a4ae661d',
+         '764670bd871a396309b863b5d9a94c91d717ccaa3e631ff8d0392fb6b1d8c599'),
+        ('checker', '32faacaeb2c1b20e6aeaf4f95c6826bf312517849ee42e1a4e62a2aa909b1410',
+         '5ab600ba739fe69da325deb6aeb6e6cec7e9fe4028bcef8bf17783c25cfa5d7f'),
+    ),
+    'txt-nfc': (
+        ('reader', '9991dbe2d3842d808c49cdfdd1a9a2595c16724c6a60338fcacd11e0baf7c74e',
+         'cc77771ba001255985483168568861571d9c798b7ab9322a9179c26554385f0f'),
+        ('checker', 'e30fe0cf0f305e2a74772a9648f42cae038f2f8e0cd67fc0a0fc2ca0014d7ca7',
+         '4457dbd505a92c530bc131f394b51734fc94274ac7601e7c35091a89166af362'),
+    ),
+    'txt-nfd': (
+        ('reader', '9991dbe2d3842d808c49cdfdd1a9a2595c16724c6a60338fcacd11e0baf7c74e',
+         'cc77771ba001255985483168568861571d9c798b7ab9322a9179c26554385f0f'),
+        ('checker', 'e30fe0cf0f305e2a74772a9648f42cae038f2f8e0cd67fc0a0fc2ca0014d7ca7',
+         '4457dbd505a92c530bc131f394b51734fc94274ac7601e7c35091a89166af362'),
+    ),
+}
 R3_ICD10_ON_WIRE = {
     'paste': (
         ('reader', 'a220e2ed08ddfbd93c619cc4b32b8162c7c0e3f6689dd203f7ff3646710bc604',
@@ -1444,19 +1621,24 @@ def coded_dx(ws, user, case) -> tuple:
 
 class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
     """Release 3, lane C: F1 (out of scope, flags on: release 1's requests) and F2 (ICD10=on and ICD10=checker, pinned).
-    A failure here is the alarm working - a pin moves only through the coding-path gate, re-measured on purpose."""
+    A failure here is the alarm working - a pin moves only through the coding-path gate, re-measured on purpose. Release
+    4.1 (REPAIR-1, ID-3): a STATE_DIR of its own, so the ICD10=checker pins are measured without an archive wherever
+    they run, and with the fixture archive installed (installed_archive) by the tables pinned for it."""
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls._originals = tempfile.TemporaryDirectory()
-        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._originals, cls._state = tempfile.TemporaryDirectory(), tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name), STATE_DIR=Path(cls._state.name))
         cls._override.enable()
+        forget_archives()
 
     @classmethod
     def tearDownClass(cls):
         cls._override.disable()
         cls._originals.cleanup()
+        cls._state.cleanup()
+        forget_archives()
         super().tearDownClass()
 
     def test_the_out_of_scope_workspaces_are_sent_release_1_s_requests(self):
@@ -1540,6 +1722,28 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
             self.assertFalse(models.DiagnosisRelease.objects.exists())
             install_pinned_release()
             self.assert_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_REQUESTS)
+
+    def test_each_request_with_icd10_checker_and_the_archive_installed_is_pinned(self):
+        # REPAIR-1 (ID-3): the checker request a live round sends - the official block with every listed code's Tabular
+        # notes - pinned; the reader's request is the one sent with no archive (the block reaches only the checker)
+        install_pinned_release()
+        with installed_archive():
+            measured = self.dx_requests(R3_CHECKER)
+        self.assert_pinned(measured, R3_ICD10_CHECKER_TABLES_REQUESTS)
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                self.assertEqual(calls[0][1].sha256, R3_ICD10_CHECKER_REQUESTS[case][0][1])
+                self.assertNotEqual(calls[1][1].sha256, R3_ICD10_CHECKER_REQUESTS[case][1][1])
+                text = calls[1][1].params['messages'][0]['content'][1]['text']
+                for line in ('D1 Z12.11, the Tabular List on its code:', 'D2 K63.5, the Tabular List on its code:',
+                             'D3 K21.0, the Tabular List on its code:'):
+                    self.assertEqual(text.count(line), 1, line)
+
+    def test_each_request_with_icd10_checker_and_the_archive_installed_goes_on_the_wire_as_pinned(self):
+        install_pinned_release()
+        with installed_archive():
+            measured = self.dx_requests(R3_CHECKER)
+        self.assert_wire_pinned(measured, R3_ICD10_CHECKER_TABLES_WIRE)
 
     def test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s(self):
         # decisions-2 C-Q8: no ICD-10-CM release installed - the checker is told no facts at all, so every request of a
@@ -2135,20 +2339,24 @@ def install_pinned_releases_with_a_delta():
 
 class TheCoderIsToldTheReleaseInForceTests(TestCase):
     """The lead's D-X-123: the requests of a round coded with ICD-10 on whose release in force added a code to the
-    installed release before it, pinned; each carries the block once, after the practice's information."""
+    installed release before it, pinned; each carries the block once, after the practice's information. Release 4.1
+    (REPAIR-1, ID-3): a STATE_DIR of its own, so no archive on the host moves the ICD10=checker pins."""
     maxDiff = None
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls._originals = tempfile.TemporaryDirectory()
-        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._originals, cls._state = tempfile.TemporaryDirectory(), tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name), STATE_DIR=Path(cls._state.name))
         cls._override.enable()
+        forget_archives()
 
     @classmethod
     def tearDownClass(cls):
         cls._override.disable()
         cls._originals.cleanup()
+        cls._state.cleanup()
+        forget_archives()
         super().tearDownClass()
 
     def measured(self, settings_):
