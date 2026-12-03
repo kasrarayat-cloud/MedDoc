@@ -9126,3 +9126,27 @@ Tabular text (INST-2).
 (d) The round keeps whether its block was given the Tabular notes, and from which archive, so every pass rebuilds the
 request first built (R3-6); an archive the round kept that is no longer installed as kept fails the round before its
 checker is sent - fail closed, as the CMS facts' kept sources and the reader's release block (ID-2, INST-3).
+
+### Session record, 2026-12-03 (cef75e21) — release 4.1: D-R41-2 amended by the lead's D597 (round 2 of the mandatory refutation, wf_b47c9696-17c), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (at ce0d61b0e) by the repair agent for the lead, documents only, in the
+second repair's first commit (AGENTS.md: rulings recorded by the receiving session before anything that depends on
+them). Nothing above is changed and no line is removed.
+
+**Source, read only**: the lead's D597 (2026-12-03T18:24:42Z) in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`, ruled by principle from the sources the
+round's lens cited (First Coast's modifier-50 and anatomic-modifier pages, CMS 100-04 ch.12, AHA Coding Clinic for
+HCPCS 2014 Q4); round 2's confirmed SENT-1 (MEDIUM): the precedence clause D-R41-1 gained in the first repair sent any
+procedure done on both sides of a code that takes the bilateral modifier to one modifier-50 line, so with unequal sites
+per side (the left 2nd and 3rd toes and the right 2nd toe) a site went unbilled (one unit) or a site never treated was
+billed (two units); 87 codes carry the indicator and an MUE of 3 or more (digits, puncta, tendon sheaths, the spinal
+add-ons); and the checker, told D-R41-2 alone, would agree with the wrong form and dispute the right one.
+
+## D-R41-2 amended (the lead's D597) - a bilateral line is one unit per pair of matching sites
+A modifier-50 line covers one site on each side: one unit per pair of matching sites (the same site on each side); a
+site with no partner on the other side is its own line with the modifier naming its site or side; a 50 line never has
+more units than pairs. Said by principle - no code, modifier name or example - in D-R41-2's own sentence, which both DX
+texts read, so the checker gets the same precedence the reader gets (the reader's site sentence, D-R41-1 as amended,
+already yields to it: "is listed as said above"). The sentence becomes (prompts.py `_BILATERAL`): "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side. Each unit of that line is one site done on both sides, the same site on each, so it never has more units than such sites, and a site done on one side only is a line of its own with the modifier naming its site or side."
+A two-level bilateral add-on stays one line of two units, and the equal pairs (two toes of each foot) one line of two
+units; release 2's texts are unchanged (D-X-41).
