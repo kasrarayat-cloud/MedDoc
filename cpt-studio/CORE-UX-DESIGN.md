@@ -264,8 +264,8 @@ for the approved group, why it waits (`.export-blockers`, one list under both). 
 (`readiness.draft`, `readiness.approved`); each `.export-group` is a `role=group` named by its label
 (`aria-labelledby`). The draft's line says what it holds, saved decisions included (a draft holds the decisions saved so
 far, approvals among them). Downloads made earlier are listed under "Earlier downloads"
-(`.report-list .report-item`: the file's link, then its kind, format - PDF, or the CSV or TXT of earlier releases - and
-time); `#exportError` (`role=alert`) holds the server's sentence when a download is refused.
+(`.report-list .report-item`: the file's link, then its kind, format - PDF, Excel, or the CSV or TXT of earlier
+releases - and time); `#exportError` (`role=alert`) holds the server's sentence when a download is refused.
 
 ### Marking a quoted passage (the owner's direction of 2026-11-20, DECISIONS D368)
 

@@ -1956,8 +1956,9 @@ class Release3Tests(TestCase):
     """The approved report of test_physician_report_r3's Scenario - one round coded with ICD-10 on: diagnoses (two
     approved, lettered A and B among themselves), each code line's pointers (the second check's beside them where they
     differ, a pointer to a diagnosis not approved, one naming no diagnosis), a CPT-line fact, a chosen answer's line, a
-    corrected date of service and the answers this coding review used - is made, not refused (release 1's writer refused
-    every such report: agent-marking-differs), and holds exactly what the PDF prints of them, in the PDF's words: each
+    corrected date of service and the answers this coding review used - is made, not refused (the first writer,
+    xlsx-writer@1, refused every such report: agent-marking-differs), and holds exactly what the PDF prints of them, in
+    the PDF's words: each
     code row's later lines in columns L to N, the approved diagnoses on the third sheet with the PDF's order sentence,
     About's corrected date and where the answers are with the addendum sentence - and none of the answers' questions,
     passages, readings or typed words, which are the PDF's alone (D-X-5)."""
@@ -2114,9 +2115,9 @@ class Release3Tests(TestCase):
 class Release3ThroughTheApiTests(XlsxCase):
     """End to end (the rebase onto release 4's main, D544): a document whose round was stored with ICD-10 on - a code
     line pointing to a diagnosis, both approved - gets its approved Excel file through POST reports, made and stored,
-    the pointer in column L and the diagnosis on the third sheet, as its approved PDF prints them. Release 1's writer,
-    carried onto release 3's reports unchanged, answered this request 503: the PDF's pointer line made every such row a
-    shape it did not know (agent-marking-differs)."""
+    the pointer in column L and the diagnosis on the third sheet, as its approved PDF prints them. The first writer
+    (xlsx-writer@1), carried onto release 3's reports unchanged, answered this request 503: the PDF's pointer line made
+    every such row a shape it did not know (agent-marking-differs)."""
 
     def test_an_approved_excel_file_of_a_document_coded_with_icd10_on_is_made_with_its_diagnosis(self):
         code_row = {**r.row('45385', 'ready'), 'diagnosis_pointers': ['D1']}
