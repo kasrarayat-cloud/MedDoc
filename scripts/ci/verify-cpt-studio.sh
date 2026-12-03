@@ -604,6 +604,19 @@ release3_pins=(
   tests.test_r41_accuracy.GeneralRuleTests.test_every_member_of_each_class_in_every_category_payer_and_mode_is_told_the_same_sentences
   tests.test_r41_accuracy.GeneralRuleTests.test_a_round_coded_with_icd10_off_is_sent_release_2_s_texts_with_none_of_them
   tests.test_r41_accuracy.NoCodeReadsThemTests.test_no_module_but_prompts_names_the_constants_or_holds_their_words
+  # release 4.1, the ICD-10 follow-up (the lead's D569, on the owner's D568: code only retrieves official data): with
+  # ICD10 checker the second check is given the Official Guidelines' sections, the Tabular List's notes on every code
+  # the first coder proposed and the Index entry it named - the owner's eleven cases and the rule beyond them, the
+  # lines as the replayed reads wrote them; nothing with ICD10 on, no release in force, or no pinned archive (the
+  # guidelines alone); the guidelines files from CMS's PDFs; only studio.jobs imports the module
+  tests.test_r41_icd_official.ElevenCasesTests.test_each_of_the_eleven_cases_s_checker_is_given_the_official_text_it_turns_on
+  tests.test_r41_icd_official.BeyondTheElevenTests.test_every_member_of_the_class_is_given_the_same_retrieval_and_kept_lines_stay
+  tests.test_r41_icd_official.BeyondTheElevenTests.test_the_reader_is_asked_for_the_index_entry_and_the_checker_s_texts_are_unchanged
+  tests.test_r41_icd_official.WhenNothingIsGivenTests.test_a_round_coded_with_icd10_on_is_given_none_of_it
+  tests.test_r41_icd_official.WhenNothingIsGivenTests.test_a_date_no_release_covers_gives_none_of_it
+  tests.test_r41_icd_official.WhenNothingIsGivenTests.test_no_archive_installed_or_one_not_pinned_gives_the_guidelines_alone
+  tests.test_r41_icd_official.GuidelinesFilesTests.test_each_fiscal_year_s_file_names_cms_s_pdf_and_holds_every_section_from_its_heading
+  tests.test_r41_icd_official.GuidelinesFilesTests.test_only_studio_jobs_imports_the_module
 )
 require_release3_pins() {  # <log>
   local pinned
@@ -670,7 +683,7 @@ require_ran "$log" 'ops unit tests'
 # two contract readers held to each other, the billing answers among them).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
     test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
-    test_install_cms_facts \
+    test_install_cms_facts test_install_icd10cm_tables \
     test_walk_contract; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done

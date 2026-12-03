@@ -10,17 +10,32 @@ every release one its release pattern accepts; no NCCI PTP edit file is pinned (
 click-through agreement, which is the owner's to accept: D503's record); and the command carries each pin. No file is
 read and nothing reaches the network.
 
+Release 4.1 (D-R41-5; the owner's D529): the facts switched on at install - CMS_FACTS 'checker', FEATURE_SETTINGS_ENV's
+fifth key, written by runtime_env beside release 3's four (SwitchTests); and the cms-facts phase, which holds each of
+the eight files to its pins and its download receipt before anything is copied or run, then copies and imports each
+with cms_facts_command, its answer held to the pin, run before app (PhaseTests, RunbookTests). No Docker, sudo or
+network: test_install's host guard, and the helper and the one-shot replaced by recorders.
+
 Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_*.py' -v
 """
 import ast
+import hashlib
+import json
+import os
 import re
 import sys
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install  # noqa: E402
+from test_install import TemporaryDirectoryTest, guard_host, release_host  # noqa: E402
+
+REVISION = 'a' * 40
+IMAGE = 'sha256:' + 'c' * 64
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 IMPORTERS = APP_ROOT / 'studio' / 'reference' / 'importers.py'
@@ -99,6 +114,212 @@ class CmsFactsFilesTests(unittest.TestCase):
                     '--expected-sha256': pinned['sha256'], '--release': pinned['release'], '--url': pinned['url'],
                     '--effective-start': pinned['effective_start'], '--effective-end': pinned['effective_end'],
                     '--retrieved-at': '2026-12-01T06:02:42Z'})
+
+
+def setUpModule():
+    guard_host()
+
+
+def tearDownModule():
+    release_host()
+
+
+class SwitchTests(unittest.TestCase):
+    """D-R41-5: the facts on at install, written wherever release 3's four settings are."""
+
+    def test_the_installer_turns_the_facts_on_as_the_fifth_feature_setting(self):
+        self.assertEqual(install.CMS_FACTS, 'checker')
+        self.assertEqual(install.FEATURE_SETTINGS_ENV['cms_facts'], 'CPT_STUDIO_CMS_FACTS')
+        self.assertEqual(install.feature_settings_env()['CPT_STUDIO_CMS_FACTS'], 'checker')
+        self.assertEqual(len(install.FEATURE_SETTINGS_ENV), 5)
+
+    def test_every_container_runtime_env_writes_is_given_it_once(self):
+        for kwargs in ({}, {'coding': 'live'}, {'billing': 'enforce'}):
+            with self.subTest(kwargs=kwargs):
+                flags = install.runtime_env('disabled', 'none', **kwargs)
+                given = [flags[index + 1] for index, flag in enumerate(flags) if flag == '-e']
+                self.assertEqual([item for item in given if item.startswith('CPT_STUDIO_CMS_FACTS=')],
+                                 ['CPT_STUDIO_CMS_FACTS=checker'])
+
+    def test_the_settings_accept_the_value_and_read_the_name(self):
+        # cptstudio/settings.py, read as source (no Django here): its CMS_FACTS_MODES holds the value, and it reads the
+        # variable by the name the installer writes
+        source = (APP_ROOT / 'cptstudio' / 'settings.py').read_text(encoding='utf-8')
+        self.assertIn("CMS_FACTS_MODES = frozenset({'off', 'checker'})", source)
+        self.assertIn("CMS_FACTS = _env('CMS_FACTS', 'off')", source)  # _env prefixes CPT_STUDIO_
+
+
+def fake_pins(folder, count=3):
+    """``count`` synthetic files in ``folder`` (each in a folder of its own, as the downloads keep them), their pins in
+    CMS_FACTS_FILES' shape, and the receipts file: (pins, receipts lines)."""
+    pins, lines = [], []
+    for number in range(count):
+        kind = 'cms-mue-practitioner' if number % 2 == 0 else 'cms-hcpcs-modifiers'
+        name = f'synthetic-{number}.zip'
+        data = f'synthetic CMS file {number}'.encode()
+        (folder / f'part-{number}').mkdir()
+        (folder / f'part-{number}' / name).write_bytes(data)
+        pinned = {'kind': kind, 'release': f'2026-Q{number + 1}', 'effective_start': f'2026-0{number + 1}-01',
+                  'effective_end': f'2026-0{number + 1}-28', 'name': name, 'size': len(data),
+                  'sha256': hashlib.sha256(data).hexdigest(), 'url': f'https://www.cms.gov/files/zip/{name}'}
+        pins.append(pinned)
+        lines.append({'name': name, 'url': pinned['url'], 'final_url': pinned['url'], 'size': pinned['size'],
+                      'sha256': pinned['sha256'], 'retrieved_at': f'2026-12-01T06:02:4{number}Z'})
+    (folder / install.CMS_FACTS_RECEIPTS).write_text(''.join(json.dumps(line) + '\n' for line in lines))
+    return pins, lines
+
+
+def answered(pinned, already=False):
+    if already:
+        text = f"{pinned['kind']}-x is already loaded from this file (sha256 {pinned['sha256']}); nothing changed.\n"
+    else:
+        text = (f"Loaded {pinned['kind']}-x: 9 rows from CMS, effective {pinned['effective_start']} to "
+                f"{pinned['effective_end']}, sha256 {pinned['sha256']}.\n")
+    return SimpleNamespace(returncode=0, stdout=text.encode(), stderr=b'')
+
+
+class PhaseTests(TemporaryDirectoryTest):
+    """The cms-facts phase: every file checked before anything runs; then copied and imported in the pinned order."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = self.tmp / 'downloads'
+        self.folder.mkdir()
+        self.pins, self.lines = fake_pins(self.folder)
+
+    def ctx(self, folder=None):
+        args = SimpleNamespace(phase='cms-facts', revision=REVISION, receipts=str(self.tmp),
+                               cms_facts_dir=str(folder or self.folder))
+        return install.Context(args, self.tmp)
+
+    def run_phase(self, answers=None, folder=None):
+        calls = {'helper': [], 'oneshot': []}
+
+        def helper(params, mounts=()):
+            calls['helper'].append((params, list(mounts)))
+            return {'copied': True}
+
+        def oneshot(image_id, command, env, mounts=()):
+            calls['oneshot'].append(command)
+            pinned = next(item for item in self.pins if item['sha256'] == command[command.index('--expected-sha256') + 1])
+            return (answers or {}).get(pinned['name']) or answered(pinned)
+        with mock.patch.object(install, 'CMS_FACTS_FILES', tuple(self.pins)), \
+                mock.patch.object(install, 'installed_image', return_value=IMAGE), \
+                mock.patch.object(install, 'require_db'), \
+                mock.patch.object(install, 'read_protected_env', return_value=b''), \
+                mock.patch.object(install, 'files_volume_helper', side_effect=helper), \
+                mock.patch.object(install, 'oneshot', side_effect=oneshot):
+            try:
+                return install.phase_cms_facts(self.ctx(folder)), None, calls
+            except install.InstallError as error:
+                return None, error, calls
+
+    def test_each_file_is_copied_then_imported_with_every_pin_in_the_pinned_order(self):
+        details, error, calls = self.run_phase()
+        self.assertIsNone(error)
+        self.assertEqual([params['sha256'] for params, _ in calls['helper']], [p['sha256'] for p in self.pins])
+        for (params, mounts), pinned in zip(calls['helper'], self.pins):
+            self.assertIn(f"src={self.folder / ('part-' + str(self.pins.index(pinned))) / pinned['name']},"
+                          f"dst=/in/source.zip,readonly", mounts[0])
+        for command, pinned, line in zip(calls['oneshot'], self.pins, self.lines):
+            self.assertEqual(command, install.cms_facts_command(
+                pinned, f"{install.STATE_DIR}/reference/{pinned['sha256']}.zip", line['retrieved_at']))
+        self.assertEqual([item['name'] for item in details['files']], [p['name'] for p in self.pins])
+        self.assertEqual({item['answer'] for item in details['files']}, {'loaded'})
+        self.assertEqual(details['cms_facts'], 'checker')
+
+    def test_a_file_already_loaded_is_answered_so_and_the_phase_goes_on(self):
+        details, error, _ = self.run_phase({self.pins[1]['name']: answered(self.pins[1], already=True)})
+        self.assertIsNone(error)
+        self.assertEqual([item['answer'] for item in details['files']], ['loaded', 'already loaded', 'loaded'])
+
+    def refused_before_anything(self, folder=None):
+        details, error, calls = self.run_phase(folder=folder)
+        self.assertIsNotNone(error)
+        self.assertEqual(calls, {'helper': [], 'oneshot': []})  # nothing copied or run
+        return str(error)
+
+    def test_a_file_that_is_not_the_pinned_one_refuses_before_anything(self):
+        (self.folder / 'part-2' / self.pins[2]['name']).write_bytes(b'another file')
+        self.assertIn('not the pinned one', self.refused_before_anything())
+
+    def test_a_missing_file_or_one_found_twice_refuses_before_anything(self):
+        (self.folder / 'part-0' / self.pins[0]['name']).rename(self.folder / 'elsewhere.zip')
+        self.assertIn('found 0 times', self.refused_before_anything())
+        (self.folder / 'elsewhere.zip').rename(self.folder / 'part-0' / self.pins[0]['name'])
+        (self.folder / self.pins[0]['name']).write_bytes((self.folder / 'part-0' / self.pins[0]['name']).read_bytes())
+        self.assertIn('found 2 times', self.refused_before_anything())
+
+    def test_a_link_refuses_before_anything(self):
+        target = self.folder / 'part-1' / self.pins[1]['name']
+        moved = self.tmp / 'moved.zip'
+        target.rename(moved)
+        os.symlink(moved, target)
+        self.assertIn('not a regular file', self.refused_before_anything())
+
+    def test_a_receipt_that_differs_or_is_missing_refuses_before_anything(self):
+        receipts = self.folder / install.CMS_FACTS_RECEIPTS
+        for change, words in ((lambda line: {**line, 'sha256': '0' * 64}, 'not the pinned file'),
+                              (lambda line: {**line, 'final_url': 'https://example.org/x.zip'}, 'not the pinned file'),
+                              (lambda line: {**line, 'retrieved_at': '2999-01-01T00:00:00Z'}, 'in the future'),
+                              (lambda line: {**line, 'retrieved_at': '2026-12-01T06:02:40'}, 'no UTC offset'),
+                              (lambda line: None, 'names it 0 times')):
+            lines = [change(line) if index == 1 else line for index, line in enumerate(self.lines)]
+            receipts.write_text(''.join(json.dumps(line) + '\n' for line in lines if line is not None))
+            with self.subTest(words=words):
+                self.assertIn(words, self.refused_before_anything())
+
+    def test_a_folder_that_is_not_an_absolute_directory_refuses_before_anything(self):
+        self.assertIn('absolute path to a directory', self.refused_before_anything(folder='relative/downloads'))
+        self.assertIn('absolute path to a directory', self.refused_before_anything(folder=str(self.tmp / 'missing')))
+
+    def test_an_import_that_fails_stops_and_names_what_was_imported_before_it(self):
+        failed = SimpleNamespace(returncode=1, stdout=b'', stderr=b'CommandError: synthetic')
+        details, error, calls = self.run_phase({self.pins[1]['name']: failed})
+        self.assertIsNone(details)
+        self.assertIn(f"import_reference {self.pins[1]['name']} failed (exit 1)", str(error))
+        self.assertIn(f"Imported before it: {self.pins[0]['name']}", str(error))
+        self.assertEqual(len(calls['oneshot']), 2)  # the third never run
+
+    def test_an_answer_for_another_file_or_window_stops_the_phase(self):
+        wrong_sha = answered({**self.pins[0], 'sha256': 'f' * 64})
+        wrong_window = answered({**self.pins[0], 'effective_end': '2026-12-31'})
+        for answer, words in ((wrong_sha, 'another sha256'), (wrong_window, 'window is not the pinned one'),
+                              (SimpleNamespace(returncode=0, stdout=b'nothing', stderr=b''), 'no answer')):
+            with self.subTest(words=words):
+                details, error, _ = self.run_phase({self.pins[0]['name']: answer})
+                self.assertIsNone(details)
+                self.assertIn(words, str(error))
+
+
+class ArgumentTests(unittest.TestCase):
+    def refused(self, argv):
+        """parse_args refuses ``argv`` (argument_problem's message, by argparse's exit 2): the message."""
+        with mock.patch('sys.stderr') as stderr, self.assertRaises(SystemExit) as caught:
+            install.parse_args(argv)
+        self.assertEqual(caught.exception.code, 2)
+        return ''.join(str(call.args[0]) for call in stderr.write.call_args_list)
+
+    def test_the_folder_belongs_to_the_cms_facts_phase_alone_which_needs_it(self):
+        self.assertIn('cms-facts', install.PHASES)
+        self.assertEqual(install.PHASE_ARGUMENTS['cms_facts_dir'], {'cms-facts'})
+        base = ['--revision', REVISION, '--receipts', '/x']
+        self.assertIn('--phase cms-facts needs --cms-facts-dir.', self.refused(['--phase', 'cms-facts', *base]))
+        args = install.parse_args(['--phase', 'cms-facts', *base, '--cms-facts-dir', '/abs/downloads'])
+        self.assertEqual((args.phase, args.cms_facts_dir), ('cms-facts', '/abs/downloads'))
+        self.assertIn('--cms-facts-dir is not used by --phase reference.',
+                      self.refused(['--phase', 'reference', *base, '--cms-facts-dir', '/abs/downloads']))
+
+
+class RunbookTests(unittest.TestCase):
+    def test_the_phases_table_has_one_cms_facts_row_before_app(self):
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        start = text.index('## Phases, in order')
+        rows = [line for line in text[start:text.index('\n## ', start + 1)].splitlines() if line.startswith('| ')]
+        phases = [row.split('|')[2].strip() for row in rows]
+        self.assertEqual(phases.count('`cms-facts`'), 1, phases)
+        self.assertLess(phases.index('`cms-facts`'), phases.index('`app`'))
+        self.assertIn('`--cms-facts-dir <abs>`', rows[phases.index('`cms-facts`')])
 
 
 if __name__ == '__main__':

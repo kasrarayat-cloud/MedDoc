@@ -57,7 +57,8 @@ from tests.support import coding as f
 ROOT = Path(__file__).resolve().parents[1]
 # The three settings only studio.features reads, and the variables the installer gives them as (ops/install.py
 # FEATURE_SETTINGS_ENV); and release 3.2's fourth (D503), CMS_FACTS, read by studio.features.cms_facts_for alone (the
-# installer gives it no value: every install runs its default, off - tests/test_cms_facts.py holds the setting)
+# installer gave it no value until release 4.1, which installs 'checker' (D-R41-5) - tests/test_cms_facts.py holds the
+# setting)
 FEATURE_SETTINGS = ('ICD10', 'AUTO_ANSWER', 'FEATURE_SPECIALTIES', 'CMS_FACTS')
 FEATURE_VARIABLES = tuple(f'CPT_STUDIO_{name}' for name in FEATURE_SETTINGS)
 # Release 3's four variables, cleared before cptstudio/settings.py is executed afresh, so that its defaults are read
@@ -546,10 +547,14 @@ class SpecialtyParityTests(SimpleTestCase):
         # settings.py would refuse stops the container at import, so the two are held together here, before an install
         if not INSTALLER.exists():
             self.skipTest(NO_INSTALLER)
-        installer = installer_constants('ICD10', 'AUTO_ANSWER', 'ANSWER_EFFORT', 'FEATURE_SPECIALTIES')
+        # release 4.1 (D-R41-5): and the fifth, CMS_FACTS, which the installer now gives ('checker')
+        installer = installer_constants('ICD10', 'AUTO_ANSWER', 'ANSWER_EFFORT', 'FEATURE_SPECIALTIES', 'CMS_FACTS')
         given = fresh_settings(CPT_STUDIO_ICD10=installer['ICD10'], CPT_STUDIO_AUTO_ANSWER=installer['AUTO_ANSWER'],
                                CPT_STUDIO_ANSWER_EFFORT=installer['ANSWER_EFFORT'],
-                               CPT_STUDIO_FEATURE_SPECIALTIES=','.join(installer['FEATURE_SPECIALTIES']))
-        self.assertEqual((given.ICD10, given.AUTO_ANSWER, given.ANSWER_EFFORT, given.FEATURE_SPECIALTIES),
+                               CPT_STUDIO_FEATURE_SPECIALTIES=','.join(installer['FEATURE_SPECIALTIES']),
+                               CPT_STUDIO_CMS_FACTS=installer['CMS_FACTS'])
+        self.assertEqual((given.ICD10, given.AUTO_ANSWER, given.ANSWER_EFFORT, given.FEATURE_SPECIALTIES,
+                          given.CMS_FACTS),
                          (installer['ICD10'], installer['AUTO_ANSWER'], installer['ANSWER_EFFORT'],
-                          tuple(installer['FEATURE_SPECIALTIES'])))
+                          tuple(installer['FEATURE_SPECIALTIES']), installer['CMS_FACTS']))
+        self.assertEqual(installer['CMS_FACTS'], 'checker')
