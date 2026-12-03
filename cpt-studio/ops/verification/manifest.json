@@ -4015,7 +4015,7 @@
       },
       "author_expected_icd10": {
         "adjudicated": false,
-        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. I87.2 is expected because the interpretation states chronic venous insufficiency; a coder who reads the varicose-vein codes as covering it may leave it out (flagged uncertain).",
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
         "codes": [
           {
             "code": "I83.813",
@@ -4024,13 +4024,13 @@
           {
             "code": "I83.893",
             "basis": "Varicose veins of both legs with another complication: the swelling."
-          },
-          {
-            "code": "I87.2",
-            "basis": "Chronic venous insufficiency, stated in the impression."
           }
         ],
         "not_expected": [
+          {
+            "what": "I87.2 (chronic venous insufficiency)",
+            "reason": "The impression says only that the findings are 'consistent with' it: uncertain wording is not coded for an outpatient diagnostic test (ICD-10-CM Official Guidelines, Section IV.H and IV.K); the definite reflux findings and the indication support the varicose-vein codes."
+          },
           {
             "what": "A deep vein thrombosis code",
             "reason": "No deep vein thrombosis in either leg."
@@ -4083,7 +4083,7 @@
       },
       "author_expected_icd10": {
         "adjudicated": false,
-        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. I87.2 as in vn-02 (flagged uncertain).",
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
         "codes": [
           {
             "code": "I83.812",
@@ -4092,13 +4092,13 @@
           {
             "code": "I83.892",
             "basis": "Varicose veins of the left leg with another complication: the evening swelling."
-          },
-          {
-            "code": "I87.2",
-            "basis": "Venous insufficiency, stated in the impression as superficial venous insufficiency."
           }
         ],
         "not_expected": [
+          {
+            "what": "I87.2 (venous insufficiency)",
+            "reason": "The impression says only that the findings are 'consistent with' it: uncertain wording is not coded for an outpatient diagnostic test (ICD-10-CM Official Guidelines, Section IV.H and IV.K); the definite reflux findings and the indication support the varicose-vein codes."
+          },
           {
             "what": "Any right leg code",
             "reason": "The right leg has no symptoms and was not examined."
@@ -4140,7 +4140,7 @@
             "modifier_considerations": [
               "RT"
             ],
-            "basis": "Add-on: the anterior accessory saphenous vein (21 cm), a second vein in the same leg reached through its own puncture - one unit."
+            "basis": "Add-on for the further vein of the same leg, the anterior accessory saphenous vein (21 cm), reached through its own puncture. The add-on is reported once per leg, however many further veins are treated: one unit."
           }
         ],
         "not_expected": [
@@ -4149,8 +4149,8 @@
             "reason": "Imaging guidance and monitoring are part of the ablation codes, the end-of-procedure ultrasound included."
           },
           {
-            "what": "36476 with 2 units",
-            "reason": "Only one additional vein was treated."
+            "what": "36476 with 2 units in one leg",
+            "reason": "The subsequent-vein add-on is reported once per leg, however many further veins are treated; the practitioner MUE of 2 covers both legs, not two veins of one leg."
           },
           {
             "what": "36478 or 36479",
@@ -4226,11 +4226,11 @@
           },
           {
             "code": "36479",
-            "units": 2,
+            "units": 1,
             "modifier_considerations": [
               "LT"
             ],
-            "basis": "Add-on, once for each further vein of the same leg reached through its own puncture: the anterior accessory and the small saphenous veins - two units, within the practitioner MUE of 2."
+            "basis": "Add-on for the further veins of the same leg, each reached through its own puncture - the anterior accessory and the small saphenous veins. The add-on is reported once per leg, however many further veins are treated: one unit (the practitioner MUE of 2 is a per-day ceiling across both legs, not a second unit for one leg)."
           }
         ],
         "not_expected": [
@@ -4239,8 +4239,8 @@
             "reason": "One first-vein code per leg per session; the other veins are add-ons, even after turning the patient."
           },
           {
-            "what": "36479 with 1 unit",
-            "reason": "Two further veins were treated, each through its own access."
+            "what": "36479 with 2 units in one leg",
+            "reason": "The subsequent-vein add-on is reported once per leg, however many further veins are treated; the practitioner MUE of 2 covers both legs, not two veins of one leg."
           },
           {
             "what": "76937, 76942 or 93971",

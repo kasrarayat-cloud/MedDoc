@@ -243,6 +243,43 @@ class VeinAndBariatricsDocumentTests(unittest.TestCase):
                         self.assertIsNone(re.search(item['source'], text, flags))
 
 
+class ExpectationRuleTests(unittest.TestCase):
+    """Independent refutation 1 of D558's documents (F2-1, F2-2), held over the whole manifest so the next document
+    cannot bring either back: a subsequent-vein add-on is reported once per leg, however many further veins are treated
+    (the CPT code book's instruction, as CMS's billing article A55229 gives it; the practitioner MUE of 2 is a per-day
+    ceiling across both legs, not a second unit for one leg); and a diagnosis the note states only as "consistent with"
+    or "suspected" is not expected (ICD-10-CM Outpatient Guidelines IV.H and IV.K), the same in every varicose-vein
+    document."""
+
+    SUBSEQUENT_VEIN_ADD_ONS = ('36474', '36476', '36479', '36483')
+    SIDES = {'RT', 'LT', '50'}
+
+    def test_a_subsequent_vein_add_on_is_one_unit_on_one_line_per_leg_in_every_document(self):
+        for doc in MANIFEST['documents']:
+            lines = {}
+            for item in doc['author_expected_cpt']['codes']:
+                if item['code'] not in self.SUBSEQUENT_VEIN_ADD_ONS:
+                    continue
+                side = tuple(sorted(self.SIDES & set(item['modifier_considerations'])))
+                with self.subTest(doc=doc['id'], code=item['code'], side=side):
+                    self.assertEqual(item['units'], 1)
+                    self.assertNotIn((item['code'], side), lines)
+                    lines[(item['code'], side)] = item
+
+    def test_the_varicose_vein_documents_agree_that_an_uncertain_venous_insufficiency_is_not_coded(self):
+        for doc_id in ('vn-01', 'vn-02', 'vn-03'):
+            with self.subTest(doc=doc_id):
+                diagnoses = DOCS[doc_id]['author_expected_icd10']
+                self.assertNotIn('I87.2', [item['code'] for item in diagnoses['codes']])
+                refused = [item for item in diagnoses['not_expected'] if item['what'].startswith('I87.2')]
+                self.assertEqual(len(refused), 1)
+                self.assertRegex(refused[0]['reason'], r'not coded')
+        # the wording the two duplex reports use for it is uncertain, which is why
+        for doc_id in ('vn-02', 'vn-03'):
+            with self.subTest(wording=doc_id):
+                self.assertRegex(source_text(DOCS[doc_id]), r'consistent with (?:chronic|superficial) venous insufficiency')
+
+
 class ClassifyAndWrapTests(unittest.TestCase):
     def test_classify_recognises_banner_title_headings_paragraphs_and_tables(self):
         text = (f'{generate.BANNER}\n\nPractice (fictional)\nReport\n\nPatient: A (fictional)\n\nFindings\n'
