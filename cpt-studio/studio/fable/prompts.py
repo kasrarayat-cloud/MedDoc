@@ -158,8 +158,10 @@ nothing to add (D511's lesson, above). D-R41-1 (_SITES): READER_SYSTEM_DX's "Lis
 principle that a code done at more than one site, a modifier naming each, is listed once per site with that site's
 modifier and its own units, since a line's modifiers apply to every unit on it - the sentence that ruled the two-line
 answer out (two digits merged on one line of two units, a digit billed twice once the second check's line was
-approved); READER_SYSTEM keeps "List each code once." byte for byte, and the checker, which disagreed with both merged
-lines, is not told it. D-R41-2 (_BILATERAL) and D-R41-3 (_INTERPRETATION): a paragraph of their own in both DX texts,
+approved) -, narrowed after the mandatory refutation (OVR-1, OVR-2) to a code one unit of which covers one site: a
+code whose unit can cover several sites (an area, a length or a quantity summed across them) stays one line, and a
+procedure done on both sides whose code takes the bilateral modifier is listed as D-R41-2 says; READER_SYSTEM keeps
+"List each code once." byte for byte, and the checker, which disagreed with both merged lines, is not told it. D-R41-2 (_BILATERAL) and D-R41-3 (_INTERPRETATION): a paragraph of their own in both DX texts,
 after the claim paragraph and before the ICD-10-CM one - a procedure done on both sides whose code takes the bilateral
 modifier, an add-on code too, is one line with it unless the practice has said its payer wants a line per side, a
 unit never standing for a side; and a radiological supervision and interpretation is billed apart from the procedure
@@ -229,9 +231,16 @@ _LINK = ("Where a guideline requires a documented link, code the link only when 
 # D-R41-1, a line per site (the accuracy test's ORT-230 and ORT-216: two digits merged on one line of two units, each
 # with both digits' modifiers, so approving it with the second check's line billed a digit twice): in READER_SYSTEM_DX
 # in place of release 2's "List each code once.", which ruled the two-line answer out; the checker, which caught both,
-# is not told it.
-_SITES = ("List each code once, but when a code is done at more than one site and a modifier names each site, list it "
-          "once per site, with that site's modifier and its own units: a line's modifiers apply to every unit on it.")
+# is not told it. Narrowed by principle after the mandatory refutation (D-R41-1 as amended; OVR-1, OVR-2): a line per
+# site only where one unit of the code covers one site - a code whose unit can cover several sites (an area, a length
+# or a quantity summed across them: debridement, repairs) stays one line, and a procedure done on both sides whose code
+# takes the bilateral modifier follows _BILATERAL (one line, the modifier, one unit), the precedence said in the
+# sentence itself, since the reader is sent both.
+_SITES = ("List each code once, but when one unit of a code covers one site and the code is done at more than one "
+          "site, a modifier naming each site, list it once per site, with that site's modifier and its own units: a "
+          "line's modifiers apply to every unit on it. A code whose unit can cover several sites, counting an area, a "
+          "length or a quantity summed across them, stays one line, and a procedure done on both sides whose code "
+          "takes the bilateral modifier is listed as said above.")
 # D-R41-2, a procedure on both sides (NEU-227: an add-on code done on both sides billed as two units with no side,
 # by both reads): in both DX texts, a paragraph of its own with D-R41-3's after the claim paragraph.
 _BILATERAL = ("A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line "

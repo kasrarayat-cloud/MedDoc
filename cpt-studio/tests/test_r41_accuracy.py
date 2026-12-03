@@ -5,10 +5,14 @@ Three sentences, each one constant of studio/fable/prompts.py that the DX texts 
 (D-X-41), each naming no modifier, code or example and asking nothing itself (D511's lesson), and no code reading any
 of them - the coder is unchanged otherwise (D358):
 - D-R41-1, a line per site (SitesSentenceTests): READER_SYSTEM_DX's "List each code once." becomes the principle that a
-  code done at more than one site, a modifier naming each, is listed once per site with that site's modifier and its
-  own units, since a line's modifiers apply to every unit on it. The review's ORT-230 and ORT-216: two digits merged on
-  one line of two units carrying both digits' modifiers, the second check's line beside it, so approving both billed a
-  digit twice. The checker, which disagreed with both, is not told it; READER_SYSTEM keeps the sentence byte for byte.
+  code one unit of which covers one site, done at more than one site, a modifier naming each, is listed once per site
+  with that site's modifier and its own units, since a line's modifiers apply to every unit on it. The review's
+  ORT-230 and ORT-216: two digits merged on one line of two units carrying both digits' modifiers, the second check's
+  line beside it, so approving both billed a digit twice. The checker, which disagreed with both, is not told it;
+  READER_SYSTEM keeps the sentence byte for byte. Narrowed after the mandatory refutation (D-R41-1 as amended;
+  NarrowedSitesTests, OVR-1 and OVR-2): a code whose unit can cover several sites (an area, a length or a quantity
+  summed across them) stays one line, and a procedure done on both sides whose code takes the bilateral modifier is
+  listed as D-R41-2 says - the sentence states that precedence, since the reader is sent both.
 - D-R41-2, a procedure on both sides (LinesParagraphTests): one line with the bilateral modifier when the code takes
   it, an add-on code too, unless the practice has said its payer wants a line per side; a unit never stands for a
   side. The review's NEU-227: an add-on code done on both sides billed as two units with no side, by both reads.
@@ -101,15 +105,17 @@ class SitesSentenceTests(SimpleTestCase):
 
     def test_it_states_the_principle_and_names_no_modifier_code_or_example(self):
         found = constant('_SITES') or ''
-        for words in ('List each code once', 'more than one site and a modifier names each site', 'once per site',
-                      "with that site's modifier and its own units", "a line's modifiers apply to every unit on it"):
+        for words in ('List each code once', 'when one unit of a code covers one site', 'more than one site, a modifier '
+                      'naming each site', 'once per site', "with that site's modifier and its own units",
+                      "a line's modifiers apply to every unit on it"):
             with self.subTest(words=words):
                 self.assertIn(words, found)
         self.assertEqual(codes_or_digits(found), [])
-        for words in EXAMPLE_WORDS + ('digit', 'finger', 'toe', 'eyelid', 'coronary', 'bilateral', ' ask'):
+        for words in EXAMPLE_WORDS + ('digit', 'finger', ' toe', 'eyelid', 'coronary', 'debridement', 'repair', ' ask'):
             with self.subTest(absent=words):
                 self.assertNotIn(words, found.lower())
-        self.assertEqual(len(sentences(found)), 1)
+        # the principle, then what stays one line (D-R41-1 as amended): two sentences
+        self.assertEqual(len(sentences(found)), 2)
 
 
 class LinesParagraphTests(SimpleTestCase):
@@ -177,7 +183,9 @@ class OnlyRelease41SentencesTests(SimpleTestCase):
 
     def test_each_text_gains_release_4_1_s_sentences_and_loses_only_what_they_replace(self):
         for name, sha256, gained, lost in (
-                ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256, [BILATERAL, INTERPRETATION, SITES], [STATUS_ONCE]),
+                # (the narrowed site sentence is two sentences, D-R41-1 as amended)
+                ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256, [BILATERAL, INTERPRETATION, *sentences(SITES)],
+                 [STATUS_ONCE]),
                 ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256, [BILATERAL, INTERPRETATION], [])):
             text_32 = release_32(name)
             old, new = sentences(text_32), sentences(getattr(prompts, name))
@@ -296,7 +304,9 @@ class ReviewCasesTests(RoundCase):
 BEYOND = {
     'fingers': (f.ORTHOPEDICS, 'medicare', 'checker', [synthetic_code('26055', units=2, modifiers=('F2', 'F3'))]),
     'toes': (f.ORTHOPEDICS, 'medicaid', 'on', [synthetic_code('28285', units=3, modifiers=('TA', 'T1', 'T2'))]),
-    'eyelids': (f.SYNTHETIC_CATEGORY, 'commercial', 'checker', [synthetic_code('15823', units=2, modifiers=('E1', 'E3'))]),
+    # (REPAIR-1, OVR-1: 'eyelids' was 15823 on E1 and E3 - both upper eyelids, a bilateral procedure, which D-R41-2
+    # governs, not a member of the site class; it stays here as what it is)
+    'both upper eyelids': (f.SYNTHETIC_CATEGORY, 'commercial', 'checker', [synthetic_code('15823', modifiers=('50',))]),
     'coronary arteries': (f.SYNTHETIC_CATEGORY, None, 'on', [synthetic_code('92928', units=2, modifiers=('LD', 'RC'))]),
     'a bilateral primary': (f.ORTHOPEDICS, 'commercial', 'checker', [synthetic_code('20610', units=2)]),
     'a bilateral primary and add-on': (f.NEUROSURGERY, 'medicare', 'on',
@@ -340,6 +350,68 @@ class GeneralRuleTests(RoundCase):
                     for sentence in CONSTANTS.values():
                         self.assertNotIn(sentence, system)
                 self.assertIn(STATUS_ONCE, sentences(systems[0]))
+
+
+# The refutation's OVR-1 and OVR-2 (wf_cd610696-393; its overreach lens's synthetic notes): (category, insurance, the
+# replayed reader's lines as the narrowed sentence directs - one line each -, what the round must hold)
+NARROWED = {
+    'OVR-1: carpal tunnel release, both wrists (bilateral indicator 1)': (
+        f.ORTHOPEDICS, 'medicare', [synthetic_code('64721', modifiers=('50',))], [('64721', ['50'], 1)]),
+    'OVR-1: distal first metatarsal osteotomy, both great toes': (
+        f.ORTHOPEDICS, 'commercial', [synthetic_code('28296', modifiers=('50',))], [('28296', ['50'], 1)]),
+    'OVR-1: both upper eyelids': (
+        f.SYNTHETIC_CATEGORY, 'medicare', [synthetic_code('15823', modifiers=('50',))], [('15823', ['50'], 1)]),
+    'OVR-2: debridement of two leg ulcers of one depth, the area summed': (
+        f.SYNTHETIC_CATEGORY, 'medicare', [synthetic_code('11042')], [('11042', [], 1)]),
+    'OVR-2: a decompression on both sides of one segment (bilateral indicator 2)': (
+        f.NEUROSURGERY, 'medicare', [synthetic_code('63047')], [('63047', [], 1)]),
+    'the class itself: two toes of one foot, a line each': (
+        f.ORTHOPEDICS, 'commercial', [synthetic_code('28285', modifiers=('T6',)), synthetic_code('28285', modifiers=('T7',))],
+        [('28285', ['T6'], 1), ('28285', ['T7'], 1)]),
+}
+
+
+class NarrowedSitesTests(RoundCase):
+    """D-R41-1 as amended (OVR-1, OVR-2): the site sentence never splits a procedure done on both sides that the
+    bilateral sentence governs, nor a code whose units count an area, a length or a quantity summed across its sites -
+    it says so itself, by principle (no code, modifier or example), so the reader, sent both sentences, is told which
+    one governs; the checker, told the bilateral sentence alone, is still not told it."""
+
+    def test_the_sentence_states_its_two_limits_and_yields_to_the_bilateral_sentence(self):
+        found = constant('_SITES') or ''
+        for words in ('when one unit of a code covers one site',
+                      'A code whose unit can cover several sites, counting an area, a length or a quantity summed '
+                      'across them, stays one line',
+                      'a procedure done on both sides whose code takes the bilateral modifier is listed as said above'):
+            with self.subTest(words=words):
+                self.assertIn(words, found)
+        # "as said above" is true where the reader reads it: the bilateral sentence's paragraph comes before it
+        text = prompts.READER_SYSTEM_DX
+        self.assertLess(text.index(BILATERAL), text.index(found) if found in text else -1)
+        # the bilateral sentence is unchanged, and the checker is told it alone
+        self.assertEqual(constant('_BILATERAL'), BILATERAL)
+        self.assertNotIn(found, prompts.CHECKER_SYSTEM_DX)
+
+    def test_the_refutation_s_cases_reads_are_told_it_and_the_round_holds_one_line_each(self):
+        for case, (slug, insurance, codes, held) in NARROWED.items():
+            reader = f.reader_result(codes, diagnoses=[f.diagnosis('Z00.00', 'ready')])
+            checker = f.checker_result([synthetic_review(f'L{n}', item['code'], units=item['units'],
+                                                         modifiers=item['modifiers'])
+                                        for n, item in enumerate(codes, start=1)],
+                                       diagnosis_reviews=[f.dx_review('D1', 'Z00.00')])
+            with self.subTest(case=case), LIVE:
+                round_, fake = self.round_of(slug, insurance, reader, checker)
+                self.assertEqual(round_.state, models.CodingRound.DONE)
+                (_, reader_system, _), (_, checker_system, _) = self.texts(fake)
+                self.assertIn('A code whose unit can cover several sites', reader_system)
+                self.assertIn('is listed as said above', reader_system)
+                self.assertEqual(reader_system.count(BILATERAL), 1)
+                self.assertEqual(checker_system.count(BILATERAL), 1)
+                self.assertNotIn('A code whose unit can cover several sites', checker_system)
+                # no code acts on the sentence (D358): the round holds the replayed lines, all ready
+                self.assertEqual([(row['code'], row['modifiers'], row['units']) for row in round_.codes],
+                                 [(code, list(modifiers), units) for code, modifiers, units in held])
+                self.assertEqual({row['status'] for row in round_.codes}, {'ready'})
 
 
 class NoCodeReadsThemTests(SimpleTestCase):

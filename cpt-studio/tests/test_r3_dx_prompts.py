@@ -585,8 +585,12 @@ CHECKER_INSERTED = [(CLAIM, OFFICE), (CHECKER_ICD_R32, OFFICE), (CHECKER_POINTER
 # these parts (READER_REPLACED_R41, READER_INSERTED_R41, CHECKER_INSERTED_R41; the checker's replaced sentences are
 # 3.2's); tests/test_r41_accuracy.py holds each sentence's own rules
 STATUS_ONCE = 'List each code once.'
-SITES = ("List each code once, but when a code is done at more than one site and a modifier names each site, list it "
-         "once per site, with that site's modifier and its own units: a line's modifiers apply to every unit on it.")
+# (SITES narrowed by principle after release 4.1's mandatory refutation, D-R41-1 as amended: OVR-1 and OVR-2)
+SITES = ("List each code once, but when one unit of a code covers one site and the code is done at more than one site, "
+         "a modifier naming each site, list it once per site, with that site's modifier and its own units: a line's "
+         "modifiers apply to every unit on it. A code whose unit can cover several sites, counting an area, a length or "
+         "a quantity summed across them, stays one line, and a procedure done on both sides whose code takes the "
+         "bilateral modifier is listed as said above.")
 BILATERAL = ("A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line "
              "with that modifier unless the practice has said its payer wants a line per side; a unit never stands for "
              "a side.")
@@ -635,7 +639,10 @@ GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8476, 1325, 1390), 'CHECKER_SYSTEM_DX
 # bound; release 3.2's words, the bound), each bound the measured length - the reader +540 characters and +99 words
 # (its status sentence and the new paragraph), the checker +348 and +60 (the new paragraph) - so a later sentence must
 # move it on purpose; release 3.2's bound above is now held on the 3.2 rebuild, which today's texts are not
-GROWTH_BOUND_R41 = {'READER_SYSTEM_DX': (8476, 9016, 1390, 1489), 'CHECKER_SYSTEM_DX': (10059, 10407, 1654, 1714)}
+# (the reader's re-measured 2026-12-03 when SITES was narrowed after the refutation, D-R41-1 as amended, OVR-1 and
+# OVR-2: 9,016 -> 9,275 characters and 1,489 -> 1,537 words - +799 characters over release 3.2's, so the relative
+# bound moved on purpose from a fifteenth to a tenth, the size of release 3.2's own; the checker's unchanged)
+GROWTH_BOUND_R41 = {'READER_SYSTEM_DX': (8476, 9275, 1390, 1537), 'CHECKER_SYSTEM_DX': (10059, 10407, 1654, 1714)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -1776,7 +1783,7 @@ class GrowthBoundTests(SimpleTestCase):
 
     def test_release_4_1_grows_each_dx_text_by_its_pinned_bound_alone(self):
         # release 4.1 (D497 again): over release 3.2's texts - the 3.2 rebuild, checked by its sha256 - each DX text grows
-        # by at most its measured bound, under a fifteenth in characters
+        # by at most its measured bound, under a tenth in characters (a fifteenth until SITES was narrowed)
         for name, base, replaced, inserted, sha256 in (
                 ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED,
                  READER_SYSTEM_DX_R32_SHA256),
@@ -1790,7 +1797,7 @@ class GrowthBoundTests(SimpleTestCase):
                 self.assertEqual((len(release_32), len(release_32.split())), (chars, words))
                 self.assertLessEqual(len(text), char_bound)
                 self.assertLessEqual(len(text.split()), word_bound)
-                self.assertLess(len(text) - chars, chars // 15)
+                self.assertLess(len(text) - chars, chars // 10)
 
 
 class AcceptanceFileTests(SimpleTestCase):
