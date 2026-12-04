@@ -41,10 +41,12 @@ jobs:
   verify:
     name: CPT Studio checks and tests
     runs-on: ubuntu-latest
-    # The earlier pipeline's suites (thousands of tests, tests/v2 among them) needed up to 150 minutes here. With them
-    # removed (lane E of the Fable coding build) the Django suite is about 300 tests and runs in minutes; 45 minutes
-    # keeps every step's evidence with room to spare.
-    timeout-minutes: 45
+    # The earlier pipeline's suites (thousands of tests, tests/v2 among them) needed up to 150 minutes here. Lane E of
+    # the Fable coding build removed them, and the Fable-era lanes have since grown the suites back. Measured
+    # 2026-12-04: run 47220960120 (PR #1557) ran the Django suite's 3,231 tests in 2,088 s and the whole job in 44.9
+    # minutes, and main's push run 47162943308 (the Excel merge) was cancelled at the old 45-minute limit. 90 minutes
+    # is about twice the measured job, room for the lanes still to merge (specialty check, bulk upload, Dictation).
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:17
