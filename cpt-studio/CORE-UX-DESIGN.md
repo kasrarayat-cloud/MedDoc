@@ -148,27 +148,25 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   file's row shows its state, its date and where it came from - two readings agreed, a third reading chose it, a person,
   or corrected on the document - with the note's own words, read every 5 s while something moves (each batch in the
   practice it was started in; marked as polls: never the person's activity; a read applied only when it is the newest
-  asked); a settled date is corrected on its document. The view's upper part is drawn in parts (`#bulkTop` holds
-  `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its rows `#bulkBatchBody` and its buttons `#bulkActions` -,
-  `#bulkGoing` and `#bulkNotice`), each drawn again only when it changed: Stop after this file (`[data-bulk=stop]`) is never replaced
-  while the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being
-  read, coded, or held for a paused reading, and says how many it stopped and what it could not. "Dates to confirm" (`.bulk-pending`, in `#bulkList`, which keeps its place on the screen while the
-  parts above it change) lists the practice's documents the readings could not settle, the person's own first: why;
+  asked); a settled date is corrected on its document. The view's upper part is drawn in parts, by the person's acts
+  alone (`#bulkTop` holds `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its buttons `#bulkActions`, every one drawn
+  with the card and in use only while it can act, then its rows - and `#bulkGoing`): Stop after this file
+  (`[data-bulk=stop]`) is in use while the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being
+  read, coded, or held for a paused reading, and says how many it stopped and what it could not. "Dates to confirm" (`.bulk-pending`, in `#bulkList`) lists the practice's documents the readings could not settle, the person's own first: why;
   the date a third reading suggests filled in with the note's words and its reason (`.bulk-read`), so one Confirm and
   start coding (`[data-bulk=confirm]`) confirms it; the readings' own dates to pick, each named by its reading and with
   what the pages said of its event (`[data-bulk=pick]`); a date box (`[data-bulk-date]`) and Leave out
   (`[data-bulk-leave]`), each named by its document; and, for dates that were not read, Read those dates again
   (`[data-bulk=readagain]`). Where more documents wait than the list shows, it says how many and offers their batches
-  (`select[name=bulkListBatch]`). The view's refreshes never redraw that list - a date being typed and the focus stay -
-  and say when it has changed (`.bulk-changed`, `[data-bulk=show]`; each drawn row the server now has otherwise marked
-  in place, `.bulk-row-changed`), or that it could not be read (the rows stay, and it is read again); a list the
-  person's own act asked for is drawn by that act's read alone - failed, it is not drawn by a later refresh; the
+  (`select[name=bulkListBatch]`). A read never draws that list, nor anything else: it says in the status place that
+  the list has changed - Show the new list (`[data-bulk=show]`, beside the status place) draws it - or that it could
+  not be read (the rows stay, and it is read again); a read the person's act asked for that fails draws nothing; the
   person's own acts on a row change it in place, and a Confirm sends exactly what the rows drawn
   show at the click: a box showing no whole date of service (typed in part, or its year typed short or long) stops
   it, said, the box focused. Four page-wide principles hold everywhere in `bulk.js` (the lead's D612, each swept by a
-  test): (1) the focus moves only as the direct result of the person's own act - an act whose own control the redraw
-  takes away leads it on (the batch's heading once Upload is pressed, never a button a second Enter would press; the
-  file chooser after Choose other files; the list's heading after Show the new list; the part's heading otherwise) -
+  test): (1) the focus moves only as the direct result of the person's own act - an act whose own control it puts out
+  of use or takes away leads it on (to the status place for an act sent to the server, never a button a second Enter
+  would press; the file chooser after Choose other files; the part's heading otherwise) -
   never because of a poll or a read, and every focus the page gives passes `preventScroll` (the batch's heading is in
   its card, never drawn again by a refresh): a refresh never takes away the control that holds the focus - its part
   waits, drawn once the focus has left it or by the person's own act, and a Stop kept so is answered by the server when
@@ -177,7 +175,7 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   new list, and not even by those when touched after the act was pressed, nor while it holds the focus - no refresh,
   Stop or Read again draws it again: a Stop's and a Read again's outcome is written in place, a row confirmed keeps its
   place with its controls out of use; (3) the batch's Stop is the server's one Stop of the batch, each file's outcome
-  said in its own row of the batch and in the notice, a refusal in its own words, and a batch with nothing to stop
+  said in its own row of the batch and in the status place, a refusal in its own words, and a batch with nothing to stop
   said so in the server's words; (4) the person's batches still going that the page does not hold (a reload, another
   tab, a sign-in, Choose other files), or holds but whose own card offers no Stop yet (the same files chosen again after
   a reload), are listed from the server with a Stop each - in every practice where they may stop them, named when it is
@@ -189,9 +187,18 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   there, kept in sight at the screen's foot, a control the focus moves to scrolled to above it, never under it; (7) a
   row's controls - its box, Leave out, its readings' dates - follow its
   state alone: in use while the latest read shows it waiting and no answer to the person's act ended it, back in use the
-  moment a read ends; (8) no refresh draws again a part that holds a control - the batch's table, its buttons, the going
-  card, Show the new list: a refresh writes their words in place, and draws only a part with no control (its words, or
-  an empty part); (9) the server records a batch's Stop and refuses its later files, the uploading page stopping on it. A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
+  moment a read ends; (8) no refresh draws again a part that holds a control - now no refresh draws anything (A, below);
+  (9) the server records a batch's Stop and refuses its later files, the uploading page stopping on it. And, since the
+  lead's D626 (each swept by a test; (A) replaced the eighth and the moving parts the second and seventh relied on): (A)
+  nothing but the person's own act changes the page's layout - a read draws nothing, inserts, removes, shows, hides or
+  resizes nothing: it writes words only in places whose size never changes (each file's state, each going batch's
+  counts: one line each; the status place, of a fixed size, Show the new list beside it), and nothing scrolls the page;
+  the view's own read is an act like the others (nothing in use until it has drawn the view), and an upload's end draws
+  nothing (its buttons' use set in place, what came of it said in the status place); swept in real Chromium at
+  1280x800 and 390x844 (`tests/test_bulk_layout_browser.py`); (B) every refusal and failure of an act is said in the
+  status place; (C) the server records a batch's Stop for the batch itself, whether or not a file of it is stored yet,
+  and the going card tells each batch apart - its start to the minute, how many files, the first names - each Stop named
+  by its batch, and its answer naming it. A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
   at run time (its markup is run
   by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
   `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.

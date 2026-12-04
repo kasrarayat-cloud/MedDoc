@@ -11,10 +11,8 @@
 .bulk-view .card { padding-bottom: 16px; }
 .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 20px;
   margin-right: 20px; }
-/* the view's parts (bulk.js draws each part again alone): no box of their own, and the upper part never the place the
-   page keeps steady while it changes - the list below is (REFUTE-3's PAGE-7) */
+/* the view's parts (drawn again by the person's acts alone: D626 (A)): no box of their own */
 .bulk-part { display: contents; }
-#bulkTop { overflow-anchor: none; }
 .bulk-view .section-heading p { flex-basis: 100%; margin: 0; color: var(--muted, #5b665f); font-size: .9375rem; }
 .bulk-drop { margin-top: 12px; }
 .bulk-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 20px; padding: 0; border: 0; }
@@ -22,7 +20,13 @@
 .bulk-insurance select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3); border-radius: 8px;
   background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
 .bulk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.bulk-table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+.bulk-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9375rem; }
+.bulk-col-file { width: 40%; }
+.bulk-col-insurance { width: 24%; }
+.bulk-col-state { width: 36%; }
+/* the places a read writes in: one line each, a size that never changes (D626 (A)) */
+.bulk-state, .bulk-going-now { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bulk-table a:not([href]) { color: inherit; }
 .bulk-table th { padding: 8px 10px; border-bottom: 1px solid var(--line, #dfe3d8); text-align: left; font-weight: 600;
   color: var(--muted, #5b665f); font-size: .8125rem; }
 .bulk-table td { padding: 8px 10px; border-bottom: 1px solid var(--line, #dfe3d8); vertical-align: top;
@@ -34,8 +38,6 @@
 .bulk-source { color: var(--muted, #5b665f); }
 .bulk-table q, .bulk-pending-row q { font-style: italic; }
 .bulk-billing { margin-top: 12px; color: var(--warn-ink, #734600); font-size: .9375rem; }
-.bulk-stopped { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg, #f8edd3);
-  color: var(--warn-ink, #734600); font-size: .9375rem; }
 .bulk-missing h3 { margin: 14px 0 6px; font-size: .9375rem; font-weight: 600; }
 .bulk-missing ul { margin: 0; padding-left: 20px; font-size: .875rem; overflow-wrap: anywhere; }
 .bulk-pending-list { margin: 12px 0 0; padding: 0; list-style: none; }
@@ -55,19 +57,21 @@
 .bulk-result[data-outcome="refused"] { color: var(--bad-ink, #8a2b1f); }
 .bulk-read { margin: 6px 0 0; font-size: .875rem; overflow-wrap: anywhere; }
 .bulk-read small { display: block; color: var(--muted, #5b665f); }
-.bulk-changed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; padding: 10px 12px;
-  border-radius: 10px; background: var(--soft, #f2f4ee); font-size: .9375rem; }
 .bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
 .bulk-restored { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft, #f2f4ee); }
 .bulk-restored p { margin: 0 0 8px; font-size: .9375rem; }
-/* the status place (D621's sixth principle): always there; once it says something, kept in sight at the screen's foot */
-.bulk-status:not(:empty) { position: sticky; bottom: 0; z-index: 2; margin: 14px 0 0; padding: 10px 14px;
-  border: 1px solid var(--line, #dfe3d8); border-radius: 10px; background: var(--paper, #fff); font-size: .9375rem; }
+/* the status place and Show the new list, always in sight at the screen's foot (D621's sixth principle, D626 (A)) */
+.bulk-foot { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--line, #dfe3d8); border-radius: 10px;
+  background: var(--paper, #fff); }
+/* its size never changes (D626 (A)): three lines, four on a narrow screen, longer words scrolled within */
+.bulk-status { flex: 1 1 24ch; height: 4.5em; margin: 0; overflow-y: auto; font-size: .9375rem; line-height: 1.5; }
 /* and a control the focus moves to kept clear of it: scrolled to above the status place, never under it (WCAG 2.2's
    2.4.11, Focus Not Obscured; my own attack on repair 6, R6A-4) */
-html:has(.bulk-status:not(:empty)) { scroll-padding-bottom: 10rem; }
+html:has(.bulk-foot) { scroll-padding-bottom: 10rem; }
 @media (max-width: 640px) {
   .bulk-pending-row { grid-template-columns: minmax(0, 1fr); }
+  .bulk-status { height: 6em; }
   .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 14px;
     margin-right: 14px; }
 }

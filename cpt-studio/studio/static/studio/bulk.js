@@ -8,14 +8,12 @@
 // the owner's D566); each settled date is shown with the readings that agreed on it, and the page lists only the few
 // documents the readings could not settle, the date a third reading suggests filled in with the note's words, for a
 // person to confirm with one click (or to choose another reading's date, type one, leave the file out, or have a date
-// that was not read read again) in one list (GET /api/bulk, POST /api/bulk/dates). That list is drawn when the view
-// opens and after the person's own acts: the view's refreshes never redraw it - a date being typed and the focus stay
-// where they are (REFUTE-2's P-REDRAW) - they say when it has changed, and Confirm sends exactly what the person sees
-// and chose in the rows drawn at the moment of the click, read from the page itself (OC4; REFUTE-3's PAGE-1: never a
-// value a late answer put in the page's memory). A read is applied only when it is the newest one asked: an answer
-// that comes back after a later one was asked is dropped whole. The view's upper part is drawn in parts, and only a
-// part whose words changed is drawn again, so a button being pressed is never replaced under the pointer or the keys
-// (PAGE-4), and the list below keeps its place on the screen while the parts above it grow (PAGE-7). It draws the view
+// that was not read read again) in one list (GET /api/bulk, POST /api/bulk/dates). Nothing but the person's own act
+// changes the page (the lead's D626 (A)): the view is drawn when it opens and after the person's acts; a read draws
+// nothing - it writes words in places whose size never changes and says in the status place what changed - and nothing
+// scrolls the page, so nothing moves under the pointer or the keys. Confirm sends exactly what the person sees and chose
+// in the rows drawn at the moment of the click, read from the page itself (OC4; REFUTE-3's PAGE-1). A read is applied
+// only when it is the newest one asked: an answer that comes back after a later one was asked is dropped whole. It draws the view
 // #bulk ("Upload many") through the page's registry, window.CPTStudio, and asks the server only through the registry's
 // api (the build's header, the CSRF header, this origin, the page's own handling of a session that ended); its own
 // refreshes are marked as polls, never the person's activity. A batch is bound to the practice it was started in (each
@@ -97,8 +95,7 @@
   // sent as nothing, unsaid
   const BAD_DATE_TEXT = 'A date box shows something that is not a whole date of service (month, day and full year). Finish it or clear it, then confirm.';
   const FORGET_TEXT = 'Start a new batch instead';
-  const REST_TEXT = 'Upload the rest as another batch';
-  const CHANGED_TEXT = 'The dates to confirm have changed since this list was drawn.';
+  const CHANGED_TEXT = 'The dates to confirm have changed since they were drawn: Show the new list to see them as they are now.';
   const SHOW_TEXT = 'Show the new list';
   const AGAIN_TEXT = 'Upload these again anyway';
   // the batch's own Stop: every file of it still being read, coded, or waiting for a paused reading to resume
@@ -124,8 +121,6 @@
   // a reading whose outcome is unknown is not sent again before an operator's check; the others are read again around it
   // (REFUTE-4's DATE4-2: a Read again before the check sent nothing and closed the way for good)
   const CHECK_NOTE = 'A reading whose outcome is not known is not sent again before an operator has checked it.';
-  // a drawn row the server now has otherwise, marked in place (REFUTE-4's R4-PAGE-3)
-  const ROW_CHANGED_TEXT = 'Changed since this list was drawn: Show the new list to see it as it is now.';
   // Each act's own words (D621's sixth principle) for nothing done, the server not reached, its refusal, no answer in
   // time - never another act's (REFUTE-6's R6-PAGE-4)
   const ACTS = {
@@ -141,10 +136,18 @@
   const LATE_TEXT = 'The server did not answer within {s} seconds, so {what} is not known. It is read again: check it before you act again.';
   const UPLOAD_LATE = 'The server did not answer within 3 minutes, so whether this file was uploaded is not known. Try the files not uploaded again: a file the server already has is not uploaded twice.';
   const READ_NONE = 'There is no date to read again now: each one shown is being read, or shows a date of your own.';
-  // the going card's words for a batch drawn there that nothing reads or codes any more, and for one it does not show yet
-  const GOING_ENDED = 'Nothing of this batch is being read or coded now.';
-  const GOING_NEW = 'Another batch of yours is still going: Show the new list to see its Stop.';
+  // the going card's words for a batch drawn there that the person's Stop reaches nothing of any more (it ended, or the
+  // person may stop it no longer: REFUTE-7's R7-MONEY-4 - "nothing is being read" was said of files still read), and for
+  // one it does not show yet (said in the status place: D626 (A))
+  const GOING_ENDED = 'Your Stop reaches nothing of this batch now.';
+  const GOING_NEW = 'Another batch of yours is going: Show the new list to see its Stop.';
+  // files dropped while an act goes are not taken: said once while it goes, and still said once it has been answered
+  // (REFUTE-7's R7-PAGE-5: said once a drop, then gone with the answer)
   const DROP_WAIT = 'The files dropped were not taken: drop them again once this is answered.';
+  const DROP_AFTER = 'The files dropped while it was sent were not taken: drop them again.';
+  // the view's own read - the person's act of opening it: nothing in use until it has drawn the view (D626 (A))
+  const OPEN_TEXT = 'Reading the dates to confirm and your batches…';
+  const GONE_TEXT = 'No longer among the practice\'s documents.';
 
   // --- pure: words, values and markup ---------------------------------------------------------------------------------
 
@@ -320,6 +323,17 @@
     return missing ? `${head}, ${missing} not uploaded.` : `${head}.`;
   }
 
+  // The files not uploaded, by why, for the status place at the upload's end (D626 (A): no list of them is drawn then)
+  function missingText(entries) {
+    const why = new Map();
+    for (const entry of entries) {
+      if (entry.status !== 'refused' && entry.status !== 'not_uploaded') continue;
+      const words = entry.why || UNKNOWN_TEXT;
+      why.set(words, [...(why.get(words) || []), entry.name]);
+    }
+    return [...why].map(([words, names]) => `${names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')}: ${words}`).join(' ');
+  }
+
   // A row of GET /api/bulk, read defensively: null when it is not one this page can show
   function readRow(row) {
     if (!isObject(row) || typeof row.id !== 'string' || !UUID.test(row.id) || typeof row.state !== 'string') return null;
@@ -348,8 +362,10 @@
     const total = Number.isInteger(body.needs_date) && body.needs_date >= 0 ? body.needs_date : null;
     const count = value => (Number.isInteger(value) && value > 0 ? value : 0);
     const going = Array.isArray(body.going) ? body.going.filter(item => isObject(item) && UUID.test(text(item.batch)))
-      .map(item => ({ batch: item.batch, since: text(item.since).slice(0, 10), reading: count(item.reading),
-        coding: count(item.coding), held: count(item.held), workspace: UUID.test(text(item.workspace)) ? item.workspace : '',
+      .map(item => ({ batch: item.batch, since: text(item.since), reading: count(item.reading),
+        coding: count(item.coding), held: count(item.held), total: count(item.total),
+        names: Array.isArray(item.names) ? item.names.map(text).filter(Boolean) : [],
+        workspace: UUID.test(text(item.workspace)) ? item.workspace : '',
         practice: text(item.practice) })).filter(item => item.reading + item.coding + item.held > 0) : [];
     return { rows, workspace: text(body.workspace), total, batches, going };
   }
@@ -360,17 +376,14 @@
   }
 
   // Where a settled date came from, in words, with the note's own words that state it (a person corrects it on the
-  // document, the row's link; a date corrected there is the one shown, said so: REFUTE-3's PAGE-11)
-  function dateMarkup(row) {
-    if (row.corrected) return `<strong>${escapeHtml(dayText(row.corrected))}</strong> <span class="bulk-source">corrected on the document</span>`;
+  // document, the row's link; a date corrected there is the one shown, said so: REFUTE-3's PAGE-11) - plain words, for a
+  // place of one line (D626 (A))
+  function dateText(row) {
+    if (row.corrected) return `${dayText(row.corrected)}, corrected on the document`;
     if (!row.service_date) return '';
-    const day = `<strong>${escapeHtml(dayText(row.service_date))}</strong>`;
-    if (row.source === 'person') return `${day} <span class="bulk-source">${SOURCES.person}</span>`;
-    if (row.source && row.quote) {
-      return `${day} <span class="bulk-source">${escapeHtml(SOURCES[row.source])}:</span> <q>${escapeHtml(row.quote)}</q>`;
-    }
-    if (row.source) return `${day} <span class="bulk-source">${escapeHtml(SOURCES[row.source])}</span>`;
-    return day;
+    const day = dayText(row.service_date);
+    if (row.source && row.quote) return `${day}, ${SOURCES[row.source]}: “${row.quote}”`;
+    return row.source ? `${day}, ${SOURCES[row.source]}` : day;
   }
 
   function insuranceSelect(name, chosen, label, disabled = false) {
@@ -382,90 +395,80 @@
   const ENTRY_WORDS = { waiting: 'Waiting', uploading: 'Uploading…', uploaded: 'Uploaded', refused: 'Not uploaded',
     not_uploaded: 'Not uploaded' };
 
-  // A file's row of the batch's table, its words apart from its controls: its document's state as a label, then the
-  // rest - its date and where it came from, why it waits, what the person's last act did to it, why it was not uploaded
-  // (a refresh writes these in place, never the row's controls: D621's eighth principle)
-  function entryLabel(entry, rowsById) {
-    const row = entry.id ? rowsById.get(entry.id) : null;
-    return row ? row.label : (ENTRY_WORDS[entry.status] || '');
-  }
-
+  // A file's state in words of one line: its document's state and date, what the person's last act did to it, or why it
+  // was not uploaded - written in place by a read, in a place whose size never changes (D626 (A))
   function entryWords(entry, ui, rowsById) {
     const row = entry.id ? rowsById.get(entry.id) : null;
-    if (!row) return (entry.why ? `<small>${escapeHtml(entry.why)}</small>` : '') + (entry.gone ? '<small>No longer among the practice\'s documents.</small>' : '');
-    const date = dateMarkup(row);
-    let words = date ? `<small>${date}</small>` : row.state === WAITING ? `<small>${escapeHtml(reasonText(row.reason))}</small>` : '';
-    // what the person's last act did to this file, in its own words (a Stop's refusal named for each file)
-    const result = ui.results.get(row.id);
-    if (result) words += `<small class="bulk-result" data-outcome="${escapeHtml(result.outcome)}">${escapeHtml(result.text)}</small>`;
-    return words;
+    const result = row ? ui.results.get(row.id) : null;
+    if (result) return result.text;  // what the person's last act did to this file (a Stop's refusal named for each)
+    if (row) {
+      const more = dateText(row) || (row.state === WAITING ? reasonText(row.reason) : '');
+      return more ? `${row.label}: ${more}` : row.label;
+    }
+    if (entry.gone) return GONE_TEXT;
+    const label = ENTRY_WORDS[entry.status] || '';
+    return entry.why ? `${label}: ${entry.why}` : label;
   }
+
 
   const docHref = id => (UUID.test(text(id)) ? `#doc/${encodeURIComponent(id)}` : '');
 
-  // A file's row: its controls drawn once - its document's link and the earlier document's there from the start, shown
-  // once known - so a refresh only ever writes words in it (D621's eighth principle; REFUTE-6's R6-PAGE-6)
+  // A file's row: its name a link once its document is known (the one this upload made, or the one the practice already
+  // holds), its insurance, its state in one line - drawn by the person's acts; a read writes only the state's words and
+  // the link's address (D626 (A))
   function entryMarkup(entry, index, ui, rowsById) {
-    const label = escapeHtml(entryLabel(entry, rowsById));
-    const earlier = typeof entry.earlier === 'string' ? entry.earlier : '';
+    const words = escapeHtml(entryWords(entry, ui, rowsById));
+    const target = docHref(entry.id || (typeof entry.earlier === 'string' ? entry.earlier : ''));
     const insurance = ui.perFile && entry.status === 'waiting' && !ui.busy
       ? insuranceSelect(`insurance-${index}`, entry.insurance, `Insurance of ${entry.name}`)
       : escapeHtml((INSURANCE.find(([value]) => value === entry.insurance) || INSURANCE[3])[1]);
-    return `<tr data-entry="${index}" data-status="${escapeHtml(entry.status)}"><td>${escapeHtml(entry.name)}<small>${escapeHtml(sizeText(entry.size))}</small></td>`
-      + `<td>${insurance}</td><td><span data-label="${index}"${entry.id ? ' hidden' : ''}>${label}</span>`
-      + `<a data-link="${index}" href="${escapeHtml(docHref(entry.id))}"${entry.id ? '' : ' hidden'}>${label}</a>`
-      + `<span data-words="${index}">${entryWords(entry, ui, rowsById)}</span>`
-      + `<a data-earlier="${index}" href="${escapeHtml(docHref(earlier))}"${earlier ? '' : ' hidden'}><small>Open the document uploaded earlier</small></a></td></tr>`;
+    return `<tr data-entry="${index}" data-status="${escapeHtml(entry.status)}"><td><a data-link="${index}"${target ? ` href="${escapeHtml(target)}"` : ''}>${escapeHtml(entry.name)}</a><small>${escapeHtml(sizeText(entry.size))}</small></td>`
+      + `<td>${insurance}</td><td><span class="bulk-state" data-words="${index}" title="${words}">${words}</span></td></tr>`;
   }
 
-  // The batch's card in parts: how far it got (words), each file's row (the table: controls drawn by the person's acts
-  // alone, words written in place by a refresh), what was not uploaded and why (words), its buttons (actionsMarkup)
-  function batchHeadMarkup(ui) {
-    if (!ui.entries.length) return '';
-    return `<div class="section-heading"><p id="bulkSummary">${escapeHtml(summaryText(ui.entries, ui.busy))}</p></div>`
-      + (ui.stopped ? `<p class="bulk-stopped" id="bulkStopped">${escapeHtml(ui.stopped)}</p>` : '')
-      + (ui.matchNote ? `<p class="bulk-stopped">${escapeHtml(ui.matchNote)}</p>` : '');
-  }
-
+  // The batch's card: every button drawn with it, in use only while it can act, then each file's row; a read and an
+  // upload's end draw nothing in it (D626 (A); REFUTE-7's R7-PAGE-3)
   function batchTableMarkup(ui) {
     if (!ui.entries.length) return '';
     const rowsById = new Map(ui.rows.map(row => [row.id, row]));
-    return '<div class="bulk-scroll"><table class="bulk-table"><thead><tr><th scope="col">File</th><th scope="col">Insurance</th><th scope="col">Status</th></tr></thead>'
+    return '<div class="bulk-scroll"><table class="bulk-table"><colgroup><col class="bulk-col-file"><col class="bulk-col-insurance"><col class="bulk-col-state"></colgroup>'
+      + '<thead><tr><th scope="col">File</th><th scope="col">Insurance</th><th scope="col">Status</th></tr></thead>'
       + `<tbody>${ui.entries.map((entry, index) => entryMarkup(entry, index, ui, rowsById)).join('')}</tbody></table></div>`;
-  }
-
-  function batchFootMarkup(ui) {
-    const missing = ui.entries.filter(entry => entry.status === 'refused' || entry.status === 'not_uploaded');
-    return missing.length && !ui.busy ? `<div class="bulk-missing"><h3>Not uploaded (${missing.length})</h3><ul>${missing.map(entry => `<li>${escapeHtml(entry.name)}: ${escapeHtml(entry.why)}</li>`).join('')}</ul></div>` : '';
   }
 
   // Whether this page's own card offers the Stop of the batches it holds (a batch it started, or a kept one it goes on
   // with): their Stop is there, and the going card leaves them to it
   const cardStops = ui => ui.canReview && ui.entries.length > 0 && (UUID.test(ui.batch) || ui.batches.length > 0);
 
-  // The batch's buttons, a part of their own that no refresh draws again (PAGE-4; D621's eighth principle): while the
-  // files go, Stop after this file; after it, what can be done next - the batch's Stop whatever its last read showed,
-  // the server answering what it reaches (REFUTE-6's R6-PAGE-6: a Stop taken away by a refresh took a press with it)
+  // When each button is in use: nothing offered to try again where every file would be refused the same way - a batch
+  // stopped, a closed practice, another person's batch (REFUTE-7's R7-READS-6, R7-MONEY-3)
+  const BATCH_BUTTONS = [['stop', 'Stop after this file'], ['stopreads', STOP_READS_TEXT],
+    ['retry', 'Try the files not uploaded again'], ['again', AGAIN_TEXT], ['clear', 'Choose other files']];
+  function batchUse(ui, action) {
+    const ended = ui.stopReason === 'batch_stopped' || ui.batchStopped === true;
+    if (action === 'stop') return ui.busy && !ui.stopAsked;
+    if (ui.busy) return false;
+    if (action === 'stopreads') return cardStops(ui);
+    if (action === 'retry') return ui.entries.some(entry => entry.status === 'not_uploaded') && !ended && !['closed', 'batch_person'].includes(ui.stopReason);
+    if (action === 'again') return ui.entries.some(entry => entry.status === 'refused' && entry.earlier) && !ended;
+    return true;
+  }
+
   function actionsMarkup(ui) {
     if (!ui.entries.length) return '';
-    if (ui.busy) {
-      return ui.stopAsked ? `<button type="button" class="button secondary" data-bulk="stop" aria-disabled="true">${escapeHtml(STOPPING_TEXT)}</button>`
-        : '<button type="button" class="button secondary" data-bulk="stop">Stop after this file</button>';
-    }
-    // nothing to try again in a closed practice, another person's batch, or a batch the person stopped: every file would
-    // be refused the same way
-    const retry = ui.entries.some(entry => entry.status === 'not_uploaded') && !['closed', 'batch_person', 'batch_stopped'].includes(ui.stopReason);
-    const again = ui.entries.some(entry => entry.status === 'refused' && entry.earlier);
-    return (retry ? `<button type="button" class="button primary" data-bulk="retry">${ui.stopReason === 'batch_full' ? REST_TEXT : 'Try the files not uploaded again'}</button>` : '')
-      + (again ? `<button type="button" class="button secondary" data-bulk="again">${escapeHtml(AGAIN_TEXT)}</button>` : '')
-      + (cardStops(ui) ? `<button type="button" class="button secondary" data-bulk="stopreads">${escapeHtml(STOP_READS_TEXT)}</button>` : '')
-      + '<button type="button" class="button secondary" data-bulk="clear">Choose other files</button>';
+    return `<div class="bulk-actions" id="bulkActions">${BATCH_BUTTONS.map(([action, words]) => `<button type="button" class="button ${action === 'retry' ? 'primary' : 'secondary'}" data-bulk="${action}"${batchUse(ui, action) ? '' : ' disabled'}>${escapeHtml(words)}</button>`).join('')}</div>`;
+  }
+
+  function batchMarkup(ui) {
+    if (!ui.canReview || !ui.entries.length) return '';
+    return '<section class="card bulk-batch" aria-labelledby="bulkBatchTitle"><div class="section-heading"><h2 id="bulkBatchTitle" tabindex="-1">This batch</h2></div>'
+      + `${actionsMarkup(ui)}${batchTableMarkup(ui)}</section>`;
   }
 
   // The person's own batches the server says a Stop still reaches - in every practice where they may stop them - but
   // those this page's card offers: each with its Stop, from the server, never from this tab's record alone (D612's
-  // fourth principle; REFUTE-5's R5-MONEY-1, REFUTE-6's R6-MONEY-2). Drawn by the person's acts, and by a refresh only
-  // into an empty card; a refresh writes each one's words in place (D621's eighth principle)
+  // fourth principle; REFUTE-5's R5-MONEY-1, REFUTE-6's R6-MONEY-2). Drawn by the person's acts alone: a read writes each
+  // one's counts in its place of one line, and says a batch the card does not show in the status place (D626 (A))
   function goingShown(ui) {
     return ui.going.filter(item => !(cardStops(ui) && (ui.batches.includes(item.batch) || item.batch === ui.batch)));
   }
@@ -474,16 +477,31 @@
     const going = goingShown(ui);
     if (!going.length) return '';
     return '<section class="card bulk-going" aria-labelledby="bulkGoingTitle"><div class="section-heading"><h2 id="bulkGoingTitle" tabindex="-1">Your batches still going</h2></div><ul class="bulk-going-list">'
-      + going.map(item => `<li data-going="${escapeHtml(item.batch)}"><span data-going-words="${escapeHtml(item.batch)}">${escapeHtml(goingText(item, ui.practice))}</span> <button type="button" class="button secondary" data-bulk="stopbatch" data-batch="${escapeHtml(item.batch)}">${escapeHtml(STOP_READS_TEXT)}</button></li>`).join('')
+      + going.map(item => `<li data-going="${escapeHtml(item.batch)}"><span>${escapeHtml(`Your ${goingName(item, ui.practice)}`)}</span>`
+        + `<span class="bulk-going-now" data-going-words="${escapeHtml(item.batch)}">${escapeHtml(goingCounts(item))}</span>`
+        + `<button type="button" class="button secondary" data-bulk="stopbatch" data-batch="${escapeHtml(item.batch)}" aria-label="${escapeHtml(`Stop the ${goingName(item, ui.practice, true)}`)}">${escapeHtml(STOP_READS_TEXT)}</button></li>`).join('')
       + '</ul></section>';
   }
 
-  // a batch going in words: its day, its practice when it is not this page's, what its files do
-  function goingText(item, practice) {
+  // A going batch told apart from the others (D626 (C); REFUTE-7's R7-MONEY-2, R7-PAGE-9): its start - the day and the
+  // time to the minute, as this computer shows them - its practice when it is not this page's, how many files it holds
+  // and the first names; ``brief``: without the names (a Stop's name, an answer's words)
+  function goingName(item, practice, brief = false) {
+    const at = new Date(item.since);
+    const time = number => String(number).padStart(2, '0');
+    const when = Number.isNaN(at.getTime()) ? '' : ` of ${MONTHS[at.getMonth()]} ${at.getDate()}, ${at.getFullYear()} at ${time(at.getHours())}:${time(at.getMinutes())}`;
+    const where = item.practice && item.workspace && item.workspace !== practice ? ` in ${item.practice}` : '';
+    const total = item.total || item.reading + item.coding + item.held;
+    const more = total > item.names.length ? `, and ${total - item.names.length} more` : '';
+    const names = !brief && item.names.length ? `: ${item.names.join(', ')}${more}` : '';
+    return `batch${when}${where} (${total} file${total === 1 ? '' : 's'}${names})`;
+  }
+
+  // what a going batch's files do now, in one line
+  function goingCounts(item) {
     const parts = [[item.reading, 'being read'], [item.coding, 'being coded'], [item.held, 'held for a paused reading']]
       .filter(([count]) => count > 0).map(([count, words]) => `${count} ${words}`);
-    const where = item.practice && item.workspace && item.workspace !== practice ? ` in ${item.practice}` : '';
-    return `Your batch${dayText(item.since) ? ` of ${dayText(item.since)}` : ''}${where}: ${parts.join(', ')}.`;
+    return parts.length ? `${parts.join(', ')}.` : GOING_ENDED;
   }
 
   // A batch this tab kept (a sign-in or a reload came between): how far it got, and how to go on with it
@@ -503,7 +521,6 @@
       + '<label class="drop-zone bulk-drop"><input type="file" id="bulkFiles" accept=".pdf,application/pdf" multiple>'
       + '<strong>Choose PDF files</strong><span>or drop them here · up to 200 · up to 15 MB each</span></label>'
       + (ui.refused.length ? `<div class="bulk-missing"><h3>Not taken (${ui.refused.length})</h3><ul>${ui.refused.map(item => `<li>${escapeHtml(item.name)}: ${escapeHtml(item.why)}</li>`).join('')}</ul></div>` : '')
-      + (ui.error ? `<p class="form-error" role="alert">${escapeHtml(ui.error)}</p>` : '')
       + '</section>';
   }
 
@@ -524,7 +541,6 @@
       + `<label><input type="radio" name="bulkMode" value="each"${ui.perFile ? ' checked' : ''}> Choose for each file</label></fieldset>`
       + `<label class="bulk-check"><input type="checkbox" id="bulkAttest"${ui.attested ? ' checked' : ''}> ${escapeHtml(ATTEST)}</label>`
       + (billingText(ui.billing, n) ? `<p class="bulk-billing" id="bulkBilling">${escapeHtml(billingText(ui.billing, n))}</p>` : '')
-      + (ui.error ? `<p class="form-error" role="alert">${escapeHtml(ui.error)}</p>` : '')
       + `<div class="bulk-actions"><button type="button" class="button primary" data-bulk="upload">Upload ${n} file${n === 1 ? '' : 's'}</button>`
       + (already ? `<span class="bulk-muted">${already} already uploaded</span>` : '') + '</div></section>';
   }
@@ -546,7 +562,9 @@
   // A row's date as the page's memory holds it: the person's own choice, else the date a reading suggested (prefilled:
   // one click). What a Confirm sends is read from the rows drawn on the page (seen), never from here, where the page can
   function chosenDate(row, typed) {
-    const suggested = row.suggested ? row.suggested.date : '';
+    // a row whose reading the person stopped is filled in with nothing: a Confirm sends it once the person gives its
+    // date (REFUTE-7's R7-MONEY-1: a Confirm meant for other rows sent the readings' date of a file the person stopped)
+    const suggested = row.suggested && row.reason !== 'stopped' ? row.suggested.date : '';
     const entry = typed.get(row.id);
     if (!entry) return { date: suggested, leave: false };
     // Leave out ticked on a row the person never changed: no date of theirs - its box shows the row's suggestion as the
@@ -574,7 +592,9 @@
     const items = rows.map(row => {
       const typed = chosenDate(row, ui.typed);
       const result = ui.results.get(row.id);
-      const chips = row.found.map(item => ({ date: item.date,
+      // (a stopped row's suggested date is one of its readings' dates to pick: R7-MONEY-1)
+      const offer = row.reason === 'stopped' && row.suggested ? [row.suggested] : [];
+      const chips = [...offer, ...row.found].map(item => ({ date: item.date,
         words: `${READS[item.read] ? `${READS[item.read]}: ` : ''}${dayText(item.date)}, “${text(item.quote)}”${text(item.event) ? ` (the pages say: ${text(item.event)}${item.this_encounter === false ? ', not the visit of this note' : ''})` : ''}` }));
       const pick = row.suggested;
       const read = pick ? `<p class="bulk-read">Suggested by ${pick.read === 'ab' ? 'both readings' : 'a third reading'}: <strong>${escapeHtml(dayText(pick.date))}</strong>`
@@ -582,7 +602,6 @@
       const title = escapeHtml(row.title);
       return `<li class="bulk-pending-row" data-pending="${escapeHtml(row.id)}"><div><a href="#doc/${escapeHtml(encodeURIComponent(row.id))}">${title}</a>`
         + `<small>${escapeHtml(reasonText(row.reason))}${row.again ? ` ${escapeHtml(AGAIN_NOTE)}` : ''}${row.checking ? ` ${escapeHtml(CHECK_NOTE)}` : ''}</small>`
-        + `<small class="bulk-row-changed" data-changed="${escapeHtml(row.id)}"${ui.changedRows?.has(row.id) ? '' : ' hidden'}>${escapeHtml(ROW_CHANGED_TEXT)}</small>`
         + read
         + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${pick ? 'Other readings:' : 'The readings:'}</span>${chips.map(chip => (can
           ? `<button type="button" class="chip" data-bulk="pick" data-id="${escapeHtml(row.id)}" data-date="${escapeHtml(chip.date)}">${escapeHtml(chip.words)}</button>`
@@ -605,48 +624,17 @@
       + '</section>';
   }
 
-  // The notices above the list, words alone (a refresh writes them): a list that could not be read, another practice
-  // now, a list that changed, a batch going the card does not show yet
-  function noticeMarkup(ui) {
-    return (ui.listError ? `<p class="bulk-changed" role="status">${escapeHtml(ui.listError)}</p>` : '')
-      + (ui.otherPractice ? `<p class="bulk-changed" role="status">${escapeHtml(ui.entries.length ? OTHER_PRACTICE_BUSY : OTHER_PRACTICE)}</p>` : '')
-      + (ui.listChanged ? `<p class="bulk-changed" role="status">${escapeHtml(CHANGED_TEXT)}</p>` : '')
-      + (ui.goingNew ? `<p class="bulk-changed" role="status">${escapeHtml(GOING_NEW)}</p>` : '');
-  }
-
-  // Show the new list, a part of its own: drawn by the person's acts, and by a refresh only into its empty part - never
-  // taken away by one (D621's eighth principle)
-  function showMarkup(ui) {
-    return ui.listChanged || ui.goingNew ? `<button type="button" class="button secondary" data-bulk="show">${escapeHtml(SHOW_TEXT)}</button>` : '';
-  }
-
-  // The view's upper part in parts, each a container of its own (#id), the batch's card holding four of them: an act
-  // draws again a part whose markup changed, in order (a part inside another drawn again with it); a refresh draws only
-  // a part that holds no control - words, or an empty part - and writes the words of the others in place (D621's
-  // eighth principle). [id, markup] each; a card's own markup holds its parts' empty containers (the batch's heading in
-  // its card itself: no part's redraw takes it - REFUTE-5's R5-PAGE-1)
-  const BATCH_FRAME = '<section class="card bulk-batch" aria-labelledby="bulkBatchTitle"><div class="section-heading"><h2 id="bulkBatchTitle" tabindex="-1">This batch</h2></div><div id="bulkBatchHead" class="bulk-part"></div><div id="bulkBatchTable" class="bulk-part"></div><div id="bulkBatchFoot" class="bulk-part"></div><div id="bulkActions" class="bulk-part bulk-actions"></div></section>';
-  const INSIDE = { bulkBatchHead: 'bulkBatch', bulkBatchTable: 'bulkBatch', bulkBatchFoot: 'bulkBatch', bulkActions: 'bulkBatch' };
-
+  // The view's upper part in parts, each a container of its own (#id): the person's act draws again a part whose markup
+  // changed; a read draws none (D626 (A))
   function topParts(ui) {
     const can = ui.canReview;
-    const frame = can && ui.entries.length ? BATCH_FRAME : '';
-    return [['bulkChoose', can ? chooserMarkup(ui) : ''], ['bulkSettings', can ? settingsMarkup(ui) : ''], ['bulkBatch', frame],
-      ['bulkBatchHead', frame ? batchHeadMarkup(ui) : ''], ['bulkBatchTable', frame ? batchTableMarkup(ui) : ''],
-      ['bulkBatchFoot', frame ? batchFootMarkup(ui) : ''], ['bulkActions', frame ? actionsMarkup(ui) : ''],
-      ['bulkGoing', goingMarkup(ui)], ['bulkNotice', noticeMarkup(ui)], ['bulkShow', showMarkup(ui)]];
+    return [['bulkChoose', can ? chooserMarkup(ui) : ''], ['bulkSettings', can ? settingsMarkup(ui) : ''],
+      ['bulkBatch', batchMarkup(ui)], ['bulkGoing', goingMarkup(ui)]];
   }
 
-  // The upper part whole: every part in its container, the batch's parts inside its card
+  // The upper part whole: every part in its container
   function topMarkup(ui) {
-    const parts = new Map(topParts(ui));
-    let frame = parts.get('bulkBatch');
-    for (const id of Object.keys(INSIDE)) {
-      const kind = id === 'bulkActions' ? 'bulk-part bulk-actions' : 'bulk-part';
-      frame = frame.replace(`<div id="${id}" class="${kind}"></div>`, `<div id="${id}" class="${kind}">${parts.get(id)}</div>`);
-    }
-    return ['bulkChoose', 'bulkSettings', 'bulkBatch', 'bulkGoing', 'bulkNotice', 'bulkShow']
-      .map(id => `<div id="${id}" class="bulk-part">${id === 'bulkBatch' ? frame : parts.get(id)}</div>`).join('');
+    return topParts(ui).map(([id, html]) => `<div id="${id}" class="bulk-part">${html}</div>`).join('');
   }
 
   function listMarkup(ui) {
@@ -655,11 +643,14 @@
     return pendingMarkup(ui);
   }
 
-  // The status place, always there (D621's sixth principle): which act is being sent, then what came of it or why
-  // nothing did - in that act's own words; the focus goes here when the person's act puts the control that had it out
-  // of use (the fifth)
+  // The status place, always there (D621's sixth principle), at the screen's foot with Show the new list: which act is
+  // being sent, then what came of it or why nothing did, in that act's own words - and the one place a read writes what
+  // changed that the page does not show (D626 (A)); the focus goes here when the person's act puts the control that had
+  // it out of use (the fifth)
   function statusMarkup(ui) {
-    return `<p id="bulkStatus" class="bulk-status" role="status" tabindex="-1">${escapeHtml(ui.status)}</p>`;
+    return '<div class="bulk-foot">'
+      + `<p id="bulkStatus" class="bulk-status" role="status" tabindex="0">${escapeHtml([ui.status, ui.news].filter(Boolean).join(' '))}</p>`
+      + `<button type="button" class="button secondary" data-bulk="show">${escapeHtml(SHOW_TEXT)}</button></div>`;
   }
 
   function viewMarkup(ui) {
@@ -686,7 +677,7 @@
   // what became of a file at the person's last act, a sentence each: the server's ``stopping`` in the document page's
   // own words (REFUTE-5's R5-READS-1: "Stopped." was said of a coding review that finished)
   const RESULT_WORDS = { started: 'Confirmed: coding has started.', left_out: 'Left out: it will not be coded.',
-    reading: 'Its date is being read again.', stopped: 'Stopped.',
+    reading: 'Its date is being read again: Show the new list once it has been read.', stopped: 'Stopped.',
     stopping: 'Stopping. A step that is already running finishes; nothing after it starts.' };
   // the outcomes after which a row waits no longer: never sent again by a Confirm or a Read again while still drawn
   const DONE = new Set(['started', 'left_out', 'reading']);
@@ -774,9 +765,7 @@
     '#bulkFiles': ['#bulkSettingsTitle'],
   };
   const PART_FOCUS = {
-    bulkList: ['#bulkPendingTitle'], bulkNotice: ['#bulkPendingTitle'], bulkShow: ['#bulkPendingTitle'],
-    bulkActions: ['#bulkBatchTitle'], bulkBatchHead: ['#bulkBatchTitle'], bulkBatchTable: ['#bulkBatchTitle'],
-    bulkBatchFoot: ['#bulkBatchTitle'], bulkBatch: ['#bulkBatchTitle'], bulkSettings: ['#bulkSettingsTitle'],
+    bulkList: ['#bulkPendingTitle'], bulkBatch: ['#bulkBatchTitle'], bulkSettings: ['#bulkSettingsTitle'],
     bulkChoose: ['#bulkChooseTitle'], bulkGoing: ['#bulkGoingTitle'],
   };
   const VIEW_FOCUS = ['#bulkBatchTitle', '#bulkPendingTitle', '#bulkSettingsTitle', '#bulkChooseTitle', '#bulkViewTitle'];
@@ -797,12 +786,12 @@
   }
 
   function freshUi() {
-    return { entries: [], refused: [], rows: [], pending: [], listed: [], listChanged: false, pendingLoaded: false,
+    return { entries: [], refused: [], rows: [], pending: [], listed: [], pendingLoaded: false,
       listError: '', typed: new Map(), results: new Map(), batch: '', batches: [], busy: false, started: false,
-      stopAsked: false, stopped: '', stopReason: '', perFile: false, insurance: 'unknown', attested: false, error: '',
-      status: '', pendingAt: 0, goingNew: false, canReview: false, billing: null, practice: '', otherPractice: false,
-      batchPractice: '', batchUser: '', record: new Map(), restored: null, keptElsewhere: false, matchNote: '',
-      total: null, batchesWaiting: [], listBatch: '', changedRows: new Set(), going: [] };
+      stopAsked: false, stopped: '', stopReason: '', batchStopped: false, perFile: false, insurance: 'unknown',
+      attested: false, status: '', news: '', pendingAt: 0, canReview: false, billing: null, practice: '',
+      otherPractice: false, batchPractice: '', batchUser: '', record: new Map(), restored: null, keptElsewhere: false,
+      total: null, batchesWaiting: [], listBatch: '', going: [] };
   }
 
   // ``store``: this tab's session storage behind {get, set, remove}, each of a key (browser wiring; none in a test that
@@ -812,7 +801,7 @@
   // moved and nothing scrolls)
   function createBulk({ registry, location: address, random, setTimer, clearTimer, Form, store, wait, clock, screen } = {}) {
     const state = { registry: isRegistry(registry) ? registry : null, ui: freshUi(), slot: null, timer: null,
-      reads: 0, relist: false, registered: false, lastPost: null, drawn: new Map(), lost: null,
+      reads: 0, registered: false, lastPost: null, drawn: new Map(), lost: null, dropped: false,
       // ``act``: the person's act being sent, one at a time, and ``off`` the controls it put out of use (D621's fifth
       // principle); ``serial`` orders the acts' answers against the list's reads (a row's state: the seventh)
       act: null, off: [], serial: 0 };
@@ -887,70 +876,36 @@
       }
     }
 
-    // Whether ``el`` holds a control - a part a refresh never draws again (D621's eighth principle: a press is never lost
-    // to a refresh, PAGE-4's rule everywhere; REFUTE-6's R6-PAGE-6)
-    const CONTROLS = ['button', 'input', 'select', 'a[href]'];
-    function holdsControl(el) {
-      return Boolean(el) && typeof el.querySelector === 'function' && CONTROLS.some(selector => el.querySelector(selector));
-    }
-
-    // The list keeps its place on the screen while the parts above it are drawn again (PAGE-7): the page scrolls by
-    // what they grew or shrank, whenever the list starts above the screen's foot
-    function steady(change) {
-      const list = find('#bulkList');
-      const box = el => (el && typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().top : null);
-      const before = box(list);
-      change();
-      if (before === null || typeof view.scrollBy !== 'function') return;
-      const height = typeof view.height === 'function' ? view.height() : Infinity;
-      const after = box(list);
-      if (after !== null && after !== before && before < height) view.scrollBy(0, after - before);
-    }
-
     // The whole view; or (``part`` 'top') each part of its upper part whose markup changed; or ('list') the list of
-    // dates to confirm alone. A slot that cannot find the parts is drawn whole, or its upper part whole. ``act``: drawn
-    // by the person's own act, not by a poll (refocus)
-    function draw(part, act = true) {
+    // dates to confirm alone - drawn by the person's own acts, never by a read (D626 (A)); a slot that cannot find the
+    // parts is drawn whole. Nothing scrolls the page: steady() is gone (REFUTE-7's R7-PAGE-2, R7-PAGE-4)
+    function draw(part) {
       if (!shown()) return;
       const m = ui();
-      const top = part && !m.otherPractice ? find('#bulkTop') : null;
       if (part === 'list') {
         const list = find('#bulkList');
-        if (list) { replace(list, listMarkup(m)); settle(act); return; }
-      } else if (part === 'top' && top) {
-        const parts = topParts(m);
-        steady(() => {
-          const fresh = new Set();
-          for (const [id, html] of parts) {
-            if (state.drawn.get(id) === html && !fresh.has(INSIDE[id])) continue;
-            const el = find(`#${id}`);
-            // a refresh never draws again a part that holds a control - its words are written in place (inPlace); a
-            // part with none, its words or empty, is drawn (D621's eighth principle)
-            if (!act && (!el || holdsControl(el))) continue;
-            if (!el) {  // a part this slot cannot find: the upper part whole (the person's act)
-              replace(top, topMarkup(m));
-              state.drawn = new Map(parts);
-              return;
-            }
-            replace(el, html);
-            state.drawn.set(id, html);
-            fresh.add(id);
-          }
-          if (!act) inPlace(m);
-        });
-        settle(act);
+        if (list) { replace(list, listMarkup(m)); settle(); return; }
+      } else if (part === 'top' && !m.otherPractice && find('#bulkTop')) {
+        for (const [id, html] of topParts(m)) {
+          if (state.drawn.get(id) === html) continue;
+          const el = find(`#${id}`);
+          if (!el) { replace(find('#bulkTop'), topMarkup(m)); state.drawn = new Map(topParts(m)); break; }
+          replace(el, html);
+          state.drawn.set(id, html);
+        }
+        settle();
         return;
       }
       replace(state.slot, viewMarkup(m));
       state.drawn = new Map(topParts(m));
-      settle(act);
+      settle();
     }
 
-    // What a draw leaves: the focus kept (refocus), and every control it drew while the person's act goes out of use like
-    // the rest until the act's own read is answered (D621's fifth principle; my own attack on repair 6, R6A-6: the
-    // buttons an upload drew as it ended were in use while its read went, and a press there was not taken, unsaid)
-    function settle(act) {
-      refocus(act);
+    // What a draw leaves: the focus led on when the person's act took away the control that had it (refocus), and every
+    // control it drew while the person's act goes out of use like the rest until the act's own read is answered (D621's
+    // fifth principle; my own attack on repair 6, R6A-6)
+    function settle() {
+      refocus(true);
       if (state.act) freeze(state.act === 'upload');
     }
 
@@ -1005,24 +960,26 @@
       m.rows = [...read.values()];
     }
 
-    // Apply the list's answer: true when it was read. A failed read leaves the rows drawn, says so above the list, and is
-    // tried again (PAGE-3); the page's own memory of the person's choices is never changed by a read (PAGE-1)
+    // Apply the list's answer: true when it was read. A failed read leaves the rows drawn, says so in the status place, and
+    // is tried again (PAGE-3); the page's own memory of the person's choices is never changed by a read (PAGE-1). The
+    // batches going are the person's own in every practice, so another practice's answer gives them too (REFUTE-7's
+    // R7-READS-5: they were dropped there, and the page read every 5 s for good)
     function applyList(m, answer) {
       const list = answer?.status === 200 ? readList(answer.body) : null;
       if (!list) {
         m.listError = answer?.status === 0 ? LIST_OFFLINE : LIST_FAILED;
         return false;
       }
+      m.going = list.going;
+      m.listError = '';
       if (m.practice && list.workspace && list.workspace !== m.practice) {
         m.otherPractice = true;
         return false;
       }
       m.otherPractice = false;  // the page's own practice again: its list comes back
-      m.listError = '';
       m.pendingLoaded = true;
       m.pending = list.rows;
       m.pendingAt = (state.serial += 1);  // the rows' states as of now (applyUse)
-      m.going = list.going;
       if (!m.listBatch) {
         m.total = list.total;
         m.batchesWaiting = list.batches;
@@ -1030,51 +987,44 @@
       return true;
     }
 
-    // Read the batch and the waiting list again; an answer is applied only when no later read was asked meanwhile
-    // (REFUTE-3's PAGE-1). The list is drawn again only by the read the person's act asked for (``relist``: the view
-    // opened, Show, a batch chosen, a Confirm) - nothing in it could be touched meanwhile (D621's fifth principle) - or
-    // by a refresh into a list part that holds no control (the eighth); otherwise its changed rows are marked in place,
-    // Show offered (OC4). An act's read is waited for ACT_MS at most; no refresh runs while an act goes. {read, answer}
-    async function refresh(poll = false, relist = false) {
+    // Read the batch and the list again, applied only if no later read was asked (REFUTE-3's PAGE-1). A read draws
+    // nothing (D626 (A)): words in places of one line, controls in use or not, what changed said in the status place;
+    // only the person's act draws what it read (``draws``: 'list', 'view'), waited for ACT_MS at most. {read, answer}
+    async function refresh(poll = false, draws = '') {
       if (poll && state.act) return { read: false, answer: null };
-      if (relist) { state.relist = true; stopPolling(); }
+      if (draws) stopPolling();  // a read the person's act draws: no 5 s read asked meanwhile (R4A-3)
       state.reads += 1;
       const number = state.reads;
       const m = ui();
       const late = { asked: [], batches: [], list: { status: -1, body: null } };
       const { asked, batches, list } = await (poll ? readAll(true) : within(readAll(false), ACT_MS, late));
       if (number !== state.reads || ui() !== m) return { read: false, answer: null };
-      const relisting = state.relist;
-      state.relist = false;
       applyBatches(m, asked, batches);
       const read = applyList(m, list);
-      // another practice now (PAGE-9): the person's act draws the view as it is; a refresh only says so
-      if (m.otherPractice && !poll) {
-        if (!m.entries.length) { draw(''); return { read, answer: list }; }
-        if (m.listed.length) { m.listed = []; draw('list'); }
+      if (read && (draws === 'view' || draws === 'list')) {  // a read that failed draws nothing (R4-PAGE-1)
+        m.listed = m.pending.filter(row => row.state === WAITING);
+        for (const row of m.listed) if (DONE.has(m.results.get(row.id)?.outcome)) m.results.delete(row.id);  // back again
+        draw(draws === 'view' ? '' : 'list');
       }
-      const waiting = m.pending.filter(row => row.state === WAITING);
-      if (read && (relisting || !m.listed.length) && (!poll || !holdsControl(find('#bulkList')))) {
-        m.listed = waiting;
-        m.listChanged = false;
-        m.changedRows = new Set();
-        for (const row of waiting) if (DONE.has(m.results.get(row.id)?.outcome)) m.results.delete(row.id);  // back again
-        draw('list', !poll);
-      } else if (read) {
-        // a drawn row the server now has otherwise - another date, another reason, read again, gone - or a row not
-        // drawn: the list has changed, and each drawn row that did is marked in place (REFUTE-4's R4-PAGE-3)
-        const now = new Map(waiting.map(row => [row.id, rowShows(row)]));
-        m.changedRows = new Set(m.listed.filter(row => now.get(row.id) !== rowShows(row)).map(row => row.id));
-        m.listChanged = m.changedRows.size > 0 || waiting.some(row => !m.listed.some(drawnRow => drawnRow.id === row.id));
-        markChanged(m);
-      }
-      // a batch going the card does not show: said, its Stop drawn by the person's next act (a refresh adds no control)
-      const goingPart = find('#bulkGoing');
-      m.goingNew = poll && holdsControl(goingPart) && goingShown(m).some(item => !goingPart.querySelector?.(`[data-going-words="${item.batch}"]`));
-      draw('top', !poll);
+      inPlace(m);
+      m.news = newsText(m);
+      showStatus(m);
       applyUse(m);
       schedule();
       return { read, answer: list };
+    }
+
+    // What changed that the page does not show, for the status place beside the last act's words (D626 (A)): another
+    // practice now, a list that could not be read, dates to confirm that changed since they were drawn, a batch going
+    // the card does not show
+    function newsText(m) {
+      const waiting = m.pending.filter(row => row.state === WAITING);
+      const drawn = new Map(m.listed.map(row => [row.id, rowShows(row)]));
+      const changed = m.pendingLoaded && (waiting.length !== drawn.size || waiting.some(row => drawn.get(row.id) !== rowShows(row)));
+      const card = find('#bulkGoing');
+      const unseen = goingShown(m).some(item => !card?.querySelector?.(`[data-going="${item.batch}"]`));
+      return [m.otherPractice ? (m.entries.length ? OTHER_PRACTICE_BUSY : OTHER_PRACTICE) : '', m.listError,
+        !m.otherPractice && changed ? CHANGED_TEXT : '', unseen ? GOING_NEW : ''].filter(Boolean).join(' ');
     }
 
     // Each drawn row's outcome at the person's confirm, written in place as soon as it is answered: a list that then
@@ -1092,33 +1042,21 @@
       }
     }
 
-    // Each drawn row's mark of a change, shown or hidden in place: no row is drawn again (P-REDRAW)
-    function markChanged(m) {
-      const list = find('#bulkList');
-      if (!list || typeof list.querySelectorAll !== 'function') return;
-      for (const mark of list.querySelectorAll('[data-changed]')) mark.hidden = !m.changedRows.has(mark.getAttribute('data-changed'));
-    }
-
-    // A refresh's words in the parts that hold controls, written in place (D621's eighth principle): each file's row of
-    // the batch's table - its document's link shown once known, the earlier document's too - and each batch going
+    // A read's words, in places whose size never changes (D626 (A)): each file's state in its row of the batch's table
+    // (one line), its name's link once its document is known, and each going batch's counts (one line)
     function inPlace(m) {
       const rowsById = new Map(m.rows.map(row => [row.id, row]));
       m.entries.forEach((entry, index) => {
-        const place = name => find(`[data-${name}="${index}"]`);
-        const label = entryLabel(entry, rowsById);
-        const [plain, link, words, earlier, row] = [place('label'), place('link'), place('words'), place('earlier'), place('entry')];
-        if (plain) { plain.textContent = label; plain.hidden = Boolean(entry.id); }
-        if (link) {
-          link.textContent = label;
-          if (entry.id) { link.setAttribute('href', docHref(entry.id)); link.hidden = false; }
-        }
-        if (words) words.innerHTML = entryWords(entry, m, rowsById);
-        if (earlier && typeof entry.earlier === 'string' && entry.earlier) { earlier.setAttribute('href', docHref(entry.earlier)); earlier.hidden = false; }
+        const [words, link, row] = [find(`[data-words="${index}"]`), find(`[data-link="${index}"]`), find(`[data-entry="${index}"]`)];
+        const said = entryWords(entry, m, rowsById);
+        if (words && words.textContent !== said) { words.textContent = said; words.setAttribute('title', said); }
+        const target = docHref(entry.id || (typeof entry.earlier === 'string' ? entry.earlier : ''));
+        if (link && target && link.getAttribute('href') !== target) link.setAttribute('href', target);
         if (row) row.setAttribute('data-status', entry.status);
       });
       for (const place of find('#bulkGoing')?.querySelectorAll?.('[data-going-words]') || []) {
         const item = m.going.find(going => going.batch === place.getAttribute('data-going-words'));
-        place.textContent = item ? goingText(item, m.practice) : GOING_ENDED;
+        place.textContent = item ? goingCounts(item) : GOING_ENDED;
       }
     }
 
@@ -1130,40 +1068,44 @@
         && !(result && DONE.has(result.outcome) && result.at > m.pendingAt);
     }
 
-    // Each drawn row's controls - its box, Leave out, its readings' dates - in use or not by its state, in place, after
-    // every read and every act (D621's seventh principle; REFUTE-6's R6-PAGE-3: a done row's dates re-opened its box,
-    // R6-PAGE-5: a row read again stayed out of use once its read ended): a row back waiting once its read ended is in
-    // use again, its "being read again" taken back; Leave out ticked keeps the box out of use; a read never puts the
-    // focused control out of use (the browser would put the focus on the body - the first)
-    function applyUse(m) {
+    // Each row's controls by its state, and the batch's buttons by how it stands - only put in use or out, never drawn
+    // (D621's seventh principle, D626 (A)). The focused control stays in use (the first): a focused box takes no typing
+    // (R6A-3) until the focus leaves it (``focused``: where the focus goes - REFUTE-7's R7-PAGE-8)
+    function applyUse(m, focused = typeof view.active === 'function' ? view.active() : null) {
+      if (state.act) return;
+      const actions = find('#bulkActions');
+      for (const [action] of BATCH_BUTTONS) {
+        const button = actions?.querySelector?.(`[data-bulk="${action}"]`);
+        if (button && button !== focused) button.disabled = !batchUse(m, action);
+      }
       const list = find('#bulkList');
-      if (state.act || !list || typeof list.querySelectorAll !== 'function') return;
-      const active = typeof view.active === 'function' ? view.active() : null;
+      if (!list || typeof list.querySelectorAll !== 'function') return;
       for (const item of list.querySelectorAll('li[data-pending]')) {
         const id = item.getAttribute('data-pending');
-        const result = m.results.get(id);
-        if (result?.outcome === 'reading' && result.at < m.pendingAt && m.pending.some(row => row.id === id && row.state === WAITING)) {
-          m.results.delete(id);
-          const place = item.querySelector('[data-result]');
-          if (place) { place.textContent = ''; place.removeAttribute?.('data-outcome'); place.hidden = true; }
-        }
         const use = inUse(m, id);
         const leave = item.querySelector('input[data-bulk-leave]');
         for (const el of [...item.querySelectorAll('input'), ...item.querySelectorAll('button')]) {
           const off = !use || (el.hasAttribute('data-bulk-date') && leave?.checked === true);
-          // the focused box of a row that waits no more takes no typing, the focus kept on it (my own attack, R6A-3)
-          if (off && el === active) { if (!use && el.hasAttribute('data-bulk-date')) el.readOnly = true; continue; }
+          if (off && el === focused) { if (!use && el.hasAttribute('data-bulk-date')) el.readOnly = true; continue; }
           if (el.disabled !== off) el.disabled = off;
           if (!off && el.readOnly) el.readOnly = false;
         }
       }
     }
 
-    // The status place's words (D621's sixth principle), kept with the page's memory so a view drawn anew shows them
+    // The status place's words (D621's sixth principle), kept with the page's memory so a view drawn anew shows them: an
+    // act's own words replace what was said before; a read adds what changed (newsText); files dropped while an act went
+    // are said once, during it and after it (REFUTE-7's R7-PAGE-5)
     function say(m, words) {
       m.status = text(words);
+      m.news = '';
+      showStatus(m);
+    }
+
+    function showStatus(m) {
+      const words = [m.status, m.news, state.dropped ? (state.act ? DROP_WAIT : DROP_AFTER) : ''].filter(Boolean).join(' ');
       const place = find('#bulkStatus');
-      if (place) place.textContent = m.status;
+      if (place) place.textContent = words;
       else if (state.slot && typeof state.slot.querySelector !== 'function') draw();  // a slot that cannot be read: whole
     }
 
@@ -1193,11 +1135,13 @@
     }
 
     // The person's act (``kind``): one at a time, its words said while it is sent, every control out of use until its own
-    // read has drawn what it changed - then in use again as their states say (D621's fifth and seventh principles)
+    // read has drawn what it changed - then in use again as their states say (D621's fifth and seventh principles). A
+    // view drawn anew meanwhile for another practice is read once it ends (my own attack on repair 6, R6A-7)
     async function act(kind, words, run) {
       const m = ui();
       if (state.act) return undefined;  // never reached from the page: every control is out of use while one goes
       state.act = kind;
+      state.dropped = false;
       state.reads += 1;  // a read already on its way is dropped: the act's own read is the one applied
       stopPolling();
       freeze(kind === 'upload');
@@ -1207,11 +1151,18 @@
       } finally {
         for (const el of state.off.splice(0)) if (el.isConnected !== false) el.disabled = false;
         state.act = null;
-        // a view drawn anew meanwhile (another practice) waited for this act's read, which was the old view's: it is
-        // read now (my own attack on repair 6, R6A-7: left "Loading...", nothing read and no poll)
-        if (ui() === m) { applyUse(m); schedule(); } else if (shown()) refresh(false, true);
+        if (ui() === m) { applyUse(m); showStatus(m); schedule(); } else if (shown()) open();
       }
       return undefined;
+    }
+
+    // The view opened - the person's act (D626 (A)): nothing in use until its own read has drawn it (a press or a date
+    // typed before that read would be drawn over: REFUTE-7's R7-PAGE-3), then nothing said but what changed
+    function open() {
+      return act('open', OPEN_TEXT, async m => {
+        await refresh(false, 'view');
+        if (ui() === m) { m.status = ''; showStatus(m); }
+      });
     }
 
     function renderView(slot) {
@@ -1241,7 +1192,7 @@
       draw();
       // an act still going (the person came back to the view): its controls drawn out of use, its read the one to come
       if (state.act) return undefined;
-      return refresh(false, true);
+      return open();
     }
 
     // The files chosen. After a kept batch was offered, the files go on in that batch (PAGE-10: whether or not any of
@@ -1253,7 +1204,7 @@
       const picked = pickFiles(list, m.insurance, random);
       for (const entry of picked.files) entry.h = fingerprint(entry.file);
       const restored = m.restored;
-      m.matchNote = '';
+      let matchNote = '';
       if (restored) {
         m.batch = restored.batch;
         m.batchPractice = restored.practice;
@@ -1272,21 +1223,23 @@
         m.perFile = given.size > 1;
         if (given.size === 1) m.insurance = [...given][0];
         if (!m.perFile) for (const entry of picked.files) if (entry.status === 'waiting') entry.insurance = m.insurance;
-        if (picked.files.length && !matched.length) m.matchNote = NOT_MATCHED_TEXT;
+        if (picked.files.length && !matched.length) matchNote = NOT_MATCHED_TEXT;
       }
       m.restored = null;
       m.entries = picked.files;
       m.refused = picked.refused;
-      m.error = '';
       m.stopped = '';
       draw('top');
+      const left = picked.refused.length;
+      say(m, [left ? `${left} file${left === 1 ? ' was' : 's were'} not taken: each is listed with why.` : '', matchNote].filter(Boolean).join(' '));
     }
 
     function upload() {
       const m = ui();
       if (state.act || m.busy) return undefined;
-      if (!m.entries.length) { m.error = NONE_CHOSEN; draw('top'); return undefined; }
-      if (!m.attested) { m.error = NOT_ATTESTED; draw('top'); return undefined; }
+      // its refusals said in the status place, as every act's are (D626 (B); REFUTE-7's R7-PAGE-6)
+      if (!m.entries.length) { say(m, NONE_CHOSEN); return undefined; }
+      if (!m.attested) { say(m, NOT_ATTESTED); return undefined; }
       const n = toSend(m.entries);
       return act('upload', `Uploading ${n} file${n === 1 ? '' : 's'}…`, () => sendFiles(m));
     }
@@ -1299,7 +1252,6 @@
       if (!m.batch) { m.batch = newKey(random); m.batchPractice = m.practice; m.batchUser = text(session()?.user?.id); }
       if (!m.batches.includes(m.batch)) m.batches.push(m.batch);
       if (!m.perFile) for (const entry of m.entries) if (entry.status === 'waiting') entry.insurance = m.insurance;
-      m.error = '';
       m.stopped = '';
       m.stopReason = '';
       m.started = true;
@@ -1323,8 +1275,8 @@
         }
         entry.status = 'uploading';
         entry.batch = m.batch;
-        draw('top', false);
-        say(m, summaryText(m.entries, true));
+        inPlace(m);
+        say(m, m.stopAsked ? STOPPING_TEXT : summaryText(m.entries, true));
         state.lastPost = nowMs();
         const answer = await within(state.registry.api(UPLOAD_URL, { method: 'POST', form: uploadForm(entry, m.batch, m.batchPractice, Form) }), UPLOAD_MS);
         if (ui() !== m) return;
@@ -1356,12 +1308,16 @@
         entry.again = false;
         note(entry);
         keep();
-        draw('top', false);
+        inPlace(m);
       }
       m.busy = false;
       m.stopAsked = false;
-      draw('top');
-      say(m, m.stopped || summaryText(m.entries, false));
+      inPlace(m);
+      // the upload's end draws nothing (D626 (A); REFUTE-7's R7-PAGE-3): said in the status place, its own Stop out of
+      // use at once, the other buttons once its read is answered (act)
+      const own = find('#bulkActions')?.querySelector?.('[data-bulk="stop"]');
+      if (own) own.disabled = true;
+      say(m, [summaryText(m.entries, false), missingText(m.entries)].filter(Boolean).join(' '));
       await refresh();
     }
 
@@ -1412,11 +1368,12 @@
 
     // Send ``items`` (the person's own act, ``kind`` 'confirm', 'again' or 'stop'), waited for ACT_MS at most: what became
     // of each is written in place - in its row of the list, in its file's row of the batch - and said in the status place
-    // in the act's own words, its failure too (D621's sixth principle); only a Confirm draws the list again
-    async function send(items, kind) {
+    // in the act's own words, its failure too (D621's sixth principle); only a Confirm draws the list again (D626 (A)).
+    // ``about``: the batch a Stop is of, named before its words (REFUTE-7's R7-PAGE-9, R7-MONEY-2). The answer, returned
+    async function send(items, kind, about = '') {
       const m = ui();
       const answer = await within(state.registry.api(DATES_URL, { method: 'POST', json: { items } }), ACT_MS);
-      if (ui() !== m) return;
+      if (ui() !== m) return answer;
       if (answer.status === 200) {
         const fresh = readResults(answer.body);
         const at = (state.serial += 1);
@@ -1426,9 +1383,10 @@
           if (result.outcome !== 'refused' && result.outcome !== 'stopped') m.typed.delete(id);
         }
         markResults(m);
-        say(m, outcomeText(kind, fresh, answer.body));
-      } else say(m, failureText(kind, answer));
-      await refresh(false, kind === 'confirm');
+        say(m, `${about}${outcomeText(kind, fresh, answer.body)}`);
+      } else say(m, `${about}${failureText(kind, answer)}`);
+      await refresh(false, kind === 'confirm' ? 'list' : '');
+      return answer;
     }
 
     // Confirm the rows the person has in front of them (ui.listed) that are in use, each as they see it now - never a row
@@ -1467,35 +1425,42 @@
       const now = seen();
       const items = m.listed.filter(row => row.state === WAITING && row.again && inUse(m, row.id)).filter(row => {
         const chosen = now.get(row.id) || chosenDate(row, m.typed);
-        return !chosen.leave && (chosen.date || '') === (row.suggested ? row.suggested.date : '');
+        return !chosen.leave && (chosen.date || '') === chosenDate(row, new Map()).date;  // as filled in (R7-MONEY-1)
       }).map(row => ({ id: row.id, read_again: true }));
       if (!items.length) { say(m, READ_NONE); return undefined; }
       return act('again', `Asking for ${items.length === 1 ? 'that date' : `those ${items.length} dates`} to be read again…`, () => send(items, 'again'));
     }
 
-    // Stop this batch (a batch uploaded by mistake: REFUTE-3's Q3-S1): the server's one Stop of each batch this view sent
-    // files in - every file of it still being read, coded, or held for a paused reading, decided under each file's lock,
-    // and the batch's later files refused (D612's third principle, D621's ninth) - pressed, it is the server's to answer
+    // Stop this batch (REFUTE-3's Q3-S1): the server's one Stop of each batch this view sent files in, its later files
+    // refused (D612's third principle, D621's ninth); answered, nothing is offered to upload more of it (R7-READS-6)
     function stopReads() {
       const m = ui();
       if (state.act || m.busy || !m.canReview) return undefined;
       const batches = [...new Set([...m.batches, m.batch])].filter(batch => UUID.test(batch));
       if (!batches.length) return undefined;
-      return act('stop', 'Stopping this batch…', () => send(batches.map(batch => ({ batch, stop: true })), 'stop'));
+      return act('stop', 'Stopping this batch…', async () => {
+        const answer = await send(batches.map(batch => ({ batch, stop: true })), 'stop', 'This batch: ');
+        if (answer?.status === 200) m.batchStopped = true;
+      });
     }
 
-    // A batch going's Stop, in whichever practice of the person's it is (REFUTE-6's R6-MONEY-2): the server decides
+    // A batch going's Stop, in whichever practice of the person's it is (REFUTE-6's R6-MONEY-2): the server decides; the
+    // batch named in what is said (REFUTE-7's R7-PAGE-9, R7-MONEY-2)
     function stopBatch(batch) {
       if (state.act || !UUID.test(text(batch))) return undefined;
-      return act('stop', 'Stopping the batch…', () => send([{ batch, stop: true }], 'stop'));
+      const m = ui();
+      const item = m.going.find(going => going.batch === batch);
+      const name = item ? `the ${goingName(item, m.practice, true)}` : 'the batch';
+      return act('stop', `Stopping ${name}…`, () => send([{ batch, stop: true }], 'stop', item ? `The ${goingName(item, m.practice, true)}: ` : ''));
     }
 
-    // Show the new list, or another batch's list: the person's act - the list drawn as the server has it now, said
+    // Show the new list, or another batch's list: the person's act - the view drawn as the server has it now, said
     function show() {
       if (state.act) return undefined;
       return act('show', 'Reading the list again…', async m => {
-        const { read, answer } = await refresh(false, true);
-        if (ui() === m && answer) say(m, read ? ACTS.show.none : m.otherPractice ? OTHER_PRACTICE_BUSY : failureText('show', answer));
+        const { read, answer } = await refresh(false, 'view');
+        // another practice now: the batch's sentence only where the page holds a batch (REFUTE-7's R7-PAGE-7)
+        if (ui() === m && answer) say(m, read ? ACTS.show.none : m.otherPractice ? (m.entries.length ? OTHER_PRACTICE_BUSY : OTHER_PRACTICE) : failureText('show', answer));
       });
     }
 
@@ -1515,17 +1480,24 @@
       const action = button.getAttribute('data-bulk');
       if (action === 'upload') upload();
       else if (action === 'stop') {
-        if (m.busy && !m.stopAsked) { m.stopAsked = true; draw('top'); }
+        // Stop after this file: put out of use in place and said - nothing drawn (D626 (A)), the focus led to the status
+        // place first (the first principle)
+        if (m.busy && !m.stopAsked) {
+          m.stopAsked = true;
+          if (typeof view.active === 'function' && view.active() === button) find('#bulkStatus')?.focus?.({ preventScroll: true });
+          button.disabled = true;
+          say(m, STOPPING_TEXT);
+        }
       } else if (action === 'retry') retry();
       else if (action === 'again') uploadAgain();
       else if (action === 'stopreads') stopReads();
       else if (action === 'stopbatch') stopBatch(button.getAttribute('data-batch'));
       else if ((action === 'clear' || action === 'forget') && !m.busy && !state.act) {
         forget();
-        const left = { pending: m.pending, listed: m.listed, listChanged: m.listChanged, pendingLoaded: m.pendingLoaded,
-          typed: m.typed, practice: m.practice, canReview: m.canReview, total: m.total, batchesWaiting: m.batchesWaiting,
-          listBatch: m.listBatch, billing: m.billing, changedRows: m.changedRows, going: m.going, results: m.results,
-          pendingAt: m.pendingAt, status: m.status };
+        const left = { pending: m.pending, listed: m.listed, pendingLoaded: m.pendingLoaded, typed: m.typed,
+          practice: m.practice, canReview: m.canReview, total: m.total, batchesWaiting: m.batchesWaiting,
+          listBatch: m.listBatch, billing: m.billing, going: m.going, results: m.results, pendingAt: m.pendingAt,
+          status: m.status, news: m.news };
         state.ui = Object.assign(freshUi(), left);
         draw('top');
       } else if (action === 'pick') {
@@ -1604,9 +1576,16 @@
     function onDrop(event) {
       if (!shown() || !event.target.closest?.('.bulk-drop')) return;
       event.preventDefault?.();
-      // files dropped while an act goes are not taken - said beside the act's words (my own attack, R6A-1)
-      if (state.act) { say(ui(), `${ui().status} ${DROP_WAIT}`); return; }
+      // files dropped while an act goes are not taken: said once while it goes, and once it has been answered (my own
+      // attack on repair 6, R6A-1; REFUTE-7's R7-PAGE-5: a drop said again each time, then not at all)
+      if (state.act) { state.dropped = true; showStatus(ui()); return; }
       if (!ui().busy && !ui().started) chooseFiles(event.dataTransfer?.files);
+    }
+
+    // A row's control kept in use only while it held the focus (the first principle) is out of use once the focus leaves
+    // it, whether or not a read comes after (REFUTE-7's R7-PAGE-8: with none, it stayed in the tab order for good)
+    function onFocusOut(event) {
+      if (shown() && state.slot.contains?.(event.target)) applyUse(ui(), event.relatedTarget || null);
     }
 
     function start(page) {
@@ -1621,27 +1600,29 @@
         page.addEventListener('input', event => { if (event.target?.hasAttribute?.('data-bulk-date')) onChange(event); });
         page.addEventListener('drop', onDrop);
         page.addEventListener('dragover', event => { if (event.target.closest?.('.bulk-drop')) event.preventDefault?.(); });
+        page.addEventListener('focusout', onFocusOut);
       }
       return true;
     }
 
     return { state, start, renderView, refresh, upload, retry, uploadAgain, confirm, readAgain, stopReads, stopBatch, show,
-      chooseFiles, onClick, onChange, onDrop };
+      chooseFiles, onClick, onChange, onDrop, onFocusOut };
   }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       escapeHtml, dayText, sizeText, newKey, fingerprint, pickFiles, uploadForm, batchRecord, readRecord, outcome,
-      summaryText, readRow, readList, reasonText, dateMarkup, entryMarkup, batchHeadMarkup, batchFootMarkup, actionsMarkup, restoredText,
-      chooserMarkup, settingsMarkup, chosenDate, pendingMarkup, viewMarkup, confirmItems, readResults, confirmedText,
-      billingText, controlKey, createBulk, isRegistry, freshUi, VIEW, VIEW_TITLE, UPLOAD_URL, LIST_URL, DATES_URL,
-      MAX_FILES, MAX_BYTES, POLL_MS, PACE_MS, STORE_KEY, STORE_MS, REASONS, NOT_READ_TEXT, PDF_ONLY, TOO_LARGE,
-      TOO_MANY, EMPTY, OFFLINE_TEXT, SESSION_TEXT, OUTDATED_TEXT, STOPPED_TEXT, STOPPING_TEXT, ALREADY_TEXT, BUSY_TEXT,
-      READ_ONLY, CONFIRM_NONE, NOT_ATTESTED, NONE_CHOSEN, FORGET_TEXT, REST_TEXT, CHANGED_TEXT, SHOW_TEXT, AGAIN_TEXT,
-      STOP_READS_TEXT, LIST_OFFLINE, LIST_FAILED, CONFIRM_OFFLINE, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT,
-      NOT_MATCHED_TEXT, AGAIN_NOTE, BAD_DATE_TEXT, SOURCES, READS, topMarkup, topParts, toSend, CHECK_NOTE,
-      ROW_CHANGED_TEXT, rowShows, goingMarkup, RESULT_WORDS, ACT_MS, UPLOAD_MS, ACTS, UPLOAD_LATE, READ_NONE, GOING_ENDED,
-      GOING_NEW, outcomeText, failureText, statusMarkup, batchTableMarkup,
+      summaryText, missingText, readRow, readList, reasonText, dateText, entryWords, entryMarkup, batchMarkup,
+      batchTableMarkup, actionsMarkup, batchUse, BATCH_BUTTONS, restoredText, chooserMarkup, settingsMarkup, chosenDate,
+      pendingMarkup, viewMarkup, confirmItems, readResults, confirmedText, billingText, controlKey, createBulk, isRegistry,
+      freshUi, VIEW, VIEW_TITLE, UPLOAD_URL, LIST_URL, DATES_URL, MAX_FILES, MAX_BYTES, POLL_MS, PACE_MS, STORE_KEY,
+      STORE_MS, REASONS, NOT_READ_TEXT, PDF_ONLY, TOO_LARGE, TOO_MANY, EMPTY, OFFLINE_TEXT, SESSION_TEXT, OUTDATED_TEXT,
+      STOPPED_TEXT, STOPPING_TEXT, ALREADY_TEXT, BUSY_TEXT, READ_ONLY, CONFIRM_NONE, NOT_ATTESTED, NONE_CHOSEN, FORGET_TEXT,
+      CHANGED_TEXT, SHOW_TEXT, AGAIN_TEXT, STOP_READS_TEXT, LIST_OFFLINE, LIST_FAILED, CONFIRM_OFFLINE, OTHER_PRACTICE,
+      OTHER_PRACTICE_BUSY, OTHER_KEPT, NOT_MATCHED_TEXT, AGAIN_NOTE, BAD_DATE_TEXT, SOURCES, READS, topMarkup, topParts,
+      toSend, CHECK_NOTE, rowShows, goingMarkup, goingName, goingCounts, RESULT_WORDS, ACT_MS, UPLOAD_MS, ACTS, UPLOAD_LATE,
+      READ_NONE, GOING_ENDED, GOING_NEW, DROP_WAIT, DROP_AFTER, OPEN_TEXT, GONE_TEXT, outcomeText, failureText,
+      statusMarkup,
     };
   }
 
@@ -1653,6 +1634,6 @@
       setTimer: (fn, ms) => window.setTimeout(fn, ms), clearTimer: id => window.clearTimeout(id),
       store: { get: key => tab().getItem(key), set: (key, value) => tab().setItem(key, value), remove: key => tab().removeItem(key) },
       wait: ms => new Promise(resolve => window.setTimeout(resolve, ms)), clock: () => Date.now(),
-      screen: { active: () => document.activeElement, height: () => window.innerHeight, scrollBy: (x, y) => window.scrollBy(x, y) } }).start(document);
+      screen: { active: () => document.activeElement } }).start(document);
   }
 }

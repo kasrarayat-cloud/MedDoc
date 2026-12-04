@@ -55,8 +55,10 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # act at a time with its timeout and its own words in a status place always there, a row's controls following its state,
 # no refresh drawing a part that holds a control - the batch's table and the going card written in place) - 30,926 B
 # with the page's repair, 31,171 B at this repair's head (its own attack: R6A-1..3), from 28,237 B at fdc035415, the
-# same instrument.
-BUDGETS = {'bulk.js': 32000, 'bulk.css': 2000}
+# same instrument; and 32,000 -> 31,500 B with repair 7 (REFUTE-7 and the lead's D626: the page static between the
+# person's acts - steady(), the notices, the row's change mark, the batch head and foot, a read's every draw deleted;
+# the page smaller) - 31,208 B at this repair's head, from 31,435 B at e3b860265 (105,848 B raw, from 108,265 B).
+BUDGETS = {'bulk.js': 31500, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
     "names every file not uploaded",
@@ -96,7 +98,7 @@ NAMED_TESTS = (
     'PAGE-4: Stop after this file is never replaced while the files go, so a press on it is never lost',
     'PAGE-5 (page): a list that shows fewer documents than wait says so, and reaches the others by their batch',
     'PAGE-6 (page): a date offered beside the box carries what the pages said of its event',
-    'PAGE-7: the list keeps its place on the screen while the batch above it grows',
+    'PAGE-7, restated by D626 (A): the list keeps its place - a read draws nothing above it, and the page never scrolls',
     "PAGE-8: each row's date box and Leave out are named by their document, and the person's acts keep the focus",
     'PAGE-9: another practice mid-batch leaves the batch on the screen, sending; a batch of another practice is kept',
     'PAGE-10: files chosen after a kept batch is offered go on in it, whether or not their fingerprints match',
@@ -120,7 +122,7 @@ NAMED_TESTS = (
     'R4-PAGE-1: "Show the new list" whose read failed leaves the rows as they are until the person asks again',
     'R4-PAGE-2: Leave out ticked, the list drawn again, Leave out unticked - the box shows the new suggestion, and Confirm '
     'sends it',
-    'R4-PAGE-3: a drawn row read again with another date keeps the notice, and the row says it changed - in place',
+    'R4-PAGE-3, restated by D626 (A): a drawn row read again with another date keeps the list said changed - the row never drawn again nor marked',
     "R4-PAGE-6: an act whose own control goes puts the focus on what comes next - never the page's body",
     "R4-PAGE-6: a 5 s read that draws the batch's table again keeps the focus on the link that had it",
     "R4-PAGE-4: a document a read showed moving, gone since, is said gone - and the reads and the batch's Stop end",
@@ -173,7 +175,22 @@ NAMED_TESTS = (
     "D621 fifth principle (sweep): from every act's press until its answer every control of the view is out of use - an upload's own Stop apart - the status place says which act is sent, and an act not answered in time is said",
     "D621 sixth principle (sweep): every act's outcome and failure is said in its own words, in a status place that is always there",
     "D621 seventh principle (sweep): a row's controls follow its state alone - none in use on a row done, its readings' dates included; in use again the moment its read ends",
-    'D621 eighth principle (sweep): no refresh draws again a part that holds a control - every control before a 5 s read is the same element after it, its words written in place',
+    # the lead's D626 (A) and (B): the page static between the person's acts, every refusal in the status place
+    "D626 (A) (sweep): nothing but the person's own act changes the page - every 5 s read and every act's read leaves every element, its attributes and its words as they were, but the words of the places of one line and the status place, and nothing scrolls",
+    "D626 (B) (sweep): every refusal of an act - the page's own as much as the server's - is said in the status place",
+    # refutation 7 (the multi-lens workflow on e3b860265)
+    'R7-PAGE-1: a 5 s read that finds a drawn row changed - its suggestion superseded, or gone - leaves every row as drawn: no mark grows a row, a press lands where it was aimed',
+    'R7-PAGE-2: a 5 s read that finds the list changed, or a batch going the card does not show, draws nothing above the list - every Stop where it was, a press on one stops that batch',
+    "R7-PAGE-3: nothing typed in a row is drawn over - the view's own read holds every control until it has drawn the view, and an upload's end draws nothing in the list",
+    "R7-PAGE-6: an upload refused - no file chosen, the documents not attested - is said in the status place, as every act's refusal is",
+    "R7-READS-2: in another practice a 5 s read draws nothing - the batch's Stop stays the element it was, and a press on it is sent",
+    'R7-PAGE-5: files dropped while an act goes are said once, and still said once it is answered',
+    'R7-PAGE-7: Show the new list in another practice, with no batch on the page, says the page is of another practice - never a batch',
+    'R7-PAGE-8: a focused box a read found done takes no typing - and once the focus leaves it, it is out of use, with no read after',
+    'R7-PAGE-9 and R7-MONEY-2 (page): two batches going from one day are told apart - their time, their files, each Stop named by its batch, the answer naming it',
+    "R7-READS-5: in another practice the page stops reading once nothing of the person's batches is read or coded",
+    "R7-READS-6 and R7-MONEY-3: once the batch is stopped - by the person's own Stop, or a file refused for it - nothing is offered that its stop would refuse",
+    'R7-MONEY-1: a row whose reading the person stopped is filled in with nothing - a Confirm for another row never sends it, and its suggested date is one to pick',
     # my own attack on repair 6 (REPAIR-6.md section 5)
     'R6A-7: a view drawn anew for another practice while an act went is read once the act ends - never left loading',
     'R6A-6: the buttons an upload draws as it ends are out of use until its own read is answered - a Stop pressed then is not taken unsaid',
@@ -216,6 +233,13 @@ class ScriptRuleTests(SimpleTestCase):
         script = source(SCRIPT)
         self.assertTrue(script.startswith("'use strict';\n"))
         self.assertEqual(re.findall(r'(?m)^[^\s/].*$', script), ["'use strict';", '{', '}'])
+
+    def test_the_script_scrolls_nothing(self):
+        # D626 (A): nothing but the person's own act changes the page, and nothing scrolls it - no scrollTo, scrollBy,
+        # scrollIntoView, nor a scroll position written (REFUTE-7's R7-PAGE-2 and R7-PAGE-4: steady() scrolled the page,
+        # moving the going card's Stops under the pointer and opening the view past its own heading)
+        script = re.sub(r'//[^\n]*', '', source(SCRIPT))
+        self.assertIsNone(re.search(r'\bscroll(?:To|By|IntoView)\b|\bscroll(?:Top|Left|X|Y)\s*=(?!=)', script))
 
     def test_the_script_holds_no_regular_expression_look_behind(self):
         self.assertIsNone(re.search(r'\(\?<[=!]', source(SCRIPT)))
@@ -285,12 +309,31 @@ class StylesheetTests(SimpleTestCase):
         # the status place sits at the screen's foot once it says something (D621's sixth principle): a control the focus
         # moves to is scrolled to above it, never under it - WCAG 2.2's 2.4.11 (my own attack on repair 6, R6A-4: tabbing
         # down a list of 30 in Chromium 147 left 3 of 60 focused controls wholly under it at 1280x800, 22 at 320x568)
+        # (repair 7: the status place with Show the new list, at the screen's foot always - D626 (A))
         styles = re.sub(r'/\*.*?\*/', '', source(STYLES), flags=re.S)
-        self.assertRegex(styles, r'\.bulk-status:not\(:empty\)\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;')
-        padding = re.search(r'html:has\(\.bulk-status:not\(:empty\)\)\s*\{\s*scroll-padding-bottom:\s*(\d+(?:\.\d+)?)rem;\s*\}',
-                            styles)
+        self.assertRegex(styles, r'\.bulk-foot\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;')
+        padding = re.search(r'html:has\(\.bulk-foot\)\s*\{\s*scroll-padding-bottom:\s*(\d+(?:\.\d+)?)rem;\s*\}', styles)
         self.assertIsNotNone(padding, 'the sticky status place keeps no focused control clear of it')
         self.assertGreaterEqual(float(padding.group(1)), 10)
+
+    def test_the_places_a_read_writes_in_are_of_one_line_and_never_change_size(self):
+        # D626 (A): a read updates only words in places whose size never changes - each file's state (.bulk-state, in a
+        # table laid out fixed) and each going batch's counts (.bulk-going-now): one line each, never wrapped
+        styles = re.sub(r'/\*.*?\*/', '', source(STYLES), flags=re.S)
+        self.assertRegex(styles, r'\.bulk-table\s*\{[^}]*table-layout:\s*fixed;')
+        rule = re.search(r'\.bulk-state,\s*\.bulk-going-now\s*\{([^}]*)\}', styles)
+        self.assertIsNotNone(rule, 'the places a read writes in are not held to one line')
+        for part in ('display: block', 'overflow: hidden', 'white-space: nowrap', 'text-overflow: ellipsis'):
+            with self.subTest(part=part):
+                self.assertIn(part, rule.group(1))
+        status = re.search(r'\.bulk-status\s*\{([^}]*)\}', styles)  # the status place: a size that never changes
+        self.assertIsNotNone(status)
+        for part in ('height: 4.5em', 'overflow-y: auto'):
+            with self.subTest(part=part):
+                self.assertIn(part, status.group(1))
+        script = source(SCRIPT)
+        self.assertIn('class="bulk-state" data-words=', script)
+        self.assertIn('class="bulk-going-now" data-going-words=', script)
 
     def test_the_page_shell_loads_both_after_billing(self):
         page = source(ROOT / 'studio' / 'templates' / 'studio' / 'index.html')
