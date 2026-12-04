@@ -2724,3 +2724,59 @@ test('D621 eighth principle (sweep): no refresh draws again a part that holds a 
   assert.deepEqual(wrong, []);
 });
 
+// --- my own attack on repair 6 (REPAIR-6.md section 5): each shape found, its test failing on the commit before its fix --
+
+test('R6A-1: files dropped while an act goes are not taken - nothing drawn then can be pressed and lost', async () => {
+  let gate = null;
+  const { doc, page } = liveView(async (path, init) => {
+    if (path === bulk.DATES_URL) { await gate.promise; return { status: 200, body: { results: [{ id: ID(73), outcome: 'stopped' }] } }; }
+    return going([], [{ batch: BATCH(71), since: '2026-12-04', files: 2, reading: 2, coding: 0, held: 0 }]);
+  }, { store: { get: () => null, set: () => {}, remove: () => {} } });
+  await page.renderView(doc.slot);
+  gate = later();
+  page.onClick({ target: doc.slot.querySelector('[data-bulk="stopbatch"]') });
+  const drop = doc.slot.querySelector('.bulk-drop');
+  page.onDrop({ target: drop, preventDefault: () => {}, dataTransfer: { files: [file('1.pdf')] } });
+  assert.deepEqual([page.state.ui.entries.length, inUseOf(doc).map(el => bulk.controlKey(el))], [0, []], 'files dropped during the Stop were taken');
+  gate.resolve();
+  await pause();
+  page.onDrop({ target: doc.slot.querySelector('.bulk-drop'), preventDefault: () => {}, dataTransfer: { files: [file('1.pdf')] } });
+  assert.equal(page.state.ui.entries.length, 1, 'files dropped once the act was answered were not taken');
+});
+
+test('R6A-2: while an upload goes, the list\'s batch choice is out of use - a choice there would ask an act refused unsaid', async () => {
+  let gate = null;
+  let n = 0;
+  const batches = [{ batch: BATCH(72), waiting: 3, mine: true, since: '2026-12-03' }];
+  const { doc, page } = liveView(async path => {
+    if (path === bulk.UPLOAD_URL) { if (gate) await gate.promise; return { status: 201, body: { id: ID(n += 1) } }; }
+    return { status: 200, body: { documents: [suggesting(5, '2026-09-15', 'Seen')], needs_date: 3, batches, workspace: WORKSPACE } };
+  });
+  await page.renderView(doc.slot);
+  assert.ok(doc.slot.querySelector('select[name="bulkListBatch"]'), 'the batch choice is not offered');
+  gate = later();
+  page.chooseFiles([file('1.pdf')]);
+  page.state.ui.attested = true;
+  const going = page.upload();
+  await pause();
+  assert.ok(doc.slot.querySelector('select[name="bulkListBatch"]').disabled, 'the batch choice is in use while the upload goes');
+  assert.ok(!box(doc, ID(5)).disabled, 'a row the upload does not carry is out of use');
+  gate.resolve();
+  await going;
+  assert.ok(!doc.slot.querySelector('select[name="bulkListBatch"]').disabled, 'the batch choice is not back in use');
+});
+
+test('R6A-3: a row done elsewhere while its date box holds the focus takes no more typing - and is out of use once the focus leaves', async () => {
+  let done = false;
+  const { doc, page } = liveView(() => listOf(done ? [suggesting(2, '2026-09-16', 'Seen')] : [suggesting(1, '2026-09-15', 'Seen'), suggesting(2, '2026-09-16', 'Seen')]));
+  await page.renderView(doc.slot);
+  const typing = box(doc, ID(1));
+  doc.active = typing;  // the person is in row 1's box
+  done = true;  // a colleague confirmed row 1
+  await page.refresh(true);
+  assert.ok(doc.active === typing && !typing.disabled, 'a read put the focused box out of use (the browser would put the focus on the body)');
+  assert.equal(typing.readOnly, true, 'the box of a row that waits no more still takes typing');
+  doc.active = null;
+  await page.refresh(true);
+  assert.deepEqual([typing.disabled, leaveBox(doc, ID(1)).disabled], [true, true], 'the row is still in use once the focus left it');
+});

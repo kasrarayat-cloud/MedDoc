@@ -144,6 +144,7 @@
   // the going card's words for a batch drawn there that nothing reads or codes any more, and for one it does not show yet
   const GOING_ENDED = 'Nothing of this batch is being read or coded now.';
   const GOING_NEW = 'Another batch of yours is still going: Show the new list to see its Stop.';
+  const DROP_WAIT = 'The files dropped were not taken: drop them again once this is answered.';
 
   // --- pure: words, values and markup ---------------------------------------------------------------------------------
 
@@ -1142,7 +1143,10 @@
         const leave = item.querySelector('input[data-bulk-leave]');
         for (const el of [...item.querySelectorAll('input'), ...item.querySelectorAll('button')]) {
           const off = !use || (el.hasAttribute('data-bulk-date') && leave?.checked === true);
-          if (el.disabled !== off && !(off && el === active)) el.disabled = off;
+          // the focused box of a row that waits no more takes no typing, the focus kept on it (my own attack, R6A-3)
+          if (off && el === active) { if (!use && el.hasAttribute('data-bulk-date')) el.readOnly = true; continue; }
+          if (el.disabled !== off) el.disabled = off;
+          if (!off && el.readOnly) el.readOnly = false;
         }
       }
     }
@@ -1158,11 +1162,12 @@
     // Every control of the view out of use while the person's act goes (D621's fifth principle) - for an upload, every act
     // control but its own Stop after this file (the rows it leaves stay in use); the focus on one of them goes first to
     // the status place, which says which act is being sent: the act's own result, never the page's body (the first)
+    // (an act control: one whose use starts an act - the batch's choice of the list included: my own attack, R6A-2)
     const ACT_CONTROLS = new Set(['confirm', 'readagain', 'stopreads', 'stopbatch', 'retry', 'again', 'upload', 'show', 'clear', 'forget']);
+    const actControl = el => ACT_CONTROLS.has(el.getAttribute?.('data-bulk')) || el.id === 'bulkFiles' || el.getAttribute?.('name') === 'bulkListBatch';
     function freeze(upload) {
       const all = ['button', 'input', 'select'].flatMap(selector => [...(state.slot?.querySelectorAll?.(selector) || [])]);
-      const off = all.filter(el => !el.disabled && el.getAttribute?.('data-bulk') !== 'stop'
-        && (!upload || ACT_CONTROLS.has(el.getAttribute?.('data-bulk')) || el.id === 'bulkFiles'));
+      const off = all.filter(el => !el.disabled && el.getAttribute?.('data-bulk') !== 'stop' && (!upload || actControl(el)));
       const active = typeof view.active === 'function' ? view.active() : null;
       if (active && off.includes(active)) find('#bulkStatus')?.focus?.({ preventScroll: true });
       for (const el of off) el.disabled = true;
@@ -1586,6 +1591,8 @@
     function onDrop(event) {
       if (!shown() || !event.target.closest?.('.bulk-drop')) return;
       event.preventDefault?.();
+      // files dropped while an act goes are not taken - said beside the act's words (my own attack, R6A-1)
+      if (state.act) { say(ui(), `${ui().status} ${DROP_WAIT}`); return; }
       if (!ui().busy && !ui().started) chooseFiles(event.dataTransfer?.files);
     }
 

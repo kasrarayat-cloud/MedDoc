@@ -54,7 +54,8 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # 25,187 B at f04c61a0c, WhiteNoise's own gzip; and 29,000 -> 32,000 B with repair 6 (REFUTE-6 and the lead's D621: one
 # act at a time with its timeout and its own words in a status place always there, a row's controls following its state,
 # no refresh drawing a part that holds a control - the batch's table and the going card written in place) - 30,926 B
-# with the page's repair, from 28,237 B at fdc035415, the same instrument.
+# with the page's repair, 31,171 B at this repair's head (its own attack: R6A-1..3), from 28,237 B at fdc035415, the
+# same instrument.
 BUDGETS = {'bulk.js': 32000, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
@@ -173,6 +174,10 @@ NAMED_TESTS = (
     "D621 sixth principle (sweep): every act's outcome and failure is said in its own words, in a status place that is always there",
     "D621 seventh principle (sweep): a row's controls follow its state alone - none in use on a row done, its readings' dates included; in use again the moment its read ends",
     'D621 eighth principle (sweep): no refresh draws again a part that holds a control - every control before a 5 s read is the same element after it, its words written in place',
+    # my own attack on repair 6 (REPAIR-6.md section 5)
+    'R6A-1: files dropped while an act goes are not taken - nothing drawn then can be pressed and lost',
+    "R6A-2: while an upload goes, the list's batch choice is out of use - a choice there would ask an act refused unsaid",
+    'R6A-3: a row done elsewhere while its date box holds the focus takes no more typing - and is out of use once the focus leaves',
 )
 
 
