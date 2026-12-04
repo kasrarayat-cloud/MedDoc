@@ -43,9 +43,20 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # 101 since repair 2's fifteen, laneINT2/REVIEW-REPAIR-2.md: round 2's page findings; 112 since its own attack's eight
 # and the three its self-review found; 116 since repair 3's D609 four, laneINT2/REVIEW-REPAIR-3.md; 122 since its six
 # of round 3's page findings; 130 since its own attack's eight - 132 tests run; 140 since repair 4's ten,
-# laneINT2/REVIEW-REPAIR-4.md: round 4's page findings and the sweeps of D619's principles (3), (4) and (5) - 142 run)
-MIN_DECLARED = 140
+# laneINT2/REVIEW-REPAIR-4.md: round 4's page findings and the sweeps of D619's principles (3), (4) and (5) - 142 run;
+# 166 since repair 5, laneINT2/REVIEW-REPAIR-5.md (D627): its own attack's ports kept from repair 4, round 5's R5-SIGN-1
+# (nothing ever covers an open act box: one declared in a loop over three boxes), the rule's own attack (A5-1) and round
+# 5's page LOWs - 171 run)
+MIN_DECLARED = 166
 NAMED_TESTS = (
+    # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
+    # closed acts on nothing
+    'R5-SIGN-1 (D627): the idle warning closes the Sign box his press opened as it opens, so no way it closes leaves a '
+    'click acting through it',
+    'R5-SIGN-1 (D627): the idle warning closes the Discard box as it opens, so no way it closes leaves a click acting '
+    'through it',
+    'A5-1 (the box rule\'s own attack): a click within a double click\'s reach after the warning closed acts on nothing '
+    'beneath it; one a moment later acts',
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',
     'every end of the wipe list ends every track and zeroes every buffer',

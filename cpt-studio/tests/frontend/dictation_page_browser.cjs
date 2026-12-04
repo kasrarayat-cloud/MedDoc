@@ -313,6 +313,53 @@ const scenarios = {
     }
     return { waiting, enabled, after_the_bound: { lines: server.lines, items }, discard, posts: postsSeen(log) };
   },
+
+  // --- round 5 (laneINT2/REVIEW-REPAIR-5.md; D627): R5-SIGN-1 - the page's own idle timer opens the warning over the box
+  // his own press opened; the warning then closes (his double click, his key's activity ping, another tab's deadline) and
+  // his click lands where that box drew its own button. The test shortens the session's idle settings, nothing else.
+  // P5-PG-5 (round 5): his words typed into a line's open Edit box, then a Discard the server refuses (503)
+  async r5pg5(tab, log) {
+    await tab.route('**/discard', route => route.fulfill(BUSY));
+    await openNote(tab);
+    await tab.click('[data-action="edit-sentence"]');
+    await tab.waitForSelector('#lineEdit', { timeout: WAIT_MS });
+    const typed = 'His corrections, typed and not yet saved.';
+    await tab.fill('#lineEdit', typed);
+    await tab.click('[data-action="discard"]');
+    await tab.waitForSelector('#discardDialog[open]', { timeout: WAIT_MS });
+    const refused = tab.waitForResponse(response => response.url().endsWith('/discard'));
+    await tab.click('#discardDialog [data-action="discard-go"]');
+    await refused;
+    await tab.waitForTimeout(500);
+    return { typed, box: await tab.$eval('#lineEdit', box => box.value).catch(() => null), said: await boxes(tab),
+      posts: postsSeen(log) };
+  },
+  async r5sign_dbl(tab, log) {
+    const target = await underWarning(tab, 'sign');
+    await tab.mouse.click(target.at.x, target.at.y);  // a double click aimed at Stay signed in: two presses 110 ms apart
+    await tab.waitForTimeout(110);
+    await tab.mouse.click(target.at.x, target.at.y);
+    return afterTheClicks(tab, log, target, 'sign');
+  },
+  async r5sign_key(tab, log) {
+    const target = await underWarning(tab, 'sign');
+    await tab.keyboard.press('Shift');  // a minute past his last ping: this input pings, and its answer moves the deadline
+    target.closed_by_itself = await tab.waitForFunction(() => !document.querySelector('#idleDialog').open, null,
+      { timeout: 10000 }).then(() => true, () => false);
+    await tab.mouse.click(target.at.x, target.at.y);  // one click, aimed at Stay signed in
+    return afterTheClicks(tab, log, target, 'sign');
+  },
+  async r5sign_tab(tab, log) {
+    const target = await underWarning(tab, 'discard');
+    const other = await tab.context().newPage();  // another tab of his session: its first input pings, and it says so
+    await other.goto(`${base}/dictation/`);
+    await other.waitForSelector('#listTitle', { timeout: WAIT_MS });
+    await other.keyboard.press('Shift');
+    target.closed_by_itself = await tab.waitForFunction(() => !document.querySelector('#idleDialog').open, null,
+      { timeout: 10000 }).then(() => true, () => false);
+    await tab.mouse.click(target.at.x, target.at.y);
+    return afterTheClicks(tab, log, target, 'discard');
+  },
 };
 
 async function openNote(tab) {
@@ -325,6 +372,44 @@ async function checking(tab) {
 }
 const dialogs = tab => tab.evaluate(() => ({ sign: document.querySelector('#signDialog').open,
   discard: document.querySelector('#discardDialog').open }));
+// R5-SIGN-1: his box open (its own button measured), then the idle warning the page's timer opens: where Stay signed in
+// lies over that button (the point a click aimed at the warning can reach it), and whether the box was still open under it
+async function underWarning(tab, act) {
+  await openNote(tab);
+  await tab.click(act === 'sign' ? '#signButton' : '[data-action="discard"]');
+  const box = act === 'sign' ? '#signDialog' : '#discardDialog';
+  await tab.waitForSelector(`${box}[open]`, { timeout: WAIT_MS });
+  const button = await tab.locator(`${box} [data-action="${act}-go"]`).boundingBox();
+  const opened = Date.now();
+  await tab.waitForSelector('#idleDialog[open]', { timeout: 100000 });
+  const stay = await tab.locator('#idleDialog [data-action="stay-signed-in"]').boundingBox();
+  const x1 = Math.max(button.x, stay.x);
+  const x2 = Math.min(button.x + button.width, stay.x + stay.width);
+  const y1 = Math.max(button.y, stay.y);
+  const y2 = Math.min(button.y + button.height, stay.y + stay.height);
+  if (x2 <= x1 || y2 <= y1) throw new Error(`Stay signed in does not lie over ${act}: ${JSON.stringify([button, stay])}`);
+  return { at: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 }, overlap: [x2 - x1, y2 - y1], warned_after_s: (Date.now() - opened) / 1000,
+    box_under_the_warning: (await dialogs(tab))[act] };
+}
+async function afterTheClicks(tab, log, target, act) {
+  await tab.waitForTimeout(1500);
+  const after = { ...target, said: await boxes(tab), dialogs: await dialogs(tab), posts: postsSeen(log),
+    under_the_point: await tab.evaluate(({ x, y }) => {
+      const element = document.elementFromPoint(x, y);
+      return element ? `${element.closest('dialog')?.id || 'main'}:${element.dataset?.action || element.tagName}` : '';
+    }, target.at),
+    server: await ask({ ask: 'server', id: INPUT.id }) };
+  if (act === 'sign' && after.server.exists && !after.server.signatures) {  // he presses again: the box opens, and signs
+    await tab.click('#signButton', { timeout: 3000 }).catch(() => {});
+    after.box_after_his_press = await tab.waitForSelector('#signDialog[open]', { timeout: 3000 }).then(() => true, () => false);
+    if (after.box_after_his_press) {
+      await tab.click('#signDialog [data-action="sign-go"]');
+      await tab.waitForSelector('#signedTitle', { timeout: 15000 }).catch(() => {});
+    }
+    after.at_the_end = await ask({ ask: 'server', id: INPUT.id });
+  }
+  return after;
+}
 const postsSeen = log => log.filter(entry => entry.method === 'POST').map(entry => `${entry.path.split('/').pop()} ${entry.status}`);
 
 async function main() {

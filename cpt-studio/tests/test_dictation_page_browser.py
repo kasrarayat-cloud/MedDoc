@@ -10,7 +10,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from django.test import Client
+from django.test import Client, override_settings
 from django.utils import timezone
 
 from dictation import library
@@ -236,3 +236,56 @@ class PageBrowserTests(walk.DictationWalkTests):
             result['after_the_bound'])
         self.assertEqual(result['discard'], 'discard 200')
         self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists(), 'Discard, open throughout, discarded it')
+
+    # --- round 5 (laneINT2/REVIEW-REPAIR-5.md; D627): R5-SIGN-1 in Chromium - the page's own idle timer opens the warning
+    # over the box his own press opened; the warning closes by his double click, by itself on his key's activity ping, or
+    # by itself on another tab's deadline; his click lands where that box drew its own button. Each test shortens the
+    # session's idle settings only (the warning after 65 s, so that a ping moves the deadline as it does at 13 minutes:
+    # the page pings at most once a minute, and the server writes a session's activity at most once a minute);
+    # failing first on 1f463b05 (laneINT2/repair5/ff)
+    COVERED = 'noteError: The sign-out warning cancelled your {}, so nothing was {}. Press {} again.'
+
+    def covered_checks(self, result, act):
+        # the harm first (what 1f463b05 does), then the rule's two halves: the box closed under the warning, and said
+        self.assertFalse([post for post in result['posts'] if post.startswith(('sign ', 'discard '))], result)
+        self.assertTrue(result['server']['exists'], 'nothing discarded through the warning')
+        self.assertEqual(result['server']['signatures'], 0, 'nothing signed through the warning')
+        self.assertFalse(result['box_under_the_warning'], 'the warning closed the box under it as it opened')
+        self.assertIn(self.COVERED.format(*(('Sign', 'signed', 'Sign') if act == 'sign' else ('Discard', 'discarded', 'Discard'))),
+                      result['said'])
+
+    @override_settings(SESSION_IDLE_MEMBER_SECONDS=200, SESSION_IDLE_WARNING_SECONDS=135)
+    def test_r5sign1_a_double_click_aimed_at_the_warning_signs_nothing_and_his_fresh_press_signs(self):
+        user, membership = self.doctor()
+        dictation = self.signable(user, membership)
+        result = self.scenario('r5sign_dbl', user, id=str(dictation.pk))
+        self.covered_checks(result, 'sign')
+        self.assertTrue(result['box_after_his_press'], result)  # his fresh press opens the Sign box
+        self.assertEqual(result['at_the_end']['signatures'], 1, result)  # and its own Sign signs
+
+    @override_settings(SESSION_IDLE_MEMBER_SECONDS=200, SESSION_IDLE_WARNING_SECONDS=135)
+    def test_r5sign1_the_warning_closing_by_itself_on_his_key_leaves_his_click_signing_nothing(self):
+        user, membership = self.doctor()
+        dictation = self.signable(user, membership)
+        result = self.scenario('r5sign_key', user, id=str(dictation.pk))
+        self.assertTrue(result['closed_by_itself'], result)
+        self.covered_checks(result, 'sign')
+
+    @override_settings(SESSION_IDLE_MEMBER_SECONDS=200, SESSION_IDLE_WARNING_SECONDS=135)
+    def test_r5sign1_the_warning_closing_by_itself_on_another_tabs_deadline_leaves_his_click_discarding_nothing(self):
+        user, membership = self.doctor()
+        dictation = self.signable(user, membership)
+        result = self.scenario('r5sign_tab', user, id=str(dictation.pk))
+        self.assertTrue(result['closed_by_itself'], result)
+        self.covered_checks(result, 'discard')
+        self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.REVIEW)
+
+    def test_r5pg5_a_refused_discard_gives_back_what_he_typed_in_an_open_edit_box(self):
+        """P5-PG-5 of round 5 (D627): the Discard empties every box before it is sent; refused (503), what he typed goes
+        back into its box. Failing first on 1f463b05 (laneINT2/repair5/ff)."""
+        user, membership = self.doctor()
+        dictation = self.signable(user, membership)
+        result = self.scenario('r5pg5', user, id=str(dictation.pk))
+        self.assertIn('noteError: The server could not do this just now. Try again in a moment.', result['said'])
+        self.assertEqual(result['box'], result['typed'], 'what he typed is back in the box')
+        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())

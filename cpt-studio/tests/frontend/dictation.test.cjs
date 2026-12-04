@@ -238,7 +238,7 @@ Object.assign(D.env, {
 
 function reset() {
   Object.assign(D.idle, { deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null,
-    timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false });
+    timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false, closedAt: null });
   Object.assign(D.page, { shell: SHELL, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
     leaving: false, outdated: false, poll: 0, editing: null, ask: null, startKey: '', starting: null, editingName: false,
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
@@ -4406,10 +4406,12 @@ test('R4B-PG-4, D4BFAIL-1, D619 (5): a check no thread has taken up says it wait
   const LIMIT = 'If they are not checked within 22 minutes, you confirm each line yourself.';  // D622: 1,320 s
   const LOST_LIMIT = 'If the check has not ended within 15 minutes, you confirm each line yourself.';  // the attack's C-1
   const SILENT_LIMIT = 'If they are not checked within 2 minutes, you confirm each line yourself.';  // D624: 120 s
+  // D5FAIL-3 of round 5 (D627): a check already taken up promises nothing a restart would break
+  const SERVICE_WAIT = 'Waiting for the dictation service.';
   for (const [job, responding, words, discardOpen] of [
     ['queued', false, `${PAUSED} ${SILENT_LIMIT}`, true], ['queued', null, `${PAUSED} ${SILENT_LIMIT}`, true],
     ['queued', true, `${QUEUED} ${LIMIT}`, true],
-    ['running', false, `${PAUSED} ${LOST_LIMIT}`, true], ['running', null, `${PAUSED} ${LOST_LIMIT}`, true],
+    ['running', false, `${SERVICE_WAIT} ${LOST_LIMIT}`, true], ['running', null, `${SERVICE_WAIT} ${LOST_LIMIT}`, true],
     ['running', true, null, false]]) {
     const where = `a check ${job}, the service ${responding ? 'beating' : responding === null ? 'never beat' : 'silent'}`;
     reset();
@@ -4847,8 +4849,11 @@ test('ATTACK S4 (claim 1 as briefed): Sign pressed while his Discard is out - th
 
 test('ATTACK C1 (claim 3, a real dialog list): the idle warning open at the check\'s end - no Sign box over it; his next press opens it', async () => {
   lensReset();
-  const flow = signFlow();
-  const idle = browserDialogs(flow);
+  // (repair 5, D627: the warning is the page's own #idleDialog, so Stay signed in closes it as a browser does - with it
+  // left open, no box opens over it at all)
+  const idle = dialogElement();
+  const flow = signFlow({ extra: { '#idleDialog': idle } });
+  browserDialogs(flow, idle);
   await D.openDictation(DICTATION_ID);
   assert.equal(D.dialogOpen(), false);
   click({ action: 'sign' });
@@ -4863,6 +4868,7 @@ test('ATTACK C1 (claim 3, a real dialog list): the idle warning open at the chec
   click({ action: 'stay-signed-in' });
   await settle(10);
   const after = flow.dialog.open;
+  timers.advance(1000);  // (repair 5: his press a moment later - a click this soon after the warning closed acts on nothing, A5-1)
   click({ action: 'sign' });
   await settle(20);
   void (`C1 observed: box over the idle warning=${over}; after Stay signed in=${after}; his next press=${flow.dialog.open}`);
@@ -5103,3 +5109,340 @@ test('ATTACK N5: refused, then Discard again and carried out - the start that th
   D.endAll('test');
 });
 
+
+// --- repair 5 (laneINT2/REVIEW-REPAIR-5.md; D627): round 5's R5-SIGN-1 - NOTHING EVER COVERS AN OPEN ACT BOX ---------------
+// The idle warning opens by itself (the page's own timer) over the Sign box or the Discard box his own press opened, then
+// closes every way it can - his click on Stay signed in, his Close at the session's cap, Escape, by itself when his
+// input's activity ping answers, by itself on another tab's deadline, or with another tab's sign-out - and his next click
+// lands where the box under it drew its own button (a double click's second, or a click aimed at the warning). Each test
+// collects every way's failure, and fails first on 1f463b05 (laneINT2/repair5/ff): the box stayed live under the warning.
+function boxFlow() {
+  const idleBox = dialogElement();
+  const flow = signFlow({ extra: { '#idleDialog': idleBox, '#idleTitle': element({ tagName: 'H2' }), '#idleText': element({ tagName: 'P' }),
+    '#idleStay': element({ tagName: 'BUTTON' }), '#idleClose': element({ tagName: 'BUTTON' }) } });
+  flow.idle = browserDialogs(flow, idleBox);
+  const inner = respond;
+  respond = (url, init) => (url === D.ACTIVITY_URL
+    ? { status: 200, body: { idle_seconds: 900, cap_seconds: 36000, warning_seconds: 120, session: TAG } } : inner(url, init));
+  flow.state = 'done';  // every line he chose checked: his press opens the Sign box at once
+  return flow;
+}
+async function warnByTimer(cap = false) {  // the page's own timer: the end 2 min 5 s away, its warning 5 s from now
+  if (cap) D.adoptDeadline(clock.wall + 900000, 120000, false, clock.wall + 125000);
+  else D.adoptDeadline(clock.wall + 125000, 120000, false);
+  timers.advance(5000);
+  await settle(10);
+}
+const WARNING_CLOSES = [
+  ['his click on Stay signed in', false, async () => { click({ action: 'stay-signed-in' }); await settle(10); }],
+  ['his Close at the session cap', true, async () => { click({ action: 'idle-close' }); }],
+  ['Escape (the dialog\'s own close)', false, async flow => { flow.idle.close(); }],
+  ['by itself: his input\'s activity ping answers', false, async () => {
+    D.idle.lastPing = clock.wall - D.ACTIVITY_EVERY_MS;
+    D.noteInput();
+    await settle(10);
+  }],
+  ['by itself: another tab\'s deadline', false, async () => {
+    D.receiveSession({ type: 'deadline', session: TAG, deadline: clock.wall + 900000, warningMs: 120000 });
+  }],
+  ['with another tab\'s sign-out', false, async () => { D.receiveSession({ type: 'signed-out', reason: 'idle', session: TAG }); }],
+];
+const ACT_BOXES = [
+  ['the Sign box his press opened', 'sign', 'sign-go', 'sign', flow => flow.dialog, async () => { click({ action: 'sign' }); await settle(10); }],
+  ['the Sign box the check\'s end opened', 'sign', 'sign-go', 'sign', flow => flow.dialog, async flow => {
+    flow.state = 'needed';
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'sign' });
+    await settle(20);
+    await flow.released();
+    await flow.ended();
+  }],
+  ['the Discard box', 'discard', 'discard-go', 'discard', flow => flow.discardDialog, async () => { click({ action: 'discard' }); await settle(10); }],
+];
+for (const [boxName, press, go, act, boxOf, open] of ACT_BOXES) {
+  test(`R5-SIGN-1 (D627): the idle warning closes ${boxName} as it opens, so no way it closes leaves a click acting through it`, async () => {
+    const failures = [];
+    for (const [way, cap, closeIt] of WARNING_CLOSES) {
+      lensReset();
+      const flow = boxFlow();
+      await D.openDictation(DICTATION_ID);
+      await open(flow);
+      if (!boxOf(flow).open) failures.push(`${way}: the box never opened`);
+      await warnByTimer(cap);
+      if (!flow.idle.open) failures.push(`${way}: the warning never opened`);
+      if (boxOf(flow).open) failures.push(`${way}: ${boxName} stayed open under the warning`);
+      const said = act === 'sign' ? D.SIGN_COVERED_TEXT : D.DISCARD_COVERED_TEXT;
+      if (!said || flow.screen.state.error.noteError !== said) failures.push(`${way}: what it cancelled was not said`);
+      await closeIt(flow);
+      if (flow.idle.open) failures.push(`${way}: the warning did not close`);
+      click({ action: go });  // his next click, where the box drew its own button
+      await settle(20);
+      if (posts().includes(act)) failures.push(`${way}: his click ${act === 'sign' ? 'signed' : 'discarded'} through the warning`);
+      if (way.includes('sign-out')) {
+        D.endAll('test');
+        continue;
+      }
+      timers.advance(1000);  // a moment later (A5-1: a click this soon after the warning closed acts on nothing)
+      if (flow.idle.open) {  // Escape's warning opens again within a second: he closes it as it asks
+        click({ action: 'stay-signed-in' });
+        await settle(10);
+        timers.advance(1000);
+      }
+      const before = posts().length;
+      click({ action: press });  // he presses again: the box opens, and its own button acts
+      await settle(20);
+      if (!boxOf(flow).open) failures.push(`${way}: his fresh press opened no box`);
+      click({ action: go });
+      await settle(20);
+      if (!posts().slice(before).includes(act)) failures.push(`${way}: the fresh box did not act`);
+      D.endAll('test');
+    }
+    void (`R5-SIGN-1 ${boxName}: ${JSON.stringify(failures)}`);
+    assert.deepEqual(failures, []);
+  });
+}
+
+test('R5-SIGN-1 (D627): a Sign press still waiting for its check is cancelled by the warning - no box at the check\'s end, it is said, his fresh press opens it', async () => {
+  lensReset();
+  const flow = boxFlow();
+  flow.state = 'needed';
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  await flow.released();  // the check is out, drawn read only
+  await warnByTimer();
+  assert.equal(flow.idle.open, true);
+  assert.equal(D.page.lineCheck, null, 'his pending press is cancelled as the warning opens');
+  click({ action: 'stay-signed-in' });
+  await settle(10);
+  await flow.ended();
+  assert.equal(flow.dialog.open, false, 'no box opens by itself where his pointer dismissed the warning');
+  assert.equal(flow.screen.state.error.noteError, D.SIGN_COVERED_TEXT);
+  click({ action: 'sign' });
+  await settle(20);
+  assert.equal(flow.dialog.open, true, 'his fresh press opens it');
+  D.endAll('test');
+});
+
+test('R5-SIGN-1 (D627): the generation guard alone - a Sign or Discard box asked before another box opened acts on nothing', async () => {
+  for (const [, press, go, act, boxOf] of [ACT_BOXES[0], ACT_BOXES[2]]) {
+    lensReset();
+    const flow = boxFlow();
+    await D.openDictation(DICTATION_ID);
+    click({ action: press });
+    await settle(10);
+    const asked = press === 'sign' ? D.page.signing : D.page.discarding;
+    assert.ok(asked, 'the box asked');
+    await warnByTimer();
+    click({ action: 'stay-signed-in' });
+    await settle(10);
+    // a box the cover missed: its ask kept and its element still open (each half of the rule must hold alone)
+    if (press === 'sign') D.page.signing = asked;
+    else D.page.discarding = asked;
+    boxOf(flow).showModal();
+    timers.advance(1000);  // past A5-1's window: the generation guard alone decides
+    click({ action: go });
+    await settle(20);
+    assert.equal(posts().includes(act), false, `${act}: a box another box opened over since never acts`);
+    D.endAll('test');
+  }
+});
+
+test('R5-SIGN-1 (D627): no box opens over another - not the Sign or Discard box over the warning, nor either over the other', async () => {
+  const failures = [];
+  const pairs = [
+    ['the warning', 'the Sign box', async () => warnByTimer(), 'sign', flow => flow.dialog],
+    ['the warning', 'the Discard box', async () => warnByTimer(), 'discard', flow => flow.discardDialog],
+    ['the Sign box', 'the Discard box', async () => { click({ action: 'sign' }); await settle(10); }, 'discard', flow => flow.discardDialog],
+    ['the Discard box', 'the Sign box', async () => { click({ action: 'discard' }); await settle(10); }, 'sign', flow => flow.dialog],
+  ];
+  for (const [under, over, openUnder, press, boxOf] of pairs) {
+    lensReset();
+    const flow = boxFlow();
+    await D.openDictation(DICTATION_ID);
+    await openUnder(flow);
+    click({ action: press });  // only a page's own code can press here: a browser takes no click under a modal box
+    await settle(10);
+    if (boxOf(flow).open) failures.push(`${over} opened over ${under}`);
+    D.endAll('test');
+  }
+  assert.deepEqual(failures, []);
+});
+
+// --- repair 5: the box rule's own attack (A5-1) and round 5's page LOWs (P5-PG-1, P5-PG-2, P5-PG-3, P5-PG-5, D5FAIL-3's
+// page half), each failing first on 1f463b05 (laneINT2/repair5/ff) ----------------------------------------------------
+const acts = () => posts().filter(post => post !== 'activity');
+// a click on the screen beneath the boxes, its target answering closest() as a browser's does (the shared click's stub
+// answers every selector, an open dialog's included)
+const screenClick = dataset => D.onClick({ target: { closest: selector => (selector === '[data-action]' ? { dataset } : null) } });
+
+test('A5-1 (the box rule\'s own attack): a click within a double click\'s reach after the warning closed acts on nothing beneath it; one a moment later acts', async () => {
+  for (const [way, , closeIt] of [WARNING_CLOSES[0], WARNING_CLOSES[3]]) {
+    lensReset();
+    const flow = boxFlow();
+    await D.openDictation(DICTATION_ID);
+    await warnByTimer();  // over the note screen, no box of his open
+    await closeIt(flow);
+    screenClick({ action: 'delete-sentence', sentence: 's2' });  // where the warning was, a line's Delete
+    await settle(20);
+    assert.deepEqual(acts(), [], `${way}: the click aimed at the warning acted on the note beneath it`);
+    timers.advance(1000);
+    screenClick({ action: 'delete-sentence', sentence: 's2' });
+    await settle(20);
+    assert.deepEqual(acts(), ['note'], `${way}: his click a moment later acts`);
+    D.endAll('test');
+  }
+});
+
+test('P5-PG-1: a Discard refused before the check of his lines is drawn stays said over that drawing and through its polls', async () => {
+  for (const refusal of [REFUSED_WHILE_CHECKING, 'offline']) {
+    lensReset();
+    const flow = signFlow({ discard: () => refusal });
+    const shown = () => flow.screen.find('#noteError')[0]?.attr('hidden') === null;
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'sign' });  // check-lines held: the page still draws 'needed'
+    await settle(20);
+    click({ action: 'discard' });
+    click({ action: 'discard-go' });
+    await settle(20);
+    assert.equal(shown(), true, 'said as it lands');
+    await flow.released();  // the check's first drawing
+    assert.equal(shown(), true, `${refusal === 'offline' ? 'lost' : '409'}: still said over the check's drawing`);
+    for (let poll = 0; poll < 3; poll++) {
+      timers.advance(3000);
+      await settle(20);
+    }
+    assert.match(flow.screen.main.innerHTML, /id="lineCheck" role="status">Checking/);
+    assert.equal(shown(), true, 'still said after three polls of the check');
+    D.endAll('test');
+  }
+});
+
+test('P5-PG-2 (a): an act\'s answer lost while the check of his lines is out stays said through that check\'s polls', async () => {
+  lensReset();
+  const flow = signFlow({ holdAct: true });
+  const shown = () => flow.screen.find('#noteError')[0]?.attr('hidden') === null;
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  click({ action: 'delete-sentence', sentence: 's2' });  // sent while the page still draws 'needed'
+  await settle(20);
+  await flow.released();  // the check drawn, read only
+  heldOut(url => url.endsWith('/note')).release('offline');  // the Delete's answer lost
+  await settle(20);
+  assert.equal(shown(), true, 'said');
+  for (let poll = 0; poll < 3; poll++) {
+    timers.advance(3000);
+    await settle(20);
+  }
+  assert.match(flow.screen.main.innerHTML, /id="lineCheck" role="status">Checking/);
+  assert.equal(shown(), true, 'still said after three polls of the check');
+  D.endAll('test');
+});
+
+test('P5-PG-2 (b): the check-lines answer lost while the server queued the check keeps his press - said through the check, the box at its end', async () => {
+  lensReset();
+  const flow = signFlow();
+  const shown = () => flow.screen.find('#noteError')[0]?.attr('hidden') === null;
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  heldOut(url => url.endsWith('/check-lines')).release('offline');  // queued on the server, its answer lost
+  await settle(20);
+  assert.match(flow.screen.main.innerHTML, /id="lineCheck" role="status">Checking/, 'the read after it shows the check out');
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(shown(), true, 'the lost answer stays said through the check\'s poll');
+  await flow.ended();
+  assert.equal(flow.dialog.open, true, 'his press, never refused, opens the Sign box at the check\'s end');
+  D.endAll('test');
+});
+
+test('P5-PG-2 (c): a Discard refused on the Transcribing screen stays said when the service falls silent and the same step is drawn anew', async () => {
+  reset();
+  const screen = liveDocument({ '#discardDialog': dialogElement(), '#discardText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  let responding = true;
+  const refusal = 'Transcribing. You can discard it when this ends.';
+  respond = (url, init) => ((init.method || 'GET') === 'POST' && url.endsWith('/discard') ? { status: 409, body: { error: refusal } }
+    : url === `/api/dictations/${DICTATION_ID}` ? { status: 200, body: { id: DICTATION_ID, state: 'transcribing', failure_kind: '',
+      template: { id: 'gi.egd', version: 1 }, times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' },
+      processing: { job: { kind: 'transcribe', state: 'running' }, speech_run: null, note_run: null, responding } } }
+    : { status: 200, body: { dictations: [] } });
+  await D.openDictation(DICTATION_ID);
+  const shown = () => screen.find('#statusError')[0]?.attr('hidden') === null;
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  assert.equal(shown(), true, 'said');
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(shown(), true, 'a poll of the same step keeps it');
+  responding = false;  // the dictation loop falls silent: the same step is drawn anew with the paused words
+  timers.advance(3000);
+  await settle(20);
+  assert.match(screen.main.innerHTML, /id="statusPaused"/);
+  assert.equal(shown(), true, 'still said with the paused words');
+  assert.equal(screen.state.error.statusError, refusal);
+  D.endAll('test');
+});
+
+test('P5-PG-3: a Discard out holds back only its own dictation\'s Sign - another note\'s is on, and its own is offered again once it is answered', async () => {
+  lensReset();
+  const flow = signFlow({ discard: () => ({ hold: true, served: BUSY_503 }) });
+  flow.state = 'done';
+  const inner = respond;
+  respond = (url, init) => (url === `/api/dictations/${SECOND_ID}`
+    ? { status: 200, body: { ...checkDetail(checkReview('done')), id: SECOND_ID } } : inner(url, init));
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });  // this note's Discard: its answer out
+  await settle(20);
+  hash.value = `#d/${SECOND_ID}`;
+  await D.route();  // he opens another note meanwhile
+  await settle(20);
+  assert.equal(signOn(flow.screen), true, 'another note\'s Sign is not held back by this Discard');
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();  // and back to the first, its Discard still out
+  await settle(20);
+  assert.equal(signOn(flow.screen), false, 'its own Sign waits for its Discard');
+  heldOut(url => url.endsWith('/discard')).release(BUSY_503);
+  await settle(20);
+  assert.equal(signOn(flow.screen), true, 'refused, its Sign is offered again by its own rule, with no redraw');
+  D.endAll('test');
+});
+
+test('P5-PG-5: a refused Discard gives back what he had typed into the boxes it emptied', async () => {
+  lensReset();
+  const flow = signFlow({ discard: () => BUSY_503 });
+  flow.state = 'done';
+  await D.openDictation(DICTATION_ID);
+  // a box the page drew holding what he typed, as a browser keeps it (the harness's own wrappers are made per query)
+  const box = { tagName: 'TEXTAREA', type: 'textarea', value: 'His corrections, not yet saved.', checked: false };
+  const inner = flow.screen.doc.querySelectorAll;
+  flow.screen.doc.querySelectorAll = selector => (selector === 'input, textarea' ? [box] : inner(selector));
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  assert.equal(flow.screen.state.error.noteError, BUSY_503.body.error, 'refused, and said');
+  assert.equal(box.value, 'His corrections, not yet saved.', 'what he typed is back in its box');
+  D.endAll('test');
+});
+
+test('D5FAIL-3: a check taken up when the service fell silent promises nothing more; his press whose check then ends without a verdict is told so', async () => {
+  lensReset();
+  const flow = signFlow({ job: 'running', responding: false });
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  await flow.released();
+  assert.match(flow.screen.main.innerHTML, /<p class="note" id="checkWaits">Waiting for the dictation service\. If the check has not ended within 15 minutes, you confirm each line yourself\.<\/p>/,
+    'no "it continues when it is back; nothing is lost" for a check a restart ends');
+  flow.state = 'needed';  // the service restarts: its stale sweep ends the check with no verdict
+  flow.responding = true;
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(flow.dialog.open, false, 'no Sign box');
+  assert.equal(flow.screen.state.error.noteError, 'The check of your lines did not finish, so nothing was signed. Press Sign to check them again.');
+  D.endAll('test');
+});
