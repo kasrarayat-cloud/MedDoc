@@ -161,14 +161,16 @@ INSURANCE = ('medicare', 'medicaid', 'commercial', 'unknown')
 QUEUE_DEADLINE = timedelta(minutes=120)
 REQUEUE_SECONDS = 2  # a job queued again (no free slot) waits this long in its thread
 STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead thread or process left 'running'
-# A running code job no thread of this process runs is taken for dead after this long: a round's four sends of up to
-# 96,000 output tokens each - the reader's, the checker's and, from release 3, the document search's two (R3-11) -
-# at about 1,000 s each at the slowest rate measured (100 tokens a second, whatever the effort: the bound is max_tokens
-# at that rate), and the document's preparation (D-F-20: 3,600 s before release 3, which covered the coder's two sends).
-# Never below the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py StopBoundTests holds
-# the rule): a worker asked to stop sends no answer send (worker_stopping), so a parked worker can still finish only
-# the coder's two. The worker's own threads are never swept (_live).
-CODE_STALE_SECONDS = 5400
+# A running code job no thread of this process runs is taken for dead after this long: a round's seven sends of up to
+# 96,000 output tokens each - the specialty check's three (D572: its two reads and its referee, studio.specialty), the
+# reader's, the checker's and, from release 3, the document search's two (R3-11) - at 960 s each at the slowest rate
+# measured (100 tokens a second, whatever the effort: the bound is max_tokens at that rate), and the document's
+# preparation: 7 x 960 + 70 = 6,790 s (D-F-20: 3,600 s before release 3, which covered the coder's two sends; 5,400 s
+# for release 3's four). Never below the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
+# StopBoundTests holds the rule): a worker asked to stop sends neither a check's read nor an answer send
+# (worker_stopping), so a parked worker can still finish only one send in flight, or the coder's two. The worker's own
+# threads are never swept (_live).
+CODE_STALE_SECONDS = 7200
 RECONCILE_NOTE_CHARS = 12
 STOPPED_MESSAGE = 'Stopped by a workspace member; nothing more was sent.'
 BUSY_MESSAGE = 'Wait for processing to finish (or stop it) first.'
@@ -194,6 +196,16 @@ FAILURE_TEXT = {
     UNAVAILABLE: 'Coding is not available right now.',
     STORAGE: fable_document.STORAGE_TEXT,
 }
+
+
+# The specialty check's refusals (the owner's D572; studio.specialty), each read by name in
+# studio.api.JOB_REFUSAL_NAMES: a choice only a person at the practice may make (never an automated agent, an operator
+# or a viewer); a round a stopped document starts only through Code it; a document the practice chose not to code,
+# which is never coded again; and a choice made for a document that is no longer waiting for it.
+SPECIALTY_PRACTICE_ONLY = 'Only a person at the practice can choose this. Sign in as yourself to choose.'
+SPECIALTY_CHOOSE_FIRST = "This document was stopped before coding. Choose Code it or Don't code it first."
+NOT_CODED_MESSAGE = "This document was not coded, by your practice's choice. To code it, upload it again."
+SPECIALTY_NOT_WAITING = 'This document is not waiting for that choice.'
 
 
 class StageFailure(Exception):
@@ -385,6 +397,13 @@ def start_round(encounter, revision, trigger, by):
         if busy(locked):
             raise Refused(BUSY_MESSAGE)
         last = latest_round(locked)
+        # D572 (D5): a document the practice chose not to code is never coded again; one the specialty check stopped
+        # waits for Code it - a person's Retry (retry, specialty.code_it) - and nothing else starts its next round
+        if last is not None and last.state == Round.FAILED and last.failure_kind == state.SPECIALTY_NOT_CODED:
+            raise Refused(NOT_CODED_MESSAGE)
+        if (last is not None and last.state == Round.FAILED and last.failure_kind == state.SPECIALTY_STOP
+                and trigger != Round.RETRY):
+            raise Refused(SPECIALTY_CHOOSE_FIRST)
         _judge_unjudged(locked)  # D-X-103: before the context is snapshotted
         round_ = Round.objects.create(encounter=locked, revision=revision, number=last.number + 1 if last else 1,
                                       trigger=trigger, context=context_snapshot(locked))
@@ -464,24 +483,39 @@ def retryable(round_) -> bool:
     was cancelled carrying a found answer an operator withdrew (automatic_carries_withdrawn), which no Resume continues:
     the page shows it as it shows a failed round, with release 2's Retry (the lead's decision A-Q3 of 2026-11-28, and
     decisions-5), and the new round's context leaves the withdrawn answer out. The one rule of retry and of
-    studio.decisions.retry_offered."""
-    return round_.state == Round.FAILED or (round_.state == Round.CANCELLED and automatic_carries_withdrawn(round_))
+    studio.decisions.retry_offered. D572: never a document its practice chose not to code (state.SPECIALTY_NOT_CODED,
+    final); a document the specialty check stopped is retried - its Retry is "Code it", a person's choice alone."""
+    return ((round_.state == Round.FAILED and round_.failure_kind != state.SPECIALTY_NOT_CODED)
+            or (round_.state == Round.CANCELLED and automatic_carries_withdrawn(round_)))
 
 
 def retry(encounter, user):
     """A human retry of a failed round (retryable: or of a cancelled one carrying a withdrawn found answer): a new round
     of the current revision (trigger retry), read afresh. Refused while a send of the round awaits an operator's
-    reconcile (awaiting_reconcile)."""
+    reconcile (awaiting_reconcile). D572: refused for a document its practice chose not to code; and the retry of a
+    document the specialty check stopped is "Code it" - a person at the practice alone (specialty.practice_person: never
+    an automated agent or an operator), whose choice is recorded on the new round in this transaction
+    (specialty.code_it), so the new round is never checked."""
+    from . import specialty  # here: studio.specialty imports this module
+
     with transaction.atomic():
         locked = _locked(encounter)
         if busy(locked):
             raise Refused(BUSY_MESSAGE)
         round_ = latest_round(locked)
+        if round_ is not None and round_.state == Round.FAILED and round_.failure_kind == state.SPECIALTY_NOT_CODED:
+            raise Refused(NOT_CODED_MESSAGE)
         if round_ is None or not retryable(round_):
             raise Refused(RETRY_NOTHING)
         if awaiting_reconcile(round_):
             raise Refused(RECONCILE_FIRST)
-        return start_round(locked, locked.current_revision or round_.revision, Round.RETRY, user)
+        stopped = round_.state == Round.FAILED and round_.failure_kind == state.SPECIALTY_STOP
+        if stopped and not specialty.practice_person(locked, user):
+            raise Refused(SPECIALTY_PRACTICE_ONLY)
+        new = start_round(locked, locked.current_revision or round_.revision, Round.RETRY, user)
+        if stopped:
+            specialty.code_it(locked, round_, new, user)
+        return new
 
 
 def reconcile(encounter, run, user, note):
@@ -822,6 +856,8 @@ def _code(job, round_):
         log.info('round %s: the document was not sent (%s)', round_.pk, exc.code or exc.detail or exc.failure_kind)
         _fail(round_, exc.failure_kind, text=exc.text, data=exc.recorded())
     _keep_view(round_, document, encounter)
+    from . import specialty  # here: studio.specialty imports this module
+    specialty.gate(job, round_, document, coder)  # D572: the specialty check, before the coder's first request
     context = round_.context or {}
     icd10 = round_icd10(round_)  # release 3 (D-X-54): the round's own mode, never the live setting; None: release 2's
     # the lead's D-X-123: with ICD-10 on, both reads are told the codes the release in force added - read from the lists

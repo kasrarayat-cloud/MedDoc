@@ -22,6 +22,9 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
                                                     line of the round the page shows; an undo names the decision it
                                                     undoes (409 when the round or that decision changed)
     POST /api/encounters/<id>/stop | resume | retry
+    POST /api/encounters/<id>/not-coded              D572: "Don't code it" for a document the specialty check stopped
+                                                    (studio.specialty.leave): final, never charged; its "Code it" is
+                                                    retry
     POST /api/encounters/<id>/reports               {kind: draft|approved, fmt: pdf|xlsx, round}: the PDF report of
                                                     the round the page shows, or the approved one's Excel file (409
                                                     when it is not the latest; 503 when it cannot be made, nothing
@@ -50,7 +53,7 @@ from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
 
 from . import audit, billing, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
-from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions
+from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions, specialty
 from .access import active_membership, scoped_encounter
 from .fable.document import STORAGE_TEXT
 from .storage import OriginalCorrupted
@@ -67,8 +70,11 @@ ROLE_REFUSED = 'Your role cannot do that.'
 NOT_SAVED = 'This change could not be saved. Reload the page and try again.'
 # The coding pipeline's refusals a member may read as they are (studio.jobs: fixed sentences); any other is NOT_SAVED.
 # Release 1 adds Lane 4's (D1): a closed practice's and a destroyed document's sentences. They are read by name, so this
-# module imports on a tree where studio.jobs does not define them yet; a name it does not define adds nothing.
-JOB_REFUSAL_NAMES = ('BUSY_MESSAGE', 'RETRY_NOTHING', 'RECONCILE_FIRST', 'CLOSED_MESSAGE', 'DESTROYED_MESSAGE')
+# module imports on a tree where studio.jobs does not define them yet; a name it does not define adds nothing. D572 adds
+# the specialty check's four: a person's choice only, Code it or Don't code it first, not coded, not waiting.
+JOB_REFUSAL_NAMES = ('BUSY_MESSAGE', 'RETRY_NOTHING', 'RECONCILE_FIRST', 'SPECIALTY_PRACTICE_ONLY',
+                     'SPECIALTY_CHOOSE_FIRST', 'NOT_CODED_MESSAGE', 'SPECIALTY_NOT_WAITING', 'CLOSED_MESSAGE',
+                     'DESTROYED_MESSAGE')
 
 
 def job_refusals() -> frozenset:
@@ -561,6 +567,18 @@ def retry(request, encounter_id):
     with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
         round_ = decisions.retry(encounter, request.user)
     return JsonResponse({'round': customer.round_json(round_)}, status=201)
+
+
+@require_POST
+@api_view
+def not_coded(request, encounter_id):
+    """D572: "Don't code it" for a document the specialty check stopped (studio.specialty.leave): final and never
+    charged - it moves no money, so it needs no billing guard. A member who may review asks; leave refuses anyone but a
+    person at the practice (an automated agent included), a document not waiting for the choice, a busy one and a
+    destroyed one (409, jobs' sentences). It answers the new state and reads no document."""
+    encounter, membership = scoped_encounter(request.user, encounter_id)
+    _require_reviewer(membership)
+    return JsonResponse({'state': specialty.leave(encounter, request.user)})
 
 
 @require_POST

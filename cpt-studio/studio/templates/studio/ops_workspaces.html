@@ -3,14 +3,14 @@
 {% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><b>Workspaces</b>{% endblock %}
 {% block content %}
 <h1>Workspaces</h1>
-<p class="lead">Each workspace is one specialty. A person belongs to one workspace and sees only its documents.</p>
+<p class="lead">Each workspace is one practice: it codes its first specialty and any added on its page. A person belongs to one workspace and sees only its documents.</p>
 
 <div class="table-card scroll">
 <table>
   <thead><tr><th>Workspace</th><th>Specialty</th><th class="num">People with access</th><th class="num">People</th><th class="num">Documents</th><th>Created</th></tr></thead>
   <tbody>
   {% for item in workspaces %}
-    <tr><td><a href="/ops/workspaces/{{ item.pk }}">{{ item.name }}</a></td><td>{{ item.category.name }}</td>
+    <tr><td><a href="/ops/workspaces/{{ item.pk }}">{{ item.name }}</a></td><td>{{ item.specialty_label }}</td>
         <td class="num">{{ item.active_people }}</td><td class="num">{{ item.people }}</td><td class="num">{{ item.documents }}</td>
         <td class="mono">{{ item.created_at|date:"Y-m-d" }}</td></tr>
   {% empty %}
@@ -28,7 +28,7 @@
   <thead><tr><th>Workspace</th><th>Specialty</th><th class="num">People with access</th><th class="num">Documents</th><th>Closed</th></tr></thead>
   <tbody>
   {% for item in closed %}
-    <tr><td><a href="/ops/workspaces/{{ item.pk }}">{{ item.name }}</a></td><td>{{ item.category.name }}</td>
+    <tr><td><a href="/ops/workspaces/{{ item.pk }}">{{ item.name }}</a></td><td>{{ item.specialty_label }}</td>
         <td class="num">{{ item.active_people }}</td><td class="num">{{ item.documents }}</td>
         <td class="mono">{{ item.closed_at|date:"Y-m-d" }}</td></tr>
   {% endfor %}
@@ -39,7 +39,7 @@
 
 <section class="card" aria-labelledby="create-title">
   <h2 id="create-title">Create a workspace</h2>
-  <p class="muted">Choose one of the specialties the coding review supports. Add its people after you create it. A workspace is not renamed or deleted here.</p>
+  <p class="muted">Choose one of the specialties the coding review supports: the workspace's first, which stays. Add its people, and any other specialty it codes, on its page after you create it. A workspace is not renamed or deleted here.</p>
   <form method="post" action="/ops/workspaces/new">{% csrf_token %}
     <div class="fields">
       <label>Workspace name <span class="hint">For example the practice's name: Latin letters (é, ñ and the other Western European accents included), digits, spaces and . , ' &amp; - / ( )</span>

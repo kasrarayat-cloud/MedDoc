@@ -61,9 +61,10 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
 from . import (audit, billing, customer, hosts, jobs, models, paging, read_audit, request_meta, second_factor,
-               security_events, sessions, spend, state)
+               security_events, sessions, specialty, spend, state)
 from .fable import pricing
 from .fable import result as fable_result
+from .fable import specialty as fable_specialty
 from .storage import OriginalCorrupted
 
 MAX_REASON_CHARS = 2000
@@ -363,6 +364,12 @@ def _tokens(usage) -> dict:
     return {**{key: usage.get(key) for key in keys}, 'iterations': len(iterations)}
 
 
+# What the console calls each run it shows: the coder's four sends (jobs.PURPOSE_LABELS, D-X-68) and, from D572, the
+# specialty check's three (studio.fable.specialty.RUN_LABELS), kept apart so jobs.PURPOSE_LABELS stays the coder's own
+# (tests/test_answer_holds.py pins it to studio_run_round3's four purposes)
+RUN_LABELS = {**jobs.PURPOSE_LABELS, **fable_specialty.RUN_LABELS}
+
+
 def run_view(run, *, content=False) -> dict:
     """A run's card. Its cost is studio.spend's reading, its round's and the Spending page's own (refutation r3, r3-1):
     the known cost, or none yet; beside it, what its stored usage prices at whenever that differs (a run in flight or of
@@ -371,7 +378,7 @@ def run_view(run, *, content=False) -> dict:
     scope = run.scope if isinstance(run.scope, dict) else {}
     known, _worst = spend.run_spend(run)
     priced = jobs.run_cost(run)
-    return {'run': run, 'role': jobs.PURPOSE_LABELS.get(run.purpose, run.purpose),  # release 3, D-X-68
+    return {'run': run, 'role': RUN_LABELS.get(run.purpose, run.purpose),  # release 3, D-X-68; D572
             'fallback': bool(scope.get('fallback')), 'tokens': _tokens(run.usage),
             'cost': pricing.usd(known) if known is not None else None,
             'usage_priced': pricing.usd(priced) if priced is not None and priced != known else None,
@@ -469,8 +476,8 @@ def diagnosis_view(round_) -> list:
 
 
 def holds_view():
-    # release 3 (D-X-68): each hold's run is named by its purpose's label (jobs.PURPOSE_LABELS; ops_index.html)
-    return [{'hold': hold, 'run': hold.run, 'purpose_label': jobs.PURPOSE_LABELS.get(hold.run.purpose, hold.run.purpose)}
+    # release 3 (D-X-68): each hold's run is named by its purpose's label (RUN_LABELS; ops_index.html)
+    return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose)}
             for hold in jobs.standing_holds().select_related('run')]
 
 
@@ -489,9 +496,12 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
     events = [{'event': event, 'data': _pretty(event.data) if content else ''}
               for event in encounter.audit_events.select_related('actor').order_by('created_at', 'pk')]
     failed = latest is not None and latest.state == models.CodingRound.FAILED
+    # D572: a document the specialty check stopped waits for the practice's own choice, and one it chose not to code is
+    # final - jobs.retry refuses an operator both - so neither is offered the retry
+    chosen_by_practice = failed and latest.failure_kind in (state.SPECIALTY_STOP, state.SPECIALTY_NOT_CODED)
     # a send of the failed round that may have reached the vendor with no outcome known waits for the reconcile first:
     # jobs.retry refuses it until then (FIX-SPEC 4), so the retry is not offered
-    waits = failed and jobs.awaiting_reconcile(latest)
+    waits = failed and not chosen_by_practice and jobs.awaiting_reconcile(latest)
     decisions = list(models.CodeDecision.objects.filter(encounter_id=encounter.pk)
                      .select_related('reviewer', 'round').order_by('sequence'))
     actions = {}
@@ -508,7 +518,13 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
             'source': source, 'revision': revision,
             'pasted_chars': len(revision.pasted_text or '') if revision is not None and source is None else None,
             'rounds': [round_view(round_, content=content) for round_ in rounds],
-            'can_retry': failed and not jobs.busy(encounter) and not waits, 'retry_waits': waits,
+            'can_retry': failed and not chosen_by_practice and not jobs.busy(encounter) and not waits,
+            # REPAIR-1, STATES-1: a stop still waits for the practice's choice; Don't code it, once chosen, is final
+            'retry_waits': waits, 'practice_chooses': failed and latest.failure_kind == state.SPECIALTY_STOP,
+            'practice_chose': failed and latest.failure_kind == state.SPECIALTY_NOT_CODED,
+            # D572: the Specialty check card (its verified words only with the content open) and the check's runs
+            'specialty_card': specialty.card(rounds, content=content),
+            'specialty_runs': [run_view(run, content=content) for run in specialty.runs_of(encounter)],
             'decision_counts': sorted(actions.items()), 'decision_total': len(decisions),
             'answer_total': models.CodingAnswer.objects.filter(encounter_id=encounter.pk).count(),
             'decisions': decisions if content else [],
@@ -578,6 +594,9 @@ ERRORS = {
     'reference': REFERENCE_RULE,
     'refused': 'That could not be done. Reload the page and try again.',
     'billing': billing.OPERATOR_RESTART_REFUSED,  # release 4 (S0): the retry of a document not yet charged, paused
+    # D572: a document the specialty check stopped waits for a person at the practice; one not coded is final
+    'specialty': jobs.SPECIALTY_PRACTICE_ONLY,
+    'not-coded': jobs.NOT_CODED_MESSAGE,
 }
 REFUSED_ELSE = 'refused'
 
@@ -650,7 +669,7 @@ def _refused(encounter, code):
 
 EARLIER = 'earlier'  # the state filter's word for a document with no coding round: an earlier review
 LIST_STATES = (state.PROCESSING, state.STOPPED, state.FAILED, state.AWAITING_ANSWER, state.NEEDS_REVIEW, state.READY,
-               state.REVIEWED, state.NO_CODES)
+               state.REVIEWED, state.NO_CODES, state.OTHER_SPECIALTY, state.NOT_CODED)  # D572: the last two
 STATE_CHOICES = tuple((value, state.label(value)) for value in LIST_STATES) + ((EARLIER, 'Earlier review'),)
 REFERENCE_SEARCH_RE = re.compile(r'[0-9a-f][0-9a-f-]{0,35}')
 REFERENCE_SEARCH_RULE = ("Search by a document's reference: its first characters, the digits 0 to 9 and the letters a "

@@ -76,7 +76,7 @@ from django.db.models.functions import Cast, Collate, Lower
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from . import ama, decisions, jobs, models, paging, request_meta, state
+from . import ama, decisions, jobs, models, paging, request_meta, specialty, state
 from .fable import CONVERT, DOCUMENT
 from .fable import result as fable_result
 from .storage import ALLOWED_SUFFIXES, read_own_original
@@ -289,7 +289,7 @@ def session_json(user, membership) -> dict:
     queue = in_queue(encounters).count()
     return {'user': {'id': str(user.pk), 'label': user.label(), 'initials': initials(user),
                      'actor_kind': user.actor_kind},
-            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': workspace.category.name},
+            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': specialty.label(workspace)},
             'role': membership.role, 'can_review': bool(membership.can_review),
             # release 1, C4 (D15): an owner sees the team and turns a person's access to this practice off or on
             'can_manage_team': membership.role == models.Membership.OWNER and bool(membership.active),
@@ -418,8 +418,10 @@ LIST_SORTS = (DEFAULT_SORT, 'uploaded', 'title', '-title', 'state', '-state', 's
 SORT_COLLATION = 'pg_c_utf8'  # PostgreSQL 17's builtin collation: code point order, as the search's matching reads it
 STATE_ORDER = tuple(sorted(COUNT_STATES, key=lambda name: STATE_LABELS[name]))  # by the label the Status column shows
 SORT_LOOKED_UP = ('title', '-title', 'service_date', '-service_date')  # a later page reads its cursor row's key again
-SORTED_CURSOR = re.compile(r'(?P<sort>-?(?:uploaded|title|state|service_date))~(?:(?P<place>[0-9])~)?(?P<rest>.+)',
-                           re.ASCII)
+# D572 (N1): a state's place is one or two digits - eleven states take places 0 to 10, and len(STATE_ORDER) is the
+# place of a stored state none of today's - with no leading zero; a place beyond that is refused (read_sorted_cursor)
+SORTED_CURSOR = re.compile(r'(?P<sort>-?(?:uploaded|title|state|service_date))~'
+                           r'(?:(?P<place>0|[1-9][0-9]?)~)?(?P<rest>.+)', re.ASCII)
 OPENS_PDF_MAX_BYTES = 1024 * 1024  # 1 MiB: every live GI PDF qualifies (the largest is 891 KB)
 LIST_FIELDS = ('pk', 'title', 'state', 'user_values', 'created_at', 'current_revision__kind')
 
@@ -501,8 +503,9 @@ def with_state(queryset, name):
 
 
 def _state_place(descending: bool):
-    """The place of each row's shown state in the state sort (STATE_ORDER, reversed when ``descending``), 0 to 8, and 9
-    for a stored state none of today's (last, either way): one CASE whose first branch alone probes the rounds."""
+    """The place of each row's shown state in the state sort (STATE_ORDER, reversed when ``descending``), 0 to
+    len(STATE_ORDER) - 1, and len(STATE_ORDER) for a stored state none of today's (last, either way): one CASE whose
+    first branch alone probes the rounds."""
     order = STATE_ORDER[::-1] if descending else STATE_ORDER
     places = [When(state=name, then=Value(index)) for index, name in enumerate(order) if name != EARLIER]
     return Case(When(sort_round__isnull=True, then=Value(order.index(EARLIER))), *places,
@@ -548,6 +551,8 @@ def read_sorted_cursor(sort, raw):
         return None
     if (match['place'] is not None) != (sort.lstrip('-') == 'state'):
         return None
+    if match['place'] is not None and int(match['place']) > len(STATE_ORDER):
+        return None  # D572 (N1): no state sorts there
     position = paging.parse(match['rest'])
     if position is None or paging.cursor_of(*position) != match['rest']:
         return None
@@ -1046,7 +1051,8 @@ def progress_json(encounter, round_, can_review: bool, now, running=None, withdr
     elif current == STOPPED:
         message = STOPPED_MESSAGE if encounter.stopped_at is not None else INTERRUPTED_MESSAGE
     if current == FAILED:
-        error = {'text': WITHDRAWN_STOP_TEXT if withdrawn else (round_.error or jobs.FAILURE_TEXT[jobs.FAILED])}
+        error = {'text': WITHDRAWN_STOP_TEXT if withdrawn else (_specialty_text(round_) or round_.error
+                                                                 or jobs.FAILURE_TEXT[jobs.FAILED])}
     if running is None:
         running = jobs.busy(encounter) if round_ is not None else False
     return {'phase': current, 'busy': busy,
@@ -1060,6 +1066,19 @@ def progress_json(encounter, round_, can_review: bool, now, running=None, withdr
             'error': error}
 
 
+def _specialty_text(round_) -> Optional[str]:
+    """D572: a round the specialty check stopped shows its sentence and, when the check verified the words of another
+    specialty's care in the document, those words and their page (CHOSEN_TEXT's form, through shown()): the record's
+    column is loaded with the round, so no statement. None for any other round."""
+    found = specialty.quote_of(round_)
+    if found is None:
+        return None
+    quote, page = found
+    words = (CHOSEN_TEXT.format(text=shown(quote), page=page) if page is not None
+             else CHOSEN_TEXT_NO_PAGE.format(text=shown(quote)))
+    return f'{round_.error} {words}.'
+
+
 def retry_now(encounter, round_, running: bool, withdrawn: bool) -> bool:
     """decisions.retry_offered's answer, from what the page has already read (D-F-23: a detail at most 22 statements, a
     poll 19; refutation round 1, contract-1). For a failed or a cancelled latest round, retry_offered would read again
@@ -1069,7 +1088,9 @@ def retry_now(encounter, round_, running: bool, withdrawn: bool) -> bool:
     Any other round (none, queued, running, done) is retry_offered's own: it reads nothing more for them but an earlier
     review's jobs. tests.test_customer_r3 RetryNowTests holds the two equal in every state."""
     if round_ is not None and round_.state in (Round.FAILED, Round.CANCELLED):
-        retryable = round_.state == Round.FAILED or bool(withdrawn)
+        # jobs.retryable's rule: never a document its practice chose not to code (D572)
+        retryable = ((round_.state == Round.FAILED and round_.failure_kind != state.SPECIALTY_NOT_CODED)
+                     or bool(withdrawn))
         return (retryable and round_.failure_kind != jobs.CEILING and not running
                 and not jobs.awaiting_reconcile(round_))
     return decisions.retry_offered(encounter, round_)
@@ -2152,6 +2173,8 @@ def _activity_text(event, numbers, members) -> str:
         number = numbers.get(data.get('round'))
         review = f'Coding review {number}' if number else 'The coding review'
         if name == 'coding.round_failed':
+            if data.get('failure_kind') == state.SPECIALTY_STOP:  # D572
+                return f'{review} was stopped by the specialty check before coding.'
             return f'{review} could not finish.'
         if data.get('codes') == 0:
             return f'{review} finished with no codes.'
@@ -2172,6 +2195,10 @@ def _activity_text(event, numbers, members) -> str:
         return f'Stopped by {who}.'
     if name == 'pipeline.resumed':
         return f'Resumed by {who}.'
+    if name == 'specialty.code_it':  # D572: the person's choice, who and when
+        return f'{who} chose Code it.'
+    if name == 'specialty.not_coded':
+        return f"{who} chose Don't code it."
     return ''
 
 
@@ -2180,7 +2207,7 @@ def _activity_text(event, numbers, members) -> str:
 # into the page. Reads of the document are AccessRecords, in their own table, and never reach it.
 ACTIVITY_EVENTS = ('encounter.created', 'coding.round_queued', 'answers.recorded', 'coding.round_done',
                    'coding.round_failed', 'decision.recorded', 'export.created', 'pipeline.stopped', 'pipeline.resumed',
-                   *RELEASE_3_EVENTS)
+                   *RELEASE_3_EVENTS, 'specialty.code_it', 'specialty.not_coded')  # D572: the practice's choices
 
 
 class ActivityRead(NamedTuple):
@@ -2304,7 +2331,8 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),
         # the correction goes into the next round, which codes the latest round's revision (D-X-64): an earlier review
         # has none, and lane A's endpoint refuses it there (decisions.record_changes; refutation round 1, truth-1)
-        'can_correct_date': can_review and icd10_on and round_ is not None and not running,
+        'can_correct_date': (can_review and icd10_on and round_ is not None and not running
+                             and value not in (state.OTHER_SPECIALTY, state.NOT_CODED)),  # D572: Code it first
     }
 
 

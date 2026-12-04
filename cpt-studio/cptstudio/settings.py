@@ -364,6 +364,23 @@ CMS_FACTS_MODES = frozenset({'off', 'checker'})
 CMS_FACTS = _env('CMS_FACTS', 'off')
 if CMS_FACTS not in CMS_FACTS_MODES:
     raise RuntimeError('CPT_STUDIO_CMS_FACTS must be off or checker.')
+# D572 (the owner's direction of 2026-12-03; the build specification DESIGN.md 9.1.1): the specialty check's switch -
+# 'off' (the default: nothing is sent and every request is as before, so every pin holds on every head, D-X-41),
+# 'record' (the check runs and is recorded, and never stops a document: measure before stopping) or 'on' (a document
+# that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) -
+# read by studio.specialty.mode alone; the installer writes 'on' (ops/install.py SPECIALTY_CHECK, a reviewed constant).
+# SPECIALTY_CHECK_EFFORT: the check's three reads' output_config.effort, any of CODING_EFFORTS - the coder's own
+# (CODING_EFFORT) when not given, as the specification's requests are the coder's shape and effort; the lead's D579
+# makes it a setting of its own, so the paid check can weigh cost against accuracy. The installer gives it no value, so
+# every install runs the coder's effort; a test copy sets the variable itself (as CMS_FACTS'). A value outside its set
+# is refused here, at import.
+SPECIALTY_CHECK_MODES = ('off', 'record', 'on')
+SPECIALTY_CHECK = _env('SPECIALTY_CHECK', 'off')
+if SPECIALTY_CHECK not in SPECIALTY_CHECK_MODES:
+    raise RuntimeError('CPT_STUDIO_SPECIALTY_CHECK must be off, record or on.')
+SPECIALTY_CHECK_EFFORT = _env('SPECIALTY_CHECK_EFFORT', CODING_EFFORT)
+if SPECIALTY_CHECK_EFFORT not in CODING_EFFORTS:
+    raise RuntimeError('CPT_STUDIO_SPECIALTY_CHECK_EFFORT must be low, medium, high, xhigh or max.')
 # The owner's two figures (class d), one default each here, which the installer gives every container: the most one
 # document's revision may cost - every coding run already on it, priced from its usage (a run whose cost is not known
 # counts at its reserved worst case), plus the next send's worst case (jobs.spent_usd, fable.pricing.worst_case_usd) -

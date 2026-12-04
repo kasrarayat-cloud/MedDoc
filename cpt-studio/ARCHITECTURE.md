@@ -291,6 +291,33 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   a run's cost priced from its usage at read time, and a send's worst case over every attempt it may make (two with the
   server-side fallbacks, the second also reading the first's partial answer; a fallback model never costs more).
 
+### 5.3a The specialty check (D572; `studio/specialty.py`, `studio/fable/specialty.py`)
+
+A practice codes its first specialty (`Workspace.category`, which an earlier release reads alone) and any an operator
+adds on its console page (`Workspace.added_specialties`, a nullable list column on the workspace row; the first never
+moves). Before a document's first coding, the code job (`jobs._code`, right after the document is prepared) runs
+`specialty.gate`: read A reads the document with citations, read B reads it page by page as printed, and a referee -
+told only their verdict words, the specialty names they gave and their page numbers - reads it again when they do not
+settle it. Each is the coder's request shape and model over the coder's own document block titled `Document` (the file
+name never reaches a read), at `CPT_STUDIO_SPECIALTY_CHECK_EFFORT` (the coder's effort when unset). Code guards each
+answer mechanically: one fenced JSON object with exactly its keys, a verdict of four words, slugs the practice or CPT
+Studio names, and a quote that lies in the document - a text document's own text, or a passage the API itself cited.
+Two agreeing reads, or a sure referee siding with one, decide; every stop that names another specialty rests on
+verified words; anything else waits for a person. Every send goes through `jobs._send`; the check's runs
+(`specialty_text`, `specialty_pages`, `specialty_ref`) are kept out of `jobs.PURPOSES` - they count against no coding
+ceiling and never hold back a Resume, a Retry or a switch-back - but count on the Spending page. A paid read is reused
+for an identical request only; an unknown or paid-but-unusable read is never sent again (no answer); a read refused
+before it answered fails the round with the coder's own sentence, never charged. The worker's stopping is read before
+each send and before a pass goes on to the coder (`jobs.Requeue`), so a parked worker finishes one send or the coder's
+two, never both. A stop is a failed round (failure kind `specialty`): billing's own $0 row and the hold released. The
+person's choices: Code it (the guarded Retry, `jobs.retry` with `specialty.code_it`: charged once, who and when
+recorded, never checked again) and Don't code it (`POST /api/encounters/<id>/not-coded`, `specialty.leave`: final,
+never charged), a person at the practice alone. The check never runs again once a document was coded or a person
+chose, nor on a round begun before the switch. `CPT_STUDIO_SPECIALTY_CHECK`: `off` (the default; nothing sent),
+`record` (checked, never stopped; once the switch reads `on`, a decision it recorded for a document not yet coded is
+applied from the reads already paid for) or `on` (the installer's). A dictated note signed on one of the practice's own
+note types is recorded as that specialty (`specialty.from_template`, the hand-off's call) and not checked.
+
 ### 5.4 Spend, holds and unknown outcomes
 
 Spend: before each send, the priced cost of every run already on the revision (the checker's and billed failures
@@ -357,7 +384,8 @@ CMS's AMA click-through agreement, so none is installed until the owner decides.
 ### 5.6 Encounter state (`studio/state.py`)
 
 Written to `Encounter.state` after every job, decision and answer, from the latest round: `processing` (queued or
-running), `stopped` (cancelled), `failed`, and once done `awaiting_answer` (a line needs an answer), `needs_review` (a
+running), `stopped` (cancelled), `failed` - but `other_specialty` for a round the specialty check stopped (5.3a) and
+`not_coded` once the practice chose Don't code it - and once done `awaiting_answer` (a line needs an answer), `needs_review` (a
 needs_review line undecided), `ready` (a ready line undecided), `reviewed` (every ready and needs_review line decided)
 or `no_codes`. Decisions count per line. An encounter with
 no round (a record of the earlier system) reads as an earlier review; Review again codes it.

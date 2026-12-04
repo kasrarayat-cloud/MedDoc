@@ -8,7 +8,12 @@ and answer checker (studio.fable.answers' FINDER_SYSTEM and ANSWER_CHECKER_SYSTE
 - and a send whose system text it does not know raises UnknownSystem, which is no Exception, so studio.jobs._send
 cannot record it as an unknown outcome and the test errors (a finder answered with the checker's message would read as
 unreadable, and a test expecting "no found answer" would pass for the wrong reason: validate-coding A13). Lane A uses
-these files and adds to them only after lane C has merged, naming each addition in its report."""
+these files and adds to them only after lane C has merged, naming each addition in its report.
+
+D572 (the specialty check; additions only): the check's three system texts route to three roles of their own
+(studio.fable.specialty's SYSTEM_TEXT, SYSTEM_PAGES and SYSTEM_REFEREE: specialty_text, specialty_pages and
+specialty_ref), read from that module only while it exists, as lane A's are; FakeCoder takes an answer for each; and
+specialty_message builds a read's answer - its reasoning, the cited words, and the fenced JSON."""
 from __future__ import annotations
 
 import itertools
@@ -210,6 +215,9 @@ def succeeded(msg):
 COUNTED = 4_000  # a FakeCoder's free token count of any request, unless it is given another
 READER_ROLE, CHECKER_ROLE, FINDER_ROLE, ANSWER_CHECKER_ROLE = 'reader', 'checker', 'answer_finder', 'answer_checker'
 ROLES = (READER_ROLE, CHECKER_ROLE, FINDER_ROLE, ANSWER_CHECKER_ROLE)
+# D572: the specialty check's three reads, each its run's purpose (studio.fable.specialty.PURPOSES)
+SPECIALTY_TEXT_ROLE, SPECIALTY_PAGES_ROLE, SPECIALTY_REF_ROLE = 'specialty_text', 'specialty_pages', 'specialty_ref'
+SPECIALTY_ROLES = (SPECIALTY_TEXT_ROLE, SPECIALTY_PAGES_ROLE, SPECIALTY_REF_ROLE)
 
 
 class UnknownSystem(BaseException):
@@ -231,11 +239,26 @@ def _answer_systems() -> dict:
     return {answers.FINDER_SYSTEM: FINDER_ROLE, answers.ANSWER_CHECKER_SYSTEM: ANSWER_CHECKER_ROLE}
 
 
+def _specialty_systems() -> dict:
+    """{system text: role} of the specialty check's three reads (D572: studio.fable.specialty's SYSTEM_TEXT,
+    SYSTEM_PAGES and SYSTEM_REFEREE), read from that module when it exists; {} before it does. Only the module's own
+    absence is tolerated: an error inside it, or a missing name, raises."""
+    try:
+        from studio.fable import specialty
+    except ModuleNotFoundError as exc:
+        if exc.name != 'studio.fable.specialty':
+            raise
+        return {}
+    return {specialty.SYSTEM_TEXT: SPECIALTY_TEXT_ROLE, specialty.SYSTEM_PAGES: SPECIALTY_PAGES_ROLE,
+            specialty.SYSTEM_REFEREE: SPECIALTY_REF_ROLE}
+
+
 def systems() -> dict:
-    """{system text: role} of every send of the coding path (D-X-55): release 2's two, release 3's two ICD-10 texts, and
-    lane A's two once its module exists."""
+    """{system text: role} of every send of the coding path (D-X-55): release 2's two, release 3's two ICD-10 texts,
+    lane A's two once its module exists, and the specialty check's three (D572) once its module exists."""
     return {prompts.READER_SYSTEM: READER_ROLE, prompts.READER_SYSTEM_DX: READER_ROLE,
-            prompts.CHECKER_SYSTEM: CHECKER_ROLE, prompts.CHECKER_SYSTEM_DX: CHECKER_ROLE, **_answer_systems()}
+            prompts.CHECKER_SYSTEM: CHECKER_ROLE, prompts.CHECKER_SYSTEM_DX: CHECKER_ROLE, **_answer_systems(),
+            **_specialty_systems()}
 
 
 def role_of(system) -> str:
@@ -254,9 +277,11 @@ class FakeCoder:
     count that failed, or an exception the count raises); records every request it counted in ``counts``."""
     mode, endpoint = 'test', fable_client.ENDPOINT
 
-    def __init__(self, reader=None, checker=None, counted=COUNTED, *, answer_finder=None, answer_checker=None):
+    def __init__(self, reader=None, checker=None, counted=COUNTED, *, answer_finder=None, answer_checker=None,
+                 specialty_text=None, specialty_pages=None, specialty_ref=None):
         self.answers = {READER_ROLE: reader, CHECKER_ROLE: checker, FINDER_ROLE: answer_finder,
-                        ANSWER_CHECKER_ROLE: answer_checker}
+                        ANSWER_CHECKER_ROLE: answer_checker, SPECIALTY_TEXT_ROLE: specialty_text,
+                        SPECIALTY_PAGES_ROLE: specialty_pages, SPECIALTY_REF_ROLE: specialty_ref}
         self.calls, self.counted, self.counts = [], counted, []
 
     def count_input_tokens(self, request):
@@ -275,3 +300,44 @@ class FakeCoder:
 
     def roles(self):
         return [role for role, _ in self.calls]
+
+
+# --- D572: the specialty check's answers -------------------------------------------------------------------------------
+
+CHECK_TITLE = 'Document'  # every check read's document title (studio.fable.specialty.TITLE)
+
+
+def specialty_citation(cite, *, page=1, text=None, title=CHECK_TITLE, index=0):
+    """The API's citation of ``cite`` in the check's document: a page_location on ``page`` of a PDF, or - ``text``
+    given, a text document's own text - a char_location at the cited words' place in it."""
+    if text is not None:
+        start = text.find(cite)
+        assert start >= 0, 'the cited words must be in the text'
+        return {'type': 'char_location', 'cited_text': cite, 'document_index': index, 'document_title': title,
+                'start_char_index': start, 'end_char_index': start + len(cite)}
+    return {'type': 'page_location', 'cited_text': cite, 'document_index': index, 'document_title': title,
+            'start_page_number': page, 'end_page_number': page + 1}
+
+
+def specialty_result(verdict, *, practice=None, other=None, quote=None, page=None, sure=None):
+    """A check read's final JSON; with ``sure`` (a referee's), its "sure" too."""
+    out = {'verdict': verdict, 'practice_specialty': practice, 'other_specialty': other, 'quote': quote, 'page': page}
+    if sure is not None:
+        out['sure'] = sure
+    return out
+
+
+def specialty_message(verdict, *, practice=None, other=None, quote=None, page=None, cite=None, sure=None, text=None,
+                      cite_page=None, reasoning='I read the whole document.', result=None, after='', used=None,
+                      stop='end_turn', citation=None):
+    """A check read's answer: its reasoning, then - with ``cite`` - the cited words in a text block carrying the API's
+    citation (specialty_citation: a page_location on ``cite_page`` or ``page`` or 1, or a char_location in ``text``),
+    then the fenced JSON (``result`` in place of specialty_result's when given) and ``after`` (nothing by default)."""
+    blocks = [text_block(f'{reasoning}\n')]
+    if cite is not None:
+        made = citation or specialty_citation(cite, page=cite_page or page or 1, text=text)
+        blocks.append(text_block(cite, [made]))
+    final = result if result is not None else specialty_result(verdict, practice=practice, other=other, quote=quote,
+                                                               page=page, sure=sure)
+    blocks.append(text_block(fenced(final) + after))
+    return message(blocks, used=used, stop=stop)
