@@ -109,6 +109,9 @@ SENTENCES = {
     'discard_while_writing': 'Writing the note. You can discard it when this ends.',
     # repair 3's attack, LC5-A: a check of the chosen lines in flight (D609)
     'discard_while_checking': 'The lines you chose are being checked. You can discard it when this ends.',
+    # round 5's D5FAIL-1 (D627): a check the server's bound ended, its send not finished
+    'discard_while_check_sends': 'The check of your lines ended, but its send has not finished. You can discard it when '
+                                 'that send ends.',
     'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
     'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
     'transcribe_again_not_now': 'This recording cannot be transcribed again now.',
@@ -959,7 +962,8 @@ def discard(request, dictation_id):
             if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
                 raise Http404() from None
             _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
-                          sweeps.CHECKING: 'discard_while_checking'}.get(refused.reason, 'discard_while_sending'))
+                          sweeps.CHECKING: 'discard_while_checking', sweeps.CHECK_SENDING: 'discard_while_check_sends'}
+                         .get(refused.reason, 'discard_while_sending'))
         # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4)
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk))
     return JsonResponse({'id': str(dictation.pk), 'discarded': True})

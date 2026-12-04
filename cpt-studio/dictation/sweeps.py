@@ -75,15 +75,26 @@ IN_FLIGHT = (dm.DictationRun.RESERVED, dm.DictationRun.SENDING)
 SENDING, HELD, SIGNED, NOT_AUTHOR, GONE = 'sending', 'held', 'signed', 'not_author', 'gone'
 WRITING = 'writing'  # a note run in flight (ACC-3: never answered "Transcribing")
 CHECKING = 'checking'  # repair 3's attack, LC5-A: a check of the chosen lines in flight (D609), never "Transcribing"
+CHECK_SENDING = 'check_sending'  # D5FAIL-1 of round 5 (D627): its check already ended for this Sign, its send still out
 DISCARD_REFUSALS = {
     SENDING: 'Transcribing. You can discard it when this ends.',
     WRITING: 'Writing the note. You can discard it when this ends.',
     CHECKING: 'The lines you chose are being checked. You can discard it when this ends.',
+    CHECK_SENDING: 'The check of your lines ended, but its send has not finished. You can discard it when that send ends.',
     HELD: 'This dictation cannot be discarded until the speech service is available again.',
     SIGNED: 'A signed note cannot be discarded.',
     NOT_AUTHOR: 'Not found.',
     GONE: 'Not found.',
 }
+
+
+def check_refusal(dictation_id) -> str:
+    """Which refusal a check's send in flight is (D5FAIL-1 of round 5, D627): CHECKING while its job still runs; once
+    the server's bound ended that job for this Sign (linecheck.end_unclaimed) - the send left to finish, or to the
+    stale sweep at a restart - CHECK_SENDING, never "being checked" under a screen that says the check ended."""
+    running = dm.DictationJob.objects.filter(dictation_id=dictation_id, kind=dm.DictationJob.CHECK_LINES,
+                                             state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
+    return CHECKING if running else CHECK_SENDING
 
 
 class DiscardRefused(Exception):
@@ -196,7 +207,7 @@ def discard(dictation, by):
             purposes = set(dm.DictationRun.objects.filter(dictation_id=locked.pk, state__in=IN_FLIGHT)
                            .values_list('purpose', flat=True))
             raise DiscardRefused(WRITING if dm.DictationRun.WRITE_NOTE in purposes
-                                 else CHECKING if dm.DictationRun.CHECK_LINES in purposes else SENDING)
+                                 else check_refusal(locked.pk) if dm.DictationRun.CHECK_LINES in purposes else SENDING)
         if locked.state == HELD_ANCHOR:
             raise DiscardRefused(GONE)
         cancelled = dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.QUEUED).count()

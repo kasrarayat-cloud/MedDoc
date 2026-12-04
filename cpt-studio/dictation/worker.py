@@ -283,12 +283,14 @@ def run_job(job, *, now=None):
         log.error('dictation job %s failed unexpectedly (%s)', job.pk, type(exc).__name__)
         state, error, result = Job.FAILED, UNEXPECTED_ERROR.format(kind=job.kind), {}
         _abandon(job, jobs.FAILED_KIND)
+    # D5FAIL-2 of round 5 (D627): only while the job is still this thread's - a check the server's bound already ended
+    # (linecheck.end_unclaimed: lost with its loop) keeps the end the doctor was shown; a late verdict is its own record
+    mine = Job.objects.filter(pk=job.pk, state=Job.RUNNING)
     if queued_again:
-        Job.objects.filter(pk=job.pk).update(state=Job.QUEUED, started_at=None, attempts=max(job.attempts - 1, 0),
-                                             result=result)
+        mine.update(state=Job.QUEUED, started_at=None, attempts=max(job.attempts - 1, 0), result=result)
         time.sleep(REQUEUE_SECONDS)
     else:
-        Job.objects.filter(pk=job.pk).update(state=state, error=error, result=result, finished_at=timezone.now())
+        mine.update(state=state, error=error, result=result, finished_at=timezone.now())
     return state
 
 

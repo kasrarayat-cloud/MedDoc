@@ -461,3 +461,48 @@ class AttackRepairsTests(SweepMixin, SimpleTestCase):
         same = evaluation.sentence_text(evaluation.find_sentence(ids.s5)[2])
         after = session.do({'op': 'edit', 'sentence': ids.s5, 'text': same})
         self.assertEqual((after.line_context, after.line_check['state']), (evaluation.line_context, 'done'))
+
+
+class OneReaderOfInTheNoteTests(SimpleTestCase):
+    """R5-LC-2 of round 5 (D627): ONE reader of "in the note" - each item's line as the Note document prints it
+    (checks.printed_lines) - for both the check's acceptance of a quote (linecheck.read_verdicts) and its item's label
+    (quote_in_note): a quote copied exactly from one printed line is a contradiction from the note, never "could not be
+    checked", and one printed text is judged the same however his edits made its sentences. Fails first on 1f463b05
+    (laneINT2/repair5/ff)."""
+
+    def chosen(self):
+        session = ns.Session(RAW, TEXTS, template=TEMPLATE)
+        ids = Ids(session.evaluation())
+        session.do({'op': 'fact', 'fact': 'lesion_action', 'item': ids.f1, 'answer': 'not_done'})
+        return session, ids
+
+    def recorded(self, session, line):
+        verdict = next(verdict for verdict in session.acts[-1][2]['lines'] if verdict['id'] == line)
+        return verdict['verdict'], verdict['quote'], verdict['source']
+
+    def test_r5lc2_a_quote_across_two_dictated_sentences_of_one_printed_line_is_a_contradiction_from_the_note(self):
+        session, ids = self.chosen()
+        quote = 'with a cold snare. The base was clean'  # S3's end and S4: two sentences, one printed line, no segment
+        evaluation = checked(session, {ids.line_a: quote})
+        self.assertEqual(self.recorded(session, ids.line_a), (checks.CONTRADICTED, quote, 'note'))
+        item = next(item for item in evaluation.review()['items'] if item['id'] == f'line:{ids.line_a}')
+        self.assertEqual(item['label'], f"Your note says: '{quote}'. This line says: '{LINE_A_TEXT}'.")
+
+    def test_r5lc2_one_printed_text_is_judged_the_same_however_his_edits_made_its_sentences(self):
+        quote = 'polyp was removed with a hot snare'  # his typed words: in the note only
+        split, whole = self.chosen(), self.chosen()
+        (session, ids) = split
+        session.do({'op': 'edit', 'sentence': ids.s3, 'text': 'In the sigmoid colon a 5 mm polyp was removed with'})
+        session.do({'op': 'edit', 'sentence': ids.s4, 'text': 'a hot snare.'})
+        (session, ids) = whole
+        session.do({'op': 'edit', 'sentence': ids.s3, 'text': 'In the sigmoid colon a 5 mm polyp was removed with a hot snare.'})
+        session.do({'op': 'delete', 'sentence': ids.s4})
+        sent = []
+        for session, ids in (split, whole):
+            evaluation = session.evaluation()
+            lines = [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines]
+            sent.append(linecheck.note_text(evaluation, lines))
+        self.assertEqual(sent[0], sent[1], 'the reader is sent one and the same note')
+        for session, ids in (split, whole):
+            checked(session, {ids.line_a: quote})
+            self.assertEqual(self.recorded(session, ids.line_a), (checks.CONTRADICTED, quote, 'note'))

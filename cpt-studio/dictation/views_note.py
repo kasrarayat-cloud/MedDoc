@@ -68,6 +68,8 @@ NAME_TO_PRINT = 'Set the name to print on your notes before you sign.'
 ATTESTATION = 'This dictation has no synthetic-data confirmation of yours, so it cannot be signed.'
 NOT_SIGNED = 'The note could not be printed and sent for coding, so nothing was signed. Try again.'
 WRITING = 'The note is already being written.'
+# D5FAIL-1 of round 5 (D627): the send in flight is a check's the server's bound already ended - never "being written"
+CHECK_SENDS = 'The check of your lines ended, but its send has not finished. Try again when that send ends.'
 OPERATOR = 'A send of this dictation is waiting for CPT Studio to check it, so nothing more can be sent yet.'
 NO_TEMPLATE = 'That note type is not available.'
 NO_TRANSCRIPT = 'Confirm the words before the note is written.'
@@ -190,10 +192,13 @@ def write_again(request, dictation_id):
         if dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_LINES,
                                           state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists():
             raise house_api.ApiError(409, CHECKING, refusal='checking')  # D609: a check of the lines is out
-        if dm.DictationJob.objects.filter(dictation_id=dictation.pk,
-                                          state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists() or \
-                dm.DictationRun.objects.filter(dictation_id=dictation.pk,
-                                               state__in=(dm.DictationRun.RESERVED, dm.DictationRun.SENDING)).exists():
+        jobs_out = dm.DictationJob.objects.filter(dictation_id=dictation.pk,
+                                                  state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
+        sends_out = set(dm.DictationRun.objects.filter(dictation_id=dictation.pk, state__in=(
+            dm.DictationRun.RESERVED, dm.DictationRun.SENDING)).values_list('purpose', flat=True))
+        if not jobs_out and sends_out == {dm.DictationRun.CHECK_LINES}:  # no check job out: its send outlived it
+            raise house_api.ApiError(409, CHECK_SENDS, refusal='check_sending')
+        if jobs_out or sends_out:
             raise house_api.ApiError(409, WRITING, refusal='writing')
         if dm.DictationRun.objects.filter(dictation_id=dictation.pk, state=dm.DictationRun.UNKNOWN,
                                           reconciled_at__isnull=True).exists():

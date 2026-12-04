@@ -22,7 +22,7 @@ the line is judged as it prints, which is what a reader of the signed note reads
 
 The answer (structured output): {"lines": [{"id": "L1", "contradicted": bool, "quote": "..."}]}, one entry per line.
 Read plumbing only: exactly the ids asked, each once; a contradicted line's quote must be found, character for
-character, in a segment of the confirmed transcript (source `dictation`) or in a sentence of the note (`note`), else
+character, in a segment of the confirmed transcript (source `dictation`) or in one line of the note as it prints (`note`), else
 that line is recorded not checked - the doctor then confirms it himself, as he does every line of a check that could
 not be made. A check that cannot be made, or whose answer cannot be read, never blocks signing: each line becomes the
 same must-act item, "could not be checked", answered Keep the line or Remove it (billing never blocks a signature,
@@ -102,6 +102,8 @@ ERRORS = {
     FAILED: 'The check failed; the doctor confirms each line.',
 }
 NOT_IN_REVIEW = 'The note is not in review, or its draft was replaced; nothing was checked or sent.'
+# D5FAIL-2 of round 5 (D627): the same end AFTER the send - never "nothing was sent"
+ANSWERED_LATE = 'The note left review, or its draft was replaced, before the check answered; its answer was not used.'
 NOTHING_TO_CHECK = 'The note holds no fixed line; nothing was checked or sent.'
 IN_FLIGHT = 'Another send of this dictation is in flight; nothing was sent.'
 ALREADY_RAN = 'This job already made a send; it is never sent again.'
@@ -110,12 +112,17 @@ NOT_STARTED = 'The check run could not be marked sending; nothing was sent.'
 # D619 (5), D622: a check left unclaimed this long ends as "could not be checked" (end_unclaimed) - the outage fallback.
 # Since D622 the loop claims a queued check ahead of every other queued dictation job (worker.claim_next), so in
 # ordinary load a check waits only for one of the CONCURRENT_DICTATIONS threads to finish the job it runs; the bound is
-# set above the longest any running job can hold its thread before its own sends give up, each phase at its own
-# timeout: a note run or another check counts its tokens (pool 20 + connect 20 + write 120 + read COUNT_READ_SECONDS 60
-# = 220 s, studio.fable.client) and streams its answer (pool 20 + connect 20 + write 120 + read
+# set above the longest a running job holds its thread once its sends STOP ANSWERING, each phase at its own timeout:
+# a note run or another check counts its tokens (pool 20 + connect 20 + write 120 + read COUNT_READ_SECONDS 60 =
+# 220 s, studio.fable.client) and streams its answer (pool 20 + connect 20 + write 120 + read
 # CODING_READ_TIMEOUT_SECONDS 900 = 1,060 s): 1,280 s; a transcription sends once (dictation.speech.transport: pool 20 +
 # connect 20 + write 120 + read SPEECH_READ_TIMEOUT_SECONDS 300 = 460 s). 1,320 s (22 minutes) is above both; the page
-# says it ("within 22 minutes", dictation.js), and a test pins the figure to those timeouts.
+# says it ("within 22 minutes", dictation.js), and a test pins the figure to those timeouts. D5FAIL-4 of round 5
+# (D627): a read timeout bounds each WAIT for a byte, not a stream (httpx restarts it at every chunk; settings'
+# CODING_READ_TIMEOUT_SECONDS says so) - a send that keeps streaming holds its thread for as long as it streams, so a
+# check queued behind two such sends can still end at this bound as "could not be checked" while the loop responds.
+# That end is the safe one (each line his to Keep or Remove; the page's "within 22 minutes" stays true), and no
+# bound on a stream's total time is set here: the send is studio.fable's, byte-identical to main.
 CHECK_WAIT_SECONDS = 1320
 # D624: while the dictation loop does not respond (its beat silent, or never written: studio.jobs.worker_responding not
 # True, the detail's processing.responding) nothing will claim a queued check, so it ends once it has waited this long -
@@ -140,9 +147,9 @@ def note_text(evaluation, lines) -> str:
     for section in evaluation.composition['sections']:
         out.append(section['heading'])
         for block in section['blocks']:
-            sentences = ' '.join(part['text'] for part in block['parts'] if part['kind'] in (checks.DICTATED, checks.TYPED))
-            if sentences:
-                out.append(f"{block['number']}. {sentences}" if block['number'] else sentences)
+            printed = checks.printed_block(block)
+            if printed:
+                out.append(printed)
             for part in block['parts']:
                 line_id = evaluation.fixed_line_of.get(part['id']) if part['kind'] in ('fixed', 'not_documented') else None
                 if line_id in label:
@@ -202,7 +209,8 @@ def for_check(loaded, transcript):
 def read_verdicts(raw, lines, segments, evaluation) -> list:
     """The answer's verdicts, one per line in the note's order ({id, text, verdict, quote, source}); ValueError when the
     answer is not exactly one entry per id asked. A contradicted line whose quote is not found as it stands in a
-    transcript segment or a note sentence is recorded `unchecked`."""
+    transcript segment or in one line of the note as it prints (checks.printed_lines - the reader its item's label
+    reads too: R5-LC-2 of round 5, D627) is recorded `unchecked`."""
     data = json.loads(raw)
     if not isinstance(data, dict) or set(data) != {'lines'} or not isinstance(data['lines'], list):
         raise ValueError('not the answer shape')
@@ -217,8 +225,7 @@ def read_verdicts(raw, lines, segments, evaluation) -> list:
     if set(found) != set(asked):
         raise ValueError('a line was not answered')
     spoken = [text for text in note_request.segment_texts(segments)]
-    written = [part['text'] for section in evaluation.composition['sections'] for block in section['blocks']
-               for part in block['parts'] if part['kind'] in (checks.DICTATED, checks.TYPED)]
+    written = checks.printed_lines(evaluation.composition)
     verdicts = []
     for label, line in asked.items():
         entry = found[label]
@@ -476,7 +483,7 @@ def check_lines(job, *, now):
             return _ended(dictation, draft, job, UNREADABLE, context=context, lines=lines, run=run)
         written = _record(dictation, draft, job, context=context, lines=verdicts, state='checked', run=run)
         if not written:
-            return note_stage.NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=NOT_IN_REVIEW)
+            return note_stage.NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=ANSWERED_LATE)
         audit.record(workspace, 'dictation.lines_checked', dictation=str(dictation.pk), run=str(run.pk),
                      lines=len(verdicts),
                      contradicted=sum(1 for verdict in verdicts if verdict['verdict'] == checks.CONTRADICTED),

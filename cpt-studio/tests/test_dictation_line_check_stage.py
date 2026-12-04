@@ -476,6 +476,94 @@ class UnclaimedCheckTests(LineCheckCase):
         self.assertEqual(item['label'], checks.LINE_NOT_CHECKED.format(line=SEDATION_LINE))
         self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': review['shown_sha256']})), 'open')
 
+    def lost_with_its_send_out(self, dictation):
+        """The check taken up, its send in flight, its loop then silent past the stale bound (D5FAIL-1's shape)."""
+        import hashlib
+        started = timezone.now() - timedelta(seconds=worker.STALE_JOB_SECONDS + 60)
+        dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(state=dm.DictationJob.RUNNING,
+                                                                               started_at=started)
+        dm.DictationRun.objects.create(
+            dictation=dictation, purpose=dm.DictationRun.CHECK_LINES, account=dm.DictationRun.ANTHROPIC,
+            state=dm.DictationRun.SENDING, sent=True, request_sha256=hashlib.sha256(b'a synthetic check').hexdigest(),
+            requested_by=self.user, worst_case_units=1, started_at=started)
+
+    def test_d5fail1_once_the_bound_ends_a_lost_check_its_send_still_out_is_refused_in_true_words(self):
+        """D5FAIL-1 of round 5 (D627): the page's poll ends a check lost with its loop ("could not be checked"); while its
+        send is still out, Discard and Write it again are refused for that send - never "being checked" under a screen
+        that says the check ended, nor "being written". Fails first on 1f463b05 (laneINT2/repair5/ff)."""
+        dictation = self.chosen()
+        self.asked(dictation)
+        self.lost_with_its_send_out(dictation)
+        control = self.post(dictation, 'discard', {})  # lane A answers its sentence alone
+        self.assertEqual((control.status_code, control.json()['error']),
+                         (409, 'The lines you chose are being checked. You can discard it when this ends.'), 'the control: true')
+        self.loop_down()
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done', 'the poll ended the check')
+        refused = self.post(dictation, 'discard', {})
+        self.assertEqual((refused.status_code, refused.json()['error']),
+                         (409, 'The check of your lines ended, but its send has not finished. You can discard it when that '
+                               'send ends.'))
+        again = self.post(dictation, 'write-again', {'template': 'gi.colonoscopy'})
+        self.assertEqual((again.status_code, self.refusal(again), again.json()['error']),
+                         (409, 'check_sending', 'The check of your lines ended, but its send has not finished. Try again '
+                                                'when that send ends.'))
+        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+
+    def late_verdict(self, dictation, *, sign=False):
+        """D5FAIL-2's shape: the check claimed by lane W's own claim and run by its run_job; mid-send its loop falls
+        silent past the stale bound, the page's poll ends the check, and (sign) he keeps the line and signs; then the
+        thread's send answers: the line contradicted by his dictation."""
+        self.loop_up()
+        self.asked(dictation)
+        lc.store_answer(dictation, {SEDATION_LINE: 'Sedation is documented in the upper endoscopy note'})
+        job = worker.claim_next()
+        self.assertEqual(job.kind, dm.DictationJob.CHECK_LINES)
+        real, case = note_request.writer, self
+
+        class MidSend:
+            def __init__(self, inner):
+                self.inner, self.mode, self.endpoint = inner, inner.mode, inner.endpoint
+
+            def count_input_tokens(self, request):
+                return self.inner.count_input_tokens(request)
+
+            def send(self, request):
+                case.loop_down()
+                dm.DictationJob.objects.filter(pk=job.pk).update(
+                    started_at=timezone.now() - timedelta(seconds=worker.STALE_JOB_SECONDS + 30))
+                payload = case.detail(dictation)
+                case.assertEqual(payload['review']['line_check']['state'], 'done', 'the poll ended the check mid-send')
+                if sign:
+                    [item] = [item for item in payload['review']['items'] if item['kind'] == 'line']
+                    case.act(dictation, next(choice['op'] for choice in item['choices'] if choice['choice'] == checks.KEEP_LINE))
+                    shown = case.payload(dictation)['shown_sha256']
+                    case.assertEqual(case.post(dictation, 'sign', {'shown_sha256': shown}).status_code, 200)
+                return self.inner.send(request)
+        with mock.patch.object(note_request, 'writer', lambda mode=None: MidSend(real(mode))):
+            with worker._live(job.pk):
+                worker.run_job(job)
+        return dm.DictationJob.objects.get(pk=job.pk)
+
+    def test_d5fail2_a_check_the_bound_ended_mid_send_keeps_that_end_and_its_late_verdict_is_its_own_record(self):
+        """D5FAIL-2 of round 5 (D627): the end the doctor was shown stands - the job row is never overwritten by the late
+        answer (FAILED with LOST, as the audit says) - and the late verdict is its own record after the bound's, shown
+        to him. Fails first on 1f463b05 (laneINT2/repair5/ff): the row was overwritten SUCCEEDED."""
+        dictation = self.chosen()
+        row = self.late_verdict(dictation)
+        self.assertEqual((row.state, row.error), (dm.DictationJob.FAILED, linecheck.LOST))
+        self.assertEqual([edit.op['state'] for edit in dm.NoteEdit.objects.filter(op__op=checks.LINE_CHECK).order_by('id')],
+                         ['not_checked', 'checked'])
+        [item] = self.line_items(dictation)
+        self.assertTrue(item['label'].startswith("You dictated: 'Sedation is documented in the upper endoscopy note'."),
+                        item['label'])  # the late finding is shown to him
+
+    def test_d5fail2_signed_before_the_late_answer_the_job_keeps_the_bounds_end_never_nothing_was_sent(self):
+        dictation = self.chosen()
+        row = self.late_verdict(dictation, sign=True)
+        self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.SIGNED)
+        self.assertEqual((row.state, row.error), (dm.DictationJob.FAILED, linecheck.LOST),
+                         'never CANCELLED "nothing was checked or sent" after a send')
+
     def test_the_pages_two_bounds_say_what_the_servers_are(self):
         """One rule, two readers: the page says the bounds end_unclaimed keeps (D619 (5); the attack's C-1; D624)."""
         from django.conf import settings as django_settings
@@ -489,7 +577,9 @@ class UnclaimedCheckTests(LineCheckCase):
 
     def test_d622_the_bound_is_above_the_longest_running_job_and_still_ends_a_check_in_an_outage(self):
         """The bound's figure from the job kinds' own send timeouts (dictation.note.linecheck's comment): a note run or a
-        check counts its tokens and streams, each phase at its own timeout; a transcription sends once."""
+        check counts its tokens and streams, each phase at its own timeout; a transcription sends once. The figure is
+        the longest a send holds its thread once it STOPS answering (D5FAIL-4 of round 5: a read timeout bounds each
+        wait for a byte, so a send that keeps streaming can hold it longer - that case ends at the bound, safely)."""
         from django.conf import settings as django_settings
         from dictation.speech import transport
         from studio.fable import client as fable_client

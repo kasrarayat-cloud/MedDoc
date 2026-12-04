@@ -1244,10 +1244,8 @@ class Evaluation:
                 if verdict['verdict'] == CONTRADICTED:
                     found[own(verdict)] = (check, verdict)
         checked = sum(1 for line in lines if current(line) in verdicts)
-        # each item's sentences as the note prints them, on one line (LCA-3 of repair 4's attack: a quote across two of
-        # them is still in the note)
-        printed = [' '.join(part['text'] for part in block['parts'] if part['kind'] in (DICTATED, TYPED))
-                   for section in self.composition['sections'] for block in section['blocks']]
+        # each item's line as the note prints it - the one reader of "in the note" (printed_lines; LCA-3, R5-LC-2)
+        printed = printed_lines(self.composition)
         opened = []
         for line in lines:
             # the latest contradiction found, then the latest check's own "could not be checked": the first of the two his
@@ -1789,3 +1787,17 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('choice')
         return 'edit', {'op': KEEP_LINE, 'line': opened['line'], 'text': opened['text'], 'check': opened['check']}
     raise OpRefused('shape')
+
+def printed_block(block) -> str:
+    """An item's sentences as the note prints them, on one line - `1. ` before a numbered item's - or '' for an item
+    with none: the Note document the line check sends (dictation.note.linecheck.note_text) prints each item so."""
+    sentences = ' '.join(part['text'] for part in block['parts'] if part['kind'] in (DICTATED, TYPED))
+    return (f"{block['number']}. {sentences}" if block['number'] else sentences) if sentences else ''
+
+
+def printed_lines(composition) -> list:
+    """Every item's printed line (printed_block): the ONE reader of "in the note" - the line check's acceptance of a
+    quote (linecheck.read_verdicts) and its item's label (quote_in_note) both read the note through it, as the Note
+    document the reader is sent prints it (LCA-3 of repair 4's attack; R5-LC-2 of round 5, D627: a quote copied
+    exactly from one printed line is a contradiction from the note, never "could not be checked")."""
+    return [line for section in composition['sections'] for block in section['blocks'] if (line := printed_block(block))]
