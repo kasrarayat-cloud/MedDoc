@@ -9368,3 +9368,24 @@ path) runs over the finished diff before merge.
    already stopped.
 10. The check costs us about 20 to 75 cents of Fable a document, never the practice; it adds a minute or two before
     coding, and one setting can turn it off or make it watch without stopping.
+
+### Correction, 2026-12-04, at the merge (D602, D616) — TOLD 9 and TOLD 5 corrected, and two limits told with them
+
+The told defaults above stay word for word as the owner was told them (TOLD.md; D458). The lead decided these
+corrections in D602, on the independent refutation's STATES-2 (wf_5b8e71a5-845) and the repair's record of it (the
+build's BUILD.md, REPAIR-1, "For the lead to tell"), and they are appended here at the merge of main into this branch
+(D616):
+
+- TOLD 9, corrected: "Documents already coded are never checked again; a document an earlier version reviewed is
+  checked when someone presses Review again." The told words said documents coded before this change are never
+  checked; a document an earlier version reviewed has no coding round of its own, so its Review again is its first
+  coding and the check runs before it, as the specification's D1 rules. STATES-2 concerned that first clause; the
+  second, that adding a specialty later does not re-check documents already stopped, was not found wrong.
+- TOLD 5: "charged once" is for Code it; Review again of an earlier review is never charged.
+- Told with them, the two limits the build's BUILD.md records. TOLD 3's limit: a vendor-like word inside the quote
+  reads "the system" on the page (V-4, left: showing the exact words would change both release scans and their pinned
+  vectors; the console's content view shows the exact words). TOLD 10's switch: going from watching back to stopping
+  stops the documents the watch found in another specialty that were not yet coded, at no extra cost - as
+  ops/INSTALL.md says, they are decided again from the reads already paid for and stop when those reads named another
+  specialty or could not tell, and a read is sent again only as anywhere else (one of unknown outcome that an operator
+  has since reconciled, or every read when the practice's specialties changed meanwhile).
