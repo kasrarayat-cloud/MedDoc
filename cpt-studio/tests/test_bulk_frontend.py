@@ -57,7 +57,8 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # with the page's repair, 31,171 B at this repair's head (its own attack: R6A-1..3), from 28,237 B at fdc035415, the
 # same instrument; and 32,000 -> 31,500 B with repair 7 (REFUTE-7 and the lead's D626: the page static between the
 # person's acts - steady(), the notices, the row's change mark, the batch head and foot, a read's every draw deleted;
-# the page smaller) - 31,208 B at this repair's head, from 31,435 B at e3b860265 (105,848 B raw, from 108,265 B).
+# the page smaller) - 31,209 B with the page's repair (105,847 B raw), 31,303 B at this repair's head (106,148 B raw; its
+# own attack: R7A-1, R7A-2), from 31,435 B at e3b860265 (108,265 B raw).
 BUDGETS = {'bulk.js': 31500, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
@@ -191,6 +192,9 @@ NAMED_TESTS = (
     "R7-READS-5: in another practice the page stops reading once nothing of the person's batches is read or coded",
     "R7-READS-6 and R7-MONEY-3: once the batch is stopped - by the person's own Stop, or a file refused for it - nothing is offered that its stop would refuse",
     'R7-MONEY-1: a row whose reading the person stopped is filled in with nothing - a Confirm for another row never sends it, and its suggested date is one to pick',
+    # my own attack on repair 7 (REPAIR-7.md section 5)
+    'R7A-1: what a read says comes first in the status place - never below the fold of its fixed size, under a long outcome',
+    'R7A-2: the view opened while its own read fails says so - it never says "Loading…" while nothing loads',
     # my own attack on repair 6 (REPAIR-6.md section 5)
     'R6A-7: a view drawn anew for another practice while an act went is read once the act ends - never left loading',
     'R6A-6: the buttons an upload draws as it ends are out of use until its own read is answered - a Stop pressed then is not taken unsaid',

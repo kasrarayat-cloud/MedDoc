@@ -649,7 +649,7 @@
   // it out of use (the fifth)
   function statusMarkup(ui) {
     return '<div class="bulk-foot">'
-      + `<p id="bulkStatus" class="bulk-status" role="status" tabindex="0">${escapeHtml([ui.status, ui.news].filter(Boolean).join(' '))}</p>`
+      + `<p id="bulkStatus" class="bulk-status" role="status" tabindex="0">${escapeHtml([ui.news, ui.status].filter(Boolean).join(' '))}</p>`
       + `<button type="button" class="button secondary" data-bulk="show">${escapeHtml(SHOW_TEXT)}</button></div>`;
   }
 
@@ -1001,10 +1001,14 @@
       if (number !== state.reads || ui() !== m) return { read: false, answer: null };
       applyBatches(m, asked, batches);
       const read = applyList(m, list);
-      if (read && (draws === 'view' || draws === 'list')) {  // a read that failed draws nothing (R4-PAGE-1)
-        m.listed = m.pending.filter(row => row.state === WAITING);
-        for (const row of m.listed) if (DONE.has(m.results.get(row.id)?.outcome)) m.results.delete(row.id);  // back again
-        draw(draws === 'view' ? '' : 'list');
+      // a read that failed draws nothing (R4-PAGE-1) - but the view's opening, which draws what it read or that it
+      // could not (my own attack on repair 7, R7A-2: "Loading…" was left while nothing loaded)
+      if (draws === 'open' || (read && (draws === 'view' || draws === 'list'))) {
+        if (read) {
+          m.listed = m.pending.filter(row => row.state === WAITING);
+          for (const row of m.listed) if (DONE.has(m.results.get(row.id)?.outcome)) m.results.delete(row.id);  // back again
+        }
+        draw(draws === 'list' ? 'list' : '');
       }
       inPlace(m);
       m.news = newsText(m);
@@ -1094,8 +1098,9 @@
     }
 
     // The status place's words (D621's sixth principle), kept with the page's memory so a view drawn anew shows them: an
-    // act's own words replace what was said before; a read adds what changed (newsText); files dropped while an act went
-    // are said once, during it and after it (REFUTE-7's R7-PAGE-5)
+    // act's own words replace what was said before; what a read found comes first, never below the fold of the place's
+    // fixed size (my own attack on repair 7, R7A-1); files dropped while an act went said once, during it and after it
+    // (REFUTE-7's R7-PAGE-5)
     function say(m, words) {
       m.status = text(words);
       m.news = '';
@@ -1103,7 +1108,7 @@
     }
 
     function showStatus(m) {
-      const words = [m.status, m.news, state.dropped ? (state.act ? DROP_WAIT : DROP_AFTER) : ''].filter(Boolean).join(' ');
+      const words = [m.news, m.status, state.dropped ? (state.act ? DROP_WAIT : DROP_AFTER) : ''].filter(Boolean).join(' ');
       const place = find('#bulkStatus');
       if (place) place.textContent = words;
       else if (state.slot && typeof state.slot.querySelector !== 'function') draw();  // a slot that cannot be read: whole
@@ -1160,7 +1165,7 @@
     // typed before that read would be drawn over: REFUTE-7's R7-PAGE-3), then nothing said but what changed
     function open() {
       return act('open', OPEN_TEXT, async m => {
-        await refresh(false, 'view');
+        await refresh(false, 'open');
         if (ui() === m) { m.status = ''; showStatus(m); }
       });
     }

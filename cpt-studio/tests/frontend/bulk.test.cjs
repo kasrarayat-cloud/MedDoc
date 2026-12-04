@@ -2610,8 +2610,9 @@ test('D621 fifth principle (sweep): from every act\'s press until its answer eve
     timers.at(-1)();  // ACT_MS has passed
     await pause();
     await pause();
-    // (repair 7: a batch going's Stop names its batch first - REFUTE-7's R7-PAGE-9)
-    if (!/^(The batch .*\): )?The server did not answer within 45 seconds, so whether .* is not known\./.test(said(doc) || '')) wrong.push(`${name}, no answer: ${JSON.stringify(said(doc))}`);
+    // (repair 7: a batch going's Stop names its batch first - REFUTE-7's R7-PAGE-9 - and what a read found comes before
+    // the act's words - my own attack, R7A-1)
+    if (!/(^|\. )(The batch .*\): )?The server did not answer within 45 seconds, so whether .* is not known\./.test(said(doc) || '')) wrong.push(`${name}, no answer: ${JSON.stringify(said(doc))}`);
     if (!inUseOf(doc).some(el => el.getAttribute('data-bulk') === 'confirm')) wrong.push(`${name}, no answer: the controls never came back in use`);
   }
   assert.deepEqual(wrong, []);
@@ -3150,4 +3151,36 @@ test('D626 (B) (sweep): every refusal of an act - the page\'s own as much as the
     if (said(doc) !== words) wrong.push(`${name}: ${JSON.stringify(said(doc))}`);
   }
   assert.deepEqual(wrong, []);
+});
+
+// --- my own attack on repair 7 (REPAIR-7.md section 5): each shape found, its test failing on the commit before its fix --
+
+test('R7A-1: what a read says comes first in the status place - never below the fold of its fixed size, under a long outcome', async () => {
+  let rows = [suggesting(1, '2026-09-11', 'Seen')];
+  let n = 0;
+  const words = 'Uploads are paused for this practice: what is available is below the price of one document. Add funds, then try the files not uploaded again.';
+  const { doc, page } = liveView(path => {
+    if (path === bulk.UPLOAD_URL) { n += 1; return n === 1 ? { status: 201, body: { id: ID(1) } } : { status: 409, body: { error: words, details: { billing: 'funds' } } }; }
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([reading(1)]);
+    return going(rows, [{ batch: BATCH(89), since: '2026-12-04', files: 1, reading: 1, coding: 0, held: 0 }]);
+  });
+  await page.renderView(doc.slot);
+  await uploaded(doc, page, 8);  // a long outcome: seven files not uploaded, and why
+  rows = [...rows, suggesting(2, '2026-09-12', 'Seen')];
+  await page.refresh(true);
+  assert.ok(said(doc).startsWith(bulk.CHANGED_TEXT), `the read's words are not first: ${said(doc)}`);
+  assert.ok(said(doc).includes(words), 'the act\'s outcome is no longer said');
+});
+
+test('R7A-2: the view opened while its own read fails says so - it never says "Loading…" while nothing loads', async () => {
+  let fail = true;
+  const { doc, page } = liveView(() => (fail ? { status: 503, body: { error: 'Service unavailable.' } } : listOf([suggesting(1, '2026-09-11', 'Seen')])));
+  await page.renderView(doc.slot);
+  assert.ok(!doc.slot.querySelector('#bulkList').text.includes('Loading…'), 'the list says it is loading while its read failed');
+  assert.ok(said(doc).includes(bulk.LIST_FAILED));
+  fail = false;
+  await page.refresh(true);  // a later read can read it: said, and Show draws it
+  assert.ok(said(doc).includes(bulk.CHANGED_TEXT), said(doc));
+  await page.show();
+  assert.ok(box(doc, ID(1)), 'Show did not draw the list');
 });
