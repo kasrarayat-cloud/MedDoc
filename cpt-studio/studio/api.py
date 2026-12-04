@@ -449,6 +449,8 @@ def encounters(request):
         raise ApiError(409, bulk.BATCH_PERSON_TEXT, bulk=bulk.BATCH_PERSON)
     except intake.BatchFull:
         raise ApiError(409, bulk.BATCH_FULL_TEXT.format(limit=settings.BULK_FILES_PER_BATCH), bulk=bulk.BATCH_FULL)
+    except intake.BatchStopped:  # the person stopped this batch (another tab, say): its page stops on it (R6-MONEY-1)
+        raise ApiError(409, bulk.BATCH_STOPPED_TEXT, bulk=bulk.BATCH_STOPPED)
     except intake.AccessEnded as exc:
         raise ApiError(403, REVIEWER_ONLY if exc.role else bulk.BATCH_ACCESS_TEXT)
     except intake.BatchWait as exc:  # one batch at a time, read again under the membership's lock (REFUTE-2's K1)

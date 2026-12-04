@@ -83,10 +83,10 @@ def bulk_list(request):
         waiting, batches = bulk.waiting(membership, request.user)
     else:
         waiting, batches = sum(1 for row in rows if row['state'] == bulk.NEEDS_DATE), []
-    # the list's every read (one batch's or all) names the person's batches a Stop still reaches, so a page that holds
-    # none of its own offers their Stop from the server (D612's fourth principle; REFUTE-5's R5-MONEY-1); a batch's own
-    # read in its practice does not
-    going = [] if named else bulk.going(membership, request.user)
+    # the list's every read (one batch's or all) names the person's batches a Stop still reaches, in every practice where
+    # they may stop them, so a page that holds none of its own offers their Stop from the server (D612's fourth
+    # principle; REFUTE-5's R5-MONEY-1, REFUTE-6's R6-MONEY-2); a batch's own read in its practice does not
+    going = [] if named else bulk.going(request.user)
     return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'batches': batches, 'going': going,
                                            'limit': bulk.LIST_LIMIT,
                                            'batch': str(batch) if batch is not None else None}, membership))
@@ -139,8 +139,11 @@ def bulk_dates(request):
     if not models.Membership.objects.filter(user=request.user, active=True, role__in=(
             models.Membership.OWNER, models.Membership.REVIEWER)).exists():
         _require_reviewer(membership)
-    if getattr(request.user, 'actor_kind', None) == models.User.AGENT:  # REFUTE-2's A1: a person confirms these dates
-        raise ApiError(403, bulk.PERSON_CONFIRMS_TEXT)
     items = _items(_payload(request))
+    # REFUTE-2's A1: a person confirms these dates - an automated account's dates, Leave out and Read again are refused;
+    # its Stops are taken as any client's (REFUTE-6's R6-READS-4: refused with a sentence about dates, while the
+    # document's own Stop stopped the same file)
+    if getattr(request.user, 'actor_kind', None) == models.User.AGENT and not all(item.get('stop') for item in items):
+        raise ApiError(403, bulk.PERSON_CONFIRMS_TEXT)
     results = bulk.confirm(membership, request.user, items)
     return JsonResponse(_page_in_practice({'results': results}, membership))

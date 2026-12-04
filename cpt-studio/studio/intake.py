@@ -95,6 +95,11 @@ class EarlierDuplicate(Exception):
         self.encounter = encounter
 
 
+class BatchStopped(Exception):
+    """A file of a batch whose Stop was recorded (studio.bulk.record_stop): never stored, read, coded or charged
+    (D621's ninth principle; REFUTE-6's R6-MONEY-1)."""
+
+
 class BatchPerson(Exception):
     """A file of a batch another person's file joined first, read again under the batch's own lock (REFUTE-3's
     R3-ACCESS-6: two people's first files of one batch at one moment both joined it)."""
@@ -232,6 +237,8 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
             existing = bulk.batch_duplicate(membership.workspace_id, batch, digest)
             if existing is not None:
                 raise BatchDuplicate(existing)
+            if bulk.batch_stopped(membership.workspace_id, batch):  # the person stopped this batch: nothing more of it
+                raise BatchStopped()
             if not again:  # the same bytes in two batches at once are taken one after the other (my attack, A3)
                 bulk.lock_bytes(membership.workspace_id, digest)
             earlier = None if again else bulk.practice_duplicate(membership.workspace_id, digest)

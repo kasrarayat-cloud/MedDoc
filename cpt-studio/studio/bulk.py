@@ -150,12 +150,20 @@ ERRORS = {
     'closed': jobs.CLOSED_MESSAGE,
     'not_again': 'This date cannot be read again: enter it, or leave the file out.',
     'paused': 'Reading dates is paused on this installation. They are read again by themselves once it resumes.',
+    # Read again while a hold stands, of a document the release does not read (stopped, busy, any reason but a hold):
+    # nothing reads it by itself (REFUTE-6's R6-READS-1, R6-MONEY-3: the sentence above was said of them)
+    'paused_again': ('Reading dates is paused on this installation, so this date was not read again. Press Read again '
+                     'once reading resumes, or enter the date.'),
     'not_reading': 'This document\'s date is not being read any more. Reload the list.',
     # a Stop with nothing to stop, at every door - the document's, the batch's, the API's - in the same words (D612's
     # third principle; REFUTE-4's R4-QUEUE-2, REFUTE-5's R5-READS-5)
     'waits_for_person': 'Nothing runs for this document: it waits for its date of service. Leave it out to end it.',
     'nothing_to_stop': 'Nothing is running to stop.',
     'access': 'Your role in this practice no longer confirms dates, so nothing more was done.',
+    # a batch's Stop whose files run where the person is no longer a member (REFUTE-6's R6-READS-3: "this practice" read
+    # as the session's)
+    'batch_access': ('This batch is in a practice where you are no longer a member, so nothing of it was stopped. Its '
+                     'files go on there.'),
 }
 # REFUTE-2's A1: the dates the reads could not settle are a person's to give - an automated account's confirm is refused
 PERSON_CONFIRMS_TEXT = ('A person confirms these dates: they are the ones the readings could not settle. Sign in as '
@@ -180,6 +188,12 @@ UPLOADED_EARLIER = 'uploaded_earlier'  # details.bulk of such a file, with detai
 BATCH_FULL = 'batch_full'  # details.bulk of a file refused because its batch holds the most files a batch takes
 BATCH_PERSON = 'batch_person'  # details.bulk of a file of another person's batch (REFUTE-2's P-PERSON)
 BATCH_CLOSED = 'closed'  # details.bulk of a file refused because its practice is closed (REFUTE-2's L1: the page stops)
+# a file of a batch the person stopped (record_stop): refused at intake, the uploading page stops on it (D621's ninth
+# principle; REFUTE-6's R6-MONEY-1 - a Stop from another tab stopped only the files stored so far)
+BATCH_STOPPED = 'batch_stopped'  # details.bulk of such a file
+STOPPED_KEY = 'batch_stopped'  # Encounter.user_values key: the batch's Stop, recorded on each of its documents
+BATCH_STOPPED_TEXT = ('This batch was stopped, so this file was not uploaded. Choose the files again to upload them as a '
+                      'new batch.')
 
 
 class NotRead(Exception):
@@ -650,33 +664,66 @@ def confirm(membership, user, items) -> list:
 
 
 def stop_batch(batch, user, practices) -> list:
-    """The batch's Stop ({batch, stop}): stop_document for each of its files a Stop still reaches (_reachable), oldest
-    first, in the batch's own practice (one of the person's), each with the person's membership there - one answer a
-    file, each decided under its own lock (a file that ended meanwhile is told so); a batch with no such file, one
-    answer for the batch ({batch, outcome: 'refused', error}). A page rebuilt after a reload has the batch from the
-    server (going), not from the tab (REFUTE-5's R5-MONEY-1)."""
-    files = list(_reachable(Encounter.objects.select_related('workspace').filter(
-        workspace_id__in=practices, destroyed_at__isnull=True, **{f'user_values__{BATCH_KEY}': str(batch)})).order_by(
-        'created_at', 'pk')[:settings.BULK_FILES_PER_BATCH])  # every file a batch takes (R5A-5: not one read's cut)
+    """The batch's Stop ({batch, stop}): the person's own batch (its files theirs alone - REFUTE-6's R6-ACCESS-1: a
+    namesake batch of another person was stopped with it), its Stop recorded on its documents (record_stop: a file of it
+    sent afterwards is refused at intake), then stop_document for each of its files a Stop still reaches (_reachable),
+    oldest first, in the batch's own practice (one of the person's), each with the person's membership there - one
+    answer a file, each decided under its own lock (a file that ended meanwhile is told so); a batch with no such file,
+    one answer for the batch ({batch, outcome: 'refused', reason, error}). A page rebuilt after a reload has the batch
+    from the server (going), not from the tab (REFUTE-5's R5-MONEY-1)."""
+    mine = Encounter.objects.select_related('workspace').filter(
+        created_by_id=getattr(user, 'pk', None), workspace_id__in=practices, destroyed_at__isnull=True,
+        **{f'user_values__{BATCH_KEY}': str(batch)})
+    members = {}
+
+    def member_of(workspace_id):
+        if workspace_id not in members:
+            members[workspace_id] = models.Membership.objects.filter(user=user, workspace_id=workspace_id,
+                                                                     active=True).first()
+        return members[workspace_id]
+    for workspace_id in sorted(set(mine.values_list('workspace_id', flat=True)), key=str):
+        if member_of(workspace_id) is not None:
+            record_stop(batch, workspace_id, user, member_of(workspace_id))
+    files = list(_reachable(mine).order_by('created_at', 'pk')[:settings.BULK_FILES_PER_BATCH])  # all a batch takes (R5A-5)
     if not files:
         # a Stop that reaches no file is answered for the batch, in the one Stop's words (my own attack on repair 5,
-        # R5A-4: it answered nothing, and the page said nothing of the Stop pressed): nothing of it runs - or what runs of
-        # it is in a practice where the person is no longer a member, where their Stop ends with their role
+        # R5A-4): nothing of it runs - or what runs of it is in a practice where the person is no longer a member
         elsewhere = _reachable(Encounter.objects.filter(
             created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True,
             **{f'user_values__{BATCH_KEY}': str(batch)}).exclude(workspace_id__in=practices)).exists()
-        return [{'batch': str(batch), 'outcome': 'refused', 'error': ERRORS['access' if elsewhere else 'nothing_to_stop']}]
-    members = {}
+        reason = 'batch_access' if elsewhere else 'nothing_to_stop'
+        return [{'batch': str(batch), 'outcome': 'refused', 'reason': reason, 'error': ERRORS[reason]}]
     out = []
     for encounter in files:
-        if encounter.workspace_id not in members:
-            members[encounter.workspace_id] = models.Membership.objects.filter(
-                user=user, workspace_id=encounter.workspace_id, active=True).first()
-        member = members[encounter.workspace_id]
+        member = member_of(encounter.workspace_id)
         result = (_answer(stop_document(encounter, user, membership=member)) if member is not None
                   else {'outcome': 'refused', 'error': ERRORS['access']})
         out.append({'id': str(encounter.pk), **result})
     return out
+
+
+def record_stop(batch, workspace_id, user, membership) -> None:
+    """The person's Stop of their batch, recorded on each of its documents in the practice (user_values.batch_stopped:
+    when, by whom), under the batch's lock - intake takes the same lock before it adds a file of a batch, so a file sent
+    after the Stop (another tab still uploading the batch) is refused, never read, coded or charged (D621's ninth
+    principle; REFUTE-6's R6-MONEY-1). Nothing is recorded for a person who no longer reviews there."""
+    with transaction.atomic():
+        if not _reviewer_now(membership.pk):
+            return
+        lock_batch(batch)
+        stamp = {'at': timezone.now().isoformat(timespec='seconds'), 'by': str(user.pk)}
+        for encounter in (Encounter.objects.select_for_update().filter(
+                workspace_id=workspace_id, created_by=user, **{f'user_values__{BATCH_KEY}': str(batch)})
+                          .order_by('created_at', 'pk')):
+            values = dict(encounter.user_values) if isinstance(encounter.user_values, dict) else {}
+            if STOPPED_KEY not in values:
+                values[STOPPED_KEY] = stamp
+                Encounter.objects.filter(pk=encounter.pk).update(user_values=values)
+
+
+def batch_stopped(workspace_id, batch) -> bool:
+    """Whether the batch's Stop was recorded in the practice (record_stop): its later files are refused at intake."""
+    return batch_documents(batch).filter(workspace_id=workspace_id, user_values__has_key=STOPPED_KEY).exists()
 
 
 def _answer(result) -> dict:
@@ -692,22 +739,28 @@ def _reachable(found):
             .filter(Q(state=READING) | Q(coding=True) | Q(state=NEEDS_DATE, stopped_at__isnull=True, reason='hold')))
 
 
-def going(membership, user) -> list:
-    """``user``'s own batches in the practice with a file a Stop still reaches - its date being read, its coding review
-    queued or running, or held for a paused reading - so a page that holds no batch of its own (a reload, another tab, a
-    sign-in, Choose other files) offers their Stop from the server, never from the tab's record alone (D612's fourth
-    principle; REFUTE-5's R5-MONEY-1). [{'batch', 'since', 'files', 'reading', 'coding', 'held'}], oldest first, at most
-    BATCHES_LISTED."""
-    rows = (_reachable(Encounter.objects.filter(workspace_id=membership.workspace_id, user_values__has_key=BATCH_KEY,
+def going(user) -> list:
+    """``user``'s own batches with a file a Stop still reaches - its date being read, its coding review queued or
+    running, or held for a paused reading - in every practice where the person may stop them (an active owner or
+    reviewer: stop_batch's rule), the session's practice or another (REFUTE-6's R6-MONEY-2: once the session moved to
+    another practice, a batch still read in the first had no Stop anywhere), so a page that holds no batch of its own (a
+    reload, another tab, a sign-in, Choose other files) offers their Stop from the server, never from the tab's record
+    alone (D612's fourth principle; REFUTE-5's R5-MONEY-1). [{'batch', 'since', 'files', 'reading', 'coding', 'held',
+    'workspace', 'practice'}], oldest first, at most BATCHES_LISTED."""
+    practices = dict(models.Membership.objects.filter(
+        user_id=getattr(user, 'pk', None), active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER))
+        .values_list('workspace_id', 'workspace__name'))
+    rows = (_reachable(Encounter.objects.filter(workspace_id__in=practices, user_values__has_key=BATCH_KEY,
                                                 created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True))
             .annotate(batch=KT(f'user_values__{BATCH_KEY}')).order_by().values_list('batch', 'state', 'coding',
-                                                                                  'created_at'))
+                                                                                  'created_at', 'workspace_id'))
     groups = {}
-    for batch, state, coded, created in rows:
+    for batch, state, coded, created, workspace_id in rows:
         if not batch_id(batch):
             continue
         group = groups.setdefault(batch, {'batch': batch, 'since': created, 'files': 0, 'reading': 0, 'coding': 0,
-                                          'held': 0})
+                                          'held': 0, 'workspace': str(workspace_id),
+                                          'practice': practices.get(workspace_id) or ''})
         group['since'] = min(group['since'], created)
         group['files'] += 1
         group['coding' if coded else 'reading' if state == READING else 'held'] += 1
@@ -758,8 +811,9 @@ def read_again(encounter, user=None, *, automatic=False, membership=None) -> dic
             return {'outcome': 'refused', 'error': ERRORS['not_waiting']}
         if not can_read_again(read) or (automatic and (read.get('reason') != 'hold' or locked.stopped_at is not None)):
             return {'outcome': 'refused', 'error': ERRORS['not_again']}
-        if jobs.standing_holds().exists():
-            return {'outcome': 'refused', 'error': ERRORS['paused']}
+        if jobs.standing_holds().exists():  # a held document is read again by the release; any other is not
+            held_now = read.get('reason') == 'hold' and locked.stopped_at is None
+            return {'outcome': 'refused', 'error': ERRORS['paused' if held_now else 'paused_again']}
         if jobs.practice_closed(locked.workspace_id):
             return {'outcome': 'refused', 'error': ERRORS['closed']}
         first = Job.objects.filter(encounter_id=locked.pk, kind=DATE_JOB).order_by('created_at').first()

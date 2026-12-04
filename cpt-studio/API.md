@@ -237,7 +237,10 @@ practice already holds in a document not left out - an earlier batch's, or a sin
 "details": {"bulk": "uploaded_earlier", "document": <its id>}}`: nothing is made, held, read, coded or charged
 (REFUTE-3's MONEY-1), unless the file is sent with `again=yes` - the person chose to upload it again anyway. Batch files have their own limit in place of the member's upload
 limit, which single uploads keep (30 in 10 minutes, D8): at most `BULK_FILES_PER_BATCH` (200) files a batch (the next
-`409 {"error", "details": {"bulk": "batch_full"}}`), and one batch at a time a person - a file of another batch while
+`409 {"error", "details": {"bulk": "batch_full"}}`), no file of a batch the person stopped (its Stop recorded on its
+documents, `bulk.record_stop`; read under the batch's lock: `409 {"error", "details": {"bulk": "batch_stopped"}}`, the
+uploading page stopping on it - D621's ninth principle, REFUTE-6's R6-MONEY-1: a Stop from another tab stopped only the
+files stored so far), and one batch at a time a person - a file of another batch while
 another batch of theirs had a file stored less than `BULK_BATCH_IDLE_SECONDS` (60) ago, whatever its files carry,
 answers `429 rate_limited` with the seconds to wait, before the file is read and again under the membership's lock
 (the owner's default of 2026-12-03; REFUTE-2's K1).
@@ -254,9 +257,10 @@ and `batches` names the batches they are in (the member's own first, at most 50)
 says so, and the page reaches the others by their batch (PAGE-5); with `batch`, `needs_date` counts that batch's and
 `batches` is empty. Without `workspace` (the list's every read, of one batch or all), `going` names the member's own
 batches a Stop still reaches - a file of it being read for its date, its coding review queued or running, or held for a
-paused reading: `[{batch, since, files, reading, coding, held}]`, oldest first, at most 50 - so a page that holds no
-batch of its own (a reload, another tab, a sign-in) offers their Stop from the server (D612's fourth principle; REFUTE-5's
-R5-MONEY-1); a batch's own read in its practice gives `[]`. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
+paused reading - in every practice where they are an active owner or reviewer, the session's or another (REFUTE-6's
+R6-MONEY-2): `[{batch, since, files, reading, coding, held, workspace, practice}]`, oldest first, at most 50 - so a page
+that holds no batch of its own (a reload, another tab, a sign-in, a session moved to another practice) offers their
+Stop from the server (D612's fourth principle; REFUTE-5's R5-MONEY-1); a batch's own read in its practice gives `[]`. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
 `service_date_corrected` - the date corrected on the document, the one coding uses, PAGE-11 -, `insurance`,
 `created_at`), `mine` (the member's own upload) and `date`: `{source: agreed | referee | person | null, quote, page,
 reads, reason, again, found: [{date, quote, read, event, this_encounter}], suggested: {date, quote, page, read, why} |
@@ -285,21 +289,24 @@ Stop, an expired queue) is first moved to `needs_date`.
 
 ### `POST /api/bulk/dates` (owner or reviewer, a person)
 
-An automated account is refused `403` (REFUTE-2's A1: these are the dates the reads could not settle).
+An automated account's dates, Leave out and Read again are refused `403` (REFUTE-2's A1: these are the dates the reads
+could not settle); its Stops are taken as any client's (REFUTE-6's R6-READS-4).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
 "stop": true} | {"batch", "stop": true}]}` (1 to 200, each id and batch once) -> `200 {"results": [{"id", "outcome":
 "started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "error"?, "note"?, "billing"?} |
-{"batch", "outcome": "refused", "error"}], "workspace"}`. A person who reviews in no practice of theirs is refused `403`; else each item is judged in its own
+{"batch", "outcome": "refused", "reason": "nothing_to_stop" | "batch_access", "error"}], "workspace"}`. A person who reviews in no practice of theirs is refused `403`; else each item is judged in its own
 document's practice (REFUTE-5's R5-ACCESS-1). Each item is judged on its own, the person's membership
 read again for it under its row lock (an owner's change mid-confirm stops the items after it: REFUTE-3's R3-ACCESS-2):
 a date (a real day, not later than tomorrow UTC, not before 2000) settles a document waiting in `needs_date` and
 starts its round 1 (inside billing's restart guard: a billing refusal names its code); Leave out ends it as `left_out` -
 never coded, its billing hold ended; Read again has a document whose reads were not made or not answered read again
 (`reading`: a fresh read, a read refused before sent again at the person's request, one of unknown outcome never before
-an operator's reconcile - the others made around it, and after the reconcile it too; refused while a hold stands - its
-documents are read again by themselves once it is released, the reads the hold refused sent again by that release:
+an operator's reconcile - the others made around it, and after the reconcile it too; refused while a hold stands - a
+held document is read again by itself once it is released, the reads the hold refused sent again by that release, and
+any other only at the person's Read again, said so (REFUTE-6's R6-READS-1, R6-MONEY-3):
 REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop is the one Stop of every door - this one, the
-batch's `{batch, stop}` (one result a file of the batch a Stop still reaches; a batch with none, one result for the
+batch's `{batch, stop}` (the person's own batch alone - REFUTE-6's R6-ACCESS-1 - its Stop recorded so its later files
+are refused at intake; one result a file of the batch a Stop still reaches; a batch with none, one result for the
 batch, `{"batch", "outcome": "refused", "error"}`: "Nothing is running to stop.", or - its files running in a
 practice where the person is no longer a member - the role's sentence; my own attack on repair 5, R5A-4: it answered
 nothing, and the page said nothing of the Stop pressed) and the document's own
