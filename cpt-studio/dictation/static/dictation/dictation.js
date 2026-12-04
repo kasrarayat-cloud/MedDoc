@@ -75,6 +75,9 @@ const CHECK_NOTE_TEXT = 'Sign first checks the lines you chose against your dict
 // dictation.note.linecheck.CHECK_WAIT_SECONDS: 1,320 s since D622); meanwhile Discard, Play and leaving stay open
 const CHECK_QUEUED_TEXT = 'Waiting for the dictation service to check the lines you chose.';
 const CHECK_LIMIT_TEXT = 'If they are not checked within 22 minutes, you confirm each line yourself.';
+// D624: while the dictation service does not respond nothing will take the check up: the server ends it at 120 s
+// (dictation.note.linecheck.CHECK_WAIT_SILENT_SECONDS)
+const CHECK_SILENT_LIMIT_TEXT = 'If they are not checked within 2 minutes, you confirm each line yourself.';
 // the attack's C-1: a check taken up while the service fell silent ends on the server at its stale bound (900 s)
 const CHECK_LOST_LIMIT_TEXT = 'If the check has not ended within 15 minutes, you confirm each line yourself.';
 const CHOSEN_TEXT = 'Your one-click line';
@@ -1871,10 +1874,18 @@ function checkWaits(detail) {
 // DICT-R-9), or the check waits to be taken up - and then, how long at most
 function checkWaitView(detail) {
   const waits = checkWaits(detail);
-  const silent = paused(detail);
-  const words = [silent ? PAUSED_TEXT : waits ? CHECK_QUEUED_TEXT : '',
-    waits ? CHECK_LIMIT_TEXT : silent ? CHECK_LOST_LIMIT_TEXT : ''].filter(Boolean);
+  const silent = serviceSilent(detail);
+  const limit = waits ? (silent ? CHECK_SILENT_LIMIT_TEXT : CHECK_LIMIT_TEXT) : silent ? CHECK_LOST_LIMIT_TEXT : '';
+  const words = [silent ? PAUSED_TEXT : waits ? CHECK_QUEUED_TEXT : '', limit].filter(Boolean);
   return words.length ? `<p class="note" id="checkWaits">${escapeHtml(words.join(' '))}</p>` : '';
+}
+
+// D624: whether the dictation service is not responding as the server reads it for a check - lane A's
+// processing.responding false (its beat silent) or null (no beat at all: studio.jobs.worker_responding is not True);
+// the status screens' paused() reads false only
+function serviceSilent(detail) {
+  const responding = detail?.processing?.responding;
+  return responding === false || responding === null;
 }
 
 // D619 (5): what stays open while the check is out - playing his dictation and leaving, always; Discard while the check
@@ -3132,7 +3143,7 @@ function showNote(detail) {
     for (const control of $$('#main button, #main textarea')) control.disabled = true;
     // (the attack's C-1: and while the service is silent - lane A takes a Discard unless the check's send is in flight,
     // and says so when it is)
-    const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) || paused(detail) ? ['discard'] : [])];
+    const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) || serviceSilent(detail) ? ['discard'] : [])];
     for (const control of $$(open.map(action => `#main [data-action="${action}"]`).join(', '))) control.disabled = false;
     // R4B-PG-5: a refusal said while this check is out (his Discard's) stays said through the poll's redraws
     if (page.checkSaid && page.checkSaid.id === detail.id) showError('noteError', page.checkSaid.words);

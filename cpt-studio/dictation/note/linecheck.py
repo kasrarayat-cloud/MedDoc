@@ -117,6 +117,10 @@ NOT_STARTED = 'The check run could not be marked sending; nothing was sent.'
 # connect 20 + write 120 + read SPEECH_READ_TIMEOUT_SECONDS 300 = 460 s). 1,320 s (22 minutes) is above both; the page
 # says it ("within 22 minutes", dictation.js), and a test pins the figure to those timeouts.
 CHECK_WAIT_SECONDS = 1320
+# D624: while the dictation loop does not respond (its beat silent, or never written: studio.jobs.worker_responding not
+# True, the detail's processing.responding) nothing will claim a queued check, so it ends once it has waited this long -
+# the page says so ("within 2 minutes", dictation.js)
+CHECK_WAIT_SILENT_SECONDS = 120
 WAITED = 'The lines were not checked: the check waited too long for the dictation service; nothing was sent.'
 WAITED_KIND = 'waited'
 LOST = 'The lines were not checked: the dictation service stopped while it checked them; the doctor confirms each line.'
@@ -261,7 +265,8 @@ def _ended(dictation, draft, job, kind, *, context, lines, run=None, job_state=D
 def end_unclaimed(dictation, *, now=None) -> int:
     """D619 (5), the lead's decision after round 4 (D4BFAIL-1, R4B-PG-4): a check never blocks without end. A check_lines
     job of ``dictation`` still queued - no dictation thread has taken it up, as when the dictation loop is down (D-DB-19)
-    or busy - CHECK_WAIT_SECONDS after Sign asked for it ends here: the job failed with WAITED, nothing sent; and when it
+    or busy - ends here once it has waited CHECK_WAIT_SECONDS while the loop responds, or CHECK_WAIT_SILENT_SECONDS while
+    it does not (D624): the job failed with WAITED, nothing sent; and when it
     is of the live draft of a dictation in review, every fixed line the note holds now is recorded not checked, so each
     becomes the must-act item "could not be checked" he answers Keep the line or Remove it, and Sign is no longer
     refused `checking` (only unresolved must-act items block a signature; billing never does, D549). Called by every
@@ -273,22 +278,29 @@ def end_unclaimed(dictation, *, now=None) -> int:
     now = now or timezone.now()
     pk = getattr(dictation, 'pk', dictation)
     checks_of = DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_LINES)
-    waiting = Q(state=DictationJob.QUEUED, created_at__lt=now - timedelta(seconds=CHECK_WAIT_SECONDS))
-    # C-1 (repair 4's attack): a check a dictation thread took up and then lost with its whole loop (D-DB-19: only that
-    # loop stops, its beat goes silent, and nothing sweeps the job until the worker is restarted by hand) ends the same
-    # way once it has run the stale sweep's own bound (worker.STALE_JOB_SECONDS) with the loop silent; its runs are left
-    # for the stale sweep, which settles a send in flight as unknown
-    lost = Q(state=DictationJob.RUNNING, started_at__lt=now - timedelta(seconds=worker.STALE_JOB_SECONDS))
-    if not checks_of.filter(waiting).exists() and not (
-            checks_of.filter(lost).exists() and house_jobs.worker_responding(name=worker.LOOP_BEAT) is not True):
+    if not checks_of.filter(state__in=(DictationJob.QUEUED, DictationJob.RUNNING)).exists():
         return 0  # the usual answer, read without a lock
+
+    def due(silent):
+        # D624: a check no thread took up waits CHECK_WAIT_SECONDS while the dictation loop responds (claimed first, it
+        # waits for one running job), CHECK_WAIT_SILENT_SECONDS while it does not (nothing will claim it). C-1 (repair
+        # 4's attack): a check a dictation thread took up and then lost with its whole loop (D-DB-19: only that loop
+        # stops, its beat goes silent, and nothing sweeps the job until the worker is restarted by hand) ends the same way
+        # once it has run the stale sweep's own bound (worker.STALE_JOB_SECONDS) with the loop silent; its runs are left
+        # for the stale sweep, which settles a send in flight as unknown
+        waited = CHECK_WAIT_SILENT_SECONDS if silent else CHECK_WAIT_SECONDS
+        waiting = Q(state=DictationJob.QUEUED, created_at__lt=now - timedelta(seconds=waited))
+        lost = Q(state=DictationJob.RUNNING, started_at__lt=now - timedelta(seconds=worker.STALE_JOB_SECONDS))
+        return waiting | lost if silent else waiting
+    if not checks_of.filter(due(house_jobs.worker_responding(name=worker.LOOP_BEAT) is not True)).exists():
+        return 0
     ended = 0
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().select_related('workspace').filter(pk=pk).first()
         if locked is None:
             return 0
-        silent = house_jobs.worker_responding(name=worker.LOOP_BEAT) is not True
-        for job in checks_of.filter(waiting | lost if silent else waiting).order_by('id'):
+        silent = house_jobs.worker_responding(name=worker.LOOP_BEAT) is not True  # read again under the lock
+        for job in checks_of.filter(due(silent)).order_by('id'):
             if not DictationJob.objects.filter(pk=job.pk, state=job.state).update(
                     state=DictationJob.FAILED, error=WAITED if job.state == DictationJob.QUEUED else LOST,
                     finished_at=now):
@@ -309,11 +321,11 @@ def end_unclaimed(dictation, *, now=None) -> int:
 
 
 def end_unclaimed_all(*, now=None) -> int:
-    """end_unclaimed for every dictation with a check queued past CHECK_WAIT_SECONDS (the dictation loop's tick, D622);
-    answers how many jobs it ended."""
+    """end_unclaimed for every dictation with a check queued past the shorter bound (the dictation loop's tick, D622;
+    end_unclaimed decides by the loop's beat which bound applies, D624); answers how many jobs it ended."""
     now = now or timezone.now()
     pks = set(DictationJob.objects.filter(kind=DictationJob.CHECK_LINES, state=DictationJob.QUEUED,
-                                          created_at__lt=now - timedelta(seconds=CHECK_WAIT_SECONDS))
+                                          created_at__lt=now - timedelta(seconds=CHECK_WAIT_SILENT_SECONDS))
               .values_list('dictation_id', flat=True))
     return sum(end_unclaimed(pk, now=now) for pk in sorted(pks, key=str))
 

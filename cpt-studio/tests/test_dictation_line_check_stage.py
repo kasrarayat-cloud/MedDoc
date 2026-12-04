@@ -357,6 +357,10 @@ class UnclaimedCheckTests(LineCheckCase):
         from studio import jobs as house_jobs
         house_jobs.beat(name=worker.LOOP_BEAT, now=timezone.now() - timezone.timedelta(minutes=10))
 
+    def loop_up(self):
+        from studio import jobs as house_jobs
+        house_jobs.beat(name=worker.LOOP_BEAT, now=timezone.now())
+
     def waited(self, seconds=None):
         seconds = 3600 if seconds is None else seconds  # an hour: past any bound
         dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(
@@ -425,6 +429,7 @@ class UnclaimedCheckTests(LineCheckCase):
 
     def test_the_bound_is_minutes_inside_it_the_check_waits_and_past_it_it_ends(self):
         self.assertEqual(linecheck.CHECK_WAIT_SECONDS, 1320)  # D622: 22 minutes, above any running job (its own test)
+        self.loop_up()  # D624: the bound while the dictation loop responds
         dictation = self.chosen()
         self.asked(dictation)
         self.waited(linecheck.CHECK_WAIT_SECONDS - 2)
@@ -472,11 +477,13 @@ class UnclaimedCheckTests(LineCheckCase):
         self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': review['shown_sha256']})), 'open')
 
     def test_the_pages_two_bounds_say_what_the_servers_are(self):
-        """One rule, two readers: the page says the bounds end_unclaimed keeps (D619 (5); the attack's C-1)."""
+        """One rule, two readers: the page says the bounds end_unclaimed keeps (D619 (5); the attack's C-1; D624)."""
         from django.conf import settings as django_settings
         page = (django_settings.BASE_DIR / 'dictation' / 'static' / 'dictation' / 'dictation.js').read_text(encoding='utf-8')
         self.assertEqual(linecheck.CHECK_WAIT_SECONDS, 1320)
         self.assertIn("'If they are not checked within 22 minutes, you confirm each line yourself.'", page)
+        self.assertIn("'If they are not checked within 2 minutes, you confirm each line yourself.'", page)
+        self.assertEqual(linecheck.CHECK_WAIT_SILENT_SECONDS, 120)
         self.assertEqual(worker.STALE_JOB_SECONDS, 900)
         self.assertIn("'If the check has not ended within 15 minutes, you confirm each line yourself.'", page)
 
@@ -493,13 +500,64 @@ class UnclaimedCheckTests(LineCheckCase):
         self.assertEqual((writer, speech), (1280, 460))
         self.assertGreater(linecheck.CHECK_WAIT_SECONDS, max(writer, speech))
         dictation = self.chosen()
-        self.loop_down()
+        self.loop_up()  # the loop responds (D624: the outage's own bound is its own test below)
         self.asked(dictation)
         self.waited(600)  # ten minutes: a check claimed first may still wait behind a running note run
         self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'checking')
         self.waited(linecheck.CHECK_WAIT_SECONDS + 5)
         self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done', 'past the bound it ends')
         self.assertEqual(dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES).error, linecheck.WAITED)
+
+    def test_d624_with_the_loop_silent_an_unclaimed_check_ends_once_it_has_waited_120_seconds_and_not_before(self):
+        from studio import models as house_models
+        for silence in ('its beat ten minutes old', 'no beat at all'):
+            with self.subTest(silence=silence):
+                dm.DictationJob.objects.all().delete()
+                dictation = self.chosen()
+                if silence == 'no beat at all':
+                    house_models.WorkerBeat.objects.filter(name=worker.LOOP_BEAT).delete()
+                else:
+                    self.loop_down()
+                self.asked(dictation)
+                self.waited(115)
+                self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'checking', 'not before 120 s')
+                self.waited(125)
+                review = self.detail(dictation)['review']
+                self.assertEqual(review['line_check']['state'], 'done', 'nothing will claim it: the lines go to him')
+                self.assertEqual(dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES).error, linecheck.WAITED)
+                self.assertEqual([item['label'] for item in review['items'] if item['kind'] == 'line'],
+                                 [checks.LINE_NOT_CHECKED.format(line=SEDATION_LINE)])
+        self.assertEqual(linecheck.CHECK_WAIT_SILENT_SECONDS, 120)
+
+    def test_d624_with_the_loop_responding_the_check_still_waits_past_120_seconds_and_ends_past_1320(self):
+        dictation = self.chosen()
+        self.loop_up()
+        self.asked(dictation)
+        self.waited(125)
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'checking', 'claimed first, it waits')
+        self.loop_up()
+        self.waited(linecheck.CHECK_WAIT_SECONDS - 5)
+        self.assertEqual(linecheck.end_unclaimed(dictation), 0)
+        self.waited(linecheck.CHECK_WAIT_SECONDS + 5)
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done')
+
+    def test_d624_sign_check_lines_write_again_and_the_tick_each_end_a_silent_check_at_120_seconds(self):
+        for where in ('sign', 'check-lines', 'write-again', 'tick'):
+            with self.subTest(where=where):
+                dm.DictationJob.objects.all().delete()
+                dictation = self.chosen()
+                self.loop_down()
+                self.asked(dictation)
+                self.waited(125)
+                payload = self.payload(dictation)
+                if where == 'tick':
+                    worker.tick(timezone.now(), claims=False, engine=mock.Mock())
+                else:
+                    body = {'sign': {'shown_sha256': payload['shown_sha256']}, 'check-lines': {'draft': payload['draft']},
+                            'write-again': {'template': 'gi.colonoscopy'}}[where]
+                    self.assertNotEqual(self.refusal(self.post(dictation, where, body)), 'checking')
+                self.assertEqual(dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES).state,
+                                 dm.DictationJob.FAILED)
 
     def test_d622_the_loops_tick_ends_a_check_nobody_can_take_up_past_its_bound(self):
         off = ns.ds.practice(name='Synthetic practice switched off', on=False)

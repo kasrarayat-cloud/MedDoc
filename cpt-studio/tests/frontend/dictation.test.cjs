@@ -4405,10 +4405,13 @@ test('R4B-PG-4, D4BFAIL-1, D619 (5): a check no thread has taken up says it wait
   const QUEUED = 'Waiting for the dictation service to check the lines you chose.';
   const LIMIT = 'If they are not checked within 22 minutes, you confirm each line yourself.';  // D622: 1,320 s
   const LOST_LIMIT = 'If the check has not ended within 15 minutes, you confirm each line yourself.';  // the attack's C-1
+  const SILENT_LIMIT = 'If they are not checked within 2 minutes, you confirm each line yourself.';  // D624: 120 s
   for (const [job, responding, words, discardOpen] of [
-    ['queued', false, `${PAUSED} ${LIMIT}`, true], ['queued', true, `${QUEUED} ${LIMIT}`, true],
-    ['running', false, `${PAUSED} ${LOST_LIMIT}`, true], ['running', true, null, false]]) {
-    const where = `a check ${job}, the service ${responding ? 'beating' : 'silent'}`;
+    ['queued', false, `${PAUSED} ${SILENT_LIMIT}`, true], ['queued', null, `${PAUSED} ${SILENT_LIMIT}`, true],
+    ['queued', true, `${QUEUED} ${LIMIT}`, true],
+    ['running', false, `${PAUSED} ${LOST_LIMIT}`, true], ['running', null, `${PAUSED} ${LOST_LIMIT}`, true],
+    ['running', true, null, false]]) {
+    const where = `a check ${job}, the service ${responding ? 'beating' : responding === null ? 'never beat' : 'silent'}`;
     reset();
     const flow = signFlow({ job, responding });
     flow.state = 'checking';

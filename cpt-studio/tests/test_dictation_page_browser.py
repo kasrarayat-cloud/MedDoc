@@ -227,7 +227,7 @@ class PageBrowserTests(walk.DictationWalkTests):
         user, dictation = self.unchecked()
         result = self.scenario('r4pg4', user, id=str(dictation.pk))
         self.assertEqual(result['waiting'], 'Waiting for the dictation service. It continues when it is back; nothing is lost. '
-                                            'If they are not checked within 22 minutes, you confirm each line yourself.')
+                                            'If they are not checked within 2 minutes, you confirm each line yourself.')
         self.assertTrue({'discard', 'play-all', 'list'} <= set(result['enabled']), result['enabled'])
         self.assertNotIn('sign', result['enabled'])
         self.assertEqual(result['after_the_bound']['lines'], 'done', result)
