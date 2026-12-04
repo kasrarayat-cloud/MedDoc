@@ -63,6 +63,9 @@
 /* the status place (D621's sixth principle): always there; once it says something, kept in sight at the screen's foot */
 .bulk-status:not(:empty) { position: sticky; bottom: 0; z-index: 2; margin: 14px 0 0; padding: 10px 14px;
   border: 1px solid var(--line, #dfe3d8); border-radius: 10px; background: var(--paper, #fff); font-size: .9375rem; }
+/* and a control the focus moves to kept clear of it: scrolled to above the status place, never under it (WCAG 2.2's
+   2.4.11, Focus Not Obscured; my own attack on repair 6, R6A-4) */
+html:has(.bulk-status:not(:empty)) { scroll-padding-bottom: 10rem; }
 @media (max-width: 640px) {
   .bulk-pending-row { grid-template-columns: minmax(0, 1fr); }
   .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 14px;

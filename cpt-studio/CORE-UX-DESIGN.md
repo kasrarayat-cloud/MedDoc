@@ -186,7 +186,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   own Stop after this file, and the rows it does not carry, apart), the focus on one of them led to the status place,
   which says which act is sent; a request not answered in 45 s (a file's upload, 3 minutes) is said as not known; (6)
   every act's outcome and its failure is said in that act's own words in the status place (`#bulkStatus`), always
-  there, kept in sight at the screen's foot; (7) a row's controls - its box, Leave out, its readings' dates - follow its
+  there, kept in sight at the screen's foot, a control the focus moves to scrolled to above it, never under it; (7) a
+  row's controls - its box, Leave out, its readings' dates - follow its
   state alone: in use while the latest read shows it waiting and no answer to the person's act ended it, back in use the
   moment a read ends; (8) no refresh draws again a part that holds a control - the batch's table, its buttons, the going
   card, Show the new list: a refresh writes their words in place, and draws only a part with no control (its words, or

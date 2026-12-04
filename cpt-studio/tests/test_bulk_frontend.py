@@ -278,6 +278,17 @@ class StylesheetTests(SimpleTestCase):
         self.assertIsNone(re.search(r'--[\w-]+\s*:', styles))
         self.assertIsNone(re.search(r'var\(\s*--[\w-]+\s*\)', styles))
 
+    def test_a_control_the_focus_moves_to_is_kept_clear_of_the_status_place(self):
+        # the status place sits at the screen's foot once it says something (D621's sixth principle): a control the focus
+        # moves to is scrolled to above it, never under it - WCAG 2.2's 2.4.11 (my own attack on repair 6, R6A-4: tabbing
+        # down a list of 30 in Chromium 147 left 3 of 60 focused controls wholly under it at 1280x800, 22 at 320x568)
+        styles = re.sub(r'/\*.*?\*/', '', source(STYLES), flags=re.S)
+        self.assertRegex(styles, r'\.bulk-status:not\(:empty\)\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;')
+        padding = re.search(r'html:has\(\.bulk-status:not\(:empty\)\)\s*\{\s*scroll-padding-bottom:\s*(\d+(?:\.\d+)?)rem;\s*\}',
+                            styles)
+        self.assertIsNotNone(padding, 'the sticky status place keeps no focused control clear of it')
+        self.assertGreaterEqual(float(padding.group(1)), 10)
+
     def test_the_page_shell_loads_both_after_billing(self):
         page = source(ROOT / 'studio' / 'templates' / 'studio' / 'index.html')
         self.assertLess(page.index("studio/billing.css"), page.index("studio/bulk.css"))
