@@ -151,7 +151,7 @@ def _template_for(job, dictation):
     params = job.params if isinstance(job.params, dict) else {}
     template_id = params.get('template_id', dictation.template_id)
     version = params.get('template_version', dictation.template_version)
-    if not library.is_enabled(template_id, version, dictation.workspace.category.slug):
+    if not library.is_enabled(template_id, version, access.specialties(dictation.workspace)):  # DESIGN 9.3 (b)
         return None
     try:
         template = library.load(template_id, version)

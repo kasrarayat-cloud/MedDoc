@@ -96,7 +96,7 @@ class Command(BaseCommand):
             if on and workspace.closed_at is not None:
                 raise CommandError(f'Practice {workspace.pk} is closed: Dictation is not switched on for a closed '
                                    'practice; nothing was recorded.')
-            if on and not has_library(workspace.category.slug):
+            if on and not any(has_library(slug) for slug in access.specialties(workspace)):  # DESIGN 9.3 (b)
                 raise CommandError(f'Practice {workspace.pk} is of a specialty Dictation has no templates for yet; '
                                    'nothing was recorded.')
             previous = (DictationAccess.objects.filter(workspace=workspace).order_by('-id')

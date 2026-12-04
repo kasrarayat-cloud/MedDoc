@@ -28,7 +28,7 @@ from dataclasses import dataclass
 
 from studio import models as house_models
 
-from .. import library
+from .. import access, library
 from .. import models as dm
 from . import checks
 from .schema import field
@@ -126,7 +126,7 @@ def load(dictation, *, draft=None):
         template_record(draft.template_id, draft.template_version), draft.answer, transcript.segments,
         acts=acts_of(draft), typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
         username=author.get_username() if author is not None else '',
-        other_templates=other_templates(draft.template_id, workspace.category.slug), practice_name=workspace.name,
+        other_templates=other_templates(draft.template_id, access.specialties(workspace)), practice_name=workspace.name,
         checking=checking)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)

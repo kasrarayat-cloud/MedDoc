@@ -168,7 +168,8 @@ def for_draft(dictation, transcript, template) -> NoteRequest:
     from dictation import library
     from dictation.note import schema as note_schema
 
-    others = library.other_templates(template, dictation.workspace.category.slug)
+    from dictation import access  # each held specialty's own note types, then the general set (DESIGN 9.3 (b))
+    others = library.other_templates(template, access.specialties(dictation.workspace))
     answer_schema = note_schema.answer_schema(template, tuple(other.id for other in others))
     return build(template, others, transcript.segments, answer_schema)
 

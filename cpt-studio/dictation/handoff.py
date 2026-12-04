@@ -83,6 +83,7 @@ from django.db.models.functions import Cast
 import logging
 
 from studio import audit, billing, intake, jobs
+from studio import specialty as studio_specialty
 from studio import models as studio_models
 from studio.fable import document as fable_document
 
@@ -264,6 +265,11 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
         raise HandOffRefused('refused_by_intake') from None
     except jobs.Refused:
         raise HandOffRefused('refused_by_coding') from None
+    # D572's TOLD 8 (DESIGN 5.5, 9.3 (a)): a note signed on one of the practice's own note types is recorded as that
+    # specialty on its first round and never checked; any other - the general set's, a removed specialty's, one that
+    # cannot be loaded (None) - is checked like a paste, in the coding job after this transaction commits: the doctor's
+    # signature is never held up by the check
+    studio_specialty.from_template(encounter, template_specialty(signature))
     revision = encounter.current_revision
     if revision is None or revision.number != 1 or revision.kind != studio_models.SourceRevision.PASTE \
             or revision.source_file_id is not None or revision.pasted_text != text:
@@ -272,6 +278,20 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
         raise HandOffRefused('coded_document_differs')
     DictationLink.objects.create(dictation=dictation, signature=signature, revision=revision, text_sha256=digest)
     return revision
+
+
+def template_specialty(signature):
+    """The specialty of the signed draft's template - 'general' or a Category slug (dictation.library) - or None when
+    the template cannot be loaded: the specialty check's hand-off then skips it (DESIGN 9.3 (a))."""
+    from .models import NoteDraft
+    draft = NoteDraft.objects.filter(pk=getattr(signature, 'draft_id', None)).values_list(
+        'template_id', 'template_version').first()
+    if draft is None:
+        return None
+    try:
+        return library.load(*draft).specialty
+    except Exception:  # noqa: BLE001 - lane T's TemplateUnavailable, or anything else that stops the read
+        return None
 
 
 def coding_context(dictation, signature) -> tuple:

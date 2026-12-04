@@ -27,6 +27,8 @@ from studio import access as house_access
 from studio import operator as house_operator
 from studio.models import User
 
+from studio import specialty as studio_specialty
+
 from . import owed
 from .models import DictationAccess
 
@@ -34,6 +36,13 @@ from .models import DictationAccess
 # it: getattr(callback, GATE_MARK) is callback holds only when the gate is the outermost layer (functools.wraps copies
 # the mark onto any decorator put around the gate, but there it names the inner wrapper, not the callback).
 GATE_MARK = 'dictation_gate'
+
+
+def specialties(workspace) -> list:
+    """Every specialty ``workspace`` codes - studio.specialty.held: its first (its Category's slug), then those an
+    operator added (D572) - whose own note types Dictation offers it, with the general set (DESIGN 9.3 (b)), wherever
+    it used to read the workspace's one category."""
+    return studio_specialty.held(workspace)
 
 
 def global_on() -> bool:

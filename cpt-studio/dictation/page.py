@@ -19,7 +19,7 @@ from django.conf import settings
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import render
 
-from . import library
+from . import access, library
 from .models import PrintName
 
 PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=()'
@@ -59,9 +59,10 @@ def page(request):
         raise Http404()
     if request.method not in ('GET', 'HEAD'):
         return HttpResponseNotAllowed(['GET', 'HEAD'])
-    # the templates the practice's category is offered (dictation.library.offered: its specialty's, then the general
-    # set every category is offered, D562)
-    templates = [template_summary(record) for record in library.enabled_templates(membership.workspace.category.slug)]
+    # the templates the practice is offered (dictation.library.offered: each of its specialties' own - D572, DESIGN 9.3
+    # (b) - then the general set every practice is offered, D562)
+    templates = [template_summary(record) for record in
+                 library.enabled_templates(access.specialties(membership.workspace))]
     # the latest row is in force (V1-D-3); it is the doctor's own name, shown back to him as "Signed as <name>"
     name = PrintName.objects.filter(membership=membership).order_by('-id').values_list('name', flat=True).first()
     context = {

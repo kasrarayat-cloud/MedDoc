@@ -51,7 +51,7 @@ from studio import api as house_api
 from studio import audit
 from studio.fable.document import canonical_text
 
-from . import audio_store, handoff, library, printzone, reads
+from . import access, audio_store, handoff, library, printzone, reads
 from . import models as dm
 from .note import checks, compose, linecheck
 from .note.schema import UNSTORABLE, field
@@ -176,7 +176,7 @@ def write_again(request, dictation_id):
     data = house_api._payload(request)
     if set(data) != {'template'} or not isinstance(data['template'], str):
         raise _shape_error()
-    record = _enabled(data['template'], request.dictation_membership.workspace.category.slug)
+    record = _enabled(data['template'], access.specialties(request.dictation_membership.workspace))  # DESIGN 9.3 (b)
     version = field(record, 'version') if record is not None else None
     if record is None or type(version) is not int or version < 1:
         raise house_api.ApiError(409, NO_TEMPLATE, refusal='template')

@@ -792,13 +792,18 @@ def load(template_id, version) -> Template:
 
 
 def offered(category) -> tuple:
-    """The (id, version) pairs a practice of the category ``category`` (its Category slug) is offered, in picker order:
-    its specialty's own (OFFERED), then the general set (GENERAL_SET), which every category is offered. A category with
-    no row of its own is offered the general set alone. TemplateUnavailable when no category is given: no list is
-    guessed for a practice the caller could not name."""
-    if not isinstance(category, str) or not category:
+    """The (id, version) pairs a practice is offered, in picker order: the own templates (OFFERED) of each specialty it
+    codes - ``category`` its Category slug, or every specialty it holds, in order (dictation.access.specialties, which
+    is studio.specialty.held: D572, DESIGN 9.3 (b) - a practice of several specialties is offered each one's own) -
+    then the general set (GENERAL_SET), which every practice is offered. A specialty with no row of its own adds none.
+    TemplateUnavailable when no category is given: no list is guessed for a practice the caller could not name."""
+    slugs = [category] if isinstance(category, str) else list(category) if isinstance(category, (list, tuple)) else []
+    if not slugs or not all(isinstance(slug, str) and slug for slug in slugs):
         raise TemplateUnavailable('no practice category was given')
-    return OFFERED.get(category, ()) + GENERAL_SET
+    own = []
+    for slug in slugs:
+        own.extend(pair for pair in OFFERED.get(slug, ()) if pair not in own)
+    return tuple(own) + GENERAL_SET
 
 
 def enabled_templates(category) -> tuple:

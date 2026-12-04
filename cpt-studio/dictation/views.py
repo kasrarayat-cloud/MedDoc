@@ -42,7 +42,7 @@ from studio import jobs as house_jobs
 from studio.fable.document import canonical_text
 from studio.models import Membership, User
 
-from . import audio_store, handoff, library, printzone, reads, sweeps
+from . import access, audio_store, handoff, library, printzone, reads, sweeps
 from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteDraft, NoteFile,
                      NoteSignature, PrintName, TranscriptVersion)
 from .note import compose, linecheck
@@ -396,7 +396,7 @@ def start(request, membership):
         printzone.zone()
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
-    chosen = enabled_template(template_id, version, membership.workspace.category.slug)
+    chosen = enabled_template(template_id, version, access.specialties(membership.workspace))  # DESIGN 9.3 (b)
     if chosen is None:
         _refuse(400, 'template_unavailable')
     now = timezone.now()
