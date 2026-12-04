@@ -7,7 +7,8 @@ clock):
   LAYOUT - every read the page can meet after the person's acts, with the longest names, counts and sentences: no
 control, row, card, place or the foot moves, is drawn or is taken away, the page never scrolls, and nothing is wider
 than the screen (REFUTE-8's R8-PAGE-1: a going batch's words, of one line, made the view's grid column wider than a
-phone; R8-PAGE-3: a file's state was cut to one line). At 320, 360, 390 and 430 px (touch), 1280x800, and 1280x800 at
+phone; R8-PAGE-3: a file's state was cut to one line) - a batch of the person's still read or coded and then finished
+among them (the owner's D636: uploading out of use and back, one fixed sentence in the status place's news line). At 320, 360, 390 and 430 px (touch), 1280x800, and 1280x800 at
 300% and 400% zoom.
   IN SIGHT - at 320x568, 390x844 and 1280x800 every sentence the page can write in each place (an act's outcome, a
 read's news, a file's state, a going batch's counts, the files that need a date) is seen whole: none scrolls within,
@@ -44,7 +45,7 @@ from tests.test_bulk_flow import BulkCase
 
 ROOT = Path(settings.BASE_DIR)
 DRIVER = ROOT / 'tests' / 'frontend' / 'bulk_layout_browser.cjs'
-STEPS = 15  # the reads each layout run meets (the driver's own list)
+STEPS = 17  # the reads each layout run meets (the driver's own list): two since the owner's D636 (a batch runs, then not)
 LAYOUT = ['320x568x1', '360x740x1', '390x844x1', '430x932x1', '1280x800x1', '427x267x3', '320x200x4']
 SIGHT = ['320x568x1', '390x844x1', '1280x800x1']
 # a reading's words with no place to break, the longest a card shows: its quote and its readings' picks

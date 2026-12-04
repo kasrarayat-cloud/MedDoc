@@ -82,8 +82,11 @@ function sentences() {
     `${named}150 stopped; 49 stopping: a step already running finishes, nothing after it starts. 1 could not be stopped: ${ROLE_ELSEWHERE} ${ACCESS}`,
     `${named}${late(bulk.ACTS.stop.late)}`, `${NAMES[0]}: 1 could not be stopped: ${WAITS}`,
     `This batch: 1 stopped. 199 could not be stopped: ${PAUSED}`,
+    // the owner's D636: more files chosen than a batch takes (now and the planned 50), the limit not known yet
+    bulk.tooManyText(20), bulk.tooManyText(50), bulk.LIMIT_UNKNOWN,
   ];
-  const news = [bulk.LIST_OFFLINE, bulk.LIST_FAILED, bulk.NEWS_OUTDATED, bulk.OTHER_PRACTICE, bulk.OTHER_PRACTICE_BUSY, bulk.GOING_NEW];
+  const news = [bulk.LIST_OFFLINE, bulk.LIST_FAILED, bulk.NEWS_OUTDATED, bulk.OTHER_PRACTICE, bulk.OTHER_PRACTICE_BUSY, bulk.GOING_NEW,
+    bulk.RUNNING_TEXT];
   const labels = ['Reading the date of service', 'Questions for you', 'Ready for approval', 'Needs your review', 'Could not finish',
     'Date of service needed', 'Left out: not coded', 'Earlier review'];
   const rows = [...new Set(labels.flatMap(label => [
@@ -182,19 +185,19 @@ async function bulkPage(browser, viewport) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
-  const S = { batch: [], going: [going(1, 2)], need: 0, practice: null, fail: '', uploads: 0, reads: 0, home: null };
+  const S = { batch: [], going: [going(1, 2)], running: null, need: 0, practice: null, fail: '', uploads: 0, reads: 0, home: null };
   await page.clock.install();
   await page.route(u => new URL(u).pathname === '/api/bulk', async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get('batch')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ documents: S.batch, needs_date: 0, limit: 200,
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ documents: S.batch, needs_date: 0, limit: 20,
         batch: url.searchParams.get('batch'), workspace: url.searchParams.get('workspace') || S.home, going: [] }) });
     }
     S.reads += 1;
     if (S.fail === 'offline') return route.abort('internetdisconnected');
     if (S.fail === 'failed') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Service unavailable.' }) });
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ documents: [], needs_date: S.need,
-      limit: 200, batch: null, workspace: S.practice || S.home, going: S.going }) });
+      limit: 20, batch: null, workspace: S.practice || S.home, going: S.going, running: S.running }) });
   });
   await page.route(u => new URL(u).pathname === '/api/encounters', async route => {
     if (route.request().method() !== 'POST') return route.continue();
@@ -243,6 +246,10 @@ async function layout(browser, viewport) {
     await step('a batch going counted in its longest words', () => { S.going = [going(1, 200, 200, 200)]; });
     await step('a drawn batch going ended (its words, its Stop out of use)', () => { S.going = []; });
     await step('a new batch going', () => { S.going = [going(2, 3, 0, 0, { workspace: OTHER, practice: PRACTICE })]; });
+    // the owner's D636: a batch of the person's still read or coded - uploading out of use, the one fixed sentence said -
+    // and finished: in use again, the sentence gone
+    await step('a batch of the person\'s still read or coded', () => { S.running = going(2, 3, 0, 0, { workspace: OTHER, practice: PRACTICE }); });
+    await step('the person\'s batch finished', () => { S.running = null; S.going = []; });
     await step('the files that need a date counted', () => { S.need = 1; });
     await step('many files that need a date', () => { S.need = 1999; });
     await step('a read that fails', () => { S.fail = 'failed'; });

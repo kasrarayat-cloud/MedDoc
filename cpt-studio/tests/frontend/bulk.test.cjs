@@ -60,7 +60,7 @@ function view(answers, options = {}) {
   return { reg, place, page };
 }
 
-const listOf = rows => ({ status: 200, body: { documents: rows, needs_date: rows.length, limit: 200, batch: null, workspace: WORKSPACE } });
+const listOf = rows => ({ status: 200, body: { documents: rows, needs_date: rows.length, limit: 20, batch: null, workspace: WORKSPACE } });
 
 // --- pure ---------------------------------------------------------------------------------------------------------
 
@@ -78,7 +78,7 @@ test('a key is a version 4 UUID made from the random bytes given', () => {
   assert.equal(bulk.newKey(BYTES), key, 'the same bytes, the same key');
 });
 
-test('the files a batch takes: PDFs by name, not empty, at most 15 MB, at most 200; every other refused with why', () => {
+test('the files a batch takes: PDFs by name, not empty, at most 15 MB; every other refused with why (how many: the server\'s limit, the chooser\'s rule - D636)', () => {
   const chosen = [file('a.pdf'), file('b.PDF'), file('c.docx'), file('d.pdf', 0), file('e.pdf', bulk.MAX_BYTES + 1), file('f.pdf', bulk.MAX_BYTES)];
   const { files, refused } = bulk.pickFiles(chosen, 'medicaid', BYTES);
   assert.deepEqual(files.map(entry => [entry.name, entry.insurance, entry.status]),
@@ -86,9 +86,8 @@ test('the files a batch takes: PDFs by name, not empty, at most 15 MB, at most 2
   assert.deepEqual(refused, [{ name: 'c.docx', why: bulk.PDF_ONLY }, { name: 'd.pdf', why: bulk.EMPTY },
     { name: 'e.pdf', why: bulk.TOO_LARGE }]);
   assert.ok(files.every(entry => /^[0-9a-f-]{36}$/.test(entry.key)));
-  const many = bulk.pickFiles(Array.from({ length: bulk.MAX_FILES + 2 }, (_, i) => file(`n${i}.pdf`)), 'unknown', BYTES);
-  assert.equal(many.files.length, bulk.MAX_FILES);
-  assert.deepEqual(many.refused.map(item => item.why), [bulk.TOO_MANY, bulk.TOO_MANY]);
+  const many = bulk.pickFiles(Array.from({ length: 202 }, (_, i) => file(`n${i}.pdf`)), 'unknown', BYTES);
+  assert.deepEqual([many.files.length, many.refused.length], [202, 0], 'pickFiles counts: the count is the chooser\'s rule');
 });
 
 test('one file\'s upload: the file, its insurance, the batch and its practice, its own key, the attestation, and never a date', () => {
@@ -107,9 +106,9 @@ test('an answer stops the batch, refuses its file alone, or uploads it', () => {
   assert.deepEqual(billing, { kind: 'stop', reason: 'billing', why: bulk.STOP_WHY.funds });
   assert.equal(bulk.outcome({ status: 409, body: { error: 'Paused.', details: { billing: 'bill_overdue' } } }).why, bulk.STOP_WHY.bill_overdue);
   assert.equal(bulk.outcome({ status: 409, body: { error: 'Paused.', details: { billing: 'constructor' } } }).why, bulk.STOP_WHY.billing);
-  assert.deepEqual(bulk.outcome({ status: 429, body: { error: 'rate_limited', retry_after: 42 } }),
-    { kind: 'stop', reason: 'limit', why: 'one batch at a time: try again in 42 seconds', retryAfter: 42 });
-  assert.deepEqual(bulk.outcome({ status: 429, body: null }), { kind: 'stop', reason: 'limit', why: bulk.STOP_WHY.limit, retryAfter: null },
+  // (the owner's D636: the 60 s spacing's 429 is gone - a 429 is nginx's upload zone, whatever its body)
+  assert.deepEqual(bulk.outcome({ status: 429, body: { error: 'rate_limited', retry_after: 42 } }), { kind: 'stop', reason: 'limit', why: bulk.STOP_WHY.limit });
+  assert.deepEqual(bulk.outcome({ status: 429, body: null }), { kind: 'stop', reason: 'limit', why: bulk.STOP_WHY.limit },
     'nginx\'s own 429 (no JSON): the server is taking many uploads');
   assert.deepEqual(bulk.outcome({ status: 200, body: { id: ID(2), already_uploaded: true } }), { kind: 'uploaded', id: ID(2), already: true });
   assert.equal(bulk.outcome({ status: 200, body: { id: ID(2) } }).kind, 'stop', 'a 200 that says nothing of the batch is not an upload');
@@ -224,7 +223,7 @@ test('a batch uploads one file at a time; a file refused on its own does not sto
   assert.ok(reg.calls.some(call => call.path === `${bulk.LIST_URL}?batch=${batch}&workspace=${WORKSPACE}`), 'the batch\'s documents are read');
 });
 
-test('the upload limit stops the batch with how long to wait, and trying again sends the same files with the same keys', async () => {
+test('nginx\'s limit stops the batch, and trying again sends the same files with the same keys (the 60 s spacing\'s wait gone: D636)', async () => {
   let limited = true;
   let n = 0;
   const answers = path => {
@@ -239,7 +238,7 @@ test('the upload limit stops the batch with how long to wait, and trying again s
   page.state.ui.attested = true;
   await page.upload();
   assert.deepEqual(page.state.ui.entries.map(entry => entry.status), ['uploaded', 'not_uploaded', 'not_uploaded']);
-  assert.ok(place.innerHTML.includes('Not uploaded: one batch at a time: try again in 60 seconds'));
+  assert.ok(place.innerHTML.includes(`Not uploaded: ${bulk.STOP_WHY.limit}`));
   const first = reg.calls.filter(call => call.path === bulk.UPLOAD_URL).map(call => call.form.get('client_key'));
   limited = false;
   await page.retry();
@@ -560,7 +559,7 @@ test('L1: a practice closed mid-batch stops the batch: every later file would be
     return uploads === 1 ? { status: 201, body: { id: ID(1) } } : { status: 400, body: { error: closed, details: { bulk: 'closed' } } };
   });
   await page.renderView(place);
-  page.chooseFiles(Array.from({ length: 50 }, (_, i) => file(`note-${i}.pdf`, 15 * 1024 * 1024)));
+  page.chooseFiles(Array.from({ length: 20 }, (_, i) => file(`note-${i}.pdf`, 15 * 1024 * 1024)));  // a batch's 20 (D636)
   page.state.ui.attested = true;
   await page.upload();
   assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 2, 'the batch stops at the closed answer');
@@ -649,35 +648,32 @@ test('a batch is kept only for the person who started it, never under a second s
     'the batch stays its own person\'s, whole');
 });
 
-test('W1: the batch\'s one-at-a-time answer never says another batch is still being uploaded', () => {
-  const said = bulk.outcome({ status: 429, body: { error: 'rate_limited', retry_after: 58 } });
+test('W1, restated for the owner\'s D636: the one-batch-at-a-time answer says the other batch is still read and coded, never that it is still being uploaded', () => {
+  const said = bulk.outcome({ status: 409, body: { error: 'Your batch started Dec 4, 2026 at 09:15 UTC in Synthetic practice (3 files) is still being read or coded, so a new batch cannot start yet. Upload the next batch once it has finished.',
+    details: { bulk: 'batch_running', batch: 'b0000000-0000-4000-8000-000000000001', since: '2026-12-04T09:15:00Z', total: 3 } } });
+  assert.deepEqual(said, { kind: 'stop', reason: 'batch_running', why: bulk.STOP_WHY.batch_running });
   assert.ok(!/still being uploaded/.test(said.why), said.why);
-  assert.ok(said.why.includes('try again in 58 seconds'));
 });
 
-test('a full batch\'s rest goes as another batch, with the same keys', async () => {
+test('D636: a full batch stops the upload - its rest is the next batch\'s, chosen once this one finishes: nothing goes as another batch, Try again out of use', async () => {
   let n = 0;
   const { reg, place, page } = view(path => {
     if (path !== bulk.UPLOAD_URL) return listOf([]);
     n += 1;
-    if (n === 3) return { status: 409, body: { error: 'A batch takes at most 2 files. Upload the rest as another batch.', details: { bulk: 'batch_full' } } };
+    if (n === 3) return { status: 409, body: { error: 'A batch takes at most 2 files. Upload the rest as the next batch, once this one has finished.', details: { bulk: 'batch_full' } } };
     return { status: 201, body: { id: ID(n) } };
   });
   await page.renderView(place);
   page.chooseFiles([file('1.pdf'), file('2.pdf'), file('3.pdf'), file('4.pdf')]);
   page.state.ui.attested = true;
   await page.upload();
-  // one label for every try again - a button's words never change under the person (D626 (A)) - each row of the rest
-  // saying it goes as another batch (repair 8)
-  assert.equal(dom(place.innerHTML).one('button[data-bulk="retry"]').text, 'Try the files not uploaded again');
-  assert.ok(page.state.ui.entries.slice(2).every(entry => entry.why === bulk.STOP_WHY.batch_full));
-  const first = reg.calls.filter(call => call.path === bulk.UPLOAD_URL).map(call => [call.form.get('batch'), call.form.get('client_key')]);
+  assert.ok(page.state.ui.entries.slice(2).every(entry => entry.status === 'not_uploaded' && entry.why === bulk.STOP_WHY.batch_full));
+  assert.equal(dom(place.innerHTML).one('button[data-bulk="retry"]').attr('disabled'), '', 'Try again offered where every file is refused the same way');
+  const sent = reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length;
   await page.retry();
-  const rest = reg.calls.filter(call => call.path === bulk.UPLOAD_URL).slice(first.length).map(call => [call.form.get('batch'), call.form.get('client_key')]);
-  assert.equal(new Set(rest.map(([batch]) => batch)).size, 1);
-  assert.notEqual(rest[0][0], first[0][0], 'another batch');
-  assert.deepEqual(rest.map(([, key]) => key), [first[2][1], page.state.ui.entries[3].key], 'the same keys');
-  assert.deepEqual(page.state.ui.entries.map(entry => entry.status), ['uploaded', 'uploaded', 'uploaded', 'uploaded']);
+  assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, sent, 'the rest was sent (as another batch)');
+  assert.equal(new Set(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).map(call => call.form.get('batch'))).size, 1, 'a second batch');
+  assert.ok(!('batches' in page.state.ui), 'the several batches\' record is back');
 });
 
 // --- refutation 3 (the multi-lens workflow on 5f43c91eb, wf_f321f7d2-988) --------------------------------------------
@@ -816,7 +812,7 @@ test('PAGE-9: another practice mid-batch leaves the batch on the screen, sending
   const store = tabStore();
   const reg = registry(path => {
     if (path === bulk.UPLOAD_URL) { n += 1; if (n === 2) practice = 'fa000000-0000-4000-8000-0000000000bb'; return { status: 201, body: { id: ID(n) } }; }
-    return { status: 200, body: { documents: [], needs_date: 0, batches: [], workspace: practice } };
+    return { status: 200, body: { documents: [], needs_date: 0, limit: 20, workspace: practice } };
   });
   reg.session = () => ({ can_review: true, workspace: { id: practice }, user: { id: PERSON_A1 } });
   const doc = live.page();
@@ -864,7 +860,7 @@ test('PAGE-10: files chosen after a kept batch is offered go on in it, whether o
   assert.deepEqual(batches, [ID(90), ID(90)], 'the files went on in the kept batch, never a new one');
 });
 
-test('PAGE-12: a full batch\'s first rows keep their state after the rest goes as another batch, and the reads end once nothing moves', async () => {
+test('PAGE-12, restated for the owner\'s D636: a full batch\'s first rows keep their state after it stops, and the reads end once nothing moves', async () => {
   let n = 0;
   const batches = [];
   const done = id => row(Number(id.slice(-12)), { state: 'ready', state_label: 'Ready to review', service_date: '2026-09-14',
@@ -885,13 +881,14 @@ test('PAGE-12: a full batch\'s first rows keep their state after the rest goes a
   page.chooseFiles([file('1.pdf'), file('2.pdf')]);
   page.state.ui.attested = true;
   await page.upload();
-  await page.retry();  // the rest as another batch
+  await page.retry();  // out of use: the rest is the next batch's (nothing sent)
+  assert.equal(batches.length, 1, 'the rest went as another batch');
   const first = doc.slot.querySelector('li[data-entry="0"]');
-  assert.ok(first.text.includes('Ready to review'), `the first batch's row shows its state: ${first.text}`);
+  assert.ok(first.text.includes('Ready to review'), `the batch's row shows its state: ${first.text}`);
   const before = timers.length;
   await page.refresh(true);
   assert.equal(timers.length, before, 'nothing moves any more: no read is scheduled');
-  assert.ok(doc.slot.querySelector('li[data-entry="1"]').text.includes('No longer among the practice'));
+  assert.ok(doc.slot.querySelector('li[data-entry="1"]').text.includes(bulk.STOP_WHY.batch_full));
 });
 
 test('PAGE-13: a kept batch taken up again counts only the files it sends', async () => {
@@ -1143,7 +1140,7 @@ test('R4A-3: a 5 s read due when the person acts is never asked meanwhile - thei
   await page.refresh(true);  // a poll fails: the next one is due
   const due = timers.at(-1);
   fail = false;
-  items = [...items, goingRow(2, 3)];
+  items = [goingRow(2, 3)];  // the first batch ended and another went (one batch at a time: D636)
   const li = doc.slot.querySelector(`li[data-going="${BATCH(1)}"]`);
   const show = page.refresh(false, 'view');  // the person's own act ("Show the new list"): its read is slow
   if (!due.cancelled) due.fn();  // the 5 s read due meanwhile
@@ -1357,11 +1354,11 @@ test('D612 third principle (sweep): every Stop the page sends is the server\'s o
   assert.deepEqual(sent, [{ batch: page.state.ui.batch, stop: true }, { batch: BATCH(5), stop: true }, { id: ID(3), stop: true }]);
 });
 
-test('D612 fourth principle (sweep): a page that holds no batch rebuilds every going batch\'s Stop from the server, whatever its files do', async () => {
+test('D612 fourth principle (sweep): a page that holds no batch rebuilds the going batch\'s Stop from the server, whatever its files do - one batch a person (D636)', async () => {
   const mixes = [{ reading: 2, coding: 0, held: 0 }, { reading: 0, coding: 3, held: 0 }, { reading: 0, coding: 0, held: 4 },
     { reading: 1, coding: 1, held: 1 }];
   for (const [k, mix] of mixes.entries()) {
-    const items = [{ batch: BATCH(10 + k), since: '2026-12-01', files: 9, ...mix }, { batch: BATCH(20 + k), since: '2026-12-02', files: 1, reading: 1, coding: 0, held: 0 }];
+    const items = [{ batch: BATCH(10 + k), since: '2026-12-01', files: 9, ...mix }];
     const { doc, reg, page } = liveView(() => going([], items), { store: { get: () => null, set: () => {}, remove: () => {} } });
     await page.renderView(doc.slot);
     for (const item of items) {
@@ -1530,9 +1527,8 @@ const ROLE_NOW = 'Your role in this workspace cannot change documents or decisio
 const UNREADABLE = 'The server did not answer in a way this page can read.';
 
 
-test('R6-PAGE-2: while one act is sent every act control is out of use - a second batch\'s Stop, Show the new list: none pressed and dropped unsaid', async () => {
-  const items = [{ batch: BATCH(61), since: '2026-12-04', files: 20, reading: 20, coding: 0, held: 0 },
-    { batch: BATCH(62), since: '2026-12-04', files: 20, reading: 20, coding: 0, held: 0 }];
+test('R6-PAGE-2: while one act is sent every act control is out of use - the batch\'s Stop pressed again, Show the new list: none pressed and dropped unsaid (one batch going: D636)', async () => {
+  const items = [{ batch: BATCH(61), since: '2026-12-04', files: 20, reading: 20, coding: 0, held: 0 }];
   let gate = null;
   const { doc, reg, page } = liveView(async path => {
     if (path === bulk.DATES_URL) { if (gate) await gate.promise; return { status: 200, body: { results: [{ id: ID(70), outcome: 'stopped' }] } }; }
@@ -1541,19 +1537,19 @@ test('R6-PAGE-2: while one act is sent every act control is out of use - a secon
   await page.renderView(doc.slot);
   const stop = n => doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${BATCH(n)}"]`);
   const sends = () => reg.calls.filter(call => call.path === bulk.DATES_URL).length;
-  for (const [first, then] of [[61, 62], [62, 61]]) {
+  for (let round = 0; round < 2; round += 1) {
     gate = later();
     const before = sends();
-    page.onClick({ target: stop(first) });
-    assert.ok(stop(then).disabled, `the Stop of ${then} is in use while that of ${first} goes - a press there was dropped unsaid`);
+    page.onClick({ target: stop(61) });
+    assert.ok(stop(61).disabled, 'the Stop is in use while its own act goes - a second press was dropped unsaid');
     assert.ok(doc.slot.querySelector('[data-bulk="show"]').disabled, 'Show the new list is in use while a Stop goes');
     assert.ok(said(doc), 'the page does not say which act is sent');
-    page.onClick({ target: stop(then) });  // what a browser would not even deliver: nothing happens
+    page.onClick({ target: stop(61) });  // what a browser would not even deliver: nothing happens
     gate.resolve();
     gate = null;
     await pause();
     assert.equal(sends(), before + 1);
-    assert.ok(!stop(then).disabled, `the Stop of ${then} is not back in use once the act was answered`);
+    assert.ok(!stop(61).disabled, 'the Stop is not back in use once the act was answered');
   }
 });
 
@@ -1656,7 +1652,7 @@ test('R6-MONEY-2 (page): a batch going in another practice of the person\'s is o
   }
 });
 
-test('R6-READS-3 (page): of two batches, the one with nothing to stop is not said beside the files the same Stop stopped - a batch out of reach is', async () => {
+test('R6-READS-3 (page): a batch\'s nothing to stop is not said beside the files the same Stop stopped - a batch out of reach is (one batch: D636)', async () => {
   const access = 'This batch is in a practice where you are no longer a member, so it could not be stopped from here.';  // (repair 7)
   // repair 7: the batch named before its words (REFUTE-7's R7-PAGE-9)
   for (const [reason, error, words] of [['nothing_to_stop', NOTHING, 'This batch: 1 stopped.'], ['batch_access', access, `This batch: 1 stopped. ${access}`]]) {
@@ -1671,9 +1667,6 @@ test('R6-READS-3 (page): of two batches, the one with nothing to stop is not sai
     });
     await page.renderView(doc.slot);
     await uploaded(doc, page, 2);
-    page.onClick({ target: doc.slot.querySelector('[data-bulk="retry"]') });  // the rest as another batch
-    await pause();
-    assert.equal(page.state.ui.batches.length, 2);
     page.onClick({ target: doc.slot.querySelector('[data-bulk="stopreads"]') });
     await pause();
     assert.equal(said(doc) || reg.toasts.at(-1), words, reason);  // what the page told (fdc035415: its toast)
@@ -1845,7 +1838,7 @@ test('D626 (A) (sweep): nothing but the person\'s own act changes the page - eve
     () => [done(1, 'Ready to review')], () => [done(1, 'Ready to review')], () => [done(1, 'Ready to review')]];
   const goingAt = [[{ batch: BATCH(69), since: '2026-12-04', files: 4, reading: 4, coding: 0, held: 0 }],
     [{ batch: BATCH(69), since: '2026-12-04', files: 4, reading: 2, coding: 2, held: 0 }],
-    [{ batch: BATCH(69), since: '2026-12-04', files: 4, reading: 0, coding: 4, held: 0 }, { batch: BATCH(70), since: '2026-12-04', files: 1, reading: 1, coding: 0, held: 0 }],
+    [{ batch: BATCH(70), since: '2026-12-04', files: 1, reading: 1, coding: 0, held: 0 }],
     [], [], [{ batch: BATCH(69), since: '2026-12-04', files: 4, reading: 1, coding: 0, held: 0 }], []];
   // how many of the practice's files wait for a date: changing, a read that fails, another practice, back
   const needAt = [0, 1, 2, 2, 'fail', 'other', 3];
@@ -1944,7 +1937,7 @@ test('R6A-7: a view drawn anew for another practice while an act went is read on
   let gate = null;
   const reg = registry(async path => {
     if (path === bulk.UPLOAD_URL) { if (gate) await gate.promise; return { status: 201, body: { id: ID(1) } }; }
-    return { status: 200, body: { documents: [], needs_date: 0, batches: [], workspace: practice } };
+    return { status: 200, body: { documents: [], needs_date: 0, limit: 20, workspace: practice } };
   });
   reg.session = () => ({ can_review: true, workspace: { id: practice }, user: { id: PERSON_A1 } });
   const doc = live.page();
@@ -1972,9 +1965,9 @@ test('R6A-7: a view drawn anew for another practice while an act went is read on
 // the person's acts - (A) nothing but their own act changes its layout, (B) every refusal said in the status place ------
 
 
-test('R7-PAGE-2: a 5 s read that finds a batch going the card does not show draws nothing - every Stop where it was, a press on one stops that batch', async () => {
+test('R7-PAGE-2, restated for one batch going (D636): a 5 s read that finds another batch going than the card shows draws nothing - the card\'s Stop where it was, out of use with its words, the new one said, Show draws it', async () => {
   let read = false;
-  const batches = () => [1, 2, 3, ...(read ? [4] : [])].map(i => ({ batch: BATCH(80 + i), since: '2026-12-04', files: 2, reading: 2, coding: 0, held: 0 }));
+  const batches = () => [read ? 84 : 81].map(i => ({ batch: BATCH(i), since: '2026-12-04', files: 2, reading: 2, coding: 0, held: 0 }));
   const { doc, page, reg } = liveView(path => (path === bulk.DATES_URL
     ? { status: 200, body: { results: [{ id: ID(90), outcome: 'stopped' }] } } : going([], batches())));
   await page.renderView(doc.slot);
@@ -1986,9 +1979,15 @@ test('R7-PAGE-2: a 5 s read that finds a batch going the card does not show draw
   assert.deepEqual([doc.writes.slice(writes), doc.scrolls.length - scrolls], [[], 0], 'a read drew a part, or scrolled the page');
   assert.equal(doc.slot.querySelector('#bulkNews').text, bulk.GOING_NEW, 'what changed is not said');
   assert.ok(doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${BATCH(81)}"]`) === aimed, 'the Stop aimed at moved or was drawn again');
+  assert.equal(aimed.disabled, true, 'the ended batch\'s Stop left in use');
   page.onClick({ target: aimed });
   await pause();
-  assert.deepEqual(lastSent(reg), [{ batch: BATCH(81), stop: true }], 'another batch was stopped than the one aimed at');
+  assert.equal(reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, 'a Stop out of use was sent');
+  await page.show();
+  const now = doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${BATCH(84)}"]`);
+  page.onClick({ target: now });
+  await pause();
+  assert.deepEqual(lastSent(reg), [{ batch: BATCH(84), stop: true }], 'another batch was stopped than the one shown');
 });
 
 test('R7-PAGE-3: the view\'s own read holds every control until it has drawn the view, and an upload\'s end draws nothing', async () => {
@@ -2087,36 +2086,36 @@ test('R7-PAGE-7: Show the new list in another practice, with no batch on the pag
 
 test('R7-PAGE-8, restated for the controls that remain: a focused Stop a read found out of reach stays in use under the focus - and once the focus leaves it, it is out of use, with no read after', async () => {
   let ended = false;
-  const { doc, page } = liveView(() => going([], ended ? [goingRow(10, 2)] : [goingRow(9, 2), goingRow(10, 2)]), { store: { get: () => null, set: () => {}, remove: () => {} } });
+  const { doc, page } = liveView(() => going([], ended ? [] : [goingRow(9, 2)]), { store: { get: () => null, set: () => {}, remove: () => {} } });
   await page.renderView(doc.slot);
   const aimed = doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${BATCH(9)}"]`);
   doc.active = aimed;
   ended = true;  // its batch ended: the read that finds it is the last
   await page.refresh(true);
   assert.equal(aimed.disabled, false, 'a control was put out of use under the focus');
-  const next = doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${BATCH(10)}"]`);
+  const next = doc.slot.querySelector('[data-bulk="show"]');
   doc.active = next;
   page.onFocusOut({ target: aimed, relatedTarget: next });
   assert.equal(aimed.disabled, true, 'the Stop stayed in use once the focus left it');
   assert.equal(next.disabled, false);
 });
 
-test('R7-PAGE-9 and R7-MONEY-2 (page): two batches going from one day are told apart - their time and how many files, never a file\'s title (R8-MONEY-1), each Stop named beginning with its words, then its batch - the answer naming it', async () => {
-  const items = [{ batch: BATCH(85), since: '2026-12-04T09:05:00Z', files: 3, reading: 3, coding: 0, held: 0, total: 3, names: ['a', 'b', 'c'] },
-    { batch: BATCH(86), since: '2026-12-04T14:40:00Z', files: 3, reading: 3, coding: 0, held: 0, total: 40, names: ['k', 'l', 'm'] }];
+test('R7-PAGE-9 and R7-MONEY-2 (page), restated for the owner\'s D636: the going card holds one batch, named by its time and how many files - never a file\'s title (R8-MONEY-1) - its Stop named beginning with its words, then its batch, the answer naming it', async () => {
+  const items = [{ batch: BATCH(86), since: '2026-12-04T14:40:00Z', files: 3, reading: 3, coding: 0, held: 0, total: 40, names: ['k', 'l', 'm'] },
+    { batch: BATCH(85), since: '2026-12-04T09:05:00Z', files: 3, reading: 3, coding: 0, held: 0, total: 3, names: ['a', 'b', 'c'] }];
   const { doc, page } = liveView(path => (path === bulk.DATES_URL
     ? { status: 200, body: { results: [{ id: ID(87), outcome: 'stopped' }] } } : going([], items)));
   await page.renderView(doc.slot);
   const lines = doc.slot.querySelectorAll('li[data-going]').map(li => li.text);
-  assert.equal(new Set(lines).size, 2, `the batches are drawn alike: ${lines}`);
-  assert.ok(lines[0].includes('(3 files)') && lines[1].includes('(40 files)'), lines.join(' | '));
+  assert.equal(lines.length, 1, `the going card holds ${lines.length} batches: ${lines}`);
+  assert.ok(lines[0].includes('(40 files)'), lines.join(' | '));
   assert.ok(!/\b[abcklm]\b, /.test(lines.join(' ')), 'a file\'s title is drawn');
   const stops = doc.slot.querySelectorAll('[data-bulk="stopbatch"]');
-  assert.equal(new Set(stops.map(el => el.getAttribute('aria-label'))).size, 2, 'the Stops have one name');
-  assert.ok(stops.every(el => el.getAttribute('aria-label').startsWith(`${el.text} of `)), stops.map(el => el.getAttribute('aria-label')).join(' | '));
-  page.onClick({ target: stops[1] });
+  assert.equal(stops.length, 1);
+  assert.ok(stops[0].getAttribute('aria-label').startsWith(`${stops[0].text} of `), stops[0].getAttribute('aria-label'));
+  page.onClick({ target: stops[0] });
   await pause();
-  assert.ok(said(doc).startsWith(`The batch${bulk.goingName(bulk.readList({ documents: [], going: [items[1]] }).going[0], WORKSPACE)}: 1 stopped.`), said(doc));
+  assert.ok(said(doc).startsWith(`The batch${bulk.goingName(bulk.readList({ documents: [], going: [items[0]] }).going[0], WORKSPACE)}: 1 stopped.`), said(doc));
 });
 
 test('R7-READS-5: in another practice the page stops reading once nothing of the person\'s batches is read or coded', async () => {
@@ -2644,4 +2643,84 @@ test('D629 (11) (static): no layout width comes from a text - every grid column 
   assert.ok(rules.some(([name, body]) => name.includes('.bulk-view .button') && /white-space:\s*normal/.test(body)), 'a button\'s words do not wrap');
   const source = fs.readFileSync(require.resolve('../../studio/static/studio/bulk.js'), 'utf8');
   assert.deepEqual(source.match(/title="|'title'/g) || [], [], 'a word left to a tooltip');
+});
+
+// --- the owner's D636: 20 files a batch (the server's one setting), one batch at a time a person until it finishes ---
+
+test('D636: choosing more files than a batch takes (the server\'s limit) takes none and says so before anything is sent - as many as it takes are taken, the view\'s words say the limit, and none is taken while it is not known', async () => {
+  for (const limit of [20, 3]) {
+    const { doc, reg, page } = liveView(path => (path === bulk.UPLOAD_URL ? { status: 201, body: { id: ID(1) } }
+      : { status: 200, body: { ...listOf([]).body, limit } }));
+    await page.renderView(doc.slot);
+    page.chooseFiles(Array.from({ length: limit + 1 }, (_, i) => file(`n${i}.pdf`)));
+    assert.deepEqual(page.state.ui.entries, [], `${limit}: files taken over the limit`);
+    assert.equal(doc.slot.querySelector('#bulkStatus').text, `A batch takes at most ${limit} files: choose up to ${limit} now and upload the rest as the next batch.`);
+    assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 0, 'a file was sent');
+    assert.ok(doc.slot.text.includes(`Choose up to ${limit} PDF files.`) && doc.slot.text.includes(`up to ${limit} · up to 15 MB each`),
+      `${limit}: the view does not say the files a batch takes`);
+    page.chooseFiles(Array.from({ length: limit }, (_, i) => file(`m${i}.pdf`)));
+    assert.equal(page.state.ui.entries.length, limit, 'as many as a batch takes were not taken');
+  }
+  // the limit not known (the view's read failed): nothing taken, said
+  const unknown = liveView(() => ({ status: 503, body: { error: 'Service unavailable.' } }));
+  await unknown.page.renderView(unknown.doc.slot);
+  unknown.page.chooseFiles([file('a.pdf')]);
+  assert.deepEqual(unknown.page.state.ui.entries, []);
+  assert.equal(unknown.doc.slot.querySelector('#bulkStatus').text, bulk.LIMIT_UNKNOWN);
+});
+
+test('D636: while a batch of the person\'s is still read or coded, choosing and uploading are out of use, one fixed sentence in the status place says why - in use again once it has finished, a read changing nothing else (D626 (A))', async () => {
+  const runningBatch = n => ({ batch: BATCH(n), since: '2026-12-04T21:00:00Z', files: 3, reading: 3, coding: 0, held: 0, total: 3,
+    workspace: WORKSPACE, practice: 'Synthetic practice' });
+  let running = runningBatch(95);
+  const { doc, reg, page, timers } = liveView(path => (path === bulk.UPLOAD_URL ? { status: 201, body: { id: ID(1) } }
+    : { status: 200, body: { ...listOf([]).body, running } }), { store: { get: () => null, set: () => {}, remove: () => {} } });
+  await page.renderView(doc.slot);
+  const input = doc.slot.querySelector('#bulkFiles');
+  assert.equal(input.disabled, true, 'choosing files is in use while the batch runs');
+  assert.equal(doc.slot.querySelector('#bulkNews').text, 'Your batch is still being read and coded. The next one can be uploaded when it finishes, usually about 15 minutes for 20 files.');
+  page.chooseFiles([file('a.pdf')]);  // what a browser would not deliver: nothing taken
+  page.onDrop({ target: { closest: () => true }, preventDefault() {}, dataTransfer: { files: [file('b.pdf')] } });
+  assert.deepEqual(page.state.ui.entries, [], 'files taken while the batch runs');
+  assert.ok(timers.length > 0, 'no read is due while the batch runs: the page would never learn it finished');
+  // it finishes: the next read puts choosing back in use and takes the sentence away - nothing drawn, nothing moved
+  const [before, writes] = [JSON.stringify(shape(doc.slot)), doc.writes.length];
+  running = null;
+  await page.refresh(true);
+  assert.equal(input.disabled, false, 'choosing is out of use after the batch finished');
+  assert.ok(doc.slot.querySelector('#bulkFiles') === input, 'the chooser was drawn again');
+  assert.equal(doc.slot.querySelector('#bulkNews').text, '');
+  assert.deepEqual([doc.writes.length - writes, JSON.stringify(shape(doc.slot)) === before], [0, true], 'a read drew or changed the page');
+  // files chosen, then a batch of the person's runs (another tab): Upload out of use, said; nothing sent
+  page.chooseFiles([file('c.pdf')]);
+  page.state.ui.attested = true;
+  running = runningBatch(97);
+  const [shown, drawn] = [JSON.stringify(shape(doc.slot)), doc.writes.length];
+  await page.refresh(true);
+  assert.equal(doc.slot.querySelector('[data-bulk="upload"]').disabled, true, 'Upload in use while the batch runs');
+  assert.equal(doc.slot.querySelector('#bulkNews').text, bulk.RUNNING_TEXT);
+  assert.deepEqual([doc.writes.length - drawn, JSON.stringify(shape(doc.slot)) === shown], [0, true], 'a read drew or changed the page');
+  await page.upload();
+  assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 0, 'a file was sent while the batch runs');
+});
+
+test('D636: an upload refused because another batch of the person\'s runs stops in its words - each file says so - and the act\'s own read puts choosing and uploading out of use, the fixed sentence said', async () => {
+  let running = null;
+  const { doc, reg, page } = liveView(path => {
+    if (path === bulk.UPLOAD_URL) {  // another tab started a batch meanwhile
+      running = { batch: BATCH(96), since: '2026-12-04T21:05:00Z', files: 2, reading: 2, coding: 0, held: 0, total: 2, workspace: WORKSPACE, practice: 'Synthetic practice' };
+      return { status: 409, body: { error: 'Your batch started Dec 4, 2026 at 21:05 UTC in Synthetic practice (2 files) is still being read or coded, so a new batch cannot start yet. Upload the next batch once it has finished.',
+        details: { bulk: 'batch_running', batch: BATCH(96), since: '2026-12-04T21:05:00Z', workspace: WORKSPACE, practice: 'Synthetic practice', total: 2 } } };
+    }
+    return { status: 200, body: { ...listOf([]).body, running } };
+  });
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('1.pdf'), file('2.pdf')]);
+  page.state.ui.attested = true;
+  await page.upload();
+  assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 1, 'the upload went on after the refusal');
+  assert.ok(page.state.ui.entries.every(entry => entry.status === 'not_uploaded' && entry.why === bulk.STOP_WHY.batch_running));
+  assert.equal(doc.slot.querySelector('[data-words="0"]').text, 'Not uploaded: another batch of yours is still being read and coded');
+  assert.equal(doc.slot.querySelector('#bulkNews').text, bulk.RUNNING_TEXT);
+  assert.equal(doc.slot.querySelector('[data-bulk="retry"]').disabled, true, 'Try again in use while the other batch runs');
 });

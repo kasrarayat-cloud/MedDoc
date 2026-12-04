@@ -3,7 +3,11 @@
 // many PDFs at once. Each file is an ordinary upload (POST /api/encounters, with the batch's id and no date of service),
 // one at a time, through every rule of the one-file upload; the page stops at the first refusal that stops every file
 // after it - uploads paused by billing, the batch's limit, the session's end, a role that no longer uploads, a closed
-// practice, another person's batch, a new build of the page - and each file's row says why it was not uploaded. Each
+// practice, another person's batch, a new build of the page - and each file's row says why it was not uploaded. The
+// owner's D636: a batch takes at most the files the server says (GET /api/bulk's limit: settings.BULK_FILES_PER_BATCH,
+// 20 now) - choosing more takes none, said before anything is sent - and a person runs one batch at a time until it
+// finishes: while a batch of theirs is still read or coded (GET /api/bulk's running), choosing and uploading are out of
+// use, one fixed sentence in the status place saying why, and in use again once it has finished. Each
 // uploaded file's date of service is read from the note before it is coded, by readings that must agree (studio.dates:
 // the owner's D566). The lead's D630: this page uploads, shows each file's progress in a list whose places never change
 // size, and offers Stop - the batch's, a file's - and nothing else; a date the readings could not settle is given on its
@@ -33,7 +37,8 @@
   const UPLOAD_URL = '/api/encounters';
   const LIST_URL = '/api/bulk';
   const DATES_URL = '/api/bulk/dates';
-  const MAX_FILES = 200;  // the files one batch takes (the server takes each file on its own)
+  // (the files one batch takes are the server's - GET /api/bulk's limit, the one setting: nothing here copies it)
+  const KEPT_FILES = 1000;  // a kept batch's record, read back defensively: never more files than this
   const MAX_BYTES = 15 * 1024 * 1024;  // the one-file upload's own limit, which the server holds each file to
   const POLL_MS = 5000;
   // D621's fifth principle: an act's request is waited for this long, a file's upload longer (15 MB on a slow line); one
@@ -63,14 +68,21 @@
   // button.state-tile[data-tile] (its Overview's tiles' own way in)
   const NEED_TILE = 'needs_date';
 
-  const INTRO = 'Choose up to 200 PDF files. Each one is uploaded on its own, and its date of service is read from the '
-    + 'note before it is coded. A date the readings cannot settle is given on the document\'s own page.';
+  const INTRO = 'Each file is uploaded on its own, and its date of service is read from the note before it is coded. A '
+    + 'date the readings cannot settle is given on the document\'s own page.';
+  // the files a batch takes, as the server says them (the owner's D636), in the view's first words
+  const introText = limit => (Number.isInteger(limit) ? `Choose up to ${limit} PDF files. ${INTRO}` : `Choose PDF files. ${INTRO}`);
   const READ_ONLY = 'Your role in this practice cannot upload documents.';
   const ATTEST = 'I confirm these documents are synthetic and contain no real patient information.';
   const PDF_ONLY = 'Not a PDF: upload a Word or text file on its own, with its date of service.';
   const TOO_LARGE = 'Larger than 15 MB.';
   const EMPTY = 'The file is empty.';
-  const TOO_MANY = `More than ${MAX_FILES} files were chosen; this one was not.`;
+  // more files chosen than a batch takes: none is taken, said before anything is sent (the owner's D636)
+  const tooManyText = limit => `A batch takes at most ${limit} files: choose up to ${limit} now and upload the rest as the next batch.`;
+  const LIMIT_UNKNOWN = 'How many files a batch takes could not be read yet: try again in a moment.';
+  // one batch at a time a person until it finishes (the owner's D636): the one fixed sentence, in the status place's
+  // line of its own, while the person's batch is still read or coded - choosing and uploading out of use meanwhile
+  const RUNNING_TEXT = 'Your batch is still being read and coded. The next one can be uploaded when it finishes, usually about 15 minutes for 20 files.';
   const NOT_ATTESTED = 'Confirm that the documents are synthetic first.';
   const NONE_CHOSEN = 'Choose the PDF files to upload first.';
   const ALREADY_TEXT = 'Already uploaded in this batch.';
@@ -83,7 +95,8 @@
     offline: 'the server could not be reached', session: 'your session ended', outdated: 'CPT Studio was updated: reload the page',
     late: 'no answer within 3 minutes, so it is not known', funds: 'uploads are paused until funds are added',
     bill_overdue: 'uploads are paused until an overdue bill is paid', billing: 'uploads are paused for this practice',
-    batch_full: 'the batch is full: try these again as another batch', batch_person: 'the batch was started by another person',
+    batch_full: 'the batch is full: upload these as the next batch', batch_person: 'the batch was started by another person',
+    batch_running: 'another batch of yours is still being read and coded',
     closed: 'this practice is closed', batch_stopped: 'this batch was stopped', role: 'your role no longer uploads here',
     limit: 'the server is taking many uploads: try again in a few minutes', server: 'the server did not take it',
     stopped: 'you stopped the upload before it',
@@ -195,8 +208,8 @@
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
 
-  // The files chosen, as the batch takes them: a PDF by its name, of at most MAX_BYTES and not empty, the first
-  // MAX_FILES of them; every other is refused here, with why (the server refuses them too)
+  // The files chosen, as the batch takes them: a PDF by its name, of at most MAX_BYTES and not empty; every other is
+  // refused here, with why (the server refuses them too). How many a batch takes is the chooser's rule (chooseFiles)
   function pickFiles(list, insurance = 'unknown', random = null) {
     const files = [];
     const refused = [];
@@ -205,7 +218,6 @@
       if (!/\.pdf$/i.test(name)) refused.push({ name, why: PDF_ONLY });
       else if (!Number.isInteger(file.size) || file.size < 1) refused.push({ name, why: EMPTY });
       else if (file.size > MAX_BYTES) refused.push({ name, why: TOO_LARGE });
-      else if (files.length >= MAX_FILES) refused.push({ name, why: TOO_MANY });
       else files.push({ name, size: file.size, file, insurance, key: random ? newKey(random) : '', status: 'waiting', why: '', id: '' });
     }
     return { files, refused };
@@ -259,7 +271,7 @@
     try { value = JSON.parse(text(raw)); } catch { return null; }
     if (!isObject(value) || value.v !== 1 || !user || value.user !== user || !practice || !UUID.test(text(value.practice))
       || !UUID.test(text(value.batch)) || !Number.isFinite(value.at) || now - value.at > STORE_MS || now < value.at
-      || !Array.isArray(value.files) || value.files.length > MAX_FILES) return null;
+      || !Array.isArray(value.files) || value.files.length > KEPT_FILES) return null;
     const files = new Map();
     for (const item of value.files) {
       if (!isObject(item) || !/^[0-9a-f]{14}$/.test(text(item.h)) || !UUID.test(text(item.key))
@@ -291,19 +303,13 @@
     if (status === 409 && typeof details.billing === 'string') {
       return stop('billing', STOP_WHY[['funds', 'bill_overdue'].includes(details.billing) ? details.billing : 'billing']);
     }
-    // the batch full, another person's batch (REFUTE-2's P-PERSON), the practice closed (L1), the batch stopped: every
-    // file after it too
-    if ((status === 409 || status === 400) && ['batch_full', 'batch_person', 'closed', 'batch_stopped'].includes(details.bulk)) {
+    // the batch full, another person's batch (REFUTE-2's P-PERSON), the practice closed (L1), the batch stopped, another
+    // batch of the person's still read or coded (the owner's D636): every file after it too
+    if ((status === 409 || status === 400) && ['batch_full', 'batch_person', 'closed', 'batch_stopped', 'batch_running'].includes(details.bulk)) {
       return stop(details.bulk);
     }
-    // a batch's own limit: one batch at a time a person (the server's rate_limited, with the seconds to wait) - whether
-    // the other batch still uploads or has just ended (W1) - and a 429 with no such answer is nginx's
-    if (status === 429) {
-      const seconds = Number.isInteger(body.retry_after) && body.retry_after > 0 ? body.retry_after : null;
-      if (seconds === null) return { ...stop('limit'), retryAfter: null };
-      const wait = seconds < 90 ? `${seconds} seconds` : `about ${Math.ceil(seconds / 60)} minutes`;
-      return { ...stop('limit', `one batch at a time: try again in ${wait}`), retryAfter: seconds };
-    }
+    // a 429 is nginx's upload zone (the batch's own limits answer 409)
+    if (status === 429) return stop('limit');
     if (status === 403 && body.error === 'password_change_required') return stop('session');
     // the member's role no longer uploads: every file after this one would be refused the same way
     if (status === 403) return stop('role');
@@ -342,17 +348,20 @@
   }
 
   // An answer of GET /api/bulk: a batch's rows; the practice's; how many of its documents wait for a person's date (each
-  // on its own page: the lead's D630); the person's batches going
+  // on its own page: the lead's D630); the person's batch going (one at most: the owner's D636), and the batch of theirs
+  // still read or coded in any practice (running: the page takes no files meanwhile); the files a batch takes (limit)
   function readList(body) {
     if (!isObject(body) || !Array.isArray(body.documents)) return null;
     const count = value => (Number.isInteger(value) && value > 0 ? value : 0);
+    const batchOf = item => ({ batch: item.batch, since: text(item.since), reading: count(item.reading),
+      coding: count(item.coding), held: count(item.held), total: count(item.total),
+      workspace: UUID.test(text(item.workspace)) ? item.workspace : '', practice: text(item.practice) });
     const going = Array.isArray(body.going) ? body.going.filter(item => isObject(item) && UUID.test(text(item.batch)))
-      .map(item => ({ batch: item.batch, since: text(item.since), reading: count(item.reading),
-        coding: count(item.coding), held: count(item.held), total: count(item.total),
-        workspace: UUID.test(text(item.workspace)) ? item.workspace : '',
-        practice: text(item.practice) })).filter(item => item.reading + item.coding + item.held > 0) : [];
+      .map(batchOf).filter(item => item.reading + item.coding + item.held > 0).slice(0, 1) : [];
+    const running = isObject(body.running) && UUID.test(text(body.running.batch)) ? batchOf(body.running) : null;
+    const limit = Number.isInteger(body.limit) && body.limit > 0 && body.limit <= KEPT_FILES ? body.limit : null;
     return { rows: body.documents.map(readRow).filter(Boolean), workspace: text(body.workspace),
-      needs: Number.isInteger(body.needs_date) && body.needs_date >= 0 ? body.needs_date : null, going };
+      needs: Number.isInteger(body.needs_date) && body.needs_date >= 0 ? body.needs_date : null, going, running, limit };
   }
 
   function reasonText(reason) {
@@ -423,9 +432,9 @@
     return `<ul class="bulk-files" aria-label="This batch's files">${ui.entries.map((entry, index) => entryMarkup(entry, index, ui, rowsById)).join('')}</ul>`;
   }
 
-  // Whether this page's own card offers the Stop of the batches it holds (a batch it started, or a kept one it goes on
-  // with): their Stop is there, and the going card leaves them to it
-  const cardStops = ui => ui.canReview && ui.entries.length > 0 && (UUID.test(ui.batch) || ui.batches.length > 0);
+  // Whether this page's own card offers the Stop of the batch it holds (a batch it started, or a kept one it goes on
+  // with): its Stop is there, and the going card leaves it to it
+  const cardStops = ui => ui.canReview && ui.entries.length > 0 && UUID.test(ui.batch);
 
   // When each button is in use: nothing offered to try again where every file would be refused the same way - a batch
   // stopped, a closed practice, another person's batch (REFUTE-7's R7-READS-6, R7-MONEY-3)
@@ -436,8 +445,10 @@
     if (action === 'stop') return ui.busy && !ui.stopAsked;
     if (ui.busy) return false;
     if (action === 'stopreads') return cardStops(ui);
-    if (action === 'retry') return ui.entries.some(entry => entry.status === 'not_uploaded') && !ended && !['closed', 'batch_person'].includes(ui.stopReason);
-    if (action === 'again') return ui.entries.some(entry => entry.status === 'refused' && entry.earlier) && !ended;
+    // uploading files: out of use while the person's batch is still read or coded (the owner's D636), and never where
+    // every file would be refused the same way (a full batch's rest is the next batch's, chosen once this one finishes)
+    if (action === 'retry') return !ui.running && ui.entries.some(entry => entry.status === 'not_uploaded') && !ended && !['closed', 'batch_person', 'batch_full'].includes(ui.stopReason);
+    if (action === 'again') return !ui.running && ui.entries.some(entry => entry.status === 'refused' && entry.earlier) && !ended;
     return true;
   }
 
@@ -452,29 +463,29 @@
       + `${actionsMarkup(ui)}${batchListMarkup(ui)}</section>`;
   }
 
-  // The person's own batches the server says a Stop still reaches - in every practice where they may stop them - but
-  // those this page's card offers: each with its Stop, from the server, never from this tab's record alone (D612's
-  // fourth principle; REFUTE-5's R5-MONEY-1, REFUTE-6's R6-MONEY-2). Drawn by the person's acts alone: a read writes each
-  // one's counts in their place, and says a batch the card does not show in the status place (D626 (A))
+  // The person's own batch the server says still runs - in a practice where they may stop it - unless this page's card
+  // offers it: one at most (the owner's D636), with its Stop, from the server, never from this tab's record alone
+  // (D612's fourth principle; REFUTE-5's R5-MONEY-1, REFUTE-6's R6-MONEY-2). Drawn by the person's acts alone: a read
+  // writes its counts in their place, and says a batch the card does not show in the status place (D626 (A))
   function goingShown(ui) {
-    return ui.going.filter(item => !(cardStops(ui) && (ui.batches.includes(item.batch) || item.batch === ui.batch)));
+    return ui.going.filter(item => !(cardStops(ui) && item.batch === ui.batch)).slice(0, 1);
   }
 
   // Each Stop named beginning with the words it shows (WCAG 2.5.3, D629 (13): REFUTE-8's R8-PAGE-4 - "Stop this batch" was
   // named "Stop the batch of ...", so a spoken "Stop this batch" stopped the page's own batch), then its batch
   function goingMarkup(ui) {
-    const going = goingShown(ui);
-    if (!going.length) return '';
-    return '<section class="card bulk-going" aria-labelledby="bulkGoingTitle"><div class="section-heading"><h2 id="bulkGoingTitle" tabindex="-1">Your batches still going</h2></div><ul class="bulk-going-list">'
-      + going.map(item => `<li data-going="${escapeHtml(item.batch)}"><span>${escapeHtml(`Your batch${goingName(item, ui.practice)}`)}</span>`
-        + `<span class="bulk-going-now" data-going-words="${escapeHtml(item.batch)}">${escapeHtml(goingCounts(item))}</span>`
-        + `<button type="button" class="button secondary" data-bulk="stopbatch" data-batch="${escapeHtml(item.batch)}" aria-label="${escapeHtml(`${STOP_READS_TEXT}${goingName(item, ui.practice)}`)}">${escapeHtml(STOP_READS_TEXT)}</button></li>`).join('')
+    const [item] = goingShown(ui);  // one batch at a time a person (the owner's D636): the card holds one
+    if (!item) return '';
+    return '<section class="card bulk-going" aria-labelledby="bulkGoingTitle"><div class="section-heading"><h2 id="bulkGoingTitle" tabindex="-1">Your batch still going</h2></div><ul class="bulk-going-list">'
+      + `<li data-going="${escapeHtml(item.batch)}"><span>${escapeHtml(`Your batch${goingName(item, ui.practice)}`)}</span>`
+      + `<span class="bulk-going-now" data-going-words="${escapeHtml(item.batch)}">${escapeHtml(goingCounts(item))}</span>`
+      + `<button type="button" class="button secondary" data-bulk="stopbatch" data-batch="${escapeHtml(item.batch)}" aria-label="${escapeHtml(`${STOP_READS_TEXT}${goingName(item, ui.practice)}`)}">${escapeHtml(STOP_READS_TEXT)}</button></li>`
       + '</ul></section>';
   }
 
-  // A going batch told apart from the others (D626 (C); REFUTE-7's R7-MONEY-2, R7-PAGE-9): its start - the day and the
-  // time to the minute, as this computer shows them - its practice when it is not this page's, and how many files it
-  // holds; never a file's title (REFUTE-8's R8-MONEY-1). The words after "batch"
+  // A going batch named (D626 (C); REFUTE-7's R7-MONEY-2, R7-PAGE-9): its start - the day and the time to the minute,
+  // as this computer shows them - its practice when it is not this page's, and how many files it holds; never a file's
+  // title (REFUTE-8's R8-MONEY-1). The words after "batch"
   function goingName(item, practice) {
     const at = new Date(item.since);
     const time = number => String(number).padStart(2, '0');
@@ -505,8 +516,8 @@
       + (ui.restored ? `<div class="bulk-restored" role="status"><p>${escapeHtml(restoredText(ui.restored))}</p>`
         + `<button type="button" class="button secondary" data-bulk="forget">${escapeHtml(FORGET_TEXT)}</button></div>` : '')
       + (ui.keptElsewhere ? `<p class="bulk-muted">${escapeHtml(OTHER_KEPT)}</p>` : '')
-      + '<label class="drop-zone bulk-drop"><input type="file" id="bulkFiles" accept=".pdf,application/pdf" multiple>'
-      + '<strong>Choose PDF files</strong><span>or drop them here · up to 200 · up to 15 MB each</span></label>'
+      + `<label class="drop-zone bulk-drop"><input type="file" id="bulkFiles" accept=".pdf,application/pdf" multiple${ui.running ? ' disabled' : ''}>`
+      + `<strong>Choose PDF files</strong><span>${escapeHtml(`or drop them here · ${Number.isInteger(ui.limit) ? `up to ${ui.limit} · ` : ''}up to 15 MB each`)}</span></label>`
       + (ui.refused.length ? `<div class="bulk-missing"><h3>Not taken (${ui.refused.length})</h3><ul>${ui.refused.map(item => `<li>${escapeHtml(item.name)}: ${escapeHtml(item.why)}</li>`).join('')}</ul></div>` : '')
       + '</section>';
   }
@@ -528,7 +539,7 @@
       + `<label><input type="radio" name="bulkMode" value="each"${ui.perFile ? ' checked' : ''}> Choose for each file</label></fieldset>`
       + `<label class="bulk-check"><input type="checkbox" id="bulkAttest"${ui.attested ? ' checked' : ''}> ${escapeHtml(ATTEST)}</label>`
       + (billingText(ui.billing, n) ? `<p class="bulk-billing" id="bulkBilling">${escapeHtml(billingText(ui.billing, n))}</p>` : '')
-      + `<div class="bulk-actions"><button type="button" class="button primary" data-bulk="upload">Upload ${n} file${n === 1 ? '' : 's'}</button>`
+      + `<div class="bulk-actions"><button type="button" class="button primary" data-bulk="upload"${ui.running ? ' disabled' : ''}>Upload ${n} file${n === 1 ? '' : 's'}</button>`
       + (already ? `<span class="bulk-muted">${already} already uploaded</span>` : '') + '</div></section>';
   }
 
@@ -574,7 +585,7 @@
 
   function viewMarkup(ui) {
     if (ui.otherPractice && !ui.entries.length) return `<p class="empty-state">${escapeHtml(OTHER_PRACTICE)}</p>${statusMarkup(ui)}`;
-    return `<div class="bulk-view"><div class="heading-row bulk-heading"><div><h1 id="bulkViewTitle" tabindex="-1">${escapeHtml(VIEW_TITLE)}</h1><p>${escapeHtml(ui.canReview ? INTRO : READ_ONLY)}</p></div></div>`
+    return `<div class="bulk-view"><div class="heading-row bulk-heading"><div><h1 id="bulkViewTitle" tabindex="-1">${escapeHtml(VIEW_TITLE)}</h1><p>${escapeHtml(ui.canReview ? introText(ui.limit) : READ_ONLY)}</p></div></div>`
       + `<div id="bulkTop">${topMarkup(ui)}</div>${statusMarkup(ui)}</div>`;
   }
 
@@ -715,7 +726,7 @@
   }
 
   function freshUi() {
-    return { entries: [], refused: [], rows: [], listError: '', batch: '', batches: [], busy: false, started: false,
+    return { entries: [], refused: [], rows: [], listError: '', batch: '', running: null, limit: null, busy: false, started: false,
       stopAsked: false, stopReason: '', batchStopped: false, perFile: false, insurance: 'unknown', attested: false,
       status: '', news: '', canReview: false, billing: null, practice: '', otherPractice: false, batchPractice: '',
       batchUser: '', record: new Map(), restored: null, keptElsewhere: false, going: [], need: null };
@@ -842,20 +853,21 @@
     function schedule() {
       stopPolling();
       const m = ui();
-      // (a batch going whose files are read or coded moves; one only held waits for an operator's release)
-      const moving = m.busy || m.listError || m.going.some(item => item.reading || item.coding) || m.rows.some(row => MOVING.has(row.state))
-        || ((m.batch || m.batches.length) && m.entries.some(entry => entry.status === 'uploaded' && !entry.gone && !m.rows.some(row => row.id === entry.id)));
+      // (a batch of the person's still read or coded moves - the page takes files again once it has finished: the owner's
+      // D636 -; one only held waits for an operator's release)
+      const moving = m.busy || m.listError || Boolean(m.running) || m.going.some(item => item.reading || item.coding) || m.rows.some(row => MOVING.has(row.state))
+        || (m.batch && m.entries.some(entry => entry.status === 'uploaded' && !entry.gone && !m.rows.some(row => row.id === entry.id)));
       // no 5 s read while the person's act goes: its own read is the one applied (D621's fifth principle)
       if (!moving || state.act || !shown() || typeof setTimer !== 'function') return;
       state.timer = setTimer(() => { state.timer = null; refresh(true); }, POLL_MS);
     }
 
-    // Read every batch this view sent files in (a full batch's rest goes as another) - each in the practice it was
-    // started in, whichever is the session's now (REFUTE-3's R3-ACCESS-3) - and the practice's count and the person's
-    // batches going: the answers, as they came
+    // Read the batch this view sent files in - in the practice it was started in, whichever is the session's now
+    // (REFUTE-3's R3-ACCESS-3) - and the practice's count, the person's batch going and the one still running: the
+    // answers, as they came
     async function readAll(poll) {
       const m = ui();
-      const asked = [...new Set([...m.batches, ...(m.batch ? [m.batch] : [])])];
+      const asked = m.batch ? [m.batch] : [];
       const own = UUID.test(m.batchPractice) ? `&workspace=${encodeURIComponent(m.batchPractice)}` : '';
       const urls = [...asked.map(batch => `${LIST_URL}?batch=${encodeURIComponent(batch)}${own}`), LIST_URL];
       const answers = await Promise.all(urls.map(url => state.registry.api(url, { poll: poll === true })));
@@ -892,6 +904,8 @@
         return false;
       }
       m.going = list.going;
+      m.running = list.running;
+      if (list.limit !== null) m.limit = list.limit;
       m.listError = '';
       if (m.practice && list.workspace && list.workspace !== m.practice) {
         m.otherPractice = true;
@@ -928,11 +942,14 @@
     }
 
     // What changed that the page does not show, one sentence at a time (D629 (10)): another practice now, a read that
-    // failed, a batch going the card does not show
+    // failed, the person's batch going that the card does not show (Show the new list draws it, with its Stop) - and
+    // while a batch of theirs is still read or coded, the one fixed sentence saying why nothing can be uploaded (the
+    // owner's D636)
     function newsText(m) {
       const card = find('#bulkGoing');
       const unseen = goingShown(m).some(item => !card?.querySelector?.(`[data-going="${item.batch}"]`));
-      return (m.otherPractice ? (m.entries.length ? OTHER_PRACTICE_BUSY : OTHER_PRACTICE) : '') || m.listError || (unseen ? GOING_NEW : '');
+      return (m.otherPractice ? (m.entries.length ? OTHER_PRACTICE_BUSY : OTHER_PRACTICE) : '') || m.listError || (unseen ? GOING_NEW : '')
+        || (m.running ? RUNNING_TEXT : '');
     }
 
     // A read's words, in places whose size never changes (D626 (A), D629 (11)): each file's state in its row (its words
@@ -963,6 +980,9 @@
       const set = (button, use) => { if (button && button !== focused && button.disabled === use) button.disabled = !use; };
       const actions = find('#bulkActions');
       for (const [action] of BATCH_BUTTONS) set(actions?.querySelector?.(`[data-bulk="${action}"]`), batchUse(m, action));
+      // choosing and uploading files: out of use while the person's batch is still read or coded (the owner's D636)
+      set(find('#bulkFiles'), !m.running);
+      set(find('[data-bulk="upload"]'), !m.running);
       for (const button of find('#bulkBatch')?.querySelectorAll?.('[data-bulk="stopfile"]') || []) {
         const entry = m.entries[Number(button.getAttribute('data-index'))];
         set(button, Boolean(entry) && fileStops(m, entry));
@@ -1086,7 +1106,14 @@
     // as such, whatever its fingerprint
     function chooseFiles(list) {
       const m = ui();
+      if (m.running) return;  // out of use while the person's batch is still read or coded (the owner's D636)
       const picked = pickFiles(list, m.insurance, random);
+      // more than a batch takes (the server's limit): none is taken, said before anything is sent - and nothing taken
+      // while the limit is not known yet (the owner's D636)
+      if (!Number.isInteger(m.limit) || picked.files.length > m.limit) {
+        say(m, Number.isInteger(m.limit) ? tooManyText(m.limit) : LIMIT_UNKNOWN);
+        return;
+      }
       for (const entry of picked.files) entry.h = fingerprint(entry.file);
       const restored = m.restored;
       let matchNote = '';
@@ -1095,7 +1122,6 @@
         m.batchPractice = restored.practice;
         m.batchUser = text(session()?.user?.id);
         m.record = new Map(restored.files);
-        m.batches = [restored.batch];
         const matched = picked.files.filter(entry => restored.files.has(entry.h));
         for (const entry of matched) {
           const before = restored.files.get(entry.h);
@@ -1120,7 +1146,7 @@
 
     function upload() {
       const m = ui();
-      if (state.act || m.busy) return undefined;
+      if (state.act || m.busy || m.running) return undefined;  // out of use while the person's batch runs (D636)
       // its refusals said in the status place, as every act's are (D626 (B); REFUTE-7's R7-PAGE-6)
       if (!m.entries.length) { say(m, NONE_CHOSEN); return undefined; }
       if (!m.attested) { say(m, NOT_ATTESTED); return undefined; }
@@ -1134,7 +1160,6 @@
       // the batch is bound to the practice it is started in (X1): every file names it, and the server stores it there
       // or refuses it - never in whichever practice is active by then
       if (!m.batch) { m.batch = newKey(random); m.batchPractice = m.practice; m.batchUser = text(session()?.user?.id); }
-      if (!m.batches.includes(m.batch)) m.batches.push(m.batch);
       if (!m.perFile) for (const entry of m.entries) if (entry.status === 'waiting') entry.insurance = m.insurance;
       m.stopReason = '';
       m.started = true;
@@ -1205,15 +1230,11 @@
       await refresh();
     }
 
-    // The files not uploaded, tried again with their keys - after a full batch as another batch (its files were never
-    // stored, so their keys are free), since the full one takes none of them
+    // The files not uploaded, tried again with their keys, in the same batch (a full batch's rest is the next batch's:
+    // chosen again once this one has finished - the owner's D636)
     function retry() {
       const m = ui();
-      if (m.busy || state.act) return undefined;
-      if (m.stopReason === 'batch_full') {
-        m.batch = '';
-        m.record = new Map();
-      }
+      if (m.busy || state.act || !batchUse(m, 'retry')) return undefined;
       m.stopReason = '';
       for (const entry of m.entries) if (entry.status === 'not_uploaded') { entry.status = 'waiting'; entry.why = ''; }
       return upload();
@@ -1222,7 +1243,7 @@
     // The files the practice already holds, sent again because the person chose to (MONEY-1: never by itself)
     function uploadAgain() {
       const m = ui();
-      if (m.busy || state.act) return undefined;
+      if (m.busy || state.act || !batchUse(m, 'again')) return undefined;
       for (const entry of m.entries) {
         if (entry.status === 'refused' && entry.earlier) Object.assign(entry, { status: 'waiting', why: '', earlier: '', again: true });
       }
@@ -1241,17 +1262,17 @@
       return answer;
     }
 
-    // Stop this batch (REFUTE-3's Q3-S1): the server's one Stop of each batch this view sent files in, its later files
+    // Stop this batch (REFUTE-3's Q3-S1): the server's one Stop of the batch this view sent files in, its later files
     // refused (D612's third principle, D621's ninth); answered with the Stop taken, nothing is offered to upload more of
     // it (R7-READS-6) and nothing of it is kept to go on with (REFUTE-8's R8-READS-3: a reload offered the batch again) -
     // a Stop refused for access ends nothing (R8-READS-3: it was taken as stopped)
     function stopReads() {
       const m = ui();
       if (state.act || m.busy || !m.canReview) return undefined;
-      const batches = [...new Set([...m.batches, m.batch])].filter(batch => UUID.test(batch));
-      if (!batches.length) return undefined;
+      const { batch } = m;
+      if (!UUID.test(batch)) return undefined;
       return act('stop', 'Stopping this batch…', async () => {
-        const answer = await send(batches.map(batch => ({ batch, stop: true })), 'This batch: ');
+        const answer = await send([{ batch, stop: true }], 'This batch: ');
         const results = answer?.status === 200 && Array.isArray(answer.body?.results) ? answer.body.results.filter(isObject) : [];
         if (!results.length || results.every(item => item.outcome === 'refused' && ['batch_access', 'batch_person'].includes(item.reason))) return;
         m.batchStopped = true;
@@ -1387,7 +1408,7 @@
       else if ((action === 'clear' || action === 'forget') && !m.busy && !state.act) {
         forget();
         const left = { practice: m.practice, canReview: m.canReview, billing: m.billing, going: m.going, need: m.need,
-          status: m.status, news: m.news };
+          status: m.status, news: m.news, running: m.running, limit: m.limit };
         state.ui = Object.assign(freshUi(), left);
         draw('top');
       } else if (action === 'show') show();
@@ -1402,7 +1423,10 @@
       }
       if (!shown() || !state.slot.contains?.(target) || target.disabled) return;
       const m = ui();
-      if (target.id === 'bulkFiles') chooseFiles(target.files);
+      if (target.id === 'bulkFiles') {
+        chooseFiles(target.files);
+        if (!m.entries.length && 'value' in target) target.value = '';  // none taken: the same files can be chosen again
+      }
       else if (target.id === 'bulkAttest') m.attested = target.checked === true;
       else if (target.name === 'bulkMode') {
         m.perFile = target.value === 'each';
@@ -1426,7 +1450,7 @@
       // files dropped while an act goes are not taken: said once while it goes, and once it has been answered (my own
       // attack on repair 6, R6A-1; REFUTE-7's R7-PAGE-5)
       if (state.act) { state.dropped = true; showStatus(ui()); return; }
-      if (!ui().busy && !ui().started) chooseFiles(event.dataTransfer?.files);
+      if (!ui().busy && !ui().started && !ui().running) chooseFiles(event.dataTransfer?.files);
     }
 
     // A control kept in use only while it held the focus (the first principle) is out of use once the focus leaves it,
@@ -1463,8 +1487,8 @@
       summaryText, readRow, readList, reasonText, needText, entryWords, entryMarkup, batchMarkup, batchListMarkup,
       actionsMarkup, batchUse, BATCH_BUTTONS, restoredText, chooserMarkup, settingsMarkup, viewMarkup, readResults,
       confirmedText, billingText, controlKey, createBulk, isRegistry, freshUi, cardMarkup, sourceMarkup, fileStops,
-      VIEW, VIEW_TITLE, UPLOAD_URL, LIST_URL, DATES_URL, MAX_FILES, MAX_BYTES, POLL_MS, PACE_MS, STORE_KEY, STORE_MS,
-      REASONS, NOT_READ_TEXT, PDF_ONLY, TOO_LARGE, TOO_MANY, EMPTY, STOP_WHY, EARLIER_WHY, STOPPING_TEXT, ALREADY_TEXT,
+      VIEW, VIEW_TITLE, UPLOAD_URL, LIST_URL, DATES_URL, KEPT_FILES, MAX_BYTES, POLL_MS, PACE_MS, STORE_KEY, STORE_MS,
+      REASONS, NOT_READ_TEXT, PDF_ONLY, TOO_LARGE, tooManyText, LIMIT_UNKNOWN, RUNNING_TEXT, introText, INTRO, EMPTY, STOP_WHY, EARLIER_WHY, STOPPING_TEXT, ALREADY_TEXT,
       READ_ONLY, NOT_ATTESTED, NONE_CHOSEN, FORGET_TEXT, SHOW_TEXT, AGAIN_TEXT, STOP_READS_TEXT, LIST_OFFLINE,
       LIST_FAILED, NEWS_OUTDATED, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT, NOT_MATCHED_TEXT, AGAIN_NOTE,
       CHECK_NOTE, SOURCES, READS, topMarkup, topParts, toSend, goingMarkup, goingName, goingCounts, RESULT_WORDS, ACT_MS,

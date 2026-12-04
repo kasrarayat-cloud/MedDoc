@@ -74,12 +74,18 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
   .bulk-state { min-height: 4.5em; }
   .bulk-going-now { min-height: 3em; }
   .bulk-status { min-height: 3em; }
+  /* the running batch's one fixed sentence (the owner's D636) shown whole in the news line: three lines here, four on a
+     phone (below) */
+  .bulk-news { min-height: 4.5em; }
   .bulk-foot { grid-template-columns: minmax(0, 1fr); }
   .bulk-foot [data-bulk="show"] { grid-column: 1; grid-row: auto; }
   .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 14px;
     margin-right: 14px; }
 }
 /* the narrowest phones: a fourth line for the server's longest sentence of a file refused on its own */
+@media (max-width: 480px) {
+  .bulk-news { min-height: 6em; }
+}
 @media (max-width: 359px) {
   .bulk-state { min-height: 6em; }
 }
