@@ -34,8 +34,8 @@ from .api import ApiError, _payload, _recorded, _require_reviewer, _page_in_prac
 
 BULK_LIST = 'bulk'  # the list a member.list record of GET /api/bulk names (filters.list)
 BATCH_UNREADABLE = 'That batch could not be read. Open Upload many again.'
-ITEMS_REQUIRED = ('Send items: a list of {"id", "service_date"}, {"id", "leave_out": true}, {"id", "read_again": true} '
-                  'or {"id", "stop": true}.')
+ITEMS_REQUIRED = ('Send items: a list of {"id", "service_date"}, {"id", "leave_out": true}, {"id", "read_again": true}, '
+                  '{"id", "stop": true} or {"batch", "stop": true}.')
 FLAGS = ('leave_out', 'read_again', 'stop')  # an item's one act besides a date (REFUTE-3's R3-DATE-2 and Q3-S1)
 
 
@@ -83,7 +83,11 @@ def bulk_list(request):
         waiting, batches = bulk.waiting(membership, request.user)
     else:
         waiting, batches = sum(1 for row in rows if row['state'] == bulk.NEEDS_DATE), []
-    return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'batches': batches,
+    # the list's every read (one batch's or all) names the person's batches a Stop still reaches, so a page that holds
+    # none of its own offers their Stop from the server (D612's fourth principle; REFUTE-5's R5-MONEY-1); a batch's own
+    # read in its practice does not
+    going = [] if named else bulk.going(membership, request.user)
+    return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'batches': batches, 'going': going,
                                            'limit': bulk.LIST_LIMIT,
                                            'batch': str(batch) if batch is not None else None}, membership))
 
@@ -96,6 +100,15 @@ def _items(data) -> list:
         raise ApiError(400, ITEMS_REQUIRED)
     out, seen = [], set()
     for item in items:
+        # the batch's Stop: {batch, stop: true} (D612's fourth principle: a page rebuilt after a reload stops a batch it
+        # has from the server)
+        if isinstance(item, dict) and set(item) == {'batch', 'stop'} and item['stop'] is True:
+            batch = bulk.batch_id(item['batch'])
+            if batch is None or ('batch', batch) in seen:
+                raise ApiError(400, ITEMS_REQUIRED)
+            seen.add(('batch', batch))
+            out.append({'batch': batch, 'stop': True})
+            continue
         if not isinstance(item, dict) or not isinstance(item.get('id'), str):
             raise ApiError(400, ITEMS_REQUIRED)
         try:
@@ -120,7 +133,12 @@ def _items(data) -> list:
 def bulk_dates(request):
     """A person's dates for the documents waiting for theirs, and the files left out (module docstring)."""
     membership = active_membership(request.user)
-    _require_reviewer(membership)
+    # a person who reviews in some practice of theirs: each item is then judged in its document's own practice
+    # (bulk.confirm; REFUTE-5's R5-ACCESS-1: a viewer of the session's practice was refused 403 for their own batch in a
+    # practice where they review)
+    if not models.Membership.objects.filter(user=request.user, active=True, role__in=(
+            models.Membership.OWNER, models.Membership.REVIEWER)).exists():
+        _require_reviewer(membership)
     if getattr(request.user, 'actor_kind', None) == models.User.AGENT:  # REFUTE-2's A1: a person confirms these dates
         raise ApiError(403, bulk.PERSON_CONFIRMS_TEXT)
     items = _items(_payload(request))

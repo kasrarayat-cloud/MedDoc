@@ -45,8 +45,11 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # 21,712 B at the HIGH's commit, from 15,626 B at 5f43c91eb, the same instrument; and 24,000 -> 27,000 B with repair 4
 # (REFUTE-4: a relist carried out only by the read the person's act asked for, a row changed since drawn told in place,
 # a Leave out holding no reading's date, the focus put back after every act and poll, the batch's Stop reaching every
-# file it can stop) - 24,844 B with the page's repair, from 22,428 B at 56b3c1a36, the same instrument.
-BUDGETS = {'bulk.js': 27000, 'bulk.css': 2000}
+# file it can stop) - 24,844 B with the page's repair, from 22,428 B at 56b3c1a36, the same instrument; and 27,000 ->
+# 29,000 B with repair 5 (REFUTE-5 and the lead's D612: the focus moved by the person's acts alone, a touched row drawn
+# again by their own Confirm or Show alone, the batch's one Stop and each file's own words, the batches still going
+# from the server) - 26,995 B with the page's repair, from 25,187 B at f04c61a0c, WhiteNoise's own gzip.
+BUDGETS = {'bulk.js': 29000, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
     "names every file not uploaded",
@@ -124,6 +127,24 @@ NAMED_TESTS = (
     "R4A-2: a confirm answered whose list could not be read after it says each row's outcome in place - a refusal is "
     'never unsaid',
     "R4A-3: a 5 s read due when the person acts is never asked meanwhile - their own act's read alone draws the list",
+    # refutation 5 and the lead's D612: the findings, then a sweep for each of the four page-wide principles
+    "R5-PAGE-1: a 5 s read never focuses anything - the batch's heading is drawn once, and the page is never scrolled to "
+    'it',
+    "R5-PAGE-2: the batch's Stop keeps what the person typed and ticked in the held rows that stay waiting",
+    'R5-PAGE-3: a slow read the person asked for is never drawn over a row they touched meanwhile - Show the new list and '
+    'Confirm',
+    "R5-PAGE-4: Upload leads the focus to the batch's heading, never to Stop after this file",
+    "R5-PAGE-5 and R5-READS-5: each refusal of the batch's Stop is said in its own words, in its file's row and in the "
+    'notice',
+    "R5-READS-1 (page): a coding step already sending is said to be stopping, in the document page's own words",
+    "R5-MONEY-1 (page): the person's batches still going are offered their Stop from the server - after a reload, in a "
+    'new tab, after Choose other files',
+    'D612 first principle (sweep): every focus() of the page passes preventScroll, and no poll or read moves the focus',
+    "D612 second principle (sweep): no poll, read, Stop or Read again ever draws a touched row again - only the person's "
+    'own Confirm or Show',
+    "D612 third principle (sweep): every Stop the page sends is the server's one Stop of a batch",
+    "D612 fourth principle (sweep): a page that holds no batch rebuilds every going batch's Stop from the server, "
+    'whatever its files do',
 )
 
 

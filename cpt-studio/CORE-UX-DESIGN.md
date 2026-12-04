@@ -149,8 +149,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   or corrected on the document - with the note's own words, read every 5 s while something moves (each batch in the
   practice it was started in; marked as polls: never the person's activity; a read applied only when it is the newest
   asked); a settled date is corrected on its document. The view's upper part is drawn in parts (`#bulkTop` holds
-  `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its rows `#bulkBatchBody` and its buttons `#bulkActions` -, and
-  `#bulkNotice`), each drawn again only when it changed: Stop after this file (`[data-bulk=stop]`) is never replaced
+  `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its rows `#bulkBatchBody` and its buttons `#bulkActions` -,
+  `#bulkGoing` and `#bulkNotice`), each drawn again only when it changed: Stop after this file (`[data-bulk=stop]`) is never replaced
   while the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being
   read, coded, or held for a paused reading, and says how many it stopped and what it could not. "Dates to confirm" (`.bulk-pending`, in `#bulkList`, which keeps its place on the screen while the
   parts above it change) lists the practice's documents the readings could not settle, the person's own first: why;
@@ -165,10 +165,18 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   person's own act asked for is drawn by that act's read alone - failed, it is not drawn by a later refresh; the
   person's own acts on a row change it in place, and a Confirm sends exactly what the rows drawn
   show at the click: a box showing no whole date of service (typed in part, or its year typed short or long) stops
-  it, said, the box focused. An act whose own control the redraw takes away puts the focus on what comes next (Stop
-  after this file once Upload is pressed, the file chooser after Choose other files, the list's heading after Show the
-  new list, the part's heading otherwise), never on the page's body. A member who cannot upload reads the list without
-  its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
+  it, said, the box focused. Four page-wide principles hold everywhere in `bulk.js` (the lead's D612, each swept by a
+  test): (1) the focus moves only as the direct result of the person's own act - an act whose own control the redraw
+  takes away leads it on (the batch's heading once Upload is pressed, never a button a second Enter would press; the
+  file chooser after Choose other files; the list's heading after Show the new list; the part's heading otherwise) -
+  never because of a poll or a read, and every focus the page gives passes `preventScroll` (the batch's heading is in
+  its card, never drawn again by a refresh); (2) a row the person touched (typed in, ticked, chosen) is drawn again only
+  by their own Confirm or Show the new list, and not even by those when touched after the act was pressed - no refresh,
+  Stop or Read again draws it again: a Stop's and a Read again's outcome is written in place, a row confirmed keeps its
+  place with its controls out of use; (3) the batch's Stop is the server's one Stop of the batch, each file's outcome
+  said in its own row of the batch and in the notice, a refusal in its own words; (4) the person's batches still going
+  that the page does not hold (a reload, another tab, a sign-in, Choose other files) are listed from the server with a
+  Stop each (`.bulk-going`, `[data-bulk=stopbatch]`). A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
   at run time (its markup is run
   by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
   `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.

@@ -694,10 +694,15 @@ operator's reconcile - the others made around it, the row saying so (`checking`)
 REFUTE-4's DATE4-2). A hold standing when a date is read sends the document to the person, and once no hold stands
 `studio.maintenance`'s tick reads it again by itself (`bulk.read_held_again`: REFUTE-3's R3-DATE-2), the reads the hold
 refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1). A file still read
-for its date offers its Stop (`bulk.stop_read`, `bulk.stopped_now`: Q3-S1), and so does one held for a paused reading
-(`bulk.held`, `bulk.stop_held`: its page says the release reads and codes it by itself - REFUTE-4's R4-MONEY-1); the
-batch's Stop stops every file of it still read, coded or held (`bulk.stop_item`: R4-QUEUE-2), and the confirm acts on
-each document in its own practice (R4-ACCESS-1). Each read is a `ProviderRun` of its purpose, under
+for its date offers its Stop (Q3-S1), and so does one held for a paused reading (`bulk.held`: its page says the release
+reads and codes it by itself - REFUTE-4's R4-MONEY-1); the batch's Stop stops every file of it still read, coded or
+held (`bulk.stop_batch`, its files by `bulk._reachable`: R4-QUEUE-2). Every Stop - the document's page, the batch's,
+the API's - is one function, `bulk.stop_document`, deciding under the document's row lock from the row read under it,
+with one set of sentences (D612's third principle; REFUTE-5's R5-READS-2 and R5-MONEY-2: a release's re-read landing
+between an unlocked look and the lock was answered "nothing to stop" and then coded and charged); a test sweeps the
+code so that `jobs.stop_encounter` has no other caller. The list names the person's batches a Stop still reaches
+(`bulk.going`), so the page rebuilds their Stop from the server (D612's fourth principle; R5-MONEY-1). The confirm acts
+on each document in its own practice (R4-ACCESS-1). Each read is a `ProviderRun` of its purpose, under
 `jobs._send`'s discipline with its own primitives (`bulk._send`: the Stop, a slot, a standing hold, the count's audit row
 then the ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded), never sent
 twice, counted on the console's Spending page and shown on the document's console page. Settling writes

@@ -322,7 +322,11 @@
       && Number.isInteger(item.waiting) && item.waiting > 0).map(item => ({ batch: item.batch, waiting: item.waiting,
       mine: item.mine === true, since: text(item.since).slice(0, 10) })) : [];
     const total = Number.isInteger(body.needs_date) && body.needs_date >= 0 ? body.needs_date : null;
-    return { rows, workspace: text(body.workspace), total, batches };
+    const count = value => (Number.isInteger(value) && value > 0 ? value : 0);
+    const going = Array.isArray(body.going) ? body.going.filter(item => isObject(item) && UUID.test(text(item.batch)))
+      .map(item => ({ batch: item.batch, since: text(item.since).slice(0, 10), reading: count(item.reading),
+        coding: count(item.coding), held: count(item.held) })).filter(item => item.reading + item.coding + item.held > 0) : [];
+    return { rows, workspace: text(body.workspace), total, batches, going };
   }
 
   function reasonText(reason) {
@@ -365,6 +369,9 @@
       const date = dateMarkup(row);
       if (date) status += `<small>${date}</small>`;
       else if (row.state === WAITING) status += `<small>${escapeHtml(reasonText(row.reason))}</small>`;
+      // what the person's last act did to this file, in its own words (a Stop's refusal named for each file)
+      const result = ui.results.get(row.id);
+      if (result) status += `<small class="bulk-result" data-outcome="${escapeHtml(result.outcome)}">${escapeHtml(result.text)}</small>`;
     } else if (entry.gone) status += '<small>No longer among the practice\'s documents.</small>';
     const insurance = ui.perFile && entry.status === 'waiting' && !ui.busy
       ? insuranceSelect(`insurance-${index}`, entry.insurance, `Insurance of ${entry.name}`)
@@ -379,8 +386,7 @@
     if (!ui.entries.length) return '';
     const rowsById = new Map(ui.rows.map(row => [row.id, row]));
     const missing = ui.entries.filter(entry => entry.status === 'refused' || entry.status === 'not_uploaded');
-    return `<div class="section-heading"><h2 id="bulkBatchTitle" tabindex="-1">This batch</h2>`
-      + `<p id="bulkSummary" role="status">${escapeHtml(summaryText(ui.entries, ui.busy))}</p></div>`
+    return `<div class="section-heading"><p id="bulkSummary" role="status">${escapeHtml(summaryText(ui.entries, ui.busy))}</p></div>`
       + (ui.stopped ? `<p class="bulk-stopped" id="bulkStopped">${escapeHtml(ui.stopped)}</p>` : '')
       + (ui.matchNote ? `<p class="bulk-stopped">${escapeHtml(ui.matchNote)}</p>` : '')
       + `<div class="bulk-scroll"><table class="bulk-table"><thead><tr><th scope="col">File</th><th scope="col">Insurance</th><th scope="col">Status</th></tr></thead>`
@@ -410,6 +416,23 @@
       + (again ? `<button type="button" class="button secondary" data-bulk="again">${escapeHtml(AGAIN_TEXT)}</button>` : '')
       + (stoppable && ui.canReview ? `<button type="button" class="button secondary" data-bulk="stopreads">${escapeHtml(STOP_READS_TEXT)}</button>` : '')
       + '<button type="button" class="button secondary" data-bulk="clear">Choose other files</button>';
+  }
+
+  // The person's own batches the server says a Stop still reaches, that this page does not hold (a reload, another tab,
+  // a sign-in, Choose other files): each with its Stop, rebuilt from the server at every read of the list - never from
+  // this tab's record alone (D612's fourth principle; REFUTE-5's R5-MONEY-1)
+  function goingMarkup(ui) {
+    const going = ui.canReview ? ui.going.filter(item => !ui.batches.includes(item.batch) && item.batch !== ui.batch) : [];
+    if (!going.length) return '';
+    return '<section class="card bulk-going" aria-labelledby="bulkGoingTitle"><div class="section-heading"><h2 id="bulkGoingTitle" tabindex="-1">Your batches still going</h2></div><ul class="bulk-going-list">'
+      + going.map(item => `<li>${escapeHtml(goingText(item))} <button type="button" class="button secondary" data-bulk="stopbatch" data-batch="${escapeHtml(item.batch)}">${escapeHtml(STOP_READS_TEXT)}</button></li>`).join('')
+      + '</ul></section>';
+  }
+
+  function goingText(item) {
+    const parts = [[item.reading, 'being read'], [item.coding, 'being coded'], [item.held, 'held for a paused reading']]
+      .filter(([count]) => count > 0).map(([count, words]) => `${count} ${words}`);
+    return `Your batch${dayText(item.since) ? ` of ${dayText(item.since)}` : ''}: ${parts.join(', ')}.`;
   }
 
   // A batch this tab kept (a sign-in or a reload came between): how far it got, and how to go on with it
@@ -542,14 +565,17 @@
   // The view's upper part in parts, each a container of its own (#id), the batch's card holding two of them: the
   // refreshes and the upload draw again only a part whose markup changed, in order (a part inside another drawn
   // again with it). [id, markup] each; a card's own markup holds its parts' empty containers
-  const BATCH_FRAME = '<section class="card bulk-batch" aria-labelledby="bulkBatchTitle"><div id="bulkBatchBody" class="bulk-part"></div><div id="bulkActions" class="bulk-part bulk-actions"></div></section>';
+  // (the batch's heading in its card itself: no part's redraw takes it, so no poll ever puts a focus back on it - REFUTE-5's
+  // R5-PAGE-1, every 5 s read focused it anew and the page scrolled up to it)
+  const BATCH_FRAME = '<section class="card bulk-batch" aria-labelledby="bulkBatchTitle"><div class="section-heading"><h2 id="bulkBatchTitle" tabindex="-1">This batch</h2></div><div id="bulkBatchBody" class="bulk-part"></div><div id="bulkActions" class="bulk-part bulk-actions"></div></section>';
   const INSIDE = { bulkBatchBody: 'bulkBatch', bulkActions: 'bulkBatch' };
 
   function topParts(ui) {
     const can = ui.canReview;
     const frame = can && ui.entries.length ? BATCH_FRAME : '';
     return [['bulkChoose', can ? chooserMarkup(ui) : ''], ['bulkSettings', can ? settingsMarkup(ui) : ''], ['bulkBatch', frame],
-      ['bulkBatchBody', frame ? batchMarkup(ui) : ''], ['bulkActions', frame ? actionsMarkup(ui) : ''], ['bulkNotice', noticeMarkup(ui)]];
+      ['bulkBatchBody', frame ? batchMarkup(ui) : ''], ['bulkActions', frame ? actionsMarkup(ui) : ''], ['bulkGoing', goingMarkup(ui)],
+      ['bulkNotice', noticeMarkup(ui)]];
   }
 
   // The upper part whole: every part in its container, the batch's parts inside its card
@@ -558,7 +584,7 @@
     const frame = parts.get('bulkBatch')
       .replace('<div id="bulkBatchBody" class="bulk-part"></div>', `<div id="bulkBatchBody" class="bulk-part">${parts.get('bulkBatchBody')}</div>`)
       .replace('<div id="bulkActions" class="bulk-part bulk-actions"></div>', `<div id="bulkActions" class="bulk-part bulk-actions">${parts.get('bulkActions')}</div>`);
-    return ['bulkChoose', 'bulkSettings', 'bulkBatch', 'bulkNotice']
+    return ['bulkChoose', 'bulkSettings', 'bulkBatch', 'bulkGoing', 'bulkNotice']
       .map(id => `<div id="${id}" class="bulk-part">${id === 'bulkBatch' ? frame : parts.get(id)}</div>`).join('');
   }
 
@@ -589,8 +615,13 @@
     return items;
   }
 
+  // what became of a file at the person's last act, a sentence each: the server's ``stopping`` in the document page's
+  // own words (REFUTE-5's R5-READS-1: "Stopped." was said of a coding review that finished)
   const RESULT_WORDS = { started: 'Confirmed: coding has started.', left_out: 'Left out: it will not be coded.',
-    reading: 'Its date is being read again.', stopped: 'Stopped.' };
+    reading: 'Its date is being read again.', stopped: 'Stopped.',
+    stopping: 'Stopping. A step that is already running finishes; nothing after it starts.' };
+  // the outcomes after which a row waits no longer: never sent again by a Confirm or a Read again while still drawn
+  const DONE = new Set(['started', 'left_out', 'reading']);
 
   // What a confirm did, in one sentence for the page's notice: how many started coding, and how many were left out
   function confirmedText(results) {
@@ -599,11 +630,13 @@
     const left = all.filter(item => item.outcome === 'left_out').length;
     const reading = all.filter(item => item.outcome === 'reading').length;
     const stopped = all.filter(item => item.outcome === 'stopped').length;
+    const stopping = all.filter(item => item.outcome === 'stopping').length;
     const parts = [];
     if (started) parts.push(`${started} confirmed: coding has started`);
     if (left) parts.push(`${left} left out`);
     if (reading) parts.push(`${reading} being read again`);
     if (stopped) parts.push(`${stopped} stopped`);
+    if (stopping) parts.push(`${stopping} stopping: a step already running finishes, nothing after it starts`);
     return parts.length ? `${parts.join('; ')}.` : '';
   }
 
@@ -627,6 +660,7 @@
     }
     const action = el.getAttribute('data-bulk');
     if (action === 'pick') return `[data-bulk="pick"][data-id="${el.getAttribute('data-id')}"][data-date="${el.getAttribute('data-date')}"]`;
+    if (action === 'stopbatch') return `[data-bulk="stopbatch"][data-batch="${el.getAttribute('data-batch')}"]`;
     if (action) return `[data-bulk="${action}"]`;
     if (el.id) return `#${el.id}`;
     const name = el.getAttribute('name');
@@ -638,12 +672,14 @@
     return href && /^#doc\/[0-9a-f-]{36}$/.test(href) ? `[href="${href}"]` : null;
   }
 
-  // Where the focus goes when a draw took away the control that had it (REFUTE-4's R4-PAGE-6: it was left on the page's
-  // body): the control that act leads to, else the heading of the part it was in, else the view's first heading there is
+  // Where the focus goes when the person's own act took away the control that had it (REFUTE-4's R4-PAGE-6: it was left
+  // on the page's body): the control that act leads to, else the heading of the part it was in, else the view's first
+  // heading there is. An upload leads to the batch's heading, never to a button: a second Enter there stopped the batch
+  // after its first file (REFUTE-5's R5-PAGE-4)
   const NEXT_FOCUS = {
-    '[data-bulk="upload"]': ['[data-bulk="stop"]', '#bulkBatchTitle'],
-    '[data-bulk="retry"]': ['[data-bulk="stop"]', '#bulkBatchTitle'],
-    '[data-bulk="again"]': ['[data-bulk="stop"]', '#bulkBatchTitle'],
+    '[data-bulk="upload"]': ['#bulkBatchTitle'],
+    '[data-bulk="retry"]': ['#bulkBatchTitle'],
+    '[data-bulk="again"]': ['#bulkBatchTitle'],
     '[data-bulk="clear"]': ['#bulkFiles', '#bulkChooseTitle'],
     '[data-bulk="forget"]': ['#bulkFiles', '#bulkChooseTitle'],
     '#bulkFiles': ['#bulkSettingsTitle'],
@@ -652,7 +688,7 @@
   const PART_FOCUS = {
     bulkList: ['#bulkPendingTitle'], bulkNotice: ['#bulkPendingTitle'], bulkActions: ['#bulkBatchTitle'],
     bulkBatchBody: ['#bulkBatchTitle'], bulkBatch: ['#bulkBatchTitle'], bulkSettings: ['#bulkSettingsTitle'],
-    bulkChoose: ['#bulkChooseTitle'],
+    bulkChoose: ['#bulkChooseTitle'], bulkGoing: ['#bulkGoingTitle'],
   };
   const VIEW_FOCUS = ['#bulkBatchTitle', '#bulkPendingTitle', '#bulkSettingsTitle', '#bulkChooseTitle', '#bulkViewTitle'];
 
@@ -677,7 +713,7 @@
       stopAsked: false, stopped: '', stopReason: '', perFile: false, insurance: 'unknown', attested: false, error: '',
       confirmError: '', confirming: false, canReview: false, billing: null, practice: '', otherPractice: false,
       batchPractice: '', batchUser: '', record: new Map(), restored: null, keptElsewhere: false, matchNote: '',
-      total: null, batchesWaiting: [], listBatch: '', changedRows: new Set() };
+      total: null, batchesWaiting: [], listBatch: '', changedRows: new Set(), going: [] };
   }
 
   // ``store``: this tab's session storage behind {get, set, remove}, each of a key (browser wiring; none in a test that
@@ -687,7 +723,10 @@
   // moved and nothing scrolls)
   function createBulk({ registry, location: address, random, setTimer, clearTimer, Form, store, wait, clock, screen } = {}) {
     const state = { registry: isRegistry(registry) ? registry : null, ui: freshUi(), slot: null, timer: null,
-      reads: 0, relist: false, registered: false, lastPost: null, drawn: new Map(), lost: null };
+      reads: 0, relist: false, registered: false, lastPost: null, drawn: new Map(), lost: null,
+      // the rows the person touched (typed in, ticked, chosen), each at the number of its last touch; ``serial`` counts
+      // the touches and the person's acts; ``relistAt``: the act whose read is to draw the list (D612's second principle)
+      touched: new Map(), serial: 0, relistAt: 0 };
     const ui = () => state.ui;
     const shown = () => Boolean(state.slot) && state.slot.isConnected !== false && address?.hash === VIEW_HASH;
     const session = () => {
@@ -739,21 +778,23 @@
       el.innerHTML = html;
       if (!inside) return;
       const again = key && typeof el.querySelector === 'function' ? el.querySelector(key) : null;
-      if (again && typeof again.focus === 'function') again.focus();
+      // put back where it was, the page never scrolled to it (D612's first principle: every focus() of the page's own)
+      if (again && typeof again.focus === 'function') again.focus({ preventScroll: true });
       else state.lost = { part: text(el.id), key };
     }
 
-    // The focus put back after a draw took away the control that had it - never left on the page's body (REFUTE-4's
-    // R4-PAGE-6): the control that act leads to, else the heading of the part it was in, else the view's first heading
-    function refocus() {
+    // The focus led on after the person's own act (``act``) took away the control that had it (REFUTE-4's R4-PAGE-6): the
+    // control that act leads to, else the heading of the part it was in, else the view's first heading. A poll's or a
+    // read's draw never moves it (D612's first principle; REFUTE-5's R5-PAGE-1)
+    function refocus(act) {
       const lost = state.lost;
       state.lost = null;
-      if (!lost || typeof view.active !== 'function') return;
+      if (!act || !lost || typeof view.active !== 'function') return;
       const active = view.active();
       if (active && active.isConnected !== false && state.slot?.contains?.(active)) return;  // put back already
       for (const selector of [...(NEXT_FOCUS[lost.key] || []), ...(PART_FOCUS[lost.part] || []), ...VIEW_FOCUS]) {
         const target = find(selector);
-        if (target && typeof target.focus === 'function') { target.focus(); return; }
+        if (target && typeof target.focus === 'function') { target.focus({ preventScroll: true }); return; }
       }
     }
 
@@ -771,14 +812,15 @@
     }
 
     // The whole view; or (``part`` 'top') each part of its upper part whose markup changed; or ('list') the list of
-    // dates to confirm alone. A slot that cannot find the parts is drawn whole, or its upper part whole
-    function draw(part) {
+    // dates to confirm alone. A slot that cannot find the parts is drawn whole, or its upper part whole. ``act``: drawn
+    // by the person's own act, not by a poll (refocus)
+    function draw(part, act = true) {
       if (!shown()) return;
       const m = ui();
       const top = part && !m.otherPractice ? find('#bulkTop') : null;
       if (part === 'list') {
         const list = find('#bulkList');
-        if (list) { replace(list, listMarkup(m)); refocus(); return; }
+        if (list) { replace(list, listMarkup(m)); refocus(act); return; }
       } else if (part === 'top' && top) {
         const parts = topParts(m);
         steady(() => {
@@ -796,12 +838,12 @@
             fresh.add(id);
           }
         });
-        refocus();
+        refocus(act);
         return;
       }
       replace(state.slot, viewMarkup(m));
       state.drawn = new Map(topParts(m));
-      refocus();
+      refocus(act);
     }
 
     function stopPolling() {
@@ -815,7 +857,8 @@
     function schedule() {
       stopPolling();
       const m = ui();
-      const moving = m.busy || m.listError || m.rows.some(row => MOVING.has(row.state))
+      // (a batch going whose files are read or coded moves; one only held waits for an operator's release)
+      const moving = m.busy || m.listError || m.going.some(item => item.reading || item.coding) || m.rows.some(row => MOVING.has(row.state))
         || ((m.batch || m.batches.length) && m.entries.some(entry => entry.status === 'uploaded' && !entry.gone && !m.rows.some(row => row.id === entry.id)));
       if (!moving || !shown() || typeof setTimer !== 'function') return;
       state.timer = setTimer(() => { state.timer = null; refresh(true); }, POLL_MS);
@@ -869,6 +912,7 @@
       m.listError = '';
       m.pendingLoaded = true;
       m.pending = list.rows;
+      m.going = list.going;
       if (!m.listBatch) {
         m.total = list.total;
         m.batchesWaiting = list.batches;
@@ -884,8 +928,9 @@
     // person checked, and never sent by their Confirm)
     async function refresh(poll = false, relist = false) {
       // the person's act: no 5 s read is asked while its own read goes (one due now would be newer, and draw the list
-      // seconds later under the person - my own attack on repair 4, R4A-3)
-      if (relist) { state.relist = true; stopPolling(); }
+      // seconds later under the person - my own attack on repair 4, R4A-3); ``relist``: true, or the number of the act
+      // that asks it (a send's, taken when it was pressed)
+      if (relist) { state.relist = true; state.relistAt = relist === true ? (state.serial += 1) : relist; stopPolling(); }
       state.reads += 1;
       const number = state.reads;
       const m = ui();
@@ -900,15 +945,20 @@
       const read = applyList(m, list);
       if (m.otherPractice) {
         // another practice now: no list of it is drawn; a batch being sent stays on the screen and goes on (PAGE-9)
-        if (!m.entries.length) { draw(); return; }
-        if (m.listed.length) { m.listed = []; draw('list'); }
+        if (!m.entries.length) { draw('', !poll); return; }
+        if (m.listed.length) { m.listed = []; draw('list', !poll); }
       }
       const waiting = m.pending.filter(row => row.state === WAITING);
-      if (read && (relisting || !m.listed.length)) {
+      // a row the person touched since that act was pressed is never drawn again under them: the list stays, its changes
+      // marked, Show the new list offered (D612's second principle; REFUTE-5's R5-PAGE-3, a slow read's redraw took the
+      // box being typed in)
+      const touched = m.listed.some(row => (state.touched.get(row.id) || 0) > state.relistAt);
+      if (read && ((relisting && !touched) || !m.listed.length)) {
         m.listed = waiting;
         m.listChanged = false;
         m.changedRows = new Set();
-        draw('list');
+        for (const row of waiting) if (DONE.has(m.results.get(row.id)?.outcome)) m.results.delete(row.id);  // back again
+        draw('list', !poll);
       } else if (read) {
         // a drawn row the server now has otherwise - another date, another reason, read again, gone - or a row not
         // drawn: the list has changed, and each drawn row that did is marked in place (REFUTE-4's R4-PAGE-3)
@@ -917,7 +967,7 @@
         m.listChanged = m.changedRows.size > 0 || waiting.some(row => !m.listed.some(drawnRow => drawnRow.id === row.id));
         markChanged(m);
       }
-      draw('top');
+      draw('top', !poll);
       schedule();
     }
 
@@ -933,6 +983,8 @@
         place.textContent = result.text;
         place.setAttribute('data-outcome', result.outcome);
         place.hidden = false;
+        // a row that waits no more, still drawn: its controls out of use, so nothing typed there goes unsent unsaid
+        if (DONE.has(result.outcome)) for (const input of place.closest?.('li')?.querySelectorAll?.('input') || []) input.disabled = true;
       }
     }
 
@@ -1126,9 +1178,13 @@
       return out;
     }
 
-    // Send ``items`` (the person's own act), then draw the list again with what became of each
-    async function send(items) {
+    // Send ``items`` (the person's own act, ``kind`` 'confirm', 'again' or 'stop'): what became of each is written in
+    // place - in its row of the list, in its file's row of the batch - and only a Confirm draws the list again, never
+    // over a row touched since it was pressed (D612's second principle; REFUTE-5's R5-PAGE-2: a Stop's redraw undid the
+    // person's corrections and Leave out)
+    async function send(items, kind) {
       const m = ui();
+      const at = (state.serial += 1);
       m.confirmError = '';
       m.confirming = true;
       const button = find('[data-bulk="confirm"]');
@@ -1137,21 +1193,25 @@
       if (ui() !== m) return;
       m.confirming = false;
       if (answer.status === 200) {
-        m.results = readResults(answer.body);
+        const fresh = readResults(answer.body);
+        for (const [id, result] of fresh) {
+          m.results.set(id, result);
+          // a row that waits on - stopped, or refused - keeps what the person typed and ticked
+          if (result.outcome !== 'refused' && result.outcome !== 'stopped') m.typed.delete(id);
+        }
         markResults(m);
-        for (const [id, result] of m.results) if (result.outcome !== 'refused') m.typed.delete(id);
-        // a stop refused is said in the notice: the batch's rows have no place of their own for it (R4-QUEUE-2)
-        const stops = new Set(items.filter(item => item.stop).map(item => item.id));
-        const refused = [...m.results].filter(([id, result]) => stops.has(id) && result.outcome === 'refused');
-        const told = [confirmedText(m.results), refused.length
-          ? `${refused.length} could not be stopped: ${refused[0][1].text}` : ''].filter(Boolean).join(' ');
+        // each refusal of a Stop in its own sentence, with how many it was said of; each file's own in its row of the
+        // batch (REFUTE-5's R5-PAGE-5 and R5-READS-5: the first refusal's sentence was said of them all)
+        const refused = kind === 'stop' ? [...fresh.values()].filter(result => result.outcome === 'refused') : [];
+        const told = [confirmedText(fresh), ...[...new Set(refused.map(result => result.text))]
+          .map(words => `${refused.filter(result => result.text === words).length} could not be stopped: ${words}`)].filter(Boolean).join(' ');
         if (told) state.registry.toast(told);
       } else {
         // the page's own sentence when the server could not be reached (the registry's says nothing of the confirm)
         m.confirmError = answer.status === 0 ? CONFIRM_OFFLINE : (text(answer.body?.error) || UNKNOWN_TEXT);
         sayInList(m.confirmError);  // said now, in the list as drawn: its rows stay as the person left them (PAGE-3)
       }
-      await refresh(false, true);
+      await refresh(false, kind === 'confirm' && at);
     }
 
     // A sentence under the list's rows, in its own place, the rows left as they are; the list drawn whole only where the
@@ -1171,8 +1231,9 @@
       const m = ui();
       if (m.confirming || !m.canReview) return;
       const now = seen();
+      const open = m.listed.filter(row => !DONE.has(m.results.get(row.id)?.outcome));  // a row done waits no more
       // the page's memory takes what the page shows wherever the two differ: drawn again after the send, a row keeps it
-      for (const row of m.listed) {
+      for (const row of open) {
         const shownNow = now.get(row.id);
         const held = chosenDate(row, m.typed);
         if (shownNow && (shownNow.date !== held.date || shownNow.leave !== held.leave)) {
@@ -1180,21 +1241,21 @@
         }
       }
       // what is shown and is no whole date is never sent as nothing: the person finishes it or clears it first
-      const bad = m.listed.find(row => now.get(row.id)?.bad);
+      const bad = open.find(row => now.get(row.id)?.bad);
       if (bad) {
         m.confirmError = BAD_DATE_TEXT;
         sayInList(BAD_DATE_TEXT);
         const box = controls(bad.id)?.box;
-        if (box && typeof box.focus === 'function') box.focus();
+        if (box && typeof box.focus === 'function') box.focus({ preventScroll: true });
         return;
       }
-      const items = confirmItems(m.listed, now);
+      const items = confirmItems(open, now);
       if (!items.length) {
         m.confirmError = CONFIRM_NONE;
         sayInList(CONFIRM_NONE);
         return;
       }
-      await send(items);
+      await send(items, 'confirm');
     }
 
     // Have the dates not read read again: every row drawn that can be, whose box the person left as the list drew it
@@ -1202,20 +1263,27 @@
       const m = ui();
       if (m.confirming || !m.canReview) return undefined;
       const now = seen();
-      const items = m.listed.filter(row => row.state === WAITING && row.again).filter(row => {
+      const items = m.listed.filter(row => row.state === WAITING && row.again && !DONE.has(m.results.get(row.id)?.outcome)).filter(row => {
         const chosen = now.get(row.id) || chosenDate(row, m.typed);
         return !chosen.leave && (chosen.date || '') === (row.suggested ? row.suggested.date : '');
       }).map(row => ({ id: row.id, read_again: true }));
-      return items.length ? send(items) : undefined;
+      return items.length ? send(items, 'again') : undefined;
     }
 
-    // Stop this batch (a batch uploaded by mistake: REFUTE-3's Q3-S1): every file of it still being read, coded, or
-    // held for a paused reading (canStop; REFUTE-4's R4-QUEUE-2 and R4-MONEY-1)
+    // Stop this batch (a batch uploaded by mistake: REFUTE-3's Q3-S1): the server's one Stop of each batch this view sent
+    // files in - every file of it still being read, coded, or held for a paused reading, decided under each file's lock
+    // (D612's third principle; REFUTE-5's R5-MONEY-2: a file the page saw held was read meanwhile) - as the batches
+    // still going from the server are stopped (stopBatch)
     function stopReads() {
       const m = ui();
-      if (m.busy || m.confirming || !m.canReview) return undefined;
-      const items = m.rows.filter(canStop).map(row => ({ id: row.id, stop: true }));
-      return items.length ? send(items) : undefined;
+      if (m.busy || m.confirming || !m.canReview || !m.rows.some(canStop)) return undefined;
+      return send([...new Set([...m.batches, m.batch])].filter(batch => UUID.test(batch)).map(batch => ({ batch, stop: true })), 'stop');
+    }
+
+    function stopBatch(batch) {
+      const m = ui();
+      if (m.confirming || !m.canReview || !UUID.test(text(batch))) return undefined;
+      return send([{ batch, stop: true }], 'stop');
     }
 
     // One row's controls on the page, to change in place (no list drawn again: the focus stays, PAGE-8), or null
@@ -1238,17 +1306,19 @@
       } else if (action === 'retry') retry();
       else if (action === 'again') uploadAgain();
       else if (action === 'stopreads') stopReads();
+      else if (action === 'stopbatch') stopBatch(button.getAttribute('data-batch'));
       else if ((action === 'clear' || action === 'forget') && !m.busy) {
         forget();
         const left = { pending: m.pending, listed: m.listed, listChanged: m.listChanged, pendingLoaded: m.pendingLoaded,
           typed: m.typed, practice: m.practice, canReview: m.canReview, total: m.total, batchesWaiting: m.batchesWaiting,
-          listBatch: m.listBatch, billing: m.billing, changedRows: m.changedRows };
+          listBatch: m.listBatch, billing: m.billing, changedRows: m.changedRows, going: m.going };
         state.ui = Object.assign(freshUi(), left);
         draw('top');
       } else if (action === 'pick') {
         const id = button.getAttribute('data-id');
         const date = button.getAttribute('data-date');
         if (id && dayText(date)) {
+          state.touched.set(id, (state.serial += 1));
           m.typed.set(id, { date, leave: false, own: true });
           const found = controls(id);
           if (found) {  // in place: the row as it stands, its box given the reading's date
@@ -1289,10 +1359,12 @@
       } else if (target.hasAttribute?.('data-bulk-date')) {
         const id = target.getAttribute('data-bulk-date');
         const value = text(target.value);
+        state.touched.set(id, (state.serial += 1));
         // a box the person emptied is their own choice too (REFUTE-3's PAGE-14): never filled in again by a tick
         m.typed.set(id, { date: value, leave: false, emptied: value === '', own: true });
       } else if (target.hasAttribute?.('data-bulk-leave')) {
         const id = target.getAttribute('data-bulk-leave');
+        state.touched.set(id, (state.serial += 1));
         const found = controls(id);
         const before = m.typed.get(id) || { date: '', leave: false };
         if (found) {  // in place: the box keeps what it holds, out of use while the file is left out
@@ -1338,8 +1410,8 @@
       return true;
     }
 
-    return { state, start, renderView, refresh, upload, retry, uploadAgain, confirm, readAgain, stopReads, chooseFiles,
-      onClick, onChange, onDrop };
+    return { state, start, renderView, refresh, upload, retry, uploadAgain, confirm, readAgain, stopReads, stopBatch,
+      chooseFiles, onClick, onChange, onDrop };
   }
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -1353,7 +1425,7 @@
       READ_ONLY, CONFIRM_NONE, NOT_ATTESTED, NONE_CHOSEN, FORGET_TEXT, REST_TEXT, CHANGED_TEXT, SHOW_TEXT, AGAIN_TEXT,
       STOP_READS_TEXT, LIST_OFFLINE, LIST_FAILED, CONFIRM_OFFLINE, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT,
       NOT_MATCHED_TEXT, AGAIN_NOTE, BAD_DATE_TEXT, SOURCES, READS, topMarkup, topParts, toSend, CHECK_NOTE,
-      ROW_CHANGED_TEXT, rowShows, canStop,
+      ROW_CHANGED_TEXT, rowShows, canStop, goingMarkup, RESULT_WORDS,
     };
   }
 

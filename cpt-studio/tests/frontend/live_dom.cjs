@@ -90,7 +90,12 @@ class LiveEl extends El {
     return el === this.doc.root;
   }
 
-  focus() { this.doc.active = this; }
+  // the page's focus moved here: every call recorded with its options (``doc.focuses``: D612's first principle, every
+  // focus() of the page's own passes preventScroll)
+  focus(options) {
+    this.doc.active = this;
+    this.doc.focuses.push({ el: this, options: options === undefined ? null : options });
+  }
 
   getBoundingClientRect() {
     const top = typeof this.doc.layout === 'function' ? this.doc.layout(this) : 0;
@@ -108,7 +113,7 @@ function live(el, parent, doc) {
 // written (``writes``), and the screen as the page's ``screen`` part reads it (the focused control, the window's height,
 // its scroll)
 function page({ height = 720 } = {}) {
-  const doc = { writes: [], active: null, scrollY: 0, scrolls: [], layout: null };
+  const doc = { writes: [], active: null, scrollY: 0, scrolls: [], layout: null, focuses: [] };
   doc.root = new LiveEl('#root', {}, null, doc);
   doc.slot = new LiveEl('section', { id: 'bulk' }, doc.root, doc);
   doc.root.children.push(doc.slot);

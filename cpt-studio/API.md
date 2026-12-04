@@ -252,7 +252,11 @@ else `403` - whichever practice is the session's now: REFUTE-3's R3-ACCESS-3); e
 practice's id>}`: without `batch`, `needs_date` counts every document waiting in the practice, whether listed or not,
 and `batches` names the batches they are in (the member's own first, at most 50) - so a list that shows fewer than wait
 says so, and the page reaches the others by their batch (PAGE-5); with `batch`, `needs_date` counts that batch's and
-`batches` is empty. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
+`batches` is empty. Without `workspace` (the list's every read, of one batch or all), `going` names the member's own
+batches a Stop still reaches - a file of it being read for its date, its coding review queued or running, or held for a
+paused reading: `[{batch, since, files, reading, coding, held}]`, oldest first, at most 50 - so a page that holds no
+batch of its own (a reload, another tab, a sign-in) offers their Stop from the server (D612's fourth principle; REFUTE-5's
+R5-MONEY-1); a batch's own read in its practice gives `[]`. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
 `service_date_corrected` - the date corrected on the document, the one coding uses, PAGE-11 -, `insurance`,
 `created_at`), `mine` (the member's own upload) and `date`: `{source: agreed | referee | person | null, quote, page,
 reads, reason, again, found: [{date, quote, read, event, this_encounter}], suggested: {date, quote, page, read, why} |
@@ -267,7 +271,9 @@ gave older than two years before the upload, so no referee was asked -, or why a
 not start: `stopped`, `hold`, `busy`, `ceiling`, `unavailable`, `unknown`, `failed`, `declined`, `too_long`,
 `document`, `storage`, `not_run`, `sent_before`, `billing`, `not_started`), whether its reads can be made again
 (`again`: a read not made or not answered - `busy`, `unavailable`, `failed`, `declined`, `not_run`, `stopped`,
-`unknown`, `sent_before`; `hold` is read again by itself once no hold stands), whether a read of it sent with no
+`unknown`, `sent_before`, and a read not made for one of these beside the reason it waits for - REFUTE-5's R5-READS-3;
+`hold` is read again by itself once no hold stands, unless the document was stopped: it then waits `stopped` -
+R5-READS-4), whether a read of it sent with no
 outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), the
 referee's pick (or the date both reads gave, both their guards
 passed, `b` not naming it another event's) to confirm with one click (`suggested`, with its words and `why`), and the
@@ -281,8 +287,10 @@ Stop, an expired queue) is first moved to `needs_date`.
 
 An automated account is refused `403` (REFUTE-2's A1: these are the dates the reads could not settle).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
-"stop": true}]}` (1 to 200, each id once) -> `200 {"results": [{"id", "outcome": "started" | "left_out" | "reading" |
-"stopped" | "refused", "error"?, "billing"?}], "workspace"}`. Each item is judged on its own, the person's membership
+"stop": true} | {"batch", "stop": true}]}` (1 to 200, each id and batch once) -> `200 {"results": [{"id", "outcome":
+"started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "error"?, "note"?, "billing"?}],
+"workspace"}`. A person who reviews in no practice of theirs is refused `403`; else each item is judged in its own
+document's practice (REFUTE-5's R5-ACCESS-1). Each item is judged on its own, the person's membership
 read again for it under its row lock (an owner's change mid-confirm stops the items after it: REFUTE-3's R3-ACCESS-2):
 a date (a real day, not later than tomorrow UTC, not before 2000) settles a document waiting in `needs_date` and
 starts its round 1 (inside billing's restart guard: a billing refusal names its code); Leave out ends it as `left_out` -
@@ -290,12 +298,16 @@ never coded, its billing hold ended; Read again has a document whose reads were 
 (`reading`: a fresh read, a read refused before sent again at the person's request, one of unknown outcome never before
 an operator's reconcile - the others made around it, and after the reconcile it too; refused while a hold stands - its
 documents are read again by themselves once it is released, the reads the hold refused sent again by that release:
-REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop stops whatever still runs for the file, or would
-by itself (`stopped`): its date read (it waits for the person, Q3-S1), its coding review queued or running (studio.jobs'
-own Stop: its round reads stopped, a Resume continues it - REFUTE-4's R4-QUEUE-2), or its date held for a paused reading
-(it waits for the person and the release does not read it - R4-MONEY-1); a file with nothing to stop is refused with
-what it is (waiting for its date: Leave out ends it). The document's own Stop, `POST /api/encounters/<id>/stop`, is
-offered too, a held document's included (its page: phase `queued`, busy, read and coded by itself once reading resumes).
+REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop is the one Stop of every door - this one, the
+batch's `{batch, stop}` (one result a file of the batch a Stop still reaches) and the document's own
+`POST /api/encounters/<id>/stop` - each decided under the document's row lock, so a hold's release or a read's end
+landing at that moment is met as it is (`bulk.stop_document`: D612's third principle; REFUTE-5's R5-READS-2 and
+R5-MONEY-2): it stops whatever still runs for the file, or would by itself (`stopped`): its date read (it waits for the
+person, Q3-S1), its coding review queued (studio.jobs' own Stop: its round reads stopped, a Resume continues it -
+REFUTE-4's R4-QUEUE-2), or its date held for a paused reading (it waits for the person and the release does not read it
+- R4-MONEY-1); a coding step already sending finishes and nothing after it starts (`stopping`, with that sentence as
+`note` - R5-READS-1); a file with nothing to stop is refused with what it is (waiting for its date: Leave out ends it;
+else "Nothing is running to stop.").
 Each document is acted on in its own practice, as every other act on a document is, while the person is an active
 owner or reviewer there (REFUTE-4's R4-ACCESS-1); a document of no practice of the person's, or one not in the state
 the act needs, is refused by itself. A body of any other shape answers `400`
@@ -494,8 +506,10 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 
 ### `POST /api/encounters/<id>/stop` | `/resume` | `/retry` (owner or reviewer)
 
-- `stop`: `200 {"stopped": <jobs>}` - queued work is cancelled; a step already sending finishes, nothing after it starts.
-  `409` when nothing runs.
+- `stop`: `200 {"stopped": <jobs>, "outcome": "stopped" | "stopping", "note"?}` - queued work is cancelled; a step
+  already sending finishes, nothing after it starts (`stopping`). A bulk document held for a paused reading is stopped
+  too (`stopped`, 0 jobs). The one Stop of every door (`bulk.stop_document`, decided under the document's lock, as
+  `POST /api/bulk/dates` describes). `409` with what it is when nothing runs.
 - `resume`: `201 {"resumed": true}` - the stopped round continues, reusing any read it already has. `409` when there is
   no stopped round.
 - `retry`: `201 {"round": {...}}` - a new round (trigger `retry`) of a failed latest round, or of an earlier review.

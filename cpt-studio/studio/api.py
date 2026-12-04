@@ -603,15 +603,13 @@ def decide(request, encounter_id):
 def stop(request, encounter_id):
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
-    if not jobs.busy(encounter):
-        # a bulk document held for a paused reading: read and coded by itself once reading resumes, so its Stop has
-        # something to stop (REFUTE-4's R4-MONEY-1)
-        if bulk.held(encounter) and bulk.stop_held(encounter, request.user)['outcome'] == 'stopped':
-            return JsonResponse({'stopped': 0})
-        raise ApiError(409, 'Nothing is running to stop.')
-    stopped = jobs.stop_encounter(encounter, request.user)
-    bulk.stopped_now(encounter)  # a bulk document's date read stopped while queued waits for the person now (Q3-S1)
-    return JsonResponse({'stopped': stopped})
+    # the one Stop (D612's third principle: every door, one function, one set of sentences), decided under the
+    # document's lock - a held document included (REFUTE-4's R4-MONEY-1, REFUTE-5's R5-READS-2 and R5-MONEY-2)
+    result = bulk.stop_document(encounter, request.user)
+    if result['outcome'] == 'refused':
+        raise ApiError(409, result['error'])
+    return JsonResponse({'stopped': result['jobs'], 'outcome': result['outcome'],
+                         **({'note': result['note']} if 'note' in result else {})})
 
 
 @require_POST
