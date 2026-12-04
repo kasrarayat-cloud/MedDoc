@@ -25,8 +25,9 @@ BATCH_STOPPED_SENTENCE = ('This batch was stopped, so this file was not uploaded
 PAUSED_HELD = 'Reading dates is paused on this installation. They are read again by themselves once it resumes.'
 PAUSED_AGAIN = ('Reading dates is paused on this installation, so this date was not read again. Press Read again once '
                 'reading resumes, or enter the date.')
-BATCH_ACCESS = ('This batch is in a practice where you are no longer a member, so nothing of it was stopped. Its files '
-                'go on there.')
+# repair 7: what becomes of the batch's files is not this Stop's to say (REFUTE-7's R7-READS-4)
+BATCH_ACCESS = 'This batch is in a practice where you are no longer a member, so it could not be stopped from here.'
+BATCH_NOTHING_RUNNING = 'Nothing of this batch was being read or coded, and it takes no more files.'  # (R7-READS-3)
 
 
 def visit(n):
@@ -75,7 +76,8 @@ class StoppedBatchTests(StopCase):
         self.uploaded(visit(6), batch=batch, name='visit-6.pdf')
         models.Membership.objects.filter(user=self.reviewer, workspace=self.ws).update(role=models.Membership.VIEWER)
         self.confirm([{'batch': str(batch), 'stop': True}])
-        self.assertFalse(bulk.batch_documents(batch).filter(user_values__has_key='batch_stopped').exists())
+        # repair 7: the record is the batch's own (an audit row: D626 (C)), no longer a stamp on its documents
+        self.assertFalse(models.AuditEvent.objects.filter(event='bulk.batch_stopped').exists())
 
 
 # --- the ninth principle: "going" in every practice where the person may stop -------------------------------------------
@@ -188,4 +190,5 @@ class BatchAnswerTests(StopCase):
                                     'error': BATCH_ACCESS}])
         unknown = str(uuid.uuid4())
         self.assertEqual(self.confirm([{'batch': unknown, 'stop': True}]).json()['results'],
-                         [{'batch': unknown, 'outcome': 'refused', 'reason': 'nothing_to_stop', 'error': NOTHING_TO_STOP}])
+                         [{'batch': unknown, 'outcome': 'refused', 'reason': 'nothing_to_stop',
+                           'error': BATCH_NOTHING_RUNNING}])  # repair 7: recorded, it takes no more files

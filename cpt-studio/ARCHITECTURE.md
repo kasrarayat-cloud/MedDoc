@@ -697,15 +697,22 @@ refused sent again - the operator's release is the act that asks for them (REFUT
 for its date offers its Stop (Q3-S1), and so does one held for a paused reading (`bulk.held`: its page says the release
 reads and codes it by itself - REFUTE-4's R4-MONEY-1); the batch's Stop stops every file of it still read, coded or
 held (`bulk.stop_batch`, its files - the person's own alone - by `bulk._reachable`: R4-QUEUE-2, R6-ACCESS-1; a batch
-with none is answered for the batch, in the same sentences, its reason named - R5A-4, R6-READS-3), and records the Stop
-on the batch's documents under the batch's lock (`bulk.record_stop`), so intake refuses a file of it sent afterwards
-(`batch_stopped`: D621's ninth principle, REFUTE-6's R6-MONEY-1). Every Stop - the document's page, the batch's,
+with none is answered for the batch, its reason named, in its own sentence - recorded all the same, it takes no more
+files - R5A-4, R6-READS-3, R7-READS-3), and records the Stop for the batch itself, before it reads the batch's files - an
+audit row `bulk.batch_stopped` in each practice where the person may upload, under their memberships' locks and then the
+batch's lock, in the order intake takes them (`bulk.record_stop`) - so intake refuses a file of it sent afterwards,
+whether or not any file of it was stored before the Stop (`batch_stopped`: D621's ninth principle, D626 (C); REFUTE-6's
+R6-MONEY-1, REFUTE-7's R7-READS-1). A file the Stop reaches where the person's role no longer stops it is refused naming
+that practice (R7-MONEY-4). A held file of a closed practice is never read again, so a Stop has nothing of it to reach and
+its page does not say it will be (R7-MONEY-5); a file whose reading the person stopped says so on its page (R7-READS-7).
+Every Stop - the document's page, the batch's,
 the API's - is one function, `bulk.stop_document`, deciding under the document's row lock from the row read under it,
 with one set of sentences (D612's third principle; REFUTE-5's R5-READS-2 and R5-MONEY-2: a release's re-read landing
 between an unlocked look and the lock was answered "nothing to stop" and then coded and charged); a test sweeps the
 code so that `jobs.stop_encounter` has no other caller. The list names the person's batches a Stop still reaches,
 in every practice where they may stop them (`bulk.going`), so the page rebuilds their Stop from the server (D612's
-fourth principle; R5-MONEY-1, R6-MONEY-2). The confirm acts
+fourth principle; R5-MONEY-1, R6-MONEY-2), each told apart by its start, its files' count and their first names (D626
+(C); R7-MONEY-2). The confirm acts
 on each document in its own practice (R4-ACCESS-1). Each read is a `ProviderRun` of its purpose, under
 `jobs._send`'s discipline with its own primitives (`bulk._send`: the Stop, a slot, a standing hold, the count's audit row
 then the ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded), never sent

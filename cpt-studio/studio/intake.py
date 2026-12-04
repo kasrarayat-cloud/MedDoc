@@ -237,7 +237,7 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
             existing = bulk.batch_duplicate(membership.workspace_id, batch, digest)
             if existing is not None:
                 raise BatchDuplicate(existing)
-            if bulk.batch_stopped(membership.workspace_id, batch):  # the person stopped this batch: nothing more of it
+            if bulk.batch_stopped(membership.workspace_id, batch, user):  # the person stopped this batch: nothing more
                 raise BatchStopped()
             if not again:  # the same bytes in two batches at once are taken one after the other (my attack, A3)
                 bulk.lock_bytes(membership.workspace_id, digest)

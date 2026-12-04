@@ -94,6 +94,9 @@ HELD_MESSAGE = ('Reading dates is paused on this installation. Once it resumes, 
                 'read again, and its coding starts if the readings settle it. Stop it to keep that from happening; or '
                 'confirm its date, or leave it out, under Upload many, in Dates to confirm.')
 HELD_BLOCKER = 'The coding review has not started: reading the date of service is paused on this installation.'
+# a file whose date reading the person stopped (REFUTE-7's R7-READS-7)
+STOPPED_MESSAGE = ('Reading the date of service of this note was stopped. Read it again, or enter the date, under Upload '
+                   'many, in Dates to confirm; coding starts once a date is confirmed.')
 DATE_JOB = jobs.DATE  # Job.kind of the date stage (studio.jobs.STAGES)
 # a retry (Review again) of a bulk upload with no round is refused: it is coded once its date is known
 RETRY_REFUSED = {READING: 'The date of service of this document is still being read. Coding starts once it is known.',
@@ -161,9 +164,16 @@ ERRORS = {
     'nothing_to_stop': 'Nothing is running to stop.',
     'access': 'Your role in this practice no longer confirms dates, so nothing more was done.',
     # a batch's Stop whose files run where the person is no longer a member (REFUTE-6's R6-READS-3: "this practice" read
-    # as the session's)
-    'batch_access': ('This batch is in a practice where you are no longer a member, so nothing of it was stopped. Its '
-                     'files go on there.'),
+    # as the session's) - what becomes of them is not this Stop's to say (REFUTE-7's R7-READS-4: "Its files go on there"
+    # was untrue where reading needs the uploader's access)
+    'batch_access': ('This batch is in a practice where you are no longer a member, so it could not be stopped from '
+                     'here.'),
+    # a batch's Stop that reached no file: recorded all the same, so the batch takes no more files (REFUTE-7's R7-READS-3:
+    # "Nothing is running to stop." was said of a Stop that ended the batch's uploads)
+    'batch_nothing_running': 'Nothing of this batch was being read or coded, and it takes no more files.',
+    # a file of the batch in a practice where the person's role no longer stops it - that practice named (REFUTE-7's
+    # R7-MONEY-4: "this practice" read as the session's)
+    'batch_role': 'Your role in {practice} no longer lets you stop this file, so nothing more was done.',
 }
 # REFUTE-2's A1: the dates the reads could not settle are a person's to give - an automated account's confirm is refused
 PERSON_CONFIRMS_TEXT = ('A person confirms these dates: they are the ones the readings could not settle. Sign in as '
@@ -191,7 +201,10 @@ BATCH_CLOSED = 'closed'  # details.bulk of a file refused because its practice i
 # a file of a batch the person stopped (record_stop): refused at intake, the uploading page stops on it (D621's ninth
 # principle; REFUTE-6's R6-MONEY-1 - a Stop from another tab stopped only the files stored so far)
 BATCH_STOPPED = 'batch_stopped'  # details.bulk of such a file
-STOPPED_KEY = 'batch_stopped'  # Encounter.user_values key: the batch's Stop, recorded on each of its documents
+# the batch's Stop, recorded for the batch itself - an audit row in each practice where the person may upload, whether or
+# not a file of it is stored yet (D626 (C); REFUTE-7's R7-READS-1: a Stop before the first file was stored recorded
+# nothing, so every file after it was read, coded and charged)
+STOP_EVENT = 'bulk.batch_stopped'
 BATCH_STOPPED_TEXT = ('This batch was stopped, so this file was not uploaded. Choose the files again to upload them as a '
                       'new batch.')
 
@@ -671,6 +684,7 @@ def stop_batch(batch, user, practices) -> list:
     answer a file, each decided under its own lock (a file that ended meanwhile is told so); a batch with no such file,
     one answer for the batch ({batch, outcome: 'refused', reason, error}). A page rebuilt after a reload has the batch
     from the server (going), not from the tab (REFUTE-5's R5-MONEY-1)."""
+    record_stop(batch, user)  # for the batch itself, before its files are read: a file stored meanwhile is among them
     mine = Encounter.objects.select_related('workspace').filter(
         created_by_id=getattr(user, 'pk', None), workspace_id__in=practices, destroyed_at__isnull=True,
         **{f'user_values__{BATCH_KEY}': str(batch)})
@@ -681,9 +695,6 @@ def stop_batch(batch, user, practices) -> list:
             members[workspace_id] = models.Membership.objects.filter(user=user, workspace_id=workspace_id,
                                                                      active=True).first()
         return members[workspace_id]
-    for workspace_id in sorted(set(mine.values_list('workspace_id', flat=True)), key=str):
-        if member_of(workspace_id) is not None:
-            record_stop(batch, workspace_id, user, member_of(workspace_id))
     files = list(_reachable(mine).order_by('created_at', 'pk')[:settings.BULK_FILES_PER_BATCH])  # all a batch takes (R5A-5)
     if not files:
         # a Stop that reaches no file is answered for the batch, in the one Stop's words (my own attack on repair 5,
@@ -692,38 +703,43 @@ def stop_batch(batch, user, practices) -> list:
             created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True,
             **{f'user_values__{BATCH_KEY}': str(batch)}).exclude(workspace_id__in=practices)).exists()
         reason = 'batch_access' if elsewhere else 'nothing_to_stop'
-        return [{'batch': str(batch), 'outcome': 'refused', 'reason': reason, 'error': ERRORS[reason]}]
+        return [{'batch': str(batch), 'outcome': 'refused', 'reason': reason,
+                 'error': ERRORS['batch_access' if elsewhere else 'batch_nothing_running']}]
     out = []
     for encounter in files:
         member = member_of(encounter.workspace_id)
         result = (_answer(stop_document(encounter, user, membership=member)) if member is not None
                   else {'outcome': 'refused', 'error': ERRORS['access']})
+        if result.get('error') == ERRORS['access']:  # the practice named: the session's may be another
+            result = {**result, 'error': ERRORS['batch_role'].format(practice=encounter.workspace.name)}
         out.append({'id': str(encounter.pk), **result})
     return out
 
 
-def record_stop(batch, workspace_id, user, membership) -> None:
-    """The person's Stop of their batch, recorded on each of its documents in the practice (user_values.batch_stopped:
-    when, by whom), under the batch's lock - intake takes the same lock before it adds a file of a batch, so a file sent
-    after the Stop (another tab still uploading the batch) is refused, never read, coded or charged (D621's ninth
-    principle; REFUTE-6's R6-MONEY-1). Nothing is recorded for a person who no longer reviews there."""
+def record_stop(batch, user) -> None:
+    """The person's Stop of their batch, recorded for the batch itself - an audit row (STOP_EVENT, the batch's id) in
+    each practice where they are still an active owner or reviewer, whether or not a file of it is stored yet - read
+    under their memberships' row locks and then the batch's lock, in the order intake takes them: a file inside intake
+    meanwhile is stored first (and stopped by this Stop's own read of its files), every file after it refused (D621's
+    ninth principle, D626 (C); REFUTE-6's R6-MONEY-1, REFUTE-7's R7-READS-1). A person who no longer reviews anywhere
+    records nothing."""
+    memberships = list(models.Membership.objects.select_related('workspace').filter(
+        user=user, active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER)).order_by('pk'))
     with transaction.atomic():
-        if not _reviewer_now(membership.pk):
+        still = [membership for membership in memberships if _reviewer_now(membership.pk)]
+        if not still:
             return
         lock_batch(batch)
-        stamp = {'at': timezone.now().isoformat(timespec='seconds'), 'by': str(user.pk)}
-        for encounter in (Encounter.objects.select_for_update().filter(
-                workspace_id=workspace_id, created_by=user, **{f'user_values__{BATCH_KEY}': str(batch)})
-                          .order_by('created_at', 'pk')):
-            values = dict(encounter.user_values) if isinstance(encounter.user_values, dict) else {}
-            if STOPPED_KEY not in values:
-                values[STOPPED_KEY] = stamp
-                Encounter.objects.filter(pk=encounter.pk).update(user_values=values)
+        for membership in still:
+            if not batch_stopped(membership.workspace_id, batch, user):
+                audit.record(membership.workspace, STOP_EVENT, actor=user, batch=str(batch))
 
 
-def batch_stopped(workspace_id, batch) -> bool:
-    """Whether the batch's Stop was recorded in the practice (record_stop): its later files are refused at intake."""
-    return batch_documents(batch).filter(workspace_id=workspace_id, user_values__has_key=STOPPED_KEY).exists()
+def batch_stopped(workspace_id, batch, user) -> bool:
+    """Whether ``user``'s Stop of the batch was recorded in the practice (record_stop): its later files are refused at
+    intake."""
+    return models.AuditEvent.objects.filter(workspace_id=workspace_id, event=STOP_EVENT, actor=user,
+                                            data__batch=str(batch)).exists()
 
 
 def _answer(result) -> dict:
@@ -735,8 +751,11 @@ def _reachable(found):
     """Of ``found`` (bulk documents), those a Stop still reaches: its date being read, its coding review queued or
     running (``coding``), or held for a paused reading and not stopped (the batch's Stop and going share it)."""
     coding = Job.objects.filter(encounter_id=OuterRef('pk'), kind=jobs.CODE, state__in=(Job.QUEUED, Job.RUNNING))
+    # (a held file of a closed practice is never read again - read_held_again skips it - so nothing of it runs: REFUTE-7's
+    # R7-MONEY-5)
     return (found.annotate(coding=Exists(coding), reason=KT(f'user_values__{DATE_READ_KEY}__reason'))
-            .filter(Q(state=READING) | Q(coding=True) | Q(state=NEEDS_DATE, stopped_at__isnull=True, reason='hold')))
+            .filter(Q(state=READING) | Q(coding=True) | Q(state=NEEDS_DATE, stopped_at__isnull=True, reason='hold',
+                                                           workspace__closed_at__isnull=True)))
 
 
 def going(user) -> list:
@@ -745,8 +764,10 @@ def going(user) -> list:
     reviewer: stop_batch's rule), the session's practice or another (REFUTE-6's R6-MONEY-2: once the session moved to
     another practice, a batch still read in the first had no Stop anywhere), so a page that holds no batch of its own (a
     reload, another tab, a sign-in, Choose other files) offers their Stop from the server, never from the tab's record
-    alone (D612's fourth principle; REFUTE-5's R5-MONEY-1). [{'batch', 'since', 'files', 'reading', 'coding', 'held',
-    'workspace', 'practice'}], oldest first, at most BATCHES_LISTED."""
+    alone (D612's fourth principle; REFUTE-5's R5-MONEY-1). Each batch told apart (D626 (C); REFUTE-7's R7-MONEY-2: two
+    batches of one day were drawn word for word alike): its start to the second, every file of it ('total') and the
+    first names ('names'). [{'batch', 'since', 'files', 'reading', 'coding', 'held', 'total', 'names', 'workspace',
+    'practice'}], oldest first, at most BATCHES_LISTED."""
     practices = dict(models.Membership.objects.filter(
         user_id=getattr(user, 'pk', None), active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER))
         .values_list('workspace_id', 'workspace__name'))
@@ -765,7 +786,16 @@ def going(user) -> list:
         group['files'] += 1
         group['coding' if coded else 'reading' if state == READING else 'held'] += 1
     listed = sorted(groups.values(), key=lambda group: group['since'])[:BATCHES_LISTED]
-    return [{**group, 'since': _iso(group['since'])} for group in listed]
+    by_batch = {group['batch']: {**group, 'names': []} for group in listed}
+    for batch, title, created in (Encounter.objects.filter(
+            workspace_id__in=practices, created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True)
+            .annotate(batch=KT(f'user_values__{BATCH_KEY}')).filter(batch__in=list(by_batch))
+            .order_by('created_at', 'pk').values_list('batch', 'title', 'created_at')):
+        group = by_batch[batch]
+        group['names'].append(title)
+        group['since'] = min(group['since'], created)  # the batch's start: its first file, read or not
+    return [{**group, 'since': _iso(group['since']), 'total': len(group['names']), 'names': group['names'][:NAMES_LISTED]}
+            for group in by_batch.values()]
 
 
 class AccessEnded(Exception):
@@ -882,7 +912,8 @@ def held(encounter) -> bool:
         return False
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     read = values.get(DATE_READ_KEY) if isinstance(values.get(DATE_READ_KEY), dict) else {}
-    return read.get('reason') == 'hold' and is_bulk(encounter)
+    # (a closed practice's is never read again: read_held_again skips it - REFUTE-7's R7-MONEY-5)
+    return read.get('reason') == 'hold' and is_bulk(encounter) and not jobs.practice_closed(encounter.workspace_id)
 
 
 def stop_document(encounter, user, *, membership=None) -> dict:
@@ -1064,9 +1095,17 @@ def progress_block(encounter, now, can_review: bool = False) -> dict:
     (REFUTE-4's R4-MONEY-1). No Resume or Retry."""
     waiting = encounter.state
     queued = waiting == READING or held(encounter)
+    values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
+    read = values.get(DATE_READ_KEY) if isinstance(values.get(DATE_READ_KEY), dict) else {}
+    # a reading the person stopped is said so (REFUTE-7's R7-READS-7: "could not be read for certain" was said of a file
+    # nothing read), and a closed practice's file is never said to be read again (R7-MONEY-5)
+    message = (HELD_MESSAGE if queued and waiting != READING
+               else jobs.CLOSED_MESSAGE if waiting == NEEDS_DATE and jobs.practice_closed(encounter.workspace_id)
+               else STOPPED_MESSAGE if waiting == NEEDS_DATE and read.get('reason') == 'stopped'
+               else MESSAGES[waiting])
     return {'phase': 'queued' if queued else 'earlier', 'busy': queued, 'started_at': None,
             'finished_at': None, 'server_time': _iso(now),
-            'message': HELD_MESSAGE if queued and waiting != READING else MESSAGES[waiting],
+            'message': message,
             'can_stop': queued and bool(can_review), 'can_resume': False, 'can_retry': False, 'error': None}
 
 
@@ -1164,6 +1203,7 @@ def list_rows(membership, batch=None, *, user=None) -> list:
 
 
 BATCHES_LISTED = 50  # the batches with documents waiting that one read of the list names (waiting)
+NAMES_LISTED = 3  # the names of a going batch's files its card shows, to tell it apart (going)
 
 
 def waiting(membership, user) -> tuple:

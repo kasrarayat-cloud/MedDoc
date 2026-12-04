@@ -237,10 +237,12 @@ practice already holds in a document not left out - an earlier batch's, or a sin
 "details": {"bulk": "uploaded_earlier", "document": <its id>}}`: nothing is made, held, read, coded or charged
 (REFUTE-3's MONEY-1), unless the file is sent with `again=yes` - the person chose to upload it again anyway. Batch files have their own limit in place of the member's upload
 limit, which single uploads keep (30 in 10 minutes, D8): at most `BULK_FILES_PER_BATCH` (200) files a batch (the next
-`409 {"error", "details": {"bulk": "batch_full"}}`), no file of a batch the person stopped (its Stop recorded on its
-documents, `bulk.record_stop`; read under the batch's lock: `409 {"error", "details": {"bulk": "batch_stopped"}}`, the
-uploading page stopping on it - D621's ninth principle, REFUTE-6's R6-MONEY-1: a Stop from another tab stopped only the
-files stored so far), and one batch at a time a person - a file of another batch while
+`409 {"error", "details": {"bulk": "batch_full"}}`), no file of a batch the person stopped (its Stop recorded for the
+batch itself - an audit row `bulk.batch_stopped` naming it, in each practice where the person may upload, whether or not
+a file of it is stored yet, `bulk.record_stop`; read under the batch's lock: `409 {"error", "details": {"bulk":
+"batch_stopped"}}`, the uploading page stopping on it - D621's ninth principle, D626 (C); REFUTE-6's R6-MONEY-1: a Stop
+from another tab stopped only the files stored so far; REFUTE-7's R7-READS-1: a Stop before the first file was stored
+recorded nothing), and one batch at a time a person - a file of another batch while
 another batch of theirs had a file stored less than `BULK_BATCH_IDLE_SECONDS` (60) ago, whatever its files carry,
 answers `429 rate_limited` with the seconds to wait, before the file is read and again under the membership's lock
 (the owner's default of 2026-12-03; REFUTE-2's K1).
@@ -258,7 +260,9 @@ says so, and the page reaches the others by their batch (PAGE-5); with `batch`, 
 `batches` is empty. Without `workspace` (the list's every read, of one batch or all), `going` names the member's own
 batches a Stop still reaches - a file of it being read for its date, its coding review queued or running, or held for a
 paused reading - in every practice where they are an active owner or reviewer, the session's or another (REFUTE-6's
-R6-MONEY-2): `[{batch, since, files, reading, coding, held, workspace, practice}]`, oldest first, at most 50 - so a page
+R6-MONEY-2): `[{batch, since, files, reading, coding, held, total, names, workspace, practice}]` - `since` the batch's
+first file to the second, `total` every file of it, `names` the first three, so two batches of one day are told apart
+(D626 (C); REFUTE-7's R7-MONEY-2) - oldest first, at most 50 - so a page
 that holds no batch of its own (a reload, another tab, a sign-in, a session moved to another practice) offers their
 Stop from the server (D612's fourth principle; REFUTE-5's R5-MONEY-1); a batch's own read in its practice gives `[]`. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
 `service_date_corrected` - the date corrected on the document, the one coding uses, PAGE-11 -, `insurance`,
@@ -294,7 +298,11 @@ could not settle); its Stops are taken as any client's (REFUTE-6's R6-READS-4).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
 "stop": true} | {"batch", "stop": true}]}` (1 to 200, each id and batch once) -> `200 {"results": [{"id", "outcome":
 "started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "error"?, "note"?, "billing"?} |
-{"batch", "outcome": "refused", "reason": "nothing_to_stop" | "batch_access", "error"}], "workspace"}`. A person who reviews in no practice of theirs is refused `403`; else each item is judged in its own
+{"batch", "outcome": "refused", "reason": "nothing_to_stop" | "batch_access", "error"}], "workspace"}` - a batch's
+Stop that reached no file is recorded all the same, so its sentence says the batch takes no more files (REFUTE-7's
+R7-READS-3), and one whose files are where the person is no longer a member says only that it could not be stopped from
+here (R7-READS-4); a file of it where the person's role no longer stops it is refused naming that practice (R7-MONEY-4). A
+person who reviews in no practice of theirs is refused `403`; else each item is judged in its own
 document's practice (REFUTE-5's R5-ACCESS-1). Each item is judged on its own, the person's membership
 read again for it under its row lock (an owner's change mid-confirm stops the items after it: REFUTE-3's R3-ACCESS-2):
 a date (a real day, not later than tomorrow UTC, not before 2000) settles a document waiting in `needs_date` and

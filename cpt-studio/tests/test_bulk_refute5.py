@@ -34,6 +34,8 @@ STUDIO = Path(__file__).resolve().parents[1] / 'studio'
 NOT_FOUND = {'date': None, 'quote': None, 'page': None}
 # the one set of sentences (written out, so a tree without them fails on what it says, not on a missing name)
 NOTHING_TO_STOP = 'Nothing is running to stop.'
+# a batch's Stop that reached no file, recorded all the same (repair 7: D626 (C), REFUTE-7's R7-READS-3)
+BATCH_NOTHING_RUNNING = 'Nothing of this batch was being read or coded, and it takes no more files.'
 WAITS_FOR_PERSON = 'Nothing runs for this document: it waits for its date of service. Leave it out to end it.'
 STOPPING_SENTENCE = 'Stopping. A step that is already running finishes; nothing after it starts.'  # app.js's own
 
@@ -157,8 +159,9 @@ class OneStopTests(StopCase):
                         # the batch's Stop answers for the files it still reaches (none told a sentence that is not its
                         # own): of a batch with nothing to stop it says so, for the batch, and stops nothing (my own
                         # attack on repair 5, R5A-4 - this pin said nothing was answered at all, and the page then said
-                        # nothing of the Stop pressed)
-                        self.assertEqual((got, calls[before:]), (('refused', NOTHING_TO_STOP), []))
+                        # nothing of the Stop pressed) - repair 7: in the batch's own words, for its Stop is recorded for
+                        # the batch all the same, so it takes no more files (D626 (C); REFUTE-7's R7-READS-3)
+                        self.assertEqual((got, calls[before:]), (('refused', BATCH_NOTHING_RUNNING), []))
                         self.assertEqual(answers[0].get('batch'), doc.user_values['batch'])
                         continue
                     self.assertEqual(got, expected[name])
@@ -487,11 +490,14 @@ class EmptyBatchStopTests(StopCase):
         self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
         self.run_dates()  # it waits for its date: nothing of the batch runs
         answers = self.confirm([{'batch': batch, 'stop': True}]).json()['results']
+        # repair 6: the reason named too (R6-READS-3); repair 7: the batch's own sentence - recorded all the same, it takes
+        # no more files (D626 (C); REFUTE-7's R7-READS-3) - an id no file carries yet as well (R7-READS-1)
         self.assertEqual(answers, [{'batch': batch, 'outcome': 'refused', 'reason': 'nothing_to_stop',
-                                    'error': NOTHING_TO_STOP}])  # repair 6: the reason named too (R6-READS-3)
+                                    'error': BATCH_NOTHING_RUNNING}])
         unknown = str(uuid.uuid4())
         self.assertEqual(self.confirm([{'batch': unknown, 'stop': True}]).json()['results'],
-                         [{'batch': unknown, 'outcome': 'refused', 'reason': 'nothing_to_stop', 'error': NOTHING_TO_STOP}])
+                         [{'batch': unknown, 'outcome': 'refused', 'reason': 'nothing_to_stop',
+                           'error': BATCH_NOTHING_RUNNING}])
 
     def test_a_batch_running_where_the_person_is_no_longer_a_member_is_said_so(self):
         person = self.reviewer
