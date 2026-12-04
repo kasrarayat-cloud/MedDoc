@@ -7,8 +7,11 @@ bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this 
 app.js may grow by 8,500 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000 B
 moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes, and to 8,600 B by the bulk upload's
 one app.js change (the registry's api takes bulk.js's FormData: +43 B by both instruments), and to 8,800 B by its
-redesign (the lead's D630: the document page's part bulk.js draws, its read again, the Need your date status: +123 B
-by WhiteNoise, +124 B by node's gzip-9). The early warning
+redesign (the lead's D630: the document page's part bulk.js draws, its read again, the Need your date status: +194 B
+by both instruments, as its commit 963da52dd measures - first recorded as +123 B and +124 B, measured before it was
+finished), and to 9,000 B by repair 8's own attack (R8A-1: the review column keeps an
+element marked data-keep as it is when drawn again, and draws another script's parts first: +137 B by WhiteNoise, +139 B
+by node's gzip-9). The early warning
 is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
 two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
 own file has been measured (from its blob, never from a later tree).
@@ -30,8 +33,9 @@ RECORD = ROOT / 'tests' / 'frontend' / 'static-weight.json'
 WEIGHTS = json.loads(RECORD.read_text(encoding='utf-8'))
 BASE = '04cce3303c025dc825cf7d06dbf56389241164dd'  # release 3 as installed (PR #1542's merge): release 4's baseline
 BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c777211963b0526e684f7c355df30980e5ff6872'}
-BUDGETS = {'app.js': 8800, 'styles.css': 4000}  # release 4, lane CU's first commit; app.js's round 2 repair, the bulk
-# upload's registry change and its D630 redesign (D-X-71's method: each moved in the open, before the change it pays for)
+BUDGETS = {'app.js': 9000, 'styles.css': 4000}  # release 4, lane CU's first commit; app.js's round 2 repair, the bulk
+# upload's registry change, its D630 redesign and repair 8's attack (D-X-71's method: each moved in the open, before the
+# change it pays for)
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)

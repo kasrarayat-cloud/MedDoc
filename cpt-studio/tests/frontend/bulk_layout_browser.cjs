@@ -17,7 +17,11 @@
 // the foot is on the screen.
 //   CARD (``card``: a document page's JSON, as the server serves a document waiting for a person's date): its "Needs your
 // date" card at the same widths and zooms - nothing wider than the screen, each of its sentences seen whole in its
-// place - and its acts' answers move nothing but the card's own words.
+// place - and its acts' answers move nothing but the card's own words. HELD (``held``: the server's JSON of a file held
+// for a paused reading - the page polls it - and of the same file once its reading resumed, with the server's sentence
+// for a date given to a file that waits no more): a date typed in part in its card, the reading resumes, the page's poll
+// reads it - the card, its element, the date typed and the focus stay, nothing moves, and a press meets the server's own
+// answer (my attack's R8A-1: the card was taken away under the typing, the focus left on the page's body).
 // Prints one 'RESULT <json>' line a run, then 'DONE'. Synthetic data only; nothing beyond 127.0.0.1.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,6 +32,8 @@ const BASE = process.argv[2];
 const CARD = process.argv[3] ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) : null;
 // every sentence the server can send of a file it refuses on its own (the module reads them from the server's code)
 const REFUSALS = process.argv[4] ? JSON.parse(fs.readFileSync(process.argv[4], 'utf8')) : [];
+// {held, reading, not_waiting}: a held file as the server serves it, the same file once its reading resumed, the sentence
+const HELD = process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5], 'utf8')) : null;
 // [width, height, touch, zoom]: phones, the desktop, the desktop at 300% and 400%
 const LAYOUT = [[320, 568, true, 1], [360, 740, true, 1], [390, 844, true, 1], [430, 932, true, 1], [1280, 800, false, 1],
   [427, 267, false, 3], [320, 200, false, 4]];
@@ -317,12 +323,60 @@ async function card(browser, viewport, doc) {
     result.wrong.push(...await wide(page, '[data-date-card]'));
     result.reads = reads;
     result.checked = said.length;
+    if (HELD) result.held = await held(ctx, errors);
   } catch (error) {
     errors.push(String(error && error.stack || error));
   } finally {
     await ctx.close();
   }
   return result;
+}
+
+// HELD: the held file's page, its clock Playwright's; a date typed in part (month and day) in its card, the focus in the box;
+// its reading resumes and the page's poll reads it as being read - what changed of the card, whether its element and the
+// focus stayed; then the date completed and Code it pressed: the server's own answer, said in the card
+async function held(ctx, errors) {
+  const page = await ctx.newPage();
+  page.on('pageerror', error => errors.push(String(error)));
+  let resumed = false;
+  const read = { after: 0 };
+  const sent = [];
+  await page.clock.install();
+  await page.route(u => new URL(u).pathname === `/api/encounters/${HELD.held.id}`, route => {
+    if (resumed) read.after += 1;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resumed ? HELD.reading : HELD.held) });
+  });
+  await page.route(u => new URL(u).pathname === '/api/bulk/dates', route => {
+    sent.push(JSON.parse(route.request().postData()).items);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: HELD.held.id, outcome: 'refused', error: HELD.not_waiting }] }) });
+  });
+  const out = { kept: false, focus: null, moved: [], said: false, sent };
+  try {
+    await page.goto(`${BASE}/#doc/${HELD.held.id}`);
+    await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
+    await page.focus('#needDate');
+    await page.keyboard.type('1014');  // the month and the day: no whole date in the box yet
+    await page.evaluate(() => { document.querySelector('#needDate').dataset.typed = 'mine'; });
+    const sel = '[data-date-card], [data-date-card] button, [data-date-card] input';
+    const before = await boxes(page, sel);
+    resumed = true;
+    for (let i = 0; i < 40 && read.after < 1; i += 1) await page.clock.runFor(1000);
+    await page.waitForTimeout(300);
+    out.reads = read.after;
+    out.moved = await changes(page, before, sel);
+    Object.assign(out, await page.evaluate(() => ({ kept: document.querySelector('#needDate')?.dataset.typed === 'mine',
+      focus: document.activeElement?.id || document.activeElement?.tagName || null,
+      state: document.querySelector('.bulk-card')?.isConnected === true })));
+    await page.fill('#needDate', '2026-10-14');
+    await page.click('#needCode');
+    await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.not_waiting, { timeout: 20000 });
+    out.said = true;
+  } catch (error) {
+    errors.push(String(error && error.stack || error));
+  } finally {
+    await page.close();
+  }
+  return out;
 }
 
 (async () => {

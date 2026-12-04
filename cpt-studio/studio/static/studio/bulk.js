@@ -630,13 +630,14 @@
 
   // --- the document's own page: its date (the lead's D630, the owner's D566) ------------------------------------------
 
-  // Where a bulk document's settled date came from, on its own page: the date read from the note, the readings that
-  // agreed (or the person), with the note's own words
+  // Where a bulk document's settled date came from, on its own page: read from the note - the readings that agreed, with
+  // the note's own words - or entered by a person (my attack's R8A-2: a person's date was said read from the note)
   function sourceMarkup(doc, read) {
     const given = isObject(doc.context) ? doc.context : {};  // the date the document carries: the one the readings settled
     const day = dayText(given.service_date);
     if (!Object.hasOwn(SOURCES, read.source) || !day) return '';
-    const words = `Date of service read from the note: ${day}, ${SOURCES[read.source]}${text(read.quote) ? `: “${text(read.quote)}”` : ''}.`;
+    const how = read.source === 'person' ? SOURCES.person : `read from the note (${SOURCES[read.source]})`;
+    const words = `Date of service: ${day}, ${how}${read.source !== 'person' && text(read.quote) ? `: “${text(read.quote)}”` : ''}.`;
     return `<p class="bulk-card bulk-source">${escapeHtml(words)}</p>`;
   }
 
@@ -645,8 +646,10 @@
   // filled in with the note's words (nothing for a reading the person stopped: REFUTE-7's R7-MONEY-1 - its suggestion is
   // a date to pick), the readings' own dates to pick with one click, each named by its reading, a date box named by its
   // visible label, Code it, Don't code it (never charged) and Read again where a reading could not be made; its own
-  // status place. ``memo``: what the person typed and what the card's last act said, kept across the page's redraws.
-  // Nothing in it moves but by the person's own act: the page reads it again only after one (D626 (A))
+  // status place. ``memo``: what the person typed and what the card's last act said, kept across the page's redraws, and
+  // ``keep``, the mark under which the page keeps the card's element as it is when it draws its column again (data-keep:
+  // what is typed in part and the focus stay - my attack's R8A-1). Every control has an id: the page puts the focus back
+  // by id. Nothing in it moves but by the person's own act: the page reads it again only after one (D626 (A))
   function cardMarkup(doc, memo = {}) {
     const read = isObject(doc?.date_read) ? doc.date_read : null;
     if (!read || !UUID.test(text(doc?.id))) return '';
@@ -662,14 +665,15 @@
     const filled = typeof memo.date === 'string' ? memo.date : (pick && reason !== 'stopped' ? pick.date : '');
     const off = memo.busy ? ' disabled' : '';
     const again = read.again === true;
-    return `<section class="bulk-card" aria-labelledby="needDateTitle" data-date-card="${escapeHtml(doc.id)}"><h2 id="needDateTitle">${escapeHtml(CARD_TITLE)}</h2>`
+    const keep = Number.isInteger(memo.keep) ? ` data-keep="date-card-${escapeHtml(doc.id)}-${memo.keep}"` : '';
+    return `<section class="bulk-card" aria-labelledby="needDateTitle" data-date-card="${escapeHtml(doc.id)}"${keep}><h2 id="needDateTitle">${escapeHtml(CARD_TITLE)}</h2>`
       + `<p>${escapeHtml(reasonText(reason))}${again ? ` ${escapeHtml(AGAIN_NOTE)}` : ''}${read.checking === true ? ` ${escapeHtml(CHECK_NOTE)}` : ''}</p>`
       + (pick ? `<p class="bulk-read">Suggested by ${pick.read === 'ab' ? 'both readings' : 'a third reading'}: <strong>${escapeHtml(dayText(pick.date))}</strong>`
         + `${text(pick.quote) ? ` from <q>${escapeHtml(text(pick.quote))}</q>` : ''}${text(pick.why) ? `<small>${escapeHtml(text(pick.why))}</small>` : ''}</p>` : '')
-      + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${pick && !offer.length ? 'Other readings:' : 'The readings:'}</span>${chips.map(chip => `<button type="button" class="chip" data-card="pick" data-date="${escapeHtml(chip.date)}"${off}>${escapeHtml(chip.words)}</button>`).join('')}</div>` : '')
+      + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${pick && !offer.length ? 'Other readings:' : 'The readings:'}</span>${chips.map((chip, n) => `<button type="button" class="chip" id="needPick${n + 1}" data-card="pick" data-date="${escapeHtml(chip.date)}"${off}>${escapeHtml(chip.words)}</button>`).join('')}</div>` : '')
       + `<label class="bulk-card-date"><span>Date of service</span><input type="date" id="needDate" value="${escapeHtml(filled)}"${off}></label>`
-      + `<div class="bulk-actions"><button type="button" class="button primary" data-card="code"${off}>Code it</button><button type="button" class="button secondary" data-card="skip"${off}>Don't code it</button>`
-      + (again ? `<button type="button" class="button secondary" data-card="again"${off}>Read again</button>` : '') + '</div>'
+      + `<div class="bulk-actions"><button type="button" class="button primary" id="needCode" data-card="code"${off}>Code it</button><button type="button" class="button secondary" id="needSkip" data-card="skip"${off}>Don't code it</button>`
+      + (again ? `<button type="button" class="button secondary" id="needAgain" data-card="again"${off}>Read again</button>` : '') + '</div>'
       + `<p class="bulk-card-status" id="needStatus" role="status" tabindex="-1">${escapeHtml(text(memo.status))}</p></section>`;
   }
 
@@ -725,8 +729,8 @@
     const state = { registry: isRegistry(registry) ? registry : null, ui: freshUi(), slot: null, timer: null,
       reads: 0, registered: false, lastPost: null, drawn: new Map(), lost: null, dropped: false, going: new Map(),
       // ``act``: the person's act being sent, one at a time, and ``off`` the controls it put out of use (D621's fifth
-      // principle); ``cards``: each document card's memory, by its document
-      act: null, off: [], cards: new Map() };
+      // principle); ``cards``: each document card's memory, by its document, ``keeps`` the marks given them
+      act: null, off: [], cards: new Map(), keeps: 0 };
     const ui = () => state.ui;
     const shown = () => Boolean(state.slot) && state.slot.isConnected !== false && address?.hash === VIEW_HASH;
     const session = () => {
@@ -1286,11 +1290,21 @@
 
     // --- the "Needs your date" card, on the document's own page (the lead's D630) ---
 
-    // Its markup, with what the person typed and the card's last words kept (the document page draws it with its column)
+    // Its markup (the document page draws it with its column). A card in sight is drawn again as it was until the
+    // person's own act ends it: no read of its document - a held file's poll that finds its reading resumed (my attack's
+    // R8A-1: the card was taken away under the date being typed, the focus left on the page's body) - takes it away or
+    // changes it; the page keeps its element as it is (data-keep), and a press meets the server's own answer (D626 (A)
+    // on the card). A page drawn anew draws the document as it stands, with nothing of an earlier visit's
     function cardPart(doc) {
       const id = text(doc?.id);
-      if (doc?.state !== WAITING) state.cards.delete(id);
-      return cardMarkup(doc, state.cards.get(id) || {});
+      const memo = state.cards.get(id);
+      if (memo?.drawn && !memo.ended && UUID.test(id) && view.find?.(`[data-date-card="${id}"]`)) return cardMarkup(memo.drawn, memo);
+      state.cards.delete(id);
+      if (!UUID.test(id) || doc?.state !== WAITING || doc?.permissions?.can_review !== true) return cardMarkup(doc);
+      state.keeps += 1;
+      const fresh = { drawn: doc, keep: state.keeps };
+      state.cards.set(id, fresh);
+      return cardMarkup(doc, fresh);
     }
 
     // The card's act (``kind``: 'code', 'skip', 'again'): one at a time, every control of the card out of use until the
@@ -1320,6 +1334,7 @@
       tell(answer.status === 200 ? (result ? result.text : UNKNOWN_TEXT) : failureText(kind, answer));
       for (const el of controls()) el.disabled = false;
       if (result && result.outcome !== 'refused' && typeof state.registry.refresh === 'function') {
+        memo.ended = true;  // the person's own act: the page draws the document as it now stands
         await state.registry.refresh();
         // the card gone with the state it was for: the focus never left on the page's body (D612's first principle)
         const gone = now().isConnected === false;
@@ -1466,6 +1481,7 @@
       setTimer: (fn, ms) => window.setTimeout(fn, ms), clearTimer: id => window.clearTimeout(id),
       store: { get: key => tab().getItem(key), set: (key, value) => tab().setItem(key, value), remove: key => tab().removeItem(key) },
       wait: ms => new Promise(resolve => window.setTimeout(resolve, ms)), clock: () => Date.now(),
-      screen: { active: () => document.activeElement, body: () => document.body, main: () => document.getElementById('main') } }).start(document);
+      screen: { active: () => document.activeElement, body: () => document.body, main: () => document.getElementById('main'),
+        find: selector => document.querySelector(selector) } }).start(document);
   }
 }

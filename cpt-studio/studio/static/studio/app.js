@@ -1997,7 +1997,7 @@ function activityLog(doc, ui = {}) {
 
 function reviewColumn(doc, ui = {}) {
   const bar = codesOf(doc).length || exportOffered(doc) ? reviewBar(doc) : '';
-  return `${progressPanel(doc, ui)}${state.parts.map(part => { try { return String(part(doc)); } catch { return ''; } }).join('')}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
+  return `${state.parts.map(part => { try { return String(part(doc)); } catch { return ''; } }).join('')}${progressPanel(doc, ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
 }
 
 // The whole review page. The right column, the heading and the quoted passages are redrawn on their own after a read
@@ -3033,7 +3033,11 @@ function renderDocument(doc, fresh, force = false) {
   if (partial) {
     $('#reviewHead').innerHTML = reviewHeading(doc);
     $('#quotesBox').innerHTML = quotesPanel(doc);
-    $('#reviewColumn').innerHTML = reviewColumn(doc, ui);
+    const column = $('#reviewColumn');
+    // a part's element marked data-keep (bulk.js's date card) stays as it is - typing, focus - where it is drawn again
+    const kept = [...(column.querySelectorAll?.('[data-keep]') || [])];
+    column.innerHTML = reviewColumn(doc, ui);
+    for (const old of kept) [...column.querySelectorAll('[data-keep]')].find(el => el.dataset.keep === old.dataset.keep)?.replaceWith(old);
     if (another) clearViewerMark();
   } else {
     state.viewerKey = frame;

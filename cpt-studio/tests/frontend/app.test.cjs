@@ -9648,7 +9648,10 @@ test('D630: a document page draws the part another script registered - one that 
     const doc = fixture(ENCOUNTERS[0]);
     const column = app.reviewColumn(doc, {});
     assert.ok(column.includes(`<p id="partOf">${doc.id}</p>`), 'the part is drawn with the column');
-    assert.ok(column.indexOf('id="partOf"') > column.indexOf('progress-panel'), 'after the progress');
+    // first in the column, before the progress: nothing a read redraws sits above it (my attack's R8A-1 - a held file's
+    // progress, above the card, changed its words when its reading resumed and moved the card under the typing)
+    assert.ok(column.indexOf('progress-panel') > 0, 'the fixture draws no progress');
+    assert.ok(column.indexOf('id="partOf"') < column.indexOf('progress-panel'), 'drawn below the progress');
     assert.equal(typeof registry.refresh, 'function');
   } finally {
     Object.assign(app.state, saved);

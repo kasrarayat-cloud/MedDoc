@@ -2504,7 +2504,11 @@ test('D630: the document\'s card - why it waits, the suggested date filled in wi
   // a settled date: where it came from, with the note's words - escaped
   const settled = dom(bulk.cardMarkup(cardDoc({ state: 'processing', context: { service_date: '2026-09-14' } },
     { source: 'agreed', quote: '<i>DOS: 09/14/2026</i>', reason: null })));
-  assert.equal(settled.one('p.bulk-source').text, 'Date of service read from the note: Sep 14, 2026, two readings agreed: “<i>DOS: 09/14/2026</i>”.');
+  assert.equal(settled.one('p.bulk-source').text, 'Date of service: Sep 14, 2026, read from the note (two readings agreed): “<i>DOS: 09/14/2026</i>”.');
+  // (my attack's R8A-2: a date a person entered was said read from the note)
+  const entered = dom(bulk.cardMarkup(cardDoc({ state: 'processing', context: { service_date: '2026-09-14' } },
+    { source: 'person', quote: 'Seen 09/12/2026', reason: null })));
+  assert.equal(entered.one('p.bulk-source').text, 'Date of service: Sep 14, 2026, entered by a person.');
   assert.ok(!bulk.cardMarkup(cardDoc({ state: 'processing', context: { service_date: '2026-09-14' } }, { source: 'agreed', quote: '<i>x</i>' })).includes('<i>'));
 });
 
@@ -2572,9 +2576,51 @@ test('D630: the card keeps what the person typed across the page\'s redraws, pic
     assert.equal(view.card().querySelector('#needStatus').text, bulk.CARD_DATE_TEXT, `${JSON.stringify(value)} ${bad}`);
   }
   assert.equal(view.reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, 'a date not whole was sent');
-  // a card of a document that waits no more is gone, and its memory with it
+  // a card of a document that waits no more, drawn anew (no card in sight): gone, and its memory with it
+  view.doc.slot.innerHTML = '';
   assert.equal(view.page.cardPart(cardDoc({ state: 'processing' }, { source: 'person' })), '');
   assert.equal(view.page.state.cards.has(ID(60)), false);
+});
+
+test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the card away or changes it - a held file whose reading resumed while a date is typed: drawn as it was, marked for the page to keep as it is, what was typed kept, every control named by an id; a press meets the server\'s own answer; the person\'s own act, or a page drawn anew, draws the document as it stands', async () => {
+  const notWaiting = 'This document is not waiting for its date of service any more. Reload the page.';
+  let answer = { status: 200, body: { results: [{ id: ID(60), outcome: 'refused', error: notWaiting }] } };
+  const held = cardDoc({}, { reason: 'hold' });
+  const view = cardView(() => answer, held);
+  const box = () => view.card().querySelector('#needDate');
+  box().value = '2026-10-14';
+  view.page.onChange({ target: box() });
+  const keep = view.card().getAttribute('data-keep');
+  assert.match(keep || '', /^date-card-[0-9a-f-]{36}-\d+$/, 'the card is not marked for the page to keep');
+  const ids = ['button', 'input'].flatMap(selector => view.card().querySelectorAll(selector)).map(el => el.getAttribute('id'));
+  assert.ok(ids.length === 5 && ids.every(Boolean) && new Set(ids).size === ids.length, `a control the page cannot put the focus back on: ${ids}`);
+  // its reading resumed (the hold released): the poll reads the document as being read - the card in sight drawn as it was
+  const resumed = cardDoc({ state: 'reading_date', state_label: 'Reading the date of service' }, { reason: null, suggested: null, found: [] });
+  const drawn = view.page.cardPart(resumed);
+  view.doc.slot.innerHTML = drawn;
+  assert.equal(view.card()?.getAttribute('data-keep'), keep, 'the card was taken away, or drawn as another the page would not keep');
+  assert.equal(box().value, '2026-10-14', 'the date typed was lost to the read');
+  assert.equal(view.page.cardPart(resumed), drawn, 'a later read drew the card otherwise');
+  // a press: the server's own answer, said whole in the card; nothing read again
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.equal(view.card().querySelector('#needStatus').text, notWaiting);
+  assert.deepEqual(view.refreshed, []);
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(60), service_date: '2026-10-14' }]]);
+  // a page drawn anew (no card in sight): the document as it stands, nothing of the earlier visit's
+  view.doc.slot.innerHTML = '';
+  assert.equal(view.page.cardPart(resumed), '');
+  assert.equal(view.page.state.cards.has(ID(60)), false);
+  view.doc.slot.innerHTML = view.page.cardPart(held);
+  assert.equal(box().value, '2026-09-12', 'an earlier visit\'s typing drawn on a page drawn anew');
+  assert.equal(view.card().querySelector('#needStatus').text, '', 'an earlier visit\'s words drawn on a page drawn anew');
+  assert.notEqual(view.card().getAttribute('data-keep'), keep, 'drawn anew under the old mark: the page would keep the old card');
+  // the person's own act, taken by the server: the page reads the document again and draws it as it now stands
+  answer = { status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } };
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.deepEqual(view.refreshed, [ID(60)]);
+  assert.equal(view.page.cardPart(cardDoc({ state: 'processing' }, { source: 'person' })), '', 'the card kept after the person\'s own act');
 });
 
 test('D629 (11) (static): no layout width comes from a text - every grid column can shrink to nothing, every text wraps, no word is cut short or left to a tooltip', () => {

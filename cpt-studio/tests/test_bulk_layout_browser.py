@@ -15,7 +15,10 @@ clips or cuts its words, a place a read writes keeps its size, and the foot stay
 outcome was hidden below a read's news in a place of a fixed height).
   CARD - the document page of a waiting document as this server serves it (its JSON read here, through the API): its
 card is no wider than the screen at every width and zoom, each of its sentences is seen whole, and its act refused
-moves nothing but its own words.
+moves nothing but its own words. And a file held for a paused reading (the page polls it), as served, whose reading
+resumes while a date is typed in part in its card: the poll that reads it as being read takes nothing away and moves
+nothing - the card's element, the date typed and the focus stay - and a press meets the server's own answer (my attack's
+R8A-1: the card was taken away under the typing, the focus left on the page's body).
 
 It is skipped where node or Playwright is not installed, the reason beginning 'no Playwright at' (as
 tests/test_session_news.py's). CPT_STUDIO_PREVIEW_PORT names the preview's port, else the system gives one. Synthetic
@@ -36,6 +39,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from studio import api, bulk, intake, jobs, models
+from tests.support import bulk as b
 from tests.test_bulk_flow import BulkCase
 
 ROOT = Path(settings.BASE_DIR)
@@ -125,8 +129,26 @@ class BulkLayoutBrowserTests(BulkCase):
         self.assertEqual(doc['date_read']['suggested']['quote'], LONG_QUOTE)
         return doc
 
+    def held_pair(self) -> dict:
+        """A batch's file held for a paused reading, as GET /api/encounters/<id> serves it (the page polls it: busy), the
+        same file once its reading resumed (being read), and the server's sentence for a date given to a file that waits
+        no more."""
+        enc = self.uploaded(b.note('HELD NOTE (synthetic)', 'Seen in clinic.'), name='synthetic-held.pdf')  # bytes of its own
+        models.Job.objects.filter(encounter=enc).update(state=models.Job.CANCELLED)
+        values = dict(enc.user_values)
+        values[bulk.DATE_READ_KEY] = {'source': None, 'reason': 'hold', 'at': timezone.now().isoformat(timespec='seconds'),
+                                      'suggested': None, 'found': []}
+        models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.NEEDS_DATE, user_values=values)
+        held = self.client.get(f'/api/encounters/{enc.pk}').json()
+        self.assertEqual((held['state'], held['date_read']['reason'], held['progress']['busy']), ('needs_date', 'hold', True))
+        models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.READING)  # the hold released: its reading resumed
+        reading = self.client.get(f'/api/encounters/{enc.pk}').json()
+        self.assertEqual((reading['state'], reading['progress']['busy']), (bulk.READING, True))
+        return {'held': held, 'reading': reading, 'not_waiting': bulk.ERRORS['not_waiting']}
+
     def test_no_read_moves_anything_every_word_is_in_sight_and_the_card_fits(self):
         doc = self.waiting_document()
+        pair = self.held_pair()
         port = _port()
         server = subprocess.Popen(['node', str(ROOT / 'ops' / 'dev_preview_server.cjs'), f'--port={port}'], cwd=ROOT,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -139,6 +161,8 @@ class BulkLayoutBrowserTests(BulkCase):
         self.assertNotIn(bulk.BATCH_PERSON_TEXT, said, 'a refusal that stops the batch (its rows say the page\'s own words)')
         with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as words:
             json.dump(said, words)
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as held:
+            json.dump(pair, held)
         try:
             for _ in range(100):  # the preview answers once it listens
                 try:
@@ -146,13 +170,14 @@ class BulkLayoutBrowserTests(BulkCase):
                         break
                 except OSError:
                     time.sleep(0.1)
-            done = subprocess.run(['node', str(DRIVER), f'http://127.0.0.1:{port}', card.name, words.name], cwd=ROOT,
+            done = subprocess.run(['node', str(DRIVER), f'http://127.0.0.1:{port}', card.name, words.name, held.name], cwd=ROOT,
                                   capture_output=True, text=True, timeout=1200, check=False)
         finally:
             server.terminate()
             server.wait(timeout=10)
             os.unlink(card.name)
             os.unlink(words.name)
+            os.unlink(held.name)
         lines = done.stdout.splitlines()
         self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
         results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
@@ -179,3 +204,8 @@ class BulkLayoutBrowserTests(BulkCase):
                 self.assertEqual(result['reads']['dates'], 1, 'the card\'s act was not sent once')
                 self.assertGreaterEqual(result['checked'], 15)
                 self.assertEqual(result['wrong'], [])
+                # R8A-1: the held file's poll, once its reading resumed, took nothing away and moved nothing
+                self.assertEqual({key: result['held'][key] for key in ('kept', 'focus', 'moved', 'said', 'state')},
+                                 {'kept': True, 'focus': 'needDate', 'moved': [], 'said': True, 'state': True})
+                self.assertGreaterEqual(result['held']['reads'], 1, 'the page never read the held file again')
+                self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-10-14'}]])

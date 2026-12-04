@@ -190,17 +190,22 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   (`tests/test_bulk_layout_browser.py`): at 320, 360, 390 and 430 px on phones, 1280x800, and 1280x800 at 300% and
   400% zoom. A member who cannot upload reads the list without its controls. Every server string is escaped.
 - The document's own page and its date (the lead's D630, the owner's D566): a batch's document whose date the readings
-  settled says on its page where the date came from, with the note's own words, and is corrected there at no charge; one
-  they could not settle (the third reading unsure, or a reading that could not be made) waits there, for a person who
-  reviews in its practice, in a "Needs your date" card (`[data-date-card]`, which `bulk.js` draws into the review
-  column through the registry's part): why it waits; the date a reading suggests filled in with the note's words
+  settled says on its page where the date came from - read from the note, the readings that agreed and the note's own
+  words, or entered by a person - and is corrected there at no charge; one they could not settle (the third reading
+  unsure, or a reading that could not be made) waits there, for a person who reviews in its practice, in a "Needs your
+  date" card (`[data-date-card]`, which `bulk.js` draws first in the review column through the registry's part, so
+  nothing a read redraws sits above it): why it waits; the date a reading suggests filled in with the note's words
   (nothing for a reading the person stopped: its date is one to pick); the readings' other dates to pick in one click
   (`[data-card=pick]`), each named by its reading and with what the pages said of its event; a date box (`#needDate`);
   Code it (`[data-card=code]`), Don't code it (`[data-card=skip]`, never charged) and, where a reading can be made
   again, Read again (`[data-card=again]`) - each the server's own confirm, leave out or read again (POST
   /api/bulk/dates, its locks, rules, sentences and access), every control of the card out of use until it is answered,
   its outcome said whole in the card's status place (`#needStatus`), the page reading the document again once it moved
-  on. One document at a time, never a list: the documents list filters to them (Need your date). These hooks are drawn
+  on. No read of the document takes the card away or changes it (a held file's poll that finds its reading resumed, say):
+  a card in sight is drawn again as it was until the person's own act - the page keeps its element as it is
+  (`[data-keep]`), with what is typed in part and the focus (every control of the card has an id) - and a press then
+  meets the server's own answer; a page drawn anew draws the document as it stands. One document at a time, never a
+  list: the documents list filters to them (Need your date). These hooks are drawn
   by `bulk.js` at run time (its markup is run by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not
   part of section 8's contract, which `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
 - Processing: the page polls the encounter; the member may leave and come back. Stop, Resume and Retry appear only when

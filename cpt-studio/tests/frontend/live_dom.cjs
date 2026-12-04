@@ -118,7 +118,7 @@ function page({ height = 720 } = {}) {
   doc.slot = new LiveEl('section', { id: 'bulk' }, doc.root, doc);
   doc.root.children.push(doc.slot);
   doc.screen = { active: () => doc.active, height: () => height,
-    scrollBy: (x, y) => { doc.scrollY += y; doc.scrolls.push(y); } };
+    scrollBy: (x, y) => { doc.scrollY += y; doc.scrolls.push(y); }, find: selector => doc.root.querySelector(selector) };
   return doc;
 }
 
