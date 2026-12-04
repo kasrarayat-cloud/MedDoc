@@ -170,8 +170,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   takes away leads it on (the batch's heading once Upload is pressed, never a button a second Enter would press; the
   file chooser after Choose other files; the list's heading after Show the new list; the part's heading otherwise) -
   never because of a poll or a read, and every focus the page gives passes `preventScroll` (the batch's heading is in
-  its card, never drawn again by a refresh); (2) a row the person touched (typed in, ticked, chosen) is drawn again only
-  by their own Confirm or Show the new list, and not even by those when touched after the act was pressed - no refresh,
+  its card, never drawn again by a refresh); (2) a row the person touched (typed in - any key pressed in its date box,
+  whether or not the box shows a whole date yet - ticked, chosen) is drawn again only by their own Confirm or Show the
+  new list, and not even by those when touched after the act was pressed, nor while it holds the focus - no refresh,
   Stop or Read again draws it again: a Stop's and a Read again's outcome is written in place, a row confirmed keeps its
   place with its controls out of use; (3) the batch's Stop is the server's one Stop of the batch, each file's outcome
   said in its own row of the batch and in the notice, a refusal in its own words; (4) the person's batches still going

@@ -2096,3 +2096,65 @@ test('D612 fourth principle (sweep): a page that holds no batch rebuilds every g
   await viewer.page.renderView(viewer.doc.slot);
   assert.ok(!viewer.doc.slot.querySelector('[data-bulk="stopbatch"]'));
 });
+
+// --- my own attack on repair 5 (REPAIR-5.md section 5): each shape found, its test failing on the commit before its fix --
+
+// The page wired as the browser wires it (start(page)): every listener it adds, fired as the browser fires them
+function wiredView(answers, { height = 720 } = {}) {
+  const doc = live.page({ height });
+  const listeners = {};
+  const hub = { addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); } };
+  const fire = (type, event) => { for (const fn of listeners[type] || []) fn(event); };
+  const timers = [];
+  const reg = registry(answers);
+  const page = bulk.createBulk({ registry: reg, location: { hash: '#bulk' }, random: RANDOM, Form: FakeForm,
+    setTimer: fn => { timers.push(fn); return timers.length; }, clearTimer: () => {}, screen: doc.screen });
+  page.start(hub);
+  return { doc, reg, page, fire, timers, listeners };
+}
+
+test('R5A-1: a date box typed in part from empty - its first digits fire no input event - or holding the focus, is never drawn again by the Confirm\'s relist', async () => {
+  // Chromium's slowrelist probe, case B: an empty box's first digits change no value (it stays '' until a whole date
+  // shows), so nothing marked the row touched, and the Confirm's relist drew it again empty under the person's typing
+  // with the focus on its month - the rest of the digits made 2026-01-04, sent as theirs for 10/14/2026
+  const wrong = [];  // each way's failures, every way tried
+  for (const how of ['a key pressed in it', 'the focus in it, no key yet', 'a key pressed in it, the focus moved away since']) {
+    const check = (ok, words) => { if (!ok) wrong.push(`${how}: ${words}`); };
+    let gate = null;
+    const { doc, reg, page, fire } = wiredView(async (path, init) => {
+      if (gate && path === bulk.DATES_URL) await gate.promise;
+      if (path === bulk.DATES_URL) return { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } };
+      return listOf([1, 2, 3].map(i => suggesting(i, `2026-09-1${i}`, `Seen 09/1${i}/2026`)).concat([row(4)])
+        .filter(item => !reg.calls.some(call => call.path === bulk.DATES_URL && call.json.items.some(sent => sent.id === item.id))));
+    });
+    await page.renderView(doc.slot);
+    const four = doc.slot.querySelector(`li[data-pending="${ID(4)}"]`);
+    const typing = box(doc, ID(4));
+    gate = later();
+    const confirm = doc.slot.querySelector('[data-bulk="confirm"]');
+    doc.active = confirm;  // the person's click: rows 1-3 sent, the answer slow (2.9 s measured for 40 under billing)
+    fire('click', { target: confirm });
+    doc.active = typing;  // the person clicks into row 4's empty box
+    if (how !== 'the focus in it, no key yet') fire('keydown', { target: typing, key: '1' });  // 1/dd/yyyy shows; its value is ''
+    if (how === 'a key pressed in it, the focus moved away since') doc.active = null;  // the person clicked off the list
+    const focused = doc.active;
+    const before = doc.focuses.length;
+    gate.resolve();
+    gate = null;
+    await pause();
+    await pause();
+    assert.ok(reg.calls.some(call => call.path === bulk.DATES_URL), `${how}: the Confirm was never sent`);
+    check(doc.slot.querySelector(`li[data-pending="${ID(4)}"]`) === four && four.isConnected, 'the Confirm\'s relist drew the row being typed in again');
+    check(box(doc, ID(4)) === typing && typing.isConnected, 'the box being typed in was taken away');
+    check(doc.active === focused, 'the focus is not where the person left it');
+    check(doc.focuses.length === before, 'the relist moved the focus');
+    check([1, 2, 3].every(i => !box(doc, ID(i)) || box(doc, ID(i)).disabled === true), 'a row confirmed is drawn open to typing');
+    // the rest of the date typed: the whole date the person meant is the one sent, and nothing confirmed is sent again
+    typing.value = '2026-10-14';
+    fire('input', { target: typing });
+    await page.confirm();
+    check(JSON.stringify(lastSent(reg)) === JSON.stringify([{ id: ID(4), service_date: '2026-10-14' }]),
+      `the date sent is not the one typed: ${JSON.stringify(lastSent(reg))}`);
+  }
+  assert.deepEqual(wrong, []);
+});

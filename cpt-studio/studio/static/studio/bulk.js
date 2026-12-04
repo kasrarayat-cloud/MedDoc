@@ -952,7 +952,9 @@
       // a row the person touched since that act was pressed is never drawn again under them: the list stays, its changes
       // marked, Show the new list offered (D612's second principle; REFUTE-5's R5-PAGE-3, a slow read's redraw took the
       // box being typed in)
-      const touched = m.listed.some(row => (state.touched.get(row.id) || 0) > state.relistAt);
+      // (the row that holds the focus is being typed in: an empty box's first digits change no value, and fire nothing)
+      const holding = typeof view.active === 'function' ? view.active()?.closest?.('li[data-pending]')?.getAttribute?.('data-pending') : null;
+      const touched = m.listed.some(row => row.id === holding || (state.touched.get(row.id) || 0) > state.relistAt);
       if (read && ((relisting && !touched) || !m.listed.length)) {
         m.listed = waiting;
         m.listChanged = false;
@@ -1388,6 +1390,13 @@
       }
     }
 
+    // A key pressed in a date box touches its row, whether or not the box shows a whole date yet (my own attack on repair
+    // 5: a box typed in part fires no input event)
+    function onKeydown(event) {
+      const id = event.target?.getAttribute?.('data-bulk-date');
+      if (id && !['Tab', 'Shift'].includes(event.key)) state.touched.set(id, (state.serial += 1));
+    }
+
     function onDrop(event) {
       if (!shown() || !event.target.closest?.('.bulk-drop')) return;
       event.preventDefault?.();
@@ -1404,6 +1413,7 @@
         page.addEventListener('change', onChange);
         // a date box's every whole value, as it is typed: the page's memory follows the box
         page.addEventListener('input', event => { if (event.target?.hasAttribute?.('data-bulk-date')) onChange(event); });
+        page.addEventListener('keydown', onKeydown);
         page.addEventListener('drop', onDrop);
         page.addEventListener('dragover', event => { if (event.target.closest?.('.bulk-drop')) event.preventDefault?.(); });
       }
@@ -1411,7 +1421,7 @@
     }
 
     return { state, start, renderView, refresh, upload, retry, uploadAgain, confirm, readAgain, stopReads, stopBatch,
-      chooseFiles, onClick, onChange, onDrop };
+      chooseFiles, onClick, onChange, onKeydown, onDrop };
   }
 
   if (typeof module !== 'undefined' && module.exports) {

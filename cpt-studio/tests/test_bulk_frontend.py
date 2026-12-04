@@ -145,6 +145,9 @@ NAMED_TESTS = (
     "D612 third principle (sweep): every Stop the page sends is the server's one Stop of a batch",
     "D612 fourth principle (sweep): a page that holds no batch rebuilds every going batch's Stop from the server, "
     'whatever its files do',
+    # my own attack on repair 5 (REPAIR-5.md section 5)
+    'R5A-1: a date box typed in part from empty - its first digits fire no input event - or holding the focus, is never '
+    "drawn again by the Confirm's relist",
 )
 
 
