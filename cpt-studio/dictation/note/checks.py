@@ -130,6 +130,9 @@ AGREES, CONTRADICTED, UNCHECKED = 'agrees', 'contradicted', 'unchecked'
 LINE_SOURCES = ('dictation', 'note', '')
 LINE_CONTRADICTED = "You dictated: '{quote}'. This line says: '{line}'."
 LINE_IN_NOTE = "Your note says: '{quote}'. This line says: '{line}'."
+# D619 (2) (SIGN4-2): a contradiction quoted from a sentence of the note that has since changed - the finding stands
+# until his Keep or Remove (D619 (1)), and the item says only what is true of the note as it stands
+LINE_WAS_IN_NOTE = "Your note said: '{quote}'. It no longer does. This line says: '{line}'."
 LINE_NOT_CHECKED = "This line could not be checked against your dictation. This line says: '{line}'."
 LINE_CHOICE_LABELS = {KEEP_LINE: 'Keep the line', REMOVE_LINE: 'Remove it'}
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
@@ -1069,7 +1072,8 @@ class Evaluation:
             # by the id of the act that made it, and the note's own text without them - what a check is of
             for block in blocks:
                 words = [[part['kind'], part['text']] for part in block['parts'] if part['kind'] in (DICTATED, TYPED)]
-                context.append([key, words])
+                if words:  # LC4-3 (round 4): a block of fixed lines alone is no text of the note - a line taken out or
+                    context.append([key, words])  # put back changes the lines, never the text they are checked against
                 # LC1-A (repair 3's attack): where a line stands is part of what was checked - the sentences of its
                 # item (a finding's line) or its section alone (a note question's line, "Not documented.")
                 anchor = hashlib.sha256(json.dumps([key, words], separators=(',', ':'), ensure_ascii=False)
@@ -1082,7 +1086,10 @@ class Evaluation:
                     else:
                         continue
                     self.fixed_line_of[part['id']] = line_id
-                    self.fixed_lines.append({'id': line_id, 'text': part['text'], 'section': key, 'anchor': anchor})
+                    # `item`: the finding a finding's line stands under ('' for a section's line), which its must-act
+                    # item names (D619 (2): two items on one line text are told apart by their finding)
+                    self.fixed_lines.append({'id': line_id, 'text': part['text'], 'section': key, 'anchor': anchor,
+                                             'item': block['item']})
             # a numbered section numbers its items that hold a sentence; a fixed line alone (a note question's one-click
             # answer, "Not documented.") prints as the line its button showed, with no number (the attack's F1)
             counted = 0
@@ -1220,41 +1227,57 @@ class Evaluation:
         self.open = opened
 
     def _line_check(self) -> dict:
-        """D609: where the check of the fixed lines stands, each line known by its id, its exact text and where it
-        stands (its anchor: its item's sentences, or its section). `none`: the note holds no fixed line. `done`: the
-        latest check of this note's own text (the line_context it recorded) covers every fixed line it holds now; else
-        `checking` while a check is out, or `needed` (Sign asks for one first: a line added, changed or moved since, or
-        an edit of the note, is not covered). Open, whatever the state: each line ANY check of this draft found
-        contradicted, the latest such finding quoted (LC1-B of repair 3's attack: a contradiction once found is never
-        dropped by a later agreeing check, nor by the note's text coming back to one an earlier check agreed with), unless
-        he answered that latest finding Keep the line; and, once covered, each line that check could not judge."""
+        """D609: where the check of the fixed lines stands. `none`: the note holds no fixed line. `done`: the latest
+        check of this note's own text (the line_context it recorded) covers every fixed line it holds now, each line
+        known for that by its id, its exact text and where it stands (its anchor: its item's sentences, or its section;
+        LC1-A of repair 3's attack); else `checking` while a check is out, or `needed` (Sign asks for one first: a line
+        added, changed or moved since, or an edit of the note's text, is not covered).
+
+        Open, whatever the state - D619 (1), the lead's decision after round 4 (LC4-1 = SIGN4-1): a contradiction a
+        check found belongs to the LINE, its id and exact text, never to its surroundings. Once any check of this draft
+        found a line contradicted it is a must-act item, the latest such finding quoted, whenever the line is in the note
+        - until he answers that latest finding Keep the line, or takes the line out (Remove it). No edit anywhere (the
+        line's own item included: an Edit, a Delete, Type it on another of its questions, Put it back, Leave it out,
+        Keep it in, any one-click answer), no later check that agrees, and no return to an earlier text clears it: none
+        of them is his answer to the finding. And, once covered, each line that latest check could not judge.
+
+        D619 (2) (SIGN4-2, SIGN4-3, LC4-2): each open entry names the finding its line stands under (`item`), and a
+        contradiction quoted from the note says whether that quote is still in the note as it stands (`quote_in_note`)."""
         lines = self.fixed_lines
         if not lines:
             return {'state': 'none', 'lines': 0, 'checked': 0, 'open': []}
 
-        def key(line):
+        def current(line):  # what makes a check CURRENT for Sign: the line's id, its exact text and where it stands
             return line['id'], line['text'], line['anchor']
+
+        def own(line):  # what a found contradiction belongs to: the line itself, its id and exact text
+            return line['id'], line['text']
         result = next((check for check in reversed(self.line_checks) if check['context'] == self.line_context), None)
-        verdicts = {key(verdict): verdict for verdict in result['lines']} if result else {}
+        verdicts = {current(verdict): verdict for verdict in result['lines']} if result else {}
         found = {}
         for check in self.line_checks:  # in the order appended: a later finding of a line replaces an earlier one
             for verdict in check['lines']:
                 if verdict['verdict'] == CONTRADICTED:
-                    found[key(verdict)] = (check, verdict)
-        checked = sum(1 for line in lines if key(line) in verdicts)
+                    found[own(verdict)] = (check, verdict)
+        checked = sum(1 for line in lines if current(line) in verdicts)
+        written = [part['text'] for section in self.composition['sections'] for block in section['blocks']
+                   for part in block['parts'] if part['kind'] in (DICTATED, TYPED)]
         opened = []
         for line in lines:
-            if key(line) in found:
-                check, verdict = found[key(line)]
-            elif key(line) in verdicts and verdicts[key(line)]['verdict'] == UNCHECKED and checked == len(lines):
-                check, verdict = result, verdicts[key(line)]
+            if own(line) in found:
+                check, verdict = found[own(line)]
+            elif current(line) in verdicts and verdicts[current(line)]['verdict'] == UNCHECKED and checked == len(lines):
+                check, verdict = result, verdicts[current(line)]
             else:
                 continue
             if (line['id'], line['text'], check['edit']) in self.kept_lines:
                 continue
+            # a note's quote is looked for as the check's own reader found it: character for character in a sentence
+            in_note = verdict['source'] != 'note' or any(verdict['quote'] in text for text in written)
             opened.append({'id': f"line:{line['id']}", 'kind': 'line', 'line': line['id'], 'text': line['text'],
-                           'section': line['section'], 'verdict': verdict['verdict'], 'quote': verdict['quote'],
-                           'source': verdict['source'], 'check': check['edit']})
+                           'section': line['section'], 'item': line['item'], 'verdict': verdict['verdict'],
+                           'quote': verdict['quote'], 'source': verdict['source'], 'quote_in_note': in_note,
+                           'check': check['edit']})
         state = 'done' if checked == len(lines) else 'checking' if self.checking else 'needed'
         return {'state': state, 'lines': len(lines), 'checked': checked, 'open': opened}
 
@@ -1510,13 +1533,18 @@ class Evaluation:
                             'place', f"Keep it in {self._where(found[0].section, found[0].id, numbering)}",
                             {'op': 'place', 'start': opened['start'], 'end': opened['end'], 'sentence': sentence_id}))
             elif kind == 'line':
-                # D609: the check's finding quoting both, and the doctor's two answers
-                if opened['verdict'] == CONTRADICTED:
-                    words = LINE_IN_NOTE if opened['source'] == 'note' else LINE_CONTRADICTED
+                # D609: the check's finding quoting both, and the doctor's two answers. D619 (2): only what is true of
+                # the note as it stands - a quote of the note's that is no longer in it is said as such (the finding
+                # still stands until Keep or Remove) - and the finding the line stands under named ("Findings, item 2"),
+                # so two items on one line text are told apart (SIGN4-3, LC4-2), as their flags are (FID2R-3)
+                if opened['verdict'] == CONTRADICTED and opened['source'] == 'note':
+                    words = LINE_IN_NOTE if opened['quote_in_note'] else LINE_WAS_IN_NOTE
                     shown['label'] = words.format(quote=opened['quote'], line=opened['text'])
+                elif opened['verdict'] == CONTRADICTED:
+                    shown['label'] = LINE_CONTRADICTED.format(quote=opened['quote'], line=opened['text'])
                 else:
                     shown['label'] = LINE_NOT_CHECKED.format(line=opened['text'])
-                shown['detail'] = self._where(opened['section'], '', numbering)
+                shown['detail'] = self._where(opened['section'], opened['item'], numbering)
                 shown['choices'] = [
                     choice(KEEP_LINE, LINE_CHOICE_LABELS[KEEP_LINE], {'op': KEEP_LINE, 'line': opened['line'],
                                                                       'text': opened['text'], 'check': opened['check']}),

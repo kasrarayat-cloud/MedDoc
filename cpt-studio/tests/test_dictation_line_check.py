@@ -393,12 +393,13 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
         from dictation.note import compose
         return [(item.id, [s.id for s in item.sentences]) for item in compose.load(dictation).evaluation.sections['findings']]
 
-    def checked(self, dictation, contradicted=None):
+    def checked(self, dictation, contradicted=None, answer=None):
         from dictation.note import compose
         from tests import dictation_line_check as lc
         self.assertEqual(self.post(dictation, 'check-lines', {'draft': compose.live_draft(dictation).pk}).json()['state'],
                          'checking')
-        self.assertEqual(lc.run_queued(dictation, contradicted), dm.DictationJob.SUCCEEDED)
+        ended = dm.DictationJob.SUCCEEDED if answer is None else dm.DictationJob.FAILED  # an answer not of the shape
+        self.assertEqual(lc.run_queued(dictation, contradicted, answer=answer), ended)
         return self.detail(dictation)['review']
 
     def sign(self, dictation):
@@ -477,6 +478,117 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
         self.assertEqual(seen['discard'][1]['error'], 'The lines you chose are being checked. You can discard it when this ends.')
 
 
+    # --- round 4 (laneINT2/REVIEW-REPAIR-4.md): D619 (1) and (2) through the routes, the page's own buttons and the loop --
+    def press(self, dictation, want, typed=None):
+        """The shipped page's click on the one drawn button ``want`` picks (dataset, label), sent to the real server."""
+        detail = self.detail(dictation)
+        chosen = [button for button in self.drawn(detail)['buttons'] if want(button['dataset'], button['label'])]
+        self.assertEqual(len(chosen), 1, chosen)
+        response = self.send(self.click(detail, chosen[0]['dataset'], typed))
+        self.assertEqual(response.status_code, 200, response.content[:300])
+
+    def line_items(self, dictation):
+        return [item for item in self.detail(dictation)['review']['items'] if item['kind'] == 'line']
+
+    def assertNotSignable(self, dictation, line, quote):
+        """The found contradiction is a must-act item quoting it; the page's Sign sends nothing; Sign by hand 409."""
+        detail = self.detail(dictation)
+        items = [item for item in detail['review']['items'] if item['id'] == f'line:{line}']
+        self.assertEqual([item['label'] for item in items],
+                         [f"You dictated: '{quote}'. This line says: '{TREATMENT}'."], 'the found contradiction was dropped')
+        self.assertFalse(self.drawn(detail)['count']['signable'])
+        self.assertEqual(self.page(detail, {'kind': 'click', 'dataset': {'action': 'sign'}})['requests'], [])
+        self.assertEqual(self.sign(dictation).json()['details']['refusal'], 'open')
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())
+
+    def test_round4_lc41_by_the_pages_own_buttons_type_it_then_delete_in_its_own_item_keeps_the_later_finding(self):
+        from dictation.note import compose
+        from tests import test_dictation_sign_path as sign_path
+        dictation = self.made()
+        (a, _), (b, _), _ = self.findings(dictation)
+        line_a = f'fact:finding_treatment:{a}'
+        self.press(dictation, lambda d, label: d.get('item') == f'fact:finding_treatment:{b}' and label == f'Add: {TREATMENT}')
+        self.press(dictation, lambda d, label: d.get('fact') == line_a and label == f'Add: {TREATMENT}')
+        detail = self.detail(dictation)
+        detail, _page = sign_path.SignPathTests.checked(self, dictation, detail, self.drawn(detail))  # C1: all agree
+        self.assertEqual(self.line_items(dictation), [])
+        self.press(dictation, lambda d, label: d.get('fact') == f'fact:cartilage_grade:{a}' and d.get('choice') == 'typed',
+                   typed='Grade two softening.')
+        detail = self.detail(dictation)
+        sign_path.SignPathTests.checked(self, dictation, detail, self.drawn(detail), {line_a: 'trimmed with a shaver'})
+        typed = [s.id for item in compose.load(dictation).evaluation.sections['findings'] if item.id == a
+                 for s in item.sentences if s.kind == 'typed']
+        self.press(dictation, lambda d, label: d.get('action') == 'delete-sentence' and d.get('sentence') == typed[0])
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done', 'C1 is current again')
+        self.assertNotSignable(dictation, line_a, 'trimmed with a shaver')
+        self.assertEqual(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_LINES).count(), 2)
+
+    def test_round4_sign41_an_edit_of_its_own_item_undone_or_made_right_after_the_finding_never_clears_it(self):
+        dictation = self.made()
+        (a, [a1]), (b, _), _ = self.findings(dictation)
+        line_a = f'fact:finding_treatment:{a}'
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': a, 'answer': 'not_done'})
+        rim = 'Medial meniscus, a posterior horn tear, trimmed with a shaver to a stable rim.'
+        self.act(dictation, {'op': 'edit', 'sentence': a1, 'text': rim})
+        self.assertEqual(self.checked(dictation)['open_count'], 0)  # C1: the reader missed it
+        self.act(dictation, {'op': 'edit', 'sentence': a1, 'text': rim.replace('horn tear', 'horn flap tear')})
+        self.assertEqual(self.checked(dictation, {line_a: 'trimmed with a shaver'})['open_count'], 1)  # C2: found
+        self.act(dictation, {'op': 'edit', 'sentence': a1, 'text': rim})  # his edit undone: C1's text again
+        self.assertNotSignable(dictation, line_a, 'trimmed with a shaver')
+        # the second shape: any edit of its own item right after the finding, then a check of the new text that agrees
+        self.act(dictation, {'op': 'edit', 'sentence': a1, 'text': rim.replace('stable rim', 'stable, smooth rim')})
+        self.assertEqual(self.line_items(dictation)[0]['id'], f'line:{line_a}', 'dropped at once by the edit')
+        self.checked(dictation)
+        self.assertNotSignable(dictation, line_a, 'trimmed with a shaver')
+
+    def test_round4_sign42_a_note_quote_corrected_away_is_said_as_such_and_still_asks_his_answer(self):
+        from dictation.note import compose
+        dictation = self.made()
+        (_a, _), (b, _), _ = self.findings(dictation)
+        line_b = f'fact:finding_treatment:{b}'
+        ebl = compose.load(dictation).evaluation.sections['ebl'][0].sentences[0].id
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
+        self.act(dictation, {'op': 'edit', 'sentence': ebl, 'text': 'The lateral tear was trimmed as well.'})
+        self.checked(dictation, {line_b: 'The lateral tear was trimmed as well.'})
+        self.act(dictation, {'op': 'edit', 'sentence': ebl, 'text': 'Minimal blood loss.'})  # he corrects the sentence
+        detail = self.detail(dictation)
+        self.assertNotIn('The lateral tear was trimmed as well.', detail['review']['shown_text'])
+        [item] = [item for item in detail['review']['items'] if item['kind'] == 'line']
+        self.assertEqual((item['label'], item['detail']),
+                         ("Your note said: 'The lateral tear was trimmed as well.'. It no longer does. "
+                          f"This line says: '{TREATMENT}'.", 'Findings, item 2'))
+        self.assertEqual(self.sign(dictation).json()['details']['refusal'], 'open')  # D619 (1): his answer first
+        keep = next(choice['op'] for choice in item['choices'] if choice['choice'] == 'line_keep')
+        self.act(dictation, keep)
+        self.checked(dictation)
+        self.assertEqual(self.sign(dictation).status_code, 200)
+
+    def test_round4_sign43_lc42_two_lines_of_one_text_not_checked_are_told_apart_by_their_finding(self):
+        dictation = self.made()
+        (a, _), (b, _), _ = self.findings(dictation)
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': a, 'answer': 'not_done'})
+        self.checked(dictation, answer='this is not the answer shape')  # the check could not be read
+        self.assertEqual([(item['id'], item['label'], item['detail']) for item in self.line_items(dictation)],
+                         [(f'line:fact:finding_treatment:{a}', LINE_NOT_CHECKED, 'Findings, item 1'),
+                          (f'line:fact:finding_treatment:{b}', LINE_NOT_CHECKED, 'Findings, item 2')])
+
+    def test_round4_lc43_remove_of_a_sections_line_asks_no_second_check(self):
+        dictation = self.made()
+        (_a, _), (b, _), _ = self.findings(dictation)
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
+        self.act(dictation, {'op': 'fact', 'fact': 'assistants', 'item': '', 'answer': 'not_applicable'})
+        review = self.checked(dictation, {'fact:assistants:': 'No assistant'})
+        remove = next(choice['op'] for item in review['items'] if item['id'] == 'line:fact:assistants:'
+                      for choice in item['choices'] if choice['choice'] == 'line_remove')
+        self.act(dictation, remove)
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done')
+        self.assertEqual(self.sign(dictation).status_code, 200)
+        self.assertEqual(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_LINES).count(), 1)
+
+
+LINE_NOT_CHECKED = f"This line could not be checked against your dictation. This line says: '{TREATMENT}'."
 for _name in [name for name in dir(template_sign.TemplateSignTests) if name.startswith('test_')]:
-    if not _name.startswith('test_attack_'):
+    if not _name.startswith(('test_attack_', 'test_round4_')):
         setattr(LineCheckAttackTests, _name, None)
