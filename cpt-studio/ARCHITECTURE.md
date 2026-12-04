@@ -739,11 +739,14 @@ draws through the registry (`bulk.js`; `app.js`'s registry api takes its FormDat
 polls), sends at most one file a second (nginx's upload zone), and keeps its batch - its id, practice and person, each
 file's attempt key, state and insurance under a fingerprint, never a name - in the tab's session storage through a
 sign-in, under one key a person (a batch of another practice kept for when it is the person's again). A read is applied
-only when it is the newest one asked; the list of dates to confirm is drawn when the view opens and after the person's
-own Confirm, a person's act on a row changes it in place, and a Confirm sends exactly what the rows drawn show at the
-click, read from the page (REFUTE-3's PAGE-1); the upper part is drawn in parts, a part only when its markup changed,
-the focus kept and the list held in its place on the screen. The list shows the person's own waiting documents first,
-says how many wait in all and reaches the others by their batch.
+only when it is the newest one asked, and writes words only in places whose room was set when they were drawn; the
+page uploads, shows each file's progress and offers Stop, nothing else (the lead's D630). A date the readings could not
+settle is given on the document's own page: `GET /api/encounters/<id>` carries `date_read` for a batch's document
+(`bulk.date_read_json`: where a settled date came from, or why it waits and what the readings offer; null for any other
+document), `bulk.js` draws its "Needs your date" card into the review column through the registry's part, and the card's
+acts are `POST /api/bulk/dates`'s confirm, leave out and read again, one document an act. `GET /api/bulk` without a
+batch serves no document: how many of the practice's wait for a person's date, and the person's batches going; the
+documents list's status filter takes `needs_date` (Need your date).
 
 ## 6. Security
 

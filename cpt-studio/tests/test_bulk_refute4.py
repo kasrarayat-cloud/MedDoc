@@ -281,7 +281,8 @@ class BatchStopTests(DatesCase):
         self.run_dates()
         answer = self.confirm([{'id': str(waiting.pk), 'stop': True}]).json()['results'][0]
         self.assertEqual(answer['outcome'], 'refused')
-        self.assertIn('Leave it out', answer['error'], 'told it was not being read any more, and not how to end it')
+        # (the lead's D630: ended on its own page, by Don't code it)
+        self.assertIn('Don\'t code it', answer['error'], 'told it was not being read any more, and not how to end it')
         self.assertEqual(answer['error'], bulk.ERRORS['waits_for_person'])
 
 

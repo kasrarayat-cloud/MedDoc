@@ -4,15 +4,15 @@ caller's active membership - another practice's document is refused as one no lo
 every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_view).
 
     GET  /api/bulk[?batch=<uuid>[&workspace=<uuid>]]
-                                    any member: the practice's bulk documents - with batch, that batch's in every state
-                                    (its progress; workspace: the practice it was started in, the member's own), else
-                                    those waiting for a person's date (NEEDS_DATE: the compact list, the member's own
-                                    first) with how many wait in all (needs_date) and the batches they are in - oldest
-                                    first, at most bulk.LIST_LIMIT, each with where its date came from or what the
-                                    reading found (bulk.row_json). A read of PHI (titles, the note's quotes): recorded as
-                                    member.list, naming the documents shown, before it is served. Documents left in
-                                    READING with no date job are first moved to NEEDS_DATE (bulk.sweep, this practice's
-                                    only).
+                                    any member: with batch, that batch's documents in every state (its progress;
+                                    workspace: the practice it was started in, the member's own) - oldest first, at most
+                                    bulk.LIST_LIMIT, each with where its date came from or what the reading found
+                                    (bulk.row_json); without, no document at all - how many of the practice's documents
+                                    wait for a person's date (needs_date: each is given it on its own page, the lead's
+                                    D630) and the person's batches going. Every read recorded as member.list, naming the
+                                    documents shown (a read of PHI: titles, the note's quotes), before it is served.
+                                    Documents left in READING with no date job are first moved to NEEDS_DATE
+                                    (bulk.sweep, this practice's only).
     POST /api/bulk/dates            an owner or reviewer, a person (an automated account is refused 403: these are
                                     the dates the reads could not settle): {items: [{id, service_date: "YYYY-MM-DD"} | {id,
                                     leave_out: true} | {id, read_again: true} | {id, stop: true}]}, each on its own
@@ -72,22 +72,22 @@ def bulk_list(request):
         membership = _member_of(request.user, named[0])
     bulk.sweep(membership.workspace_id)
     as_of = timezone.now()
-    rows = bulk.list_rows(membership, batch, user=request.user)
+    rows = bulk.list_rows(membership, batch, user=request.user) if batch is not None else []
     shown = [row['id'] for row in rows]
     filters = {'list': BULK_LIST}
     if batch is not None:
         filters['batch'] = str(batch)
     _recorded(request, read_audit.MEMBER_LIST, workspace_id=membership.workspace_id, encounter_ids=shown,
               count=len(shown), as_of=as_of, filters=filters)
-    if batch is None:  # every document waiting in the practice, and the batches they are in (REFUTE-3's PAGE-5)
-        waiting, batches = bulk.waiting(membership, request.user)
-    else:
-        waiting, batches = sum(1 for row in rows if row['state'] == bulk.NEEDS_DATE), []
+    # how many wait for a person's date: the practice's (each on its own page, the documents list showing just those),
+    # or the batch's
+    waiting = (bulk.waiting(membership) if batch is None
+               else sum(1 for row in rows if row['state'] == bulk.NEEDS_DATE))
     # the list's every read (one batch's or all) names the person's batches a Stop still reaches, in every practice where
     # they may stop them, so a page that holds none of its own offers their Stop from the server (D612's fourth
     # principle; REFUTE-5's R5-MONEY-1, REFUTE-6's R6-MONEY-2); a batch's own read in its practice does not
     going = [] if named else bulk.going(request.user)
-    return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'batches': batches, 'going': going,
+    return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'going': going,
                                            'limit': bulk.LIST_LIMIT,
                                            'batch': str(batch) if batch is not None else None}, membership))
 

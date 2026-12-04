@@ -180,7 +180,8 @@ def encounter_json() -> dict:
                      'generated_at': '2026-11-20T07:54:30Z', 'download_url': f'/api/reports/{PDF_ID}/download',
                      'current': True}],
         'activity': [{'at': '2026-11-20T07:52:10Z', 'text': 'Review agent approved L1 43239.'}],
-        'service_date_corrected': None, 'can_correct_date': False}
+        'service_date_corrected': None, 'can_correct_date': False,
+        'date_read': None}  # the bulk upload's (the lead's D630): a batch's document's date, null for any other
 
 
 def pdf_bytes(*pages, **info) -> bytes:

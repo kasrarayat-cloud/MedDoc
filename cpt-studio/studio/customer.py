@@ -252,6 +252,10 @@ def live(queryset):
 # at each install, so none exists afterwards) is counted under none of the states and found by no state filter, as the
 # queue leaves it out; the state sort puts it last.
 COUNT_STATES = tuple(STATE_LABELS)  # processing ... no_codes, then earlier: the contract vocabulary's states, in its order
+# the documents list's filter: COUNT_STATES, and the bulk upload's documents waiting for a person's date - each given it
+# on its own page, the list showing just those ("Need your date": the lead's D630); counted with no round ('earlier')
+# as before, never in the session's counts
+FILTER_STATES = (*COUNT_STATES, bulk.NEEDS_DATE)
 
 
 def _round_probe():
@@ -497,11 +501,13 @@ def finished_since(queryset, since):
 
 
 def with_state(queryset, name):
-    """``queryset`` of encounters limited to those whose list row shows the state ``name`` (one of COUNT_STATES): no
-    coding round for 'earlier', else the stored state ``name`` and a round - the queue's own rule (in_queue) for each
-    of its states."""
+    """``queryset`` of encounters limited to those whose list row shows the state ``name`` (one of FILTER_STATES): no
+    coding round for 'earlier' - and for a bulk document waiting for a person's date, that stored state too - else the
+    stored state ``name`` and a round - the queue's own rule (in_queue) for each of its states."""
     if name == EARLIER:
         return queryset.alias(state_round=_round_probe()).filter(state_round__isnull=True)
+    if name == bulk.NEEDS_DATE:
+        return queryset.filter(state=name).alias(state_round=_round_probe()).filter(state_round__isnull=True)
     return queryset.filter(state=name).alias(state_round=_round_probe()).filter(state_round__isnull=False)
 
 
@@ -619,11 +625,11 @@ def list_page(membership, which, before=None, *, since=None, state=None, sort=DE
     the cursor the page starts after (None: the first page; never for recent) - both read by the API before this, which
     refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or None}.
     Release 4 (lane SV): ``since``, the member's previous sign-in, bounds list=finished (None: an empty list); for the
-    documents list, ``state`` (None, or one of COUNT_STATES) filters it and ``sort`` (one of LIST_SORTS) orders it; a
+    documents list, ``state`` (None, or one of FILTER_STATES) filters it and ``sort`` (one of LIST_SORTS) orders it; a
     later sorted page starts after ``position``, sorted_position's reading of ``before`` (read here when not given).
     With neither, a page is read exactly as release 3 reads it."""
     sort = sort or DEFAULT_SORT
-    if (which not in LIST_NAMES or sort not in LIST_SORTS or (state is not None and state not in COUNT_STATES)
+    if (which not in LIST_NAMES or sort not in LIST_SORTS or (state is not None and state not in FILTER_STATES)
             or ((state is not None or sort != DEFAULT_SORT) and which != LIST_DOCUMENTS)):
         raise ValueError('list_page is given a list, a filter and a sort the API has read.')
     if before is not None and (which == LIST_RECENT or (paging.parse(before) is None if sort == DEFAULT_SORT
@@ -2303,6 +2309,10 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'reports': reports_json(encounter, round_, decided),
         'activity': activity_json(encounter, read),
         'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),
+        # the bulk upload's date (the lead's D630, the owner's D566): where a settled one came from - the reads that
+        # agreed, with the note's words - or, while it waits for a person, why and what the readings offer: its own
+        # page's "Needs your date" card (bulk.js) reads it; none for a document of a single upload
+        'date_read': bulk.date_read_json(encounter) if bulk.is_bulk(encounter) else None,
         # the correction goes into the next round, which codes the latest round's revision (D-X-64): an earlier review
         # has none, and lane A's endpoint refuses it there (decisions.record_changes; refutation round 1, truth-1)
         'can_correct_date': can_review and icd10_on and round_ is not None and not running,

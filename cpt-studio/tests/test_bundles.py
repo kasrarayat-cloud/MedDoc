@@ -264,6 +264,7 @@ RELEASE_3_DOCUMENT = ['id', 'title', 'created_at', 'updated_at', 'state', 'state
                       'readiness', 'reports', 'activity', 'service_date_corrected', 'can_correct_date']
 RELEASE_3_ROUND = ['number', 'trigger', 'finished_at', 'automatic', 'found_used']
 RELEASE_4_ROUND = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: added to the document's round block
+LATER_DOCUMENT = ('date_read',)  # the bulk upload (the lead's D630): added to the document block
 
 
 def release_3_files(enc, membership, now) -> list:
@@ -274,6 +275,8 @@ def release_3_files(enc, membership, now) -> list:
     3's own keys (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND), so a key added later fails here instead."""
     record = record_bundle.record_json(enc, membership, now=now)
     record.pop('notice')
+    for key in LATER_DOCUMENT:
+        del record['document'][key]
     round_ = record['document']['round']
     if round_ is not None:
         for key in RELEASE_4_ROUND:
@@ -328,6 +331,8 @@ class BundleCapLineTests(BundleCase, TestCase):
         self.assertEqual(list(served_round), RELEASE_3_ROUND + list(RELEASE_4_ROUND))
         self.assertEqual({key: served_round[key] for key in RELEASE_4_ROUND},
                          {'icd10': False, 'date_correction': False})
+        # the bulk upload's date_read (the lead's D630) served too - null for a single upload's document - and set aside
+        self.assertIsNone(json.loads(unzip(served)['record.json'])['document']['date_read'])
         # the control: written out here with the line's two entries, the zip is the served bundle byte for byte
         lined = record_bundle.document_files(enc) + [
             ('record.json', (json.dumps(record_bundle.record_json(enc, self.membership(), now=moment), indent=1,

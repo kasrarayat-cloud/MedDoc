@@ -36,7 +36,8 @@ NOT_FOUND = {'date': None, 'quote': None, 'page': None}
 NOTHING_TO_STOP = 'Nothing is running to stop.'
 # a batch's Stop that reached no file, recorded all the same (repair 7: D626 (C), REFUTE-7's R7-READS-3)
 BATCH_NOTHING_RUNNING = 'Nothing of this batch was being read or coded, and it takes no more files.'
-WAITS_FOR_PERSON = 'Nothing runs for this document: it waits for its date of service. Leave it out to end it.'
+WAITS_FOR_PERSON = ('Nothing runs for this document: it waits for its date of service. Choose Don\'t code it on its page '
+                    'to end it.')  # (the lead's D630: ended on its own page)
 STOPPING_SENTENCE = 'Stopping. A step that is already running finishes; nothing after it starts.'  # app.js's own
 
 

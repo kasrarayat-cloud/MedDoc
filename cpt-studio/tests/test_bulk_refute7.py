@@ -26,8 +26,8 @@ BATCH_STOPPED_SENTENCE = ('This batch was stopped, so this file was not uploaded
                           'as a new batch.')
 NOTHING_RUNNING = 'Nothing of this batch was being read or coded, and it takes no more files.'
 BATCH_ACCESS = 'This batch is in a practice where you are no longer a member, so it could not be stopped from here.'
-STOPPED_PAGE = ('Reading the date of service of this note was stopped. Read it again, or enter the date, under Upload '
-                'many, in Dates to confirm; coding starts once a date is confirmed.')
+STOPPED_PAGE = ('Reading the date of service of this note was stopped. Read it again, or give its date, under Needs your '
+                'date; coding starts once a date is given.')  # (the lead's D630: given on its own page)
 CLOSED_PAGE = 'This practice is closed, so no coding can be started. Its documents can still be read.'
 
 
@@ -87,17 +87,19 @@ class GoingToldApartTests(StopCase):
     2026: 3 being read.') - the server sent their start to the second, but nothing else to tell them apart - and the
     Stop meant for one stopped the other."""
 
-    def test_two_batches_of_one_day_are_told_apart_by_their_start_their_files_and_their_names(self):
+    def test_two_batches_of_one_day_are_told_apart_by_their_start_and_their_files_never_their_titles(self):
         early, late = uuid.uuid4(), uuid.uuid4()
         first = [self.uploaded(visit(50 + n), batch=early, name=f'early-{n}.pdf') for n in range(3)]
         for n, doc in enumerate(first):  # earlier today, a second apart: the next batch may start
             Encounter.objects.filter(pk=doc.pk).update(created_at=timezone.now() - timedelta(hours=2) + timedelta(seconds=n))
         second = [self.uploaded(visit(60 + n), batch=late, name=f'late-{n}.pdf') for n in range(4)]
         going = {item['batch']: item for item in self.client.get('/api/bulk').json()['going']}
-        titles = lambda docs: [Encounter.objects.get(pk=doc.pk).title for doc in docs]
-        self.assertEqual((going[str(early)].get('total'), going[str(early)].get('names')), (3, titles(first)),
-                         'a going batch names neither how many files it holds nor which')
-        self.assertEqual((going[str(late)].get('total'), going[str(late)].get('names')), (4, titles(second)[:3]))
+        # how many files each holds - never their titles (REFUTE-8's R8-MONEY-1: another practice's titles were served
+        # unrecorded)
+        self.assertEqual((going[str(early)].get('total'), going[str(late)].get('total')), (3, 4),
+                         'a going batch does not say how many files it holds')
+        self.assertFalse(any('names' in item for item in going.values()))
+        self.assertNotIn(Encounter.objects.get(pk=second[0].pk).title, str(going))
         self.assertNotEqual(going[str(early)]['since'][:16], going[str(late)]['since'][:16])
 
 

@@ -309,7 +309,7 @@ def _cursor_read(raw):
 def _list_asked(request):
     """(the list a GET /api/encounters asks for, its cursor or None, its state filter or None, its sort or None);
     ApiError 400 for anything else - a list not served, a parameter given twice, a cursor that is no cursor of this
-    API, or a cursor on the recent five. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.COUNT_STATES) and
+    API, or a cursor on the recent five. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.FILTER_STATES) and
     ``sort`` (one of customer.LIST_SORTS) are the documents list's alone - an unknown or empty one, or either on another
     list, answers LIST_UNKNOWN - and a sorted list's cursor is one its sort writes (customer.read_sorted_cursor's form:
     the row it names is read by the view, sorted_position)."""
@@ -319,7 +319,7 @@ def _list_asked(request):
         raise ApiError(400, LIST_UNKNOWN)
     which = names[0] if names else customer.LIST_DOCUMENTS
     if (len(states) > 1 or len(sorts) > 1 or ((states or sorts) and which != customer.LIST_DOCUMENTS)
-            or (states and states[0] not in customer.COUNT_STATES) or (sorts and sorts[0] not in customer.LIST_SORTS)):
+            or (states and states[0] not in customer.FILTER_STATES) or (sorts and sorts[0] not in customer.LIST_SORTS)):
         raise ApiError(400, LIST_UNKNOWN)
     state, sort = (states[0] if states else None), (sorts[0] if sorts else None)
     if not cursors:

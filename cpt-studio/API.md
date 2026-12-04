@@ -78,7 +78,9 @@ reload by the client header (below) before any of these is read, so it never rea
   service; its progress is `queued` and busy, its Stop offered to an owner or reviewer: REFUTE-3's Q3-S1),
   `needs_date` (Date of service needed) and `left_out` (Left out: not coded) - both `earlier` in progress, nothing
   offered, Review again refused `409`. The session's counts, the list's
-  state filter and its state sort count such a document among those with no round (`earlier`).
+  state filter and its state sort count such a document among those with no round (`earlier`); the documents list's
+  filter also takes `needs_date` alone ("Need your date": the lead's D630 - each such document is given its date on
+  its own page).
 - `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `answering` (release 3:
   the codes and the second check are in, and the coding review looks for the answers to its questions in the
   document), `done`, `failed`, `stopped`, `earlier`.
@@ -154,7 +156,8 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
   running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
 - `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
-  whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it.
+  whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it -
+  or `needs_date` (the lead's D630): only a batch's documents waiting for a person's date, its total theirs.
 - `sort` (release 4; the documents list only): `-uploaded` (the default: today's order), `uploaded` (its exact
   reverse), `title`, `-title`, `state`, `-state`, `service_date`, `-service_date`. The title is compared lower-cased,
   in code point order; the state by the label the page shows (Could not finish, Earlier review, Needs your review,
@@ -249,20 +252,18 @@ answers `429 rate_limited` with the seconds to wait, before the file is read and
 
 ### `GET /api/bulk[?batch=<uuid>[&workspace=<uuid>]]` (any member)
 
-The practice's bulk documents, at most 200: with `batch`, that batch's in every state, oldest first (the page's
-progress; with `workspace`, the practice the batch was started in - the member's active membership of it, any role,
-else `403` - whichever practice is the session's now: REFUTE-3's R3-ACCESS-3); else those waiting for a person's date
-(`needs_date`), the member's own first, then the others, oldest first (R3-ACCESS-1). `{"documents": [row],
-"needs_date": n, "batches": [{batch, waiting, mine, since}], "limit": 200, "batch": <uuid or null>, "workspace": <the
-practice's id>}`: without `batch`, `needs_date` counts every document waiting in the practice, whether listed or not,
-and `batches` names the batches they are in (the member's own first, at most 50) - so a list that shows fewer than wait
-says so, and the page reaches the others by their batch (PAGE-5); with `batch`, `needs_date` counts that batch's and
-`batches` is empty. Without `workspace` (the list's every read, of one batch or all), `going` names the member's own
+With `batch`, that batch's documents in every state, oldest first, at most 200 (the page's progress; with
+`workspace`, the practice the batch was started in - the member's active membership of it, any role, else `403` -
+whichever practice is the session's now: REFUTE-3's R3-ACCESS-3). Without, no document at all (the lead's D630: a
+document waiting for a person's date is given it on its own page, and the documents list shows just those with
+`state=needs_date`). `{"documents": [row], "needs_date": n, "limit": 200, "batch": <uuid or null>, "workspace": <the
+practice's id>}`: without `batch`, `needs_date` counts every document waiting for a person's date in the practice; with
+`batch`, that batch's. Without `workspace` (every read, of one batch or none), `going` names the member's own
 batches a Stop still reaches - a file of it being read for its date, its coding review queued or running, or held for a
 paused reading - in every practice where they are an active owner or reviewer, the session's or another (REFUTE-6's
-R6-MONEY-2): `[{batch, since, files, reading, coding, held, total, names, workspace, practice}]` - `since` the batch's
-first file to the second, `total` every file of it, `names` the first three, so two batches of one day are told apart
-(D626 (C); REFUTE-7's R7-MONEY-2) - oldest first, at most 50 - so a page
+R6-MONEY-2): `[{batch, since, files, reading, coding, held, total, workspace, practice}]` - `since` the batch's
+first file to the second, `total` every file of it, so two batches of one day are told apart (D626 (C); REFUTE-7's
+R7-MONEY-2) and never a file's title (REFUTE-8's R8-MONEY-1) - oldest first, at most 50 - so a page
 that holds no batch of its own (a reload, another tab, a sign-in, a session moved to another practice) offers their
 Stop from the server (D612's fourth principle; REFUTE-5's R5-MONEY-1); a batch's own read in its practice gives `[]`. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
 `service_date_corrected` - the date corrected on the document, the one coding uses, PAGE-11 -, `insurance`,
@@ -286,9 +287,11 @@ outcome known waits for an operator's reconcile, never sent again before it (`ch
 referee's pick (or the date both reads gave, both their guards
 passed, `b` not naming it another event's) to confirm with one click (`suggested`, with its words and `why`), and the
 reads' own dates with their words (`found`: `read` `a`, `b`, or `ab` for a date both gave; `event` and
-`this_encounter`, what `b` said of its date's event). A batch id that is not one UUID, or a `workspace` without one,
-answers `400`. Recorded as `member.list` naming the
-documents shown, filters `{"list": "bulk"}` (and `batch`). A document left reading with no read queued or running (a
+`this_encounter`, what `b` said of its date's event); a held document of a closed practice waits `closed` (REFUTE-8's
+R8-READS-4). A batch id that is not one UUID, or a `workspace` without one, answers `400`. Recorded as `member.list`
+naming the documents shown (none without `batch`), filters `{"list": "bulk"}` (and `batch`). A document's own page
+(`GET /api/encounters/<id>`) carries the same `date` as `date_read` for a batch's document (`null` for any other): its
+"Needs your date" card (D630) gives a waiting one its date through `POST /api/bulk/dates`, one document at a time. A document left reading with no read queued or running (a
 Stop, an expired queue) is first moved to `needs_date`.
 
 ### `POST /api/bulk/dates` (owner or reviewer, a person)

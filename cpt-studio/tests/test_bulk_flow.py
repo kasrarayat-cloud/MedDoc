@@ -727,14 +727,17 @@ class CustomerTests(BulkCase):
         listing = self.client.get('/api/bulk')
         self.assertEqual(listing.status_code, 200)
         body = listing.json()
-        self.assertEqual([row['id'] for row in body['documents']], [str(waiting.pk)])
-        self.assertEqual((body['needs_date'], body['workspace']), (1, str(self.ws.pk)))
-        row = body['documents'][0]
+        # the practice's waiting documents: how many, never a list (the lead's D630: each given its date on its own page)
+        self.assertEqual((body['documents'], body['needs_date'], body['workspace']), ([], 1, str(self.ws.pk)))
+        record = models.AccessRecord.objects.filter(view='member.list').latest('created_at')
+        self.assertEqual((record.encounter_ids, record.filters), ([], {'list': 'bulk'}))
+        batch = self.client.get(f'/api/bulk?batch={self.batch}').json()
+        row = batch['documents'][0]
         self.assertEqual((row['state'], row['date']['reason'], row['date']['source'], row['date']['reads']),
                          (bulk.NEEDS_DATE, 'no_date', None, []))
         record = models.AccessRecord.objects.filter(view='member.list').latest('created_at')
-        self.assertEqual((record.encounter_ids, record.filters), ([str(waiting.pk)], {'list': 'bulk'}))
-        batch = self.client.get(f'/api/bulk?batch={self.batch}').json()
+        self.assertEqual((record.encounter_ids, record.filters), ([str(waiting.pk), str(settled.pk)],
+                                                                   {'list': 'bulk', 'batch': str(self.batch)}))
         self.assertEqual([row['id'] for row in batch['documents']], [str(waiting.pk), str(settled.pk)])
         self.assertEqual(batch['documents'][1]['state'], state.PROCESSING)
         self.assertEqual(batch['documents'][1]['date'], {'source': bulk.AGREED, 'quote': f'DOS: {SEEN_US}', 'page': 1,
@@ -747,7 +750,8 @@ class CustomerTests(BulkCase):
     def test_reading_the_list_moves_a_document_left_reading_to_wait_for_a_person(self):
         enc = self.uploaded(UNLABELLED)
         Job.objects.filter(encounter=enc).update(state=Job.CANCELLED)
-        rows = self.client.get('/api/bulk').json()['documents']
+        self.assertEqual(self.client.get('/api/bulk').json()['needs_date'], 1)  # the practice's read moves it first
+        rows = self.client.get(f'/api/bulk?batch={self.batch}').json()['documents']
         self.assertEqual([(row['id'], row['state']) for row in rows], [(str(enc.pk), bulk.NEEDS_DATE)])
 
 

@@ -21,7 +21,8 @@ row first, a provider slot, the run reserved before any network I/O), each a Pro
 (dates.PURPOSES), counted on the console's Spending page, audited and never sent twice. The date settles with no person
 when A and B agree on a plausible date B names this encounter's (source AGREED), or when C is sure of a plausible date A
 or B gave (source REFEREE); else the document waits in NEEDS_DATE for a person's one click (confirm): C's pick
-prefilled, A's and B's beside it, a typed date always, Leave out.
+prefilled, A's and B's beside it, a typed date always, Don't code it - on the document's own page, one document at a
+time (the lead's D630: its "Needs your date" card; bulk.js).
 Settling writes Encounter.user_values' service_date (the upload's own key: every round's context reads it) and
 DATE_READ_KEY (where it came from: the source, the reads that agreed, the words that state the date, never shown to
 anyone but the practice), then starts round 1 (trigger upload) inside billing.restart_guard - the account first, then
@@ -60,7 +61,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Case, Count, Exists, IntegerField, Max, Min, OuterRef, Q, Value, When
+from django.db.models import Count, Exists, Min, OuterRef, Q
 from django.db.models.fields.json import KT
 from django.utils import timezone
 
@@ -80,8 +81,9 @@ WAITING = (READING, NEEDS_DATE)  # what the practice's list of bulk documents sh
 LABELS = {READING: 'Reading the date of service', NEEDS_DATE: 'Date of service needed', LEFT_OUT: 'Left out: not coded'}
 MESSAGES = {
     READING: 'The date of service is being read from the note. Coding starts as soon as it is known.',
-    NEEDS_DATE: ('The date of service could not be read from this note for certain. Confirm it under Upload many, in '
-                 'Dates to confirm; coding starts once it is confirmed.'),
+    # the lead's D630: a date the readings could not settle is given on the document's own page, never in a list
+    NEEDS_DATE: ('The date of service could not be read from this note for certain. A person who reviews in this '
+                 'practice gives it on this page, under Needs your date; coding starts once they do.'),
     LEFT_OUT: 'This file was left out when its date of service was asked for, so it is not coded.',
 }
 BLOCKERS = {READING: 'The coding review has not started: the date of service is being read.',
@@ -92,15 +94,15 @@ BLOCKERS = {READING: 'The coding review has not started: the date of service is 
 # could stop it)
 HELD_MESSAGE = ('Reading dates is paused on this installation. Once it resumes, the date of service of this document is '
                 'read again, and its coding starts if the readings settle it. Stop it to keep that from happening; or '
-                'confirm its date, or leave it out, under Upload many, in Dates to confirm.')
+                'give its date, or choose Don\'t code it, under Needs your date.')
 HELD_BLOCKER = 'The coding review has not started: reading the date of service is paused on this installation.'
 # a file whose date reading the person stopped (REFUTE-7's R7-READS-7)
-STOPPED_MESSAGE = ('Reading the date of service of this note was stopped. Read it again, or enter the date, under Upload '
-                   'many, in Dates to confirm; coding starts once a date is confirmed.')
+STOPPED_MESSAGE = ('Reading the date of service of this note was stopped. Read it again, or give its date, under Needs '
+                   'your date; coding starts once a date is given.')
 DATE_JOB = jobs.DATE  # Job.kind of the date stage (studio.jobs.STAGES)
 # a retry (Review again) of a bulk upload with no round is refused: it is coded once its date is known
 RETRY_REFUSED = {READING: 'The date of service of this document is still being read. Coding starts once it is known.',
-                 NEEDS_DATE: 'Confirm the date of service of this document first, under Upload many.',
+                 NEEDS_DATE: 'Give the date of service of this document first, under Needs your date.',
                  LEFT_OUT: 'This file was left out, so it is not coded. Upload it again to code it.'}
 DATE_READER, DATE_VIEWER, DATE_REFEREE = dates.DATE_READER, dates.DATE_VIEWER, dates.DATE_REFEREE  # the three reads
 DATE_PURPOSES = dates.PURPOSES
@@ -112,7 +114,7 @@ SOURCES = (AGREED, REFEREE, PERSON)
 LEFT_OUT_EVENT = billing.LEFT_OUT_EVENT  # read by studio.billing's hold (_held_documents): it ends the hold
 READ_EVENT, NEEDED_EVENT, QUEUED_EVENT = 'encounter.service_date_read', 'encounter.service_date_needed', 'bulk.date_queued'
 AGAIN_EVENT = 'bulk.date_read_again'  # a document's date read again: a person's request, or a hold released
-LIST_LIMIT = 200  # the documents one read of the list names (the compact list, a batch's progress)
+LIST_LIMIT = 200  # the documents one read of a batch names (its progress)
 CONFIRM_LIMIT = 200  # the items one confirm takes
 # How long the batch's own work - a date job, and a document's first round started from its date - may wait in the
 # queue before it expires (studio.jobs.QUEUE_DEADLINE, 120 minutes, is a single upload's): a batch of 200 is 200 date
@@ -128,7 +130,7 @@ WAIT_REASONS = dates.WAIT_REASONS + SEND_REASONS
 # a read refused for one of these sends nothing more: the next would be refused the same way
 STOPPING = ('stopped', 'hold', 'unavailable', 'ceiling', 'document', 'storage')
 # REFUTE-3's R3-DATE-2, Q3-T1 and Q3-R1: a document whose reads were not made, or not answered, for one of these may
-# have them made again - a person's request (Read again, under Upload many), or, for a standing hold, by itself once the
+# have them made again - a person's request (Read again, on the document's own page), or, for a standing hold, by itself once the
 # hold is released (read_held_again, at every tick) - so a hold, an outage, a busy provider or a dead worker never hands
 # a batch's dates to a person for good. A read already answered is read again as it stands (never sent again); a send
 # refused before (busy, a hold's refusal, failed, declined) is sent again by that request - a person's Read again, or the
@@ -145,22 +147,24 @@ AGAIN_KEY, HELD_KEY = 'again', 'held'  # a read-again date job's key: date:<enco
 STOP_STOPPED, STOP_STOPPING = 'stopped', 'stopping'  # never STOPPING: that name is the refusals that end a stage
 STOPPING_TEXT = 'Stopping. A step that is already running finishes; nothing after it starts.'  # = app.js's toast
 ERRORS = {
-    'not_waiting': 'This document is not waiting for its date of service any more. Reload the list.',
+    # (said on the document's own card, D630: its page read again shows where it stands)
+    'not_waiting': 'This document is not waiting for its date of service any more. Reload the page.',
     'date': 'Enter the date of service as a date (YYYY-MM-DD).',
     'future': 'A date of service cannot be later than today.',
     'early': 'A date of service before 2000 is not one this service codes. Check the date.',
     'shape': 'Send each item as {"id", "service_date"} or {"id", "leave_out": true}.',
     'closed': jobs.CLOSED_MESSAGE,
-    'not_again': 'This date cannot be read again: enter it, or leave the file out.',
+    'not_again': 'This date cannot be read again: enter it, or choose Don\'t code it.',
     'paused': 'Reading dates is paused on this installation. They are read again by themselves once it resumes.',
     # Read again while a hold stands, of a document the release does not read (stopped, busy, any reason but a hold):
     # nothing reads it by itself (REFUTE-6's R6-READS-1, R6-MONEY-3: the sentence above was said of them)
     'paused_again': ('Reading dates is paused on this installation, so this date was not read again. Press Read again '
                      'once reading resumes, or enter the date.'),
-    'not_reading': 'This document\'s date is not being read any more. Reload the list.',
+    'not_reading': 'This document\'s date is not being read any more. Reload the page.',
     # a Stop with nothing to stop, at every door - the document's, the batch's, the API's - in the same words (D612's
     # third principle; REFUTE-4's R4-QUEUE-2, REFUTE-5's R5-READS-5)
-    'waits_for_person': 'Nothing runs for this document: it waits for its date of service. Leave it out to end it.',
+    'waits_for_person': ('Nothing runs for this document: it waits for its date of service. Choose Don\'t code it on its '
+                         'page to end it.'),
     'nothing_to_stop': 'Nothing is running to stop.',
     'access': 'Your role in this practice no longer confirms dates, so nothing more was done.',
     # a batch's Stop whose files run where the person is no longer a member (REFUTE-6's R6-READS-3: "this practice" read
@@ -171,6 +175,9 @@ ERRORS = {
     # a batch's Stop that reached no file: recorded all the same, so the batch takes no more files (REFUTE-7's R7-READS-3:
     # "Nothing is running to stop." was said of a Stop that ended the batch's uploads)
     'batch_nothing_running': 'Nothing of this batch was being read or coded, and it takes no more files.',
+    # a batch whose files are all another person's: a Stop is the person's own batch's alone (stop_batch), so it stops
+    # nothing of it - said so (REFUTE-8's R8-READS-6: "nothing ... was being read" was said while its files were read)
+    'batch_person': 'This batch is another person\'s, so nothing of it was stopped.',
     # a file of the batch in a practice where the person's role no longer stops it - that practice named (REFUTE-7's
     # R7-MONEY-4: "this practice" read as the session's)
     'batch_role': 'Your role in {practice} no longer lets you stop this file, so nothing more was done.',
@@ -178,12 +185,13 @@ ERRORS = {
 # REFUTE-2's A1: the dates the reads could not settle are a person's to give - an automated account's confirm is refused
 PERSON_CONFIRMS_TEXT = ('A person confirms these dates: they are the ones the readings could not settle. Sign in as '
                         'yourself to confirm them.')
-REFUSED_TEXT = 'Upload many takes PDF files only. Upload a Word or text file on its own, with its date of service.'
+# (each short enough to be shown whole in a file's row on a phone: the lead's D629 (10), (11))
+REFUSED_TEXT = 'Upload many takes PDF files only: upload a Word or text file on its own.'
 # the batch's own sentences (studio.api answers them): its practice, its person, its size, one at a time
-BATCH_PRACTICE_TEXT = 'Upload many could not tell which practice this batch is for. Reload the page and upload again.'
+BATCH_PRACTICE_TEXT = 'Upload many could not tell this batch\'s practice. Reload the page and upload again.'
 BATCH_ACCESS_TEXT = ('You no longer have access to the practice this batch was started in, so no more of its files are '
                      'uploaded. The files not uploaded are listed.')
-BATCH_OTHER_PRACTICE_TEXT = 'This batch was started in another practice. Choose the files again to start a new batch.'
+BATCH_OTHER_PRACTICE_TEXT = 'This batch was started in another practice. Choose the files again.'
 BATCH_PERSON_TEXT = ('This batch was started by another person, so no file of it is uploaded under your name. Reload '
                      'the page and choose the files again to start your own batch.')
 BATCH_FULL_TEXT = 'A batch takes at most {limit} files. Upload the rest as another batch.'
@@ -350,10 +358,12 @@ def _settle_or_wait(job, encounter, value: str, source: dict, offered: dict) -> 
         settle(encounter, value, source, by=job.requested_by, job=job)
     except StopKept:  # the refutation's R5: a member's Stop asked for while the date was read is kept
         return _needs(encounter, 'stopped', offered=waiting, runs=runs)
-    except billing.Refused:
-        return _needs(encounter, 'billing', offered=waiting, runs=runs)
-    except jobs.Refused:
-        return _needs(encounter, 'not_started', offered=waiting, runs=runs)
+    except (billing.Refused, jobs.Refused) as exc:
+        # a Stop asked for meanwhile is said, whoever refused the start first (REFUTE-8's R8-MONEY-2: billing's guard
+        # refuses on entry, before settle's own look at the Stop, and the file was said to wait for billing alone)
+        refused = 'billing' if isinstance(exc, billing.Refused) else 'not_started'
+        reason = 'stopped' if _stop_asked(job, encounter) else refused
+        return _needs(encounter, reason, offered=waiting, runs=runs)
     except NotWaiting:
         return {'date': 'not_reading'}
     return {'date': 'settled', 'source': source['source']}
@@ -702,9 +712,11 @@ def stop_batch(batch, user, practices) -> list:
         elsewhere = _reachable(Encounter.objects.filter(
             created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True,
             **{f'user_values__{BATCH_KEY}': str(batch)}).exclude(workspace_id__in=practices)).exists()
-        reason = 'batch_access' if elsewhere else 'nothing_to_stop'
+        theirs = not elsewhere and not mine.exists() and Encounter.objects.filter(
+            workspace_id__in=practices, **{f'user_values__{BATCH_KEY}': str(batch)}).exists()
+        reason = 'batch_access' if elsewhere else 'batch_person' if theirs else 'nothing_to_stop'
         return [{'batch': str(batch), 'outcome': 'refused', 'reason': reason,
-                 'error': ERRORS['batch_access' if elsewhere else 'batch_nothing_running']}]
+                 'error': ERRORS['batch_nothing_running' if reason == 'nothing_to_stop' else reason]}]
     out = []
     for encounter in files:
         member = member_of(encounter.workspace_id)
@@ -721,8 +733,9 @@ def record_stop(batch, user) -> None:
     each practice where they are still an active owner or reviewer, whether or not a file of it is stored yet - read
     under their memberships' row locks and then the batch's lock, in the order intake takes them: a file inside intake
     meanwhile is stored first (and stopped by this Stop's own read of its files), every file after it refused (D621's
-    ninth principle, D626 (C); REFUTE-6's R6-MONEY-1, REFUTE-7's R7-READS-1). A person who no longer reviews anywhere
-    records nothing."""
+    ninth principle, D626 (C); REFUTE-6's R6-MONEY-1, REFUTE-7's R7-READS-1) - in the practices of its files once one is
+    stored (a batch is bound to its practice), never in one that holds none of it (REFUTE-8's R8-READS-7: every practice
+    of the person's trail carried the act). A person who no longer reviews anywhere records nothing."""
     memberships = list(models.Membership.objects.select_related('workspace').filter(
         user=user, active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER)).order_by('pk'))
     with transaction.atomic():
@@ -730,7 +743,12 @@ def record_stop(batch, user) -> None:
         if not still:
             return
         lock_batch(batch)
+        stored = set(Encounter.objects.filter(created_by_id=getattr(user, 'pk', None),
+                                              **{f'user_values__{BATCH_KEY}': str(batch)})
+                     .values_list('workspace_id', flat=True))
         for membership in still:
+            if stored and membership.workspace_id not in stored:
+                continue
             if not batch_stopped(membership.workspace_id, batch, user):
                 audit.record(membership.workspace, STOP_EVENT, actor=user, batch=str(batch))
 
@@ -765,9 +783,10 @@ def going(user) -> list:
     another practice, a batch still read in the first had no Stop anywhere), so a page that holds no batch of its own (a
     reload, another tab, a sign-in, Choose other files) offers their Stop from the server, never from the tab's record
     alone (D612's fourth principle; REFUTE-5's R5-MONEY-1). Each batch told apart (D626 (C); REFUTE-7's R7-MONEY-2: two
-    batches of one day were drawn word for word alike): its start to the second, every file of it ('total') and the
-    first names ('names'). [{'batch', 'since', 'files', 'reading', 'coding', 'held', 'total', 'names', 'workspace',
-    'practice'}], oldest first, at most BATCHES_LISTED."""
+    batches of one day were drawn word for word alike): its start to the second and every file of it ('total') - never
+    a file's title (REFUTE-8's R8-MONEY-1: the titles of another practice's documents were served unrecorded).
+    [{'batch', 'since', 'files', 'reading', 'coding', 'held', 'total', 'workspace', 'practice'}], oldest first, at most
+    BATCHES_LISTED."""
     practices = dict(models.Membership.objects.filter(
         user_id=getattr(user, 'pk', None), active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER))
         .values_list('workspace_id', 'workspace__name'))
@@ -786,16 +805,16 @@ def going(user) -> list:
         group['files'] += 1
         group['coding' if coded else 'reading' if state == READING else 'held'] += 1
     listed = sorted(groups.values(), key=lambda group: group['since'])[:BATCHES_LISTED]
-    by_batch = {group['batch']: {**group, 'names': []} for group in listed}
-    for batch, title, created in (Encounter.objects.filter(
+    by_batch = {group['batch']: {**group, 'total': 0} for group in listed}
+    for batch, total, since in (Encounter.objects.filter(
             workspace_id__in=practices, created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True)
             .annotate(batch=KT(f'user_values__{BATCH_KEY}')).filter(batch__in=list(by_batch))
-            .order_by('created_at', 'pk').values_list('batch', 'title', 'created_at')):
+            .values('batch').order_by().annotate(total=Count('pk'), since=Min('created_at'))
+            .values_list('batch', 'total', 'since')):
         group = by_batch[batch]
-        group['names'].append(title)
-        group['since'] = min(group['since'], created)  # the batch's start: its first file, read or not
-    return [{**group, 'since': _iso(group['since']), 'total': len(group['names']), 'names': group['names'][:NAMES_LISTED]}
-            for group in by_batch.values()]
+        group['total'] = total
+        group['since'] = min(group['since'], since)  # the batch's start: its first file, read or not
+    return [{**group, 'since': _iso(group['since'])} for group in by_batch.values()]
 
 
 class AccessEnded(Exception):
@@ -841,11 +860,11 @@ def read_again(encounter, user=None, *, automatic=False, membership=None) -> dic
             return {'outcome': 'refused', 'error': ERRORS['not_waiting']}
         if not can_read_again(read) or (automatic and (read.get('reason') != 'hold' or locked.stopped_at is not None)):
             return {'outcome': 'refused', 'error': ERRORS['not_again']}
+        if jobs.practice_closed(locked.workspace_id):  # before a hold: nothing reads it again there (R8-READS-4)
+            return {'outcome': 'refused', 'error': ERRORS['closed']}
         if jobs.standing_holds().exists():  # a held document is read again by the release; any other is not
             held_now = read.get('reason') == 'hold' and locked.stopped_at is None
             return {'outcome': 'refused', 'error': ERRORS['paused' if held_now else 'paused_again']}
-        if jobs.practice_closed(locked.workspace_id):
-            return {'outcome': 'refused', 'error': ERRORS['closed']}
         first = Job.objects.filter(encounter_id=locked.pk, kind=DATE_JOB).order_by('created_at').first()
         requester = user if user is not None else getattr(first, 'requested_by', None)
         values[DATE_READ_KEY] = {'source': None, 'reason': None, 'again': {
@@ -1126,13 +1145,16 @@ def _item(value, keys) -> dict:
     return out
 
 
-def date_read_json(encounter, waiting=None) -> dict:
+def date_read_json(encounter, waiting=None, closed=None) -> dict:
     """What the practice is told of a bulk document's date: once settled, where it came from (the reads that agreed,
     a referee siding with one of them, or a person) with the words that state it; while it waits, why, and what is
     offered - the referee's pick, or the date both reads gave, to confirm with one click (``suggested``), and the reads'
     own dates with their words (``found``: 'a' the note's text, 'b' the pages as printed); whether the person may have
     its reads made again (``again``), and whether a read of it sent with no outcome known waits for an operator's check
-    first, never sent again before (``checking``: REFUTE-4's DATE4-2). ``waiting``: awaiting_check's set for a list."""
+    first, never sent again before (``checking``: REFUTE-4's DATE4-2). ``waiting``: awaiting_check's set for a list. A
+    held document of a closed practice waits for 'closed', never for a reading that resumes (REFUTE-8's R8-READS-4:
+    nothing reads it again there); ``closed``: whether its practice is closed, when the caller has read it (a list),
+    else read here for a held one alone."""
     from .customer import shown  # here: studio.customer imports this module
 
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
@@ -1147,7 +1169,9 @@ def date_read_json(encounter, waiting=None) -> dict:
         suggested = {**suggested, 'why': shown(suggested['why'])}
     reads = [name for name in read.get('reads') or [] if name in READS] if source in (AGREED, REFEREE) else []
     reason = read.get('reason') if isinstance(read.get('reason'), str) and source is None else None
-    again = source is None and reason is not None and reason != 'hold' and can_read_again(read)
+    if reason == 'hold' and (jobs.practice_closed(encounter.workspace_id) if closed is None else closed):
+        reason = 'closed'
+    again = source is None and reason is not None and reason not in ('hold', 'closed') and can_read_again(read)
     checking = again and awaiting_check(encounter, waiting)
     return {'source': source,
             'quote': read.get('quote') if isinstance(read.get('quote'), str) and source != PERSON else None,
@@ -1162,7 +1186,7 @@ def date_read_json(encounter, waiting=None) -> dict:
                           if suggested and isinstance(suggested.get('date'), str) and source is None else None)}
 
 
-def row_json(encounter, shown_state: str, label: str, waiting=None) -> dict:
+def row_json(encounter, shown_state: str, label: str, waiting=None, closed=None) -> dict:
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     corrected = values.get(jobs.CORRECTED_DATE_KEY)  # release 3's correction on the document: the date coding uses
@@ -1172,59 +1196,42 @@ def row_json(encounter, shown_state: str, label: str, waiting=None) -> dict:
             'service_date_corrected': corrected if dates.real_date(corrected) else None,  # REFUTE-3's PAGE-11
             'insurance': insurance if insurance in jobs.INSURANCE else 'unknown',
             'created_at': _iso(encounter.created_at),
-            'date': date_read_json(encounter, waiting)}
+            'date': date_read_json(encounter, waiting, closed)}
 
 
-def list_rows(membership, batch=None, *, user=None) -> list:
-    """The practice's bulk documents the page shows: with ``batch`` (a UUID), that batch's - every state, oldest first;
-    else those waiting for a person's date (NEEDS_DATE: Dates to confirm) - ``user``'s own first, then the others,
-    oldest first (REFUTE-3's R3-ACCESS-1: a person's own waiting documents sat behind a colleague's 200). At most
-    LIST_LIMIT. A document with a round shows its stored state, as the documents list does."""
+def list_rows(membership, batch, *, user=None) -> list:
+    """The batch's documents in the practice (``batch``: a UUID) - every state, oldest first, at most LIST_LIMIT: the
+    page's progress of its batch. A document with a round shows its stored state, as the documents list does. (The
+    practice's documents waiting for a person's date are no list of this page's any more: each is given its date on
+    its own page, and the documents list shows just those - the lead's D630.)"""
     from . import customer  # here: studio.customer imports this module
 
     found = (Encounter.objects.filter(workspace_id=membership.workspace_id, destroyed_at__isnull=True,
-                                      user_values__has_key=BATCH_KEY)
-             .only('pk', 'title', 'state', 'user_values', 'created_at', 'workspace_id', 'created_by_id'))
-    if batch is not None:
-        found = found.filter(**{f'user_values__{BATCH_KEY}': str(batch)}).order_by('created_at', 'pk')
-    else:
-        found = found.filter(state=NEEDS_DATE).annotate(theirs=1 - _mine(user)).order_by('theirs', 'created_at', 'pk')
+                                      user_values__has_key=BATCH_KEY, **{f'user_values__{BATCH_KEY}': str(batch)})
+             .only('pk', 'title', 'state', 'user_values', 'created_at', 'workspace_id', 'created_by_id')
+             .order_by('created_at', 'pk'))
     rows = [encounter for encounter in found[:LIST_LIMIT] if is_bulk(encounter)]
     coded = set(Round.objects.filter(encounter_id__in=[row.pk for row in rows]).order_by()
                 .values_list('encounter_id', flat=True))
     waiting = checking_ids(row.pk for row in rows if row.state == NEEDS_DATE)  # one query for the list (DATE4-2)
+    closed = jobs.practice_closed(membership.workspace_id)
     out = []
     for encounter in rows:
         shown = customer.stored_state(encounter, encounter.pk in coded)
-        row = row_json(encounter, shown, customer.ROW_STATE_LABELS.get(shown, shown), waiting)
+        row = row_json(encounter, shown, customer.ROW_STATE_LABELS.get(shown, shown), waiting, closed)
         row['mine'] = user is not None and encounter.created_by_id == user.pk
         out.append(row)
     return out
 
 
-BATCHES_LISTED = 50  # the batches with documents waiting that one read of the list names (waiting)
-NAMES_LISTED = 3  # the names of a going batch's files its card shows, to tell it apart (going)
+BATCHES_LISTED = 50  # the batches going that one read names (going)
 
 
-def waiting(membership, user) -> tuple:
-    """(how many of the practice's documents wait for a person's date, [each batch they are in: {'batch', 'waiting',
-    'mine', 'since'} - ``user``'s own batches first, then the oldest; at most BATCHES_LISTED]): so a list that shows
-    fewer than wait says so, and the person reaches the others by their batch (REFUTE-3's PAGE-5: a second batch hid
-    behind the first's 200 rows, and nothing said there were more)."""
-    found = Encounter.objects.filter(workspace_id=membership.workspace_id, destroyed_at__isnull=True, state=NEEDS_DATE,
-                                     user_values__has_key=BATCH_KEY)
-    groups = list(found.values(batch=KT(f'user_values__{BATCH_KEY}')).annotate(
-        count=Count('pk'), since=Min('created_at'),
-        mine=Max(_mine(user))).order_by('-mine', 'since')[:BATCHES_LISTED])
-    total = found.count()
-    return total, [{'batch': group['batch'], 'waiting': group['count'], 'mine': bool(group['mine']),
-                    'since': _iso(group['since'])} for group in groups if batch_id(group['batch'])]
-
-
-def _mine(user):
-    """1 for a document ``user`` uploaded, else 0."""
-    return Case(When(created_by_id=getattr(user, 'pk', None), then=Value(1)), default=Value(0),
-                output_field=IntegerField())
+def waiting(membership) -> int:
+    """How many of the practice's documents wait for a person's date - each given it on its own page (the lead's D630):
+    the number the bulk page says, beside its way to the documents list showing just those ("Need your date")."""
+    return Encounter.objects.filter(workspace_id=membership.workspace_id, destroyed_at__isnull=True, state=NEEDS_DATE,
+                                    user_values__has_key=BATCH_KEY).count()
 
 
 def batch_id(value):

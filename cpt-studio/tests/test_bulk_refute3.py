@@ -678,32 +678,30 @@ class ListCase(RefuteCase):
 class SharedListTests(ListCase):
     """R3-ACCESS-1 (MEDIUM): Dates to confirm listed the practice's waiting documents oldest first, every person's, cut at
     200 - a colleague's full batch hid my own waiting document, while its page sent me to that list. PAGE-5 (MEDIUM,
-    its server half): the list said needs_date 200 of the rows it showed, and nothing of the documents beyond them."""
+    its server half): the list said needs_date 200 of the rows it showed, and nothing of the documents beyond them.
+    Restated by the lead's D630: the practice's waiting documents are no list of the bulk page's any more - each is given
+    its date on its own page, and the documents list shows every one of them, a page at a time with its total."""
 
     def test_my_own_waiting_documents_come_first_whatever_a_colleague_s_older_batch_holds(self):
         colleague = self.client_for(f.member(self.ws))
-        with mock.patch.object(bulk, 'LIST_LIMIT', 3):  # 200 in the code: 3 stands for a colleague's batch of 200
-            theirs = self.waiting_docs(colleague, 3, 'COLLEAGUE NOTE')
-            mine = self.waiting_docs(self.client, 1, 'MY NOTE')
-            listed = self.client.get('/api/bulk').json()
-        ids = [row['id'] for row in listed['documents']]
-        self.assertEqual(ids[0], str(mine[0].pk), f'my waiting document is not listed first: {ids}')
-        self.assertEqual(ids[1:], [str(doc.pk) for doc in theirs[:2]])
-        self.assertEqual([row['mine'] for row in listed['documents']], [True, False, False])
+        theirs = self.waiting_docs(colleague, 3, 'COLLEAGUE NOTE')
+        mine = self.waiting_docs(self.client, 1, 'MY NOTE')
+        listed = self.client.get('/api/encounters?list=documents&state=needs_date').json()
+        ids = {row['id'] for row in listed['encounters']}
+        self.assertEqual((ids, listed['total']), ({str(doc.pk) for doc in theirs + mine}, 4), 'a waiting document is hidden')
 
     def test_the_list_says_how_many_wait_and_in_which_batches(self):
         colleague = self.client_for(f.member(self.ws))
-        with mock.patch.object(bulk, 'LIST_LIMIT', 3):
-            first = self.waiting_docs(colleague, 3, 'BATCH ONE NOTE')
-            second = self.waiting_docs(colleague, 2, 'BATCH TWO NOTE')
-            reading = self.uploaded(b.note('STILL READING (synthetic)', 'Seen.'), batch=uuid.uuid4())
-            listed = self.client.get('/api/bulk').json()
-        self.assertEqual((len(listed['documents']), listed['needs_date']), (3, 5),
-                         'the list must say that 5 wait, 3 shown')
-        self.assertNotIn(str(reading.pk), [row['id'] for row in listed['documents']], 'a document still read is no '
-                                                                                       'date to confirm')
-        self.assertEqual([(item['batch'], item['waiting'], item['mine']) for item in listed['batches']],
-                         [(first[0].user_values['batch'], 3, False), (second[0].user_values['batch'], 2, False)])
+        first = self.waiting_docs(colleague, 3, 'BATCH ONE NOTE')
+        second = self.waiting_docs(colleague, 2, 'BATCH TWO NOTE')
+        reading = self.uploaded(b.note('STILL READING (synthetic)', 'Seen.'), batch=uuid.uuid4())
+        listed = self.client.get('/api/bulk').json()
+        self.assertEqual((listed['documents'], listed['needs_date']), ([], 5), 'the page must say that 5 wait')
+        shown = self.client.get('/api/encounters?list=documents&state=needs_date').json()
+        self.assertEqual(shown['total'], 5)
+        self.assertNotIn(str(reading.pk), [row['id'] for row in shown['encounters']], 'a document still read is no '
+                                                                                       'date to give')
+        self.assertEqual(sorted(row['id'] for row in shown['encounters']), sorted(str(doc.pk) for doc in first + second))
         by_batch = self.client.get(f'/api/bulk?batch={second[0].user_values["batch"]}').json()
         self.assertEqual(sorted(row['id'] for row in by_batch['documents']), sorted(str(doc.pk) for doc in second))
 

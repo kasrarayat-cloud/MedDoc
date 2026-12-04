@@ -60,7 +60,9 @@ class RefuteCase(BulkCase):
         return self.read(enc), job, coder
 
     def row(self, enc):
-        return next(row for row in self.client.get('/api/bulk').json()['documents'] if row['id'] == str(enc.pk))
+        # its batch's row: the practice's waiting documents are no list of the bulk page's any more (the lead's D630)
+        rows = self.client.get(f'/api/bulk?batch={enc.user_values["batch"]}').json()['documents']
+        return next(row for row in rows if row['id'] == str(enc.pk))
 
     def settled(self, enc):
         round_ = Round.objects.filter(encounter=enc).order_by('-number').first()

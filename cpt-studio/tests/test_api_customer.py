@@ -33,7 +33,8 @@ LIST_KEYS = {'encounters', 'next', 'total', 'workspace'}
 ENCOUNTER_KEYS = {'id', 'title', 'created_at', 'updated_at', 'state', 'state_label', 'permissions', 'document',
                   'context', 'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports',
                   'activity',
-                  'diagnoses', 'service_date_corrected', 'can_correct_date'}  # release 3 (R3-15): always present
+                  'diagnoses', 'service_date_corrected', 'can_correct_date',  # release 3 (R3-15): always present
+                  'date_read'}  # the bulk upload (the lead's D630): a batch's document's date, null for any other
 # BUILD-SPEC 6's document keys, the two the fix pass added (view_media_type, converted), and release 2's
 # view_conversion (integrated refutation rounds 1 and 2, viewer-0 and viewer-1: the stored conversion a Word document's
 # view serves)
@@ -774,6 +775,7 @@ def r3_release_2_view(test, payload) -> dict:
     view = dict(payload)
     test.assertEqual((view.pop('diagnoses'), view.pop('service_date_corrected'), view.pop('can_correct_date')),
                      ([], None, False))
+    test.assertIsNone(view.pop('date_read'))  # the bulk upload's (the lead's D630): none for a single upload's document
     if view['round'] is not None:
         round_ = dict(view['round'])
         test.assertIs(round_.pop('automatic'), False)
