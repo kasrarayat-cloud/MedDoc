@@ -344,7 +344,8 @@ if ANSWER_EFFORT not in CODING_EFFORTS:
 # (studio/management/commands/provision.py) loads the models at import, so settings cannot read it (D-X-45).
 # tests/test_features.py holds this set equal to provision.SPECIALTIES and to the installer's SPECIALTY_NAMES, and the
 # installer's FEATURE_SPECIALTIES inside it or FEATURE_SCOPE_ALL alone.
-SPECIALTY_SLUGS = {'gastroenterology', 'neurosurgery', 'orthopedic-surgery'}
+SPECIALTY_SLUGS = {'gastroenterology', 'neurosurgery', 'orthopedic-surgery', 'vascular-surgery-vein',
+                   'bariatrics-weight-loss'}
 # The scope's one value that is no slug (D-X-92): every workspace category, present and future, read as ('all',) - one
 # copy, which for_workspace reads too. No specialty's slug is it (tests/test_features.py), so a list of slugs never
 # means it.
@@ -353,8 +354,9 @@ _feature_specialties = _env('FEATURE_SPECIALTIES', 'gastroenterology').split(','
 if _feature_specialties != [FEATURE_SCOPE_ALL] and (
         any(slug not in SPECIALTY_SLUGS for slug in _feature_specialties)
         or len(set(_feature_specialties)) != len(_feature_specialties)):
-    raise RuntimeError('CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of gastroenterology, neurosurgery and '
-                       'orthopedic-surgery, comma-separated with no spaces, each once, or be all, alone.')
+    raise RuntimeError('CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of gastroenterology, neurosurgery, '
+                       'orthopedic-surgery, vascular-surgery-vein and bariatrics-weight-loss, comma-separated with no '
+                       'spaces, each once, or be all, alone.')
 FEATURE_SPECIALTIES = tuple(_feature_specialties)
 # Release 3.2 (D503; the owner's D499): the CMS reference facts for the second check - 'off' (the default: every request
 # as before) or 'checker' (in a round coded with ICD-10 on, and only there, the checker is also told CMS's facts for
@@ -362,11 +364,28 @@ FEATURE_SPECIALTIES = tuple(_feature_specialties)
 # alone, the NCCI practitioner PTP edits of its code pairs and its codes' practitioner MUEs, studio.reference.cms_facts;
 # refutation round 1, F-r1-0-0 and F-r1-0-2). Read by studio.features alone
 # (cms_facts_for), within FEATURE_SPECIALTIES' scope; a value outside its set is refused here, at import. The installer
-# gives no value, so every install runs the default; the owner's test copy sets the variable itself.
+# gave no value until release 4.1, which installs 'checker' (ops/install.py CMS_FACTS, D-R41-5); the default stays off.
 CMS_FACTS_MODES = frozenset({'off', 'checker'})
 CMS_FACTS = _env('CMS_FACTS', 'off')
 if CMS_FACTS not in CMS_FACTS_MODES:
     raise RuntimeError('CPT_STUDIO_CMS_FACTS must be off or checker.')
+# D572 (the owner's direction of 2026-12-03; the build specification DESIGN.md 9.1.1): the specialty check's switch -
+# 'off' (the default: nothing is sent and every request is as before, so every pin holds on every head, D-X-41),
+# 'record' (the check runs and is recorded, and never stops a document: measure before stopping) or 'on' (a document
+# that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) -
+# read by studio.specialty.mode alone; the installer writes 'on' (ops/install.py SPECIALTY_CHECK, a reviewed constant).
+# SPECIALTY_CHECK_EFFORT: the check's three reads' output_config.effort, any of CODING_EFFORTS - the coder's own
+# (CODING_EFFORT) when not given, as the specification's requests are the coder's shape and effort; the lead's D579
+# makes it a setting of its own, so the paid check can weigh cost against accuracy. The installer gives it no value, so
+# every install runs the coder's effort; a test copy sets the variable itself (as CMS_FACTS'). A value outside its set
+# is refused here, at import.
+SPECIALTY_CHECK_MODES = ('off', 'record', 'on')
+SPECIALTY_CHECK = _env('SPECIALTY_CHECK', 'off')
+if SPECIALTY_CHECK not in SPECIALTY_CHECK_MODES:
+    raise RuntimeError('CPT_STUDIO_SPECIALTY_CHECK must be off, record or on.')
+SPECIALTY_CHECK_EFFORT = _env('SPECIALTY_CHECK_EFFORT', CODING_EFFORT)
+if SPECIALTY_CHECK_EFFORT not in CODING_EFFORTS:
+    raise RuntimeError('CPT_STUDIO_SPECIALTY_CHECK_EFFORT must be low, medium, high, xhigh or max.')
 # The owner's two figures (class d), one default each here, which the installer gives every container: the most one
 # document's revision may cost - every coding run already on it, priced from its usage (a run whose cost is not known
 # counts at its reserved worst case), plus the next send's worst case (jobs.spent_usd, fable.pricing.worst_case_usd) -

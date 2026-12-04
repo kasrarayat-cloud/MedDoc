@@ -1,0 +1,42 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Ashgrove Regional Medical Center (fictional hospital)
+Operative report - laparoscopic sleeve gastrectomy
+
+Patient: Cassius Delacroix-Mensah (fictional)
+Synthetic record: SYN-BA-0008
+Date of operation: 2026-11-12
+Place of service: Hospital, operating room; inpatient admission
+Surgeon: Dr. Nathaniel Brookhart, MD, Bariatric Surgery (fictional)
+First assistant: Dr. Jonas Eberhardt, MD, General Surgery (fictional)
+Anesthesia: general endotracheal anesthesia by Dr. Mateo Lindgren, MD, Anesthesiology (fictional)
+
+Preoperative diagnosis
+Obesity, class 3, BMI 46.1, with obstructive sleep apnea, type 2 diabetes on metformin and hypertension.
+
+Postoperative diagnosis
+Same.
+
+Procedures
+1. Laparoscopic sleeve gastrectomy.
+2. Intraoperative upper endoscopy by the surgeon, to test the staple line for leak and bleeding.
+
+Indication
+41-year-old man with a BMI of 46.1 after two years of supervised medical weight management, including medication, with weight regain. He completed the center's psychological, nutrition and medical evaluations; the decision for surgery was made at his visit on 2026-10-08 and confirmed at the preoperative visit on 2026-11-05. Preoperative endoscopy on 2026-09-17 showed no hiatal hernia and no esophagitis.
+
+Description
+In the supine split-leg position, after induction and intubation, the abdomen was prepped and draped. Pneumoperitoneum was established through a left upper quadrant optical entry. Five ports were placed and a liver retractor elevated the left lobe. The hiatus was inspected: no hiatal hernia and no widening of the crura, so no repair was needed.
+
+The greater curvature was devascularized with an energy device from 5 cm proximal to the pylorus up to the angle of His, completely mobilizing the fundus and dividing the short gastric vessels. A 36 French bougie was passed along the lesser curvature into the antrum. The stomach was divided alongside the bougie with sequential firings of a 60 mm linear stapler with staple line reinforcement, starting 5 cm from the pylorus and ending 1 cm lateral to the angle of His, leaving a narrow tubular sleeve. The bougie was removed.
+
+I then passed a gastroscope myself and insufflated the sleeve with the staple line under saline irrigation: no air leak, no intraluminal bleeding, and a widely patent sleeve without twisting at the incisura. The gastroscope was withdrawn and the stomach decompressed.
+
+The resected stomach was removed through the enlarged left upper quadrant port site in a retrieval bag and sent to pathology. The fascia at the 15 mm site was closed with a suture passer. Hemostasis of the staple line was confirmed; no drain was placed. Ports were removed under vision and the skin closed with absorbable sutures.
+
+Findings: no hiatal hernia; normal liver appearance; the gallbladder was not examined or removed; sleeve gastrectomy completed with a negative endoscopic leak test.
+Estimated blood loss: 30 mL. Complications: none. Specimen: resected greater curvature of the stomach, to pathology.
+
+Disposition
+Extubated in the operating room; to the recovery room in stable condition, then to the surgical ward with CPAP, venous thromboembolism prophylaxis and the sleeve pathway.
+
+Electronically signed: Dr. Nathaniel Brookhart, MD (fictional), 2026-11-12 13:05

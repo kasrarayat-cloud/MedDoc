@@ -95,8 +95,9 @@ class StateTests(TestCase):
         self.assertEqual(state.refresh(self.enc), 'ready')
         self.enc.refresh_from_db()
         self.assertEqual((self.enc.state, state.label(self.enc.state)), ('ready', 'Ready for approval'))
+        # D572: and the specialty check's two (a stop waiting for the practice's choice; not coded, by its choice)
         self.assertEqual(set(state.LABELS), {'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review',
-                                             'ready', 'reviewed', 'no_codes'})
+                                             'ready', 'reviewed', 'no_codes', 'other_specialty', 'not_coded'})
         self.assertEqual(state.label('failed'), 'Could not finish')
 
     def test_an_encounter_with_no_round_keeps_its_state(self):
@@ -158,6 +159,13 @@ R2_25_CHANGED_TO = '(current if current is not None else current_decisions(round
 # lines derive reads (state.diagnosis_lines: none for a round without diagnoses, so every oracle comparison above holds)
 R3_9_CHANGED_FROM = 'codes = [code for code in round_.codes or () if isinstance(code, dict)]\n'
 R3_9_CHANGED_TO = 'codes = [code for code in round_.codes or () if isinstance(code, dict)] + diagnosis_lines(round_)\n'
+# and the one change D572 makes (the specialty check, on purpose: the build specification 5.2): a round failed by the
+# check reads its own two states, before the failed rule - every other round derives exactly as before
+D572_CHANGED_FROM = '    if round_.state != Round.DONE:\n        return FAILED\n'
+D572_CHANGED_TO = ('    if round_.state == Round.FAILED and round_.failure_kind == SPECIALTY_STOP:\n'
+                   '        return OTHER_SPECIALTY\n'
+                   '    if round_.state == Round.FAILED and round_.failure_kind == SPECIALTY_NOT_CODED:\n'
+                   '        return NOT_CODED\n' + D572_CHANGED_FROM)
 
 
 def r2_25_release_1():
@@ -262,8 +270,9 @@ class R2DeriveTests(TestCase):
         self.assertEqual([ast.unparse(item) for item in current_body], ['return current_of(decisions_of(round_))'])
         self.assertEqual(R2_25_RELEASE_1_STATE_SOURCE.count(R2_25_CHANGED_FROM), 1)
         self.assertEqual(R2_25_RELEASE_1_STATE_SOURCE.count(R3_9_CHANGED_FROM), 1)
+        self.assertEqual(R2_25_RELEASE_1_STATE_SOURCE.count(D572_CHANGED_FROM), 1)
         moved = R2_25_RELEASE_1_STATE_SOURCE.replace(R2_25_CHANGED_FROM, R2_25_CHANGED_TO).replace(
-            R3_9_CHANGED_FROM, R3_9_CHANGED_TO)
+            R3_9_CHANGED_FROM, R3_9_CHANGED_TO).replace(D572_CHANGED_FROM, D572_CHANGED_TO)
         release_1_rules = r2_25_body(moved, 'compute')[1:]  # after `round_ = latest_round(encounter)`
         self.assertEqual(ast.unparse(r2_25_body(R2_25_RELEASE_1_STATE_SOURCE, 'compute')[0]),
                          'round_ = latest_round(encounter)')

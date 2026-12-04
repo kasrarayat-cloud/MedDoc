@@ -3,7 +3,8 @@
 Read from the latest coding round only:
 - processing: it is queued or running;
 - stopped: it was cancelled (a member's Stop, an expired queue, a worker that stopped mid-stage) - Resume continues it;
-- failed: it failed;
+- failed: it failed - but other_specialty when the specialty check stopped it (failure kind SPECIALTY_STOP: the
+  practice chooses Code it or Don't code it), and not_coded once the practice chose Don't code it (SPECIALTY_NOT_CODED);
 - once it is done, from its final statuses and the current decisions (latest CodeDecision per line, revoke clearing
   it; FIX-SPEC 1 - two lines with one code are two lines): awaiting_answer when a line needs an answer; else
   needs_review when a needs_review line has no current approve or reject; else ready when a ready line has none; else
@@ -30,9 +31,14 @@ LINE_CHARS = 4  # and CodeDecision.line this many (L1..L999, M1..M999, and from 
 PROCESSING, STOPPED, FAILED = 'processing', 'stopped', 'failed'
 AWAITING_ANSWER, NEEDS_REVIEW, READY, REVIEWED, NO_CODES = (
     'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes')
+# The specialty check (the owner's D572; studio.specialty): a round's two failure kinds (CodingRound.failure_kind holds
+# 24 characters) - stopped by the check, waiting for the practice's choice; and not coded, by the practice's choice,
+# final - and the two states they read. Neither joins the review queue (its partial index is pinned to three states).
+SPECIALTY_STOP, SPECIALTY_NOT_CODED = 'specialty', 'specialty_no'
+OTHER_SPECIALTY, NOT_CODED = 'other_specialty', 'not_coded'
 LABELS = {PROCESSING: 'Processing', STOPPED: 'Stopped', FAILED: 'Could not finish', AWAITING_ANSWER: 'Questions for you',
           NEEDS_REVIEW: 'Needs your review', READY: 'Ready for approval', REVIEWED: 'Reviewed',
-          NO_CODES: 'No codes found'}
+          NO_CODES: 'No codes found', OTHER_SPECIALTY: 'Other specialty?', NOT_CODED: 'Not coded'}
 Round, Decision = models.CodingRound, models.CodeDecision
 DECIDED = (Decision.APPROVE, Decision.REJECT)
 
@@ -102,6 +108,10 @@ def derive(round_, current=None) -> Optional[str]:
         return PROCESSING
     if round_.state == Round.CANCELLED:
         return STOPPED
+    if round_.state == Round.FAILED and round_.failure_kind == SPECIALTY_STOP:
+        return OTHER_SPECIALTY
+    if round_.state == Round.FAILED and round_.failure_kind == SPECIALTY_NOT_CODED:
+        return NOT_CODED
     if round_.state != Round.DONE:
         return FAILED
     codes = [code for code in round_.codes or () if isinstance(code, dict)] + diagnosis_lines(round_)

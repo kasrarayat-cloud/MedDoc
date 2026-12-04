@@ -116,6 +116,9 @@ SHAPES = (
     ('upload', [(PDF, 1673)], 'ready', {'service_date': '2026-11-02'}, True),  # a tombstone
     ('paste', [], None, {'insurance': None, 'service_date': None}, True),  # another
     ('upload', [(PDF, 1673)], 'no round: ready', {'insurance': 'medicare'}, False),  # a queue state, no round: earlier
+    # D572: the specialty check's two states, a stop waiting for the practice's choice and not coded by its choice
+    ('upload', [(PDF, 1673)], 'other_specialty', {'service_date': '2026-11-02', 'insurance': 'medicare'}, False),
+    ('paste', [], 'not_coded', {'insurance': 'commercial'}, False),
 )
 
 
@@ -1890,7 +1893,10 @@ class SortTests(ListCase):
         for sort, cursor in (('title', default_next), ('-uploaded', title_next), ('-title', title_next),
                              ('state', title_next), ('title', state_next), ('state', 'state~' + rest),
                              ('title', their_cursor), ('title', shifted), ('title', 'title~' + rest.upper()),
-                             ('state', f'state~1{place}~{state_rest}'), ('state', f'state~~{state_rest}'),
+                             # D572 (N1, the build specification 9.2 (8)): a place past every state's, and one in
+                             # three digits - '1{place}' read 10 or 11 once eleven states sorted, both valid places
+                             ('state', f'state~{len(customer.STATE_ORDER) + 1}~{state_rest}'),
+                             ('state', f'state~1{place}{place}~{state_rest}'), ('state', f'state~~{state_rest}'),
                              ('uploaded', default_next), ('service_date', title_next.replace('title~', 'service_date~x')),
                              ('title', f' {title_next}'), ('title', f'{title_next}~')):
             with self.subTest(sort=sort, cursor=cursor[:40]):

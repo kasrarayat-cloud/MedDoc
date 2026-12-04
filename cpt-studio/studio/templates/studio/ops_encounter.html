@@ -83,6 +83,63 @@
 </form>
 {% elif retry_waits %}
 <p class="muted">Retry waits for the reconciliation of this round's unknown outcome (its run below): until then no one may send it again.</p>
+{% elif practice_chooses %}
+<p class="muted">The specialty check stopped this document: a person at the practice chooses Code it or Don't code it, and an operator's retry is refused.</p>
+{% elif practice_chose %}
+<p class="muted">The practice chose Don't code it for this document: that choice is final, and an operator's retry is refused.</p>
+{% endif %}
+
+{# D572: the specialty check of the newest round that carries one - what it was checked against, how it ended, the three reads and who chose - its verified words only with the content open; and the check's runs, which count on the Spending page and against no coding limit #}
+{% if specialty_card or specialty_runs %}
+<section class="card" aria-labelledby="specialty-title">
+  <h2 id="specialty-title">Specialty check</h2>
+  {% if specialty_card %}
+  <div class="scroll"><table class="kv">
+    <tbody>
+      <tr><th>Round</th><td>{{ specialty_card.round }}{% if specialty_card.stop_round %} (after the stop of round {{ specialty_card.stop_round }}){% endif %}</td></tr>
+      <tr><th>Checked against</th><td>{{ specialty_card.checked_against|default:"-" }}</td></tr>
+      <tr><th>Outcome</th><td>{{ specialty_card.outcome }}</td></tr>
+      {% if specialty_card.stop_outcome %}<tr><th>The stop</th><td>{{ specialty_card.stop_outcome }}</td></tr>{% endif %}
+      <tr><th>Settled by</th><td>{{ specialty_card.settled_by|default:"-" }} <span class="muted">(mode {{ specialty_card.mode|default:"-" }})</span></td></tr>
+      {% for read in specialty_card.reads %}<tr><th>{{ read.role }}</th><td>{{ read.verdict }}{% if read.named %} · {{ read.named }}{% endif %} · words verified: {% if read.verified %}yes{% else %}no{% endif %}{% if read.sure is not None %} · sure: {% if read.sure %}yes{% else %}no{% endif %}{% endif %}{% if read.why %} <span class="muted">({{ read.why }})</span>{% endif %}</td></tr>{% endfor %}
+      {% if specialty_card.has_quote %}<tr><th>The document's words</th><td>{% if content %}«{{ specialty_card.quote }}»{% if specialty_card.page %} (page {{ specialty_card.page }}){% endif %}{% else %}<span class="muted">Shown once the content is open.</span>{% endif %}</td></tr>{% endif %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  {% if specialty_runs %}
+  <h3>The check's runs</h3>
+  <div class="grid-2">
+  {% for view in specialty_runs %}
+  <div class="card run">
+    <strong>{{ view.role }}</strong> · <span class="mono">{{ view.run.pk }}</span> · {{ view.run.state }}{% if view.run.sent %} · sent{% endif %}{% if view.run.http_status %} · HTTP {{ view.run.http_status }}{% endif %}{% if view.fallback %} · <span class="flag warn">served by a fallback</span>{% endif %}
+    <div class="scroll"><table class="kv">
+      <tbody>
+        <tr><th>Model requested / returned</th><td class="mono">{{ view.run.requested_model }} / {{ view.run.returned_model|default:"-" }}</td></tr>
+        <tr><th>Tokens</th><td class="mono">input {{ view.tokens.input_tokens|default:"-" }} · output {{ view.tokens.output_tokens|default:"-" }}</td></tr>
+        <tr><th>Cost (USD, estimated)</th><td class="mono">{% if view.reserved_only %}nothing sent yet{% elif view.cost is not None %}{{ view.cost }}{% else %}not known yet{% endif %} · worst case reserved {{ view.worst_usd|default:"-" }}</td></tr>
+        <tr><th>Stop reason / failure</th><td class="mono">{{ view.stop_reason|default:"-" }} / {{ view.failure_kind|default:"-" }}{% if view.error_type %} ({{ view.error_type }}){% endif %}</td></tr>
+        <tr><th>Request sha256</th><td class="mono">{{ view.run.request_sha256 }}</td></tr>
+        <tr><th>Started / finished</th><td>{{ view.run.started_at|date:"Y-m-d H:i:s"|default:"-" }} / {{ view.run.finished_at|date:"Y-m-d H:i:s"|default:"-" }}</td></tr>
+        {% if content and view.error %}<tr><th>Error</th><td>{{ view.error }}</td></tr>{% endif %}
+        {% if view.run.reconciled_at %}<tr><th>Reconciled</th><td>{{ view.run.reconciled_at|date:"Y-m-d H:i:s" }} by {{ view.run.reconciled_by.label }}: {{ view.run.reconciliation_note }}</td></tr>{% endif %}
+      </tbody>
+    </table></div>
+    {% if view.can_reconcile %}
+    <form class="inline" method="post" action="/ops/encounters/{{ encounter.pk }}/reconcile">{% csrf_token %}
+      <input type="hidden" name="run" value="{{ view.run.pk }}">
+      <label>Reconciliation note <textarea name="note" required minlength="{{ note_chars }}" maxlength="2000" placeholder="What the vendor's records show for this request (at least {{ note_chars }} characters)."></textarea></label>
+      <button type="submit">Record the reconciliation</button>
+    </form>
+    {% endif %}
+    {% if content %}
+    {% if view.answer %}<details><summary>The {{ view.role }}'s whole answer</summary><pre>{{ view.answer }}</pre></details>{% endif %}
+    <details><summary>The request as stored</summary><pre>{{ view.request }}</pre></details>
+    {% endif %}
+  </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+</section>
 {% endif %}
 
 {% for item in rounds %}

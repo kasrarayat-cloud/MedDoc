@@ -28,6 +28,7 @@ urlpatterns = [
     path('api/encounters/<uuid:encounter_id>/stop', api.stop),
     path('api/encounters/<uuid:encounter_id>/resume', api.resume),
     path('api/encounters/<uuid:encounter_id>/retry', api.retry),
+    path('api/encounters/<uuid:encounter_id>/not-coded', api.not_coded),  # D572: a member's "Don't code it"
     path('api/encounters/<uuid:encounter_id>/reports', api.create_report),
     path('api/encounters/<uuid:encounter_id>/original', api.original),
     path('api/reports/<uuid:report_id>/download', api.download_report),
@@ -66,6 +67,7 @@ urlpatterns = [
     path('ops/workspaces', console.workspaces),
     path('ops/workspaces/new', console.create_workspace),
     path('ops/workspaces/<uuid:workspace_id>', console.workspace_page),
+    path('ops/workspaces/<uuid:workspace_id>/specialties', console.specialties),  # D572: add or remove a specialty
     path('ops/spending', console.spending_page),
     path('ops/spending/export.csv', console.spending_export),  # R4: lane OP's, ops.spending
     # release 4: the console's billing (lane BS's studio.billing_console)

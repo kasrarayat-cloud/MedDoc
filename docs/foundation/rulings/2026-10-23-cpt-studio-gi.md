@@ -8979,6 +8979,417 @@ into our pending lists so we can take care of it later i have more important tas
 - Release 4 goes to its install now (R4-26): the running rounds finish; the package and its review start beside them;
   then the rehearsal, the PR and the install. Billing: enforce with payment-mode none if the rounds end all-LOW;
   otherwise billing off at the install (the new look live, billing dormant) and on by a later declared act.
+
+## Owner direction, 2026-12-03 — Vascular surgery (vein) and Bariatrics (weight loss), added like the other categories
+
+Given on 2026-12-03 in session 799ffbc5 (DECISIONS D558, 06:40Z), verbatim:
+
+> i want to add both like other categories both of them with all subejts and fable just doing as doign for other
+> categories added into the task as well
+
+It followed the lead's research into the owner's department (vein care and weight loss): the specialties are Phlebology
+(Venous and Lymphatic Medicine, usually under Vascular Surgery) and Bariatrics (Bariatric and Metabolic Surgery, with
+Obesity Medicine for the non-surgical side). The category names are the lead's, offered to the owner with no objection:
+"Vascular surgery (vein)" and "Bariatrics (weight loss)".
+
+### Session interpretation, 2026-12-03 (799ffbc5, the building helper, on receipt) — recorded, not owner-ruled (DECISIONS D558)
+
+(a) Two workspace categories are added beside Gastroenterology, Neurosurgery and Orthopedic Surgery: "Vascular surgery
+(vein)", slug `vascular-surgery-vein`, and "Bariatrics (weight loss)", slug `bariatrics-weight-loss`. Each slug is its
+name's letters and digits joined by hyphens, as `orthopedic-surgery` is Orthopedic Surgery's, so provisioning's name
+rules (a new workspace may not name another specialty, read by its letters and digits, case aside) read a slug and its
+name alike.
+
+(b) "Like other categories" is read as D390 built Neurosurgery and Orthopedic Surgery ("like completely as GI"): each
+category gets its own workspace, provisioned by the installer with an owner and, opt-in, a review agent for the release
+checks (`owner-vein` and `review-agent-vein`; `owner-bariatrics` and `review-agent-bariatrics`), the owner's password
+root-only in `/etc/cpt-studio/initial-credentials-<slug>.json` and the agent's in its own user file, so provisioning
+one specialty never touches another's; one login serves one workspace until a switcher exists (D390); synthetic-only, as
+every workspace is. The specialty is shown wherever the others are (the session, the doctor's page and dashboard, the
+console, the PDF report), from the workspace's category, as today.
+
+(c) "Fable just doing as doing for other categories": no engine, code list, routing, specialty rule or subject table;
+D358 stands. The coding path does not read the specialty; nothing under `studio/fable/` and nothing in
+`studio/jobs.py`'s coding changes unless it is shown necessary, and then each line is named and refuted. Release 3's
+features reach the two categories through the scope the installer already gives, `all` (D459, D-X-92), with no change
+of the scope.
+
+(d) "With all subjects" is read as GI's, Neurosurgery's and Orthopedic Surgery's subcategories are read today: coverage
+by synthetic verification documents, one per subject family and one per variant the lead's list names - not a picker
+and not rules. Vascular surgery (vein): a consultation; the venous duplex reflux study (both legs, one leg);
+radiofrequency and laser ablation (first vein, additional veins); cyanoacrylate closure; mechanochemical ablation; foam;
+sclerotherapy (spider veins, usually cosmetic, among them); stab phlebectomy (10 to 20 incisions, more); a venous ulcer
+visit. Bariatrics (weight loss): medical weight management with BMI and comorbidities; obesity behavioural counselling;
+medical nutrition therapy; an anti-obesity medication follow-up; endoscopic sleeve gastroplasty (its 2026 code);
+intragastric balloon placement and removal; laparoscopic sleeve gastrectomy; gastric bypass; duodenal switch; a revision
+or conversion; a post-operative complication visit. Each document carries its author's expected codes, never
+adjudicated and never accuracy evidence, as the earlier specialties' do; a code the author is unsure of is named so in
+the document's notes, not guessed.
+
+(e) D390 (f)'s pattern holds for the paid check: one short and one realistic synthetic document per specialty, run one
+pair at a time on a rehearsal copy with the test key, never on live - money is the owner's (class d), so the pair runs
+on his approval and no building session runs it. The independent refutation runs before it. The live release waits for
+the owner's approval of the results (D390's rule); the release that installs the two is decided later (D558: likely
+with the Excel download and the reference facts, as release 4.1).
+
+(f) The AMA licence (D469) holds for the documents and their records: no CPT descriptor is reproduced beyond what the
+platform already prints; a code's basis is written in plain words.
+
+### Session record, 2026-12-03 (799ffbc5) — release 4.1: D-R41-1 to D-R41-5 (the accuracy follow-up's fix classes and the reference facts' switch-on), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (from main 3d74dea8d, release 4's install records; live is
+10120c4399f6) for the lead (session 799ffbc5) by the accuracy follow-up's build agent, documents only, in the first
+commit of the fixes they govern (AGENTS.md: rulings recorded by the receiving session before anything that depends on
+them). Under the number-claim protocol a label is claimed only when its row lands on main; until then these refer to
+themselves by this branch. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**: the lead's D564 (the four fix classes), D529 (the reference facts switched on live,
+its own small release), D517 and D506 (CMS_FACTS off on live until an installer change and a live import) and D561 (the
+accident-cause codes kept) in `/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`; the review's
+verdicts and skeptics, `/home/claude/cpt-acc2-20261201/cpt-review/`: gi/verdicts.json `e65d1be9da32222e...`,
+gi/skeptic.json `c6e6ff64f8a93f80...`, ns/verdicts.json `6d001538f667a0e3...`, ns/skeptic.json `08132c57838a0020...`,
+dx/verdicts.json `b8297a0ca1ba5592...`, dx/skeptic.json `bfa9df8d573741c1...`; the workflow's journal
+(wf_13497409-742/journal.jsonl `7dc5fbb18199c45b...`).
+
+**The owner's words these rest on.** D564, the lead's record of the review: "Fix classes (D-owner 'fix the class, not
+the document')"; D497 (2026-12-01): an instruction change is at most a few short plain principles, no lists of rules,
+codes or special cases, the instructions' length held near today's, nothing that holds or overrules Fable (his D306
+and D349); D358: no rule engine - instructions to Fable and plain data, the coder unchanged otherwise.
+
+## D-R41-1 - A line per site: "List each code once" yields where a modifier names each site
+The accuracy test's ORT-230 and ORT-216 merged two digits into one line of two units carrying both digits' modifiers;
+the second check added the second digit's own line, so approving the round as built billed a digit twice (both held,
+rightly). Both reads' own reasons said "two lines"; the reader's JSON obeyed READER_SYSTEM_DX's closing "List each code
+once.", which rules the two-line answer out. In READER_SYSTEM_DX that sentence becomes one principle: "List each code
+once, but when a code is done at more than one site and a modifier names each site, list it once per site, with that
+site's modifier and its own units: a line's modifiers apply to every unit on it." (studio/fable/prompts.py `_SITES`).
+It names no modifier, code or example; a code done at one site keeps one line of its units (ORT-215's one digit, two
+units) and a bilateral procedure's format is D-R41-2's. The checker caught both cases and is not told it.
+Release 2's READER_SYSTEM keeps "List each code once." byte for byte (D-X-41): it is sent only with ICD-10 off, which no
+live round is (ICD10 'checker', FEATURE_SPECIALTIES ('all',)), and changing it would move release 2's 22 request and 22
+wire pins, which no later lane re-pins. The lead's brief named "two places"; this is the builder's reading, recorded
+for the lead to confirm or overrule (a one-constant change if overruled, with those pins re-measured on purpose).
+
+## D-R41-2 - A procedure on both sides: the bilateral modifier, an add-on code too; a unit is never a side
+NEU-227 billed an add-on code done on both sides as two units with no side, and both reads agreed. One sentence in both
+DX texts: "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with
+that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side."
+(`_BILATERAL`). Limited to a code that takes the modifier (a code bilateral by its descriptor, or one the modifier does
+not apply to, is untouched); a line per side only where the practice has said its payer wants it, so the format is no
+new question; units count what the code counts.
+Why an instruction and not data (the lead's "use the platform's own CMS data if it holds the bilateral indicator ...;
+else an instruction"): the platform's CMS data does not hold it - the fee-schedule importer keeps status, global days,
+multiple procedure, endoscopic base and PC/TC (studio/reference/importers.py PFS_COLUMNS), and the eight CMS_FACTS
+files are MUE tables and HCPCS Level II modifiers. The RVU file on the host holds it, but D503 kept bilateral
+indicators out of the facts after its refutation (they push known miss classes the wrong way), the facts reach the
+checker alone and Medicare's tables only a Medicare claim (D506), and NEU-227 was a commercial claim both reads got
+wrong: a fact there would have reached no read of it.
+
+## D-R41-3 - An interpretation billed apart needs what the images showed
+GI-227 billed a radiological supervision and interpretation ready on "Fluoroscopic images interpreted by me" with no
+findings (CPT: a written report is part of an interpretation; NCCI: fluoroscopy is integral to GI endoscopy); GI-209,
+where the coder held such a line for want of an interpretation, is the model. One sentence in both DX texts, after
+D-R41-2's in its paragraph: "Bill a radiological supervision and interpretation apart from the procedure only when the
+document states what the images showed." (`_INTERPRETATION`). It asks nothing itself: a missing finding is a fact the
+note leaves missing, asked about through fix 2's sentence and released once the office has nothing to add, when the
+condition decides it (D511's lesson: a sentence's own "otherwise ask" gave two opposite orders after "nothing to add").
+Imaging guidance, which is no supervision and interpretation, is untouched.
+
+## D-R41-4 - The ICD-10-CM Index for the reads: designed, not built
+NEU-215: both reads said the Index has no "atypical" entry for meningioma; it has (Meningioma, atypical - see
+Neoplasm, meninges, uncertain behavior: D42.0), and their agreement passed D32.0 ready. Not built in release 4.1: the
+design - the CMS Index files on the host, the cost, where in the request, and how the entries are chosen without a
+rule engine (keyed off the reads' own output, never a code-side reading of the note, D358) - is written for the lead
+(the build record's Index design). It is a new input to the request, as D435's facts were: the owner's yes before any
+build.
+
+## D-R41-5 - The CMS reference facts on at install (the owner's D529)
+Release 3.2 built the facts dormant (CMS_FACTS 'off' wherever it installed; D506, D517), and release 4's act refused an
+installer naming CPT_STUDIO_CMS_FACTS or a FEATURE_SETTINGS_ENV other than its four keys. This release's installer
+turns them on: ops/install.py's CMS_FACTS 'checker', written beside release 3's four settings into every container
+they are written into (FEATURE_SETTINGS_ENV's fifth key, recorded in each app receipt's 'features'); and a new phase,
+cms-facts, that holds each of the eight pinned files (CMS_FACTS_FILES) to its pins and its download receipt and imports
+it with the importer's own command (cms_facts_command), run in the act before app, so the first round the new pair
+makes keeps its sources. The next release's package says so: its app check accepts the fifth key and its post-check
+reads CPT_STUDIO_CMS_FACTS=checker in the web and the worker, where release 4's read none. The live import is a ruled
+act under that release's committed declaration.
+
+### Session record, 2026-12-03 (799ffbc5) — release 4.1: D-R41-6 (the ICD-10 follow-up built: official text retrieved for the second check), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` by the same build agent, documents only, in the commit before the code it
+governs. The lead's message during the build (the owner's D569, "put it into the task now", and his standing rule D568:
+Fable decides; code is only plumbing that retrieves official data - never a rule engine or word list that decides)
+widened D-R41-4 from a design to a build. Nothing above is changed and no line is removed.
+
+## D-R41-6 - The second check is given the official ICD-10-CM text: retrieved, never ruled (supersedes D-R41-4's "not built")
+In a round coded with ICD10 'checker' (D-F-4; live runs it), the checker's facts slot ends, after the list's facts and
+the CMS reference facts, with official text for the release in force on the round's date of service
+(studio.reference.icd10cm_official, read by studio.jobs alone): (a) the ICD-10-CM Official Guidelines' sections the
+lead named - I.A.12, I.B.4 to I.B.6, I.B.9, I.C.20, I.C.21.c.3, c.4, c.5 and c.8, and Section IV - word for word from
+CMS's PDF of the fiscal year (committed under studio/reference/guidelines/, each naming its source's url and sha256);
+(b) for every diagnosis the first coder proposed, the Tabular List's instructional notes on its code's chain, chapter
+to code; (c) the Alphabetic Index entry it was coded from, as the first coder named it in the reader JSON's new
+"index_entry" (the Index, the External Cause Index or the Neoplasm Table; the main term's first level, the named path,
+each cross-reference followed once). (b) and (c) come from CMS's Table-and-Index archive of the release, pinned by
+name, size and sha256 and placed in the files volume by the installer's new icd10cm-tables phase (before app); none
+installed, the guidelines alone. A part longer than the bound is not given at all, never cut. Nothing holds, drops,
+adds or changes a line, nothing reads the note, and no list of codes or words decides anything (D358, D568): the
+checker decides. Retrieval before the checker, not a tool loop: studio/fable/client.py sends no tools (no "tools" or
+"tool_choice" in it), so a loop would be a new client. The checker's texts are unchanged; the reader's JSON gains one
+field. The owner keeps accident-cause codes (D561): nothing here removes one. Its measurement is the lead's - a fresh
+keyed set, not the owner's 120 (D569).
+
+### Session record, 2026-12-03 (cef75e21) — release 4.1: D-R41-1 and D-R41-6 amended after the mandatory refutation (wf_cd610696-393; the lead's D592), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (at 73ede8cab) by the repair agent for the lead (session cef75e21),
+documents only, in the repair's first commit (AGENTS.md: rulings recorded by the receiving session before anything that
+depends on them). Nothing above is changed and no line is removed.
+
+**Source, read only**: the lead's D592 (2026-12-03T15:52:03Z) and the lead's repair brief, in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`; the refutation wf_cd610696-393 (four
+lenses, every finding re-verified: 1 HIGH, 11 MEDIUM, 15 LOW confirmed, 2 refuted); the owner's D358, D497 and D568.
+
+## D-R41-1 amended - a line per site only where one unit of the code is one site
+The refutation's OVR-1: the reader was sent D-R41-1's sentence and D-R41-2's with no precedence between them, so a
+bilateral surgical procedure whose sides a modifier names (RT and LT; a toe's or an eyelid's own modifiers) met both,
+and NCCI reports such a procedure on one line with the bilateral modifier and one unit - two per-side lines over a
+date-of-service MUE of 1 deny every unit. OVR-2: a code whose units count an area, a length or a quantity summed
+across its sites (debridement sums the wounds of one depth; a repair sums lengths) was pushed to a line per site. In
+READER_SYSTEM_DX the sentence becomes, by principle and naming no code, modifier or example (prompts.py `_SITES`):
+"List each code once, but when one unit of a code covers one site and the code is done at more than one site, a modifier naming each site, list it once per site, with that site's modifier and its own units: a line's modifiers apply to every unit on it. A code whose unit can cover several sites, counting an area, a length or a quantity summed across them, stays one line, and a procedure done on both sides whose code takes the bilateral modifier is listed as said above." The checker is still not told it; release 2's READER_SYSTEM is unchanged (D-X-41).
+Whether CMS's bilateral indicator (the pinned RVU file's) should reach the reads as plain data: not for this repair.
+The conflict was between two sentences the reader is sent, which only the reader's text settles; the CMS facts reach
+the checker alone, and Medicare's tables a Medicare claim alone (D506), while the needless hold arises on every payer;
+the indicator says nothing of units summed across sites (OVR-2); and D503 kept it out of the facts after its
+refutation. To be reconsidered only if the paid re-check shows the reader still splitting such procedures.
+
+## D-R41-6 amended (the lead's D592) - the Index lookup deferred; nothing the first coder wrote in the official block but a code the list holds
+(a) The Alphabetic Index entry a diagnosis was coded from, and the reader JSON's "index_entry" that named it, are
+DEFERRED from release 4.1: six of the refutation's eleven mediums sit in the term lookup and its cross-references
+(RET-1 to RET-6, with RET-8 and RET-11's Index pointers), and a wrong entry labelled CMS's own words misleads the checker
+more than the one case it was added for (NEU-215, D42.0) gains. The Official Guidelines' sections and the Tabular
+List's notes looked up by the exact code stay. A returning Index lookup must pass the refutation's cases as tests (the
+build record lists them); the owner is told of the deferral.
+(b) Nothing the first coder wrote enters the official block but a code the release in force's list holds - valid or a
+header in that release, by the round's first lookup - shown as the lists' facts show a written code (escaped, at most
+their 60 characters). A diagnosis whose code the list does not hold is left out of the block; the list's facts, before
+it, say what the list says of it (the refutation's ID-1, HIGH: a code written with line breaks was laid out as lines of
+the block headed as CMS's own words).
+(c) The block's heading states exactly what follows: the guidelines' sections, and the Tabular notes only where they
+follow, each under its diagnosis's line or a line saying they are not given; with no archive installed nothing claims
+Tabular text (INST-2).
+(d) The round keeps whether its block was given the Tabular notes, and from which archive, so every pass rebuilds the
+request first built (R3-6); an archive the round kept that is no longer installed as kept fails the round before its
+checker is sent - fail closed, as the CMS facts' kept sources and the reader's release block (ID-2, INST-3).
+
+### Session record, 2026-12-03 (cef75e21) — release 4.1: D-R41-2 amended by the lead's D597 (round 2 of the mandatory refutation, wf_b47c9696-17c), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (at ce0d61b0e) by the repair agent for the lead, documents only, in the
+second repair's first commit (AGENTS.md: rulings recorded by the receiving session before anything that depends on
+them). Nothing above is changed and no line is removed.
+
+**Source, read only**: the lead's D597 (2026-12-03T18:24:42Z) in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`, ruled by principle from the sources the
+round's lens cited (First Coast's modifier-50 and anatomic-modifier pages, CMS 100-04 ch.12, AHA Coding Clinic for
+HCPCS 2014 Q4); round 2's confirmed SENT-1 (MEDIUM): the precedence clause D-R41-1 gained in the first repair sent any
+procedure done on both sides of a code that takes the bilateral modifier to one modifier-50 line, so with unequal sites
+per side (the left 2nd and 3rd toes and the right 2nd toe) a site went unbilled (one unit) or a site never treated was
+billed (two units); 87 codes carry the indicator and an MUE of 3 or more (digits, puncta, tendon sheaths, the spinal
+add-ons); and the checker, told D-R41-2 alone, would agree with the wrong form and dispute the right one.
+
+## D-R41-2 amended (the lead's D597) - a bilateral line is one unit per pair of matching sites
+A modifier-50 line covers one site on each side: one unit per pair of matching sites (the same site on each side); a
+site with no partner on the other side is its own line with the modifier naming its site or side; a 50 line never has
+more units than pairs. Said by principle - no code, modifier name or example - in D-R41-2's own sentence, which both DX
+texts read, so the checker gets the same precedence the reader gets (the reader's site sentence, D-R41-1 as amended,
+already yields to it: "is listed as said above"). The sentence becomes (prompts.py `_BILATERAL`): "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side. Each unit of that line is one site done on both sides, the same site on each, so it never has more units than such sites, and a site done on one side only is a line of its own with the modifier naming its site or side."
+A two-level bilateral add-on stays one line of two units, and the equal pairs (two toes of each foot) one line of two
+units; release 2's texts are unchanged (D-X-41).
+
+### Session record, 2026-12-03 (cef75e21) — release 4.1: D-R41-2 amended by the lead's D601 (the independent re-check of the second repair, R2C-1), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (at 56c81cf4e) by the repair agent for the lead, documents only, in the
+third repair's first commit (AGENTS.md: rulings recorded by the receiving session before anything that depends on
+them). Nothing above is changed and no line is removed; D597's entry above stays as it was recorded, superseded here.
+
+**Source, read only**: the lead's D601 (2026-12-03T20:07:00Z) in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`, and the independent re-check of the second
+repair (`/home/claude/cpt-acc41-20261203/recheck-2/RECHECK.md`): R2C-1 (MEDIUM, a regression) - D597's wording counted a
+modifier-50 line's units in "sites", so a code whose one unit covers several structures on a side (plantar common
+digital nerves, genicular nerve branches, the first vein treated in an extremity, one side's neck muscles, the third and
+any additional levels) was split into a line per side or given a unit per structure, in both reads - OVR-1 and OVR-2
+back, now in the checker too (these codes carry bilateral indicator 1 and an MUE of 1). Verified through scripted reads
+only: MEDIUM, HIGH if the paid re-check shows a read taking it. Nothing HIGH; the re-check's other probes (diagnostic
+procedures, indicators 2 and 3, level add-ons, time and area units, payers wanting a line per side, ORT-230 and ORT-216,
+equal pairs) held.
+
+## D-R41-2 amended (the lead's D601) - a bilateral line's units count what the code counts
+Stated by the principle D-R41-2 already records, "units count what the code counts": each unit of a modifier-50 line is
+one of what the code counts, done on both sides - the structures one unit of the code covers on a side count as one,
+however many it covers -; what is done on one side only, beyond what pairs with the other side, is its own line with the
+modifier naming its side or site. No code, modifier or example named; both DX texts read the same sentence; the reader's
+site sentence (D-R41-1 as amended) keeps deferring to it ("is listed as said above"). D597's words ("one site done on
+both sides, the same site on each, so it never has more units than such sites") are superseded. The sentence becomes
+(prompts.py `_BILATERAL`): "A procedure done on both sides whose code takes the bilateral modifier, an add-on code too, is one line with that modifier unless the practice has said its payer wants a line per side; a unit never stands for a side. Its units count what the code counts, each one done on both sides (the structures one unit covers on a side count as one), and what is done on one side only, beyond what pairs with the other side, is its own line with the modifier naming its side or site."
+What it must keep: D597's shapes (the left 2nd and 3rd toes and the right 2nd toe: one bilateral unit and the 3rd toe's
+own line; three tendon sheaths; three puncta; an additional level on both sides and another on one; NEU-227's
+bilateral primary and add-on at two levels; the equal pairs, one line of two units); and the re-check's five (Morton's
+neuroma spaces, genicular branches, the first vein of each leg, neck muscles, facet levels from the third on) each one
+bilateral line of one unit. Release 2's texts are unchanged (D-X-41).
+**The last rewording of classes 1 and 2 before paid evidence (D601's pre-decided fallback).** If the next independent
+check finds another over-reach in these sentences (D-R41-1's and D-R41-2's), classes 1 and 2 revert to main's texts for
+release 4.1 and return only with paid evidence; class 3 (D-R41-3), the ICD-10 guideline text and Tabular notes, and the
+CMS facts stay. Instruction repairs of this kind have not converged here before - which is why the fallback is decided
+in advance.
+Noted, not ruled (pre-existing, the re-check's item 10): First Coast's modifier-50 page says the modifier does not go on
+an add-on code, against D-R41-2's "an add-on code too"; CMS's indicator 1 on add-ons and its article A56681 accept it
+elsewhere, so the answer is the MAC's.
+
+### Session record, 2026-12-03 (cef75e21) — release 4.1: D-R41-1 and D-R41-2 reverted by the lead's D604 (D601's pre-decided fallback), recorded on the fixes' branch
+
+Recorded on `feat/cpt-accuracy-41-20261203` (at 7fa60f273) by the repair agent for the lead, documents only, in the
+fourth repair's first commit (AGENTS.md: rulings recorded by the receiving session before anything that depends on
+them). Nothing above is changed and no line is removed: D-R41-1, D-R41-2 and their amendments (OVR-1 and OVR-2's
+narrowing, D597, D601) stay as recorded, reverted here for release 4.1.
+
+**Source, read only**: the lead's D604 (2026-12-03T21:09:19Z) in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`. The third repair (7fa60f273) restated the
+bilateral sentence by "units count what the code counts", and its author named a residual itself: a loose reading pairs
+two different structures of a per-structure code, one on each side, as one bilateral unit where digit lines are right.
+That is a fourth over-reach of these sentences in four rounds - OVR-1 and OVR-2 (the first refutation), SENT-1 (its
+second round), R2C-1 (the re-check of the second repair), and this - the pattern D601's fallback was written for.
+
+## D-R41-1 and D-R41-2 reverted for release 4.1 (the lead's D604)
+Classes 1 (one line per site, D-R41-1) and 2 (the bilateral modifier, D-R41-2) are REVERTED for release 4.1: the
+reader's site sentence and the bilateral sentence leave both DX texts, so the reader's and the checker's texts equal
+main's (3d74dea8) exactly - the reader's "List each code once." back in its place - except for what stays: class 3's
+supervision-and-interpretation sentence (D-R41-3: "Bill a radiological supervision and interpretation apart from the procedure only when the document states what the images showed."), a paragraph of its own after the claim
+paragraph in both DX texts; the ICD-10 official block (the Official Guidelines' sections and the Tabular List's notes by
+exact code, with every guard - ID-1's among them; D-R41-6 as amended), which reaches the checker's request and not the
+system texts; the CMS facts switched on (D-R41-5); and the installer's fixes. Release 2's texts are unchanged (D-X-41).
+**What classes 1 and 2 must show before they return:** the live model's behaviour measured by a paid probe on the shapes
+these rounds found - ORT-230 and ORT-216 (two digits of one side merged on one line), NEU-227 (an add-on done on both
+sides billed as two units with no side), and the over-reach shapes: unequal sites per side (the left 2nd and 3rd toes
+and the right 2nd toe; three tendon sheaths; three puncta; an additional level on both sides and another on one), plural
+descriptors whose one unit covers several structures on a side (64455, 64454, 36475, 64616, 64493 to 64495), different
+structures one on each side (20550 in the right middle and the left ring finger), and summed areas (two ulcers of one
+depth); then a sentence written against that evidence, and its refutation.
+Told to the owner (D604): release 4.1 improves diagnoses (the official guideline text and the code notes) and radiology
+supervision and interpretation; the modifier fixes wait for measurement.
+
+## Owner direction, 2026-12-03 — several specialties in one practice, and a Fable specialty check that stops a wrong-specialty document
+
+Given on 2026-12-03 in session 799ffbc5 (DECISIONS D572, 08:28Z), verbatim:
+
+> question if a company wants to use 2 category like Vein and beatric do we have option for this? also we have to have
+> soemthing like if company has GI only it should let ai check diff pdf related to diff category as soon as agent found
+> this pdf belong to other categoey it shoudl stop and tell the user
+
+The lead's record of it (D572): a practice has exactly one category today (`Workspace.category`), and the coder does
+not read the practice's specialty, so an orthopedic note uploaded to a GI practice is coded like any document. Built
+now, agents first (D568): (1) a practice may hold several specialties (one practice, one set of logins); (2) a Fable
+specialty check before coding on every upload - the document belongs to one of the practice's specialties: coded; to
+none: stopped before any coding or charge (a hold released) and the user told in plain words which specialty it looks
+like and what to do; unsure: the user confirms. A design panel came first (D573: three designs, two judges, one
+synthesized build specification, /home/claude/cpt-spec-20261203/DESIGN.md, with the told defaults in TOLD.md); the
+lead read the specification and started the build (D579), adding that the check's request effort is a setting, so the
+paid check can weigh cost against accuracy.
+
+The standing rules it is built under: D568 (agents first: Fable decides; code is plumbing, storage, access and small
+mechanical guards on an agent's output; never a word list or rule engine that decides); D566 and D567 (the house
+pattern for an automated judgment: independent Fable reads that must agree, a Fable referee when they disagree, a
+person only where the referee is unsure; claude-fable-5-2, the coder's model, through the existing eligible provider
+path); D546 and D549 (a document that is never coded is never charged; a doctor's signature is never blocked by
+billing); D458 (the owner is told defaults, never asked); D562 (Dictation serves every specialty).
+
+### Session interpretation, 2026-12-03 (799ffbc5, the building helper, on receipt) — recorded, not owner-ruled (DECISIONS D572, D573, D579)
+
+Built from the synthesized specification (design A with grafts from B and C; both judges' findings absorbed) on
+`feat/cpt-specialty-check-20261203` from main `9bb7aa36` (release 4 with Vein and Bariatrics). Where the code at the
+base disagrees with the specification, the code is the fact: the builder keeps the specification's intent and records
+each deviation with its reason in its BUILD.md.
+
+(a) Several specialties: one nullable list column on the workspace row (`Workspace.added_specialties`, in the order
+added); `Workspace.category` stays the practice's first specialty, so the release before (the switch-back) reads
+exactly what it reads today. An operator adds or removes a specialty on the practice's console page (a recent second
+factor, Requested by, audited); the first specialty cannot be removed. Provisioning is unchanged: one practice per
+specialty, one login one workspace (D390); a practice of several specialties is created with its first and given the
+others on its page. Its pages and report name every specialty ("A and B").
+
+(b) The check is three Fable reads inside the coding job, before the coder's first request, so every path to a coded
+and charged document passes it (a single upload, a pasted text, a bulk file's first round, a dictated note, Review
+again, Retry): read A the document with citations, read B the document as printed, read C a referee asked only when A
+and B do not settle it, told only their verdicts, specialty names and page numbers. Every request is the coder's own
+shape and model; the file name never reaches a read (the document's title is `Document`); the practice's name, the
+member, the date of service and the insurance are never sent. Automatic outcomes need two agreeing reads or a sure
+referee siding with one; every stop that names another specialty rests on words the provider cited from the document
+(or found in a pasted text); everything else waits for a person. A read that fails before answering fails the round
+with its own sentence, never charged, and a Retry runs the check again; a read whose outcome is unknown is never sent
+again and counts as no answer.
+
+(c) A stop is a failed round (kind `specialty`): never charged (billing's existing $0 row), the hold released,
+`studio/billing.py` unchanged. The person chooses "Code it" (the existing guarded Retry: charged once, at the price
+stored at upload, who and when recorded) or "Don't code it" (final, never charged; to code it later, upload it again).
+Only a person at the practice (an owner or a reviewer) chooses, never the review agent, an operator or a viewer. The
+check runs before a document's first coding only: never again once a round was written done or a person chose, and
+never on documents coded before the switch.
+
+(d) A dictated note signed with one of the practice's own note types is recorded as that specialty and not checked; a
+general note type's note is checked like a paste; signing is never held up (the check runs in the worker after the
+signing transaction commits). The dictation hand-off's one-line call lands with whichever of the two branches merges
+second.
+
+(e) `CPT_STUDIO_SPECIALTY_CHECK` off / record / on: off by default in settings (every existing request pin byte for
+byte, D-X-41), on from the installer's reviewed constant; record keeps the reads and never stops. The check's request
+effort is its own setting beside it (`CPT_STUDIO_SPECIALTY_CHECK_EFFORT`, the coder's effort when unset), so the lead's
+paid check can weigh cost against accuracy (D579). The check's AI cost is CPT Studio's, never the practice's, counted
+on the console's Spending page and outside the document's $25 coding ceiling, so every coder decision stays as it was.
+
+(f) The paid check is the lead's, on the owner's approval (D557, D562), one pair at a time, stopping at the first wrong
+outcome; no building session calls a provider. The mandatory adversarial pass (AGENTS.md: the clinical generation
+path) runs over the finished diff before merge.
+
+### The defaults the owner is told (TOLD.md; D458: told, not asked), verbatim
+
+1. Yes: one practice can now have several specialties, like Vein and Bariatrics, with one set of logins; we add or
+   remove them in the admin console, and the first one always stays.
+2. Before coding, two separate Fable checks read every upload (one file, a batch, or pasted text), and a third decides
+   when they disagree.
+3. If a document looks like another specialty, coding stops, nothing is charged, and the person sees which specialty
+   it looks like, with the document's own words.
+4. If the checks cannot tell, it also stops and the person decides.
+5. The person picks "Code it" (charged once, $8, like any document, and we record who and when) or "Don't code it"
+   (never charged; upload it again to code it later).
+6. Only a person at the practice can pick, never the review agent.
+7. A file holding notes of two specialties, one of them not the practice's, also stops.
+8. A dictated note made with one of the practice's own note types is not checked, one made with a general note type
+   is, and the doctor's signature is never held up.
+9. Documents coded before this change are never checked, and adding a specialty later does not re-check documents
+   already stopped.
+10. The check costs us about 20 to 75 cents of Fable a document, never the practice; it adds a minute or two before
+    coding, and one setting can turn it off or make it watch without stopping.
+
+### Correction, 2026-12-04, at the merge (D602, D616) — TOLD 9 and TOLD 5 corrected, and two limits told with them
+
+The told defaults above stay word for word as the owner was told them (TOLD.md; D458). The lead decided these
+corrections in D602, on the independent refutation's STATES-2 (wf_5b8e71a5-845) and the repair's record of it (the
+build's BUILD.md, REPAIR-1, "For the lead to tell"), and they are appended here at the merge of main into this branch
+(D616):
+
+- TOLD 9, corrected: "Documents already coded are never checked again; a document an earlier version reviewed is
+  checked when someone presses Review again." The told words said documents coded before this change are never
+  checked; a document an earlier version reviewed has no coding round of its own, so its Review again is its first
+  coding and the check runs before it, as the specification's D1 rules. STATES-2 concerned that first clause; the
+  second, that adding a specialty later does not re-check documents already stopped, was not found wrong.
+- TOLD 5: "charged once" is for Code it; Review again of an earlier review is never charged.
+- Told with them, the two limits the build's BUILD.md records. TOLD 3's limit: a vendor-like word inside the quote
+  reads "the system" on the page (V-4, left: showing the exact words would change both release scans and their pinned
+  vectors; the console's content view shows the exact words). TOLD 10's switch: going from watching back to stopping
+  stops the documents the watch found in another specialty that were not yet coded, at no extra cost - as
+  ops/INSTALL.md says, they are decided again from the reads already paid for and stop when those reads named another
+  specialty or could not tell, and a read is sent again only as anywhere else (one of unknown outcome that an operator
+  has since reconciled, or every read when the practice's specialties changed meanwhile).
+
 ### Owner direction, 2026-11-26 (799ffbc5) — our own dictation software; a report on the best workflow and voice models first — DECISIONS D439
 
 D439 — 2026-11-26T19:57:22Z — OWNER DIRECTION: our own dictation software; a report on the best workflow and voice models first (session 799ffbc5), verbatim

@@ -1,8 +1,9 @@
 """Create a specialty's workspace and its accounts, idempotently.
 
-The specialties (owner directions of 2026-10-23 and 2026-11-22, DECISIONS D390): Gastroenterology, Neurosurgery and
-Orthopedic Surgery, each a workspace category. A workspace's specialty is a label - the page and the PDF report show
-it - and nothing on the coding path reads it: Fable codes every specialty, with no engine, code list or routing (D358).
+The specialties (owner directions of 2026-10-23, 2026-11-22 and 2026-12-03, DECISIONS D390 and D558): Gastroenterology,
+Neurosurgery, Orthopedic Surgery, Vascular surgery (vein) and Bariatrics (weight loss), each a workspace category. A
+workspace's specialty is a label - the page and the PDF report show it - and nothing on the coding path reads it: Fable
+codes every specialty, with no engine, code list or routing (D358).
 One named exception, release 3's (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to
 tell whether release 3's two features (ICD-10-CM diagnoses, and answers found in the document) act in that workspace at
 all (settings.FEATURE_SPECIALTIES) - unless the scope is 'all', every workspace category, which release 3 installs (the
@@ -55,11 +56,15 @@ from studio.management.commands.grant_operator import by_label
 
 # Each specialty's category: slug -> (name, profiles_version). Gastroenterology keeps the identity studio/gi/profiles.py
 # defined (that module went with the earlier pipeline, DECISIONS D351-D352), so provisioning finds, and leaves as it is,
-# the category an installation already has. profiles_version is a label that nothing reads.
+# the category an installation already has. profiles_version is a label that nothing reads. A slug is its name's letters
+# and digits joined by hyphens (django.utils.text.slugify of the name), so the name rules below (_read) read a slug and
+# its name alike. The last two are the owner's D558 (2026-12-03), named as the lead offered them.
 SPECIALTIES = {
     'gastroenterology': ('Gastroenterology', 'gi-profiles@3'),
     'neurosurgery': ('Neurosurgery', 'fable-coding@1'),
     'orthopedic-surgery': ('Orthopedic Surgery', 'fable-coding@1'),
+    'vascular-surgery-vein': ('Vascular surgery (vein)', 'fable-coding@1'),
+    'bariatrics-weight-loss': ('Bariatrics (weight loss)', 'fable-coding@1'),
 }
 CATEGORY_SLUG = 'gastroenterology'
 CATEGORY_NAME, PROFILES_VERSION = SPECIALTIES[CATEGORY_SLUG]
@@ -72,6 +77,35 @@ def _read(name: str) -> str:
     str.isalnum), so 'Orthopedic Surgery', 'orthopedic-surgery' and 'OrthopedicSurgery' read the same (refutation
     N7-1-1). Look-alike letters of other scripts are not folded: the operator names workspaces."""
     return ''.join(ch for ch in name.casefold() if ch.isalnum())
+
+
+def _words(name: str) -> list:
+    """The words of ``name`` as _read reads it: each run of its letters and digits, letter case aside."""
+    words, word = [], ''
+    for ch in name.casefold():
+        if ch.isalnum():
+            word += ch
+        elif word:
+            words.append(word)
+            word = ''
+    return [*words, word] if word else words
+
+
+def specialty_names(name: str) -> list:
+    """A specialty's names as the name rules read them (REPAIR-1, TEN-1; D575's F1-1): its whole name and each part of
+    it - the words before its bracket and the words inside ('Vascular surgery (vein)': 'Vascular surgery' and 'vein';
+    'Bariatrics (weight loss)': 'Bariatrics' and 'weight loss') - so a short name counts as the specialty's name. Read
+    from the name CPT Studio writes for it, never from a list of words (D568)."""
+    parts = (part.strip() for part in name.replace(')', '(').split('('))
+    return [name, *(part for part in parts if part and part != name)]
+
+
+def names_any(words: list, names, read) -> bool:
+    """Whether a run of consecutive ``words``, joined, reads (by ``read``) as one of ``names``: a specialty's name held
+    in a workspace's name as whole words, its spacing and punctuation aside (REPAIR-1, TEN-1)."""
+    readings = {read(name) for name in names} - {''}
+    return any(''.join(words[start:end]) in readings
+               for start in range(len(words)) for end in range(start + 1, len(words) + 1))
 
 
 def _named_alike(workspace_name: str) -> str:
@@ -98,6 +132,15 @@ def _new_name_problem(workspace_name: str, slug: str, category) -> str:
     for other, (other_name, _) in SPECIALTIES.items():
         if other != slug and _read(other_name) == reading:
             return f'{workspace_name!r} names the {other_name} specialty, and this run is for {category.name}.'
+    # REPAIR-1, TEN-1: another specialty's name or a part of it, held as whole words, names that specialty - unless
+    # the name holds one of its own specialty's names too. REPAIR-2, L4: the console's own function
+    # (console.specialty_named), so the two read a name alike - accents and case included; imported here, as the
+    # console imports this module
+    from studio import console
+    own_name = SPECIALTIES[slug][0] if slug in SPECIALTIES else category.name
+    named = console.specialty_named(workspace_name, slug, own_name)
+    if named:
+        return f'{workspace_name!r} names the {named} specialty, and this run is for {category.name}.'
     same = sorted(each.category.name for each in models.Workspace.objects.filter(name=workspace_name)
                   .exclude(category=category).select_related('category'))
     if same:

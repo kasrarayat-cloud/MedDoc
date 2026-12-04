@@ -1,5 +1,5 @@
 """The customer contract of the Fable coding build (ops/verification/customer-contract.json; BUILD-SPEC section 6, client
-contract customer-2026-11-30), held to itself, to the tools that read it and to the client build they name. The Django
+contract customer-2026-12-03), held to itself, to the tools that read it and to the client build they name. The Django
 suite holds the server to the same file (tests/test_api_customer.py, through ops/scan_customer.py's readers). No Django,
 no database, no network.
 
@@ -45,11 +45,13 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(vocabulary['phases'], ENCOUNTER['progress']['keys']['phase']['enum'])
         self.assertEqual(list(vocabulary['code_statuses']), types['code']['keys']['status']['enum'])
         self.assertEqual(list(vocabulary['insurance']), types['insurance']['enum'])
-        # BUILD-SPEC 5's eight states and their labels, and 'earlier': an encounter with no coding round
-        self.assertEqual(vocabulary['states'], {
+        # BUILD-SPEC 5's eight states and their labels, D572's two (the specialty check: a stop, and not coded), and
+        # 'earlier': an encounter with no coding round - in this order
+        self.assertEqual(list(vocabulary['states'].items()), list({
             'processing': 'Processing', 'stopped': 'Stopped', 'failed': 'Could not finish',
             'awaiting_answer': 'Questions for you', 'needs_review': 'Needs your review', 'ready': 'Ready for approval',
-            'reviewed': 'Reviewed', 'no_codes': 'No codes found', 'earlier': 'Earlier review'})
+            'reviewed': 'Reviewed', 'no_codes': 'No codes found', 'other_specialty': 'Other specialty?',
+            'not_coded': 'Not coded', 'earlier': 'Earlier review'}.items()))
 
     def test_every_reference_names_a_type_the_contract_defines(self):
         def refs(node):

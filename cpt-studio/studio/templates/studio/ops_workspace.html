@@ -4,9 +4,46 @@
 {% block content %}
 <a class="back" href="/ops/workspaces">&larr; Every workspace</a>
 <div class="card-head"><h1>{{ workspace.name }}</h1>{% if workspace.closed_at %}<span class="chip">Closed</span>{% endif %}</div>
-<p class="lead">{{ workspace.category.name }} · {{ documents }} document{{ documents|pluralize }} · created {{ workspace.created_at|date:"Y-m-d" }} · <span class="mono">{{ workspace.pk }}</span></p>
+<p class="lead">{{ specialty_label }} · {{ documents }} document{{ documents|pluralize }} · created {{ workspace.created_at|date:"Y-m-d" }} · <span class="mono">{{ workspace.pk }}</span></p>
 {% if workspace.closed_at %}<p class="notice warn">This workspace was closed on {{ workspace.closed_at|date:"Y-m-d" }}. A closed workspace takes no new documents and no coding. Its people still read their documents until the practice confirms it received its data.</p>{% endif %}
 <p><a href="/ops/activity?workspace={{ workspace.pk }}">This workspace's activity</a></p>{% include "studio/ops_billing_card.html" %}
+
+{# D572: the specialties the practice codes - its first stays (an earlier release reads it alone); the others are added or removed here, each with who asked #}
+<section class="card" aria-labelledby="specialties-title">
+  <h2 id="specialties-title">Specialties</h2>
+  <ul class="specialties">
+    <li>{{ specialties.first }} (first specialty: it stays)</li>
+    {% for slug, name in specialties.added %}
+    <li>{{ name }}{% if not specialties.closed %}
+      <form class="inline" method="post" action="/ops/workspaces/{{ workspace.pk }}/specialties">{% csrf_token %}
+        <input type="hidden" name="act" value="remove"><input type="hidden" name="specialty" value="{{ slug }}">
+        <label>Requested by <input type="text" name="requested_by" required maxlength="120" autocomplete="off"></label>
+        <button type="submit">Remove</button>
+      </form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if specialties.closed %}
+  <p class="muted">This practice is closed, so its specialties do not change.</p>
+  {% elif specialties.addable %}
+  <form method="post" action="/ops/workspaces/{{ workspace.pk }}/specialties">{% csrf_token %}
+    <input type="hidden" name="act" value="add">
+    <div class="fields">
+      <label>Add a specialty
+        <select name="specialty" required>
+          <option value="">Choose a specialty</option>
+          {% for slug, name in specialties.addable %}<option value="{{ slug }}">{{ name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Requested by <span class="hint">Who asked for it, or a ticket reference. No patient details.</span>
+        <input type="text" name="requested_by" required maxlength="120" autocomplete="off">
+      </label>
+    </div>
+    <button type="submit">Add specialty</button>
+  </form>
+  {% endif %}
+  <p class="muted">{{ specialties.check }}</p>
+</section>
 
 <h2>People</h2>
 {% include "studio/ops_people_rows.html" with back=workspace.pk hide_workspace=True %}

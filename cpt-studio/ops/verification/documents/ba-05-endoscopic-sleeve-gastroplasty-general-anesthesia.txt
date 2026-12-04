@@ -1,0 +1,41 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Ashgrove Regional Medical Center, Endoscopy Unit (fictional hospital)
+Procedure report - endoscopic sleeve gastroplasty
+
+Patient: Winifred Ambrose-Takahashi (fictional)
+Synthetic record: SYN-BA-0005
+Date of procedure: 2026-11-09
+Place of service: Hospital outpatient department, endoscopy procedure room
+Endoscopist: Dr. Lucian Ferreira-Vance, MD, Gastroenterology, bariatric endoscopy (fictional)
+Anesthesia: general endotracheal anesthesia by Dr. Priyanka Holloway, MD, Anesthesiology (fictional)
+
+Indication
+44-year-old woman with class 2 obesity (BMI 36.4), hypertension and prediabetes. Eighteen months of a supervised lifestyle program, then semaglutide for seven months, stopped in June 2026 because of persistent nausea, with a weight loss of 4 percent that was regained. She declined surgical options. Endoscopic sleeve gastroplasty was chosen at her clinic visit on 2026-10-12 after review by the center's multidisciplinary team. A screening upper endoscopy on 2026-09-22 showed no hiatal hernia, ulcer or other contraindication.
+
+Consent
+Risks including bleeding, perforation, leak, abdominal pain, nausea and vomiting, suture failure and incomplete weight loss, the benefits and the alternatives were discussed; written consent obtained.
+
+Procedure
+Upper endoscopy with endoscopic sleeve gastroplasty by full-thickness endoscopic suturing.
+
+Description
+After induction and intubation, with the patient in the left lateral position, a standard gastroscope was passed. The esophagus, stomach and duodenum were surveyed: normal mucosa throughout, the gastroesophageal junction at 39 cm, no hiatal hernia, no ulcer. Carbon dioxide insufflation was used throughout.
+
+The gastroscope was withdrawn, an overtube was placed, and a double-channel therapeutic gastroscope fitted with the endoscopic suturing system was introduced. Starting just above the incisura angularis, full-thickness bites were taken in a U-shaped pattern along the anterior wall, the greater curvature and the posterior wall, and each running suture was cinched to plicate the stomach along its long axis. Seven running sutures were placed, from the incisura to the proximal body, sparing the fundus; a second reinforcing row was not needed. The final view showed a tubular sleeve of the gastric body with a narrowed lumen, the antrum and fundus unaltered, and no bleeding or mucosal tear.
+
+Findings
+1. Normal esophagus, stomach and duodenum on the survey.
+2. Endoscopic sleeve gastroplasty completed with seven full-thickness running sutures.
+
+Estimated blood loss: minimal. Complications: none. Specimens: none.
+
+Disposition
+Recovered in the endoscopy unit, then kept overnight in a hospital observation bed for nausea control with intravenous antiemetics and fluids.
+
+Plan
+1. Clear liquids for three days, full liquids to two weeks, then the staged diet with our dietitian.
+2. Proton pump inhibitor twice daily for eight weeks; antiemetics as needed.
+3. Clinic follow-up with me in two weeks, and in the center's program for one year.
+
+Electronically signed: Dr. Lucian Ferreira-Vance, MD (fictional), 2026-11-09 12:40

@@ -26,11 +26,14 @@ HEADER = 'X-CPT-Studio-Client'
 # reload instead. The build of 2026-11-28 (release 3, FEATURES-SPEC section 7 and R3-1, D-X-43): the build of
 # ICD-10-CM diagnoses and of answers found in the document (its payload, R3-15, is lane U's), so a page of release 2
 # left open across release 3's install is told to reload, and after a switch-back a page of release 3 meets release
-# 2's 409 and reloads into release 2's page. customer-2026-11-30 (release 4, lane S0's scaffold; the lead's R4-1 to
+# 2's 409 and reloads into release 2's page. The build of 2026-11-30 (release 4, lane S0's scaffold; the lead's R4-1 to
 # R4-6): the build of the owner's new dashboard and of billing (the session's billing block, the billing view), so a
 # page of release 3 left open across release 4's install is told to reload, and after a switch-back a page of release
-# 4 meets release 3's 409 and reloads into release 3's page.
-VERSION = 'customer-2026-11-30'
+# 4 meets release 3's 409 and reloads into release 3's page. customer-2026-12-03 (the release after release 4, D544;
+# EXCEL-SPEC D-X-20): the build of the approved report's Excel file (xlsx among the report formats, the export dialog's
+# Excel button), so a page of release 4 left open across its install is told to reload, and after a switch-back a page
+# of it meets release 4's 409 and reloads into release 4's page, never meeting release 4's refusal of an Excel file.
+VERSION = 'customer-2026-12-03'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 
