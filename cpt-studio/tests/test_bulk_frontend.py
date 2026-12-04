@@ -175,6 +175,9 @@ NAMED_TESTS = (
     "D621 seventh principle (sweep): a row's controls follow its state alone - none in use on a row done, its readings' dates included; in use again the moment its read ends",
     'D621 eighth principle (sweep): no refresh draws again a part that holds a control - every control before a 5 s read is the same element after it, its words written in place',
     # my own attack on repair 6 (REPAIR-6.md section 5)
+    'R6A-7: a view drawn anew for another practice while an act went is read once the act ends - never left loading',
+    'R6A-6: the buttons an upload draws as it ends are out of use until its own read is answered - a Stop pressed then is not taken unsaid',
+    'R6A-5: a row done elsewhere while its Leave out holds the focus takes no tick - its box stays out of use, so nothing is typed there to go unsent',
     'R6A-1: files dropped while an act goes are not taken - nothing drawn then can be pressed and lost',
     "R6A-2: while an upload goes, the list's batch choice is out of use - a choice there would ask an act refused unsaid",
     'R6A-3: a row done elsewhere while its date box holds the focus takes no more typing - and is out of use once the focus leaves',

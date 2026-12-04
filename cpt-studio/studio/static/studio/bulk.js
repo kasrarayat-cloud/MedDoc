@@ -916,7 +916,7 @@
       const top = part && !m.otherPractice ? find('#bulkTop') : null;
       if (part === 'list') {
         const list = find('#bulkList');
-        if (list) { replace(list, listMarkup(m)); refocus(act); return; }
+        if (list) { replace(list, listMarkup(m)); settle(act); return; }
       } else if (part === 'top' && top) {
         const parts = topParts(m);
         steady(() => {
@@ -938,12 +938,20 @@
           }
           if (!act) inPlace(m);
         });
-        refocus(act);
+        settle(act);
         return;
       }
       replace(state.slot, viewMarkup(m));
       state.drawn = new Map(topParts(m));
+      settle(act);
+    }
+
+    // What a draw leaves: the focus kept (refocus), and every control it drew while the person's act goes out of use like
+    // the rest until the act's own read is answered (D621's fifth principle; my own attack on repair 6, R6A-6: the
+    // buttons an upload drew as it ended were in use while its read went, and a press there was not taken, unsaid)
+    function settle(act) {
       refocus(act);
+      if (state.act) freeze(state.act === 'upload');
     }
 
     function stopPolling() {
@@ -1199,7 +1207,9 @@
       } finally {
         for (const el of state.off.splice(0)) if (el.isConnected !== false) el.disabled = false;
         state.act = null;
-        if (ui() === m) { applyUse(m); schedule(); }
+        // a view drawn anew meanwhile (another practice) waited for this act's read, which was the old view's: it is
+        // read now (my own attack on repair 6, R6A-7: left "Loading...", nothing read and no poll)
+        if (ui() === m) { applyUse(m); schedule(); } else if (shown()) refresh(false, true);
       }
       return undefined;
     }
@@ -1229,8 +1239,8 @@
         else if (raw) forget();  // another person's is never read
       }
       draw();
-      // an act still going (the person came back to the view): its controls out of use, its read the one to come
-      if (state.act) { freeze(state.act === 'upload'); return undefined; }
+      // an act still going (the person came back to the view): its controls drawn out of use, its read the one to come
+      if (state.act) return undefined;
       return refresh(false, true);
     }
 
@@ -1565,6 +1575,9 @@
         m.typed.set(id, { date: value, leave: false, emptied: value === '', own: true });
       } else if (target.hasAttribute?.('data-bulk-leave')) {
         const id = target.getAttribute('data-bulk-leave');
+        // a row that waits no more takes no tick: its Leave out, in use only while it holds the focus (the first
+        // principle), shows what it held, and the row's box stays out of use (the seventh; my own attack, R6A-5)
+        if (!inUse(m, id)) { target.checked = !target.checked; return; }
         const found = controls(id);
         const before = m.typed.get(id) || { date: '', leave: false };
         if (found) {  // in place: the box keeps what it holds, out of use while the file is left out

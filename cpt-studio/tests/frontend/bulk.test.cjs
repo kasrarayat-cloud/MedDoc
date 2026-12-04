@@ -2570,7 +2570,17 @@ test('D621 fifth principle (sweep): from every act\'s press until its answer eve
     if (open.length) wrong.push(`${name}: ${open.map(el => bulk.controlKey(el)).join(', ')} in use while it goes`);
     if (!said(doc) || said(doc) === before) wrong.push(`${name}: the status place does not say the act (${JSON.stringify(said(doc))})`);
     if (doc.active?.id !== 'bulkStatus' || !doc.active.isConnected) wrong.push(`${name}: the focus went to ${doc.active?.id || doc.active?.tag}`);
-    held.gate.resolve();
+    // its answer; then its own read, held: until that is answered the act goes on, and no control drawn by then is in
+    // use either (my own attack on repair 6, R6A-6: the buttons an upload drew as it ended)
+    const answered = held.gate;
+    if (kind !== 'list') { held.kind = 'list'; held.gate = later(); }
+    answered.resolve();
+    for (let i = 0; i < 4; i += 1) await pause();
+    if (kind !== 'list') {
+      const reading = inUseOf(doc).filter(el => el.getAttribute('data-bulk') !== 'stop' && !(kind === 'upload' && el.closest('li[data-pending]')));
+      if (reading.length) wrong.push(`${name}: ${reading.map(el => bulk.controlKey(el)).join(', ')} in use while its own read goes`);
+      held.gate.resolve();
+    }
     await pause();
     await pause();
     if (!inUseOf(doc).some(el => el.getAttribute('data-bulk') === 'clear' || el.getAttribute('data-bulk') === 'confirm')) wrong.push(`${name}: the controls never came back in use`);
@@ -2779,4 +2789,86 @@ test('R6A-3: a row done elsewhere while its date box holds the focus takes no mo
   doc.active = null;
   await page.refresh(true);
   assert.deepEqual([typing.disabled, leaveBox(doc, ID(1)).disabled], [true, true], 'the row is still in use once the focus left it');
+});
+
+test('R6A-5: a row done elsewhere while its Leave out holds the focus takes no tick - its box stays out of use, so nothing is typed there to go unsent', async () => {
+  let done = false;
+  const { doc, page, reg } = liveView((path, init) => (path === bulk.DATES_URL
+    ? { status: 200, body: { results: init.json.items.map(item => ({ id: item.id, outcome: 'started' })) } }
+    : listOf(done ? [suggesting(2, '2026-09-16', 'Seen')] : [suggesting(1, '2026-09-15', 'Seen'), suggesting(2, '2026-09-16', 'Seen')])));
+  await page.renderView(doc.slot);
+  const tick = leaveBox(doc, ID(1));
+  doc.active = tick;  // the person is on row 1's Leave out
+  done = true;  // a colleague confirmed row 1
+  await page.refresh(true);
+  assert.ok(doc.active === tick && !tick.disabled, 'a read put the focused Leave out out of use (the browser would put the focus on the body)');
+  assert.equal(box(doc, ID(1)).disabled, true, 'the box of a row that waits no more is in use');
+  for (let press = 0; press < 2; press += 1) {  // Space, twice: the browser turns the box over, then tells the page
+    tick.checked = !tick.checked;
+    page.onChange({ target: tick });
+  }
+  assert.equal(box(doc, ID(1)).disabled, true, 'a tick on the done row put its box back in use - a date typed there is sent by no Confirm');
+  assert.equal(tick.checked, false, 'the done row\'s Leave out does not show what it held');
+  await page.confirm();
+  assert.deepEqual(reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(2), service_date: '2026-09-16' }]]);
+});
+
+test('R6A-6: the buttons an upload draws as it ends are out of use until its own read is answered - a Stop pressed then is not taken unsaid', async () => {
+  let gate = null;
+  let n = 0;
+  const { doc, page, reg } = liveView(async path => {
+    if (path === bulk.UPLOAD_URL) return { status: 201, body: { id: ID(n += 1) } };
+    if (path === bulk.DATES_URL) return { status: 200, body: { results: [{ id: ID(1), outcome: 'stopped' }] } };
+    if (gate) await gate.promise;
+    return path.startsWith(`${bulk.LIST_URL}?batch=`) ? listOf([reading(1)]) : listOf([]);
+  });
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('1.pdf')]);
+  page.state.ui.attested = true;
+  gate = later();  // the upload's own read, held
+  const upload = page.upload();
+  for (let i = 0; i < 5; i += 1) await pause();
+  const stop = doc.slot.querySelector('[data-bulk="stopreads"]');
+  assert.ok(stop, 'the batch\'s Stop is drawn as the upload ends');
+  assert.deepEqual(inUseOf(doc).map(el => bulk.controlKey(el)), [], 'a control the upload drew as it ended is in use while its own read goes - a press there is not taken, unsaid');
+  page.onClick({ target: stop });
+  gate.resolve();
+  await upload;
+  await pause();
+  assert.equal(reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, 'a press on a control out of use was taken');
+  const back = doc.slot.querySelector('[data-bulk="stopreads"]');
+  assert.equal(back.disabled, false, 'the batch\'s Stop never came back in use');
+  page.onClick({ target: back });
+  await pause();
+  await pause();
+  assert.deepEqual(reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ batch: page.state.ui.batch, stop: true }]]);
+});
+
+test('R6A-7: a view drawn anew for another practice while an act went is read once the act ends - never left loading', async () => {
+  let practice = WORKSPACE;
+  let gate = null;
+  const reg = registry(async path => {
+    if (path === bulk.UPLOAD_URL) { if (gate) await gate.promise; return { status: 201, body: { id: ID(1) } }; }
+    return { status: 200, body: { documents: [], needs_date: 0, batches: [], workspace: practice } };
+  });
+  reg.session = () => ({ can_review: true, workspace: { id: practice }, user: { id: PERSON_A1 } });
+  const doc = live.page();
+  const page = bulk.createBulk({ registry: reg, location: { hash: '#bulk' }, random: RANDOM, Form: FakeForm, store: tabStore(),
+    setTimer: () => 1, clearTimer: () => {}, screen: doc.screen });
+  page.start(null);
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('1.pdf'), file('2.pdf')]);
+  page.state.ui.attested = true;
+  gate = later();
+  const sending = page.upload();
+  await pause();
+  practice = 'fa000000-0000-4000-8000-0000000000bb';  // the person's first practice ended: the session is in another
+  await page.renderView(doc.slot);  // and they come back to the view while the file goes
+  const before = reg.calls.length;
+  gate.resolve();
+  await sending;
+  await pause();
+  await pause();
+  assert.ok(reg.calls.slice(before).some(call => call.path === bulk.LIST_URL), 'the view drawn for the other practice was never read');
+  assert.ok(!doc.slot.innerHTML.includes('Loading…'), 'the view is left loading, nothing read and no read to come');
 });
