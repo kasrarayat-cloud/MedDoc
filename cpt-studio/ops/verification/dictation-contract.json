@@ -216,7 +216,7 @@
       "name": "discard", "method": "POST", "path": "/api/dictations/<id>/discard", "view": "dictation.views.discard", "owner": "A", "contract": true,
       "request": {"content_type": "application/json or none", "keys": {}},
       "answer": {"status": [200], "keys": {"id": "string", "discarded": "boolean"}},
-      "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"], [409, "discard_while_writing"]],
+      "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"], [409, "discard_while_writing"], [409, "discard_while_checking"]],
       "writes": "under the dictation's lock (select_for_update): refused, writing nothing, while a transcribe run of it is reserved or sending (V1-D-22: discard_while_sending) or a note run is (lane F2's sending: discard_while_writing; ACC-3, every refusal its own sentence); else dictation.sweeps.discard(dictation, user) (lane F2) and the act's one AuditEvent dictation.discarded {dictation} (ACC-4: F2 writes none). A dictation one of whose runs set a vendor hold that still stands is discarded too: its runs, scrubbed to ids, counts and hashes, and its holds move to a hold anchor until the hold is released (FAIL-4; dictation.sweeps.keep_holds)"
     },
     {
@@ -278,6 +278,7 @@
     "signed_not_discarded": "A signed note cannot be discarded.",
     "discard_while_sending": "Transcribing. You can discard it when this ends.",
     "discard_while_writing": "Writing the note. You can discard it when this ends.",
+    "discard_while_checking": "The lines you chose are being checked. You can discard it when this ends.",
     "start_key_required": "The recording must name the dictation it was made for. Reload the page.",
     "start_key_other": "This recording was made for another dictation, so it was not stored. Reload the page.",
     "transcribe_again_not_now": "This recording cannot be transcribed again now.",

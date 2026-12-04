@@ -20,7 +20,7 @@ import hashlib
 import json
 from unittest import mock
 
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 
 from dictation import models as dm
 from dictation.note import replay_answers
@@ -261,8 +261,222 @@ class LineCheckWalkTests(template_sign.TemplateSignTests):
         self.line_item(detail, line)
         self.assertSignRefusedWhileOpen(dictation, detail)
 
+    # --- the attack's F1: a one-click line in a numbered section printed as a numbered item ---------------------------
+    def test_attack_f1_a_note_questions_line_in_a_numbered_section_signs_as_the_line_its_button_showed(self):
+        line = 'Other interventions: not done.'
+        dictation, label, detail = self.to_target('gi.colonoscopy', 'gastroenterology', COLONOSCOPY_TWO, COLONOSCOPY_FACTS,
+                                                  'other_interventions', 'not_done',
+                                                  missing='Whether anything else was done is not said.',
+                                                  status='not_dictated')
+        self.assertEqual(label, f'Add: {line}')
+        from tests import dictation_line_check as lc
+        self.assertEqual(self.page_sign(dictation, detail).status_code, 200)  # Sign's first step: the check is asked
+        self.assertEqual(lc.run_queued(dictation), dm.DictationJob.SUCCEEDED)
+        detail = self.detail(dictation)
+        self.assertEqual(self.page_sign(dictation, detail).status_code, 200)
+        signed = dm.NoteSignature.objects.get(dictation=dictation).text.split('\n')
+        findings = signed[signed.index('FINDINGS') + 1:signed.index('', signed.index('FINDINGS'))]
+        self.assertEqual(findings[:2], [f'1. {COLONOSCOPY_TWO[5][2]}', f'2. {COLONOSCOPY_TWO[6][2]}'])
+        self.assertIn(line, findings, 'the line prints exactly as its button showed it')
+        self.assertFalse([each for each in findings if each.endswith(line) and each != line], findings)
+
+
+class NumberedFixedLineTests(SimpleTestCase):
+    """Lane R's side of the attack's F1: a numbered section's item that is a fixed line alone takes no number, and the
+    numbered items keep 1, 2, ... in order."""
+
+    def test_a_fixed_line_alone_in_a_numbered_section_prints_unnumbered_and_the_items_keep_their_numbers(self):
+        from dictation.render import note_document, note_text
+        composition = {
+            'schema': 'note-composition@1', 'template': {'id': 'gi.colonoscopy', 'version': 2, 'title': 'Colonoscopy',
+                                                         'print_title': 'Colonoscopy Report'},
+            'print_title': 'Colonoscopy Report', 'practice_name': 'Synthetic GI practice',
+            'identity_lines': [{'key': 'patient', 'label': 'Patient', 'text': 'ZZPATIENTZZ Synthetic'},
+                               {'key': 'date_of_birth', 'label': 'Date of birth', 'text': '1 Jan 1970'}],
+            'header_lines': [{'key': 'date_of_service', 'label': 'Date of service', 'text': '14 Jan 2027'},
+                             {'key': 'endoscopist', 'label': 'Endoscopist', 'text': 'Dr Synthetic'}],
+            'sections': [{'key': 'findings', 'title': 'Findings', 'shape': 'numbered', 'items': [
+                {'item': 'i1', 'blocks': [{'kind': note_document.SENTENCE, 'text': 'A polyp was removed.', 'id': 's1'}]},
+                {'item': '', 'numbered': False, 'blocks': [{'kind': note_document.FIXED,
+                                                            'text': 'Other interventions: not done.', 'id': 'x:'}]},
+                {'item': 'i2', 'blocks': [{'kind': note_document.SENTENCE, 'text': 'A second polyp.', 'id': 's2'}]}]},
+                         {'key': 'impression', 'title': 'Impression', 'shape': 'numbered', 'items': [
+                {'item': '', 'numbered': False, 'blocks': [{'kind': note_document.FIXED, 'text': 'Not documented.',
+                                                            'id': 'impression'}]}]}],
+            'service_date': '2027-01-14', 'insurance': '', 'name_to_print': 'Dr Synthetic'}
+        lines = [line.text for line in note_text.shown_lines(composition)]
+        self.assertEqual(lines[lines.index('FINDINGS') + 1:lines.index('FINDINGS') + 4],
+                         ['1. A polyp was removed.', 'Other interventions: not done.', '2. A second polyp.'])
+        self.assertEqual(lines[lines.index('IMPRESSION') + 1], 'Not documented.')
+
+
+COLONOSCOPY_TWO = [
+    ('procedure', 'procedure', 'Procedure was a colonoscopy with cold snare polypectomy.'),
+    ('indication', 'indication', 'Indication is screening in an average risk patient.'),
+    ('sedation', 'sedation', 'Moderate sedation was given by me with a trained observer from ten oh two to ten twenty.'),
+    ('prep', 'preparation', 'The bowel preparation was good.'),
+    ('technique', 'technique', 'The scope was advanced to the cecum, identified by the appendiceal orifice, withdrawal time '
+                               'nine minutes.'),
+    ('f1', 'findings', 'A six millimeter sessile polyp in the sigmoid colon was removed with a cold snare and retrieved '
+                       'into jar one.'),
+    ('f2', 'findings', 'A four millimeter sessile polyp in the ascending colon was removed with a cold snare and retrieved '
+                       'into jar two.'),
+    ('complications', 'complications', 'There were no complications.'),
+    ('impression', 'impression', 'Two colon polyps removed.'),
+    ('recs', 'recommendations', 'Await pathology.'),
+]
+_LESION = {1: D('f1'), 2: D('f2')}
+COLONOSCOPY_FACTS = {
+    'indication_type': D('indication'), 'screening_risk': D('indication'), 'screening_risk_reason': NA('indication'),
+    'stool_test_follow_on': D('indication'), 'prior_colonoscopy': NA('indication'),
+    'prior_colonoscopy_findings': NA('indication'), 'planned_procedure': D('procedure'), 'extent_reached': D('technique'),
+    'cecal_landmarks': D('technique'), 'incomplete_reason': NA('technique'), 'prep_quality': D('prep'),
+    'sedation_by': D('sedation'), 'sedation_time': D('sedation'), 'lesion_site': _LESION, 'lesion_size': _LESION,
+    'lesion_shape': _LESION, 'lesion_action': _LESION, 'lesion_tool': _LESION, 'lesion_retrieval': _LESION,
+    'lesion_jar': _LESION, 'clip_reason': NA('f1'), 'antithrombotics': NA('recs'), 'antithrombotics_restart': NA('recs'),
+    'withdrawal_time': D('technique'), 'ibd_score': NA('f1'), 'follow_up_interval': D('recs'),
+    'same_or_separate_lesion': NA('f1')}
+
 
 # the template walks are test_dictation_template_sign's own: this class runs only the walks above
 for _name in [name for name in dir(template_sign.TemplateSignTests) if name.startswith('test_')]:
-    if not _name.startswith('test_d3t'):
+    if not _name.startswith(('test_d3t', 'test_attack_')):
         setattr(LineCheckWalkTests, _name, None)
+
+
+# --- repair 3's own attack on the line check (laneINT2/REVIEW-REPAIR-3.md section 4), each lens probe turned around -----
+ARTHRO = [
+    ('preop', 'preop_diagnosis', 'Preoperative diagnosis is a right knee medial meniscus tear.'),
+    ('postop', 'postop_diagnosis', 'Postoperative diagnosis is the same.'),
+    ('procedure', 'procedure', 'Procedure was a right knee arthroscopy with partial medial meniscectomy, medial compartment '
+                               'only.'),
+    ('team', 'team', 'No assistant and no co-surgeon.'),
+    ('anesthesia', 'anesthesia', 'General anesthesia by the anesthesia team.'),
+    ('indications', 'indications', 'Medial knee pain and locking for four months.'),
+    ('technique', 'technique', 'Standard portals were used without a tourniquet.'),
+    ('f1', 'findings', 'Medial meniscus, a posterior horn tear, trimmed with a shaver.'),
+    ('f2', 'findings', 'Lateral meniscus, a small stable tear, left alone.'),
+    ('f3', 'findings', 'Patellofemoral compartment, normal.'),
+    ('specimens', 'specimens', 'No specimens.'),
+    ('ebl', 'ebl', 'Minimal blood loss.'),
+    ('complications', 'complications', 'No complications.'),
+]
+ARTHRO_FACTS = {'joint': D('procedure'), 'side': D('procedure'), 'compartments': D('procedure'), 'repair': NA('procedure'),
+                'tourniquet': NA('technique'), 'assistants': NA('team'), 'co_surgeons': NA('team'),
+                'finding_treatment': {1: D('f1'), 3: NA('f3')},
+                'cartilage_grade': {1: NA('f1'), 2: NA('f2'), 3: NA('f3')}}
+TREATMENT = 'Treatment: not done.'
+
+
+@override_settings(BILLING='off')
+class LineCheckAttackTests(template_sign.TemplateSignTests):
+    """The line check lens's LC1-A, LC1-B (both shapes) and LC5-A, through lane N's routes on a replayed arthroscopy."""
+
+    def made(self):
+        fixed = fixtures.build('ortho.arthroscopy', 'orthopedic-surgery', ARTHRO, ARTHRO_FACTS, version=2)
+        with mock.patch.dict(fixtures.FIXTURES, {'ortho.arthroscopy': fixed}):
+            self.enter('ortho.arthroscopy')
+            with mock.patch.dict(replay_answers.FIXED, {'ortho.arthroscopy': fixed}):
+                dictation, _template = self.replayed('ortho.arthroscopy')
+        return dictation
+
+    def post(self, dictation, route, body):
+        return self.client.post(f'/api/dictations/{dictation.pk}/{route}', data=json.dumps(body),
+                                content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
+
+    def act(self, dictation, op):
+        from dictation.note import compose
+        response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+        self.assertEqual(response.status_code, 200, (op, response.content[:300]))
+
+    def findings(self, dictation):
+        from dictation.note import compose
+        return [(item.id, [s.id for s in item.sentences]) for item in compose.load(dictation).evaluation.sections['findings']]
+
+    def checked(self, dictation, contradicted=None):
+        from dictation.note import compose
+        from tests import dictation_line_check as lc
+        self.assertEqual(self.post(dictation, 'check-lines', {'draft': compose.live_draft(dictation).pk}).json()['state'],
+                         'checking')
+        self.assertEqual(lc.run_queued(dictation, contradicted), dm.DictationJob.SUCCEEDED)
+        return self.detail(dictation)['review']
+
+    def sign(self, dictation):
+        return self.post(dictation, 'sign', {'shown_sha256': self.detail(dictation)['review']['shown_sha256']})
+
+    def test_attack_lc1a_a_checked_line_moved_under_another_finding_is_checked_again_before_it_signs(self):
+        dictation = self.made()
+        (a, [a1]), (b, [b1]), (c, [c1]) = self.findings(dictation)
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
+        self.act(dictation, {'op': 'delete', 'sentence': c1})
+        self.assertEqual(self.checked(dictation)['line_check']['state'], 'done')
+        self.act(dictation, {'op': 'move', 'sentence': b1, 'item': c})
+        self.act(dictation, {'op': 'move', 'sentence': a1, 'item': b})  # the line now under "trimmed with a shaver"
+        review = self.detail(dictation)['review']
+        self.assertEqual(review['line_check']['state'], 'needed', 'where a line stands is part of what was checked')
+        self.assertEqual(self.sign(dictation).json()['details']['refusal'], 'check_lines')
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())
+
+    def test_attack_lc1b_a_contradiction_once_found_stays_open_when_the_note_comes_back_to_an_earlier_checked_text(self):
+        from dictation.note import compose
+        dictation = self.made()
+        (a, [a1]), (b, [b1]), _ = self.findings(dictation)
+        ebl = compose.load(dictation).evaluation.sections['ebl'][0].sentences[0].id
+        line_a = f'fact:finding_treatment:{a}'
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': a, 'answer': 'not_done'})
+        self.act(dictation, {'op': 'edit', 'sentence': ebl, 'text': 'Minimal blood loss, under ten milliliters.'})
+        self.assertEqual(self.checked(dictation)['open_count'], 0)  # the reader missed it here
+        self.act(dictation, {'op': 'edit', 'sentence': ebl, 'text': 'Minimal blood loss, about ten milliliters.'})
+        self.assertEqual(self.checked(dictation, {line_a: 'trimmed with a shaver'})['open_count'], 1)  # and found it here
+        self.act(dictation, {'op': 'edit', 'sentence': ebl, 'text': 'Minimal blood loss, under ten milliliters.'})
+        review = self.detail(dictation)['review']
+        self.assertEqual([item['label'] for item in review['items'] if item['kind'] == 'line'],
+                         [f"You dictated: 'trimmed with a shaver'. This line says: '{TREATMENT}'."],
+                         'the contradiction found stays open, whatever check agrees with an earlier text')
+        self.assertEqual(self.sign(dictation).status_code, 409)
+        # and through "Remove it" on another line (the lens's second shape): the first line's finding stays open
+        dictation = self.made()
+        (a, [a1]), (b, [b1]), _ = self.findings(dictation)
+        line_a = f'fact:finding_treatment:{a}'
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': a, 'answer': 'not_done'})
+        self.checked(dictation)
+        self.act(dictation, {'op': 'fact', 'fact': 'assistants', 'item': '', 'answer': 'not_applicable'})
+        review = self.checked(dictation, {line_a: 'trimmed with a shaver', 'fact:assistants:': 'No assistant'})
+        remove = next(choice['op'] for item in review['items'] if item['id'] == 'line:fact:assistants:'
+                      for choice in item['choices'] if choice['choice'] == 'line_remove')
+        self.act(dictation, remove)
+        review = self.detail(dictation)['review']
+        self.assertEqual([item['id'] for item in review['items'] if item['kind'] == 'line'], [f'line:{line_a}'])
+        self.assertEqual(self.sign(dictation).status_code, 409)
+
+    def test_attack_lc5a_a_discard_while_the_check_is_sending_says_the_lines_are_being_checked(self):
+        from dictation.note import request as note_request
+        from tests import dictation_line_check as lc
+        from dictation.note import compose
+        dictation = self.made()
+        (_a, _), (b, _), _ = self.findings(dictation)
+        self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
+        self.post(dictation, 'check-lines', {'draft': compose.live_draft(dictation).pk})
+        real, seen = note_request.writer, {}
+
+        def writer(mode=None):
+            made = real(mode)
+            send = made.send
+
+            def discard_then_send(request):
+                response = self.post(dictation, 'discard', {})
+                seen['discard'] = (response.status_code, response.json())
+                return send(request)
+            made.send = discard_then_send
+            return made
+        with mock.patch.object(note_request, 'writer', writer):
+            self.assertEqual(lc.run_queued(dictation), dm.DictationJob.SUCCEEDED)
+        self.assertEqual(seen['discard'][0], 409)
+        self.assertEqual(seen['discard'][1]['error'], 'The lines you chose are being checked. You can discard it when this ends.')
+
+
+for _name in [name for name in dir(template_sign.TemplateSignTests) if name.startswith('test_')]:
+    if not _name.startswith('test_attack_'):
+        setattr(LineCheckAttackTests, _name, None)

@@ -294,6 +294,8 @@ class SignPathTests(TestCase):
                 out.append(line['text'])
             elif line['text'].startswith(' '):  # no printed string starts with a space: an item's later line
                 out.append(line['text'].lstrip(' '))
+            elif re.fullmatch(r'([0-9]+\.) (.+)', line['text'], re.S) is None:
+                out.append(line['text'])  # a fixed line alone, unnumbered (repair 3's attack, F1): its own paragraph
             else:
                 number, rest = re.fullmatch(r'([0-9]+\.) (.+)', line['text'], re.S).groups()
                 out.append(f'{number}\t{rest}')

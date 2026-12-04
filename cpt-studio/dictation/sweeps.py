@@ -74,9 +74,11 @@ IN_FLIGHT = (dm.DictationRun.RESERVED, dm.DictationRun.SENDING)
 # repair (a held dictation is discarded, its holds kept by keep_holds); the name stays for any caller that reads it.
 SENDING, HELD, SIGNED, NOT_AUTHOR, GONE = 'sending', 'held', 'signed', 'not_author', 'gone'
 WRITING = 'writing'  # a note run in flight (ACC-3: never answered "Transcribing")
+CHECKING = 'checking'  # repair 3's attack, LC5-A: a check of the chosen lines in flight (D609), never "Transcribing"
 DISCARD_REFUSALS = {
     SENDING: 'Transcribing. You can discard it when this ends.',
     WRITING: 'Writing the note. You can discard it when this ends.',
+    CHECKING: 'The lines you chose are being checked. You can discard it when this ends.',
     HELD: 'This dictation cannot be discarded until the speech service is available again.',
     SIGNED: 'A signed note cannot be discarded.',
     NOT_AUTHOR: 'Not found.',
@@ -191,9 +193,10 @@ def discard(dictation, by):
         if locked.signed_at is not None or locked.state == dm.Dictation.SIGNED:
             raise DiscardRefused(SIGNED)
         if in_flight([locked.pk]):
-            writing = dm.DictationRun.objects.filter(dictation_id=locked.pk, state__in=IN_FLIGHT,
-                                                     purpose=dm.DictationRun.WRITE_NOTE).exists()
-            raise DiscardRefused(WRITING if writing else SENDING)
+            purposes = set(dm.DictationRun.objects.filter(dictation_id=locked.pk, state__in=IN_FLIGHT)
+                           .values_list('purpose', flat=True))
+            raise DiscardRefused(WRITING if dm.DictationRun.WRITE_NOTE in purposes
+                                 else CHECKING if dm.DictationRun.CHECK_LINES in purposes else SENDING)
         if locked.state == HELD_ANCHOR:
             raise DiscardRefused(GONE)
         cancelled = dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.QUEUED).count()

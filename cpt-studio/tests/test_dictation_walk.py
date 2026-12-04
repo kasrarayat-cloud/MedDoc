@@ -411,8 +411,10 @@ class DictationWalkTests(LiveServerTestCase):
         self.assertEqual((checked['status'], checked['sign_disabled'], checked['text']), (200, True,
                                                                                           'Checking the lines you chose against your dictation…'))
         self.assertGreater(checked['chosen'], 0, 'the acts chose at least one fixed line')
-        self.assertTrue(all(label.startswith('Add: ') or label == 'Type it' for label in checked['fact_buttons']),
+        # a one-click button names its line: "Add: <line>", or on a question he answered "Instead: <line>" (the attack's F3)
+        self.assertTrue(all(label.startswith(('Add: ', 'Instead: ')) or label == 'Type it' for label in checked['fact_buttons']),
                         checked['fact_buttons'])
+        self.assertTrue(any(label.startswith('Add: ') for label in checked['fact_buttons']), checked['fact_buttons'])
         self.assertEqual(checked['ran'], {'state': dm.DictationJob.SUCCEEDED,
                                           'line_check': {'state': 'done', 'lines': checked['chosen'],
                                                          'checked': checked['chosen']}})

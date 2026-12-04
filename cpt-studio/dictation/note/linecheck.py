@@ -173,7 +173,7 @@ def for_check(loaded, transcript):
     evaluation = loaded.evaluation
     if not evaluation.readable:
         raise note_request.RequestRefused('the note cannot be read')
-    lines = [{'id': line['id'], 'text': line['text']} for line in evaluation.fixed_lines]
+    lines = [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines]
     request = build(f'{loaded.draft.template_id}@{loaded.draft.template_version}', loaded.draft.template_sha256,
                     transcript.segments, note_text(evaluation, lines), lines)
     return request, lines, evaluation.line_context
@@ -202,7 +202,8 @@ def read_verdicts(raw, lines, segments, evaluation) -> list:
     verdicts = []
     for label, line in asked.items():
         entry = found[label]
-        verdict = {'id': line['id'], 'text': line['text'], 'verdict': checks.AGREES, 'quote': '', 'source': ''}
+        verdict = {'id': line['id'], 'text': line['text'], 'anchor': line['anchor'], 'verdict': checks.AGREES, 'quote': '',
+                   'source': ''}
         if entry['contradicted']:
             quote = entry['quote'].strip()
             if quote and any(quote in text for text in spoken):
@@ -216,8 +217,8 @@ def read_verdicts(raw, lines, segments, evaluation) -> list:
 
 
 def _not_checked(lines) -> list:
-    return [{'id': line['id'], 'text': line['text'], 'verdict': checks.UNCHECKED, 'quote': '', 'source': ''}
-            for line in lines]
+    return [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor'], 'verdict': checks.UNCHECKED, 'quote': '',
+             'source': ''} for line in lines]
 
 
 def _record(dictation, draft, job, *, context, lines, state, kind='', run=None) -> bool:
@@ -253,7 +254,7 @@ def check_lines(job, *, now):
     draft, evaluation = loaded.draft, loaded.evaluation
     if not evaluation.readable or not evaluation.fixed_lines:
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOTHING_TO_CHECK)
-    lines = [{'id': line['id'], 'text': line['text']} for line in evaluation.fixed_lines]
+    lines = [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines]
     context = evaluation.line_context
     workspace = dictation.workspace
     # 1. the doctor's own job, and Dictation on for him now

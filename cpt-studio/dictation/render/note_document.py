@@ -16,7 +16,10 @@ What build reads, and from where:
                       'date_of_service' and 'endoscopist' required; the endoscopist line's text is the name to print and
                       nothing else (V1-D-3);
     'sections'        the body, in order: {'key', 'title', 'shape': 'paragraphs' | 'numbered', 'items': [{'blocks':
-                      [{'kind': 'sentence' | 'fixed', 'text'}, ...]}, ...]}. A 'sentence' block is one of the note's
+                      [{'kind': 'sentence' | 'fixed', 'text'}, ...]}, ...]}; an item of a numbered section that is a
+                      fixed line alone says 'numbered': False and prints without a number (laneINT2 repair 3: the one
+                      line its button showed, never "3. Other interventions: not done."), the numbered items keeping
+                      1, 2, ... in order. A 'sentence' block is one of the note's
                       sentences (dictated, put back or typed by the doctor); a 'fixed' block is a fixed line: "Not
                       documented.", a fixed answer line ("Sedation: not done.") or V1-D-26's "Moderate sedation:
                       documented in the <procedure> note of this session.". Every section and item holds at least one
@@ -298,8 +301,15 @@ def _sections(raw, strict: bool = True) -> tuple:
         if not raw_items:
             raise NotPrintable('a section holds nothing')
         numbered = shape == 'numbered'
-        items = tuple(_item(item, f'{index}.' if numbered else '', strict)
-                      for index, item in enumerate(raw_items, start=1))
+        items, counted = [], 0
+        for item in raw_items:
+            # an item that says 'numbered': False (a fixed line alone) takes no number; the others count from 1
+            if numbered and not (isinstance(item, Mapping) and item.get('numbered') is False):
+                counted += 1
+                items.append(_item(item, f'{counted}.', strict))
+            else:
+                items.append(_item(item, '', strict))
+        items = tuple(items)
         sections.append(Section(key=key, heading=heading, numbered=numbered, items=items))
     if not sections and strict:  # a draft with nothing printed yet is still shown (lane N's must-act empty_note)
         raise NotPrintable('the note has no section')

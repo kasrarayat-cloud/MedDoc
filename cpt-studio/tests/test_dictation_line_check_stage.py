@@ -74,7 +74,10 @@ class RequestTests(LineCheckCase):
         self.assertEqual(params['output_config']['effort'], linecheck.CHECK_EFFORT)
         self.assertEqual(params['output_config']['format']['schema']['properties']['lines']['items']['properties']['id'],
                          {'type': 'string', 'enum': ['L1']})
-        self.assertEqual(lines, [{'id': 'fact:sedation_time:', 'text': SEDATION_LINE}])
+        self.assertEqual([{key: value for key, value in line.items() if key != 'anchor'} for line in lines],
+                         [{'id': 'fact:sedation_time:', 'text': SEDATION_LINE}])
+        self.assertRegex(lines[0]['anchor'], r'^[0-9a-f]{32}$', 'where the line stands, never sent')
+        self.assertNotIn(lines[0]['anchor'], json.dumps(params))
         self.assertEqual(context, self.payload_context(dictation))
         content = params['messages'][0]['content']
         self.assertEqual([part['type'] for part in content], ['text', 'document', 'document', 'text'])
@@ -117,9 +120,9 @@ class ReplayedCheckTests(LineCheckCase):
         self.assertEqual(lc.run_queued(dictation, store=False), dm.DictationJob.SUCCEEDED)
         edit = dm.NoteEdit.objects.get(op__op=checks.LINE_CHECK)
         self.assertIsNone(edit.created_by_id)
-        self.assertEqual(edit.op['lines'], [{'id': 'fact:sedation_time:', 'text': SEDATION_LINE,
-                                             'verdict': 'contradicted', 'source': 'dictation',
-                                             'quote': 'Sedation is documented in the upper endoscopy note'}])
+        self.assertEqual([{key: value for key, value in line.items() if key != 'anchor'} for line in edit.op['lines']],
+                         [{'id': 'fact:sedation_time:', 'text': SEDATION_LINE, 'verdict': 'contradicted',
+                           'source': 'dictation', 'quote': 'Sedation is documented in the upper endoscopy note'}])
         run = dm.DictationRun.objects.get(purpose=dm.DictationRun.CHECK_LINES)
         self.assertEqual((run.account, run.adapter_version, run.request_sha256, run.request_body, run.sent),
                          (dm.DictationRun.ANTHROPIC, linecheck.REQUEST_VERSION, request.sha256, request.params, False))

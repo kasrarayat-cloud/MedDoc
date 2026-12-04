@@ -1068,8 +1068,12 @@ class Evaluation:
             # D609: every fixed line he chose (a question's one-click answer, V1-D-26's line, a gap's "Not documented."),
             # by the id of the act that made it, and the note's own text without them - what a check is of
             for block in blocks:
-                context.append([key, [[part['kind'], part['text']] for part in block['parts']
-                                      if part['kind'] in (DICTATED, TYPED)]])
+                words = [[part['kind'], part['text']] for part in block['parts'] if part['kind'] in (DICTATED, TYPED)]
+                context.append([key, words])
+                # LC1-A (repair 3's attack): where a line stands is part of what was checked - the sentences of its
+                # item (a finding's line) or its section alone (a note question's line, "Not documented.")
+                anchor = hashlib.sha256(json.dumps([key, words], separators=(',', ':'), ensure_ascii=False)
+                                        .encode('utf-8')).hexdigest()[:32]
                 for part in block['parts']:
                     if part['kind'] == 'fixed':
                         line_id = f"fact:{part['id']}"
@@ -1078,9 +1082,16 @@ class Evaluation:
                     else:
                         continue
                     self.fixed_line_of[part['id']] = line_id
-                    self.fixed_lines.append({'id': line_id, 'text': part['text'], 'section': key})
-            for number, block in enumerate(blocks, start=1):
-                block['number'] = number if section['shape'] == 'numbered' else None
+                    self.fixed_lines.append({'id': line_id, 'text': part['text'], 'section': key, 'anchor': anchor})
+            # a numbered section numbers its items that hold a sentence; a fixed line alone (a note question's one-click
+            # answer, "Not documented.") prints as the line its button showed, with no number (the attack's F1)
+            counted = 0
+            for block in blocks:
+                if section['shape'] == 'numbered' and any(part['kind'] in (DICTATED, TYPED) for part in block['parts']):
+                    counted += 1
+                    block['number'] = counted
+                else:
+                    block['number'] = None
             if blocks:
                 sections.append({
                     'key': key, 'title': section['title'], 'heading': section['title'].upper(),
@@ -1090,7 +1101,9 @@ class Evaluation:
                     # which lane R never prints and the review's lines name
                     'items': [{'item': block['item'], 'blocks': [
                         {'kind': note_document.SENTENCE if part['kind'] in (DICTATED, TYPED) else note_document.FIXED,
-                         'text': part['text'], 'id': part['id']} for part in block['parts']]} for block in blocks]})
+                         'text': part['text'], 'id': part['id']} for part in block['parts']],
+                        **({'numbered': False} if section['shape'] == 'numbered' and block['number'] is None else {})}
+                        for block in blocks]})
         self.line_context = hashlib.sha256(json.dumps(context, separators=(',', ':'), ensure_ascii=False)
                                            .encode('utf-8')).hexdigest()
         # DICT-R-1: the lines as lane R reads them - `text` is the value a line prints after its label. Both identity
@@ -1207,29 +1220,43 @@ class Evaluation:
         self.open = opened
 
     def _line_check(self) -> dict:
-        """D609: where the check of the fixed lines stands. `none`: the note holds no fixed line. `done`: the latest check
-        of this note's own text (the line_context it recorded) covers every fixed line it holds now, each by its id and
-        exact text - then each line it found contradicted or could not check is open (a `line` item quoting both),
-        unless he answered that very check's item Keep the line. Else `checking` while a check is out, or `needed`: Sign
-        asks for one first (a line added or changed since, or an edit of the note, is not covered)."""
+        """D609: where the check of the fixed lines stands, each line known by its id, its exact text and where it
+        stands (its anchor: its item's sentences, or its section). `none`: the note holds no fixed line. `done`: the
+        latest check of this note's own text (the line_context it recorded) covers every fixed line it holds now; else
+        `checking` while a check is out, or `needed` (Sign asks for one first: a line added, changed or moved since, or
+        an edit of the note, is not covered). Open, whatever the state: each line ANY check of this draft found
+        contradicted, the latest such finding quoted (LC1-B of repair 3's attack: a contradiction once found is never
+        dropped by a later agreeing check, nor by the note's text coming back to one an earlier check agreed with), unless
+        he answered that latest finding Keep the line; and, once covered, each line that check could not judge."""
         lines = self.fixed_lines
         if not lines:
             return {'state': 'none', 'lines': 0, 'checked': 0, 'open': []}
+
+        def key(line):
+            return line['id'], line['text'], line['anchor']
         result = next((check for check in reversed(self.line_checks) if check['context'] == self.line_context), None)
-        verdicts = {(verdict['id'], verdict['text']): verdict for verdict in result['lines']} if result else {}
-        covered = [(line, verdicts[(line['id'], line['text'])]) for line in lines
-                   if (line['id'], line['text']) in verdicts]
+        verdicts = {key(verdict): verdict for verdict in result['lines']} if result else {}
+        found = {}
+        for check in self.line_checks:  # in the order appended: a later finding of a line replaces an earlier one
+            for verdict in check['lines']:
+                if verdict['verdict'] == CONTRADICTED:
+                    found[key(verdict)] = (check, verdict)
+        checked = sum(1 for line in lines if key(line) in verdicts)
         opened = []
-        if len(covered) < len(lines):
-            return {'state': 'checking' if self.checking else 'needed', 'lines': len(lines), 'checked': len(covered),
-                    'open': []}
-        for line, verdict in covered:
-            if verdict['verdict'] == AGREES or (line['id'], line['text'], result['edit']) in self.kept_lines:
+        for line in lines:
+            if key(line) in found:
+                check, verdict = found[key(line)]
+            elif key(line) in verdicts and verdicts[key(line)]['verdict'] == UNCHECKED and checked == len(lines):
+                check, verdict = result, verdicts[key(line)]
+            else:
+                continue
+            if (line['id'], line['text'], check['edit']) in self.kept_lines:
                 continue
             opened.append({'id': f"line:{line['id']}", 'kind': 'line', 'line': line['id'], 'text': line['text'],
                            'section': line['section'], 'verdict': verdict['verdict'], 'quote': verdict['quote'],
-                           'source': verdict['source'], 'check': result['edit']})
-        return {'state': 'done', 'lines': len(lines), 'checked': len(covered), 'open': opened}
+                           'source': verdict['source'], 'check': check['edit']})
+        state = 'done' if checked == len(lines) else 'checking' if self.checking else 'needed'
+        return {'state': state, 'lines': len(lines), 'checked': checked, 'open': opened}
 
     def _joined(self, sentence) -> bool:
         """N15: the sentence's printed words, in transcript order, are one run, skipping only words on the list; and its
@@ -1585,12 +1612,12 @@ def _line_result(op):
     lines = []
     for line in op['lines']:
         if not isinstance(line, Mapping) or not isinstance(line.get('id'), str) or not isinstance(line.get('text'), str) \
-                or line.get('verdict') not in (AGREES, CONTRADICTED, UNCHECKED) \
+                or not isinstance(line.get('anchor'), str) or line.get('verdict') not in (AGREES, CONTRADICTED, UNCHECKED) \
                 or not isinstance(line.get('quote'), str) or line.get('source') not in LINE_SOURCES:
             return None
         if line['verdict'] == CONTRADICTED and not line['quote']:
             return None
-        lines.append({key: line[key] for key in ('id', 'text', 'verdict', 'quote', 'source')})
+        lines.append({key: line[key] for key in ('id', 'text', 'anchor', 'verdict', 'quote', 'source')})
     return {'state': op['state'], 'kind': op.get('kind') or '', 'context': op['context'], 'lines': lines}
 
 

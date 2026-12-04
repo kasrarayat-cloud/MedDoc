@@ -3990,3 +3990,286 @@ test('SIGN3-1: a note whose Sign is answering, opened again meanwhile, is read o
     D.endAll('test');
   }
 });
+
+test('the attack\'s F3: on a question he answered, a one-click button says it puts its line instead of his', () => {
+  reset();
+  const answered = D.factsView({ facts: [{ ...RETRIEVAL_FACT, state: 'answered', reason: 'not_done',
+    choices: ['typed', 'not_done', 'not_applicable'],
+    lines: { not_done: 'Retrieval: not done.', not_applicable: 'Retrieval: not applicable.' } }] });
+  assert.match(answered, /Your answer: “Retrieval: not done\.”/);
+  assert.match(answered, />Instead: Retrieval: not applicable\.<\/button>/, 'it replaces his line, and says so');
+  assert.doesNotMatch(answered, />Add: /);
+});
+
+// --- repair 3's own attack on the page (laneINT2/REVIEW-REPAIR-3.md section 4), each lens probe turned around ----------
+async function at(value) {
+  hash.value = value;
+  await D.route();
+  await settle(20);
+}
+
+// Two notes in review, every Sign held until the test answers it; a read may be held too
+function twoNotes({ holdRead = () => false } = {}) {
+  const reviews = { [DICTATION_ID]: resolved(REVIEW()), [SECOND_ID]: resolved(REVIEW()) };
+  const signed = new Set();
+  const detailOf = id => ({ id, state: signed.has(id) ? 'signed' : 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    review: reviews[id], transcript: { machine: null, doctor: { text: 'w' } }, times: { signed: 'Signed 14 Jan 2027, 9:30 PM PST' } });
+  const screen = liveDocument({ '#signDialog': dialogElement(), '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = (url, init) => {
+    const method = init.method || 'GET';
+    if (method === 'POST' && url.endsWith('/sign')) return { hold: true };
+    if (method === 'POST') return { status: 200, body: { draft: 7, edits: 1, decisions: 0, open: 0 } };
+    if (url === '/api/dictations') return { status: 200, body: { dictations: [] } };
+    if (holdRead(url)) return { hold: true };
+    return { status: 200, body: detailOf(url.includes(SECOND_ID) ? SECOND_ID : DICTATION_ID) };
+  };
+  return { screen, signed, detailOf };
+}
+const enabledOf = screen => screen.find('button').filter(button => button.attr('disabled') === null);
+const notesSent = id => requests.filter(request => request.url === `/api/dictations/${id}/note`).length;
+
+test('R3AP-1: every note whose Sign is answering is held, not only the last one signed', async () => {
+  reset();
+  const { screen } = twoNotes();
+  await at(`#d/${DICTATION_ID}`);
+  click({ action: 'sign' });
+  click({ action: 'sign-go' });
+  await settle(20);
+  await at('');
+  await at(`#d/${SECOND_ID}`);
+  click({ action: 'sign' });
+  click({ action: 'sign-go' });
+  await settle(20);
+  await at('');
+  await at(`#d/${DICTATION_ID}`);  // the first note, its own Sign still out
+  assert.equal(enabledOf(screen).length, 0, 'drawn read only');
+  const before = notesSent(DICTATION_ID);
+  click({ action: 'delete-sentence', sentence: 's1' });
+  await settle(20);
+  assert.equal(notesSent(DICTATION_ID), before, 'its act is not sent');
+  D.endAll('test');
+});
+
+test('R3AP-2: a note opened again whose read is still out when its Sign answers shows the signature, never a review', async () => {
+  for (const outcome of ['signed', 'refused']) {
+    reset();
+    let holdNext = false;
+    const { screen, signed, detailOf } = twoNotes({ holdRead: url => {
+      if (!(holdNext && url === `/api/dictations/${DICTATION_ID}`)) return false;
+      holdNext = false;
+      return true;
+    } });
+    await at(`#d/${DICTATION_ID}`);
+    click({ action: 'sign' });
+    click({ action: 'sign-go' });
+    await settle(20);
+    await at('');
+    holdNext = true;
+    hash.value = `#d/${DICTATION_ID}`;
+    const routing = D.route();
+    await settle(20);
+    const read = held.find(entry => entry.method === 'GET');
+    const sign = held.find(entry => entry.url.endsWith('/sign'));
+    held.length = 0;
+    const before = detailOf(DICTATION_ID);  // the read the server answered before the Sign committed: a review
+    if (outcome === 'signed') signed.add(DICTATION_ID);
+    sign.release(outcome === 'signed' ? { status: 200, body: { dictation: DICTATION_ID, signature: 'x', state: 'signed', text_sha256: 'y', files: [] } }
+      : { status: 409, body: { error: 'The note changed since this page loaded. Reload the page and check it again.', details: { refusal: 'changed' } } });
+    await settle(20);
+    read.release({ status: 200, body: before });  // that older read answers after the Sign's
+    await routing;
+    await settle(20);
+    if (outcome === 'signed') {
+      assert.equal(D.page.screen, 'signed', 'the signature is shown, never the older read\'s review');
+    } else {
+      assert.ok(Object.values(screen.state.error).includes('The note changed since this page loaded. Reload the page and check it again.'),
+        'the Sign\'s refusal is said');
+    }
+    D.endAll('test');
+  }
+});
+
+test('R3AP-3: a Discard the server refused is never carried out later by another screen\'s start', async () => {
+  for (const startAnswer of ['answer', 'lost']) {
+    reset();
+    useModel();
+    model.ids = [DICTATION_ID, SECOND_ID, '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d'];
+    let mode = 'lose';
+    let refuse = false;
+    model.hold = (url, init) => {
+      if (!(init.method === 'POST' && url === '/api/dictations')) return false;
+      return mode === 'lose' ? 'after' : mode === 'slow' ? 'before' : false;
+    };
+    const serve = respond;
+    respond = (url, init) => {
+      const discarded = /^\/api\/dictations\/([0-9a-f-]{36})\/discard$/.exec(url);
+      if (refuse && discarded) return BUSY_503;
+      const answer = serve(url, init);
+      if (discarded && answer.status === 200) model.rows.delete(discarded[1]);
+      return answer;
+    };
+    const screen = r3Screen('ZZPATIENTZZ Alpha');
+    doc = screen.doc;
+    hash.value = '#new';
+    await D.route();
+    await chooseAndTick(screen.els);
+    const node = FakeNode.made.at(-1);
+    node.feed(tone(48000, 0.6));
+    D.talkDown();
+    node.feed(tone(48000, 2));
+    D.talkUp();
+    node.feed(tone(48000, 0.5));
+    await settle(20);
+    mode = 'slow';
+    letGo('lost');
+    await settle(20);
+    timers.advance(2500);
+    await settle(20);
+    mode = 'pass';
+    await at('');
+    await at(`#d/${DICTATION_ID}`);
+    refuse = true;
+    click({ action: 'discard' });
+    click({ action: 'discard-go' });
+    await settle(20);
+    refuse = false;
+    assert.ok(model.rows.has(DICTATION_ID), 'refused: the dictation stays');
+    letGo(startAnswer);
+    await settle(20);
+    for (let i = 0; i < 300; i++) { timers.advance(1000); await settle(5); }
+    assert.ok(model.rows.has(DICTATION_ID), 'nothing discards it later, unasked');
+    D.endAll('test');
+  }
+});
+
+test('R3AP-4: a loss of a screen he left is shown on the "Dictation removed" screen drawn over a removed dictation', async () => {
+  reset();
+  useModel();
+  model.rows.set(SECOND_ID, modelRow(SECOND_ID, KEY_B, { state: 'transcribing' }));
+  const screen = r3Screen('ZZPATIENTZZ Alpha');
+  doc = screen.doc;
+  await startFailedOnce(screen);
+  model.hold = (url, init) => (init.method === 'POST' && url === '/api/dictations' ? 'before' : false);
+  timers.advance(2500);
+  await settle(20);
+  await at('');
+  await at(`#d/${SECOND_ID}`);
+  model.rows.get(SECOND_ID).discarded = true;  // discarded in another tab: the poll answers 404
+  timers.advance(3500);
+  await settle(30);
+  assert.match(screen.els['#main'].innerHTML, /Dictation removed/);
+  const start = held.find(entry => entry.url === '/api/dictations');
+  held.splice(held.indexOf(start), 1);
+  start.release(NOT_AVAILABLE);
+  await settle(30);
+  assert.ok(screen.shown().some(line => /not kept/.test(line)), screen.shown().join(' | '));
+  D.endAll('test');
+});
+
+test('R3AP-5, R3AP-7: while a Finish is out, no screen of its dictation arms or offers Finish', async () => {
+  reset();
+  useModel();
+  const row = modelRow(DICTATION_ID, START_KEY);
+  model.rows.set(DICTATION_ID, row);
+  const screen = r3Screen('');
+  doc = screen.doc;
+  await at(`#d/${DICTATION_ID}`);
+  await takeOn(FakeNode.made.at(-1), 2);
+  model.hold = url => (url.endsWith('/finish') ? 'before' : false);
+  const finishing = D.finishDictation();
+  await settle(40);
+  assert.deepEqual(held.map(entry => entry.url), [`/api/dictations/${DICTATION_ID}/finish`]);
+  await at('');
+  await at(`#d/${DICTATION_ID}`);  // the same dictation again: lane A still says recording
+  FakeNode.made.at(-1)?.feed(tone(48000, 0.6));
+  await settle(10);
+  assert.ok(!(D.page.recorder && D.page.recorder.armed), 'no microphone armed while its Finish is out');
+  const second = D.finishDictation();
+  await settle(20);
+  assert.equal(requests.filter(request => request.url.endsWith('/finish')).length, 1, 'one Finish, from any screen');
+  letGo();
+  await settle(30);
+  await finishing;
+  await second;
+  D.endAll('test');
+
+  // R3AP-7: the pause it waited for ended, its /finish out: Finish stays off
+  reset();
+  useModel();
+  model.rows.set(DICTATION_ID, modelRow(DICTATION_ID, START_KEY));
+  const again = r3Screen('');
+  doc = again.doc;
+  await at(`#d/${DICTATION_ID}`);
+  await takeOn(FakeNode.made.at(-1), 3);
+  model.hold = url => (url.endsWith('/segments') || url.endsWith('/finish') ? 'before' : false);
+  doc.hidden = true;
+  D.onVisibility();
+  await settle(20);
+  doc.hidden = false;
+  D.onVisibility();
+  await settle(20);
+  const first = D.finishDictation();
+  await settle(10);
+  letGo();  // the piece is stored; /finish goes out and waits
+  await settle(30);
+  assert.equal(again.els['#finishButton'].disabled, true, 'Finish stays off while its /finish is out');
+  letGo();
+  await settle(20);
+  await first;
+  D.endAll('test');
+});
+
+test('R3AP-6: a piece answered 2xx in a way the page cannot read is not counted stored, and is sent again', async () => {
+  reset();
+  useModel();
+  const row = modelRow(DICTATION_ID, START_KEY);
+  model.rows.set(DICTATION_ID, row);
+  const screen = r3Screen('');
+  doc = screen.doc;
+  await at(`#d/${DICTATION_ID}`);
+  await takeOn(FakeNode.made.at(-1), 3);
+  model.segmentsDown = true;
+  doc.hidden = true;
+  D.onVisibility();
+  await settle(20);
+  doc.hidden = false;
+  D.onVisibility();
+  await settle(20);
+  const serve = respond;
+  respond = (url, init) => (url.endsWith('/segments') ? { status: 200, html: true } : serve(url, init));
+  for (let i = 0; i < 40; i++) { timers.advance(1000); await settle(10); }
+  assert.ok(!screen.shown().some(line => line.includes('The recording reached the server. You can go on.')), screen.shown().join(' | '));
+  respond = serve;
+  model.segmentsDown = false;
+  for (let i = 0; i < 40 && !row.segments.size; i++) { timers.advance(1000); await settle(10); }
+  assert.equal(row.segments.size, 1, 'sent again, and stored when lane A answers it');
+  D.endAll('test');
+});
+
+test('LC6-A: the check\'s end opens no Sign box over a drawing that changed while it was out', async () => {
+  reset();
+  let state = 'needed';
+  let patient = 'Patient: ZZPATIENTZZ Synthetic';
+  const dialog = dialogElement();
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST') {
+      state = 'checking';
+      return { status: 200, body: { dictation: DICTATION_ID, draft: 7, state: 'checking', job: 3 } };
+    }
+    const review = checkReview(state);
+    review.lines = review.lines.map(line => (line.field === 'patient' ? { ...line, text: patient } : line));
+    return { status: 200, body: checkDetail(review) };
+  };
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  state = 'done';
+  patient = 'Patient: ZZOTHERZZ Synthetic';  // another tab's [Edit] of a typed field while the check was out
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(dialog.open, false, 'the drawing his Sign was pressed on changed: no box opens over the new one');
+  D.endAll('test');
+});
