@@ -359,7 +359,7 @@ FEATURE_SPECIALTIES = tuple(_feature_specialties)
 # alone, the NCCI practitioner PTP edits of its code pairs and its codes' practitioner MUEs, studio.reference.cms_facts;
 # refutation round 1, F-r1-0-0 and F-r1-0-2). Read by studio.features alone
 # (cms_facts_for), within FEATURE_SPECIALTIES' scope; a value outside its set is refused here, at import. The installer
-# gives no value, so every install runs the default; the owner's test copy sets the variable itself.
+# gave no value until release 4.1, which installs 'checker' (ops/install.py CMS_FACTS, D-R41-5); the default stays off.
 CMS_FACTS_MODES = frozenset({'off', 'checker'})
 CMS_FACTS = _env('CMS_FACTS', 'off')
 if CMS_FACTS not in CMS_FACTS_MODES:

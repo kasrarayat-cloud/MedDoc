@@ -67,6 +67,8 @@ require_request_identity() {  # <log>
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned \
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s \
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_the_checker_pins_never_move_with_another_test_module_s_fixture \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_and_the_archive_installed_is_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_and_the_archive_installed_goes_on_the_wire_as_pinned \
       TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_is_release_1_s \
       TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_goes_on_the_wire_as_release_1_s \
       TheCoderIsSentWhatRelease1SentTests.test_each_clean_word_file_in_the_features_scope_is_sent_as_release_1_sent_it \
@@ -579,6 +581,80 @@ release3_pins=(
   tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_on_a_line_the_round_asks_about
   tests.test_r3_dx_result.AskedAboutTests.test_asked_about_is_every_line_the_hold_holds
   tests.test_r3_dx_result.AskedAboutTests.test_a_line_the_round_asks_about_is_listed_whatever_its_status
+  # release 4.1, the accuracy follow-up's instruction fixes (D-R41-1 to D-R41-3; the lead's D564), as the lead's D604
+  # leaves them: D-R41-1 (the reader's site sentence) and D-R41-2 (the bilateral sentence) reverted for release 4.1 -
+  # D601's fallback after four rounds each found an over-reach - so each DX text is main's byte for byte with exactly
+  # D-R41-3's interpretation paragraph, the reader's "List each code once." main's again, no version or word of the
+  # reverted sentences in either read or in any string of prompts.py, and the shapes a paid probe must measure before
+  # they return sent neither; D-R41-3 from one constant, no code, digit or example, asking nothing, in neither of release
+  # 2's texts; release 3.2's texts the 3.2 rebuild by their sha256, release 4.1's growth bounded over them; the review's
+  # four cases and other members of each class through the job path, every category, payer and ICD-10 mode, the lines
+  # as the replayed reads wrote them; no module but prompts.py naming D-R41-3's constant
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_release_3_2_s_texts_are_the_rebuild_without_release_4_1_s_parts
+  tests.test_r3_dx_prompts.GrowthBoundTests.test_release_4_1_grows_each_dx_text_by_its_pinned_bound_alone
+  tests.test_r41_accuracy.RevertedSentencesTests.test_prompts_holds_neither_constant_and_no_string_of_it_holds_their_words
+  tests.test_r41_accuracy.RevertedSentencesTests.test_each_dx_text_is_main_s_byte_for_byte_with_exactly_the_interpretation_paragraph
+  tests.test_r41_accuracy.RevertedSentencesTests.test_the_reader_lists_each_code_once_as_main_does
+  tests.test_r41_accuracy.RevertedSentencesTests.test_release_2_s_texts_keep_list_each_code_once_byte_for_byte
+  tests.test_r41_accuracy.RevertedSentencesTests.test_no_version_of_either_sentence_nor_any_of_their_words_reaches_either_read
+  tests.test_r41_accuracy.LinesParagraphTests.test_the_constants_are_the_decided_sentences
+  tests.test_r41_accuracy.LinesParagraphTests.test_both_dx_texts_take_them_from_their_constants_and_no_copy
+  tests.test_r41_accuracy.LinesParagraphTests.test_a_paragraph_of_their_own_after_the_claim_paragraph_before_the_icd10_paragraph
+  tests.test_r41_accuracy.LinesParagraphTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r41_accuracy.LinesParagraphTests.test_the_interpretation_sentence_s_reach_and_limits
+  tests.test_r41_accuracy.LinesParagraphTests.test_they_name_no_code_hold_no_digit_give_no_example_and_ask_nothing
+  tests.test_r41_accuracy.OnlyRelease41SentencesTests.test_each_text_gains_release_4_1_s_sentences_and_loses_only_what_they_replace
+  tests.test_r41_accuracy.ReviewCasesTests.test_each_review_case_s_reads_are_told_what_release_4_1_sends_and_the_round_holds_what_they_answered
+  tests.test_r41_accuracy.GeneralRuleTests.test_every_member_of_each_class_in_every_category_payer_and_mode_is_told_the_same_sentences
+  tests.test_r41_accuracy.GeneralRuleTests.test_a_round_coded_with_icd10_off_is_sent_release_2_s_texts_with_none_of_them
+  tests.test_r41_accuracy.RevertedShapesTests.test_the_shapes_for_the_paid_probe_are_sent_neither_sentence_and_kept_as_replayed
+  tests.test_r41_accuracy.NoCodeReadsThemTests.test_no_module_but_prompts_names_the_constants_or_holds_their_words
+  # release 4.1, the ICD-10 follow-up (the lead's D569, on the owner's D568: code only retrieves official data), as
+  # D-R41-6 stands after the lead's D592 and REPAIR-1: with ICD10 checker the second check is given the Official
+  # Guidelines' sections and the Tabular List's notes on every code the first coder proposed that the release's list
+  # holds - the owner's eleven cases and the rule beyond them, the lines as the replayed reads wrote them; the Index
+  # lookup and the reader's index_entry deferred (D592); nothing with ICD10 on, no release in force, or no pinned
+  # archive (the guidelines alone, under a heading that says so); the guidelines files from CMS's PDFs; only
+  # studio.jobs imports the module
+  tests.test_r41_icd_official.ElevenCasesTests.test_each_of_the_eleven_cases_s_checker_is_given_the_official_text_it_turns_on
+  tests.test_r41_icd_official.BeyondTheElevenTests.test_every_member_of_the_class_is_given_the_same_retrieval_and_kept_lines_stay
+  tests.test_r41_icd_official.IndexLookupDeferredTests.test_the_reader_is_asked_for_no_index_entry_and_the_checker_s_texts_are_unchanged
+  tests.test_r41_icd_official.IndexLookupDeferredTests.test_no_index_text_reaches_the_checker_whatever_index_entry_the_reader_writes
+  tests.test_r41_icd_official.IndexLookupDeferredTests.test_the_archive_is_read_for_its_tabular_list_alone
+  tests.test_r41_icd_official.HeadingTests.test_with_no_archive_installed_nothing_claims_tabular_text
+  tests.test_r41_icd_official.HeadingTests.test_with_notes_following_the_heading_says_so_and_names_no_index
+  tests.test_r41_icd_official.HeadingTests.test_no_diagnosis_the_list_holds_gives_the_guidelines_heading
+  tests.test_r41_icd_official.WhenNothingIsGivenTests.test_a_round_coded_with_icd10_on_is_given_none_of_it
+  tests.test_r41_icd_official.WhenNothingIsGivenTests.test_a_first_lookup_that_found_no_release_in_force_gives_none_of_it
+  tests.test_r41_icd_official.WhenNothingIsGivenTests.test_no_archive_installed_or_one_not_pinned_gives_the_guidelines_alone
+  tests.test_r41_icd_official.GuidelinesFilesTests.test_each_fiscal_year_s_file_names_cms_s_pdf_and_holds_every_section_from_its_heading
+  tests.test_r41_icd_official.GuidelinesFilesTests.test_only_studio_jobs_imports_the_module
+  # REPAIR-1, the refutation's findings: nothing the reader wrote in the block but a code the release's list holds
+  # (ID-1, RET-6), the diagnoses as result reads them (RET-10), the seventh character's meanings (RET-11); a level
+  # given above only when its notes are in the block, the bound holding with its left-out line (RET-9, ID-4); the
+  # archive read once a process and never kept as missing (INST-4, INST-3); a Resume sent the request first built,
+  # a kept archive gone failing the round (ID-2)
+  tests.test_r41_icd_official.OfficialBlockHoldsNoReaderTextTests.test_a_code_written_with_line_breaks_never_enters_the_official_block
+  tests.test_r41_icd_official.OfficialBlockHoldsNoReaderTextTests.test_a_code_the_list_does_not_hold_or_of_any_length_is_left_out
+  tests.test_r41_icd_official.OfficialBlockHoldsNoReaderTextTests.test_an_index_entry_the_reader_writes_anyway_never_reaches_the_checker
+  tests.test_r41_icd_official.ReaderAsResultReadsItTests.test_a_diagnoses_written_as_one_object_is_d1
+  tests.test_r41_icd_official.SeventhCharacterTests.test_a_seventh_character_s_note_comes_with_its_characters_meanings
+  tests.test_r41_icd_official.GivenAboveAndBoundTests.test_a_level_is_named_given_above_only_when_its_notes_are_in_the_block
+  tests.test_r41_icd_official.GivenAboveAndBoundTests.test_the_block_with_its_left_out_line_never_passes_its_bound
+  tests.test_r41_icd_official.GivenAboveAndBoundTests.test_the_diagnoses_left_out_are_named_in_one_line
+  tests.test_r41_icd_official.ArchiveReadOnceTests.test_four_threads_reaching_a_cold_archive_together_parse_it_once
+  tests.test_r41_icd_official.ArchiveReadOnceTests.test_an_archive_placed_after_the_worker_first_looked_is_read_on_the_next_request
+  tests.test_r41_icd_official.ArchiveReadOnceTests.test_a_read_that_failed_once_is_tried_again
+  tests.test_r41_icd_official.ArchiveReadOnceTests.test_an_archive_that_is_not_the_pinned_file_is_read_again_only_once_its_file_changes
+  tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_the_archive_present_on_both_passes_gives_the_request_first_built
+  tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_an_archive_installed_between_the_passes_leaves_the_request_first_built
+  tests.test_r41_icd_official.ResumeKeepsTheBlockTests.test_an_archive_the_round_kept_and_gone_fails_the_round_before_its_checker
+  # REPAIR-2 (round 2's BLK-R2-1): a Resume that reuses the paid checker sends nothing and never fails on the archive
+  tests.test_r41_icd_official.ReusedCheckerSendsNothingTests.test_a_resume_that_sends_nothing_ends_done_with_the_kept_archive_gone
+  tests.test_r41_icd_official.ReusedCheckerSendsNothingTests.test_a_resume_that_sends_nothing_ends_done_when_the_archive_reads_badly_once
+  # REPAIR-2 (BLK-R2-1 to its class): the CMS facts' kept sources likewise, and still fail closed for a checker sent
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_resume_that_reuses_the_paid_checker_is_never_failed_by_a_kept_source_it_would_not_send
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_kept_source_not_as_kept_still_fails_a_resume_that_sends_its_checker
 )
 require_release3_pins() {  # <log>
   local pinned
@@ -645,7 +721,7 @@ require_ran "$log" 'ops unit tests'
 # two contract readers held to each other, the billing answers among them).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
     test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
-    test_install_cms_facts \
+    test_install_cms_facts test_install_icd10cm_tables \
     test_walk_contract; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done

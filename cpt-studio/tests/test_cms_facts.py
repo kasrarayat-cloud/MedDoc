@@ -13,7 +13,9 @@ definition, no MUE of 0 (F-r2-0-0), nothing in our words, a size bound, Medicare
 job path with the fake coder: the block in the checker's facts slot only with CMS_FACTS 'checker' and only in a round
 coded with ICD-10 on, after the ICD-10-CM facts, the reader's request and release 2's requests and context unchanged, a
 Resume's checker request byte for byte the one first built, a database error leaving the block out, a kept entry of
-another shape failing the round before its checker is sent, and nothing but the checker reading the facts.
+another shape failing the round before its checker is sent, and nothing but the checker reading the facts. REPAIR-2 of
+release 4.1 (round 2's BLK-R2-1, to its class): a Resume that reuses the paid checker sends nothing and builds no block,
+so a kept source not as kept fails only a pass that sends its checker.
 
 Every value here is synthetic and illustrative - a code, a modifier, an edit, an MUE or a descriptor here is a test
 value, never CMS's word on a real code. Nothing is sent; nothing reaches the network.
@@ -1238,6 +1240,57 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
         self.assertEqual(again.calls[0][1].sha256, built['sha256'])
         self.assertIn('PTP edit', self.texts(again)['checker'])
         self.assertNotIn('HCPCS Level II modifier', self.texts(again)['checker'])
+
+    def paid_then_dies(self, *, checker_answered):
+        """Reader (and with ``checker_answered`` the checker) answered, then the worker died before the round was
+        written; the startup sweep and a member's Resume, the round's kept MUE source then changed as the importer never
+        changes one (its sha256)."""
+        self.load_mue_q4()
+        with ON_WITH_FACTS:
+            enc, rev = self.document()
+            fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(READER)),
+                               checker=f.succeeded(r.dx_checker_message(CHECKER)))
+            round_ = jobs.start_round(enc, rev, models.CodingRound.UPLOAD, self.user)
+            real_send = jobs._send
+
+            def send(job_, round_arg, purpose, request, coder):  # the worker dies as the checker is sent
+                if purpose == jobs.CHECKER:
+                    raise _Crash()
+                return real_send(job_, round_arg, purpose, request, coder)
+            dies = (mock.patch.object(jobs, '_diagnosis_fields', side_effect=_Crash()) if checker_answered
+                    else mock.patch.object(jobs, '_send', side_effect=send))
+            with mock.patch.object(fable_client, 'coder', return_value=fake), dies, self.assertRaises(_Crash):
+                jobs.run_job(jobs.claim_next())
+        self.assertEqual(fake.roles(), ['reader', 'checker'] if checker_answered else ['reader'])
+        if checker_answered:
+            self.assertIn('MUE 45385 (L1)', self.texts(fake)['checker'])
+        jobs.mark_stale(startup=True)
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, models.CodingRound.CANCELLED)
+        kept = round_.context['cms_facts']['sources']
+        self.assertEqual(models.ReferenceSource.objects.filter(key__in=[item['key'] for item in kept])
+                         .update(sha256='f' * 64), len(kept))
+        again = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(READER)),
+                            checker=f.succeeded(r.dx_checker_message(CHECKER)))
+        with ON_WITH_FACTS:
+            self.assertIsNotNone(jobs.resume(enc, self.user))
+            with mock.patch.object(fable_client, 'coder', return_value=again):
+                jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        return round_, again
+
+    def test_a_resume_that_reuses_the_paid_checker_is_never_failed_by_a_kept_source_it_would_not_send(self):
+        round_, again = self.paid_then_dies(checker_answered=True)
+        self.assertEqual(again.roles(), [])  # both paid reads reused: nothing sent, no block built
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertEqual([row['code'] for row in round_.codes], ['45385', '45380', '45378'])
+
+    def test_a_kept_source_not_as_kept_still_fails_a_resume_that_sends_its_checker(self):
+        with self.assertLogs('studio.jobs', 'ERROR') as logs:
+            round_, again = self.paid_then_dies(checker_answered=False)
+        self.assertEqual(again.roles(), [])  # failed before its checker was sent (fail closed, as before)
+        self.assertEqual(round_.state, models.CodingRound.FAILED)
+        self.assertTrue(any('KeptSourcesChanged' in entry for entry in logs.output))
 
 
 class NothingButTheCheckerReadsTheFactsTests(SimpleTestCase):

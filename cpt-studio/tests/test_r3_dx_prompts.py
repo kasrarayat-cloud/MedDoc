@@ -90,6 +90,15 @@
   "does not settle", so the definition ends where fix 2's release begins - seven words, six of them that release's
   own, joined by "until"; new words, the lead's, told to the owner, who may have them taken out. READER_SYSTEM keeps
   release 2's meaning byte for byte (D-X-41), and no other text holds the words (NeedsAnswerMeaningTests).
+- Release 4.1, the accuracy follow-up's instruction fixes (D-R41-1 to D-R41-3; the lead's D564), as the lead's D604
+  leaves them - D-R41-1 (the reader's site sentence) and D-R41-2 (the bilateral sentence) reverted for release 4.1: the
+  DX texts are release 3.2's (main 3d74dea8's) with exactly one more sentence - INTERPRETATION, a paragraph of its own
+  after the claim paragraph in both - so the whole-text rebuilds take release 3.2's replacements and release 4.1's
+  insertions (READER_INSERTED_R41, CHECKER_INSERTED_R41), release 3.2's lists rebuild release 3.2's texts by their
+  sha256 (the texts live sends since release 3.2's install), release 3.2's growth bound and its owner's-sentences test
+  are held on that rebuild, release 4.1's growth has a bound of its own over release 3.2's, and the claim paragraph is
+  followed by release 4.1's. The sentence's own rules, the reverted ones' absence, and the rounds that send them, are
+  tests/test_r41_accuracy.py's.
 Synthetic text only; nothing reaches the network."""
 import ast
 import collections
@@ -569,11 +578,28 @@ READER_REPLACED = READER_REPLACED_R3 + [(ASK_R2[0], ASK), (ASK_R2[1], None), (NE
 READER_INSERTED = [(CLAIM, OFFICE), (READER_ICD_R32, OFFICE), (READER_POINTERS, 'Status meanings.')]
 CHECKER_REPLACED = CHECKER_REPLACED_R3 + [(CHECKER_ASKS_AFTER, f'{CHECKER_ASKS_AFTER} {ASK}')]
 CHECKER_INSERTED = [(CLAIM, OFFICE), (CHECKER_ICD_R32, OFFICE), (CHECKER_POINTERS, None)]
+# release 4.1 (D-R41-1 to D-R41-3; the lead's D564), as the lead's D604 leaves it: D-R41-1 (the reader's site
+# sentence, in place of release 2's "List each code once.", STATUS_ONCE) and D-R41-2 (the bilateral sentence) reverted
+# for release 4.1, so READER_SYSTEM_DX keeps release 3.2's status paragraph; INTERPRETATION (D-R41-3), character for
+# character, one constant of prompts.py the DX texts read and neither of release 2's (D-X-41), a paragraph of its own
+# in both DX texts after the claim paragraph, before the ICD-10-CM one. The texts are release 3.2's (the lists above)
+# with exactly that paragraph (READER_INSERTED_R41, CHECKER_INSERTED_R41; the replaced sentences are 3.2's);
+# tests/test_r41_accuracy.py holds its own rules and the reverted sentences' absence
+STATUS_ONCE = 'List each code once.'
+INTERPRETATION = ("Bill a radiological supervision and interpretation apart from the procedure only when the document "
+                  "states what the images showed.")
+LINES_R41 = INTERPRETATION  # the paragraph D-R41-3 makes (D-R41-2's sentence shared it until the lead's D604)
+READER_INSERTED_R41 = [(CLAIM, OFFICE), (LINES_R41, OFFICE), (READER_ICD_R32, OFFICE), (READER_POINTERS, 'Status meanings.')]
+CHECKER_INSERTED_R41 = [(CLAIM, OFFICE), (LINES_R41, OFFICE), (CHECKER_ICD_R32, OFFICE), (CHECKER_POINTERS, None)]
 # release 3's DX texts as the live revision (04cce3303c02) sends them - the template pins of
 # ops/eval/acceptance-r3-final-3.json: the release-3 rebuild gives exactly these, so the release-3.2 parts above are
 # the whole of what the instruction fixes change
 READER_SYSTEM_DX_R3_SHA256 = '2f92ae70f0e88733669e01b2dea9b3da4cc0758916b43bee0e871dc096d5e023'
 CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462ccc5fceb9eb96753e'
+# release 3.2's DX texts as the live revisions since release 3.2's install send them (706f9221a313, 10120c4399f6): the
+# 3.2 rebuild gives exactly these, so the release-4.1 parts above are the whole of what release 4.1 changes
+READER_SYSTEM_DX_R32_SHA256 = '2641037c34e847d32465ac86ec6b6a57a44480282a85f8cf98a646230f36a2c6'
+CHECKER_SYSTEM_DX_R32_SHA256 = '2d507facba02bfdac7efd09ac3b14005121c6a07d97ac88f38a0ccaf9828931b'
 # the instruction fixes' growth over release 3's DX texts (D497: the instructions' length held near today's), as
 # measured on their branch: (release 3's characters, the bound; release 3's words - str.split -, the bound), each bound
 # the measured length, so a later sentence must move it on purpose (the checker's re-measured 2026-12-01 when its
@@ -599,6 +625,23 @@ CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462cc
 # nothing to add", D-R32-T3 as amended a seventh time, (g), the lead's D511: 8,439 -> 8,476 characters and 1,383 ->
 # 1,390 words, the checker's unchanged)
 GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8476, 1325, 1390), 'CHECKER_SYSTEM_DX': (9365, 10059, 1526, 1654)}
+# release 4.1's growth over release 3.2's texts (D497 again), as measured on its branch: (release 3.2's characters, the
+# bound; release 3.2's words, the bound), each bound the measured length - the reader +540 characters and +99 words
+# (its status sentence and the new paragraph), the checker +348 and +60 (the new paragraph) - so a later sentence must
+# move it on purpose; release 3.2's bound above is now held on the 3.2 rebuild, which today's texts are not
+# (the reader's re-measured 2026-12-03 when SITES was narrowed after the refutation, D-R41-1 as amended, OVR-1 and
+# OVR-2: 9,016 -> 9,275 characters and 1,489 -> 1,537 words - +799 characters over release 3.2's, so the relative
+# bound moved on purpose from a fifteenth to a tenth, the size of release 3.2's own; the checker's unchanged)
+# (both re-measured 2026-12-03 when BILATERAL gained the pairing, the lead's D597 after round 2 of the refutation: the
+# reader's 9,275 -> 9,494 characters and 1,537 -> 1,585 words, the checker's 10,407 -> 10,626 and 1,714 -> 1,762 - the
+# reader +1,018 characters over release 3.2's, so the relative bound moved on purpose from a tenth to an eighth)
+# (both re-measured 2026-12-03 when BILATERAL was restated, the lead's D601: the reader's 9,494 -> 9,531 characters and
+# 1,585 -> 1,588 words, the checker's 10,626 -> 10,663 and 1,762 -> 1,765)
+# (both re-measured 2026-12-03 when SITES and BILATERAL were reverted for release 4.1, the lead's D604: the reader's
+# 9,531 -> 8,607 characters and 1,588 -> 1,409 words, the checker's 10,663 -> 10,190 and 1,765 -> 1,673 - each +131
+# characters and +19 words over release 3.2's, INTERPRETATION's paragraph alone, so the relative bound goes back on
+# purpose to a fifteenth)
+GROWTH_BOUND_R41 = {'READER_SYSTEM_DX': (8476, 8607, 1390, 1409), 'CHECKER_SYSTEM_DX': (10059, 10190, 1654, 1673)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -712,13 +755,30 @@ class FlagsOffTextsAreReleaseTwosTests(SimpleTestCase):
 class DiagnosisTextsAreReleaseTwosRebuiltTests(SimpleTestCase):
     maxDiff = None  # a failing whole-text check shows the whole difference
 
+    # release 4.1 (D-R41-1 to D-R41-3): today's texts are release 3.2's parts with release 4.1's (moved on purpose from
+    # release 3.2's lists, which now rebuild release 3.2's texts: test_release_3_2_s_texts_are_the_rebuild_without_release_4_1_s_parts)
     def test_the_readers_text_is_release_2_s_with_exactly_its_icd10_parts(self):
-        self.assertEqual(rebuilt(prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED, self.fail),
+        # (the lead's D604: release 3.2's replacements again - the reader's "List each code once." release 3.2's)
+        self.assertEqual(rebuilt(prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED_R41, self.fail),
                          prompts.READER_SYSTEM_DX)
 
     def test_the_checkers_text_is_release_2_s_with_exactly_its_icd10_parts(self):
-        self.assertEqual(rebuilt(prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED, self.fail),
+        self.assertEqual(rebuilt(prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED_R41, self.fail),
                          prompts.CHECKER_SYSTEM_DX)
+
+    def test_release_3_2_s_texts_are_the_rebuild_without_release_4_1_s_parts(self):
+        # release 4.1: the 3.2 rebuild gives release 3.2's DX texts exactly (their sha256, as the live revisions since
+        # release 3.2's install send them), so every character release 4.1's sentence does not name is release 3.2's -
+        # and today's texts are not release 3.2's
+        for name, base, replaced, inserted, sha256 in (
+                ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED,
+                 READER_SYSTEM_DX_R32_SHA256),
+                ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED,
+                 CHECKER_SYSTEM_DX_R32_SHA256)):
+            with self.subTest(name=name):
+                text = rebuilt(base, replaced, inserted, self.fail)
+                self.assertEqual(hashlib.sha256(text.encode('utf-8')).hexdigest(), sha256)
+                self.assertNotEqual(getattr(prompts, name), text)
 
     def test_the_rebuild_refuses_a_sentence_that_is_not_there_once(self):
         # control: the rebuild cannot pass by quietly skipping a pinned sentence (a silent no-op replace)
@@ -1359,7 +1419,9 @@ class ClaimSentencesTests(SimpleTestCase):
             text = getattr(prompts, name)
             with self.subTest(name=name):
                 self.assertEqual(text.count(CLAIM), 1)
-                self.assertIn(f'{before}\n\n{CLAIM}\n\n{after}', text)
+                # release 4.1 (D-R41-2, D-R41-3): its paragraph between the claim paragraph and the ICD-10-CM one, moved
+                # on purpose from '{CLAIM}\n\n{after}'
+                self.assertIn(f'{before}\n\n{CLAIM}\n\n{LINES_R41}\n\n{after}', text)
                 self.assertEqual(text.split('\n\n').count(CLAIM), 1)  # the whole paragraph, nothing beside it
 
     def test_the_checker_s_worst_outcome_sentence_stays_release_2_s(self):
@@ -1697,23 +1759,46 @@ class ConventionsOverRelease3RulesTests(SimpleTestCase):
 
 class GrowthBoundTests(SimpleTestCase):
     """Release 3.2 (D497: the instructions' length held near today's): each DX text grows by at most its pinned
-    bound over release 3's - rebuilt here from its own parts and checked by its sha256 - in characters and in words."""
+    bound over release 3's - rebuilt here from its own parts and checked by its sha256 - in characters and in words.
+    Release 4.1: release 3.2's bound is held on the 3.2 rebuild, and release 4.1's three sentences have a bound of their
+    own over release 3.2's texts."""
 
     def test_each_dx_text_grows_by_at_most_its_pinned_bound_over_release_3_s(self):
-        for name, base, replaced, inserted, sha256 in (
+        # release 4.1: release 3.2's growth is held on the 3.2 rebuild (its parts), moved on purpose from today's texts,
+        # which release 4.1's sentences lengthen (test_release_4_1_grows_each_dx_text_by_its_pinned_bound_alone)
+        for name, base, replaced, inserted, sha256, replaced_32, inserted_32 in (
                 ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED_R3, READER_INSERTED_R3,
-                 READER_SYSTEM_DX_R3_SHA256),
+                 READER_SYSTEM_DX_R3_SHA256, READER_REPLACED, READER_INSERTED),
                 ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED_R3, CHECKER_INSERTED_R3,
-                 CHECKER_SYSTEM_DX_R3_SHA256)):
+                 CHECKER_SYSTEM_DX_R3_SHA256, CHECKER_REPLACED, CHECKER_INSERTED)):
             release_3 = rebuilt(base, replaced, inserted, self.fail)
             chars, char_bound, words, word_bound = GROWTH_BOUND[name]
-            text = getattr(prompts, name)
+            text = rebuilt(base, replaced_32, inserted_32, self.fail)
             with self.subTest(name=name):
                 self.assertEqual(hashlib.sha256(release_3.encode('utf-8')).hexdigest(), sha256)
                 self.assertEqual((len(release_3), len(release_3.split())), (chars, words))
                 self.assertLessEqual(len(text), char_bound)
                 self.assertLessEqual(len(text.split()), word_bound)
                 self.assertLess(len(text) - chars, chars // 10)  # under a tenth: the plan's drafts grew 23% and 30%
+
+    def test_release_4_1_grows_each_dx_text_by_its_pinned_bound_alone(self):
+        # release 4.1 (D497 again): over release 3.2's texts - the 3.2 rebuild, checked by its sha256 - each DX text grows
+        # by at most its measured bound, under a fifteenth in characters (a tenth from SITES's narrowing, an eighth from
+        # BILATERAL's pairing, D597, until the lead's D604 reverted both)
+        for name, base, replaced, inserted, sha256 in (
+                ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED,
+                 READER_SYSTEM_DX_R32_SHA256),
+                ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED,
+                 CHECKER_SYSTEM_DX_R32_SHA256)):
+            release_32 = rebuilt(base, replaced, inserted, self.fail)
+            chars, char_bound, words, word_bound = GROWTH_BOUND_R41[name]
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256(release_32.encode('utf-8')).hexdigest(), sha256)
+                self.assertEqual((len(release_32), len(release_32.split())), (chars, words))
+                self.assertLessEqual(len(text), char_bound)
+                self.assertLessEqual(len(text.split()), word_bound)
+                self.assertLess(len(text) - chars, chars // 15)
 
 
 class AcceptanceFileTests(SimpleTestCase):
@@ -1793,7 +1878,11 @@ class OnlyTheOwnersSentencesTests(SimpleTestCase):
                  CHECKER_SYSTEM_DX_R3_SHA256, checker_gained,
                  [CHECKER_AGREES_R3, DISAGREE_R3, RELEASE_IN_FORCE_SENTENCES[0], PROCEDURE_CODES_R3])):
             release_3 = rebuilt(base, replaced, inserted, self.fail)
-            old, new = sentences(release_3), sentences(getattr(prompts, name))
+            # release 4.1: release 3.2's texts, the 3.2 rebuild, moved on purpose from today's texts, which gain release
+            # 4.1's sentences too (tests/test_r41_accuracy.py: exactly those, against release 3.2's)
+            text_32 = rebuilt(base, *({'READER_SYSTEM_DX': (READER_REPLACED, READER_INSERTED),
+                                       'CHECKER_SYSTEM_DX': (CHECKER_REPLACED, CHECKER_INSERTED)}[name]), self.fail)
+            old, new = sentences(release_3), sentences(text_32)
             with self.subTest(name=name):
                 self.assertEqual(hashlib.sha256(release_3.encode('utf-8')).hexdigest(), sha256)
                 self.assertEqual([part for part in new if part not in old], gained)

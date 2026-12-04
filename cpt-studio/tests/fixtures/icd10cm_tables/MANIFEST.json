@@ -1,0 +1,37 @@
+{
+ "about": "A subset of CMS's FY2026-April ICD-10-CM Table-and-Index archive for the tests: its Tabular List alone, whole elements copied, none rewritten (acc41's tables_fixture.py; REPAIR-1 kept its Tabular half and added K21, K57 and K63, the request pins' synthetic codes). The Alphabetic Index, External Cause Index and Neoplasm Table parts were removed with the Index lookup's deferral (the lead's D592).",
+ "source": {
+  "name": "april-1-2026-code-tables-tabular-index.zip",
+  "sha256": "c623e47143c156d1427fe7cd2bee7ac1ae6994bdd2196b9ec27d4a3219bcfd48",
+  "url": "https://www.cms.gov/files/zip/april-1-2026-code-tables-tabular-index.zip"
+ },
+ "categories": [
+  "C18",
+  "C79",
+  "D32",
+  "D42",
+  "K21",
+  "K35",
+  "K57",
+  "K63",
+  "K64",
+  "L84",
+  "M20",
+  "M47",
+  "M48",
+  "M54",
+  "M65",
+  "R10",
+  "R97",
+  "S42",
+  "S82",
+  "V00",
+  "W19",
+  "Y93",
+  "Z09",
+  "Z12",
+  "Z51",
+  "Z86",
+  "Z98"
+ ]
+}
