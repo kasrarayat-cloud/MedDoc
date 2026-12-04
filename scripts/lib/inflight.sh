@@ -87,21 +87,34 @@ inflight_repo() {
   printf '%s' "$r"
 }
 
-# Refuse a declaration that is a bypass token rather than a reason.
+# Refuse a declaration that is not a reason: a bypass token, under 12 characters once the white space around it is
+# trimmed, or holding no letter. THE ONE CHECK of a declared reason, for every door that takes one:
+# DECLARE_CANCELLATION (the pre-push hook, merge-pr.sh, push-with-cancellation.sh, the citation gate's override) and
+# the pre-commit hook's ALLOW_CONFLICT_MARKER and ALLOW_CLINICAL_DOC, which source this file rather than keep a copy
+# (the Excel lane's refutation round 3, X3-1: twelve blanks, tabs or dots opened every door, and a hook's own copy of
+# the rule had already drifted from this one once). A letter is the locale's [[:alpha:]]: under LC_ALL=C, ASCII only.
 #   0 = acceptable (or empty, i.e. no declaration offered), 1 = refuse
 inflight_declaration_ok() {
-  local decl="${1:-}"
+  local decl="${1:-}" reason
   [ -z "$decl" ] && return 0
-  case "${decl,,}" in
-    1|true|yes|y|on|force|skip)
+  reason="${decl#"${decl%%[![:space:]]*}"}"
+  reason="${reason%"${reason##*[![:space:]]}"}"
+  case "${reason,,}" in
+    ''|1|true|yes|y|on|force|skip)
       echo "REFUSED — the declaration must be a REASON, not '$decl'." >&2
       echo "          An audit trail's why is somebody's words or nothing." >&2
       return 1 ;;
   esac
-  if [ "${#decl}" -lt 12 ]; then
-    echo "REFUSED — the declaration is ${#decl} chars; a declaration is prose." >&2
+  if [ "${#reason}" -lt 12 ]; then
+    echo "REFUSED — the declaration is ${#reason} chars once trimmed; a declaration is prose." >&2
     return 1
   fi
+  case "$reason" in
+    *[[:alpha:]]*) ;;
+    *)
+      echo "REFUSED — the declaration holds no letter; a declaration is words." >&2
+      return 1 ;;
+  esac
   return 0
 }
 

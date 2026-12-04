@@ -10,17 +10,37 @@ every release one its release pattern accepts; no NCCI PTP edit file is pinned (
 click-through agreement, which is the owner's to accept: D503's record); and the command carries each pin. No file is
 read and nothing reaches the network.
 
+Release 4.1 (D-R41-5; the owner's D529): the facts switched on at install - CMS_FACTS 'checker', FEATURE_SETTINGS_ENV's
+fifth key, written by runtime_env beside release 3's four (SwitchTests); and the cms-facts phase, which holds each of
+the eight files to its pins and its download receipt before anything is copied or run, then copies and imports each
+with cms_facts_command, its answer held to the pin, run before app (PhaseTests, RunbookTests). No Docker, sudo or
+network: test_install's host guard, and the helper and the one-shot replaced by recorders.
+
+REPAIR-1 (the mandatory refutation, wf_cd610696-393): a stop names the files imported before it and the file it stopped
+at, which may be imported too (StopTests, INST-5); a database with no migration applied - a fresh host - refuses before
+anything, naming the order that works (FreshHostTests, INST-6); the runbook's source keys are the importer's
+(RunbookTests, INST-7).
+
 Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_*.py' -v
 """
 import ast
+import hashlib
+import json
+import os
 import re
 import sys
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install  # noqa: E402
+from test_install import TemporaryDirectoryTest, guard_host, release_host  # noqa: E402
+
+REVISION = 'a' * 40
+IMAGE = 'sha256:' + 'c' * 64
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 IMPORTERS = APP_ROOT / 'studio' / 'reference' / 'importers.py'
@@ -99,6 +119,345 @@ class CmsFactsFilesTests(unittest.TestCase):
                     '--expected-sha256': pinned['sha256'], '--release': pinned['release'], '--url': pinned['url'],
                     '--effective-start': pinned['effective_start'], '--effective-end': pinned['effective_end'],
                     '--retrieved-at': '2026-12-01T06:02:42Z'})
+
+
+def setUpModule():
+    guard_host()
+
+
+def tearDownModule():
+    release_host()
+
+
+class SwitchTests(unittest.TestCase):
+    """D-R41-5: the facts on at install, written wherever release 3's four settings are."""
+
+    def test_the_installer_turns_the_facts_on_as_the_fifth_feature_setting(self):
+        self.assertEqual(install.CMS_FACTS, 'checker')
+        self.assertEqual(install.FEATURE_SETTINGS_ENV['cms_facts'], 'CPT_STUDIO_CMS_FACTS')
+        self.assertEqual(install.feature_settings_env()['CPT_STUDIO_CMS_FACTS'], 'checker')
+        self.assertEqual(len(install.FEATURE_SETTINGS_ENV), 5)
+
+    def test_every_container_runtime_env_writes_is_given_it_once(self):
+        for kwargs in ({}, {'coding': 'live'}, {'billing': 'enforce'}):
+            with self.subTest(kwargs=kwargs):
+                flags = install.runtime_env('disabled', 'none', **kwargs)
+                given = [flags[index + 1] for index, flag in enumerate(flags) if flag == '-e']
+                self.assertEqual([item for item in given if item.startswith('CPT_STUDIO_CMS_FACTS=')],
+                                 ['CPT_STUDIO_CMS_FACTS=checker'])
+
+    def test_the_settings_accept_the_value_and_read_the_name(self):
+        # cptstudio/settings.py, read as source (no Django here): its CMS_FACTS_MODES holds the value, and it reads the
+        # variable by the name the installer writes
+        source = (APP_ROOT / 'cptstudio' / 'settings.py').read_text(encoding='utf-8')
+        self.assertIn("CMS_FACTS_MODES = frozenset({'off', 'checker'})", source)
+        self.assertIn("CMS_FACTS = _env('CMS_FACTS', 'off')", source)  # _env prefixes CPT_STUDIO_
+
+
+def fake_pins(folder, count=3):
+    """``count`` synthetic files in ``folder`` (each in a folder of its own, as the downloads keep them), their pins in
+    CMS_FACTS_FILES' shape, and the receipts file: (pins, receipts lines)."""
+    pins, lines = [], []
+    for number in range(count):
+        kind = 'cms-mue-practitioner' if number % 2 == 0 else 'cms-hcpcs-modifiers'
+        name = f'synthetic-{number}.zip'
+        data = f'synthetic CMS file {number}'.encode()
+        (folder / f'part-{number}').mkdir()
+        (folder / f'part-{number}' / name).write_bytes(data)
+        pinned = {'kind': kind, 'release': f'2026-Q{number + 1}', 'effective_start': f'2026-0{number + 1}-01',
+                  'effective_end': f'2026-0{number + 1}-28', 'name': name, 'size': len(data),
+                  'sha256': hashlib.sha256(data).hexdigest(), 'url': f'https://www.cms.gov/files/zip/{name}'}
+        pins.append(pinned)
+        lines.append({'name': name, 'url': pinned['url'], 'final_url': pinned['url'], 'size': pinned['size'],
+                      'sha256': pinned['sha256'], 'retrieved_at': f'2026-12-01T06:02:4{number}Z'})
+    (folder / install.CMS_FACTS_RECEIPTS).write_text(''.join(json.dumps(line) + '\n' for line in lines))
+    return pins, lines
+
+
+def answered(pinned, already=False):
+    if already:
+        text = f"{pinned['kind']}-x is already loaded from this file (sha256 {pinned['sha256']}); nothing changed.\n"
+    else:
+        text = (f"Loaded {pinned['kind']}-x: 9 rows from CMS, effective {pinned['effective_start']} to "
+                f"{pinned['effective_end']}, sha256 {pinned['sha256']}.\n")
+    return SimpleNamespace(returncode=0, stdout=text.encode(), stderr=b'')
+
+
+class PhaseCase(TemporaryDirectoryTest):
+    """The cms-facts phase run with its host calls replaced by recorders: setUp's synthetic files and receipts."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = self.tmp / 'downloads'
+        self.folder.mkdir()
+        self.pins, self.lines = fake_pins(self.folder)
+
+    def ctx(self, folder=None):
+        args = SimpleNamespace(phase='cms-facts', revision=REVISION, receipts=str(self.tmp),
+                               cms_facts_dir=str(folder or self.folder))
+        return install.Context(args, self.tmp)
+
+    SHOWN = SimpleNamespace(returncode=0, stdout=b'studio\n [X] 0001_initial\n [X] 0002_integration_fields\n',
+                            stderr=b'')
+
+    def run_phase(self, answers=None, folder=None, shown=None, helper_effect=None):
+        calls = {'helper': [], 'oneshot': [], 'shown': []}
+
+        def helper(params, mounts=()):
+            calls['helper'].append((params, list(mounts)))
+            if helper_effect is not None:
+                return helper_effect(len(calls['helper']))
+            return {'copied': True}
+
+        def oneshot(image_id, command, env, mounts=(), timeout=600):
+            if command == ['manage', 'showmigrations', 'studio']:  # the database's check (INST-6), apart
+                calls['shown'].append(command)
+                return shown or self.SHOWN
+            calls['oneshot'].append(command)
+            pinned = next(item for item in self.pins if item['sha256'] == command[command.index('--expected-sha256') + 1])
+            answer = (answers or {}).get(pinned['name'])
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer or answered(pinned)
+        with mock.patch.object(install, 'CMS_FACTS_FILES', tuple(self.pins)), \
+                mock.patch.object(install, 'installed_image', return_value=IMAGE), \
+                mock.patch.object(install, 'require_db'), \
+                mock.patch.object(install, 'read_protected_env', return_value=b''), \
+                mock.patch.object(install, 'files_volume_helper', side_effect=helper), \
+                mock.patch.object(install, 'oneshot', side_effect=oneshot):
+            try:
+                return install.phase_cms_facts(self.ctx(folder)), None, calls
+            except install.InstallError as error:
+                return None, error, calls
+
+    def refused_before_anything(self, folder=None, shown=None):
+        details, error, calls = self.run_phase(folder=folder, shown=shown)
+        self.assertIsNotNone(error)
+        self.assertEqual((calls['helper'], calls['oneshot']), ([], []))  # nothing copied or imported
+        return str(error)
+
+
+class PhaseTests(PhaseCase):
+    """The cms-facts phase: every file checked before anything runs; then copied and imported in the pinned order."""
+
+    def test_each_file_is_copied_then_imported_with_every_pin_in_the_pinned_order(self):
+        details, error, calls = self.run_phase()
+        self.assertIsNone(error)
+        self.assertEqual([params['sha256'] for params, _ in calls['helper']], [p['sha256'] for p in self.pins])
+        for (params, mounts), pinned in zip(calls['helper'], self.pins):
+            self.assertIn(f"src={self.folder / ('part-' + str(self.pins.index(pinned))) / pinned['name']},"
+                          f"dst=/in/source.zip,readonly", mounts[0])
+        for command, pinned, line in zip(calls['oneshot'], self.pins, self.lines):
+            self.assertEqual(command, install.cms_facts_command(
+                pinned, f"{install.STATE_DIR}/reference/{pinned['sha256']}.zip", line['retrieved_at']))
+        self.assertEqual([item['name'] for item in details['files']], [p['name'] for p in self.pins])
+        self.assertEqual({item['answer'] for item in details['files']}, {'loaded'})
+        self.assertEqual(details['cms_facts'], 'checker')
+
+    def test_a_file_already_loaded_is_answered_so_and_the_phase_goes_on(self):
+        details, error, _ = self.run_phase({self.pins[1]['name']: answered(self.pins[1], already=True)})
+        self.assertIsNone(error)
+        self.assertEqual([item['answer'] for item in details['files']], ['loaded', 'already loaded', 'loaded'])
+
+    def test_a_file_that_is_not_the_pinned_one_refuses_before_anything(self):
+        (self.folder / 'part-2' / self.pins[2]['name']).write_bytes(b'another file')
+        self.assertIn('not the pinned one', self.refused_before_anything())
+
+    def test_a_missing_file_or_one_found_twice_refuses_before_anything(self):
+        (self.folder / 'part-0' / self.pins[0]['name']).rename(self.folder / 'elsewhere.zip')
+        self.assertIn('found 0 times', self.refused_before_anything())
+        (self.folder / 'elsewhere.zip').rename(self.folder / 'part-0' / self.pins[0]['name'])
+        (self.folder / self.pins[0]['name']).write_bytes((self.folder / 'part-0' / self.pins[0]['name']).read_bytes())
+        self.assertIn('found 2 times', self.refused_before_anything())
+
+    def test_a_link_refuses_before_anything(self):
+        target = self.folder / 'part-1' / self.pins[1]['name']
+        moved = self.tmp / 'moved.zip'
+        target.rename(moved)
+        os.symlink(moved, target)
+        self.assertIn('not a regular file', self.refused_before_anything())
+
+    def test_a_receipt_that_differs_or_is_missing_refuses_before_anything(self):
+        receipts = self.folder / install.CMS_FACTS_RECEIPTS
+        for change, words in ((lambda line: {**line, 'sha256': '0' * 64}, 'not the pinned file'),
+                              (lambda line: {**line, 'final_url': 'https://example.org/x.zip'}, 'not the pinned file'),
+                              (lambda line: {**line, 'retrieved_at': '2999-01-01T00:00:00Z'}, 'in the future'),
+                              (lambda line: {**line, 'retrieved_at': '2026-12-01T06:02:40'}, 'no UTC offset'),
+                              (lambda line: None, 'names it 0 times')):
+            lines = [change(line) if index == 1 else line for index, line in enumerate(self.lines)]
+            receipts.write_text(''.join(json.dumps(line) + '\n' for line in lines if line is not None))
+            with self.subTest(words=words):
+                self.assertIn(words, self.refused_before_anything())
+
+    def test_a_folder_that_is_not_an_absolute_directory_refuses_before_anything(self):
+        self.assertIn('absolute path to a directory', self.refused_before_anything(folder='relative/downloads'))
+        self.assertIn('absolute path to a directory', self.refused_before_anything(folder=str(self.tmp / 'missing')))
+
+    def test_an_import_that_fails_stops_and_names_what_was_imported_before_it(self):
+        failed = SimpleNamespace(returncode=1, stdout=b'', stderr=b'CommandError: synthetic')
+        details, error, calls = self.run_phase({self.pins[1]['name']: failed})
+        self.assertIsNone(details)
+        self.assertIn(f"import_reference {self.pins[1]['name']} failed (exit 1)", str(error))
+        self.assertIn(f"Imported before it: {self.pins[0]['name']}", str(error))
+        self.assertEqual(len(calls['oneshot']), 2)  # the third never run
+
+    def test_an_answer_for_another_file_or_window_stops_the_phase(self):
+        wrong_sha = answered({**self.pins[0], 'sha256': 'f' * 64})
+        wrong_window = answered({**self.pins[0], 'effective_end': '2026-12-31'})
+        for answer, words in ((wrong_sha, 'another sha256'), (wrong_window, 'window is not the pinned one'),
+                              (SimpleNamespace(returncode=0, stdout=b'nothing', stderr=b''), 'no answer')):
+            with self.subTest(words=words):
+                details, error, _ = self.run_phase({self.pins[0]['name']: answer})
+                self.assertIsNone(details)
+                self.assertIn(words, str(error))
+
+
+class StopTests(PhaseCase):
+    """INST-5: every stop from the first copy on names the files imported before it and the file it stopped at - which
+    may be imported too, if the stop came after its import began - in its message and its details."""
+
+    def test_a_helper_refusal_names_what_was_imported_before_it(self):
+        refused = install.InstallError('Root helper refused: an existing reference copy differs from its name',
+                                       details={'error': 'an existing reference copy differs from its name'})
+
+        def effect(number):
+            if number == 3:
+                raise refused
+            return {'copied': True}
+        details, error, calls = self.run_phase(helper_effect=effect)
+        self.assertIsNone(details)
+        message = str(error)
+        self.assertIn(f"{self.pins[2]['name']}'s copy into the files volume stopped the phase", message)
+        self.assertIn(f"Imported before it: {self.pins[0]['name']}, {self.pins[1]['name']}", message)
+        self.assertEqual(error.details['imported'], [self.pins[0]['name'], self.pins[1]['name']])
+        self.assertEqual(error.details['stopped_by'], {'error': 'an existing reference copy differs from its name'})
+        self.assertEqual(len(calls['oneshot']), 2)
+
+    def test_a_one_shot_that_timed_out_says_its_file_may_be_imported(self):
+        timed_out = install.InstallError('docker run cpt-studio-oneshot-0 did not finish within 600 s.')
+        details, error, _ = self.run_phase({self.pins[2]['name']: timed_out})
+        self.assertIsNone(details)
+        message = str(error)
+        self.assertIn(f"import_reference {self.pins[2]['name']} stopped the phase", message)
+        self.assertIn(f"Imported before it: {self.pins[0]['name']}, {self.pins[1]['name']}", message)
+        self.assertIn('may be imported too', message)
+        self.assertEqual(error.details['stopped_at'], f"import_reference {self.pins[2]['name']}")
+
+    def test_the_phase_s_own_stop_names_its_step_in_its_details_as_the_runbook_says(self):
+        # round 2's R2-INST-3: every stop's details carry 'imported' and 'stopped_at'; the phase's own add 'failed'
+        failed = SimpleNamespace(returncode=1, stdout=b'', stderr=b'CommandError: synthetic')
+        for answer in (failed, answered({**self.pins[2], 'sha256': 'f' * 64})):
+            with self.subTest(answer=answer.returncode):
+                details, error, _ = self.run_phase({self.pins[2]['name']: answer})
+                self.assertEqual(error.details, {'imported': [self.pins[0]['name'], self.pins[1]['name']],
+                                                 'stopped_at': f"import_reference {self.pins[2]['name']}",
+                                                 'failed': self.pins[2]['name']})
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        self.assertIn("receipt's details the files imported before it (`imported`) and the step it stopped at "
+                      '(`stopped_at`', ' '.join(text.split()))
+        self.assertIn('every one but an interrupt names them in its message too', ' '.join(text.split()))
+
+    def test_an_interrupt_carries_what_was_imported_in_its_details(self):
+        with self.assertRaises(install.Interrupted) as caught:
+            self.run_phase({self.pins[1]['name']: install.Interrupted('SIGTERM')})
+        self.assertEqual(caught.exception.details,
+                         {'imported': [self.pins[0]['name']], 'stopped_at': f"import_reference {self.pins[1]['name']}"})
+
+
+class FreshHostTests(PhaseCase):
+    """INST-6: on a database that has not applied the migration making the reference tables - a fresh host before
+    app - the phase refuses before anything is copied or imported, naming the order that works (app first)."""
+
+    def test_an_empty_database_refuses_before_anything_naming_app_first(self):
+        empty = SimpleNamespace(returncode=0, stdout=b'studio\n [ ] 0001_initial\n [ ] 0002_integration_fields\n',
+                                stderr=b'')
+        message = self.refused_before_anything(shown=empty)
+        self.assertIn('has not applied 0001_initial', message)
+        self.assertIn('run --phase app first', message)
+
+    def test_a_database_check_that_fails_or_shows_nothing_refuses_before_anything(self):
+        for shown, words in ((SimpleNamespace(returncode=1, stdout=b'', stderr=b'OperationalError'), 'exited 1'),
+                             (SimpleNamespace(returncode=0, stdout=b'studio\n (no migrations)\n', stderr=b''),
+                              'does not show 0001_initial')):
+            with self.subTest(words=words):
+                self.assertIn(words, self.refused_before_anything(shown=shown))
+
+    def test_a_served_site_s_database_goes_on_whatever_later_migration_it_lacks(self):
+        # a revision adding a migration after the served one: never refused for it before app (no migrate --check)
+        behind = SimpleNamespace(returncode=0, stdout=b'studio\n [X] 0001_initial\n [ ] 0030_new\n', stderr=b'')
+        details, error, calls = self.run_phase(shown=behind)
+        self.assertIsNone(error)
+        self.assertEqual(len(calls['oneshot']), len(self.pins))
+
+
+class ArgumentTests(unittest.TestCase):
+    def refused(self, argv):
+        """parse_args refuses ``argv`` (argument_problem's message, by argparse's exit 2): the message."""
+        with mock.patch('sys.stderr') as stderr, self.assertRaises(SystemExit) as caught:
+            install.parse_args(argv)
+        self.assertEqual(caught.exception.code, 2)
+        return ''.join(str(call.args[0]) for call in stderr.write.call_args_list)
+
+    def test_the_folder_belongs_to_the_cms_facts_phase_alone_which_needs_it(self):
+        self.assertIn('cms-facts', install.PHASES)
+        self.assertEqual(install.PHASE_ARGUMENTS['cms_facts_dir'], {'cms-facts'})
+        base = ['--revision', REVISION, '--receipts', '/x']
+        self.assertIn('--phase cms-facts needs --cms-facts-dir.', self.refused(['--phase', 'cms-facts', *base]))
+        args = install.parse_args(['--phase', 'cms-facts', *base, '--cms-facts-dir', '/abs/downloads'])
+        self.assertEqual((args.phase, args.cms_facts_dir), ('cms-facts', '/abs/downloads'))
+        self.assertIn('--cms-facts-dir is not used by --phase reference.',
+                      self.refused(['--phase', 'reference', *base, '--cms-facts-dir', '/abs/downloads']))
+
+
+class RunbookTests(unittest.TestCase):
+    def test_the_phases_table_has_one_cms_facts_row_before_app(self):
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        start = text.index('## Phases, in order')
+        rows = [line for line in text[start:text.index('\n## ', start + 1)].splitlines() if line.startswith('| ')]
+        phases = [row.split('|')[2].strip() for row in rows]
+        self.assertEqual(phases.count('`cms-facts`'), 1, phases)
+        self.assertLess(phases.index('`cms-facts`'), phases.index('`app`'))
+        self.assertIn('`--cms-facts-dir <abs>`', rows[phases.index('`cms-facts`')])
+
+    def test_the_feature_settings_procedure_counts_every_setting_the_installer_writes(self):
+        # round 2's R2-INST-4: the installer writes FEATURE_SETTINGS_ENV's keys (five since D-R41-5); the procedure a
+        # settings change is declared and post-checked by counts them all, so none passes unnoticed
+        words = {3: 'three', 4: 'four', 5: 'five', 6: 'six'}
+        count = len(install.FEATURE_SETTINGS_ENV)
+        self.assertEqual(count, 5)
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        start = text.index("## Release 3's features: on, off, and a specialty added")
+        section = ' '.join(text[start:text.index('\n## ', start + 1)].split())
+        every, others = words[count], words[count - 1]
+        for phrase in (f'records the {every} as `features`', f'same {every} names from the running web and worker',
+                       f'the other {others} as they were', f'post-check reads the {every} from the running containers',
+                       f'the {every} as it gives every container', f'records the {every} it gave the earlier pair'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+        for stale in ('records the four', 'same four names', 'the other three as they were', 'reads the four',
+                      'the four as it gives', 'records the four it gave'):
+            with self.subTest(stale=stale):
+                self.assertNotIn(stale, section)
+
+    def test_the_sources_keys_the_runbook_names_are_the_importer_s(self):
+        # INST-7: the keys a declaration and a post-check are written from are the importer's own (source_key, read
+        # from studio/reference/importers.py with ast and run on its own regular expression; no Django here)
+        tree = ast.parse(IMPORTERS.read_text(encoding='utf-8'))
+        function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'source_key')
+        namespace = {'re': re, 'RELEASE': re.compile(importer_literals('RELEASE')['RELEASE']),
+                     'ReferenceImportError': ValueError}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), str(IMPORTERS), 'exec'), namespace)
+        keys = [namespace['source_key'](pinned['kind'], pinned['release']) for pinned in install.CMS_FACTS_FILES]
+        by_kind = {}
+        for pinned, key in zip(install.CMS_FACTS_FILES, keys):
+            by_kind.setdefault(pinned['kind'], []).append(key)
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        named = re.search(r'\(keys\s+`([a-z0-9-]+)`\s+to\s+`-([a-z0-9]+)`\s+and\s+`([a-z0-9-]+)`\s+to\s+`-([a-z0-9]+)`', text)
+        self.assertIsNotNone(named)
+        first_mue, last_mue, first_hcpcs, last_hcpcs = named.groups()
+        mue, hcpcs = by_kind['cms-mue-practitioner'], by_kind['cms-hcpcs-modifiers']
+        self.assertEqual((first_mue, f'cms-mue-practitioner-{last_mue}'), (mue[0], mue[-1]))
+        self.assertEqual((first_hcpcs, f'cms-hcpcs-modifiers-{last_hcpcs}'), (hcpcs[0], hcpcs[-1]))
 
 
 if __name__ == '__main__':

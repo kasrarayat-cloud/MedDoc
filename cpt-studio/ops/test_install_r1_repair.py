@@ -879,6 +879,9 @@ class ManageArgumentTests(unittest.TestCase):
                         # release 4 (lane S0's contract, section 10; lane RL): the app phase's billing mode and the
                         # manage phase's billing-grant (ops/test_install_release4.py holds them)
                         'billing', 'amount_cents', 'bonus_reason',
+                        # release 4.1 (D-R41-5, D-R41-6): the cms-facts and icd10cm-tables phases' folders
+                        # (ops/test_install_cms_facts.py and ops/test_install_icd10cm_tables.py hold them)
+                        'cms_facts_dir', 'icd10cm_tables_dir',
                         # release 3 (D-X-49): two per pinned ICD-10-CM release, so a new release needs no edit here
                         *{name for version in install.ICD10CM_FILES for name in install.icd10cm_arguments(version)}}
         with mock.patch('sys.stderr', io.StringIO()), mock.patch.object(install, 'argument_problem', return_value=''):

@@ -58,10 +58,14 @@ RULING = 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
 # today's slugs (R3-1; D-X-90, D-X-92, D-X-140)
 # D572 (the build specification 9.1.2 and 9.2 (11)): and the specialty check, on, written the same way
 DECLARED = {'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'high',
-            'CPT_STUDIO_FEATURE_SPECIALTIES': 'all', 'CPT_STUDIO_SPECIALTY_CHECK': 'on'}
+            'CPT_STUDIO_FEATURE_SPECIALTIES': 'all',
+            # release 4.1 (D-R41-5): the CMS reference facts on, the fifth key (ops/test_install_cms_facts.py)
+            'CPT_STUDIO_CMS_FACTS': 'checker',
+            'CPT_STUDIO_SPECIALTY_CHECK': 'on'}
 # The names cptstudio/settings.py reads them by (its _env('<name>', default) calls)
 SETTING_NAMES = {'icd10': 'ICD10', 'auto_answer': 'AUTO_ANSWER', 'answer_effort': 'ANSWER_EFFORT',
-                 'feature_specialties': 'FEATURE_SPECIALTIES', 'specialty_check': 'SPECIALTY_CHECK'}
+                 'feature_specialties': 'FEATURE_SPECIALTIES', 'cms_facts': 'CMS_FACTS',
+                 'specialty_check': 'SPECIALTY_CHECK'}
 
 
 def setUpModule():
@@ -312,13 +316,15 @@ class AppReceiptTests(TemporaryDirectoryTest):
         # FEATURES-SPEC 9.9: a feature is turned on, or a specialty added, by a reviewed change of its constant and an
         # app phase; that app's receipt names the new values, as its containers are given them
         changed = {'ICD10': 'on', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',  # each off its declared value
-                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'SPECIALTY_CHECK': 'record'}
+                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'CMS_FACTS': 'off',
+                   'SPECIALTY_CHECK': 'record'}
         with mock.patch.multiple(install, **changed):
             details = self.app(AppWorld(self.tmp), app_args(self.tmp))
             given = self.given()
         self.assertEqual(details.get('features'), {
             'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
-            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
+            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_CMS_FACTS': 'off',
+            'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
         self.assertEqual(details.get('features'), given)
 
 
@@ -457,14 +463,16 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
         # FEATURES-SPEC 9.9: after a reviewed change, a switch-back starts the earlier image with the new values - it
         # does not undo the setting - and its receipt names them, as its containers are given them
         changed = {'ICD10': 'on', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',  # each off its declared value
-                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'SPECIALTY_CHECK': 'record'}
+                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'CMS_FACTS': 'off',
+                   'SPECIALTY_CHECK': 'record'}
         world = self.world()
         with mock.patch.multiple(install, **changed):
             details, error = self.switch_back(world)
         self.assertIsNone(error, error and str(error))
         self.assertEqual((details or {}).get('features'), {
             'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
-            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
+            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_CMS_FACTS': 'off',
+            'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
         for role in ('web', 'worker'):
             self.assertEqual(details.get('features'), self.started(world, role))
 
@@ -542,14 +550,16 @@ class SwitchFailureReceiptTests(TemporaryDirectoryTest):
         # FEATURES-SPEC 9.9: the app of a reviewed change starts its pair with the new values, and the receipt of its
         # switch, failed at S4 (the old pair serves again), names them as the incoming web and the new worker got them
         changed = {'ICD10': 'on', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',  # each off its declared value
-                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'SPECIALTY_CHECK': 'record'}
+                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'CMS_FACTS': 'off',
+                   'SPECIALTY_CHECK': 'record'}
         world = self.fail_at(bluegreen.BlueGreenWorld(self.tmp), 'S4')
         with mock.patch.multiple(install, **changed):
             details = self.failure(world).details or {}
         self.assertEqual(details.get('failed_at'), 'S4')
         self.assertEqual(details.get('features'), {
             'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
-            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
+            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_CMS_FACTS': 'off',
+            'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
         for role in ('web', 'worker'):
             self.assertEqual(details.get('features'), self.started(world, role))
 

@@ -233,6 +233,8 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
 FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
                         'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
                         'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES',
+                        # release 4.1 (D-R41-5): the CMS reference facts' switch, the fifth (CMS_FACTS, below)
+                        'cms_facts': 'CPT_STUDIO_CMS_FACTS',
                         'specialty_check': 'CPT_STUDIO_SPECIALTY_CHECK'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
@@ -266,6 +268,20 @@ ICD10 = 'checker'
 AUTO_ANSWER = 'off'
 ANSWER_EFFORT = 'high'
 FEATURE_SPECIALTIES = ('all',)
+# Release 4.1 (D-R41-5; the owner's D529): the CMS reference facts for the second check (studio.reference.cms_facts,
+# read by studio.features.cms_facts_for alone) - 'checker' at this release's install: in a round coded with ICD-10 on,
+# the checker is also told CMS's facts for the codes and modifiers the first coder wrote (the HCPCS Level II modifiers'
+# definitions; on a Medicare claim alone the practitioner MUEs and the NCCI PTP edits, of which no file is installed:
+# D506). Release 3.2 built them dormant - CPT_STUDIO_CMS_FACTS named by no container, settings.py's default 'off'
+# wherever it installed (D506, D517), and release 4's act refused an installer naming it. runtime_env writes it beside
+# release 3's four settings, as FEATURE_SETTINGS_ENV's fifth key, into every container it writes them into (the web
+# and the worker, the incoming web, a switch-back's earlier pair - whose revision, if it reads the setting, runs the
+# facts too, as it runs ICD10 'checker' - and every one-shot), and each app receipt records it among 'features'; the
+# cms-facts phase imports the eight pinned files (CMS_FACTS_FILES) before app, so the first round the new pair makes
+# keeps its sources (a round made with no source covering its date keeps none and is sent what it is sent today).
+# Turned off again, like the four, only by a reviewed change of this constant and an app phase under its own small
+# declaration; ops/test_install_cms_facts.py and ops/test_install_release3.py pin it.
+CMS_FACTS = 'checker'
 # D572 (the owner's direction; the build specification DESIGN.md 9.1.2): the specialty check, given as
 # FEATURE_SETTINGS_ENV names it to every container the four above are given (runtime_env, through feature_settings_env)
 # and recorded among an app receipt's 'features'. 'on': a document that looks like another specialty, or that the
@@ -385,7 +401,8 @@ REFERENCE_FILES = {
 # files, whose Level II modifiers alone are imported. Each URL is the file's own link on CMS's public page (the MUE page
 # and its archive; the HCPCS quarterly update page), no agreement in front of it; each was fetched on 2026-12-01 at
 # 06:02Z (the reference facts' BUILD record keeps the receipts). The windows are the quarters the files are effective
-# for. No phase imports them yet: CMS_FACTS is off wherever this installs (cptstudio/settings.py's default), and a live
+# for. Release 4.1 (D-R41-5): the cms-facts phase imports them, before app, and CMS_FACTS is 'checker' (below); until
+# it, no phase imported them and CMS_FACTS was off wherever this installed (cptstudio/settings.py's default), and a live
 # import is a ruled act under a committed declaration; cms_facts_command gives a test copy each import's command. The
 # NCCI practitioner PTP edit files are not here: CMS serves them only through the AMA's End User Point and Click
 # Agreement, which is the owner's to accept or not (D503's record), so none was fetched. If they are, CMS's newest
@@ -832,6 +849,10 @@ PHASE_ARGUMENTS = {
     'pfs_retrieved_at': {'reference'}, 'mue_retrieved_at': {'reference'},
     # release 3 (D-X-49): each pinned ICD-10-CM archive, and when it was downloaded (9.1 step 4's receipts)
     **{name: {'icd10cm'} for version in ICD10CM_FILES for name in icd10cm_arguments(version)},
+    # release 4.1 (D-R41-5): the folder of the eight pinned CMS facts files and their download receipts
+    'cms_facts_dir': {'cms-facts'},
+    # release 4.1 (the lead's D569): the folder of the three pinned ICD-10-CM Table-and-Index archives
+    'icd10cm_tables_dir': {'icd10cm-tables'},
     'coding_mode': {'app', 'switch-back'}, 'authorization_ref': {'app', 'switch-back'},
     # release 4 (S0-1): billing's mode - the app phase's, and a switch-back's for the earlier pair it starts, as
     # --coding-mode is (round 1 of lane RL, RL-r1-0-7: a switch-back could start an enforcing pair only with billing off)
@@ -867,6 +888,14 @@ def parse_args(argv=None):
     parser.add_argument('--mue-zip')
     parser.add_argument('--pfs-retrieved-at', help='when the operator downloaded the PFS zip, ISO-8601 with offset')
     parser.add_argument('--mue-retrieved-at', help='when the operator downloaded the MUE zip, ISO-8601 with offset')
+    parser.add_argument('--icd10cm-tables-dir',
+                        help='icd10cm-tables (release 4.1): an absolute path to the folder holding the three pinned '
+                             'ICD-10-CM Table-and-Index archives (ICD10CM_TABLES_FILES), each in it or in one folder of '
+                             'its own inside it, found by its pinned size and sha256 whatever its file name')
+    parser.add_argument('--cms-facts-dir',
+                        help='cms-facts (release 4.1): an absolute path to the folder holding the eight pinned CMS facts '
+                             'files (CMS_FACTS_FILES), each in it or in one folder of its own inside it, and '
+                             f'{CMS_FACTS_RECEIPTS}, their download receipts')
     for version in ICD10CM_FILES:  # release 3 (D-X-49): each pinned archive, and when it was downloaded (9.1 step 4)
         parser.add_argument(f'--icd10cm-{version.lower()}-zip',
                             help=f'icd10cm: the pinned {version} ICD-10-CM archive, an absolute path')
@@ -1000,6 +1029,10 @@ def argument_problem(args) -> str:
             problem = retrieved_at_problem(value)
             if problem:
                 return problem
+    if args.phase == 'cms-facts' and not args.cms_facts_dir:  # release 4.1 (D-R41-5)
+        return '--phase cms-facts needs --cms-facts-dir.'
+    if args.phase == 'icd10cm-tables' and not args.icd10cm_tables_dir:  # release 4.1 (the lead's D569)
+        return '--phase icd10cm-tables needs --icd10cm-tables-dir.'
     if args.phase == 'icd10cm':  # release 3 (D-X-49): every archive, and when each was downloaded
         for version in ICD10CM_FILES:
             archive, retrieved = icd10cm_arguments(version)
@@ -2252,6 +2285,12 @@ if P.get('sha256'):
         R = {'copied': False} if same else {'error': 'an existing reference copy differs from its name'}
     else:
         tmp = dest + '.new'
+        # release 4.1 (the refutation's INST-9): a .new left by a copy stopped before its link - the helper's alarm, an
+        # interrupt's docker rm - is never read (the final name is made only by linking a whole, fsynced copy, and its
+        # sha256 is checked again on every read), so it is removed here rather than failing every rerun on O_EXCL
+        leftover = os.path.lexists(tmp)
+        if leftover:
+            os.unlink(tmp)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
             os.fchown(fd, P['uid'], P['uid'])
@@ -2264,7 +2303,7 @@ if P.get('sha256'):
             os.close(fd)
         os.link(tmp, dest)
         os.unlink(tmp)
-        R = {'copied': True}
+        R = {'copied': True, 'removed_leftover': True} if leftover else {'copied': True}
 print(json.dumps(R))
 '''
 
@@ -3369,7 +3408,8 @@ def billing_settings_env(mode=None, price=None) -> dict[str, str]:
 
 
 def feature_settings_env() -> dict[str, str]:
-    """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
+    """{'CPT_STUDIO_<name>': value} of the five feature settings - release 3's four and release 4.1's CMS_FACTS
+    (FEATURES-SPEC R3-1, D-R41-5; FEATURE_SETTINGS_ENV names them):
     the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
     its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
     (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
@@ -3379,6 +3419,7 @@ def feature_settings_env() -> dict[str, str]:
     return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
             FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
             FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES),
+            FEATURE_SETTINGS_ENV['cms_facts']: CMS_FACTS,  # release 4.1 (D-R41-5): the fifth
             FEATURE_SETTINGS_ENV['specialty_check']: SPECIALTY_CHECK}
 
 
@@ -3391,7 +3432,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), the five feature settings
     (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
     figures (CODING_FIGURES, at the revision's settings values). Release 4: every container is given billing's mode
     (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env:
@@ -3419,7 +3460,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
-    values.update(feature_settings_env())  # release 3's four settings, given wherever the effort is (R3-1)
+    values.update(feature_settings_env())  # the five feature settings, given wherever the effort is (R3-1, D-R41-5)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
@@ -6454,7 +6495,7 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the four settings this switch starts
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the five settings this switch starts
     # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
     # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
     # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
@@ -8007,9 +8048,9 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the four settings the new pair was started with, by environment name,
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the five settings the new pair was started with, by environment name,
     # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
-    # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
+    # coder's mode and effort; the post-check reads the same five names from the running containers. The receipt of a
     # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
     features = feature_settings_env()
     # Release 4 (S0-1, S0-2): billing's mode and the price the new pair was started with, by environment name, from the
@@ -8358,7 +8399,7 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the four settings this switch-back
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the five settings this switch-back
     # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
     # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
     # before B2 started nothing and records none
@@ -8623,6 +8664,292 @@ def phase_reference(ctx) -> dict:
         results[kind] = {**pinned, 'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy['copied'],
                          'log': log}
     return {'sources': results, 'summary': 'imported ' + ', '.join(results)}
+
+
+
+# Release 4.1 (D-R41-5; the owner's D529): the cms-facts phase. The folder it is given holds the eight files and the
+# download receipts the reference facts' build wrote when it fetched them (one JSON line per file: its name, url,
+# final_url, size, sha256 and retrieved_at - /home/claude/cpt-r32-20261201/ref/downloads keeps them so).
+CMS_FACTS_RECEIPTS = 'RECEIPTS.jsonl'
+# the importer's two answer lines (studio/management/commands/import_reference.py): a fresh load, or a file the store
+# already holds under the same key and sha256
+CMS_FACTS_LOADED = re.compile(r'Loaded (?P<key>[a-z0-9-]+): (?P<rows>[0-9]+) rows from .+, effective '
+                              r'(?P<start>[0-9]{4}-[0-9]{2}-[0-9]{2}) to (?P<end>[0-9]{4}-[0-9]{2}-[0-9]{2}), '
+                              r'sha256 (?P<sha256>[0-9a-f]{64})\.')
+CMS_FACTS_ALREADY = re.compile(r'(?P<key>[a-z0-9-]+) is already loaded from this file \(sha256 (?P<sha256>[0-9a-f]{64})\); '
+                               r'nothing changed\.')
+
+
+def cms_facts_files(folder) -> list:
+    """[(pinned, path, retrieved_at)] for every file of CMS_FACTS_FILES, in its order, each held to its pins and its
+    download receipt before anything is copied or run (InstallError naming the first problem otherwise): ``folder`` an
+    absolute path to a directory, no link; each file found by its pinned name exactly once in it or in one folder of
+    its own inside it, a regular file, no link, of the pinned size and sha256; exactly one line of the folder's
+    CMS_FACTS_RECEIPTS naming it, with the pinned size, sha256 and url, its final_url (when it gives one) the url, and a
+    retrieved_at retrieved_at_problem accepts - the time the phase passes the importer."""
+    root = Path(folder)
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise InstallError('--cms-facts-dir must be an absolute path to a directory (no link).')
+    receipts_path = root / CMS_FACTS_RECEIPTS
+    if receipts_path.is_symlink() or not receipts_path.is_file():
+        raise InstallError(f'{CMS_FACTS_RECEIPTS} is not a regular file in --cms-facts-dir.')
+    receipts = []
+    for number, text in enumerate(receipts_path.read_text(encoding='utf-8').splitlines(), start=1):
+        if not text.strip():
+            continue
+        try:
+            receipt = json.loads(text)
+        except ValueError:
+            raise InstallError(f'{CMS_FACTS_RECEIPTS} line {number} is not JSON.') from None
+        if not isinstance(receipt, dict):
+            raise InstallError(f'{CMS_FACTS_RECEIPTS} line {number} is not an object.')
+        receipts.append(receipt)
+    found = []
+    for pinned in CMS_FACTS_FILES:
+        name = pinned['name']
+        lines = [receipt for receipt in receipts if receipt.get('name') == name]
+        if len(lines) != 1:
+            raise InstallError(f'{name}: {CMS_FACTS_RECEIPTS} names it {len(lines)} times, not once.')
+        receipt = lines[0]
+        if (receipt.get('size') != pinned['size'] or receipt.get('sha256') != pinned['sha256']
+                or receipt.get('url') != pinned['url'] or receipt.get('final_url', pinned['url']) != pinned['url']):
+            raise InstallError(f'{name}: its download receipt is not the pinned file (size, sha256 or url differ).')
+        retrieved_at = receipt.get('retrieved_at')
+        problem = retrieved_at_problem(retrieved_at) if isinstance(retrieved_at, str) else 'no retrieved_at'
+        if problem:
+            raise InstallError(f'{name}: its download receipt\'s retrieved_at: {problem}')
+        paths = [path for path in (root / name, *(child / name for child in sorted(root.iterdir())
+                                                  if child.is_dir() and not child.is_symlink()))
+                 if path.exists() or path.is_symlink()]
+        if len(paths) != 1:
+            raise InstallError(f'{name}: found {len(paths)} times in --cms-facts-dir and its folders, not once.')
+        path = paths[0]
+        if path.is_symlink() or not path.is_file():
+            raise InstallError(f'{name}: not a regular file (a link, or no file).')
+        if path.stat().st_size != pinned['size'] or sha256(path.read_bytes()) != pinned['sha256']:
+            raise InstallError(f'{name}: the file is not the pinned one (size/sha256 differ).')
+        found.append((pinned, path, retrieved_at))
+    return found
+
+
+def cms_facts_answer_problem(pinned, output) -> str:
+    """'' when the importer's last answer line in ``output`` is the pinned file's - loaded fresh, its window the pinned
+    one, or already loaded - under the pinned sha256; else what is not."""
+    lines = [line.strip() for line in output.decode('utf-8', 'replace').splitlines() if line.strip()]
+    last = lines[-1] if lines else ''
+    loaded, already = CMS_FACTS_LOADED.fullmatch(last), CMS_FACTS_ALREADY.fullmatch(last)
+    answer = loaded or already
+    if answer is None:
+        return 'its last line is no answer the importer gives'
+    if answer['sha256'] != pinned['sha256']:
+        return 'it names another sha256'
+    if loaded and (loaded['start'], loaded['end']) != (pinned['effective_start'], pinned['effective_end']):
+        return 'its window is not the pinned one'
+    return ''
+
+
+class CmsFactsStop(InstallError):
+    """A stop phase_cms_facts makes itself once it has started copying (an import that failed, an answer the pins
+    refuse): its message already names the files imported before it."""
+
+
+# Release 4.1 (the refutation's INST-6): what a database must hold for the importer - the migration that creates the
+# reference tables (ReferenceSource, ReferenceCodeFact: studio/migrations/0001_initial.py, the only one touching them),
+# read with `manage showmigrations studio`, which reads and writes nothing else and answers on an empty database too.
+# Never `migrate --check` here: before app a served site's database is the previous revision's, and a revision that
+# adds a migration would be refused for a reason the import does not have.
+CMS_FACTS_NEEDS_MIGRATION = '0001_initial'
+
+
+def cms_facts_database_problem(output) -> str:
+    """'' when ``output`` - `manage showmigrations studio` - shows CMS_FACTS_NEEDS_MIGRATION applied; else why not."""
+    lines = [line.strip() for line in output.decode('utf-8', 'replace').splitlines()]
+    if f'[X] {CMS_FACTS_NEEDS_MIGRATION}' in lines:
+        return ''
+    if f'[ ] {CMS_FACTS_NEEDS_MIGRATION}' in lines:
+        return (f'the database has not applied {CMS_FACTS_NEEDS_MIGRATION}, which makes the reference tables - a fresh '
+                'host, its database empty: run --phase app first (it migrates), then cms-facts (ops/INSTALL.md, row 4b)')
+    return f'manage showmigrations studio does not show {CMS_FACTS_NEEDS_MIGRATION}'
+
+
+def phase_cms_facts(ctx) -> dict:
+    """Release 4.1 (D-R41-5; the owner's D529): the eight pinned CMS facts files (CMS_FACTS_FILES) imported, each with
+    the importer's own command (cms_facts_command) in a one-shot of this revision's image, run in the act before app on
+    a served site so the first round the new pair makes - CMS_FACTS 'checker' - keeps its sources (on a fresh host,
+    whose database app first migrates, after app: the phase refuses before then, naming that order - INST-6). Every file
+    is held to its pins and its download receipt first (cms_facts_files), then the database to holding the reference
+    tables (cms_facts_database_problem), so a refusal copies and runs nothing; then each file is copied into the files
+    volume as reference/<sha256>.zip (as the reference phase copies its two) and imported, in the pinned order, its
+    answer held to the pin (cms_facts_answer_problem). Each import is one transaction: every stop from the first copy on
+    - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names the files imported
+    before it and the file it stopped at, which may have committed if the stop came after its import began (a rerun
+    answers it 'already loaded' if so): in its details always ('imported', 'stopped_at'; the phase's own stops also
+    'failed'), and in its message too but for an interrupt, whose message main writes (INST-5, R2-INST-3); a rerun finds
+    the imported ones already loaded and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE
+    table, if the reference phase imported it) is answered 'already loaded'."""
+    image_id = installed_image(ctx)
+    require_db()
+    files = cms_facts_files(ctx.args.cms_facts_dir)
+    env = read_protected_env(APP_ENV, APP_ENV_KEYS)
+    shown = oneshot(image_id, ['manage', 'showmigrations', 'studio'], env, timeout=120)
+    problem = (f'manage showmigrations studio exited {shown.returncode}' if shown.returncode
+               else cms_facts_database_problem(shown.stdout))
+    if problem:
+        raise InstallError(f'cms-facts: {problem}. Nothing was copied or imported.')
+    results, step = [], None
+
+    def imported_before():
+        return [result['name'] for result in results]
+    try:
+        for pinned, path, retrieved_at in files:
+            label = f'{pinned["kind"]}-{pinned["release"]}'
+            step = f'{pinned["name"]}\'s copy into the files volume'
+            copy = files_volume_helper({'sha256': pinned['sha256']},
+                                       [f'type=bind,src={path},dst=/in/source.zip,readonly'])
+            in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
+            step = f'import_reference {pinned["name"]}'
+            imported = oneshot(image_id, cms_facts_command(pinned, in_volume, retrieved_at), env,
+                               mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
+            log = ctx.log(f'import-{label}', imported.stdout + imported.stderr)
+            done = ', '.join(imported_before()) or 'none'
+            if imported.returncode:
+                raise CmsFactsStop(f'import_reference {pinned["name"]} failed (exit {imported.returncode}); see {log}. '
+                                   f'Imported before it: {done}; a rerun finds them already loaded.',
+                                   details={'imported': imported_before(), 'stopped_at': step,
+                                            'failed': pinned['name']})
+            problem = cms_facts_answer_problem(pinned, imported.stdout)
+            if problem:
+                raise CmsFactsStop(f'import_reference {pinned["name"]}: {problem}; see {log}. Imported before it: '
+                                   f'{done}.', details={'imported': imported_before(), 'stopped_at': step,
+                                                        'failed': pinned['name']})
+            results.append({'name': pinned['name'], 'kind': pinned['kind'], 'release': pinned['release'],
+                            'sha256': pinned['sha256'], 'effective_start': pinned['effective_start'],
+                            'effective_end': pinned['effective_end'], 'retrieved_at': retrieved_at,
+                            'volume_path': in_volume, 'copied': copy['copied'],
+                            'answer': 'loaded' if CMS_FACTS_LOADED.fullmatch(
+                                imported.stdout.decode('utf-8', 'replace').strip().splitlines()[-1].strip()) else
+                            'already loaded', 'log': log})
+    except CmsFactsStop:
+        raise
+    except InstallError as error:  # a helper's or a one-shot's own: a copy refused or timed out, a one-shot timeout
+        raise InstallError(f'{step} stopped the phase: {error} Imported before it: {", ".join(imported_before()) or "none"}; '
+                           'the file it stopped at may be imported too if the stop came after its import began - a '
+                           'rerun answers it "already loaded" if so, and goes on.', output=error.output,
+                           details={'imported': imported_before(), 'stopped_at': step,
+                                    'stopped_by': error.details}) from error
+    except Exception as error:  # noqa: BLE001 - recorded with its traceback in the failure log
+        raise InstallError(f'{step} stopped the phase: unexpected {type(error).__name__}; see the failure log. Imported '
+                           f'before it: {", ".join(imported_before()) or "none"}; a rerun answers what it imported '
+                           '"already loaded".', output=traceback.format_exc().encode(),
+                           details={'imported': imported_before(), 'stopped_at': step}) from error
+    except (Interrupted, KeyboardInterrupt) as error:  # main writes these details beside the interrupt
+        error.details = {'imported': imported_before(), 'stopped_at': step}
+        raise
+    return {'files': results, 'cms_facts': CMS_FACTS,
+            'summary': f'{len(results)} CMS facts files imported or already loaded'}
+
+
+
+# Release 4.1 (the lead's D569, on the owner's D568): CMS's ICD-10-CM Table-and-Index archive of each release the
+# icd10cm phase installs - the Tabular List, the Alphabetic Index, the External Cause Index and the Neoplasm Table, as
+# XML; studio.reference.icd10cm_official reads its Tabular List alone, the Index lookup deferred (the lead's D592) -
+# (its TABLES: the same pins, held equal by
+# ops/test_install_icd10cm_tables.py) for the official text a round coded with ICD10=checker gives its checker. Each URL
+# is the file's own link on CMS's release pages; the hashes are of the copies on this host
+# (/opt/meddoc-pro/rebuild/.runtime/coding-release-20261014/terminology-review, downloaded 2026-10-14), which keeps them
+# under other names (cms-historical-2026-code-tables-tabular-and-index.zip, cms-historical-april-1-2026-code-tables-
+# tabular-index.zip, cms-2027-code-tables-tabular-index.zip): the phase finds each by its size and sha256, whatever its
+# name (the refutation's INST-1).
+ICD10CM_TABLES_FILES = (
+    {'version': 'FY2026-October', 'name': '2026-code-tables-tabular-and-index.zip', 'size': 22074209,
+     'sha256': 'abfc45a54e4edc215cbaa2f0d18b30112db2bf9141857c9f8902390a495e6696',
+     'url': 'https://www.cms.gov/files/zip/2026-code-tables-tabular-and-index.zip'},
+    {'version': 'FY2026-April', 'name': 'april-1-2026-code-tables-tabular-index.zip', 'size': 22755010,
+     'sha256': 'c623e47143c156d1427fe7cd2bee7ac1ae6994bdd2196b9ec27d4a3219bcfd48',
+     'url': 'https://www.cms.gov/files/zip/april-1-2026-code-tables-tabular-index.zip'},
+    {'version': 'FY2027', 'name': '2027-code-tables-tabular-index.zip', 'size': 22059093,
+     'sha256': '37baa476323714be16f95c9b2c96812bf6f3623d9f15188866e584dc529b0298',
+     'url': 'https://www.cms.gov/files/zip/2027-code-tables-tabular-index.zip'},
+)
+
+
+def pinned_files_in(folder, files, what) -> list:
+    """[(pinned, path)] for every entry of ``files``, each found by its pinned size and sha256 - whatever its file name:
+    CMS's own, or a copy's (this host keeps the archives as cms-historical-..., the refutation's INST-1) - among the
+    regular files, no link followed, in ``folder`` (an absolute directory, no link) and in the folders directly inside
+    it; only a file of a pinned size is read. Several files holding one pin's bytes are one file: the first by path is
+    used. A folder or a file this user cannot list, stat or read is skipped (round 2's R2-INST-1), and named in the
+    refusal when a pin is held by no readable file. All of them found before the caller copies anything; InstallError
+    naming the first pin no file holds."""
+    root = Path(folder)
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise InstallError(f'--{what} must be an absolute path to a directory (no link).')
+    unreadable = {}  # {path: the error's name}: a folder or a file this user cannot list, stat or read - skipped, named
+
+    def listed(directory):
+        try:
+            return sorted(directory.iterdir())
+        except OSError as error:
+            unreadable.setdefault(directory, type(error).__name__)
+            return []
+
+    def folder(path):
+        try:
+            return path.is_dir() and not path.is_symlink()
+        except OSError as error:
+            unreadable.setdefault(path, type(error).__name__)
+            return False
+    children = listed(root)
+    candidates = [*children, *(item for child in children if folder(child) for item in listed(child))]
+    sizes = {pinned['size'] for pinned in files}
+    digests = {}
+    for path in candidates:
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            size = path.stat().st_size
+            if size in sizes:
+                digests[path] = (size, sha256(path.read_bytes()))
+        except OSError as error:  # round 2's R2-INST-1: skipped and named, never an unexpected PermissionError
+            unreadable.setdefault(path, type(error).__name__)
+    found = []
+    for pinned in files:
+        paths = [path for path, (size, digest) in digests.items()
+                 if digest == pinned['sha256'] and size == pinned['size']]
+        if not paths:
+            skipped = '; '.join(f'{path} ({name})' for path, name in unreadable.items())
+            raise InstallError(f"{pinned['name']}: no regular file in --{what} or its folders holds the pinned archive "
+                               f"({pinned['size']} bytes, sha256 {pinned['sha256'][:16]}...; a link is not followed)"
+                               + (f'; not read, this user cannot read them: {skipped}' if skipped else '')
+                               + '. Nothing was copied.')
+        found.append((pinned, paths[0]))
+    return found
+
+
+def require_files_volume():
+    """The files volume the db phase creates (FILES_VOLUME, CPT Studio's own labels) is present - InstallError naming
+    the db phase otherwise (round 2's R2-INST-2): a helper mounting the volume before it exists would make docker create
+    an unlabelled volume of that name, which the db phase then refuses until it is removed by hand."""
+    volume = inspect('volume', FILES_VOLUME)
+    if volume is None or not owned(volume, 'files'):
+        raise InstallError(f'{FILES_VOLUME} is not present as CPT Studio\'s files volume; run --phase db first. '
+                           'Nothing was copied.')
+
+
+def phase_icd10cm_tables(ctx) -> dict:
+    """Release 4.1 (the lead's D569): the three pinned Table-and-Index archives (ICD10CM_TABLES_FILES) copied into the
+    files volume as reference/<sha256>.zip - where studio.reference.icd10cm_official reads them, held again to their
+    sha256 - run in the act before app, so the first round the new pair codes with ICD10=checker has them. Every file is
+    found first, by its pinned size and sha256 whatever its name (pinned_files_in), so a refusal copies nothing; nothing
+    is imported and no table changes. A copy already there is left as it is (the helper copies only a missing file)."""
+    require_receipt(ctx, 'image')
+    require_files_volume()  # the db phase's volume first, as every phase writing it requires the db phase (R2-INST-2)
+    copied = []
+    for pinned, path in pinned_files_in(ctx.args.icd10cm_tables_dir, ICD10CM_TABLES_FILES, 'icd10cm-tables-dir'):
+        copy = files_volume_helper({'sha256': pinned['sha256']}, [f'type=bind,src={path},dst=/in/source.zip,readonly'])
+        copied.append({**pinned, 'found': str(path), 'volume_path': f"{STATE_DIR}/reference/{pinned['sha256']}.zip",
+                       'copied': copy['copied']})
+    return {'files': copied, 'summary': f'{len(copied)} ICD-10-CM Table-and-Index archives in the files volume'}
 
 
 def icd10cm_command(version, path, retrieved_at) -> list:
@@ -11956,6 +12283,7 @@ def phase_rollback_vhost(ctx) -> dict:
 PHASES = {
     'preflight': phase_preflight, 'secrets': phase_secrets, 'image': phase_image, 'db': phase_db,
     'converter': phase_converter, 'app': phase_app, 'reference': phase_reference, 'icd10cm': phase_icd10cm,
+    'cms-facts': phase_cms_facts, 'icd10cm-tables': phase_icd10cm_tables,
     'passages': phase_passages, 'license-note': phase_license_note,
     'provision': phase_provision, 'operators': phase_operators, 'manage': phase_manage,
     'http-vhost': phase_http_vhost, 'cert': phase_cert, 'https-vhost': phase_https_vhost, 'ingress': phase_ingress,

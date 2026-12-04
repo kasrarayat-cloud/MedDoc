@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-11-30: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-03: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-11-30';
+const CLIENT_VERSION = 'customer-2026-12-03';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 // What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
 // line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
@@ -1305,7 +1305,7 @@ function exportOffered(doc) {
   return readiness.draft === true || readiness.approved === true || objects(doc?.reports).length > 0;
 }
 
-// The PDF is the report for the doctor, and the only one made (the export dialog).
+// What the review bar says can be downloaded now.
 function readinessText(doc) {
   const readiness = record(doc?.readiness);
   if (readiness.approved === true) return 'The approved report can be downloaded as a PDF. It lists only approved codes.';
@@ -1342,11 +1342,12 @@ const state = {
   session: null, route: null, routeSerial: 0, doc: null, docKey: '', viewerKey: '', selectedQuote: '',
   poll: { timer: 0, count: 0, errors: 0 }, tickTimer: 0, clock: 0, reconnecting: false, outdated: false,
   // exporting: what the export dialog was opened on (the document, its coding review and that read of it); making: the
-  // file being made ({encounter, kind, fmt}) while its request runs; made: the file just made, whose option waits a moment
-  // (madeTimer), and madeRead the read that releases it; rereading: the document the page reads again after a download
-  // of it was refused because it changed, and rereadAfter the number of the last read asked before that refusal
+  // file being made ({encounter, kind, fmt}) while its request runs, and saving ({encounter, fmt, filename}) while its
+  // bytes download; made: the file just made, whose option waits a moment (madeTimer), and madeRead the read that
+  // releases it; rereading: the document read again after a download of it was refused as changed, and rereadAfter the
+  // last read asked before that refusal
   upload: { file: null, paste: false, busy: false, key: '' }, ack: null, review: null, exporting: null, making: null,
-  made: null, madeTimer: 0, madeRead: null, rereading: null, rereadAfter: 0,
+  saving: null, made: null, madeTimer: 0, madeRead: null, rereading: null, rereadAfter: 0,
   // the reads of the document, numbered in the order the page asked for them, and the number of the latest one shown
   reads: { asked: 0, applied: 0 },
   open: new Set(), answers: new Map(), pending: new Set(), toastTimer: 0, leaving: false,
@@ -2025,11 +2026,8 @@ function reviewView(doc, ui = {}) {
 
 // --- the export dialog ---
 
-// Each group of the dialog (the draft, the approved codes) holds its PDF, the report for the doctor and the only one CPT
-// Studio makes (owner direction 2026-11-21: no more TXT or CSV), as the primary button, with a line on what it holds.
-// Each group is named by its label. While a file is made every option waits (disabled), and the one chosen says it is
-// being prepared. A draft holds the decisions saved so far, approvals among them: its line says so. Files made earlier,
-// the TXT and CSV of earlier releases among them, stay listed under Earlier downloads.
+// Each group, named by its label, holds its PDF and a line on what it holds; the approved one also its Excel file
+// (D437). Files made earlier stay listed under Earlier downloads.
 const EXPORT_GROUPS = [['draft', 'Draft report'], ['approved', 'Approved report']];
 const PDF_NOTES = {
   draft: 'Every code with its status, any saved decision, the evidence and what still needs a decision.',
@@ -2041,10 +2039,9 @@ const PDF_NOTE_IDS = { draft: 'exportPdfDraftNote', approved: 'exportPdfApproved
 const PDF_NAMES = { draft: 'draft report', approved: 'approved report' };
 // the ids of the groups' labels, which name the groups
 const GROUP_LABEL_IDS = { draft: 'exportDraftLabel', approved: 'exportApprovedLabel', earlier: 'exportEarlierLabel' };
-// a download's format as the list of earlier downloads names it (earlier releases also made CSV and TXT), and as the
-// dialog's sentences name the file being made
-const FORMAT_LABELS = { pdf: 'PDF', csv: 'CSV', txt: 'TXT' };
-const FILE_WORDS = { pdf: 'PDF', zip: 'record bundle' };
+// a format as Earlier downloads and the dialog's sentences name it (earlier releases also made CSV and TXT)
+const FORMAT_LABELS = { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV', txt: 'TXT' };
+const FILE_WORDS = { pdf: 'PDF', xlsx: 'Excel file', zip: 'record bundle' };
 const PREPARING_PDF = 'Preparing PDF…';
 // One gesture makes one file: once a file is made its option waits (unavailable) at least this long, and until the
 // dialog has been drawn from the document read again; a double click's second click is not a choice at all (onClick).
@@ -2056,9 +2053,13 @@ function pdfOption(kind, enabled, busy = false) {
     + `<p class="export-pdf-note" id="${PDF_NOTE_IDS[kind]}">${escapeHtml(PDF_NOTES[kind])}</p>`;
 }
 
-// An export the server no longer lists as current is still listed and linked, and says so: it was made from an earlier
-// coding review, or before a decision recorded after it on the same one. Its format is named when the server names one
-// of the three.
+function xlsxOption(enabled, busy) {
+  const words = busy ? 'Preparing Excel…' : 'Download Excel';
+  return `<button type="button" class="button secondary export-xlsx" data-export-kind="approved" data-export-fmt="xlsx" aria-label="${words} (approved report)" aria-describedby="exportXlsxNote"${enabled ? '' : ' disabled'}${busy ? ' aria-busy="true"' : ''}>${icon('download')}<span>${words}</span></button>`
+    + '<p class="export-pdf-note" id="exportXlsxNote">The same approved codes as the PDF, in a spreadsheet (.xlsx).</p>';
+}
+
+// An export no longer current is still listed and linked, and says so.
 function reportItem(report) {
   const url = safeDownloadUrl(report.download_url);
   const name = text(report.filename) || 'Download';
@@ -2083,7 +2084,7 @@ function exportOptions(doc, making = null, made = null) {
   const label = (key, words) => `<div class="evidence-label" id="${GROUP_LABEL_IDS[key]}">${words}</div>`;
   const opening = key => `<div class="export-group" role="group" aria-labelledby="${GROUP_LABEL_IDS[key]}">`;
   const why = !allowed.approved && blockers.length ? `<div class="export-blockers"><p>Not available yet:</p><ul>${blockers.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>` : '';
-  const group = ([kind, words]) => `${opening(kind)}${label(kind, words)}${pdfOption(kind, free(kind, 'pdf'), busy(kind, 'pdf'))}${kind === 'approved' ? why : ''}</div>`;
+  const group = ([kind, words]) => `${opening(kind)}${label(kind, words)}${pdfOption(kind, free(kind, 'pdf'), busy(kind, 'pdf'))}${kind === 'approved' ? xlsxOption(free(kind, 'xlsx'), busy(kind, 'xlsx')) + why : ''}</div>`;
   return EXPORT_GROUPS.map(group).join('')
     + (reports.length ? `${opening('earlier')}${label('earlier', 'Earlier downloads')}<ul class="report-list">${reports.map(reportItem).join('')}</ul></div>` : '');
 }
@@ -2097,7 +2098,7 @@ function readyText(fmt, filename) {
   return `Your ${lookup(FILE_WORDS, fmt, 'file')} is ready. Downloading ${text(filename) || 'the file'}.`;
 }
 
-const ANOTHER_FILE = 'Another download is still being prepared. Wait a moment, then choose again.';
+const ANOTHER_FILE = 'Another download is still on its way. Wait a moment, then choose again.';
 // What an export dialog says, offering nothing, while the page reads the document again after a download was refused
 // because its coding review changed.
 const LOADING_LATEST_TEXT = 'This coding review has changed. The page is loading the latest; what it allows can be downloaded once it has.';
@@ -3666,8 +3667,8 @@ function takeWorker(viewer, address, loading) {
 }
 
 // R2-18: at every end - sign-out, idle, cap, a 401, another tab, a forced password change, a refused document,
-// pagehide - the early view, the kept copies (overwritten), the hints and the worker made ready ahead go; the view
-// `opening` keeps its early view, its copy and its own opening (pagehide's Event is no view).
+// pagehide - the early view, the kept copies (overwritten), the hints, the worker made ready ahead and the saved files'
+// addresses go; the view `opening` keeps its early view, its copy and its own opening (pagehide's Event is no view).
 function forgetMemory(opening = '') {
   const spared = typeof opening === 'string' ? opening : '';
   if (!spared) state.wipes += 1;
@@ -3679,6 +3680,7 @@ function forgetMemory(opening = '') {
   }
   state.viewHints.clear();
   endStandby();
+  releaseObjectUrls();
 }
 
 // I1-16: a document whose detail names no PDF view keeps no copy, whichever of its answers came first.
@@ -5042,11 +5044,9 @@ function progressAction(action, button) {
   });
 }
 
-// The export dialog names the document and the coding review it was opened on: its options are built from them, and a
-// download names that coding review, so one that changed under the dialog is refused rather than made from another.
-// Opened again while a file is still being made, it says so and its options wait. Opened while the page reads the
-// document again after a download of it was refused as changed, it says the page is loading the latest and offers
-// nothing; once that read has ended it is drawn as opened on the read the page then has (redrawExportDialog).
+// The export dialog is built from the document and coding review it was opened on, and a download names that review, so
+// one changed under it is refused. Opened again while a file is made or downloads, it says so and its options wait;
+// while the page loads the latest after a refused download, it says so and offers nothing (redrawExportDialog).
 function openExport() {
   if (!state.doc) return;
   const doc = state.doc;
@@ -5060,10 +5060,10 @@ function openExport() {
   openDialog('exportDialog');
 }
 
-// What the export dialog's status says of a file being made, for a dialog on document `encounter` ('' when none is).
+// The status of a dialog on document `encounter` while a file is made or downloads ('' when none is).
 function makingText(encounter) {
-  const making = state.making;
-  return !making ? '' : making.encounter === encounter ? preparingText(making.fmt) : ANOTHER_FILE;
+  const making = state.making || state.saving;
+  return !making ? '' : making.encounter !== encounter ? ANOTHER_FILE : state.making ? preparingText(making.fmt) : readyText(making.fmt, making.filename);
 }
 
 // An open export dialog's status drawn again: `sentence` when there is one (a file being made or just made), else what
@@ -5082,13 +5082,11 @@ function dialogDoc(exporting) {
   return state.doc?.id === exporting.encounter && roundNumber(state.doc) === exporting.round ? state.doc : exporting.doc;
 }
 
-// Draws the export dialog's options from the read it shows (dialogDoc), with the file being made, if any; on another
-// document's dialog, that file makes every option wait without naming one. `focus` ([kind, fmt]; ['bundle', 'zip'] the
-// bundle's button, CU-r2-1-1) is the option to give the focus once drawn when the focus was lost meanwhile (a disabled
-// button cannot hold it); else an option that held the focus keeps it, as drawn again.
-// While the page loads the latest, every option waits without naming one; a file just made of this document makes its
-// option wait (state.made). Markup the same as drawn is not drawn again, so a read that changes nothing in the dialog
-// takes no option from under the focus.
+// Draws the export dialog's options from the read it shows (dialogDoc). Every option waits, none named, while another
+// document's file is made, a file downloads or the page loads the latest; a file just made makes its option wait
+// (state.made). `focus` ([kind, fmt]; ['bundle', 'zip'] the bundle's button, CU-r2-1-1) takes a lost focus once drawn; a
+// held one stays. Markup the same as drawn is not drawn again, so a read that changes nothing takes no option from under
+// the focus.
 function drawExportOptions(focus = null) {
   const exporting = state.exporting;
   if (!exporting) return;
@@ -5098,7 +5096,7 @@ function drawExportOptions(focus = null) {
   const held = active?.dataset?.exportKind && box.contains?.(active) ? [active.dataset.exportKind, active.dataset.exportFmt] : null;
   const lost = !active || active === document.body;
   const making = state.making;
-  const waits = exporting.loading || (making && making.encounter !== exporting.encounter) ? { kind: null, fmt: null } : making;
+  const waits = exporting.loading || (making ? making.encounter !== exporting.encounter : state.pending.has('export')) ? { kind: null, fmt: null } : making;
   const made = state.made?.encounter === exporting.encounter ? state.made : null;
   const html = exportOptions(dialogDoc(exporting), waits, made);
   if (html !== exporting.drawn) {
@@ -5112,12 +5110,10 @@ function drawExportOptions(focus = null) {
   if (chosen && !chosen.disabled) chosen.focus({ preventScroll: true });
 }
 
-// Every read of the document the page shows draws an open export dialog again, from that read while it is of the coding
-// review the dialog was opened on (dialogDoc): an approval recorded, or the coding review finishing, while the dialog is
-// open shows at once, in its options and its status - unless a file is being made, when the dialog stays as it is (its
-// options wait, its status says so) until the file is made, or its status says a file was just made, which it keeps
-// saying. A dialog opened while the page loaded the latest after a refused download is drawn, once that read has ended,
-// as opened on the read the page then has.
+// Every read of the document shown draws an open export dialog again from it while it is of the dialog's coding review
+// (dialogDoc): an approval or a finished review shows at once - unless a file is being made (the dialog stays as it is),
+// or its status says a file was just made or is downloading, which it keeps saying. A dialog opened while the page
+// loaded the latest is drawn, once that read has ended, as opened on the read the page then has.
 function redrawExportDialog() {
   const exporting = state.exporting;
   if (!exporting) return;
@@ -5131,7 +5127,7 @@ function redrawExportDialog() {
   }
   if (state.making || !$('#exportDialog')?.open) return;
   const doc = dialogDoc(exporting);
-  showExportStatus(doc, exporting.ready ? $('#exportStatus').textContent : '');
+  showExportStatus(doc, exporting.ready ? $('#exportStatus').textContent : makingText(doc.id));
   drawExportOptions();
 }
 
@@ -5161,10 +5157,9 @@ function holdMade(made) {
   refreshDocument().then(done, done);
 }
 
-// After a download refused because its coding review changed, the page reads the document again (afterConflict), with
-// the download's guard already released, so no other choice is held up meanwhile; an export dialog opened on the
-// document in the meantime says the page is loading the latest until that read has ended, or until any read asked after
-// the refusal is shown (loadDocument), whichever comes first.
+// After a download refused as changed, the page reads the document again (afterConflict), its guard released so no other
+// choice waits; a dialog opened on it meanwhile says the page is loading the latest until that read, or any read asked
+// after the refusal, is shown (loadDocument).
 async function rereadAfterRefusal(encounter) {
   try {
     await afterConflict();
@@ -5184,17 +5179,24 @@ function startDownload(url, filename) {
   link.remove();
 }
 
-// A file the page downloads for the member - an export just made, an earlier one, the original - is fetched first, so a
-// refusal (the front door's limit, 429; a session that ended; any answer but 2xx) is seen and said in plain words instead
-// of going unread to the browser's downloads while the page says the file is downloading (refutation r2, finding 21).
-// It is then saved from the answer's bytes, a Blob - which the browser may keep on disk, so a file up to the bundle limit
-// is not held in the page twice - under its own name. The address goes a minute later, or when the page leaves
-// (releaseObjectUrls). Resolves with its name once the browser has the file; rejects with an ApiError saying why not.
+// A file downloaded for the member - an export just made, an earlier one, the original - is fetched first, so a refusal
+// (429, an ended session, any answer but 2xx) is said in plain words, never left to the browser's downloads while the
+// page says the file is downloading (r2, finding 21); then saved from its bytes, a Blob (the browser may keep it on disk),
+// under its own name. The address goes a minute later or at an R2-18 end, and bytes that arrive after an end make none.
+// Resolves with its name once the browser has the file; rejects with an ApiError saying why not.
 async function saveDownload(url, filename) {
-  let response;
+  if (!(state.objectUrls instanceof Set)) state.objectUrls = new Set();
+  const urls = state.objectUrls;  // an R2-18 end makes a new set (releaseObjectUrls)
+  // X3-5: after an end the file is refused, its body never read
+  const stop = () => {
+    if (state.leaving || idle.gone) throw new ApiError('Your session has ended. Sign in again.', 401);
+    if (state.objectUrls !== urls) throw new ApiError('The download could not be started. Try again.');
+  };
+  let response, blob;
   try {
-    response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+    response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: (urls.fetches ||= new AbortController()).signal });
   } catch {
+    stop();
     throw new ApiError(OFFLINE_TEXT);
   }
   if (response.status === 401 || (response.redirected && new URL(response.url).pathname.startsWith('/login'))) {
@@ -5206,9 +5208,16 @@ async function saveDownload(url, filename) {
     state.standbyOn = false;  // it holds: no worker made ready ahead again (R2-10)
   }
   if (!response.ok) throw new ApiError(await downloadRefusal(response), response.status);
-  const address = URL.createObjectURL(await response.blob());
-  if (!(state.objectUrls instanceof Set)) state.objectUrls = new Set();
-  state.objectUrls.add(address);
+  stop();
+  try {
+    blob = await response.blob();
+  } catch {
+    stop();
+    throw new ApiError(OFFLINE_TEXT);
+  }
+  stop();
+  const address = URL.createObjectURL(blob);
+  urls.add(address);
   const name = typeof filename === 'string' && filename ? filename : savedName(response);
   startDownload(address, name);
   const timer = setTimeout(() => {
@@ -5255,15 +5264,13 @@ function saveLinked(link) {
   });
 }
 
-// POST reports {kind, fmt, round}: the round the export dialog was opened on. While it runs every option waits and the
-// one chosen says it is being prepared, as the status does; the file is said to be ready, and downloaded, only once the
-// server has made it (201). The options then come back - the one just used a moment later (holdMade) - and the dialog
-// lists the new file once the page has read the document again. A refusal that says what is missing (its readiness
-// blockers), or that the file could not be made, is shown in the dialog with the options back, so the member can try
-// again (as a notice when the dialog was closed meanwhile); any other conflict means the coding review changed under the
-// dialog, so the dialog closes and the page reads the document again and says so (rereadAfterRefusal). A dialog opened
-// meanwhile on another document is drawn again for its own. The option of a file just made, and a dialog waiting for the
-// latest, make nothing.
+// POST reports {kind, fmt, round}, the round the dialog was opened on. While it runs every option waits and the one
+// chosen, like the status, says it is being prepared; the file is said to be ready, and downloaded, only once made (201).
+// The options wait until the download has ended, then come back - the one just used a moment later (holdMade) - and the
+// dialog lists the file once the page has read the document again. A refusal naming what is missing, or that the file
+// could not be made, shows in the dialog with the options back (a notice when it was closed); any other conflict means
+// the review changed, so the dialog closes and the page reads the document again (rereadAfterRefusal). A dialog opened
+// meanwhile says what downloads, then its own sentence. A file just made, or a dialog waiting for the latest, makes nothing.
 function generateReport(kind, fmt) {
   const exporting = state.exporting;
   if (!exporting || exporting.round === null || exporting.loading || state.making) return undefined;  // one file at a time
@@ -5307,9 +5314,10 @@ function generateReport(kind, fmt) {
       return;
     }
     state.making = null;
+    state.saving = { encounter: exporting.encounter, fmt, filename: report.filename };
     if (state.exporting) {
       state.exporting.ready = same();
-      $('#exportStatus').textContent = same() ? readyText(fmt, report.filename) : exportStatusText(dialogDoc(state.exporting));
+      $('#exportStatus').textContent = same() ? readyText(fmt, report.filename) : makingText(state.exporting.encounter);
     }
     holdMade({ encounter: exporting.encounter, kind, fmt });
     drawExportOptions([kind, fmt]);
@@ -5324,8 +5332,15 @@ function generateReport(kind, fmt) {
       }
       if (shown()) showError('exportError', error.message);
       else if (error.status !== 401) toast(error.message);
+    } finally {
+      state.saving = null;
     }
-  }).then(() => (refused ? rereadAfterRefusal(exporting.encounter) : undefined));
+  }).then(() => {
+    const open = state.exporting;
+    if (open && !open.ready && !open.loading) showExportStatus(dialogDoc(open));
+    drawExportOptions([kind, fmt]);
+    return refused ? rereadAfterRefusal(exporting.encounter) : undefined;
+  });
 }
 
 // --- automatic sign-out after inactivity, and at the session's cap (B5) -------------------------------------------
@@ -5380,6 +5395,7 @@ function armFromPage(now = Date.now()) {
 }
 
 function releaseObjectUrls() {
+  state.objectUrls?.fetches?.abort();  // its downloads too (saveDownload, X3-5)
   for (const address of state.objectUrls || []) {
     try {
       URL.revokeObjectURL(address);
@@ -5397,7 +5413,6 @@ function clearScreen() {
   closeViewer();
   forgetMemory();
   closeList();
-  releaseObjectUrls();
   closeDocumentDialogs();
   state.doc = null;
   state.docKey = '';

@@ -17,9 +17,10 @@ from pathlib import Path
 from unittest import mock
 
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from pypdf import PdfReader
 
-from studio import ama, exports, models, physician_pdf, state
+from studio import ama, exports, models, physician_pdf, physician_xlsx, state
 from studio.fable import client as fable_client
 from tests.support import rounds as r
 
@@ -85,6 +86,14 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
         if DUMP and name:
             Path(DUMP).mkdir(parents=True, exist_ok=True)
             (Path(DUMP) / f'{name}.pdf').write_bytes(data)
+        if body['kind'] == 'approved':
+            # X-16 (EXCEL-SPEC, C3-4; D437): every approved report this suite builds is also written as the Excel file,
+            # from the same saved state, so a row shape the writer refuses fails here rather than on a doctor's request.
+            # It stores nothing and writes no row (render_xlsx; NotMade when the file cannot be made).
+            round_ = state.latest_round(enc)
+            snap = exports.snapshot(enc, round_, state.current_decisions(round_), 'approved', self.reviewer,
+                                    timezone.now())
+            self.assertEqual(physician_xlsx.problems(exports.render_xlsx(snap, enc, round_)), ())
         return data, body
 
     def mixed_round(self, enc):
