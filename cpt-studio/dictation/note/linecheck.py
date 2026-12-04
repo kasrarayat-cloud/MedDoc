@@ -107,10 +107,16 @@ IN_FLIGHT = 'Another send of this dictation is in flight; nothing was sent.'
 ALREADY_RAN = 'This job already made a send; it is never sent again.'
 NOT_RESERVED = 'The check run could not be reserved; nothing was sent.'
 NOT_STARTED = 'The check run could not be marked sending; nothing was sent.'
-# D619 (5): a check left unclaimed this long ends as "could not be checked" (end_unclaimed). Two minutes: a running
-# dictation loop takes a queued job up within a second unless both its threads are busy; studio.jobs reads a worker
-# silent this long (WORKER_SILENT_SECONDS) as paused, which the review then says (dictation.js).
-CHECK_WAIT_SECONDS = 120
+# D619 (5), D622: a check left unclaimed this long ends as "could not be checked" (end_unclaimed) - the outage fallback.
+# Since D622 the loop claims a queued check ahead of every other queued dictation job (worker.claim_next), so in
+# ordinary load a check waits only for one of the CONCURRENT_DICTATIONS threads to finish the job it runs; the bound is
+# set above the longest any running job can hold its thread before its own sends give up, each phase at its own
+# timeout: a note run or another check counts its tokens (pool 20 + connect 20 + write 120 + read COUNT_READ_SECONDS 60
+# = 220 s, studio.fable.client) and streams its answer (pool 20 + connect 20 + write 120 + read
+# CODING_READ_TIMEOUT_SECONDS 900 = 1,060 s): 1,280 s; a transcription sends once (dictation.speech.transport: pool 20 +
+# connect 20 + write 120 + read SPEECH_READ_TIMEOUT_SECONDS 300 = 460 s). 1,320 s (22 minutes) is above both; the page
+# says it ("within 22 minutes", dictation.js), and a test pins the figure to those timeouts.
+CHECK_WAIT_SECONDS = 1320
 WAITED = 'The lines were not checked: the check waited too long for the dictation service; nothing was sent.'
 WAITED_KIND = 'waited'
 LOST = 'The lines were not checked: the dictation service stopped while it checked them; the doctor confirms each line.'
@@ -300,6 +306,16 @@ def end_unclaimed(dictation, *, now=None) -> int:
             audit.record(locked.workspace, 'dictation.lines_check_waited', dictation=str(locked.pk), job=job.pk,
                          waited_s=int((now - job.created_at).total_seconds()), recorded=bool(recorded), state_was=job.state)
     return ended
+
+
+def end_unclaimed_all(*, now=None) -> int:
+    """end_unclaimed for every dictation with a check queued past CHECK_WAIT_SECONDS (the dictation loop's tick, D622);
+    answers how many jobs it ended."""
+    now = now or timezone.now()
+    pks = set(DictationJob.objects.filter(kind=DictationJob.CHECK_LINES, state=DictationJob.QUEUED,
+                                          created_at__lt=now - timedelta(seconds=CHECK_WAIT_SECONDS))
+              .values_list('dictation_id', flat=True))
+    return sum(end_unclaimed(pk, now=now) for pk in sorted(pks, key=str))
 
 
 def check_lines(job, *, now):

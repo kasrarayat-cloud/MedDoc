@@ -70,7 +70,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, close_old_connections, connection, transaction
-from django.db.models import Q
+from django.db.models import Case, Q, Value, When
 from django.utils import timezone
 
 from studio import audit, security_events
@@ -209,11 +209,16 @@ def _membership(dictation):
 
 
 def claim_next(now=None):
-    """Claim the oldest claimable queued DictationJob (see the module), or None."""
+    """Claim the oldest claimable queued DictationJob (see the module), or None - a check of a doctor's lines first.
+
+    D622 (the lead's decision before round 5): a queued check_lines job is claimed ahead of every other queued dictation
+    job - its doctor waits at Sign, and it is one short Fable read - then the rest oldest first; one job of a dictation at
+    a time, the switch and the closed-practice rule hold for every candidate alike."""
     now = now or timezone.now()
     with transaction.atomic():
         candidates = list(Job.objects.select_for_update(skip_locked=True).filter(state=Job.QUEUED)
-                          .order_by('created_at', 'id')[:CLAIM_BATCH])
+                          .order_by(Case(When(kind=Job.CHECK_LINES, then=Value(0)), default=Value(1)), 'created_at', 'id')
+                          [:CLAIM_BATCH])
         for job in candidates:
             dictation = dm.Dictation.objects.select_for_update(skip_locked=True).filter(pk=job.dictation_id).first()
             if dictation is None:
@@ -658,6 +663,9 @@ def tick(now, *, claims=True, startup=False, should_stop=None, engine=None, betw
              ('stale', lambda: mark_stale(now=now, startup=startup)),
              # FAIL-1: the signed notes whose coding waited for the practice's uploads (dictation.handoff)
              ('handoffs', lambda: handoff.hand_off_waiting(now)),
+             # D622: a check no thread took up within its bound ends - so one nobody can claim (its practice switched off
+             # meanwhile) never sits at the head of the claim for ever; the page's reads end the rest in an outage
+             ('checks', lambda: linecheck.end_unclaimed_all(now=now)),
              ('drain', lambda: drain_vendor_copies(engine if engine is not None else client.engine(), now=now,
                                                    between=between)))
     for name, step in steps:

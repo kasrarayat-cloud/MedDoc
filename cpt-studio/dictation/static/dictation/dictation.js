@@ -72,9 +72,9 @@ const LEFT_NOT_KEPT_TEXT = 'What you recorded for the dictation you left was not
 const CHECKING_TEXT = 'Checking the lines you chose against your dictation…';
 const CHECK_NOTE_TEXT = 'Sign first checks the lines you chose against your dictation.';
 // D619 (5): a check no dictation thread has taken up yet says it waits, and how long at most (the server's bound,
-// dictation.note.linecheck.CHECK_WAIT_SECONDS: 120 s); meanwhile Discard, Play and leaving stay open
+// dictation.note.linecheck.CHECK_WAIT_SECONDS: 1,320 s since D622); meanwhile Discard, Play and leaving stay open
 const CHECK_QUEUED_TEXT = 'Waiting for the dictation service to check the lines you chose.';
-const CHECK_LIMIT_TEXT = 'If they are not checked within 2 minutes, you confirm each line yourself.';
+const CHECK_LIMIT_TEXT = 'If they are not checked within 22 minutes, you confirm each line yourself.';
 // the attack's C-1: a check taken up while the service fell silent ends on the server at its stale bound (900 s)
 const CHECK_LOST_LIMIT_TEXT = 'If the check has not ended within 15 minutes, you confirm each line yourself.';
 const CHOSEN_TEXT = 'Your one-click line';

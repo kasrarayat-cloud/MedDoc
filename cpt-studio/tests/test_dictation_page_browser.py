@@ -71,9 +71,11 @@ class PageBrowserTests(walk.DictationWalkTests):
             rows.update(state=dm.Dictation.WRITING)
         elif question['ask'] == 'run_check':
             return {'job': lc.run_queued(rows.get())}
-        elif question['ask'] == 'age_check':
+        elif question['ask'] == 'age_check':  # past the bound, whatever it is (D622 raised it to 1,320 s)
+            from dictation.note import linecheck
             dm.DictationJob.objects.filter(dictation_id=question['id'], kind=dm.DictationJob.CHECK_LINES,
-                                           state=dm.DictationJob.QUEUED).update(created_at=timezone.now() - timedelta(minutes=3))
+                                           state=dm.DictationJob.QUEUED).update(
+                created_at=timezone.now() - timedelta(seconds=linecheck.CHECK_WAIT_SECONDS + 60))
         elif question['ask'] == 'server':
             found = rows.first()
             return {'exists': found is not None, 'state': found.state if found else '',
@@ -225,7 +227,7 @@ class PageBrowserTests(walk.DictationWalkTests):
         user, dictation = self.unchecked()
         result = self.scenario('r4pg4', user, id=str(dictation.pk))
         self.assertEqual(result['waiting'], 'Waiting for the dictation service. It continues when it is back; nothing is lost. '
-                                            'If they are not checked within 2 minutes, you confirm each line yourself.')
+                                            'If they are not checked within 22 minutes, you confirm each line yourself.')
         self.assertTrue({'discard', 'play-all', 'list'} <= set(result['enabled']), result['enabled'])
         self.assertNotIn('sign', result['enabled'])
         self.assertEqual(result['after_the_bound']['lines'], 'done', result)

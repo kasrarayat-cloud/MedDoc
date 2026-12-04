@@ -4403,7 +4403,7 @@ test('R4B-PG-5: a refusal said while the check is out stays said through its pol
 test('R4B-PG-4, D4BFAIL-1, D619 (5): a check no thread has taken up says it waits, and how long; Discard, Play and leaving stay open', async () => {
   const PAUSED = 'Waiting for the dictation service. It continues when it is back; nothing is lost.';
   const QUEUED = 'Waiting for the dictation service to check the lines you chose.';
-  const LIMIT = 'If they are not checked within 2 minutes, you confirm each line yourself.';
+  const LIMIT = 'If they are not checked within 22 minutes, you confirm each line yourself.';  // D622: 1,320 s
   const LOST_LIMIT = 'If the check has not ended within 15 minutes, you confirm each line yourself.';  // the attack's C-1
   for (const [job, responding, words, discardOpen] of [
     ['queued', false, `${PAUSED} ${LIMIT}`, true], ['queued', true, `${QUEUED} ${LIMIT}`, true],

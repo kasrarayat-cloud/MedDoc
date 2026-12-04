@@ -424,7 +424,7 @@ class UnclaimedCheckTests(LineCheckCase):
         self.assertFalse(dm.NoteEdit.objects.filter(op__op=checks.LINE_CHECK).exists())
 
     def test_the_bound_is_minutes_inside_it_the_check_waits_and_past_it_it_ends(self):
-        self.assertEqual(linecheck.CHECK_WAIT_SECONDS, 120)
+        self.assertEqual(linecheck.CHECK_WAIT_SECONDS, 1320)  # D622: 22 minutes, above any running job (its own test)
         dictation = self.chosen()
         self.asked(dictation)
         self.waited(linecheck.CHECK_WAIT_SECONDS - 2)
@@ -475,7 +475,98 @@ class UnclaimedCheckTests(LineCheckCase):
         """One rule, two readers: the page says the bounds end_unclaimed keeps (D619 (5); the attack's C-1)."""
         from django.conf import settings as django_settings
         page = (django_settings.BASE_DIR / 'dictation' / 'static' / 'dictation' / 'dictation.js').read_text(encoding='utf-8')
-        self.assertEqual(linecheck.CHECK_WAIT_SECONDS, 120)
-        self.assertIn("'If they are not checked within 2 minutes, you confirm each line yourself.'", page)
+        self.assertEqual(linecheck.CHECK_WAIT_SECONDS, 1320)
+        self.assertIn("'If they are not checked within 22 minutes, you confirm each line yourself.'", page)
         self.assertEqual(worker.STALE_JOB_SECONDS, 900)
         self.assertIn("'If the check has not ended within 15 minutes, you confirm each line yourself.'", page)
+
+    def test_d622_the_bound_is_above_the_longest_running_job_and_still_ends_a_check_in_an_outage(self):
+        """The bound's figure from the job kinds' own send timeouts (dictation.note.linecheck's comment): a note run or a
+        check counts its tokens and streams, each phase at its own timeout; a transcription sends once."""
+        from django.conf import settings as django_settings
+        from dictation.speech import transport
+        from studio.fable import client as fable_client
+        request_phases = fable_client.POOL_SECONDS + fable_client.CONNECT_SECONDS + fable_client.WRITE_SECONDS
+        writer = request_phases + fable_client.COUNT_READ_SECONDS + request_phases + django_settings.CODING_READ_TIMEOUT_SECONDS
+        speech = transport.POOL_SECONDS + transport.CONNECT_SECONDS + transport.WRITE_SECONDS \
+            + django_settings.SPEECH_READ_TIMEOUT_SECONDS
+        self.assertEqual((writer, speech), (1280, 460))
+        self.assertGreater(linecheck.CHECK_WAIT_SECONDS, max(writer, speech))
+        dictation = self.chosen()
+        self.loop_down()
+        self.asked(dictation)
+        self.waited(600)  # ten minutes: a check claimed first may still wait behind a running note run
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'checking')
+        self.waited(linecheck.CHECK_WAIT_SECONDS + 5)
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done', 'past the bound it ends')
+        self.assertEqual(dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES).error, linecheck.WAITED)
+
+    def test_d622_the_loops_tick_ends_a_check_nobody_can_take_up_past_its_bound(self):
+        off = ns.ds.practice(name='Synthetic practice switched off', on=False)
+        _user, doctor = ns.ds.reviewer(off, name_to_print='Dr Off Synthetic')
+        job = dm.DictationJob.objects.create(dictation=ns.ds.dictation(doctor, state=dm.Dictation.REVIEW),
+                                             kind=dm.DictationJob.CHECK_LINES, requested_by=doctor.user, params={'draft': 0})
+        dm.DictationJob.objects.filter(pk=job.pk).update(
+            created_at=timezone.now() - timedelta(seconds=linecheck.CHECK_WAIT_SECONDS + 5))
+        worker.tick(timezone.now(), claims=False, engine=mock.Mock())
+        job.refresh_from_db()
+        self.assertEqual((job.state, job.error), (dm.DictationJob.FAILED, linecheck.WAITED))
+
+
+class CheckClaimedFirstTests(LineCheckCase):
+    """D622 (the lead's decision before round 5): the dictation loop claims a queued check of a doctor's lines ahead of
+    every other queued dictation job - he waits at Sign, and it is one short Fable read - keeping one job of a dictation
+    at a time, the switch and the closed-practice rule; the unclaimed bound stays the outage fallback."""
+
+    def older(self, membership, kind, ago):
+        state = dm.Dictation.WRITING if kind == dm.DictationJob.WRITE_NOTE else dm.Dictation.TRANSCRIBING
+        job = dm.DictationJob.objects.create(dictation=ns.ds.dictation(membership, state=state), kind=kind,
+                                             requested_by=membership.user, params={})
+        dm.DictationJob.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(seconds=ago))
+        return job
+
+    def check_of(self, dictation):
+        return dm.DictationJob.objects.get(dictation=dictation, kind=dm.DictationJob.CHECK_LINES)
+
+    def test_d622_a_check_queued_after_older_transcription_and_note_writing_is_claimed_first(self):
+        _user, other = ns.ds.reviewer(self.workspace, name_to_print='Dr Other Synthetic')
+        older = [self.older(other, dm.DictationJob.TRANSCRIBE, 900), self.older(other, dm.DictationJob.WRITE_NOTE, 600),
+                 self.older(self.membership, dm.DictationJob.TRANSCRIBE, 300)]
+        dictation = self.chosen()
+        self.asked(dictation)
+        claimed = worker.claim_next()
+        self.assertEqual((claimed.pk, claimed.state), (self.check_of(dictation).pk, dm.DictationJob.RUNNING))
+        self.assertEqual(list(dm.DictationJob.objects.filter(pk__in=[job.pk for job in older]).values_list('state', flat=True)),
+                         [dm.DictationJob.QUEUED] * 3)
+        self.assertEqual(worker.claim_next().pk, older[0].pk, 'then the rest, oldest first')
+
+    def test_d622_one_job_of_a_dictation_at_a_time_holds_for_a_check_too(self):
+        first = self.chosen()
+        self.asked(first)
+        dm.DictationJob.objects.create(dictation=first, kind=dm.DictationJob.WRITE_NOTE, state=dm.DictationJob.RUNNING,
+                                       requested_by=self.user, params={}, started_at=timezone.now())
+        _user, other = ns.ds.reviewer(self.workspace, name_to_print='Dr Other Synthetic')
+        self.older(other, dm.DictationJob.TRANSCRIBE, 900)
+        second = self.chosen()
+        self.asked(second)
+        self.assertEqual(worker.claim_next().pk, self.check_of(second).pk)
+        self.assertEqual(self.check_of(first).state, dm.DictationJob.QUEUED, 'its dictation runs a job: its check waits')
+
+    def test_d622_the_switch_and_a_closed_practice_hold_for_a_check_too(self):
+        waiting = {}
+        for name, workspace, ago in (('off', ns.ds.practice(name='Synthetic practice switched off', on=False), 1200),
+                                     ('closed', ns.ds.practice(name='Synthetic practice closed', closed=True), 1100)):
+            _user, doctor = ns.ds.reviewer(workspace, name_to_print=f'Dr {name.title()} Synthetic')
+            job = dm.DictationJob.objects.create(dictation=ns.ds.dictation(doctor, state=dm.Dictation.REVIEW),
+                                                 kind=dm.DictationJob.CHECK_LINES, requested_by=doctor.user,
+                                                 params={'draft': 0})
+            dm.DictationJob.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(seconds=ago))
+            waiting[name] = job
+        _user, other = ns.ds.reviewer(self.workspace, name_to_print='Dr Other Synthetic')
+        self.older(other, dm.DictationJob.TRANSCRIBE, 900)
+        mine = self.chosen()
+        self.asked(mine)
+        self.assertEqual(worker.claim_next().pk, self.check_of(mine).pk)
+        self.assertEqual({name: dm.DictationJob.objects.get(pk=job.pk).state for name, job in waiting.items()},
+                         {'off': dm.DictationJob.QUEUED, 'closed': dm.DictationJob.CANCELLED},
+                         'the switch decides claims (it waits); a closed practice\'s job is cancelled')
