@@ -1839,7 +1839,9 @@ function datePanel(doc, ui = {}) {
   const can = doc?.can_correct_date === true && canReview(doc) && !isBusy(doc);
   if (!formatDate(corrected.date) && !can) return '';
   const entered = formatDate(record(doc?.context).service_date) || 'not entered';
-  const said = formatDate(corrected.date) ? `<p>${escapeHtml(`Date of service corrected by ${text(corrected.by) || 'CPT Studio'} on ${formatDate(String(corrected.at ?? '').slice(0, 10)) || formatDate(corrected.date)}: ${formatDate(corrected.date)} (entered at upload: ${entered}).`)}</p>` : '';
+  const read = record(doc?.date_read);
+  const how = !doc?.date_read ? 'entered at upload' : read.source === 'person' ? 'entered by a person' : 'read from the note';
+  const said = formatDate(corrected.date) ? `<p>${escapeHtml(`Date of service corrected by ${text(corrected.by) || 'CPT Studio'} on ${formatDate(String(corrected.at ?? '').slice(0, 10)) || formatDate(corrected.date)}: ${formatDate(corrected.date)} (${how}: ${entered}).`)}</p>` : '';
   const field = can && ui.dateOpen ? `<input type="date" id="correctDate" class="date-input" aria-label="${CORRECT_DATE}" value="${escapeHtml(ISO_DATE.test(ui.date || '') ? ui.date : '')}"><p class="date-notice">${escapeHtml(DATE_NOTICE)}</p>${sendChanges(doc, ui, 'date')}` : '';
   return `<section class="date-panel" aria-label="${CORRECT_DATE}">${said}${can ? `<button type="button" class="button secondary" data-action="correct-date" aria-expanded="${Boolean(ui.dateOpen)}">${CORRECT_DATE}</button>${field}` : ''}</section>`;
 }
@@ -2983,7 +2985,7 @@ function restoreFocus(target) {
   if (!target) return;
   let element = target.id ? document.getElementById(target.id) : null;
   if (!element && target.line) element = document.getElementById(`code-${rowKey(target.line)}`);
-  if (!element) return;
+  if (!element || element === document.activeElement) return;  // kept: never focused again (R9-CARD-1)
   const row = element.closest?.('.code-row');
   if (target.code && row && row.dataset.code !== target.code) return;
   element.focus({ preventScroll: true });
@@ -3033,11 +3035,7 @@ function renderDocument(doc, fresh, force = false) {
   if (partial) {
     $('#reviewHead').innerHTML = reviewHeading(doc);
     $('#quotesBox').innerHTML = quotesPanel(doc);
-    const column = $('#reviewColumn');
-    // a part's element marked data-keep (bulk.js's date card) stays as it is - typing, focus - where it is drawn again
-    const kept = [...(column.querySelectorAll?.('[data-keep]') || [])];
-    column.innerHTML = reviewColumn(doc, ui);
-    for (const old of kept) [...column.querySelectorAll('[data-keep]')].find(el => el.dataset.keep === old.dataset.keep)?.replaceWith(old);
+    fillColumn($('#reviewColumn'), reviewColumn(doc, ui));
     if (another) clearViewerMark();
   } else {
     state.viewerKey = frame;
@@ -4713,12 +4711,31 @@ function sendAnswers(button) {
   });
 }
 
+// The review column drawn from ``html``, an element marked data-keep (bulk.js's date card) drawn again left in the page
+// where it is: what is typed in it and the focus stay (R9-CARD-1)
+function fillColumn(column, html) {
+  const kept = new Map([...(column.children || [])].filter(el => el.dataset?.keep).map(el => [el.dataset.keep, el]));
+  if (!kept.size) { column.innerHTML = html; return; }
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  const fresh = [...box.childNodes];
+  const stay = new Set(fresh.map(node => kept.get(node.dataset?.keep)).filter(Boolean));
+  for (const node of [...column.childNodes]) if (!stay.has(node)) node.remove();
+  let next = column.firstChild;
+  for (const node of fresh) {
+    const old = kept.get(node.dataset?.keep);
+    if (!old) column.insertBefore(node, next);
+    else if (old === next) next = old.nextSibling;
+    else column.insertBefore(old, next);
+  }
+}
+
 // Release 3: the review column alone.
 function redrawColumn() {
   const column = $('#reviewColumn');
   if (!column || !state.doc) return;
   const keep = focusTarget();
-  column.innerHTML = reviewColumn(state.doc, uiState());
+  fillColumn(column, reviewColumn(state.doc, uiState()));
   markSelectedQuote();
   restoreFocus(keep);
 }

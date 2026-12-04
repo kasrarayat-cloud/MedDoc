@@ -80,6 +80,10 @@
   // more files chosen than a batch takes: none is taken, said before anything is sent (the owner's D636)
   const tooManyText = limit => `A batch takes at most ${limit} files: choose up to ${limit} now and upload the rest as the next batch.`;
   const LIMIT_UNKNOWN = 'How many files a batch takes could not be read yet: try again in a moment.';
+  // R9-PAGE-1: why a file of such a choice was not taken
+  const overText = limit => `a batch takes at most ${limit} files`;
+  const LIMIT_WHY = 'how many files a batch takes is not known yet';
+  const notTakenText = left => `${left} file${left === 1 ? ' was' : 's were'} not taken: each is listed with why.`;
   // one batch at a time a person until it finishes (the owner's D636): the one fixed sentence, in the status place's
   // line of its own, while the person's batch is still read or coded - choosing and uploading out of use meanwhile
   const RUNNING_TEXT = 'Your batch is still being read and coded. The next one can be uploaded when it finishes, usually about 15 minutes for 20 files.';
@@ -100,6 +104,8 @@
     closed: 'this practice is closed', batch_stopped: 'this batch was stopped', role: 'your role no longer uploads here',
     limit: 'the server is taking many uploads: try again in a few minutes', server: 'the server did not take it',
     stopped: 'you stopped the upload before it',
+    // R9-PAGE-7: never sent after a file with no answer
+    unsent: 'not sent: an earlier file had no answer in time',
   };
   const EARLIER_WHY = 'already among this practice\'s documents';
   // what a read found that the page does not show: one short sentence at a time, in its own line of the status place
@@ -321,6 +327,16 @@
     return stop('server');
   }
 
+  // A file's name as the server titles its document: without its last extension, 160 characters at most (api.py)
+  const stem = name => text(name).replace(/\.[^.]*$/, '').slice(0, 160);
+
+  // Whether a Stop's answer took it: a result at least, not every one refused for access or another person's batch
+  // (REFUTE-8's R8-READS-3: a Stop refused for access was taken as stopped)
+  function stopTaken(answer) {
+    const results = answer?.status === 200 && Array.isArray(answer.body?.results) ? answer.body.results.filter(isObject) : [];
+    return results.length > 0 && !results.every(item => item.outcome === 'refused' && ['batch_access', 'batch_person'].includes(item.reason));
+  }
+
   function counts(entries) {
     const out = { waiting: 0, uploading: 0, uploaded: 0, refused: 0, not_uploaded: 0 };
     for (const entry of entries) out[entry.status] = (out[entry.status] || 0) + 1;
@@ -341,7 +357,7 @@
   function readRow(row) {
     if (!isObject(row) || typeof row.id !== 'string' || !UUID.test(row.id) || typeof row.state !== 'string') return null;
     const date = isObject(row.date) ? row.date : {};
-    return { id: row.id, state: row.state, label: text(row.state_label) || row.state,
+    return { id: row.id, state: row.state, label: text(row.state_label) || row.state, title: text(row.title),
       service_date: dayText(row.service_date) ? row.service_date : null,
       corrected: dayText(row.service_date_corrected) ? row.service_date_corrected : null,
       source: Object.hasOwn(SOURCES, date.source) ? date.source : null, reason: text(date.reason) };
@@ -383,6 +399,8 @@
 
   const ENTRY_WORDS = { waiting: 'Waiting', uploading: 'Uploading…', uploaded: 'Uploaded', refused: 'Not uploaded',
     not_uploaded: 'Not uploaded' };
+  // R9-PAGE-6: a file the person stopped is said stopped, never as if it waited for the date that codes it
+  const WAITING_WORDS = { stopped: 'Stopped: open it to read it again or give its date', closed: 'Not coded: this practice is closed' };
 
   // A file's state in a few words, shown whole in a place whose size never changes (D626 (A), D629 (10), (11)): its
   // document's state and date - one whose date waits for a person is given it on its own page - or why it was not
@@ -390,7 +408,7 @@
   function entryWords(entry, rowsById) {
     const row = entry.id ? rowsById.get(entry.id) : null;
     if (row) {
-      if (row.state === WAITING) return `${row.label}: open it to give its date`;
+      if (row.state === WAITING) return WAITING_WORDS[row.reason] || `${row.label}: open it to give its date`;
       if (row.corrected) return `${row.label}: ${dayText(row.corrected)}, corrected on the document`;
       if (row.service_date) return `${row.label}: ${dayText(row.service_date)}${row.source ? `, ${SOURCES[row.source]}` : ''}`;
       return row.label;
@@ -518,8 +536,15 @@
       + (ui.keptElsewhere ? `<p class="bulk-muted">${escapeHtml(OTHER_KEPT)}</p>` : '')
       + `<label class="drop-zone bulk-drop"><input type="file" id="bulkFiles" accept=".pdf,application/pdf" multiple${ui.running ? ' disabled' : ''}>`
       + `<strong>Choose PDF files</strong><span>${escapeHtml(`or drop them here · ${Number.isInteger(ui.limit) ? `up to ${ui.limit} · ` : ''}up to 15 MB each`)}</span></label>`
-      + (ui.refused.length ? `<div class="bulk-missing"><h3>Not taken (${ui.refused.length})</h3><ul>${ui.refused.map(item => `<li>${escapeHtml(item.name)}: ${escapeHtml(item.why)}</li>`).join('')}</ul></div>` : '')
       + '</section>';
+  }
+
+  // The files chosen that were not taken, each named with why, in a card of their own kept - through the upload - until
+  // the person chooses again (R9-PAGE-1)
+  function missingMarkup(ui) {
+    if (!ui.canReview || !ui.refused.length) return '';
+    return `<section class="card bulk-missing" aria-labelledby="bulkMissingTitle"><div class="section-heading"><h2 id="bulkMissingTitle" tabindex="-1">Not taken (${ui.refused.length})</h2></div>`
+      + `<ul>${ui.refused.map(item => `<li>${escapeHtml(item.name)}: ${escapeHtml(item.why)}</li>`).join('')}</ul></section>`;
   }
 
   // The files still to send (a kept batch's files already uploaded are never sent again: REFUTE-3's PAGE-13)
@@ -561,7 +586,7 @@
   // changed; a read draws none (D626 (A))
   function topParts(ui) {
     const can = ui.canReview;
-    return [['bulkChoose', can ? chooserMarkup(ui) : ''], ['bulkSettings', can ? settingsMarkup(ui) : ''],
+    return [['bulkChoose', can ? chooserMarkup(ui) : ''], ['bulkMissing', missingMarkup(ui)], ['bulkSettings', can ? settingsMarkup(ui) : ''],
       ['bulkBatch', batchMarkup(ui)], ['bulkGoing', goingMarkup(ui)]];
   }
 
@@ -577,10 +602,10 @@
   // first when the person's act puts the control that had it out of use (the fifth)
   function statusMarkup(ui) {
     return '<div class="bulk-foot">'
-      + `<p id="bulkStatus" class="bulk-status" role="status" tabindex="0">${escapeHtml(ui.status)}</p>`
-      + `<p id="bulkNews" class="bulk-news" role="status">${escapeHtml(ui.news)}</p>`
       + `<button type="button" class="state-tile bulk-need" id="bulkNeed" data-tile="${NEED_TILE}">${escapeHtml(needText(ui.need))}</button>`
-      + `<button type="button" class="button secondary" data-bulk="show">${escapeHtml(SHOW_TEXT)}</button></div>`;
+      + `<button type="button" class="button secondary" data-bulk="show">${escapeHtml(SHOW_TEXT)}</button><div class="bulk-dock">`
+      + `<p id="bulkStatus" class="bulk-status" role="status" tabindex="0">${escapeHtml(ui.status)}</p>`
+      + `<p id="bulkNews" class="bulk-news" role="status">${escapeHtml(ui.news)}</p></div></div>`;
   }
 
   function viewMarkup(ui) {
@@ -648,7 +673,10 @@
     const day = dayText(given.service_date);
     if (!Object.hasOwn(SOURCES, read.source) || !day) return '';
     const how = read.source === 'person' ? SOURCES.person : `read from the note (${SOURCES[read.source]})`;
-    const words = `Date of service: ${day}, ${how}${read.source !== 'person' && text(read.quote) ? `: “${text(read.quote)}”` : ''}.`;
+    const quote = read.source !== 'person' && text(read.quote) ? `: “${text(read.quote)}”` : '';
+    // R9-CARD-6: corrected since, the date panel says the date coding uses
+    const corrected = isObject(doc.service_date_corrected) && dayText(doc.service_date_corrected.date);
+    const words = corrected ? `Before its correction, the date of service was ${day}, ${how}${quote}.` : `Date of service: ${day}, ${how}${quote}.`;
     return `<p class="bulk-card bulk-source">${escapeHtml(words)}</p>`;
   }
 
@@ -667,23 +695,25 @@
     if (doc.state !== WAITING) return sourceMarkup(doc, read);
     if (doc.permissions?.can_review !== true) return '';
     const reason = text(read.reason);
-    const pick = isObject(read.suggested) && dayText(read.suggested.date) ? read.suggested : null;
-    const found = (Array.isArray(read.found) ? read.found : []).filter(item => isObject(item) && dayText(item.date) && typeof item.quote === 'string'
+    // R9-CARD-3: a closed practice codes nothing - Don't code it alone
+    const open = reason !== 'closed';
+    const pick = open && isObject(read.suggested) && dayText(read.suggested.date) ? read.suggested : null;
+    const found = (open && Array.isArray(read.found) ? read.found : []).filter(item => isObject(item) && dayText(item.date) && typeof item.quote === 'string'
       && item.date !== pick?.date);
     const offer = reason === 'stopped' && pick ? [pick] : [];
     const chips = [...offer, ...found].map(item => ({ date: item.date,
       words: `${READS[item.read] ? `${READS[item.read]}: ` : ''}${dayText(item.date)}, “${text(item.quote)}”${text(item.event) ? ` (the pages say: ${text(item.event)}${item.this_encounter === false ? ', not the visit of this note' : ''})` : ''}` }));
     const filled = typeof memo.date === 'string' ? memo.date : (pick && reason !== 'stopped' ? pick.date : '');
     const off = memo.busy ? ' disabled' : '';
-    const again = read.again === true;
+    const again = open && read.again === true;
     const keep = Number.isInteger(memo.keep) ? ` data-keep="date-card-${escapeHtml(doc.id)}-${memo.keep}"` : '';
     return `<section class="bulk-card" aria-labelledby="needDateTitle" data-date-card="${escapeHtml(doc.id)}"${keep}><h2 id="needDateTitle">${escapeHtml(CARD_TITLE)}</h2>`
       + `<p>${escapeHtml(reasonText(reason))}${again ? ` ${escapeHtml(AGAIN_NOTE)}` : ''}${read.checking === true ? ` ${escapeHtml(CHECK_NOTE)}` : ''}</p>`
       + (pick ? `<p class="bulk-read">Suggested by ${pick.read === 'ab' ? 'both readings' : 'a third reading'}: <strong>${escapeHtml(dayText(pick.date))}</strong>`
         + `${text(pick.quote) ? ` from <q>${escapeHtml(text(pick.quote))}</q>` : ''}${text(pick.why) ? `<small>${escapeHtml(text(pick.why))}</small>` : ''}</p>` : '')
       + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${pick && !offer.length ? 'Other readings:' : 'The readings:'}</span>${chips.map((chip, n) => `<button type="button" class="chip" id="needPick${n + 1}" data-card="pick" data-date="${escapeHtml(chip.date)}"${off}>${escapeHtml(chip.words)}</button>`).join('')}</div>` : '')
-      + `<label class="bulk-card-date"><span>Date of service</span><input type="date" id="needDate" value="${escapeHtml(filled)}"${off}></label>`
-      + `<div class="bulk-actions"><button type="button" class="button primary" id="needCode" data-card="code"${off}>Code it</button><button type="button" class="button secondary" id="needSkip" data-card="skip"${off}>Don't code it</button>`
+      + (open ? `<label class="bulk-card-date"><span>Date of service</span><input type="date" id="needDate" value="${escapeHtml(filled)}"${off}></label>` : '')
+      + `<div class="bulk-actions">${open ? `<button type="button" class="button primary" id="needCode" data-card="code"${off}>Code it</button>` : ''}<button type="button" class="button secondary" id="needSkip" data-card="skip"${off}>Don't code it</button>`
       + (again ? `<button type="button" class="button secondary" id="needAgain" data-card="again"${off}>Read again</button>` : '') + '</div>'
       + `<p class="bulk-card-status" id="needStatus" role="status" tabindex="-1">${escapeHtml(text(memo.status))}</p></section>`;
   }
@@ -715,7 +745,7 @@
     '#bulkFiles': ['#bulkSettingsTitle'],
   };
   const PART_FOCUS = { bulkBatch: ['#bulkBatchTitle'], bulkSettings: ['#bulkSettingsTitle'], bulkChoose: ['#bulkChooseTitle'],
-    bulkGoing: ['#bulkGoingTitle'] };
+    bulkGoing: ['#bulkGoingTitle'], bulkMissing: ['#bulkMissingTitle'] };
   const VIEW_FOCUS = ['#bulkBatchTitle', '#bulkSettingsTitle', '#bulkChooseTitle', '#bulkViewTitle'];
 
   // --- browser wiring: one instance per page, its registry and browser parts given ------------------------------------
@@ -880,6 +910,17 @@
         const list = answers[index]?.status === 200 ? readList(answers[index].body) : null;
         if (!list || (UUID.test(m.batchPractice) && list.workspace && list.workspace !== m.batchPractice)) return;
         for (const row of list.rows) read.set(row.id, row);
+        // R9-PAGE-7: a file whose answer never came takes the one document of the batch no file holds with its name
+        const held = new Set(m.entries.map(entry => entry.id).filter(Boolean));
+        const late = m.entries.filter(entry => entry.late && !entry.id && entry.batch === batch);
+        for (const entry of late) {
+          const named = list.rows.filter(row => !held.has(row.id) && row.title !== '' && row.title === stem(entry.name));
+          if (named.length !== 1 || late.filter(other => stem(other.name) === stem(entry.name)).length !== 1) continue;
+          Object.assign(entry, { status: 'uploaded', id: named[0].id, why: '', late: false });
+          held.add(named[0].id);
+          note(entry);
+          keep();
+        }
         const here = new Set(list.rows.map(row => row.id));
         // a document of this batch no read finds any more (destroyed): it moves no longer, its row dropped too, said gone,
         // and the batch's reads and Stop end (REFUTE-3's PAGE-12, REFUTE-4's R4-PAGE-4)
@@ -1111,6 +1152,9 @@
       // more than a batch takes (the server's limit): none is taken, said before anything is sent - and nothing taken
       // while the limit is not known yet (the owner's D636)
       if (!Number.isInteger(m.limit) || picked.files.length > m.limit) {
+        const why = Number.isInteger(m.limit) ? overText(m.limit) : LIMIT_WHY;
+        m.refused = [...picked.refused, ...picked.files.map(entry => ({ name: entry.name, why }))];
+        draw('top');
         say(m, Number.isInteger(m.limit) ? tooManyText(m.limit) : LIMIT_UNKNOWN);
         return;
       }
@@ -1141,7 +1185,7 @@
       m.refused = picked.refused;
       draw('top');
       const left = picked.refused.length;
-      say(m, [left ? `${left} file${left === 1 ? ' was' : 's were'} not taken: each is listed with why.` : '', matchNote].filter(Boolean).join(' '));
+      say(m, [left ? notTakenText(left) : '', matchNote].filter(Boolean).join(' '));
     }
 
     function upload() {
@@ -1203,7 +1247,9 @@
           for (const rest of m.entries) {
             if (rest.status === 'uploading' || rest.status === 'waiting') {
               rest.status = 'not_uploaded';
-              rest.why = result.why;
+              // R9-PAGE-7: the file with no answer may be stored; one after it was never sent
+              rest.late = result.reason === 'late' && rest === entry;
+              rest.why = result.reason === 'late' && rest !== entry ? STOP_WHY.unsent : result.why;
               rest.final = result.reason === 'batch_stopped';
               note(rest);
             }
@@ -1226,7 +1272,7 @@
       const own = find('#bulkActions')?.querySelector?.('[data-bulk="stop"]');
       if (own && active() === own) find('#bulkStatus')?.focus?.({ preventScroll: true });
       if (own) own.disabled = true;
-      say(m, summaryText(m.entries, false));
+      say(m, [summaryText(m.entries, false), m.refused.length ? notTakenText(m.refused.length) : ''].filter(Boolean).join(' '));
       await refresh();
     }
 
@@ -1273,8 +1319,7 @@
       if (!UUID.test(batch)) return undefined;
       return act('stop', 'Stopping this batch…', async () => {
         const answer = await send([{ batch, stop: true }], 'This batch: ');
-        const results = answer?.status === 200 && Array.isArray(answer.body?.results) ? answer.body.results.filter(isObject) : [];
-        if (!results.length || results.every(item => item.outcome === 'refused' && ['batch_access', 'batch_person'].includes(item.reason))) return;
+        if (!stopTaken(answer)) return;
         m.batchStopped = true;
         for (const item of m.record.values()) if (item.status === 'pending') item.status = 'done';
         keep();
@@ -1288,14 +1333,22 @@
       const m = ui();
       const item = m.going.find(going => going.batch === batch) || state.going.get(batch);
       const name = item ? goingName(item, m.practice) : '';
-      return act('stop', `Stopping the batch${name}…`, () => send([{ batch, stop: true }], `The batch${name}: `));
+      return act('stop', `Stopping the batch${name}…`, async () => {
+        const answer = await send([{ batch, stop: true }], `The batch${name}: `);
+        // R9-PAGE-5: the batch this tab kept, stopped here, is offered no more (as R8-READS-3)
+        if (!stopTaken(answer) || ui() !== m || m.restored?.batch !== batch) return;
+        m.restored = null;
+        forget();
+        draw('top');
+      });
     }
 
-    // A file's own Stop (the lead's D630): the server's one Stop of its document, named by the file
+    // A file's own Stop (the lead's D630): the server's one Stop of its document, named by the file - pressed, it always
+    // asks the server, whose words say what came of it (R9-PAGE-4, R5A-2)
     function stopFile(index) {
       const m = ui();
       const entry = m.entries[Number(index)];
-      if (state.act || !entry || !fileStops(m, entry)) return undefined;
+      if (state.act || m.busy || !entry || !UUID.test(text(entry.id))) return undefined;
       return act('stop', `Stopping ${entry.name}…`, () => send([{ id: entry.id, stop: true }], `${entry.name}: `));
     }
 
@@ -1319,11 +1372,15 @@
     function cardPart(doc) {
       const id = text(doc?.id);
       const memo = state.cards.get(id);
-      if (memo?.drawn && !memo.ended && UUID.test(id) && view.find?.(`[data-date-card="${id}"]`)) return cardMarkup(memo.drawn, memo);
+      if (memo?.drawn && !memo.ended && !state.fresh && UUID.test(id) && view.find?.(`[data-date-card="${id}"]`)) return cardMarkup(memo.drawn, memo);
       state.cards.delete(id);
+      // R9-CARD-5: no card for an automated account - a person confirms these dates
+      if (doc?.state === WAITING && session()?.actor_kind === 'agent') return '';
       if (!UUID.test(id) || doc?.state !== WAITING || doc?.permissions?.can_review !== true) return cardMarkup(doc);
       state.keeps += 1;
-      const fresh = { drawn: doc, keep: state.keeps };
+      // R9-CARD-2, R9-CARD-4: drawn anew after the person's act, what they typed comes with it - and what the card said,
+      // after its own act
+      const fresh = { drawn: doc, keep: state.keeps, ...(memo?.ended || state.fresh ? { date: memo?.date, status: memo?.ended ? memo.status : '' } : {}) };
       state.cards.set(id, fresh);
       return cardMarkup(doc, fresh);
     }
@@ -1354,7 +1411,8 @@
       const result = answer.status === 200 ? readResults(answer.body).get(id) : null;
       tell(answer.status === 200 ? (result ? result.text : UNKNOWN_TEXT) : failureText(kind, answer));
       for (const el of controls()) el.disabled = false;
-      if (result && result.outcome !== 'refused' && typeof state.registry.refresh === 'function') {
+      // R9-CARD-4: a late answer reads the document again, as its words say
+      if (((result && result.outcome !== 'refused') || answer.status === -1) && typeof state.registry.refresh === 'function') {
         memo.ended = true;  // the person's own act: the page draws the document as it now stands
         await state.registry.refresh();
         // the card gone with the state it was for: the focus never left on the page's body (D612's first principle)
@@ -1371,6 +1429,7 @@
       const button = UUID.test(id) ? event.target.closest('[data-card]') : null;
       const action = text(button?.getAttribute?.('data-card'));
       if (!button || !['pick', 'code', 'skip', 'again'].includes(action)) return false;
+      state.fresh = false;
       if (button.disabled) return true;
       if (action === 'pick') {
         const box = card.querySelector('#needDate');
@@ -1384,6 +1443,9 @@
     }
 
     function onClick(event) {
+      // R9-CARD-2: after the document page's own Stop, Resume or Retry the card is drawn as the document stands, until
+      // the person uses it again
+      if (['stop', 'resume', 'retry'].includes(event.target?.closest?.('[data-action]')?.getAttribute?.('data-action'))) state.fresh = true;
       if (onCard(event)) return;
       if (!shown() || !state.slot.contains?.(event.target)) return;
       const button = event.target.closest?.('[data-bulk]');
@@ -1417,6 +1479,7 @@
     function onChange(event) {
       const target = event.target;
       if (target?.id === 'needDate') {  // a card's date box: the card's memory follows it, so a redraw keeps it
+        state.fresh = false;
         const card = target.closest?.('[data-date-card]');
         if (card) state.cards.set(card.getAttribute('data-date-card'), { ...(state.cards.get(card.getAttribute('data-date-card')) || {}), date: text(target.value) });
         return;
@@ -1485,7 +1548,7 @@
     module.exports = {
       escapeHtml, dayText, sizeText, newKey, fingerprint, pickFiles, uploadForm, batchRecord, readRecord, outcome,
       summaryText, readRow, readList, reasonText, needText, entryWords, entryMarkup, batchMarkup, batchListMarkup,
-      actionsMarkup, batchUse, BATCH_BUTTONS, restoredText, chooserMarkup, settingsMarkup, viewMarkup, readResults,
+      actionsMarkup, batchUse, BATCH_BUTTONS, restoredText, chooserMarkup, missingMarkup, settingsMarkup, viewMarkup, readResults,
       confirmedText, billingText, controlKey, createBulk, isRegistry, freshUi, cardMarkup, sourceMarkup, fileStops,
       VIEW, VIEW_TITLE, UPLOAD_URL, LIST_URL, DATES_URL, KEPT_FILES, MAX_BYTES, POLL_MS, PACE_MS, STORE_KEY, STORE_MS,
       REASONS, NOT_READ_TEXT, PDF_ONLY, TOO_LARGE, tooManyText, LIMIT_UNKNOWN, RUNNING_TEXT, introText, INTRO, EMPTY, STOP_WHY, EARLIER_WHY, STOPPING_TEXT, ALREADY_TEXT,
@@ -1493,7 +1556,8 @@
       LIST_FAILED, NEWS_OUTDATED, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT, NOT_MATCHED_TEXT, AGAIN_NOTE,
       CHECK_NOTE, SOURCES, READS, topMarkup, topParts, toSend, goingMarkup, goingName, goingCounts, RESULT_WORDS, ACT_MS,
       UPLOAD_MS, ACTS, GOING_ENDED, GOING_NEW, DROP_WAIT, DROP_AFTER, OPEN_TEXT, GONE_TEXT, outcomeText, failureText,
-      statusMarkup, NEED_TILE, CARD_TITLE, CARD_DATE_TEXT, UNKNOWN_TEXT,
+      statusMarkup, NEED_TILE, CARD_TITLE, CARD_DATE_TEXT, UNKNOWN_TEXT, WAITING_WORDS, overText, LIMIT_WHY, notTakenText,
+      stem, stopTaken, LATE_TEXT,
     };
   }
 

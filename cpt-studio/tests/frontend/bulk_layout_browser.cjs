@@ -11,17 +11,24 @@
 // half a pixel), nothing is drawn or taken away, the page does not scroll, and nothing is wider than the screen. At
 // phone widths 320 to 430 (touch), 1280x800, and 1280x800 at 300% and 400% zoom (a desktop window of 427 and 320 CSS
 // px).
-//   IN SIGHT (D629 (10)): at 320x568, 390x844 and 1280x800, every sentence the page can write in each place - each act's
+//   IN SIGHT (D629 (10)): at 320x568, 390x844 and 1280x800, and on short screens - a phone sideways (844x390), 1280x800 at
+// 200% (640x400) and 300% (427x267): REFUTE-9's R9-PAGE-2 - every sentence the page can write in each place - each act's
 // outcome and failure, each read's news, each file's state, each going batch's counts, how many files need a date -
 // written there is seen whole: no place scrolls within, clips or cuts its words; a place a read writes keeps its size;
-// the foot is on the screen.
+// the act's outcome stays on the screen at every size, the news but on a screen 300 px tall or less, the count but on
+// a screen short and narrow (each follows at the view's end there). An act's outcome is in sight where it is said: Upload pressed before the attestation,
+// the batch's Stop refused by a busy server. The files not taken are named with why, first after the view's heading -
+// in sight once chosen at 390x844 and 1280x800 (on a smaller or shorter screen the shell's bar, the heading and the foot
+// fill the first screen) - and kept through the upload (R9-PAGE-1).
 //   CARD (``card``: a document page's JSON, as the server serves a document waiting for a person's date): its "Needs your
 // date" card at the same widths and zooms - nothing wider than the screen, each of its sentences seen whole in its
 // place - and its acts' answers move nothing but the card's own words. HELD (``held``: the server's JSON of a file held
 // for a paused reading - the page polls it - and of the same file once its reading resumed, with the server's sentence
-// for a date given to a file that waits no more): a date typed in part in its card, the reading resumes, the page's poll
-// reads it - the card, its element, the date typed and the focus stay, nothing moves, and a press meets the server's own
-// answer (my attack's R8A-1: the card was taken away under the typing, the focus left on the page's body).
+// for a date given to a file that waits no more): a date typed in part in its card with the keyboard, the reading
+// resumes, the page's poll reads it, the rest typed - the card, its element, the date typed and the focus stay, nothing
+// moves, the date in the box and the date sent are the date typed, and a press meets the server's own answer (my attack's
+// R8A-1: the card was taken away under the typing; REFUTE-9's R9-CARD-1: taken out and put back, the date field began
+// again at its month, and the keys typed after the poll wrote another date - 12/01/2026 became 02/01/2026).
 // Prints one 'RESULT <json>' line a run, then 'DONE'. Synthetic data only; nothing beyond 127.0.0.1.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -37,7 +44,10 @@ const HELD = process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5], 'utf8
 // [width, height, touch, zoom]: phones, the desktop, the desktop at 300% and 400%
 const LAYOUT = [[320, 568, true, 1], [360, 740, true, 1], [390, 844, true, 1], [430, 932, true, 1], [1280, 800, false, 1],
   [427, 267, false, 3], [320, 200, false, 4]];
-const SIGHT = [[320, 568, true, 1], [390, 844, true, 1], [1280, 800, false, 1]];
+const SIGHT = [[320, 568, true, 1], [390, 844, true, 1], [1280, 800, false, 1], [844, 390, true, 1], [640, 400, false, 2],
+  [427, 267, false, 3]];
+// a busy server's answer to a Stop (the finding's own)
+const BUSY = 'The server is busy just now. Try again in a moment.';
 const ID = n => `9d2c1f0e-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const BATCH = n => `b0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const OTHER = 'fa000000-0000-4000-8000-0000000000ee';
@@ -84,6 +94,9 @@ function sentences() {
     `This batch: 1 stopped. 199 could not be stopped: ${PAUSED}`,
     // the owner's D636: more files chosen than a batch takes (now and the planned 50), the limit not known yet
     bulk.tooManyText(20), bulk.tooManyText(50), bulk.LIMIT_UNKNOWN,
+    // repair 9 (R9-PAGE-1): the files not taken said when chosen, and again with the upload's end
+    bulk.notTakenText(1000), `${bulk.summaryText(Array.from({ length: 20 }, () => ({ status: 'uploaded' })), false)} ${bulk.notTakenText(1000)}`,
+    `${bulk.summaryText([...Array.from({ length: 19 }, () => ({ status: 'uploaded' })), { status: 'not_uploaded' }], false)} ${bulk.notTakenText(1000)}`,
   ];
   const news = [bulk.LIST_OFFLINE, bulk.LIST_FAILED, bulk.NEWS_OUTDATED, bulk.OTHER_PRACTICE, bulk.OTHER_PRACTICE_BUSY, bulk.GOING_NEW,
     bulk.RUNNING_TEXT];
@@ -93,7 +106,7 @@ function sentences() {
     bulk.entryWords({ id: ID(1) }, new Map([[ID(1), bulk.readRow(row(1, 'ready', label, { source: 'referee' }, { service_date: '2026-09-28' }))]])),
     bulk.entryWords({ id: ID(1) }, new Map([[ID(1), bulk.readRow(row(1, 'ready', label, { source: 'agreed' }, { service_date: '2026-09-28', service_date_corrected: '2026-12-28' }))]])),
     bulk.entryWords({ id: ID(1) }, new Map([[ID(1), bulk.readRow(row(1, 'needs_date', label))]])),
-  ])), bulk.GONE_TEXT, 'Uploaded: Already uploaded in this batch.', 'Uploading…',
+  ])), ...Object.values(bulk.WAITING_WORDS), bulk.GONE_TEXT, 'Uploaded: Already uploaded in this batch.', 'Uploading…',
   ...Object.values(bulk.STOP_WHY).map(why => `Not uploaded: ${why}`), `Not uploaded: ${bulk.EARLIER_WHY}`, `Not uploaded: ${KEY_OTHER}`,
   ...REFUSALS.map(words => `Not uploaded: ${words}`),
   'Not uploaded: one batch at a time: try again in about 59 minutes'];
@@ -163,16 +176,49 @@ async function holds(page, selector, list, keep) {
     for (const words of all) {
       el.textContent = words;
       const r = el.getBoundingClientRect();
-      const foot = el.closest('.bulk-foot')?.getBoundingClientRect();
+      // a place of the status place that stays on the screen: itself sticky, or inside a sticky part of it (R9-PAGE-2)
+      const foot = el.closest('.bulk-foot');
+      let stays = false;
+      for (let node = el; foot && node && !stays; node = node === foot ? null : node.parentElement) {
+        const style = getComputedStyle(node);
+        stays = style.position === 'sticky' && style.display !== 'contents';
+      }
       const cut = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
       if (cut) out.push(`${sel} cuts ${JSON.stringify(words.slice(0, 60))}: ${el.scrollHeight}/${el.clientHeight}`);
       if (same && Math.abs(r.height - size.height) > 0.5) out.push(`${sel} changes size (${size.height} -> ${r.height}) for ${JSON.stringify(words.slice(0, 60))}`);
       if (r.right > document.documentElement.clientWidth + 1) out.push(`${sel} ends off the screen for ${JSON.stringify(words.slice(0, 60))}`);
-      if (foot && (foot.top < -0.5 || foot.bottom > window.innerHeight + 0.5)) out.push(`the foot leaves the screen (${Math.round(foot.top)}..${Math.round(foot.bottom)} of ${window.innerHeight}) for ${JSON.stringify(words.slice(0, 60))}`);
+      if (stays && (r.top < -0.5 || r.bottom > window.innerHeight + 0.5)) out.push(`${sel} leaves the screen (${Math.round(r.top)}..${Math.round(r.bottom)} of ${window.innerHeight}) for ${JSON.stringify(words.slice(0, 60))}`);
     }
     el.textContent = was;
     return out;
   }, [selector, list, keep]);
+}
+
+// The status place says ``words`` (an act's outcome), and where: on the screen, seen there - nothing over it
+async function statusSeen(page, words) {
+  try {
+    await page.waitForFunction(said => document.querySelector('#bulkStatus')?.textContent === said, words, { timeout: 20000 });
+  } catch {
+    return { said: await page.evaluate(() => document.querySelector('#bulkStatus')?.textContent ?? null), inView: false };
+  }
+  return page.evaluate(said => {
+    const el = document.querySelector('#bulkStatus');
+    const r = el.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height, 20) / 2);
+    return { said, inView: r.top >= -0.5 && r.bottom <= window.innerHeight + 0.5 && Boolean(top && el.contains(top)), at: [Math.round(r.top), Math.round(r.bottom), window.innerHeight] };
+  }, words);
+}
+
+// The files not taken as the page names them, and whether each is on the screen
+async function missingSeen(page) {
+  return page.evaluate(() => {
+    const items = [...document.querySelectorAll('#bulkMissing li')];
+    return { names: items.map(li => li.textContent), inView: items.length > 0 && items.every(li => {
+      const r = li.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + 4, r.top + Math.min(r.height, 10) / 2);
+      return r.top >= -0.5 && r.bottom <= window.innerHeight + 0.5 && Boolean(top && li.contains(top));
+    }) };
+  });
 }
 
 async function context(browser, [width, height, touch, zoom]) {
@@ -268,12 +314,24 @@ async function sight(browser, viewport) {
   const { ctx, page, errors, S } = await bulkPage(browser, viewport);
   const result = { run: 'sight', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, wrong: [], errors };
   try {
-    // a batch on the page and a batch going drawn: each place there to hold its words
-    await page.setInputFiles('#bulkFiles', NAMES.slice(0, 1).map(pdf));
+    // the batch's Stop answered by a busy server (R9-PAGE-2)
+    await page.route(u => new URL(u).pathname === '/api/bulk/dates', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: BUSY }) }));
+    // a batch on the page and a batch going drawn: each place there to hold its words - the files chosen with two the
+    // batch does not take, named with why (R9-PAGE-1)
+    await page.setInputFiles('#bulkFiles', [pdf(NAMES[0], 0), { name: 'visit-4.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK synthetic') },
+      { name: 'visit-5.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(0) }]);
+    result.missing = await missingSeen(page);
+    await page.click('[data-bulk="upload"]');  // before the attestation: said, in sight (R9-PAGE-2)
+    result.unattested = await statusSeen(page, bulk.NOT_ATTESTED);
     await page.check('#bulkAttest');
     await page.click('[data-bulk="upload"]');
     for (let i = 0; i < 20 && S.uploads < 1; i += 1) await page.clock.runFor(1100);
     await page.waitForSelector('[data-bulk="clear"]:not([disabled])', { timeout: 20000 });
+    result.kept = (await missingSeen(page)).names;
+    result.uploaded = await page.evaluate(() => document.querySelector('#bulkStatus')?.textContent);
+    await page.click('[data-bulk="stopreads"]');  // the batch's Stop, the server busy: its refusal said in sight
+    result.stopRefused = await statusSeen(page, `This batch: ${bulk.ACTS.stop.failed} ${BUSY}`);
+    await page.waitForSelector('[data-bulk="show"]:not([disabled])', { timeout: 20000 });
     S.going = [going(1, 2), going(2, 1)];
     await page.click('[data-bulk="show"]');  // the person's act draws the batches going
     await page.waitForSelector('[data-going-words]', { timeout: 20000 });
@@ -362,7 +420,7 @@ async function held(ctx, errors) {
     await page.goto(`${BASE}/#doc/${HELD.held.id}`);
     await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
     await page.focus('#needDate');
-    await page.keyboard.type('1014');  // the month and the day: no whole date in the box yet
+    await page.keyboard.type('1');  // the month's first digit: the person goes on typing across the poll (R9-CARD-1)
     await page.evaluate(() => { document.querySelector('#needDate').dataset.typed = 'mine'; });
     const sel = '[data-date-card], [data-date-card] button, [data-date-card] input';
     const before = await boxes(page, sel);
@@ -374,7 +432,8 @@ async function held(ctx, errors) {
     Object.assign(out, await page.evaluate(() => ({ kept: document.querySelector('#needDate')?.dataset.typed === 'mine',
       focus: document.activeElement?.id || document.activeElement?.tagName || null,
       state: document.querySelector('.bulk-card')?.isConnected === true })));
-    await page.fill('#needDate', '2026-10-14');
+    await page.keyboard.type('2012026');  // 12/01/2026, the rest of it: typed after the poll, never page.fill
+    out.value = await page.evaluate(() => document.querySelector('#needDate').value);
     await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.not_waiting, { timeout: 20000 });
     out.said = true;

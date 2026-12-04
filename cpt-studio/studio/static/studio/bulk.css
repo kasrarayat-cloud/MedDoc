@@ -28,8 +28,7 @@
 .bulk-files li[data-status="refused"] .bulk-state, .bulk-files li[data-status="not_uploaded"] .bulk-state {
   color: var(--bad-ink, #8a2b1f); }
 .bulk-billing { margin-top: 12px; color: var(--warn-ink, #734600); font-size: .9375rem; }
-.bulk-missing h3 { margin: 14px 0 6px; font-size: .9375rem; font-weight: 600; }
-.bulk-missing ul { margin: 0; padding-left: 20px; font-size: .875rem; }
+.bulk-missing ul { margin: 12px 0 0; padding-left: 20px; font-size: .9375rem; line-height: 1.5; }
 .bulk-going-list { margin: 12px 0 0; padding: 0; list-style: none; line-height: 1.5; }
 .bulk-going-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 12px; padding: 10px 0;
   border-bottom: 1px solid var(--line, #dfe3d8); }
@@ -40,11 +39,12 @@
 .bulk-foot { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center; gap: 6px 14px; margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--line, #dfe3d8);
   border-radius: 10px; background: var(--paper, #fff); font-size: .9375rem; line-height: 1.5; }
+.bulk-dock { display: contents; }
 .bulk-status { grid-column: 1 / -1; min-height: 1.5em; margin: 0; }
-.bulk-news { min-height: 3em; margin: 0; color: var(--muted, #5b665f); }
+.bulk-news { grid-column: 1 / -1; min-height: 3em; margin: 0; color: var(--muted, #5b665f); }
 .bulk-foot .bulk-need { grid-column: 1; width: auto; min-height: 1.5em; padding: 0; border: 0; background: none;
   color: var(--link, #183d35); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
-.bulk-foot [data-bulk="show"] { grid-column: 2; grid-row: 2 / span 2; }
+.bulk-foot [data-bulk="show"] { grid-column: 2; }
 /* focus kept clear of the status place (WCAG 2.4.11; R6A-4) */
 html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
 .bulk-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 18px 20px;
@@ -65,20 +65,29 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
   cursor: pointer; }
 .bulk-chips .chip:hover { border-color: var(--accent, #2f6b4f); }
 .bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
-/* a screen too short for a foot always in sight (300% and 400% zoom): the foot at the view's end */
-@media (max-height: 480px) {
-  .bulk-foot { position: static; }
-  html:has(.bulk-foot) { scroll-padding-bottom: 0; }
+/* short screens keep the act's outcome in sight (R9-PAGE-2): the foot; narrow too, the dock; 300 px, the outcome */
+@media (max-height: 480px) { html:has(.bulk-foot) { scroll-padding-bottom: 8.5rem; } }
+@media (max-height: 480px) and (max-width: 640px) {
+  .bulk-foot { display: contents; }
+  .bulk-dock { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;
+    padding: 10px 14px; border: 1px solid var(--line, #dfe3d8); border-radius: 10px; background: var(--paper, #fff); }
+  .bulk-dock .bulk-status { min-height: 1.5em; }
+  html:has(.bulk-foot) { scroll-padding-bottom: 9rem; }
+}
+@media (max-height: 300px) {
+  .bulk-foot, .bulk-dock { display: contents; }
+  .bulk-dock .bulk-status { position: sticky; bottom: 0; z-index: 2; padding: 6px 10px; border: 1px solid var(--line, #dfe3d8);
+    border-radius: 10px; background: var(--paper, #fff); }
+  html:has(.bulk-foot) { scroll-padding-bottom: 5rem; }
 }
 @media (max-width: 640px) {
   .bulk-state { min-height: 4.5em; }
   .bulk-going-now { min-height: 3em; }
   .bulk-status { min-height: 3em; }
-  /* the running batch's one fixed sentence (the owner's D636) shown whole in the news line: three lines here, four on a
-     phone (below) */
+  /* the running batch's sentence (D636) whole: three lines, four on a phone */
   .bulk-news { min-height: 4.5em; }
   .bulk-foot { grid-template-columns: minmax(0, 1fr); }
-  .bulk-foot [data-bulk="show"] { grid-column: 1; grid-row: auto; }
+  .bulk-foot [data-bulk="show"] { grid-column: 1; }
   .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 14px;
     margin-right: 14px; }
 }

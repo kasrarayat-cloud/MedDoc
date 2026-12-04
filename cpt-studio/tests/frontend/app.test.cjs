@@ -9257,6 +9257,14 @@ test('R3: the date of service: corrected by whom and when beside the date entere
   assert.deepEqual(app.answersPayload({ ...none, questions: [] }, null, null, { date: '2026-11-07' }), 'Write an answer to at least one question, then send.', 'never sent where it cannot be corrected');
 });
 
+test('R9-CARD-6 (the date panel): a bulk document\'s first date is said read from the note, or given by a person - never entered at upload', () => {
+  const doc = r3Doc();
+  const said = read => dom(app.datePanel({ ...doc, date_read: read }, ui(doc))).one('p').text;
+  assert.equal(said({ source: 'agreed', quote: 'DOS 11/05/2026' }), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (read from the note: 5 Nov 2026).');
+  assert.equal(said({ source: 'person' }), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (entered by a person: 5 Nov 2026).');
+  assert.equal(said(null), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (entered at upload: 5 Nov 2026).', 'a one-file upload\'s date');
+});
+
 test('R3: the automatic round\'s banner says how many answers found in the document it was coded with, a withdrawn one included', () => {
   // refutation round 1, truth-5: the round's own count (round.found_used, the answers its context names); a withdrawal
   // changes no round, so the count stays what the round used - r3Doc's two found answers, the second withdrawn since

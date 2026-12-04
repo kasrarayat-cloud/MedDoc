@@ -2256,8 +2256,11 @@ test('R8-PAGE-2: an act\'s outcome has its own place, shown whole, which no read
   await page.refresh(true);  // a read that fails: its news in its own line, the act's words where they were
   assert.equal(said(doc), outcome, 'a read wrote the act\'s place');
   assert.equal(doc.slot.querySelector('#bulkNews').text, bulk.LIST_FAILED);
-  const foot = doc.slot.querySelector('.bulk-foot').children.filter(child => typeof child !== 'string').map(child => child.attrs.id);
-  assert.deepEqual(foot.slice(0, 3), ['bulkStatus', 'bulkNews', 'bulkNeed'], 'the act\'s outcome, the news and the files that need a date each in a place of their own');
+  // restated by repair 9 (R9-PAGE-2): the act's outcome and the news share the dock, the part of the status place kept in
+  // sight on a short screen; the files that need a date in a place of their own after it
+  const ids = el => el.children.filter(child => typeof child !== 'string').map(child => child.attrs.id || child.attrs.class);
+  assert.deepEqual(ids(doc.slot.querySelector('.bulk-foot > .bulk-dock')), ['bulkStatus', 'bulkNews'], 'the act\'s outcome and the news each in a place of their own, in the dock');
+  assert.deepEqual(ids(doc.slot.querySelector('.bulk-foot')), ['bulkNeed', 'button secondary', 'bulk-dock'], 'the files that need a date in a place of their own');
   // every sentence a read can write there is short (each measured whole in its place in real Chromium: test_bulk_layout_browser)
   for (const words of [bulk.LIST_OFFLINE, bulk.LIST_FAILED, bulk.NEWS_OUTDATED, bulk.OTHER_PRACTICE, bulk.OTHER_PRACTICE_BUSY, bulk.GOING_NEW]) {
     assert.ok(words.length <= 64, `${words.length}: ${words}`);
@@ -2723,4 +2726,203 @@ test('D636: an upload refused because another batch of the person\'s runs stops 
   assert.equal(doc.slot.querySelector('[data-words="0"]').text, 'Not uploaded: another batch of yours is still being read and coded');
   assert.equal(doc.slot.querySelector('#bulkNews').text, bulk.RUNNING_TEXT);
   assert.equal(doc.slot.querySelector('[data-bulk="retry"]').disabled, true, 'Try again in use while the other batch runs');
+});
+
+// --- refutation 9 (the multi-lens workflow on 957d0915a) and the lead's D637: the page and the card ---------------------
+// Each fails on 957d0915a. In real Chromium: the status place in sight at every viewport, short screens included
+// (R9-PAGE-2), the card's date box typed into with the keyboard across a poll's redraw (R9-CARD-1), and the files not
+// taken in sight (R9-PAGE-1) - tests/test_bulk_layout_browser.py.
+test('R9-PAGE-1: the files not taken are named with why in a card of their own - kept through the upload until the person chooses again - and the status place never promises a list it does not draw', async () => {
+  let n = 0;
+  const { doc, page } = liveView(path => (path === bulk.UPLOAD_URL ? { status: 201, body: { id: ID(n += 1) } } : listOf([])));
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('visit-1.pdf'), file('visit-2.pdf'), file('visit-3.pdf'), file('visit-4.docx'), file('visit-5.pdf', 0),
+    file('visit-6-scan.pdf', bulk.MAX_BYTES + 10)]);
+  const named = () => doc.slot.querySelectorAll('#bulkMissing li').map(li => li.text);
+  // (the words written out: a tree without them fails on what it says, not on a missing name)
+  const expected = ['visit-4.docx: Not a PDF: upload a Word or text file on its own, with its date of service.',
+    'visit-5.pdf: The file is empty.', 'visit-6-scan.pdf: Larger than 15 MB.'];
+  assert.deepEqual(named(), expected, 'the files not taken are named nowhere');
+  assert.equal(doc.slot.querySelector('#bulkMissingTitle')?.text, 'Not taken (3)');
+  assert.equal(said(doc), '3 files were not taken: each is listed with why.');
+  page.state.ui.attested = true;
+  await page.upload();
+  assert.deepEqual(named(), expected, 'the upload took them out of sight');
+  assert.equal(said(doc), '3 files uploaded. 3 files were not taken: each is listed with why.');
+  await page.refresh(true);
+  assert.deepEqual(named(), expected, 'a read took them away');
+  page.onClick({ target: doc.slot.querySelector('[data-bulk="clear"]') });  // the person chooses again
+  assert.deepEqual(named(), []);
+  // more files than a batch takes (the owner's D636): none taken, each named with why
+  page.chooseFiles([...Array.from({ length: 21 }, (_, i) => file(`n${i}.pdf`)), file('x.docx')]);
+  assert.deepEqual(page.state.ui.entries, []);
+  assert.equal(named().length, 22);
+  assert.ok(named().includes('n20.pdf: a batch takes at most 20 files'), named().slice(0, 3));
+  assert.ok(named().includes('x.docx: Not a PDF: upload a Word or text file on its own, with its date of service.'));
+  assert.equal(said(doc), 'A batch takes at most 20 files: choose up to 20 now and upload the rest as the next batch.');
+});
+
+test('R9-PAGE-2 (static): no rule moves the act\'s outcome to the view\'s end - on a short screen the foot stays, on a narrow one too the dock (the act\'s outcome and the news), on one 300 px tall or less the act\'s outcome', () => {
+  const css = fs.readFileSync(require.resolve('../../studio/static/studio/bulk.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.equal(/position:\s*static/.test(css), false, 'a rule takes the status place out of sight');
+  const short = [...css.matchAll(/@media \(max-height: 480px\) and \(max-width: 640px\) \{([\s\S]*?)\n\}/g)].map(match => match[1]).join('');
+  assert.match(short, /\.bulk-dock \{[^}]*position: sticky; bottom: 0;/, 'the dock is not kept at the screen\'s foot');
+  const shortest = [...css.matchAll(/@media \(max-height: 300px\) \{([\s\S]*?)\n\}/g)].map(match => match[1]).join('');
+  assert.match(shortest, /\.bulk-dock \.bulk-status \{[^}]*position: sticky; bottom: 0;/, 'the act\'s outcome is not kept at the screen\'s foot');
+  assert.match(css, /\.bulk-foot \{ position: sticky; bottom: 0;/);
+  // the dock the foot's last part: in the page's order nothing follows it, so it holds its place at every scroll
+  const foot = dom(bulk.statusMarkup(bulk.freshUi()));
+  assert.deepEqual(foot.all('.bulk-foot > .bulk-dock > p').map(p => p.attr('id')), ['bulkStatus', 'bulkNews']);
+  assert.equal(foot.one('.bulk-foot').children.filter(child => typeof child !== 'string').at(-1).attr('class'), 'bulk-dock');
+});
+
+test('R9-PAGE-4: a file\'s Stop kept in use under the focus after a read found nothing left for it to stop asks the server, and says its answer - never lost unsaid', async () => {
+  let rows = [reading(1)];
+  const { doc, reg, page } = liveView(path => {
+    if (path === bulk.UPLOAD_URL) return { status: 201, body: { id: ID(1) } };
+    if (path === bulk.DATES_URL) return { status: 200, body: { results: [{ id: ID(1), outcome: 'refused', error: NOTHING }] } };
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf(rows);
+    return listOf([]);
+  });
+  await page.renderView(doc.slot);
+  await uploaded(doc, page, 1);
+  const stop = doc.slot.querySelector('[data-bulk="stopfile"]');
+  assert.equal(stop.disabled, false, 'control: the file is read, its Stop in use');
+  doc.active = stop;  // the person's focus on it
+  rows = [coded(1)];
+  await page.refresh(true);  // a read finds it coded: the focused Stop stays in use (R7-PAGE-8)
+  assert.equal(stop.disabled, false);
+  page.onClick({ target: stop });
+  await pause();
+  assert.deepEqual(reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(1), stop: true }]],
+    'the press was lost: nothing sent');
+  assert.equal(said(doc), `1.pdf: 1 could not be stopped: ${NOTHING}`);
+});
+
+test('R9-PAGE-5: the batch this tab kept, stopped from the going card, is offered no more - its files chosen again start a new batch', async () => {
+  const store = tabStore();
+  const session = () => ({ can_review: true, workspace: { id: WORKSPACE }, user: { id: PERSON_A1 } });
+  let n = 0;
+  const first = liveView(path => {
+    if (path === bulk.UPLOAD_URL) { n += 1; return n === 1 ? { status: 201, body: { id: ID(1) } } : { status: 0, body: null }; }
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([reading(1)]);
+    return listOf([]);
+  }, { store, session });
+  await first.page.renderView(first.doc.slot);
+  await uploaded(first.doc, first.page, 3);  // the 2nd file not sent (offline): the batch kept, 2 files pending
+  const batch = first.page.state.ui.batch;
+  assert.ok(store.get(keyOf(PERSON_A1)), 'control: the batch is kept to go on with');
+  // the tab reloaded: the kept batch offered, and its Stop on the going card (the server's)
+  const again = liveView(path => (path === bulk.DATES_URL ? { status: 200, body: { results: [{ id: ID(1), outcome: 'stopped' }] } }
+    : going([], [{ batch, since: '2026-12-04T09:15:00Z', files: 1, reading: 1, coding: 0, held: 0, total: 1 }])), { store, session });
+  await again.page.renderView(again.doc.slot);
+  assert.ok(again.doc.slot.querySelector('.bulk-restored'), 'control: the kept batch is offered');
+  const stop = again.doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${batch}"]`);
+  assert.ok(stop, 'control: the going card offers its Stop');
+  again.page.onClick({ target: stop });
+  await pause();
+  await pause();
+  assert.equal(store.get(keyOf(PERSON_A1)), null, 'the batch the person stopped is still kept to go on with');
+  assert.equal(again.doc.slot.querySelector('.bulk-restored'), null, 'the stopped batch is still offered');
+});
+
+test('R9-PAGE-6: a file the person stopped is said stopped in its row, never as if it waited for the date that codes it', () => {
+  const words = date => bulk.entryWords({ id: ID(1), status: 'uploaded' }, new Map([[ID(1), bulk.readRow(row(1, { date }))]]));
+  assert.equal(words({ reason: 'stopped' }), 'Stopped: open it to read it again or give its date');
+  assert.equal(words({ reason: 'closed' }), 'Not coded: this practice is closed');
+  assert.equal(words({ reason: 'unsure' }), 'Date of service needed: open it to give its date');
+});
+
+test('R9-PAGE-7: a file whose answer never came is found by its document\'s name once a read lists it - its words and its Stop its document\'s - and the files never sent after it say they were not sent', async () => {
+  let n = 0;
+  let rows = [];
+  const { doc, timers, page } = liveView(path => {
+    if (path === bulk.UPLOAD_URL) { n += 1; return n === 2 ? new Promise(() => {}) : { status: 201, body: { id: ID(n) } }; }
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf(rows);
+    return listOf([]);
+  });
+  await page.renderView(doc.slot);
+  page.chooseFiles(['visit-1.pdf', 'visit-2.pdf', 'visit-3.pdf', 'visit-4.pdf'].map(name => file(name)));
+  page.state.ui.attested = true;
+  const sending = page.upload();
+  for (let i = 0; i < 50 && n < 2; i += 1) await pause();
+  timers.at(-1)();  // 3 minutes and no answer for visit-2.pdf
+  await sending;
+  const words = () => [0, 1, 2, 3].map(i => doc.slot.querySelector(`[data-words="${i}"]`).text);
+  assert.deepEqual(words().slice(1), ['Not uploaded: no answer within 3 minutes, so it is not known',
+    'Not uploaded: not sent: an earlier file had no answer in time', 'Not uploaded: not sent: an earlier file had no answer in time']);
+  // two documents of the batch bear its name: neither is taken for it
+  const named = (n2, title) => row(n2, { title, state: 'reading_date', state_label: 'Reading the date of service',
+    date: { source: null, quote: null, page: null, reads: [], reason: null, found: [], suggested: null } });
+  rows = [processing(1), named(2, 'visit-2'), named(3, 'visit-2')];
+  await page.refresh(true);
+  assert.equal(page.state.ui.entries[1].id, '', 'a document taken for the file by a name two bear');
+  // one does: its document's state and Stop
+  rows = [processing(1), named(2, 'visit-2')];
+  await page.refresh(true);
+  assert.equal(page.state.ui.entries[1].id, ID(2), 'the file\'s document, being read, is not found');
+  assert.equal(doc.slot.querySelector('[data-words="1"]').text, 'Reading the date of service');
+  assert.equal(doc.slot.querySelector('[data-bulk="stopfile"][data-index="1"]').disabled, false, 'its own Stop is not in use');
+});
+
+test('R9-CARD-2: the document page\'s own Stop ends its card\'s keeping - the card is drawn as the document then stands', () => {
+  const held = cardDoc({}, { reason: 'hold', again: false });
+  const { page, doc, card } = cardView(() => ({ status: 200, body: { results: [] } }), held);
+  assert.ok(card().text.includes(bulk.REASONS.hold), 'control: the held card');
+  // app.js's own Stop of the document's progress panel (data-action="stop"), then the document read again: stopped
+  page.onClick({ target: { closest: selector => (selector === '[data-action]' ? { getAttribute: name => (name === 'data-action' ? 'stop' : null) } : null) } });
+  doc.slot.innerHTML = page.cardPart(held);  // a poll's draw before the Stop's own read: the document as it stood
+  doc.slot.innerHTML = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
+  assert.ok(card().text.includes(bulk.REASONS.stopped), 'after the page\'s own Stop the card still says the held file is read by itself');
+  assert.ok(card().querySelector('#needAgain'), 'Read again is not offered');
+  // the person uses the card again: kept as drawn once more (R8A-1)
+  const box = card().querySelector('#needDate');
+  box.value = '2026-09-1';
+  page.onChange({ target: box });
+  const drawn = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
+  assert.equal(page.cardPart(cardDoc({}, { reason: 'hold', again: false })), drawn, 'a read drew the card otherwise under the person\'s typing');
+});
+
+test('R9-CARD-3: a closed practice\'s waiting document offers Don\'t code it alone - no date to give, no Code it, no Read again', () => {
+  for (const again of [false, true]) {  // (a server that still sent again: nothing is read there)
+    const html = bulk.cardMarkup(cardDoc({}, { reason: 'closed', again }));
+    const card = dom(html);
+    assert.ok(card.text.includes('This practice is closed, so no coding can be started.'));
+    assert.deepEqual(card.all('button').map(button => button.attr('id')), ['needSkip'], 'an act offered that is refused there');
+    assert.equal(card.all('input').length, 0, 'a date box where no date is taken');
+  }
+});
+
+test('R9-CARD-4: a card\'s act whose answer did not come in time reads the document again, as its words say - drawn anew, the card keeps what was typed and said', async () => {
+  const { page, doc, refreshed, timers, card } = cardView(() => new Promise(() => {}));
+  const box = card().querySelector('#needDate');
+  box.value = '2026-09-12';
+  page.onChange({ target: box });
+  const acting = page.cardAct(card(), 'code');
+  await pause();
+  timers.at(-1)();  // 45 s and no answer
+  await acting;
+  assert.equal(refreshed.length, 1, 'the document was not read again');
+  doc.slot.innerHTML = page.cardPart(cardDoc({}, { again: true }));  // read again, still waiting: drawn anew
+  assert.equal(card().querySelector('#needStatus').text, 'The server did not answer within 45 seconds, so whether it is coded is not known. It is read again: check it before you act again.');
+  assert.equal(card().querySelector('#needDate').getAttribute('value'), '2026-09-12');
+});
+
+test('R9-CARD-5: an automated account is drawn no card - a person confirms these dates', () => {
+  const reg = registry(() => ({ status: 200, body: {} }));
+  reg.part = () => {};
+  const made = bulk.createBulk({ registry: reg, location: { hash: `#doc/${ID(60)}` }, screen: live.page().screen });
+  made.start(null);
+  reg.session = () => ({ can_review: true, actor_kind: 'agent', workspace: { id: WORKSPACE } });
+  assert.equal(made.cardPart(cardDoc()), '', 'the card drawn for an account whose every act is refused');
+  reg.session = () => ({ can_review: true, actor_kind: 'human', workspace: { id: WORKSPACE } });
+  assert.match(made.cardPart(cardDoc()), /data-date-card=/, 'control: a person\'s card');
+});
+
+test('R9-CARD-6 (the card): a date corrected on the document since is never said its date of service beside the date panel\'s', () => {
+  const doc = { id: ID(61), state: 'awaiting_answer', permissions: { can_review: true }, context: { service_date: '2026-09-14' },
+    service_date_corrected: { date: '2026-09-15', by: 'Coder1', at: '2026-12-04T10:00:00Z' },
+    date_read: { source: 'agreed', quote: 'DOS 09/14/2026', page: 1, reads: ['a', 'b'] } };
+  assert.equal(dom(bulk.cardMarkup(doc)).text, 'Before its correction, the date of service was Sep 14, 2026, read from the note (two readings agreed): “DOS 09/14/2026”.');
+  assert.equal(dom(bulk.cardMarkup({ ...doc, service_date_corrected: null })).text, 'Date of service: Sep 14, 2026, read from the note (two readings agreed): “DOS 09/14/2026”.');
 });

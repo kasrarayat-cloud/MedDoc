@@ -10,16 +10,24 @@ than the screen (REFUTE-8's R8-PAGE-1: a going batch's words, of one line, made 
 phone; R8-PAGE-3: a file's state was cut to one line) - a batch of the person's still read or coded and then finished
 among them (the owner's D636: uploading out of use and back, one fixed sentence in the status place's news line). At 320, 360, 390 and 430 px (touch), 1280x800, and 1280x800 at
 300% and 400% zoom.
-  IN SIGHT - at 320x568, 390x844 and 1280x800 every sentence the page can write in each place (an act's outcome, a
+  IN SIGHT - at 320x568, 390x844 and 1280x800, and on short screens (REFUTE-9's R9-PAGE-2: a phone sideways, 844x390;
+1280x800 at 200% and 300%, 640x400 and 427x267) every sentence the page can write in each place (an act's outcome, a
 read's news, a file's state, a going batch's counts, the files that need a date) is seen whole: none scrolls within,
-clips or cuts its words, a place a read writes keeps its size, and the foot stays on the screen (R8-PAGE-2: an act's
-outcome was hidden below a read's news in a place of a fixed height).
+clips or cuts its words, a place a read writes keeps its size, and the act's outcome stays on the screen at every size -
+the news too but on a screen 300 px tall or less, the count but on a screen short and narrow (R8-PAGE-2: an act's
+outcome was hidden below a read's news in a place of a fixed height; R9-PAGE-2: on a screen 480 px tall or less the foot
+fell to the view's end). An act's outcome is in sight where it is said - Upload pressed before the
+attestation, the batch's Stop refused by a busy server - and the files not taken are named with why, first after the
+view's heading (in sight once chosen at 390x844 and 1280x800; on a smaller or shorter screen the shell's bar, the
+heading and the foot fill the first screen), and kept through the upload (R9-PAGE-1).
   CARD - the document page of a waiting document as this server serves it (its JSON read here, through the API): its
 card is no wider than the screen at every width and zoom, each of its sentences is seen whole, and its act refused
 moves nothing but its own words. And a file held for a paused reading (the page polls it), as served, whose reading
-resumes while a date is typed in part in its card: the poll that reads it as being read takes nothing away and moves
-nothing - the card's element, the date typed and the focus stay - and a press meets the server's own answer (my attack's
-R8A-1: the card was taken away under the typing, the focus left on the page's body).
+resumes while a date is typed in part in its card with the keyboard: the poll that reads it as being read takes nothing
+away and moves nothing - the card's element, the date typed and the focus stay - the keys typed after it complete the
+date typed, which is the one sent, and a press meets the server's own answer (my attack's R8A-1: the card was taken away
+under the typing; REFUTE-9's R9-CARD-1: taken out and put back, the date field began again at its month, and 12/01/2026
+typed across the poll was sent as 2026-02-01).
 
 It is skipped where node or Playwright is not installed, the reason beginning 'no Playwright at' (as
 tests/test_session_news.py's). CPT_STUDIO_PREVIEW_PORT names the preview's port, else the system gives one. Synthetic
@@ -47,7 +55,10 @@ ROOT = Path(settings.BASE_DIR)
 DRIVER = ROOT / 'tests' / 'frontend' / 'bulk_layout_browser.cjs'
 STEPS = 17  # the reads each layout run meets (the driver's own list): two since the owner's D636 (a batch runs, then not)
 LAYOUT = ['320x568x1', '360x740x1', '390x844x1', '430x932x1', '1280x800x1', '427x267x3', '320x200x4']
-SIGHT = ['320x568x1', '390x844x1', '1280x800x1']
+SIGHT = ['320x568x1', '390x844x1', '1280x800x1', '844x390x1', '640x400x2', '427x267x3']
+# what the page names of the files the sight run chooses that the batch does not take (R9-PAGE-1)
+NOT_TAKEN = ['visit-4.docx: Not a PDF: upload a Word or text file on its own, with its date of service.',
+             'visit-5.pdf: The file is empty.']
 # a reading's words with no place to break, the longest a card shows: its quote and its readings' picks
 LONG_QUOTE = 'Date-of-Service:09/12/2026-signed-electronically-by-the-attending-physician-of-record-at-the-main-campus'
 
@@ -196,6 +207,16 @@ class BulkLayoutBrowserTests(BulkCase):
                                  f'something is wider than the screen at {result["viewport"]}')
         for result in runs['sight']:
             with self.subTest(run='sight', viewport=result['viewport']):
+                # R9-PAGE-1: the files not taken named with why - in sight once chosen where the first screen holds
+                # them - and kept
+                self.assertEqual(result.get('missing', {}).get('names'), NOT_TAKEN, result.get('errors'))
+                if result['viewport'] in ('390x844x1', '1280x800x1'):
+                    self.assertTrue(result['missing']['inView'], result['missing'])
+                self.assertEqual(result.get('kept'), NOT_TAKEN, 'the upload took the files not taken out of the page')
+                self.assertEqual(result.get('uploaded'), '1 file uploaded. 2 files were not taken: each is listed with why.')
+                # R9-PAGE-2: each act's outcome in sight where it is said, at every viewport
+                for act in ('unattested', 'stopRefused'):
+                    self.assertTrue(result.get(act, {}).get('inView'), f'{act} said out of sight: {result.get(act)}')
                 self.assertEqual(result['errors'], [])
                 self.assertGreaterEqual(result['checked'], 60)
                 self.assertEqual(result['wrong'], [])
@@ -209,4 +230,6 @@ class BulkLayoutBrowserTests(BulkCase):
                 self.assertEqual({key: result['held'][key] for key in ('kept', 'focus', 'moved', 'said', 'state')},
                                  {'kept': True, 'focus': 'needDate', 'moved': [], 'said': True, 'state': True})
                 self.assertGreaterEqual(result['held']['reads'], 1, 'the page never read the held file again')
-                self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-10-14'}]])
+                # R9-CARD-1: the keys typed across the poll make the date typed - in the box and sent
+                self.assertEqual(result['held']['value'], '2026-12-01', 'the poll changed the date under the typing')
+                self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01'}]])

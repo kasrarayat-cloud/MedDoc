@@ -150,6 +150,18 @@ NAMED_TESTS = (
     "D636: choosing more files than a batch takes (the server's limit) takes none and says so before anything is sent - as many as it takes are taken, the view's words say the limit, and none is taken while it is not known",
     "D636: while a batch of the person's is still read or coded, choosing and uploading are out of use, one fixed sentence in the status place says why - in use again once it has finished, a read changing nothing else (D626 (A))",
     "D636: an upload refused because another batch of the person's runs stops in its words - each file says so - and the act's own read puts choosing and uploading out of use, the fixed sentence said",
+    # refutation 9 (the lead's D637): the page and the card
+    'R9-PAGE-1: the files not taken are named with why in a card of their own - kept through the upload until the person chooses again - and the status place never promises a list it does not draw',
+    "R9-PAGE-2 (static): no rule moves the act's outcome to the view's end - on a short screen the foot stays, on a narrow one too the dock (the act's outcome and the news), on one 300 px tall or less the act's outcome",
+    "R9-PAGE-4: a file's Stop kept in use under the focus after a read found nothing left for it to stop asks the server, and says its answer - never lost unsaid",
+    'R9-PAGE-5: the batch this tab kept, stopped from the going card, is offered no more - its files chosen again start a new batch',
+    'R9-PAGE-6: a file the person stopped is said stopped in its row, never as if it waited for the date that codes it',
+    "R9-PAGE-7: a file whose answer never came is found by its document's name once a read lists it - its words and its Stop its document's - and the files never sent after it say they were not sent",
+    "R9-CARD-2: the document page's own Stop ends its card's keeping - the card is drawn as the document then stands",
+    "R9-CARD-3: a closed practice's waiting document offers Don't code it alone - no date to give, no Code it, no Read again",
+    "R9-CARD-4: a card's act whose answer did not come in time reads the document again, as its words say - drawn anew, the card keeps what was typed and said",
+    'R9-CARD-5: an automated account is drawn no card - a person confirms these dates',
+    "R9-CARD-6 (the card): a date corrected on the document since is never said its date of service beside the date panel's",
 )
 
 
