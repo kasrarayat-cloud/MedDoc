@@ -170,14 +170,17 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   takes away leads it on (the batch's heading once Upload is pressed, never a button a second Enter would press; the
   file chooser after Choose other files; the list's heading after Show the new list; the part's heading otherwise) -
   never because of a poll or a read, and every focus the page gives passes `preventScroll` (the batch's heading is in
-  its card, never drawn again by a refresh); (2) a row the person touched (typed in - any key pressed in its date box,
+  its card, never drawn again by a refresh): a refresh never takes away the control that holds the focus - its part
+  waits, drawn once the focus has left it or by the person's own act, and a Stop kept so is answered by the server when
+  pressed; (2) a row the person touched (typed in - any key pressed in its date box,
   whether or not the box shows a whole date yet - ticked, chosen) is drawn again only by their own Confirm or Show the
   new list, and not even by those when touched after the act was pressed, nor while it holds the focus - no refresh,
   Stop or Read again draws it again: a Stop's and a Read again's outcome is written in place, a row confirmed keeps its
   place with its controls out of use; (3) the batch's Stop is the server's one Stop of the batch, each file's outcome
-  said in its own row of the batch and in the notice, a refusal in its own words; (4) the person's batches still going
-  that the page does not hold (a reload, another tab, a sign-in, Choose other files) are listed from the server with a
-  Stop each (`.bulk-going`, `[data-bulk=stopbatch]`). A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
+  said in its own row of the batch and in the notice, a refusal in its own words, and a batch with nothing to stop
+  said so in the server's words; (4) the person's batches still going that the page does not hold (a reload, another
+  tab, a sign-in, Choose other files), or holds but whose own card offers no Stop yet (the same files chosen again after
+  a reload), are listed from the server with a Stop each (`.bulk-going`, `[data-bulk=stopbatch]`). A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
   at run time (its markup is run
   by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
   `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.

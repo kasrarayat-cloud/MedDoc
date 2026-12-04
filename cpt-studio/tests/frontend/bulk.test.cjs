@@ -2089,7 +2089,13 @@ test('D612 fourth principle (sweep): a page that holds no batch rebuilds every g
       await pause();
       assert.deepEqual(lastSent(reg), [{ batch: item.batch, stop: true }]);
     }
-    assert.ok(page.state.timer === null || page.state.timer !== undefined, 'the batches going are read again');
+    // the batches going are read again while one of them is read or coded, and only then: one only held waits for an
+    // operator's release, its Stop offered all along (the check here was always true: page.state.timer is never undefined)
+    const alone = liveView(() => going([], [{ batch: BATCH(40 + k), since: '2026-12-01', files: 9, ...mix }]),
+      { store: { get: () => null, set: () => {}, remove: () => {} } });
+    await alone.page.renderView(alone.doc.slot);
+    assert.equal(alone.page.state.timer !== null, mix.reading + mix.coding > 0, `${JSON.stringify(mix)}: read again or not`);
+    assert.ok(alone.doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${BATCH(40 + k)}"]`), `${JSON.stringify(mix)}: no Stop`);
   }
   // a member who cannot stop anything is offered no Stop
   const viewer = liveView(() => going([], [{ batch: BATCH(30), since: '2026-12-01', files: 1, reading: 1, coding: 0, held: 0 }]), { canReview: false });
@@ -2157,4 +2163,142 @@ test('R5A-1: a date box typed in part from empty - its first digits fire no inpu
       `the date sent is not the one typed: ${JSON.stringify(lastSent(reg))}`);
   }
   assert.deepEqual(wrong, []);
+});
+
+const coded = n => row(n, { state: 'ready', state_label: 'Ready to review', service_date: '2026-09-14',
+  date: { source: 'agreed', quote: 'DOS: 09/14/2026', reads: ['a', 'b'] } });
+const NOTHING_FOR_BATCH = (path, init) => ({ status: 200, body: { results: init.json.items.map(item => ({ batch: item.batch,
+  outcome: 'refused', error: NOTHING })) } });
+
+test('R5A-2: a 5 s read never takes away the control that holds the focus - its part waits for the focus to leave it, and a Stop pressed there is answered by the server', async () => {
+  // D612's first principle: a refresh that drew a part without the focused control left the focus on the page's body
+  // (the browser's own fix-up) - the batch's Stop once nothing was left to stop, a batch going once it ended, Show the
+  // new list once the list was back as drawn, a document's link once it was gone
+  const wrong = [];
+  const check = (way, ok, words) => { if (!ok) wrong.push(`${way}: ${words}`); };
+  const focusHeld = async (way, doc, page, control, change) => {
+    doc.active = control;  // the person's own focus
+    const before = doc.focuses.length;
+    change();
+    await page.refresh(true);
+    check(way, control.isConnected && doc.active === control, 'a 5 s read took the control that held the focus away (the focus left on the page\'s body)');
+    check(way, doc.focuses.length === before, 'a 5 s read moved the focus');
+    check(way, page.state.timer !== null, 'nothing reads again while a part waits for the focus to leave it');
+  };
+  {  // the batch's Stop, its files coded through meanwhile - then pressed: the server's one Stop answers, in its words
+    const way = 'Stop this batch';
+    let n = 0;
+    let done = false;
+    const { doc, reg, page } = liveView((path, init) => {
+      if (path === bulk.UPLOAD_URL) return { status: 201, body: { id: ID(n += 1) } };
+      if (path === bulk.DATES_URL) return NOTHING_FOR_BATCH(path, init);
+      if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([1, 2].map(i => (done ? coded(i) : reading(i))));
+      return listOf([]);
+    });
+    await page.renderView(doc.slot);
+    await uploaded(doc, page, 2);
+    const stop = doc.slot.querySelector('[data-bulk="stopreads"]');
+    await focusHeld(way, doc, page, stop, () => { done = true; });
+    page.onClick({ target: stop });
+    await pause();
+    check(way, reg.calls.some(call => call.path === bulk.DATES_URL), 'the Stop pressed was never sent');
+    check(way, reg.toasts.at(-1) === NOTHING, `the Stop pressed was answered by ${JSON.stringify(reg.toasts.at(-1))}`);
+    check(way, !doc.slot.querySelector('[data-bulk="stopreads"]'), 'the Stop stays after the person\'s own act');
+    check(way, doc.active?.id === 'bulkBatchTitle' && doc.focuses.at(-1)?.options?.preventScroll === true,
+      'the person\'s act did not lead the focus on to the batch\'s heading');
+  }
+  {  // a batch going's Stop, that batch ended meanwhile - then the focus leaves it: the part is brought up to date
+    const way = 'a batch going';
+    let on = true;
+    const { doc, page } = liveView((path, init) => (path === bulk.DATES_URL ? NOTHING_FOR_BATCH(path, init)
+      : going([], on ? [{ batch: BATCH(7), since: '2026-12-02', files: 1, reading: 1, coding: 0, held: 0 }] : [])),
+    { store: { get: () => null, set: () => {}, remove: () => {} } });
+    await page.renderView(doc.slot);
+    const stop = doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${BATCH(7)}"]`);
+    await focusHeld(way, doc, page, stop, () => { on = false; });
+    doc.active = null;  // the person clicks off it
+    await page.refresh(true);
+    check(way, !doc.slot.querySelector('[data-bulk="stopbatch"]'), 'the part that waited is never brought up to date once the focus left it');
+  }
+  {  // Show the new list, the list back as drawn meanwhile
+    const way = 'Show the new list';
+    let extra = false;
+    const { doc, page } = liveView(() => listOf([suggesting(1, '2026-09-14', 'Seen 09/14/2026'),
+      ...(extra ? [suggesting(2, '2026-09-15', 'Seen 09/15/2026')] : [])]));
+    await page.renderView(doc.slot);
+    extra = true;
+    await page.refresh(true);
+    const show = doc.slot.querySelector('[data-bulk="show"]');
+    await focusHeld(way, doc, page, show, () => { extra = false; });
+  }
+  {  // a document's link in the batch's table, the document gone meanwhile
+    const way = 'a document\'s link';
+    let n = 0;
+    let gone = false;
+    const { doc, page } = liveView(path => {
+      if (path === bulk.UPLOAD_URL) return { status: 201, body: { id: ID(n += 1) } };
+      if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf((gone ? [2] : [1, 2]).map(reading));
+      return listOf([]);
+    });
+    await page.renderView(doc.slot);
+    await uploaded(doc, page, 2);
+    const link = doc.slot.querySelector(`a[href="#doc/${ID(1)}"]`);
+    await focusHeld(way, doc, page, link, () => { gone = true; });
+    doc.active = doc.slot.querySelector('#bulkBatchTitle');  // the person moves on
+    await page.refresh(true);
+    check(way, !doc.slot.querySelector(`a[href="#doc/${ID(1)}"]`) && doc.slot.querySelector('#bulkBatchBody').text.includes('No longer among'),
+      'the table that waited is never brought up to date once the focus left it');
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('R5A-3: the same files chosen again after a reload keep the batch\'s Stop - the server\'s, until the batch\'s own rows offer it', async () => {
+  // D612's fourth principle: the kept batch taken back by the same files, the going card left it to the batch's card,
+  // which had read no row of it - a batch only held is read again by no poll, so it had no Stop at all
+  const store = tabStore();
+  const ui = Object.assign(bulk.freshUi(), { batch: BATCH(40), batchPractice: WORKSPACE });
+  const files = [file('1.pdf'), file('2.pdf'), file('3.pdf')];
+  files.forEach((item, i) => ui.record.set(bulk.fingerprint(item), { key: ID(70 + i), status: i < 2 ? 'uploaded' : 'pending',
+    id: i < 2 ? ID(80 + i) : '', insurance: 'unknown' }));
+  store.set(keyOf(PERSON_A1), bulk.batchRecord(ui, PERSON_A1, Date.now()));
+  const { doc, reg, page } = liveView((path, init) => {
+    if (path === bulk.DATES_URL) return { status: 200, body: { results: init.json.items.map(() => ({ id: ID(80), outcome: 'stopped' })) } };
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([held(80), held(81)]);
+    return going([held(80), held(81)], [{ batch: BATCH(40), since: '2026-12-03', files: 2, reading: 0, coding: 0, held: 2 }]);
+  }, { store, session: () => ({ can_review: true, workspace: { id: WORKSPACE }, user: { id: PERSON_A1 } }) });
+  await page.renderView(doc.slot);
+  const stops = () => [...doc.slot.querySelectorAll('[data-bulk="stopbatch"]'), ...doc.slot.querySelectorAll('[data-bulk="stopreads"]')];
+  assert.deepEqual(stops().map(el => el.getAttribute('data-batch')), [BATCH(40)], 'after the reload: the batch\'s Stop from the server');
+  page.chooseFiles(files);  // the same files again: the kept batch goes on in this page
+  assert.equal(page.state.ui.batch, BATCH(40));
+  assert.equal(stops().length, 1, 'the batch\'s Stop was taken away when its files were chosen again');
+  page.onClick({ target: stops()[0] });
+  await pause();
+  assert.deepEqual(lastSent(reg), [{ batch: BATCH(40), stop: true }]);
+  assert.deepEqual(stops().map(el => el.getAttribute('data-bulk')), ['stopreads'], 'once the batch\'s rows are read, its card offers its one Stop');
+});
+
+test('R5A-6: a 5 s read never draws a part again for the person\'s own choice already shown - the Upload button and the select stay under the pointer', async () => {
+  // PAGE-4's class, by a refresh: the attestation ticked and a file's insurance chosen change the page in place; the next
+  // 5 s read (another batch of the person's still read) drew the settings card and the batch's table again for them,
+  // replacing the Upload button being pressed and the select being chosen in
+  const { doc, page } = liveView(() => going([], [{ batch: BATCH(8), since: '2026-12-02', files: 1, reading: 1, coding: 0, held: 0 }]),
+    { store: { get: () => null, set: () => {}, remove: () => {} } });
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('1.pdf'), file('2.pdf')]);
+  const each = doc.slot.querySelector('input[name="bulkMode"][value="each"]');
+  each.checked = true;
+  page.onChange({ target: each });  // choose for each file: the person's own act draws
+  const select = doc.slot.querySelector('select[name="insurance-0"]');
+  select.value = 'medicaid';
+  page.onChange({ target: select });
+  const attest = doc.slot.querySelector('#bulkAttest');
+  attest.checked = true;
+  page.onChange({ target: attest });
+  const upload = doc.slot.querySelector('[data-bulk="upload"]');
+  doc.active = upload;  // the person presses Upload as the 5 s read lands
+  await page.refresh(true);
+  assert.ok(upload.isConnected && doc.slot.querySelector('[data-bulk="upload"]') === upload, 'the Upload button was drawn again under the pointer');
+  assert.ok(select.isConnected && doc.slot.querySelector('select[name="insurance-0"]') === select, 'the select chosen in was drawn again');
+  assert.deepEqual([page.state.ui.attested, page.state.ui.entries[0].insurance], [true, 'medicaid']);
 });

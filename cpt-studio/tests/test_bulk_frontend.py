@@ -48,7 +48,10 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # file it can stop) - 24,844 B with the page's repair, from 22,428 B at 56b3c1a36, the same instrument; and 27,000 ->
 # 29,000 B with repair 5 (REFUTE-5 and the lead's D612: the focus moved by the person's acts alone, a touched row drawn
 # again by their own Confirm or Show alone, the batch's one Stop and each file's own words, the batches still going
-# from the server) - 26,995 B with the page's repair, from 25,187 B at f04c61a0c, WhiteNoise's own gzip.
+# from the server; and its own attack's R5A-1..6: a date box typed in part, a control a refresh would take from under
+# the focus, the batch's Stop kept after its files are chosen again, a choice shown in place) - 27,060 B at the paused
+# WIP c1b49d027 (recorded there as 26,995 B, a figure taken before its last edits), 28,237 B at this repair's head, from
+# 25,187 B at f04c61a0c, WhiteNoise's own gzip.
 BUDGETS = {'bulk.js': 29000, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
@@ -148,6 +151,12 @@ NAMED_TESTS = (
     # my own attack on repair 5 (REPAIR-5.md section 5)
     'R5A-1: a date box typed in part from empty - its first digits fire no input event - or holding the focus, is never '
     "drawn again by the Confirm's relist",
+    'R5A-2: a 5 s read never takes away the control that holds the focus - its part waits for the focus to leave it, and '
+    'a Stop pressed there is answered by the server',
+    "R5A-3: the same files chosen again after a reload keep the batch's Stop - the server's, until the batch's own rows "
+    'offer it',
+    "R5A-6: a 5 s read never draws a part again for the person's own choice already shown - the Upload button and the "
+    'select stay under the pointer',
 )
 
 

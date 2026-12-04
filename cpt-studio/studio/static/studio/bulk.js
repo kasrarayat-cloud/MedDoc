@@ -420,9 +420,12 @@
 
   // The person's own batches the server says a Stop still reaches, that this page does not hold (a reload, another tab,
   // a sign-in, Choose other files): each with its Stop, rebuilt from the server at every read of the list - never from
-  // this tab's record alone (D612's fourth principle; REFUTE-5's R5-MONEY-1)
+  // this tab's record alone (D612's fourth principle; REFUTE-5's R5-MONEY-1). A batch this page holds is left to its own
+  // card only while that card offers its Stop or its upload goes - never before the card has read a row of it (the same
+  // files chosen again after a reload: my own attack on repair 5, R5A-3)
   function goingMarkup(ui) {
-    const going = ui.canReview ? ui.going.filter(item => !ui.batches.includes(item.batch) && item.batch !== ui.batch) : [];
+    const card = ui.busy || (ui.entries.length > 0 && ui.rows.some(canStop));
+    const going = ui.canReview ? ui.going.filter(item => !(card && (ui.batches.includes(item.batch) || item.batch === ui.batch))) : [];
     if (!going.length) return '';
     return '<section class="card bulk-going" aria-labelledby="bulkGoingTitle"><div class="section-heading"><h2 id="bulkGoingTitle" tabindex="-1">Your batches still going</h2></div><ul class="bulk-going-list">'
       + going.map(item => `<li>${escapeHtml(goingText(item))} <button type="button" class="button secondary" data-bulk="stopbatch" data-batch="${escapeHtml(item.batch)}">${escapeHtml(STOP_READS_TEXT)}</button></li>`).join('')
@@ -672,6 +675,12 @@
     return href && /^#doc\/[0-9a-f-]{36}$/.test(href) ? `[href="${href}"]` : null;
   }
 
+  // What of the page's own markup marks a control: its key's attributes as this page writes them (``name="value"``, an id
+  // as ``id="..."``) - to tell whether a part drawn anew still holds the control (a refresh never takes it away: R5A-2)
+  function signs(key) {
+    return [...text(key).matchAll(/\[([\w-]+)="([^"]*)"\]|#([\w-]+)/g)].map(match => (match[3] ? `id="${match[3]}"` : `${match[1]}="${match[2]}"`));
+  }
+
   // Where the focus goes when the person's own act took away the control that had it (REFUTE-4's R4-PAGE-6: it was left
   // on the page's body): the control that act leads to, else the heading of the part it was in, else the view's first
   // heading there is. An upload leads to the batch's heading, never to a button: a second Enter there stopped the batch
@@ -723,7 +732,7 @@
   // moved and nothing scrolls)
   function createBulk({ registry, location: address, random, setTimer, clearTimer, Form, store, wait, clock, screen } = {}) {
     const state = { registry: isRegistry(registry) ? registry : null, ui: freshUi(), slot: null, timer: null,
-      reads: 0, relist: false, registered: false, lastPost: null, drawn: new Map(), lost: null,
+      reads: 0, relist: false, registered: false, lastPost: null, drawn: new Map(), lost: null, waiting: false,
       // the rows the person touched (typed in, ticked, chosen), each at the number of its last touch; ``serial`` counts
       // the touches and the person's acts; ``relistAt``: the act whose read is to draw the list (D612's second principle)
       touched: new Map(), serial: 0, relistAt: 0 };
@@ -798,6 +807,15 @@
       }
     }
 
+    // Whether drawing ``html`` into ``el`` takes away the control that holds the focus (the browser would put the focus on
+    // the page's body): the control's key, as the page writes it, missing from the markup
+    function takesFocus(el, html) {
+      const active = typeof view.active === 'function' ? view.active() : null;
+      if (!active || typeof el.contains !== 'function' || !el.contains(active)) return false;
+      const key = controlKey(active);
+      return !key || !signs(key).every(sign => html.includes(sign));
+    }
+
     // The list keeps its place on the screen while the parts above it are drawn again (PAGE-7): the page scrolls by
     // what they grew or shrank, whenever the list starts above the screen's foot
     function steady(change) {
@@ -823,6 +841,7 @@
         if (list) { replace(list, listMarkup(m)); refocus(act); return; }
       } else if (part === 'top' && top) {
         const parts = topParts(m);
+        state.waiting = false;
         steady(() => {
           const fresh = new Set();
           for (const [id, html] of parts) {
@@ -833,6 +852,10 @@
               state.drawn = new Map(parts);
               return;
             }
+            // a refresh never takes away the control that holds the focus (D612's first principle: the browser would put
+            // it on the page's body - my own attack on repair 5, R5A-2): that part waits, drawn by the next draw once the
+            // focus has left it, or by the person's own act; the page reads on meanwhile (schedule)
+            if (!act && takesFocus(el, html)) { state.waiting = true; continue; }
             replace(el, html);
             state.drawn.set(id, html);
             fresh.add(id);
@@ -857,8 +880,9 @@
     function schedule() {
       stopPolling();
       const m = ui();
-      // (a batch going whose files are read or coded moves; one only held waits for an operator's release)
-      const moving = m.busy || m.listError || m.going.some(item => item.reading || item.coding) || m.rows.some(row => MOVING.has(row.state))
+      // (a batch going whose files are read or coded moves; one only held waits for an operator's release; a part waiting
+      // for the focus to leave it is drawn by a later read)
+      const moving = state.waiting || m.busy || m.listError || m.going.some(item => item.reading || item.coding) || m.rows.some(row => MOVING.has(row.state))
         || ((m.batch || m.batches.length) && m.entries.some(entry => entry.status === 'uploaded' && !entry.gone && !m.rows.some(row => row.id === entry.id)));
       if (!moving || !shown() || typeof setTimer !== 'function') return;
       state.timer = setTimer(() => { state.timer = null; refresh(true); }, POLL_MS);
@@ -1205,8 +1229,11 @@
         // each refusal of a Stop in its own sentence, with how many it was said of; each file's own in its row of the
         // batch (REFUTE-5's R5-PAGE-5 and R5-READS-5: the first refusal's sentence was said of them all)
         const refused = kind === 'stop' ? [...fresh.values()].filter(result => result.outcome === 'refused') : [];
+        // a batch's Stop that reached no file, answered for the batch in the server's words (my own attack, R5A-4)
+        const whole = (isObject(answer.body) && Array.isArray(answer.body.results) ? answer.body.results : [])
+          .filter(item => isObject(item) && typeof item.id !== 'string' && UUID.test(text(item.batch))).map(item => text(item.error) || UNKNOWN_TEXT);
         const told = [confirmedText(fresh), ...[...new Set(refused.map(result => result.text))]
-          .map(words => `${refused.filter(result => result.text === words).length} could not be stopped: ${words}`)].filter(Boolean).join(' ');
+          .map(words => `${refused.filter(result => result.text === words).length} could not be stopped: ${words}`), ...new Set(whole)].filter(Boolean).join(' ');
         if (told) state.registry.toast(told);
       } else {
         // the page's own sentence when the server could not be reached (the registry's says nothing of the confirm)
@@ -1278,8 +1305,11 @@
     // still going from the server are stopped (stopBatch)
     function stopReads() {
       const m = ui();
-      if (m.busy || m.confirming || !m.canReview || !m.rows.some(canStop)) return undefined;
-      return send([...new Set([...m.batches, m.batch])].filter(batch => UUID.test(batch)).map(batch => ({ batch, stop: true })), 'stop');
+      if (m.busy || m.confirming || !m.canReview) return undefined;
+      // pressed, it is the server's to answer - even where the page's last read showed nothing left to stop (a Stop kept
+      // under the focus: R5A-2) - never a press that does nothing, unsaid
+      const batches = [...new Set([...m.batches, m.batch])].filter(batch => UUID.test(batch));
+      return batches.length ? send(batches.map(batch => ({ batch, stop: true })), 'stop') : undefined;
     }
 
     function stopBatch(batch) {
@@ -1334,12 +1364,21 @@
       else if (action === 'show') { m.confirmError = ''; refresh(false, true); }
     }
 
+    // A choice the person made in place, already shown: the part it is in, up to date before it, is recorded as drawn with
+    // it - no refresh draws the part again for it, the button being pressed and the select chosen in left under the pointer
+    // (PAGE-4's class, by a refresh: my own attack on repair 5, R5A-6)
+    function choseInPlace(id, change) {
+      const drawnBefore = new Map(topParts(ui())).get(id) === state.drawn.get(id);
+      change();
+      if (drawnBefore) state.drawn.set(id, new Map(topParts(ui())).get(id));
+    }
+
     function onChange(event) {
       if (!shown() || !state.slot.contains?.(event.target)) return;
       const target = event.target;
       const m = ui();
       if (target.id === 'bulkFiles') chooseFiles(target.files);
-      else if (target.id === 'bulkAttest') m.attested = target.checked === true;
+      else if (target.id === 'bulkAttest') choseInPlace('bulkSettings', () => { m.attested = target.checked === true; });
       else if (target.name === 'bulkMode') {
         m.perFile = target.value === 'each';
         // the same for all again: every file waiting takes the one select's insurance, and its row shows it (PAGE-2)
@@ -1352,7 +1391,7 @@
         draw('top');
       } else if (/^insurance-\d+$/.test(target.name || '') && INSURANCE_VALUES.includes(target.value)) {
         const entry = m.entries[Number(target.name.slice(10))];
-        if (entry && entry.status === 'waiting' && m.perFile) entry.insurance = target.value;
+        if (entry && entry.status === 'waiting' && m.perFile) choseInPlace('bulkBatchBody', () => { entry.insurance = target.value; });
       } else if (target.name === 'bulkListBatch') {
         const chosen = text(target.value);
         m.listBatch = UUID.test(chosen) ? chosen : '';
@@ -1435,7 +1474,7 @@
       READ_ONLY, CONFIRM_NONE, NOT_ATTESTED, NONE_CHOSEN, FORGET_TEXT, REST_TEXT, CHANGED_TEXT, SHOW_TEXT, AGAIN_TEXT,
       STOP_READS_TEXT, LIST_OFFLINE, LIST_FAILED, CONFIRM_OFFLINE, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT,
       NOT_MATCHED_TEXT, AGAIN_NOTE, BAD_DATE_TEXT, SOURCES, READS, topMarkup, topParts, toSend, CHECK_NOTE,
-      ROW_CHANGED_TEXT, rowShows, canStop, goingMarkup, RESULT_WORDS,
+      ROW_CHANGED_TEXT, rowShows, canStop, goingMarkup, RESULT_WORDS, signs,
     };
   }
 
