@@ -233,3 +233,9 @@ class BulkLayoutBrowserTests(BulkCase):
                 # R9-CARD-1: the keys typed across the poll make the date typed - in the box and sent
                 self.assertEqual(result['held']['value'], '2026-12-01', 'the poll changed the date under the typing')
                 self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01'}]])
+                # R9A-1 (my own attack): after the page's own Stop (refused), the same - the card kept under the typing
+                after = result['heldAfterStop']
+                self.assertEqual({key: after[key] for key in ('kept', 'focus', 'moved', 'said', 'state', 'value')},
+                                 {'kept': True, 'focus': 'needDate', 'moved': [], 'said': True, 'state': True,
+                                  'value': '2026-12-01'})
+                self.assertEqual(after['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01'}]])

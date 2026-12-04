@@ -66,7 +66,7 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
 .bulk-chips .chip:hover { border-color: var(--accent, #2f6b4f); }
 .bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
 /* short screens keep the act's outcome in sight (R9-PAGE-2): the foot; narrow too, the dock; 300 px, the outcome */
-@media (max-height: 480px) { html:has(.bulk-foot) { scroll-padding-bottom: 8.5rem; } }
+@media (max-height: 480px) { html:has(.bulk-foot) { scroll-padding-bottom: 9.5rem; } }
 @media (max-height: 480px) and (max-width: 640px) {
   .bulk-foot { display: contents; }
   .bulk-dock { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;

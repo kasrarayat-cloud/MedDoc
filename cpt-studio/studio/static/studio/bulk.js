@@ -1372,7 +1372,10 @@
     function cardPart(doc) {
       const id = text(doc?.id);
       const memo = state.cards.get(id);
-      if (memo?.drawn && !memo.ended && !state.fresh && UUID.test(id) && view.find?.(`[data-date-card="${id}"]`)) return cardMarkup(memo.drawn, memo);
+      const shown = view.find?.(`[data-date-card="${id}"]`);
+      // kept as drawn - after the page's own act too while the person is in it (R9A-1)
+      const kept = !memo?.ended && (state.fresh !== id || Boolean(shown?.contains?.(active())));
+      if (memo?.drawn && kept && UUID.test(id) && shown) return cardMarkup(memo.drawn, memo);
       state.cards.delete(id);
       // R9-CARD-5: no card for an automated account - a person confirms these dates
       if (doc?.state === WAITING && session()?.actor_kind === 'agent') return '';
@@ -1380,7 +1383,7 @@
       state.keeps += 1;
       // R9-CARD-2, R9-CARD-4: drawn anew after the person's act, what they typed comes with it - and what the card said,
       // after its own act
-      const fresh = { drawn: doc, keep: state.keeps, ...(memo?.ended || state.fresh ? { date: memo?.date, status: memo?.ended ? memo.status : '' } : {}) };
+      const fresh = { drawn: doc, keep: state.keeps, ...(memo?.ended || state.fresh === id ? { date: memo?.date, status: memo?.ended ? memo.status : '' } : {}) };
       state.cards.set(id, fresh);
       return cardMarkup(doc, fresh);
     }
@@ -1429,7 +1432,7 @@
       const button = UUID.test(id) ? event.target.closest('[data-card]') : null;
       const action = text(button?.getAttribute?.('data-card'));
       if (!button || !['pick', 'code', 'skip', 'again'].includes(action)) return false;
-      state.fresh = false;
+      state.fresh = '';
       if (button.disabled) return true;
       if (action === 'pick') {
         const box = card.querySelector('#needDate');
@@ -1443,9 +1446,11 @@
     }
 
     function onClick(event) {
-      // R9-CARD-2: after the document page's own Stop, Resume or Retry the card is drawn as the document stands, until
+      // R9-CARD-2: after the document page's own Stop, Resume or Retry its card is drawn as the document stands, until
       // the person uses it again
-      if (['stop', 'resume', 'retry'].includes(event.target?.closest?.('[data-action]')?.getAttribute?.('data-action'))) state.fresh = true;
+      if (['stop', 'resume', 'retry'].includes(event.target?.closest?.('[data-action]')?.getAttribute?.('data-action'))) {
+        state.fresh = text(view.find?.('[data-date-card]')?.getAttribute?.('data-date-card'));
+      }
       if (onCard(event)) return;
       if (!shown() || !state.slot.contains?.(event.target)) return;
       const button = event.target.closest?.('[data-bulk]');
@@ -1479,7 +1484,7 @@
     function onChange(event) {
       const target = event.target;
       if (target?.id === 'needDate') {  // a card's date box: the card's memory follows it, so a redraw keeps it
-        state.fresh = false;
+        state.fresh = '';
         const card = target.closest?.('[data-date-card]');
         if (card) state.cards.set(card.getAttribute('data-date-card'), { ...(state.cards.get(card.getAttribute('data-date-card')) || {}), date: text(target.value) });
         return;

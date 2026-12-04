@@ -389,6 +389,7 @@ async function card(browser, viewport, doc) {
     result.reads = reads;
     result.checked = said.length;
     if (HELD) result.held = await held(ctx, errors);
+    if (HELD) result.heldAfterStop = await held(ctx, errors, { pageStop: true });
   } catch (error) {
     errors.push(String(error && error.stack || error));
   } finally {
@@ -399,8 +400,10 @@ async function card(browser, viewport, doc) {
 
 // HELD: the held file's page, its clock Playwright's; a date typed in part (month and day) in its card, the focus in the box;
 // its reading resumes and the page's poll reads it as being read - what changed of the card, whether its element and the
-// focus stayed; then the date completed and Code it pressed: the server's own answer, said in the card
-async function held(ctx, errors) {
+// focus stayed; then the date completed and Code it pressed: the server's own answer, said in the card. ``pageStop``: the
+// document page's own Stop pressed first, refused - the file stays held and polled (my attack's R9A-1: the card was then
+// drawn anew at every read, and the poll took it away under the typing)
+async function held(ctx, errors, { pageStop = false } = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', error => errors.push(String(error)));
   let resumed = false;
@@ -415,10 +418,16 @@ async function held(ctx, errors) {
     sent.push(JSON.parse(route.request().postData()).items);
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: HELD.held.id, outcome: 'refused', error: HELD.not_waiting }] }) });
   });
+  await page.route(u => new URL(u).pathname === `/api/encounters/${HELD.held.id}/stop`, route => route.fulfill({ status: 409,
+    contentType: 'application/json', body: JSON.stringify({ error: 'Nothing is running to stop.' }) }));
   const out = { kept: false, focus: null, moved: [], said: false, sent };
   try {
     await page.goto(`${BASE}/#doc/${HELD.held.id}`);
     await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
+    if (pageStop) {
+      await page.click('[data-action="stop"]');
+      await page.waitForTimeout(300);
+    }
     await page.focus('#needDate');
     await page.keyboard.type('1');  // the month's first digit: the person goes on typing across the poll (R9-CARD-1)
     await page.evaluate(() => { document.querySelector('#needDate').dataset.typed = 'mine'; });

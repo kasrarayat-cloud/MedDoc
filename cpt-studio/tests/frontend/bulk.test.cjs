@@ -2875,6 +2875,14 @@ test('R9-CARD-2: the document page\'s own Stop ends its card\'s keeping - the ca
   doc.slot.innerHTML = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
   assert.ok(card().text.includes(bulk.REASONS.stopped), 'after the page\'s own Stop the card still says the held file is read by itself');
   assert.ok(card().querySelector('#needAgain'), 'Read again is not offered');
+  // R9A-1 (my own attack): after the page's own Stop, the person in the card - not typing yet - and a poll that finds the
+  // file being read: the card stays as drawn, never taken away under them
+  page.onClick({ target: { closest: selector => (selector === '[data-action]' ? { getAttribute: name => (name === 'data-action' ? 'stop' : null) } : null) } });
+  doc.active = card().querySelector('#needDate');
+  const under = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
+  doc.slot.innerHTML = under;
+  doc.active = card().querySelector('#needDate');
+  assert.equal(page.cardPart(cardDoc({ state: 'reading_date' }, { reason: null })), under, 'the card was taken away under the person');
   // the person uses the card again: kept as drawn once more (R8A-1)
   const box = card().querySelector('#needDate');
   box.value = '2026-09-1';
