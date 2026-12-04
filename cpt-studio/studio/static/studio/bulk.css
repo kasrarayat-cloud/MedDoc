@@ -1,77 +1,85 @@
-/* The bulk upload's view (bulk.js draws every element named here). Like billing.css it defines no custom property: it
-   reads the shared look's, each with the design's light value as its fallback, so it follows the shared look into dark
-   mode. Every class is bulk- prefixed, but for the shared look's own (card, section-heading, drop-zone, button). */
-.bulk-view { display: grid; gap: 16px; }
+/* The bulk upload's view and its "Needs your date" card (bulk.js draws all of it). No custom property defined: the
+   shared look's, each with a fallback. No width from a text (D629 (11)); a place a read writes keeps the room its
+   longest words need (D626 (A)). */
+.bulk-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere; }
+.bulk-view .button, .bulk-card .button { white-space: normal; text-align: center; }
 .bulk-heading p { max-width: 70ch; color: var(--muted, #5b665f); }
 .bulk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bulk-muted { color: var(--muted, #5b665f); }
-.bulk-scroll { overflow-x: auto; }
 .bulk-check { display: flex; align-items: flex-start; gap: 8px; margin: 12px 20px 0; font-size: .9375rem; }
-.bulk-confirm .bulk-check { margin: 0; }
 .bulk-view .card { padding-bottom: 16px; }
 .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 20px;
   margin-right: 20px; }
-/* the view's parts (drawn again by the person's acts alone: D626 (A)): no box of their own */
 .bulk-part { display: contents; }
-.bulk-view .section-heading p { flex-basis: 100%; margin: 0; color: var(--muted, #5b665f); font-size: .9375rem; }
 .bulk-drop { margin-top: 12px; }
 .bulk-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 20px; padding: 0; border: 0; }
 .bulk-mode legend { margin-bottom: 6px; font-weight: 600; }
-.bulk-insurance select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3); border-radius: 8px;
-  background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
+.bulk-insurance select { max-width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3);
+  border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
+.bulk-insurance > span:not(.bulk-sr) { margin-right: 6px; }
 .bulk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.bulk-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9375rem; }
-.bulk-col-file { width: 40%; }
-.bulk-col-insurance { width: 24%; }
-.bulk-col-state { width: 36%; }
-/* the places a read writes in: one line each, a size that never changes (D626 (A)) */
-.bulk-state, .bulk-going-now { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.bulk-table a:not([href]) { color: inherit; }
-.bulk-table th { padding: 8px 10px; border-bottom: 1px solid var(--line, #dfe3d8); text-align: left; font-weight: 600;
-  color: var(--muted, #5b665f); font-size: .8125rem; }
-.bulk-table td { padding: 8px 10px; border-bottom: 1px solid var(--line, #dfe3d8); vertical-align: top;
-  overflow-wrap: anywhere; }
-.bulk-table small, .bulk-pending-row small { display: block; margin-top: 2px; color: var(--muted, #5b665f);
-  font-size: .8125rem; line-height: 1.5; }
-.bulk-table tr[data-status="refused"] td:last-child, .bulk-table tr[data-status="not_uploaded"] td:last-child {
+.bulk-files { margin: 12px 0 0; padding: 0; list-style: none; font-size: .9375rem; line-height: 1.5; }
+.bulk-files li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 12px; align-items: start;
+  padding: 10px 0; border-bottom: 1px solid var(--line, #dfe3d8); }
+.bulk-files a:not([href]) { color: inherit; }
+.bulk-file small { display: block; color: var(--muted, #5b665f); font-size: .8125rem; }
+.bulk-file-insurance, .bulk-state { grid-column: 1 / -1; }
+.bulk-state { display: block; min-height: 3em; }
+.bulk-files li[data-status="refused"] .bulk-state, .bulk-files li[data-status="not_uploaded"] .bulk-state {
   color: var(--bad-ink, #8a2b1f); }
-.bulk-source { color: var(--muted, #5b665f); }
-.bulk-table q, .bulk-pending-row q { font-style: italic; }
 .bulk-billing { margin-top: 12px; color: var(--warn-ink, #734600); font-size: .9375rem; }
 .bulk-missing h3 { margin: 14px 0 6px; font-size: .9375rem; font-weight: 600; }
-.bulk-missing ul { margin: 0; padding-left: 20px; font-size: .875rem; overflow-wrap: anywhere; }
-.bulk-pending-list { margin: 12px 0 0; padding: 0; list-style: none; }
-.bulk-pending-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 12px 0;
+.bulk-missing ul { margin: 0; padding-left: 20px; font-size: .875rem; }
+.bulk-going-list { margin: 12px 0 0; padding: 0; list-style: none; line-height: 1.5; }
+.bulk-going-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 12px; padding: 10px 0;
   border-bottom: 1px solid var(--line, #dfe3d8); }
-.bulk-pending-row a { font-weight: 600; overflow-wrap: anywhere; }
-.bulk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.bulk-chips .chip { max-width: 100%; padding: 3px 10px; border: 1px solid var(--edge, #b8c0b3); border-radius: 999px;
-  background: var(--soft, #f2f4ee); color: var(--ink, #202d29); font: inherit; font-size: .8125rem; text-align: left;
-  overflow-wrap: anywhere; }
-.bulk-chips button.chip { cursor: pointer; }
-.bulk-chips button.chip:hover { border-color: var(--accent, #2f6b4f); }
-.bulk-confirm { display: grid; gap: 6px; align-content: start; }
-.bulk-confirm label > span { display: block; font-size: .8125rem; color: var(--muted, #5b665f); }
-.bulk-confirm input[type="date"] { min-height: 36px; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3);
-  border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
-.bulk-result[data-outcome="refused"] { color: var(--bad-ink, #8a2b1f); }
-.bulk-read { margin: 6px 0 0; font-size: .875rem; overflow-wrap: anywhere; }
-.bulk-read small { display: block; color: var(--muted, #5b665f); }
-.bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
+.bulk-going-now { display: block; grid-column: 1 / -1; min-height: 1.5em; color: var(--muted, #5b665f); }
+.bulk-going-list .button { grid-row: 1; grid-column: 2; align-self: start; }
 .bulk-restored { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft, #f2f4ee); }
 .bulk-restored p { margin: 0 0 8px; font-size: .9375rem; }
-/* the status place and Show the new list, always in sight at the screen's foot (D621's sixth principle, D626 (A)) */
-.bulk-foot { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
-  margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--line, #dfe3d8); border-radius: 10px;
-  background: var(--paper, #fff); }
-/* its size never changes (D626 (A)): three lines, four on a narrow screen, longer words scrolled within */
-.bulk-status { flex: 1 1 24ch; height: 4.5em; margin: 0; overflow-y: auto; font-size: .9375rem; line-height: 1.5; }
-/* and a control the focus moves to kept clear of it: scrolled to above the status place, never under it (WCAG 2.2's
-   2.4.11, Focus Not Obscured; my own attack on repair 6, R6A-4) */
-html:has(.bulk-foot) { scroll-padding-bottom: 10rem; }
+.bulk-foot { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center; gap: 6px 14px; margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--line, #dfe3d8);
+  border-radius: 10px; background: var(--paper, #fff); font-size: .9375rem; line-height: 1.5; }
+.bulk-status { grid-column: 1 / -1; min-height: 1.5em; margin: 0; }
+.bulk-news { min-height: 3em; margin: 0; color: var(--muted, #5b665f); }
+.bulk-foot .bulk-need { grid-column: 1; width: auto; min-height: 1.5em; padding: 0; border: 0; background: none;
+  color: var(--link, #183d35); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.bulk-foot [data-bulk="show"] { grid-column: 2; grid-row: 2 / span 2; }
+/* focus kept clear of the status place (WCAG 2.4.11; R6A-4) */
+html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
+.bulk-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 18px 20px;
+  border: 1px solid var(--line, #dfe3d8); border-radius: var(--r, 12px); background: var(--paper, #fff);
+  overflow-wrap: anywhere; line-height: 1.5; }
+.bulk-card h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+.bulk-card p, .bulk-card .bulk-actions { margin: 0; }
+.bulk-card-date span { display: block; color: var(--muted, #5b665f); font-size: .8125rem; }
+.bulk-card-date input { min-height: 36px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3);
+  border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
+.bulk-card-status { min-height: 1.5em; }
+.bulk-read { font-size: .875rem; }
+.bulk-read small { display: block; color: var(--muted, #5b665f); }
+.bulk-card q { font-style: italic; }
+.bulk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bulk-chips .chip { max-width: 100%; padding: 3px 10px; border: 1px solid var(--edge, #b8c0b3); border-radius: 999px;
+  background: var(--soft, #f2f4ee); color: var(--ink, #202d29); font: inherit; font-size: .8125rem; text-align: left;
+  cursor: pointer; }
+.bulk-chips .chip:hover { border-color: var(--accent, #2f6b4f); }
+.bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
+/* a screen too short for a foot always in sight (300% and 400% zoom): the foot at the view's end */
+@media (max-height: 480px) {
+  .bulk-foot { position: static; }
+  html:has(.bulk-foot) { scroll-padding-bottom: 0; }
+}
 @media (max-width: 640px) {
-  .bulk-pending-row { grid-template-columns: minmax(0, 1fr); }
-  .bulk-status { height: 6em; }
+  .bulk-state { min-height: 4.5em; }
+  .bulk-going-now { min-height: 3em; }
+  .bulk-status { min-height: 3em; }
+  .bulk-foot { grid-template-columns: minmax(0, 1fr); }
+  .bulk-foot [data-bulk="show"] { grid-column: 1; grid-row: auto; }
   .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 14px;
     margin-right: 14px; }
+}
+/* the narrowest phones: a fourth line for the server's longest sentence of a file refused on its own */
+@media (max-width: 359px) {
+  .bulk-state { min-height: 6em; }
 }

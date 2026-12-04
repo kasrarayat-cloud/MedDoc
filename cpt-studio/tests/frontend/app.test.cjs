@@ -9579,7 +9579,7 @@ test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with
 // the Overview's tiles and finished list, the queue's groups, the documents list's filter and sort (J7), the theme, the
 // record bundle, the upload's title, the code rows' descriptor place, the tab's title -------------------------------
 
-test('R4 (CU): the registry the billing script uses: its seven members, frozen; a view of its own, never one of the page\'s', async () => {
+test('R4 (CU): the registry the billing script uses: its nine members, frozen; a view of its own, never one of the page\'s', async () => {
   await withPage({}, async ({ element }) => {
     const nav = fakeElement({ inserted: [], insertBefore(node, before) { this.inserted.push({ node, before }); } });
     const team = fakeElement();
@@ -9591,7 +9591,8 @@ test('R4 (CU): the registry the billing script uses: its seven members, frozen; 
       app.state.views = new Map();
       app.state.route = { name: 'workspace' };
       const registry = app.registry();
-      assert.deepEqual(Object.keys(registry).sort(), ['api', 'confirm', 'onSession', 'registerView', 'session', 'slot', 'toast']);
+      // (D630: part and refresh, the document page's part bulk.js draws and its read again)
+      assert.deepEqual(Object.keys(registry).sort(), ['api', 'confirm', 'onSession', 'part', 'refresh', 'registerView', 'session', 'slot', 'toast']);
       assert.ok(Object.isFrozen(registry));
       // the page's own routes, the document address, a bad name or no render: refused, nothing drawn
       for (const name of ['workspace', 'documents', 'queue', 'team', 'how-it-works', 'doc', 'Billing', 'bill ing', '', 'x'.repeat(40)]) {
@@ -9633,6 +9634,29 @@ test('R4 (CU): the registry the billing script uses: its seven members, frozen; 
       Object.assign(app.state, saved);
     }
   });
+});
+
+test('D630: a document page draws the part another script registered - one that throws is left out - and the registry reads the document again; the documents list filters to the files that need a person\'s date', async () => {
+  const saved = { parts: app.state.parts };
+  try {
+    const registry = app.registry();
+    app.state.parts = [];
+    registry.part('not a function');
+    registry.part(doc => `<p id="partOf">${doc.id}</p>`);
+    registry.part(() => { throw new Error('a bug of the other script'); });
+    assert.equal(app.state.parts.length, 2, 'a part is a function');
+    const doc = fixture(ENCOUNTERS[0]);
+    const column = app.reviewColumn(doc, {});
+    assert.ok(column.includes(`<p id="partOf">${doc.id}</p>`), 'the part is drawn with the column');
+    assert.ok(column.indexOf('id="partOf"') > column.indexOf('progress-panel'), 'after the progress');
+    assert.equal(typeof registry.refresh, 'function');
+  } finally {
+    Object.assign(app.state, saved);
+  }
+  assert.deepEqual(app.FILTER_LABELS, { ...app.STATE_LABELS, needs_date: 'Need your date' });
+  assert.equal(app.listAddress('documents', { state: 'needs_date', sort: '-uploaded' }), '/api/encounters?list=documents&state=needs_date');
+  assert.equal(app.listDescription('documents', 3, { state: 'needs_date' }), '3 synthetic documents with the status Need your date.');
+  assert.equal(app.stateLabel('needs_date', 'Date of service needed'), 'Date of service needed', 'a row keeps the server\'s label');
 });
 
 test('R4 (CU): onSession is called at once, with each session read, and when a billing place is drawn again; a listener that throws stops nothing', async () => {
@@ -9854,7 +9878,8 @@ test('R4 (CU): the documents list\'s status filter and sorted columns ask the se
   assert.equal(header.one('.sort-mark').text, '↓');
   assert.equal(app.listHeader('queue'), app.LIST_HEADER, 'the queue and the Overview do not sort');
   const filter = dom(app.stateFilter({ state: 'failed' }));
-  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'earlier']);
+  // (D630: and the bulk upload's documents that need a person's date)
+  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'earlier', 'needs_date']);
   assert.deepEqual(filter.all('option[selected]').map(option => option.text), ['Could not finish']);
   assert.equal(filter.one('select#stateFilter').attr('aria-label'), 'Status');
   // the filter or a sort chosen asks for the documents list again, from its first page, with them

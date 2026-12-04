@@ -144,64 +144,65 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   match it, only Start a new batch starts another (a batch of another practice is kept for when that practice is the
   person's again). A file the practice already holds is listed as not uploaded, its document linked, and goes again
   only when the person chooses Upload these again anyway (`[data-bulk=again]`). Insurance the same for all keeps its
-  one select in use and the rows show it; chosen for each file, the one select is drawn out of use. Each uploaded
-  file's row shows its state, its date and where it came from - two readings agreed, a third reading chose it, a person,
-  or corrected on the document - with the note's own words, read every 5 s while something moves (each batch in the
-  practice it was started in; marked as polls: never the person's activity; a read applied only when it is the newest
-  asked); a settled date is corrected on its document. The view's upper part is drawn in parts, by the person's acts
-  alone (`#bulkTop` holds `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its buttons `#bulkActions`, every one drawn
-  with the card and in use only while it can act, then its rows - and `#bulkGoing`): Stop after this file
-  (`[data-bulk=stop]`) is in use while the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being
-  read, coded, or held for a paused reading, and says how many it stopped and what it could not. "Dates to confirm" (`.bulk-pending`, in `#bulkList`) lists the practice's documents the readings could not settle, the person's own first: why;
-  the date a third reading suggests filled in with the note's words and its reason (`.bulk-read`), so one Confirm and
-  start coding (`[data-bulk=confirm]`) confirms it; the readings' own dates to pick, each named by its reading and with
-  what the pages said of its event (`[data-bulk=pick]`); a date box (`[data-bulk-date]`) and Leave out
-  (`[data-bulk-leave]`), each named by its document; and, for dates that were not read, Read those dates again
-  (`[data-bulk=readagain]`). Where more documents wait than the list shows, it says how many and offers their batches
-  (`select[name=bulkListBatch]`). A read never draws that list, nor anything else: it says in the status place that
-  the list has changed - Show the new list (`[data-bulk=show]`, beside the status place) draws it - or that it could
-  not be read (the rows stay, and it is read again); a read the person's act asked for that fails draws nothing; the
-  person's own acts on a row change it in place, and a Confirm sends exactly what the rows drawn
-  show at the click: a box showing no whole date of service (typed in part, or its year typed short or long) stops
-  it, said, the box focused. Four page-wide principles hold everywhere in `bulk.js` (the lead's D612, each swept by a
-  test): (1) the focus moves only as the direct result of the person's own act - an act whose own control it puts out
-  of use or takes away leads it on (to the status place for an act sent to the server, never a button a second Enter
-  would press; the file chooser after Choose other files; the part's heading otherwise) -
-  never because of a poll or a read, and every focus the page gives passes `preventScroll` (the batch's heading is in
-  its card, never drawn again by a refresh): a refresh never takes away the control that holds the focus - its part
-  waits, drawn once the focus has left it or by the person's own act, and a Stop kept so is answered by the server when
-  pressed; (2) a row the person touched (typed in - any key pressed in its date box,
-  whether or not the box shows a whole date yet - ticked, chosen) is drawn again only by their own Confirm or Show the
-  new list, and not even by those when touched after the act was pressed, nor while it holds the focus - no refresh,
-  Stop or Read again draws it again: a Stop's and a Read again's outcome is written in place, a row confirmed keeps its
-  place with its controls out of use; (3) the batch's Stop is the server's one Stop of the batch, each file's outcome
-  said in its own row of the batch and in the status place, a refusal in its own words, and a batch with nothing to stop
-  said so in the server's words; (4) the person's batches still going that the page does not hold (a reload, another
-  tab, a sign-in, Choose other files), or holds but whose own card offers no Stop yet (the same files chosen again after
-  a reload), are listed from the server with a Stop each - in every practice where they may stop them, named when it is
-  not the page's (`.bulk-going`, `[data-bulk=stopbatch]`). Five more (the lead's D621, each swept by a test): (5) one act
-  at a time - from the press until its answer and its own read, every control of the view is out of use (an upload's
-  own Stop after this file, and the rows it does not carry, apart), the focus on one of them led to the status place,
-  which says which act is sent; a request not answered in 45 s (a file's upload, 3 minutes) is said as not known; (6)
-  every act's outcome and its failure is said in that act's own words in the status place (`#bulkStatus`), always
-  there, kept in sight at the screen's foot, a control the focus moves to scrolled to above it, never under it; (7) a
-  row's controls - its box, Leave out, its readings' dates - follow its
-  state alone: in use while the latest read shows it waiting and no answer to the person's act ended it, back in use the
-  moment a read ends; (8) no refresh draws again a part that holds a control - now no refresh draws anything (A, below);
-  (9) the server records a batch's Stop and refuses its later files, the uploading page stopping on it. And, since the
-  lead's D626 (each swept by a test; (A) replaced the eighth and the moving parts the second and seventh relied on): (A)
-  nothing but the person's own act changes the page's layout - a read draws nothing, inserts, removes, shows, hides or
-  resizes nothing: it writes words only in places whose size never changes (each file's state, each going batch's
-  counts: one line each; the status place, of a fixed size, Show the new list beside it), and nothing scrolls the page;
-  the view's own read is an act like the others (nothing in use until it has drawn the view), and an upload's end draws
-  nothing (its buttons' use set in place, what came of it said in the status place); swept in real Chromium at
-  1280x800 and 390x844 (`tests/test_bulk_layout_browser.py`); (B) every refusal and failure of an act is said in the
-  status place; (C) the server records a batch's Stop for the batch itself, whether or not a file of it is stored yet,
-  and the going card tells each batch apart - its start to the minute, how many files, the first names - each Stop named
-  by its batch, and its answer naming it. A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
-  at run time (its markup is run
-  by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
-  `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
+  one select in use and the rows show it; chosen for each file, the one select is drawn out of use. The page uploads,
+  shows each file's progress in a fixed list and offers Stop - nothing else (the lead's D630): each file's row shows its
+  name, its state shown whole - why it was not uploaded; its date and where it came from (two readings agreed, a third
+  reading chose it, a person, or corrected on the document) - in the room its longest words need from the first draw,
+  its document linked, and a Stop of its own (`[data-bulk=stopfile]`, named "Stop <file>"), in use only while a Stop
+  reaches the file (the server's one Stop of its document); the list is read every 5 s while something moves (each
+  batch in the practice it was started in; marked as polls: never the person's activity; a read applied only when it is
+  the newest asked). The view's upper part is drawn in parts, by the person's acts alone (`#bulkTop` holds
+  `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its buttons `#bulkActions`, every one drawn with the card and in use
+  only while it can act, then its rows - and `#bulkGoing`): Stop after this file (`[data-bulk=stop]`) is in use while
+  the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being read,
+  coded, or held for a paused reading, and says how many it stopped and what it could not. The status place's foot holds
+  the last act's outcome whole (`#bulkStatus`: only an act writes it), a read's news in a line of its own (`#bulkNews`:
+  one short sentence, written only when it changed), how many of the practice's files wait for a person's date
+  (`#bulkNeed`: the way to the documents list showing just those, at its Need your date status) and Show the new list
+  (`[data-bulk=show]`). Of a document it uploaded, the page sends nothing but its Stop: a date the readings could not
+  settle is given on the document's own page (below). Four page-wide principles hold everywhere in `bulk.js` (the lead's D612, each
+  swept by a test): (1) the focus moves only as the direct result of the person's own act - an act whose own control it
+  puts out of use or takes away leads it on (to the status place for an act sent to the server, never a button a second
+  Enter would press; the file chooser after Choose other files; the part's heading otherwise) - never because of a poll
+  or a read, and every focus the page gives passes `preventScroll`; (2) no read draws anything again (A, below), so what
+  the person chose stays as they left it; (3) every Stop is the server's one Stop, of a batch or of a document, each
+  file's outcome said in its own row and in the status place, a refusal in its own words, and a batch with nothing to
+  stop said so in the server's words; (4) the person's batches still going that the page does not hold (a reload,
+  another tab, a sign-in, Choose other files), or holds but whose own card offers no Stop yet, are listed from the
+  server with a Stop each - in every practice where they may stop them, named when it is not the page's (`.bulk-going`,
+  `[data-bulk=stopbatch]`). Five more (the lead's D621, each swept by a test): (5) one act at a time - from the press
+  until its answer and its own read, every control of the view is out of use (an upload's own Stop after this file
+  apart), the focus on one of them led to the status place, which says which act is sent; a request not answered in
+  45 s (a file's upload, 3 minutes) is said as not known; (6) every act's outcome and its failure is said in that act's
+  own words in the status place, kept in sight at the screen's foot (static where the screen is too short for it, at
+  300% and 400% zoom), a control the focus moves to scrolled to above it, never under it; (7) each control follows its
+  state alone - a Stop in use only while a Stop reaches what it stops, an ended batch's Stop out of use and named as it
+  was drawn; (8) now (A); (9) the server records a batch's Stop and refuses its later files, the uploading page
+  stopping on it. The lead's D626: (A) nothing but the person's own act changes the page's layout - a read draws
+  nothing, inserts, removes, shows, hides or resizes nothing: it writes words only in places whose room was set when
+  they were drawn, and nothing scrolls the page; (B) every refusal and failure of an act is said in the status place;
+  (C) the server records a batch's Stop for the batch itself, whether or not a file of it is stored yet, and the going
+  card tells each batch apart - its start to the minute, its practice, how many files - each Stop named by its batch.
+  The lead's D629: (10) every word the page writes is in sight in full - no place scrolls within, clips, cuts or leaves
+  a word to a tooltip; (11) no layout width comes from a text - every grid column can shrink to nothing, every text
+  wraps; (12) of a document it uploaded the page sends nothing but its Stop, so no act of it can send a document's date
+  (structural since D630); (13) every control's accessible name begins with its visible label. Swept in real Chromium
+  (`tests/test_bulk_layout_browser.py`): at 320, 360, 390 and 430 px on phones, 1280x800, and 1280x800 at 300% and
+  400% zoom. A member who cannot upload reads the list without its controls. Every server string is escaped.
+- The document's own page and its date (the lead's D630, the owner's D566): a batch's document whose date the readings
+  settled says on its page where the date came from, with the note's own words, and is corrected there at no charge; one
+  they could not settle (the third reading unsure, or a reading that could not be made) waits there, for a person who
+  reviews in its practice, in a "Needs your date" card (`[data-date-card]`, which `bulk.js` draws into the review
+  column through the registry's part): why it waits; the date a reading suggests filled in with the note's words
+  (nothing for a reading the person stopped: its date is one to pick); the readings' other dates to pick in one click
+  (`[data-card=pick]`), each named by its reading and with what the pages said of its event; a date box (`#needDate`);
+  Code it (`[data-card=code]`), Don't code it (`[data-card=skip]`, never charged) and, where a reading can be made
+  again, Read again (`[data-card=again]`) - each the server's own confirm, leave out or read again (POST
+  /api/bulk/dates, its locks, rules, sentences and access), every control of the card out of use until it is answered,
+  its outcome said whole in the card's status place (`#needStatus`), the page reading the document again once it moved
+  on. One document at a time, never a list: the documents list filters to them (Need your date). These hooks are drawn
+  by `bulk.js` at run time (its markup is run by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not
+  part of section 8's contract, which `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
 - Processing: the page polls the encounter; the member may leave and come back. Stop, Resume and Retry appear only when
   the server offers them (`progress.can_stop`, `can_resume`, `can_retry`).
 - Questions: answering sends every answer at once and starts a new round, which reads the document again with every

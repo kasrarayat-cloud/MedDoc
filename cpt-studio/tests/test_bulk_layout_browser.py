@@ -1,32 +1,86 @@
-"""The bulk upload's page in real Chromium: the lead's D626 (A) - nothing but the person's own act changes the page's
-layout. tests/frontend/bulk_layout_browser.cjs drives the real page (the dev preview server's shell, app.js, billing.js,
-bulk.js and bulk.css; the bulk routes answered by the driver; the page's timers on Playwright's clock) through every read
-the page can meet after the person's acts - an upload's progress and end, its batch's rows moving, the dates to confirm
-changing three ways, a batch going moving, a new one, one ended, a read that fails, another practice, the page's own
-again - and measures every control, row, card and the status place's foot before and after each: none may move, be drawn
-or be taken away, and the page may not scroll (REFUTE-7's R7-PAGE-1, -2, -3, -4, R7-READS-2: a row's change mark, the
-notices, the going card and steady()'s scroll moved what the person was about to press). At 1280x800 and 390x844.
+"""The bulk upload's page, and its "Needs your date" card on a document's own page, in real Chromium: the lead's D626 (A)
+- nothing but the person's own act changes the page's layout - and his D629 rules (10) and (11), on what his D630 left
+(the page uploads, shows each file's progress and offers Stop; a date the readings could not settle is given on its
+document's own page). tests/frontend/bulk_layout_browser.cjs drives the real page (the dev preview server's shell,
+app.js, billing.js, bulk.js and bulk.css; the bulk routes answered by the driver; the page's timers on Playwright's
+clock):
+  LAYOUT - every read the page can meet after the person's acts, with the longest names, counts and sentences: no
+control, row, card, place or the foot moves, is drawn or is taken away, the page never scrolls, and nothing is wider
+than the screen (REFUTE-8's R8-PAGE-1: a going batch's words, of one line, made the view's grid column wider than a
+phone; R8-PAGE-3: a file's state was cut to one line). At 320, 360, 390 and 430 px (touch), 1280x800, and 1280x800 at
+300% and 400% zoom.
+  IN SIGHT - at 320x568, 390x844 and 1280x800 every sentence the page can write in each place (an act's outcome, a
+read's news, a file's state, a going batch's counts, the files that need a date) is seen whole: none scrolls within,
+clips or cuts its words, a place a read writes keeps its size, and the foot stays on the screen (R8-PAGE-2: an act's
+outcome was hidden below a read's news in a place of a fixed height).
+  CARD - the document page of a waiting document as this server serves it (its JSON read here, through the API): its
+card is no wider than the screen at every width and zoom, each of its sentences is seen whole, and its act refused
+moves nothing but its own words.
 
 It is skipped where node or Playwright is not installed, the reason beginning 'no Playwright at' (as
 tests/test_session_news.py's). CPT_STUDIO_PREVIEW_PORT names the preview's port, else the system gives one. Synthetic
 data only; nothing beyond 127.0.0.1."""
 from __future__ import annotations
 
+import ast
 import json
 import os
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
-import unittest
 from pathlib import Path
 
 from django.conf import settings
-from django.test import SimpleTestCase
+from django.utils import timezone
+
+from studio import api, bulk, intake, jobs, models
+from tests.test_bulk_flow import BulkCase
 
 ROOT = Path(settings.BASE_DIR)
 DRIVER = ROOT / 'tests' / 'frontend' / 'bulk_layout_browser.cjs'
-STEPS = 12  # the reads each viewport meets (the driver's own list)
+STEPS = 15  # the reads each layout run meets (the driver's own list)
+LAYOUT = ['320x568x1', '360x740x1', '390x844x1', '430x932x1', '1280x800x1', '427x267x3', '320x200x4']
+SIGHT = ['320x568x1', '390x844x1', '1280x800x1']
+# a reading's words with no place to break, the longest a card shows: its quote and its readings' picks
+LONG_QUOTE = 'Date-of-Service:09/12/2026-signed-electronically-by-the-attending-physician-of-record-at-the-main-campus'
+
+
+def refusals() -> list:
+    """Every sentence the server can answer a batch's file with when it refuses that file on its own - each one a file's
+    row shows whole (the page's own few words stand for a refusal that stops the batch, and for a file the practice
+    already holds): read from the code itself - studio.api's upload and the helpers it calls (an ApiError of 400, 404,
+    409 or 413 that names no bulk stop), studio.intake's and studio.storage's every ValidationError and upload key
+    refusal. A sentence a module holds as a name is read from the module; an f-string is made with the settings."""
+    out = set()
+    modules = {'api': (api, {'encounters', '_batch_membership', '_service_date', '_insurance', '_client_key', '_storable',
+                             '_clean_title', '_require_reviewer'}), 'intake': (intake, None), 'storage': (None, None)}
+    for name, (module, functions) in modules.items():
+        tree = ast.parse((ROOT / 'studio' / f'{name}.py').read_text(encoding='utf-8'))
+        tops = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name in functions] if functions else [tree]
+        for top in tops:
+            for node in ast.walk(top):
+                if not isinstance(node, ast.Call):
+                    continue
+                called = getattr(node.func, 'id', getattr(node.func, 'attr', ''))
+                if called == 'ApiError':
+                    status = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else None
+                    if status not in (400, 404, 409, 413) or len(node.args) < 2 or any(word.arg == 'bulk' for word in node.keywords):
+                        continue
+                    said = node.args[1]
+                elif called in ('ValidationError', 'UploadKeyRefused') and node.args:
+                    said = node.args[0]
+                else:
+                    continue
+                try:
+                    value = eval(compile(ast.Expression(said), name, 'eval'),  # noqa: S307 - the module's own words
+                                 {'settings': settings, 'bulk': bulk, **vars(module or intake)})
+                except Exception:  # an expression of a run's values (str(exc), a join): its words are the others'
+                    continue
+                if isinstance(value, str) and value:
+                    out.add(value)
+    return sorted(out)
 
 
 def _playwright() -> str:
@@ -41,21 +95,50 @@ def _port() -> int:
         return probe.getsockname()[1]
 
 
-class BulkLayoutBrowserTests(SimpleTestCase):
-    """D626 (A), swept in real Chromium: no read moves, draws or takes away anything on the bulk upload's page."""
+class BulkLayoutBrowserTests(BulkCase):
+    """D626 (A), D629 (10) and (11), swept in real Chromium on the page and the document's card (D630)."""
 
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
+    def setUp(self):
+        super().setUp()
         if shutil.which('node') is None:
-            raise unittest.SkipTest('no Playwright at any path: node is not installed')
+            self.skipTest('no Playwright at any path: node is not installed')
         if not (Path(_playwright()) / 'package.json').exists():
-            raise unittest.SkipTest(f'no Playwright at {_playwright()}')
+            self.skipTest(f'no Playwright at {_playwright()}')
 
-    def test_no_read_moves_anything_on_the_page(self):
+    def waiting_document(self) -> dict:
+        """A document of a batch whose readings could not settle its date, as GET /api/encounters/<id> serves it to a
+        reviewer: the referee's pick, the readings' own dates - each with words that have no place to break."""
+        enc = self.uploaded(name='synthetic-card.pdf')
+        models.Job.objects.filter(encounter=enc).update(state=models.Job.CANCELLED)  # no worker here: its read set aside
+        values = dict(enc.user_values)
+        values[bulk.DATE_READ_KEY] = {
+            'source': None, 'reason': 'unsure', 'at': timezone.now().isoformat(timespec='seconds'),
+            'suggested': {'date': '2026-09-12', 'quote': LONG_QUOTE, 'page': 1, 'read': 'c',
+                          'why': 'The visit line names it, and the other reading gave a follow-up appointment.'},
+            'found': [{'date': '2026-07-11', 'quote': LONG_QUOTE.replace('09/12', '07/11'), 'read': 'a'},
+                      {'date': '2026-08-01', 'quote': LONG_QUOTE.replace('09/12', '08/01'), 'read': 'b',
+                       'event': 'a follow-up appointment', 'this_encounter': False}]}
+        models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.NEEDS_DATE, user_values=values)
+        self.assertFalse(jobs.practice_closed(enc.workspace_id))
+        doc = self.client.get(f'/api/encounters/{enc.pk}').json()
+        self.assertEqual((doc['state'], doc['permissions']['can_review'], doc['date_read']['reason']), ('needs_date', True, 'unsure'))
+        self.assertEqual(doc['date_read']['suggested']['quote'], LONG_QUOTE)
+        return doc
+
+    def test_no_read_moves_anything_every_word_is_in_sight_and_the_card_fits(self):
+        doc = self.waiting_document()
         port = _port()
         server = subprocess.Popen(['node', str(ROOT / 'ops' / 'dev_preview_server.cjs'), f'--port={port}'], cwd=ROOT,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as card:
+            json.dump(doc, card)
+        said = refusals()
+        self.assertIn(intake.KEY_OTHER_DOCUMENT, said)
+        self.assertIn(bulk.REFUSED_TEXT, said)
+        self.assertIn('The file is named .pdf but is not a PDF document.', said)
+        self.assertNotIn(bulk.BATCH_PERSON_TEXT, said, 'a refusal that stops the batch (its rows say the page\'s own words)')
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as words:
+            json.dump(said, words)
         try:
             for _ in range(100):  # the preview answers once it listens
                 try:
@@ -63,18 +146,36 @@ class BulkLayoutBrowserTests(SimpleTestCase):
                         break
                 except OSError:
                     time.sleep(0.1)
-            done = subprocess.run(['node', str(DRIVER), f'http://127.0.0.1:{port}'], cwd=ROOT, capture_output=True,
-                                  text=True, timeout=600, check=False)
+            done = subprocess.run(['node', str(DRIVER), f'http://127.0.0.1:{port}', card.name, words.name], cwd=ROOT,
+                                  capture_output=True, text=True, timeout=1200, check=False)
         finally:
             server.terminate()
             server.wait(timeout=10)
+            os.unlink(card.name)
+            os.unlink(words.name)
         lines = done.stdout.splitlines()
         self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
-        results = [json.loads(line.split(' ', 2)[2]) for line in lines if line.startswith('RESULT ')]
-        self.assertEqual([result['viewport'] for result in results], ['1280x800', '390x844'])
-        for result in results:
-            with self.subTest(viewport=result['viewport']):
+        results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
+        runs = {run: [result for result in results if result['run'] == run] for run in ('layout', 'sight', 'card')}
+        self.assertEqual([result['viewport'] for result in runs['layout']], LAYOUT)
+        self.assertEqual([result['viewport'] for result in runs['sight']], SIGHT)
+        self.assertEqual([result['viewport'] for result in runs['card']], LAYOUT)
+        for result in runs['layout']:
+            with self.subTest(run='layout', viewport=result['viewport']):
                 self.assertEqual(result['errors'], [])
                 self.assertEqual(len(result['steps']), STEPS, [step['step'] for step in result['steps']])
-                moved = {step['step']: step['changes'] for step in result['steps'] if step['changes']}
-                self.assertEqual(moved, {}, f'a read changed the page at {result["viewport"]}')
+                self.assertEqual({step['step']: step['changes'] for step in result['steps'] if step['changes']}, {},
+                                 f'a read changed the page at {result["viewport"]}')
+                self.assertEqual({step['step']: step['wide'] for step in result['steps'] if step['wide']}, {},
+                                 f'something is wider than the screen at {result["viewport"]}')
+        for result in runs['sight']:
+            with self.subTest(run='sight', viewport=result['viewport']):
+                self.assertEqual(result['errors'], [])
+                self.assertGreaterEqual(result['checked'], 60)
+                self.assertEqual(result['wrong'], [])
+        for result in runs['card']:
+            with self.subTest(run='card', viewport=result['viewport']):
+                self.assertEqual(result['errors'], [])
+                self.assertEqual(result['reads']['dates'], 1, 'the card\'s act was not sent once')
+                self.assertGreaterEqual(result['checked'], 15)
+                self.assertEqual(result['wrong'], [])

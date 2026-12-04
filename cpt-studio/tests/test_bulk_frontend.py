@@ -31,7 +31,7 @@ BULK_ADDRESSES = {'/api/encounters', '/api/bulk', '/api/bulk/dates'}
 # The shared look's classes the view draws with, so it looks as the dashboard does (styles.css defines each); every
 # other class is the file's own, bulk- prefixed
 SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button', 'primary', 'secondary',
-                  'small-badge', 'form-error', 'empty-state', 'chip'}
+                  'small-badge', 'form-error', 'empty-state', 'chip', 'state-tile'}
 # The two files' budgets, gzipped as WhiteNoise serves them (D-X-71's instrument), set in the open by the bulk upload's
 # first commit: measured there at 10,235 B (bulk.js) and 1,334 B (bulk.css), each given room for the refutation's
 # repairs. Moving one is a change made in the open, with its figures in its commit: bulk.js's moved 12,500 -> 15,000 B
@@ -58,150 +58,95 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # same instrument; and 32,000 -> 31,500 B with repair 7 (REFUTE-7 and the lead's D626: the page static between the
 # person's acts - steady(), the notices, the row's change mark, the batch head and foot, a read's every draw deleted;
 # the page smaller) - 31,209 B with the page's repair (105,847 B raw), 31,303 B at this repair's head (106,148 B raw; its
-# own attack: R7A-1, R7A-2), from 31,435 B at e3b860265 (108,265 B raw).
+# own attack: R7A-1, R7A-2), from 31,435 B at e3b860265 (108,265 B raw). Repair 8 (the lead's D630: the list of dates,
+# its rows, Confirm, Leave out and Read again deleted; each file's Stop and the document's "Needs your date" card added)
+# keeps both budgets, its figures in REPAIR-8.md.
 BUDGETS = {'bulk.js': 31500, 'bulk.css': 2000}
+# the tests of the page's findings and principles that must be declared and pass (repair 8, the lead's D630: those of
+# the former list of dates dropped or moved to the document's card - each named in REPAIR-8.md)
 NAMED_TESTS = (
-    "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
-    "names every file not uploaded",
+    "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it, and each file's row says why it was not uploaded",
     'the upload limit stops the batch with how long to wait, and trying again sends the same files with the same keys',
-    'the person confirms dates and leaves files out in one send; each result is shown; a refused one keeps its date',
-    'the compact list: each document, why it waits, the date the system read filled in, the dates the note labels to '
-    'pick, a date box and Leave out - escaped',
     'a list of another practice than the one the page shows is never drawn',
-    # refutation 1 (D555)
-    "F6 (page): what the list offers is never the reading it refused, and no sentence calls a date it offers another "
-    "event's",
-    "the one click: the date the system read is filled in, and one Confirm sends it with the person's own choices",
     'a batch is bound to the practice it was started in: every file names it, whatever the session says later',
-    "X3: a session that ends mid-batch keeps the batch before the page leaves, and after the sign-in the same files go "
-    "on in the same batch with the same keys, the uploaded ones never sent again",
+    'X3: a session that ends mid-batch keeps the batch before the page leaves, and after the sign-in the same files go on in the same batch with the same keys, the uploaded ones never sent again',
     "X4: the view's own refreshes, every 5 s while its rows move, are marked as polls - never the person's activity (B5)",
-    # refutation 2 (the multi-lens workflow on c0f58795) and the owner's D566
-    'OC4: one Confirm sends only the rows the person had in front of them, never a row a refresh brought in since',
-    'OC4: one Confirm never sends a row the page has not drawn, whichever read answers first',
-    'OC8: Leave out, ticked and then unticked, gives the row back the date a reading suggested',
-    "P-REDRAW: the view's refreshes and the upload never redraw the list of dates to confirm",
     "P-INS: a batch kept through a sign-in sends the insurance its rows show, the same for all or each file's own",
     'L1: a practice closed mid-batch stops the batch: every later file would be refused the same way',
     "P-PERSON (page): a file of another person's batch stops the batch, with nothing to try again",
     'L2: a batch kept for one person survives another person signing in on the same tab',
     "W1: the batch's one-at-a-time answer never says another batch is still being uploaded",
     "a full batch's rest goes as another batch, with the same keys",
-    # my own attack on repair 2 (AT-2)
     "a batch is kept only for the person who started it, never under a second sign-in's name",
-    # refutation 3 (wf_f321f7d2-988): the HIGH, PAGE-1
-    'PAGE-1: a late answer never replaces what the person typed - Confirm sends the date the box shows at the click',
-    'PAGE-1: a late answer never undoes a Leave out the person ticked - Confirm leaves the file out',
-    'PAGE-1: Confirm sends what the rows on the page show, read from the page itself at the click',
-    # refutation 3: the MEDIUMs of the page and the page halves of the others, the LOWs repaired
-    "PAGE-2: the insurance sent is the insurance each row shows - the one select out of use while each file has its own",
-    'PAGE-3: a list that cannot be read keeps the rows drawn, says so above them, and is read again',
+    'PAGE-2: the insurance sent is the insurance each row shows - the one select out of use while each file has its own',
+    'PAGE-3, restated by D630: a read that fails is said in a line of its own and read again - nothing drawn, the page as it was',
     'PAGE-4: Stop after this file is never replaced while the files go, so a press on it is never lost',
-    'PAGE-5 (page): a list that shows fewer documents than wait says so, and reaches the others by their batch',
-    'PAGE-6 (page): a date offered beside the box carries what the pages said of its event',
-    'PAGE-7, restated by D626 (A): the list keeps its place - a read draws nothing above it, and the page never scrolls',
-    "PAGE-8: each row's date box and Leave out are named by their document, and the person's acts keep the focus",
     'PAGE-9: another practice mid-batch leaves the batch on the screen, sending; a batch of another practice is kept',
     'PAGE-10: files chosen after a kept batch is offered go on in it, whether or not their fingerprints match',
-    "PAGE-12: a full batch's first rows keep their state after the rest goes as another batch, and the reads end once "
-    "nothing moves",
+    "PAGE-12: a full batch's first rows keep their state after the rest goes as another batch, and the reads end once nothing moves",
     'PAGE-13: a kept batch taken up again counts only the files it sends',
-    'PAGE-14: a box the person emptied stays empty through Leave out ticked and unticked',
-    'MONEY-1 (page): a file the practice already holds is named, never sent again by itself, and goes again only when '
-    'chosen',
+    'MONEY-1 (page): a file the practice already holds is named, never sent again by itself, and goes again only when chosen',
     'MONEY-3 and MONEY-4: no word of billing says uploads stop where billing refuses nothing',
-    'R3-DATE-2 and Q3-T1 (page): the dates not read are read again in one act, never a row the person answered',
     "Q3-S1 (page): the reads of a batch's dates are stopped in one act from the batch",
-    # my own attack on repair 3
-    'A1: a box that shows no whole date stops the Confirm - nothing is sent as if it were empty',
-    "A2: Leave out ticked and unticked on a row the person never changed keeps no date of theirs - a new suggestion "
-    "shows",
-    'A4: a box that shows a whole date the page cannot send stops the Confirm - never a row skipped unsaid',
-    # refutation 4 (on 56b3c1a36)
-    'R4-PAGE-1: a relist whose read failed is never carried out by a later poll - the row being typed in stays, and the '
-    'page says the list changed',
-    'R4-PAGE-1: "Show the new list" whose read failed leaves the rows as they are until the person asks again',
-    'R4-PAGE-2: Leave out ticked, the list drawn again, Leave out unticked - the box shows the new suggestion, and Confirm '
-    'sends it',
-    'R4-PAGE-3, restated by D626 (A): a drawn row read again with another date keeps the list said changed - the row never drawn again nor marked',
     "R4-PAGE-6: an act whose own control goes puts the focus on what comes next - never the page's body",
-    "R4-PAGE-6: a 5 s read that draws the batch's table again keeps the focus on the link that had it",
+    "R4-PAGE-6: a 5 s read writes the batch's rows in place - the link that has the focus keeps it",
     "R4-PAGE-4: a document a read showed moving, gone since, is said gone - and the reads and the batch's Stop end",
     'R4-PAGE-5: the insurance radio the person chose keeps the focus when its part is drawn again',
-    'R4-PAGE-7: a year typed short as three digits (10/14/202) stops the Confirm as any year not typed whole does',
-    "R4-QUEUE-2 and R4-MONEY-1 (page): the batch's Stop reaches every file still read, coded or held, and says what it "
-    'could not stop',
-    "DATE4-2 (page): a reading whose outcome is unknown says so, and that it is not sent again before an operator's "
-    'check',
-    # my own attack on repair 4
-    "R4A-2: a confirm answered whose list could not be read after it says each row's outcome in place - a refusal is "
-    'never unsaid',
-    "R4A-3: a 5 s read due when the person acts is never asked meanwhile - their own act's read alone draws the list",
-    # refutation 5 and the lead's D612: the findings, then a sweep for each of the four page-wide principles
-    "R5-PAGE-1: a 5 s read never focuses anything - the batch's heading is drawn once, and the page is never scrolled to "
-    'it',
-    "R5-PAGE-2: the batch's Stop keeps what the person typed and ticked in the held rows that stay waiting",
-    'R5-PAGE-3: while a read the person asked for goes, no row is in use - its read draws the list, nothing typed meanwhile can be lost - Show the new list and Confirm',
+    "R4-QUEUE-2 and R4-MONEY-1 (page): the batch's Stop reaches every file still read, coded or held, and says what it could not stop",
+    "R4A-3: a 5 s read due when the person acts is never asked meanwhile - their own act's read alone draws the view",
+    "R5-PAGE-1: a 5 s read never focuses anything - the batch's heading is drawn once, and the page is never scrolled to it",
     'R5-PAGE-4: Upload leads the focus to the status place, never to Stop after this file',
-    "R5-PAGE-5 and R5-READS-5: each refusal of the batch's Stop is said in its own words, in its file's row and in the "
-    'notice',
+    "R5-PAGE-5 and R5-READS-5: each refusal of the batch's Stop is said in its own words in the status place - each file's row says where it stands",
     "R5-READS-1 (page): a coding step already sending is said to be stopping, in the document page's own words",
-    "R5-MONEY-1 (page): the person's batches still going are offered their Stop from the server - after a reload, in a "
-    'new tab, after Choose other files',
+    "R5-MONEY-1 (page): the person's batches still going are offered their Stop from the server - after a reload, in a new tab, after Choose other files",
     'D612 first principle (sweep): every focus() of the page passes preventScroll, and no poll or read moves the focus',
-    "D612 second principle (sweep): no poll, read, Stop or Read again ever draws a touched row again - only the person's "
-    'own Confirm or Show',
-    "D612 third principle (sweep): every Stop the page sends is the server's one Stop of a batch",
-    "D612 fourth principle (sweep): a page that holds no batch rebuilds every going batch's Stop from the server, "
-    'whatever its files do',
-    # my own attack on repair 5 (REPAIR-5.md section 5)
-    'R5A-1: no date box is in use while a Confirm goes - one typed in part, or holding the focus, is never drawn over; the focus goes to the status place, never the body',
+    "D612 third principle (sweep): every Stop the page sends is the server's one Stop - of a batch, or of a file's document (D630)",
+    "D612 fourth principle (sweep): a page that holds no batch rebuilds every going batch's Stop from the server, whatever its files do",
     'R5A-2: a 5 s read never takes away a control, nor the one that holds the focus - and a Stop that reaches nothing is answered by the server, in its words',
-    "R5A-3: the same files chosen again after a reload keep the batch's Stop - the server's, until the batch's own rows "
-    'offer it',
-    "R5A-6: a 5 s read never draws a part again for the person's own choice already shown - the Upload button and the "
-    'select stay under the pointer',
-    # refutation 6 and the lead's D621: the findings, then a sweep for each of the five new principles (the ninth is the
-    # server's: tests/test_bulk_refute6.py)
-    'R6-PAGE-1: the rows a Confirm sends are out of use until it is answered - nothing typed or ticked meanwhile is shown as confirmed',
-    "R6-PAGE-2: while one act is sent every act control is out of use - a Stop during a Confirm, a second batch's Stop, a Confirm during a Stop: none pressed and dropped unsaid",
-    "R6-PAGE-3: a done row's controls are out of use, its readings' dates included - a date picked there never re-opens its box",
-    "R6-PAGE-4: a Stop that fails is said as a Stop, in its own words - with or without a list drawn, from the batch's card or the going card",
-    'R6-PAGE-5: a row read again is back in use the moment its read ends - whether or not it comes back as it was drawn',
+    "R5A-3: the same files chosen again after a reload keep the batch's Stop - the server's, until the batch's own rows offer it",
+    "R5A-6: a 5 s read never draws a part again for the person's own choice already shown - the Upload button and the select stay under the pointer",
+    "R6-PAGE-2: while one act is sent every act control is out of use - a second batch's Stop, Show the new list: none pressed and dropped unsaid",
+    "R6-PAGE-4: a Stop that fails is said as a Stop, in its own words - from the batch's card, a file's row or the going card",
     "R6-PAGE-6: no refresh draws again a part that holds a control - the going card's Stop and the batch card's buttons stay under a press",
     "R6-PAGE-7: no act leaves a busy mark or another act's refusal behind - each act's words replace the last",
-    "R6-MONEY-1 (page): a file refused because its batch was stopped stops the upload, said in the server's words - nothing offered to try again, nothing kept",
+    'R6-MONEY-1 (page): a file refused because its batch was stopped stops the upload, said in its rows - nothing offered to try again, nothing kept',
     "R6-MONEY-2 (page): a batch going in another practice of the person's is offered its Stop, named by its practice - a viewer of this practice included",
     'R6-READS-3 (page): of two batches, the one with nothing to stop is not said beside the files the same Stop stopped - a batch out of reach is',
     "D621 fifth principle (sweep): from every act's press until its answer every control of the view is out of use - an upload's own Stop apart - the status place says which act is sent, and an act not answered in time is said",
     "D621 sixth principle (sweep): every act's outcome and failure is said in its own words, in a status place that is always there",
-    "D621 seventh principle (sweep): a row's controls follow its state alone - none in use on a row done, its readings' dates included; in use again the moment its read ends",
-    # the lead's D626 (A) and (B): the page static between the person's acts, every refusal in the status place
-    "D626 (A) (sweep): nothing but the person's own act changes the page - every 5 s read and every act's read leaves every element, its attributes and its words as they were, but the words of the places of one line and the status place, and nothing scrolls",
+    "D621 seventh principle (sweep): each control follows its state alone - a file's Stop in use only while a Stop reaches the file, a going batch's only while it goes, back in use the moment it does again",
+    "D626 (A) (sweep): nothing but the person's own act changes the page - every 5 s read and every act's read leaves every element, its attributes and its words as they were, but the words of the places a read writes in, and nothing scrolls",
     "D626 (B) (sweep): every refusal of an act - the page's own as much as the server's - is said in the status place",
-    # refutation 7 (the multi-lens workflow on e3b860265)
-    'R7-PAGE-1: a 5 s read that finds a drawn row changed - its suggestion superseded, or gone - leaves every row as drawn: no mark grows a row, a press lands where it was aimed',
-    'R7-PAGE-2: a 5 s read that finds the list changed, or a batch going the card does not show, draws nothing above the list - every Stop where it was, a press on one stops that batch',
-    "R7-PAGE-3: nothing typed in a row is drawn over - the view's own read holds every control until it has drawn the view, and an upload's end draws nothing in the list",
+    'R7-PAGE-2: a 5 s read that finds a batch going the card does not show draws nothing - every Stop where it was, a press on one stops that batch',
+    "R7-PAGE-3: the view's own read holds every control until it has drawn the view, and an upload's end draws nothing",
     "R7-PAGE-6: an upload refused - no file chosen, the documents not attested - is said in the status place, as every act's refusal is",
     "R7-READS-2: in another practice a 5 s read draws nothing - the batch's Stop stays the element it was, and a press on it is sent",
     'R7-PAGE-5: files dropped while an act goes are said once, and still said once it is answered',
     'R7-PAGE-7: Show the new list in another practice, with no batch on the page, says the page is of another practice - never a batch',
-    'R7-PAGE-8: a focused box a read found done takes no typing - and once the focus leaves it, it is out of use, with no read after',
-    'R7-PAGE-9 and R7-MONEY-2 (page): two batches going from one day are told apart - their time, their files, each Stop named by its batch, the answer naming it',
+    'R7-PAGE-8, restated for the controls that remain: a focused Stop a read found out of reach stays in use under the focus - and once the focus leaves it, it is out of use, with no read after',
+    "R7-PAGE-9 and R7-MONEY-2 (page): two batches going from one day are told apart - their time and how many files, never a file's title (R8-MONEY-1), each Stop named beginning with its words, then its batch - the answer naming it",
     "R7-READS-5: in another practice the page stops reading once nothing of the person's batches is read or coded",
     "R7-READS-6 and R7-MONEY-3: once the batch is stopped - by the person's own Stop, or a file refused for it - nothing is offered that its stop would refuse",
-    'R7-MONEY-1: a row whose reading the person stopped is filled in with nothing - a Confirm for another row never sends it, and its suggested date is one to pick',
-    # my own attack on repair 7 (REPAIR-7.md section 5)
-    'R7A-1: what a read says comes first in the status place - never below the fold of its fixed size, under a long outcome',
     'R7A-2: the view opened while its own read fails says so - it never says "Loading…" while nothing loads',
-    # my own attack on repair 6 (REPAIR-6.md section 5)
     'R6A-7: a view drawn anew for another practice while an act went is read once the act ends - never left loading',
     'R6A-6: the buttons an upload draws as it ends are out of use until its own read is answered - a Stop pressed then is not taken unsaid',
-    'R6A-5: a row done elsewhere while its Leave out holds the focus takes no tick - its box stays out of use, so nothing is typed there to go unsent',
     'R6A-1: files dropped while an act goes are not taken - nothing drawn then can be pressed and lost',
-    "R6A-2: while an upload goes, the list's batch choice is out of use - a choice there would ask an act refused unsaid",
-    'R6A-3: a row done elsewhere while its date box holds the focus takes no more typing - and is out of use once the focus leaves',
+    "R8-PAGE-3: each file's state is shown whole - why a file was not uploaded stays in its row after any act, in no tooltip",
+    "R8-PAGE-2: an act's outcome has its own place, shown whole, which no read writes; a read's news is one short line of its own",
+    "R8-PAGE-4 (D629 (13), sweep): every control's accessible name begins with its visible label - the page in each of its states, and the document's card",
+    'R8-READS-1 and R8-READS-2, impossible now (D630; D629 (12) structural): no act of the bulk page sends anything of a document but its one Stop - never a date, a leave out or a read again - and a card sends its own document alone',
+    "R8-PAGE-6: the upload's end leads the focus from its Stop after this file to the status place - never the page's body",
+    'R8-PAGE-7: a read that finds nothing new writes nothing - no live region, no place, is written again with the same words',
+    'R8-PAGE-5: a read refused because CPT Studio was updated says to reload the page - never that it is read again soon',
+    "R8-READS-3: the person's own Stop leaves nothing of the batch kept to go on with, and a Stop refused for access is not taken as one",
+    'R8-READS-5: a going batch whose files a Stop reaches no more has its Stop out of use with its words - and any Stop of it names the batch as drawn',
+    "D630: a file's own Stop is drawn with each file, in use only while a Stop reaches the file, named by the file - and sends the server's one Stop of its document",
+    "D630: the status place says how many files need a date, written in place - and its way to them is the documents list's own filter",
+    "D630: the document's card - why it waits, the suggested date filled in with the note's words, the readings' other dates to pick, a date box, Code it and Don't code it, Read again only where a reading can be made; none for a viewer; a settled date says where it came from",
+    'D630 (R7-MONEY-1, moved): a reading the person stopped is filled in with nothing on its card - its suggested date is one to pick',
+    "D630: the card's acts send its one document - its date, Don't code it, Read again - every control of it out of use until the answer, said whole in the card; a document that moved on is read again by the page",
+    "D630: the card keeps what the person typed across the page's redraws, picks a reading's date into its box, and never sends a date that is not whole (A1, A4, R4-PAGE-7, moved)",
+    'D629 (11) (static): no layout width comes from a text - every grid column can shrink to nothing, every text wraps, no word is cut short or left to a tooltip',
 )
 
 
@@ -227,9 +172,9 @@ class ScriptRuleTests(SimpleTestCase):
         for call in ('fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'EventSource', 'import(', 'importScripts',
                      'Worker('):
             self.assertNotIn(call, script)
-        # the reads (each batch the view sent files in, and the list: one call, the answers applied only when newest -
-        # REFUTE-3's PAGE-1), a file, the dates
-        self.assertEqual(len(re.findall(r'state\.registry\.api\(', script)), 3)
+        # the reads (each batch the view sent files in, and the practice's count and batches going: one call, the answers
+        # applied only when newest - REFUTE-3's PAGE-1), a file, a Stop, and a document card's act (the lead's D630)
+        self.assertEqual(len(re.findall(r'state\.registry\.api\(', script)), 4)
         addresses = set(re.findall(r"""['"`](/[^'"`$\s]*)""", script))
         self.assertEqual(addresses, BULK_ADDRESSES)
 
@@ -267,8 +212,11 @@ class ScriptRuleTests(SimpleTestCase):
         script = source(SCRIPT)
         self.assertIsNone(re.search(r'\son[a-z]+="|\sstyle="|\saction="|formaction|\starget="|javascript:|<script|<iframe'
                                     r'|<object|<embed|<link|<meta', script, re.IGNORECASE))
-        # every address it draws: a document of this practice
-        self.assertEqual({found for found in re.findall(r'href="([^"$]*)', script) if found}, {'#doc/'})
+        # every address it draws: a document of this practice - each one made by docHref, from a UUID
+        self.assertEqual({found for found in re.findall(r'href="([^"$]*)', script) if found}, set())
+        self.assertEqual(re.findall(r'href="\$\{([^}]*)\}', script), ['escapeHtml(target)', 'href'])  # (and controlKey's selector)
+        self.assertEqual(script.count("const docHref = id => (UUID.test(text(id)) ? `#doc/${encodeURIComponent(id)}` : '');"), 1)
+        self.assertEqual(len(re.findall(r'const target = docHref\(', script)), 2)
 
     def test_every_class_is_the_files_own_or_one_of_the_shared_looks_few(self):
         drawn = {name for found in re.findall(r'class="([^"$]*)', source(SCRIPT)) for name in found.split()}
@@ -320,24 +268,24 @@ class StylesheetTests(SimpleTestCase):
         self.assertIsNotNone(padding, 'the sticky status place keeps no focused control clear of it')
         self.assertGreaterEqual(float(padding.group(1)), 10)
 
-    def test_the_places_a_read_writes_in_are_of_one_line_and_never_change_size(self):
-        # D626 (A): a read updates only words in places whose size never changes - each file's state (.bulk-state, in a
-        # table laid out fixed) and each going batch's counts (.bulk-going-now): one line each, never wrapped
+    def test_the_places_a_read_writes_in_keep_the_room_their_words_need_and_show_them_whole(self):
+        # D626 (A) and D629 (10), (11): a read writes only words in places that keep, from the first draw, the room their
+        # longest words need - each file's state (.bulk-state), each going batch's counts (.bulk-going-now), the status
+        # place's news (.bulk-news), the files that need a date (.bulk-need) - every word wrapped and shown whole, none cut
+        # short, scrolled within or left to a tooltip (REFUTE-8's R8-PAGE-2, R8-PAGE-3); the act's outcome (.bulk-status)
+        # whole in a place only an act writes, never of a fixed height (the real sizes: tests/test_bulk_layout_browser.py)
         styles = re.sub(r'/\*.*?\*/', '', source(STYLES), flags=re.S)
-        self.assertRegex(styles, r'\.bulk-table\s*\{[^}]*table-layout:\s*fixed;')
-        rule = re.search(r'\.bulk-state,\s*\.bulk-going-now\s*\{([^}]*)\}', styles)
-        self.assertIsNotNone(rule, 'the places a read writes in are not held to one line')
-        for part in ('display: block', 'overflow: hidden', 'white-space: nowrap', 'text-overflow: ellipsis'):
-            with self.subTest(part=part):
-                self.assertIn(part, rule.group(1))
-        status = re.search(r'\.bulk-status\s*\{([^}]*)\}', styles)  # the status place: a size that never changes
-        self.assertIsNotNone(status)
-        for part in ('height: 4.5em', 'overflow-y: auto'):
-            with self.subTest(part=part):
-                self.assertIn(part, status.group(1))
+        own = [(selector.strip(), body) for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', styles)]
+        for name in ('bulk-state', 'bulk-going-now', 'bulk-news', 'bulk-status'):
+            with self.subTest(place=name):
+                rules = [body for selector, body in own if selector == f'.{name}']
+                self.assertTrue(rules and all('min-height:' in rule for rule in rules), rules)
+                self.assertFalse(any(re.search(r'(?<![-\w])height:|overflow|white-space|text-overflow', rule) for rule in rules), rules)
+        self.assertRegex(styles, r'\.bulk-foot \.bulk-need\s*\{[^}]*min-height:')
         script = source(SCRIPT)
         self.assertIn('class="bulk-state" data-words=', script)
         self.assertIn('class="bulk-going-now" data-going-words=', script)
+        self.assertIn('id="bulkNews" class="bulk-news" role="status"', script)
 
     def test_the_page_shell_loads_both_after_billing(self):
         page = source(ROOT / 'studio' / 'templates' / 'studio' / 'index.html')

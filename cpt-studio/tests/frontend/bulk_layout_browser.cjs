@@ -1,77 +1,182 @@
 'use strict';
-// The lead's D626 (A) in real Chromium (tests/test_bulk_layout_browser.py runs it): nothing but the person's own act
-// changes the bulk upload's page. The real page - the dev preview server's shell, app.js, billing.js, bulk.js and
-// bulk.css - with the bulk routes answered here; the page's timers on Playwright's clock, so each 5 s read is asked at
-// once. After the person's own acts (the view opened, an upload pressed), every read the page can meet - the upload's own
-// progress and end, its batch's rows moving, a row added to the dates to confirm, one superseded, one gone, a batch going
-// moving, a new one, one ended, a read that fails, another practice, the page's own again - is checked: every control,
-// row, card and the status place's foot keeps its box (to half a pixel), nothing is drawn by the read, nothing taken
-// away, and the page does not scroll. At 1280x800 and 390x844. Prints one 'RESULT <viewport> <json>' line a viewport,
-// then 'DONE'. Synthetic data only; nothing beyond 127.0.0.1.
+// The bulk upload's page in real Chromium (tests/test_bulk_layout_browser.py runs it): the lead's D626 (A) - nothing but
+// the person's own act changes the page - and his D629 rules (10) and (11), on the page D630 left: it uploads, shows each
+// file's progress, offers Stop; a date the readings could not settle is given on the document's own page, in the card
+// bulk.js draws there. The real page - the dev preview server's shell, app.js, billing.js, bulk.js and bulk.css - with
+// the bulk routes answered here; the page's timers on Playwright's clock, so each 5 s read is asked at once.
+//   LAYOUT (D626 (A), D629 (11)): after the person's own acts (the view opened, an upload of the longest names, refused
+// the longest ways), every read the page can meet - its rows moving through their longest words, a batch going counted
+// in its longest words, ended, a new one, the files that need a date counted, a read that fails, the server not reached,
+// another practice, the page's own again - is checked: every control, row, card, place and the foot keeps its box (to
+// half a pixel), nothing is drawn or taken away, the page does not scroll, and nothing is wider than the screen. At
+// phone widths 320 to 430 (touch), 1280x800, and 1280x800 at 300% and 400% zoom (a desktop window of 427 and 320 CSS
+// px).
+//   IN SIGHT (D629 (10)): at 320x568, 390x844 and 1280x800, every sentence the page can write in each place - each act's
+// outcome and failure, each read's news, each file's state, each going batch's counts, how many files need a date -
+// written there is seen whole: no place scrolls within, clips or cuts its words; a place a read writes keeps its size;
+// the foot is on the screen.
+//   CARD (``card``: a document page's JSON, as the server serves a document waiting for a person's date): its "Needs your
+// date" card at the same widths and zooms - nothing wider than the screen, each of its sentences seen whole in its
+// place - and its acts' answers move nothing but the card's own words.
+// Prints one 'RESULT <json>' line a run, then 'DONE'. Synthetic data only; nothing beyond 127.0.0.1.
+const fs = require('node:fs');
+const path = require('node:path');
 const { chromium } = require(process.env.CPT_VERIFY_PLAYWRIGHT || '/opt/meddoc-pro/node_modules/playwright');
+const bulk = require(path.join(__dirname, '..', '..', 'studio', 'static', 'studio', 'bulk.js'));
 
 const BASE = process.argv[2];
-const VIEWPORTS = [[1280, 800], [390, 844]];
+const CARD = process.argv[3] ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) : null;
+// every sentence the server can send of a file it refuses on its own (the module reads them from the server's code)
+const REFUSALS = process.argv[4] ? JSON.parse(fs.readFileSync(process.argv[4], 'utf8')) : [];
+// [width, height, touch, zoom]: phones, the desktop, the desktop at 300% and 400%
+const LAYOUT = [[320, 568, true, 1], [360, 740, true, 1], [390, 844, true, 1], [430, 932, true, 1], [1280, 800, false, 1],
+  [427, 267, false, 3], [320, 200, false, 4]];
+const SIGHT = [[320, 568, true, 1], [390, 844, true, 1], [1280, 800, false, 1]];
 const ID = n => `9d2c1f0e-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const BATCH = n => `b0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-// what is measured: every control, every row and card, the going batches, the status place's foot
-// (a file's name is a link once its document is known: its href set in place, its box the same - so every link counts)
-const SELECTOR = '#bulk button, #bulk input, #bulk select, #bulk a, #bulk li[data-pending], #bulk tr[data-entry], '
-  + '#bulk li[data-going], #bulk .card, #bulk .bulk-foot';
+const OTHER = 'fa000000-0000-4000-8000-0000000000ee';
+// what is measured: every control, row, card, the places a read writes in, the foot
+const SELECTOR = '#bulk button, #bulk input, #bulk select, #bulk a, #bulk li[data-entry], #bulk li[data-going], #bulk .card, '
+  + '#bulk .bulk-foot, #bulk .bulk-state, #bulk .bulk-going-now, #bulk .bulk-news, #bulk .bulk-need, #bulk .bulk-status';
+// the longest names a person's files can have: a scanner's, with no place to break; a title with spaces
+const NAMES = ['SCAN_20261204_093015_GASTRO_CONSULT_NOTE_0002_FINAL_SIGNED_COPY.pdf',
+  'Colonoscopy with biopsy and polypectomy follow up visit note for the third quarter review.pdf',
+  'note-3.pdf', 'note-4.pdf', 'note-5.pdf'];
+// the longest sentences the server can send: a file refused on its own (intake's longest), a Stop refused (the batch's
+// own, a practice named at length), a practice's own long name
+const KEY_OTHER = 'This upload key was already used for a different document. Reload the page and upload again.';
+const PRACTICE = 'Synthetic Gastroenterology and Hepatology Associates of the Northern Valley';
+const ROLE_ELSEWHERE = `Your role in ${PRACTICE} no longer lets you stop this file, so nothing more was done.`;
+const WAITS = 'Nothing runs for this document: it waits for its date of service. Choose Don\'t code it on its page to end it.';
+const ACCESS = 'This batch is in a practice where you are no longer a member, so it could not be stopped from here.';
+const PAUSED = 'Reading dates is paused on this installation, so this date was not read again. Press Read again once reading resumes, or enter the date.';
 
-function row(n, changes = {}) {
-  return { id: ID(n), title: `Synthetic note ${n}`, state: 'needs_date', state_label: 'Date of service needed', service_date: null,
+function row(n, state, label, date = {}, more = {}) {
+  return { id: ID(n), title: `Synthetic note ${n}`, state, state_label: label, service_date: null, service_date_corrected: null,
     insurance: 'medicare', created_at: '2026-12-04T09:00:00Z', mine: true,
-    date: { source: null, quote: null, page: null, reads: [], reason: 'unsure', found: [{ date: `2026-07-1${n % 10}`, quote: `Visit 07/1${n % 10}/2026`, read: 'b' }],
-      suggested: { date: `2026-09-1${n % 10}`, quote: `Seen 09/1${n % 10}/2026`, page: 1, read: 'c', why: '' } }, ...changes };
+    date: { source: null, quote: null, page: null, reads: [], reason: null, again: false, checking: false, found: [], suggested: null, ...date }, ...more };
 }
-const batchRow = (n, state, label) => ({ ...row(n), state, state_label: label, date: { source: 'agreed', quote: 'DOS: 09/14/2026', reads: ['a', 'b'] },
-  service_date: state === 'reading_date' ? null : '2026-09-14' });
-const going = (n, reading, coding = 0) => ({ batch: BATCH(n), since: `2026-12-04T0${n}:15:00Z`, files: reading + coding, reading, coding, held: 0,
-  total: reading + coding, names: [`note-${n}a.pdf`, `note-${n}b.pdf`] });
-const pdf = n => ({ name: `synthetic-${n}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(`%PDF-1.4\n% synthetic note ${n}\n%%EOF\n`) });
+const going = (n, reading, coding = 0, held = 0, extra = {}) => ({ batch: BATCH(n), since: `2026-12-04T0${n}:15:00Z`, files: reading + coding + held,
+  reading, coding, held, total: reading + coding + held, ...extra });
+const pdf = (name, n) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(`%PDF-1.4\n% synthetic note ${n}\n%%EOF\n`) });
 
-async function measure(page) {
-  return page.evaluate(selector => {
+// the sentences each place can hold - every one the page can write there, the longest of each shape
+function sentences() {
+  const late = what => bulk.ACTS.stop.late && `The server did not answer within ${bulk.ACT_MS / 1000} seconds, so ${what} is not known. It is read again: check it before you act again.`;
+  const far = { batch: BATCH(9), since: '2026-12-04T09:15:00Z', reading: 150, coding: 49, held: 1, total: 200, workspace: OTHER, practice: PRACTICE };
+  const named = `The batch${bulk.goingName(far, '')}: `;
+  const outcome = [
+    ...['stop', 'show'].flatMap(kind => [bulk.ACTS[kind].none, bulk.ACTS[kind].offline, `${bulk.ACTS[kind].failed} ${ROLE_ELSEWHERE}`, late(bulk.ACTS[kind].late)]),
+    bulk.summaryText(Array.from({ length: 200 }, () => ({ status: 'uploaded' })), false),
+    bulk.summaryText([...Array.from({ length: 199 }, () => ({ status: 'uploaded' })), { status: 'not_uploaded' }], false),
+    `${bulk.summaryText([...Array.from({ length: 199 }, () => ({ status: 'uploaded' })), { status: 'waiting' }], true)} ${bulk.DROP_WAIT}`,
+    `${bulk.summaryText([...Array.from({ length: 199 }, () => ({ status: 'uploaded' })), { status: 'not_uploaded' }], false)} ${bulk.DROP_AFTER}`,
+    `${bulk.STOPPING_TEXT} ${bulk.DROP_WAIT}`, bulk.NONE_CHOSEN, bulk.NOT_ATTESTED, bulk.OPEN_TEXT, bulk.OTHER_PRACTICE, bulk.OTHER_PRACTICE_BUSY,
+    `Stopping the batch${bulk.goingName(far, '')}…`, `Stopping ${NAMES[0]}…`,
+    `${named}150 stopped; 49 stopping: a step already running finishes, nothing after it starts. 1 could not be stopped: ${ROLE_ELSEWHERE} ${ACCESS}`,
+    `${named}${late(bulk.ACTS.stop.late)}`, `${NAMES[0]}: 1 could not be stopped: ${WAITS}`,
+    `This batch: 1 stopped. 199 could not be stopped: ${PAUSED}`,
+  ];
+  const news = [bulk.LIST_OFFLINE, bulk.LIST_FAILED, bulk.NEWS_OUTDATED, bulk.OTHER_PRACTICE, bulk.OTHER_PRACTICE_BUSY, bulk.GOING_NEW];
+  const labels = ['Reading the date of service', 'Questions for you', 'Ready for approval', 'Needs your review', 'Could not finish',
+    'Date of service needed', 'Left out: not coded', 'Earlier review'];
+  const rows = [...new Set(labels.flatMap(label => [
+    bulk.entryWords({ id: ID(1) }, new Map([[ID(1), bulk.readRow(row(1, 'ready', label, { source: 'referee' }, { service_date: '2026-09-28' }))]])),
+    bulk.entryWords({ id: ID(1) }, new Map([[ID(1), bulk.readRow(row(1, 'ready', label, { source: 'agreed' }, { service_date: '2026-09-28', service_date_corrected: '2026-12-28' }))]])),
+    bulk.entryWords({ id: ID(1) }, new Map([[ID(1), bulk.readRow(row(1, 'needs_date', label))]])),
+  ])), bulk.GONE_TEXT, 'Uploaded: Already uploaded in this batch.', 'Uploading…',
+  ...Object.values(bulk.STOP_WHY).map(why => `Not uploaded: ${why}`), `Not uploaded: ${bulk.EARLIER_WHY}`, `Not uploaded: ${KEY_OTHER}`,
+  ...REFUSALS.map(words => `Not uploaded: ${words}`),
+  'Not uploaded: one batch at a time: try again in about 59 minutes'];
+  const counts = [bulk.goingCounts(going(1, 200, 200, 200)), bulk.goingCounts(going(1, 0, 0, 0)), bulk.goingCounts(going(1, 9, 0, 199))];
+  const need = [bulk.needText(null), bulk.needText(0), bulk.needText(1), bulk.needText(1999)];
+  return { outcome, news, rows, counts, need };
+}
+
+async function boxes(page, selector, absolute = false) {
+  return page.evaluate(([sel, whole]) => {
     const out = {};
     let n = 0;
-    for (const el of document.querySelectorAll(selector)) {
+    for (const el of document.querySelectorAll(sel)) {
       const key = `k${n += 1}`;
       el.setAttribute('data-sweep', key);
       const r = el.getBoundingClientRect();
-      out[key] = { what: `${el.tagName}${el.getAttribute('data-bulk') ? `[${el.getAttribute('data-bulk')}]` : ''}${el.id ? `#${el.id}` : ''}`,
-        box: [r.x, r.y, r.width, r.height].map(v => Math.round(v * 2) / 2) };
+      out[key] = { what: `${el.tagName}${el.getAttribute('data-bulk') ? `[${el.getAttribute('data-bulk')}]` : ''}${el.id ? `#${el.id}` : ''}${el.className && typeof el.className === 'string' ? `.${el.className.split(' ')[0]}` : ''}`,
+        box: [r.x, r.y + (whole ? window.scrollY : 0), r.width, r.height].map(v => Math.round(v * 2) / 2) };
     }
-    return { boxes: out, scrollY: window.scrollY };
-  }, SELECTOR);
+    return { boxes: out, scrollY: window.scrollY, whole };
+  }, [selector, absolute]);
 }
 
-async function changes(page, before) {
-  return page.evaluate(([selector, was]) => {
+// what changed since ``before``, and what is wider than the screen or holds more words than it shows
+async function changes(page, before, selector) {
+  return page.evaluate(([sel, was]) => {
     const out = [];
     const seen = new Set();
-    for (const el of document.querySelectorAll(selector)) {
+    for (const el of document.querySelectorAll(sel)) {
       const key = el.getAttribute('data-sweep');
-      const what = `${el.tagName}${el.getAttribute('data-bulk') ? `[${el.getAttribute('data-bulk')}]` : ''}${el.id ? `#${el.id}` : ''}`;
+      const what = `${el.tagName}${el.getAttribute('data-bulk') ? `[${el.getAttribute('data-bulk')}]` : ''}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.split(' ')[0]}` : ''}`;
       if (!key || !was.boxes[key]) { out.push(`${what} drawn by the read`); continue; }
       seen.add(key);
       const r = el.getBoundingClientRect();
-      const box = [r.x, r.y, r.width, r.height].map(v => Math.round(v * 2) / 2);
+      const box = [r.x, r.y + (was.whole ? window.scrollY : 0), r.width, r.height].map(v => Math.round(v * 2) / 2);
       if (box.some((v, i) => Math.abs(v - was.boxes[key].box[i]) > 0.5)) out.push(`${what} moved: [${was.boxes[key].box}] -> [${box}]`);
     }
     for (const key of Object.keys(was.boxes)) if (!seen.has(key)) out.push(`${was.boxes[key].what} taken away by the read`);
-    if (window.scrollY !== was.scrollY) out.push(`the page scrolled: ${was.scrollY} -> ${window.scrollY}`);
+    if (!was.whole && window.scrollY !== was.scrollY) out.push(`the page scrolled: ${was.scrollY} -> ${window.scrollY}`);
     return out;
-  }, [SELECTOR, before]);
+  }, [selector, before]);
 }
 
-async function sweep([width, height]) {
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width, height } });
-  const page = await context.newPage();
+async function wide(page, scope) {
+  return page.evaluate(sel => {
+    const out = [];
+    const width = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > width + 1) out.push(`the page is ${document.documentElement.scrollWidth} px wide on a screen of ${width}`);
+    for (const el of document.querySelectorAll(`${sel}, ${sel} *`)) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.right > width + 1) out.push(`${el.tagName}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.split(' ')[0]}` : ''} ends at ${Math.round(r.right)} of ${width}`);
+      const style = getComputedStyle(el);
+      if (style.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth) out.push(`${el.tagName}.${el.className}: words cut short`);
+    }
+    return [...new Set(out)].slice(0, 12);
+  }, scope);
+}
+
+// a place that holds ``words``: seen whole (nothing scrolled within, clipped or cut); ``keep``: its size unchanged
+async function holds(page, selector, list, keep) {
+  return page.evaluate(([sel, all, same]) => {
+    const out = [];
+    const el = document.querySelector(sel);
+    if (!el) return [`${sel}: not drawn`];
+    const was = el.textContent;
+    const size = el.getBoundingClientRect();
+    for (const words of all) {
+      el.textContent = words;
+      const r = el.getBoundingClientRect();
+      const foot = el.closest('.bulk-foot')?.getBoundingClientRect();
+      const cut = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+      if (cut) out.push(`${sel} cuts ${JSON.stringify(words.slice(0, 60))}: ${el.scrollHeight}/${el.clientHeight}`);
+      if (same && Math.abs(r.height - size.height) > 0.5) out.push(`${sel} changes size (${size.height} -> ${r.height}) for ${JSON.stringify(words.slice(0, 60))}`);
+      if (r.right > document.documentElement.clientWidth + 1) out.push(`${sel} ends off the screen for ${JSON.stringify(words.slice(0, 60))}`);
+      if (foot && (foot.top < -0.5 || foot.bottom > window.innerHeight + 0.5)) out.push(`the foot leaves the screen (${Math.round(foot.top)}..${Math.round(foot.bottom)} of ${window.innerHeight}) for ${JSON.stringify(words.slice(0, 60))}`);
+    }
+    el.textContent = was;
+    return out;
+  }, [selector, list, keep]);
+}
+
+async function context(browser, [width, height, touch, zoom]) {
+  return browser.newContext({ viewport: { width, height }, isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 3 : zoom });
+}
+
+// the page, its routes answered as the server answers them, the state ``S`` changed by each step
+async function bulkPage(browser, viewport) {
+  const ctx = await context(browser, viewport);
+  const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
-  const S = { rows: [1, 2, 3, 4, 5, 6].map(n => row(n)), going: [going(1, 2)], batch: [], practice: null, fail: false, uploads: 0, reads: 0 };
+  const S = { batch: [], going: [going(1, 2)], need: 0, practice: null, fail: '', uploads: 0, reads: 0, home: null };
   await page.clock.install();
   await page.route(u => new URL(u).pathname === '/api/bulk', async route => {
     const url = new URL(route.request().url());
@@ -80,66 +185,154 @@ async function sweep([width, height]) {
         batch: url.searchParams.get('batch'), workspace: url.searchParams.get('workspace') || S.home, going: [] }) });
     }
     S.reads += 1;
-    if (S.fail) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Service unavailable.' }) });
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ documents: S.rows, needs_date: S.rows.length,
-      limit: 200, batch: null, batches: [], workspace: S.practice || S.home, going: S.going }) });
+    if (S.fail === 'offline') return route.abort('internetdisconnected');
+    if (S.fail === 'failed') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Service unavailable.' }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ documents: [], needs_date: S.need,
+      limit: 200, batch: null, workspace: S.practice || S.home, going: S.going }) });
   });
   await page.route(u => new URL(u).pathname === '/api/encounters', async route => {
     if (route.request().method() !== 'POST') return route.continue();
     S.uploads += 1;
-    if (S.uploads === 2) {
-      return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'This file is already among this practice\'s documents (uploaded earlier), so it was not uploaded again.',
-        details: { bulk: 'uploaded_earlier', document: ID(99) } }) });
-    }
-    return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: ID(100 + S.uploads) }) });
+    const answer = {
+      2: [409, { error: 'This file is already among this practice\'s documents (uploaded earlier), so it was not uploaded again.', details: { bulk: 'uploaded_earlier', document: ID(99) } }],
+      3: [409, { error: KEY_OTHER }],
+      4: [409, { error: 'Uploads are paused: what is available is below the price of one document. Ask one of your practice\'s owners to add funds.', details: { billing: 'funds' } }],
+    }[S.uploads] || [201, { id: ID(100 + S.uploads) }];
+    return route.fulfill({ status: answer[0], contentType: 'application/json', body: JSON.stringify(answer[1]) });
   });
-  const result = { viewport: `${width}x${height}`, steps: [], errors };
+  await page.goto(`${BASE}/#bulk`);
+  S.home = await page.evaluate(async () => (await (await fetch('/api/session')).json()).workspace.id);
+  await page.waitForSelector('#bulkFiles:not([disabled])', { timeout: 20000 });  // the view opened: its own read drawn
+  return { ctx, page, errors, S };
+}
+
+async function layout(browser, viewport) {
+  const { ctx, page, errors, S } = await bulkPage(browser, viewport);
+  const result = { run: 'layout', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, steps: [], errors };
   try {
-    await page.goto(`${BASE}/#bulk`);
-    S.home = await page.evaluate(async () => (await (await fetch('/api/session')).json()).workspace.id);
-    await page.waitForSelector('#bulkFiles:not([disabled])', { timeout: 20000 });  // the view opened: its own read drawn
     const step = async (name, change, act) => {
-      const before = await measure(page);
+      const before = await boxes(page, SELECTOR);
       const reads = S.reads;
       change();
       if (act) await act(); else await page.clock.runFor(5000);  // a 5 s read
       for (let i = 0; i < 100 && S.reads === reads; i += 1) await page.waitForTimeout(20);
       await page.waitForTimeout(150);
-      result.steps.push({ step: name, changes: await changes(page, before) });
+      result.steps.push({ step: name, changes: await changes(page, before, SELECTOR), wide: await wide(page, '#bulk') });
     };
-    // the person's act: an upload of three files - measured from its own first draw to its end and its own read
-    await page.setInputFiles('#bulkFiles', [pdf(1), pdf(2), pdf(3)]);
+    // the person's act: an upload of the longest names, refused the longest ways - measured from its own first draw
+    await page.setInputFiles('#bulkFiles', NAMES.map(pdf));
     await page.check('#bulkAttest');
     await page.click('[data-bulk="upload"]');
     await page.waitForTimeout(150);
     await step('the upload\'s progress and end', () => {}, async () => {
-      for (let i = 0; i < 40 && S.uploads < 3; i += 1) await page.clock.runFor(1100);
+      for (let i = 0; i < 40 && S.uploads < 4; i += 1) await page.clock.runFor(1100);
       await page.waitForSelector('[data-bulk="clear"]:not([disabled])', { timeout: 20000 });
     });
-    S.batch = [batchRow(101, 'reading_date', 'Reading the date of service'), batchRow(103, 'reading_date', 'Reading the date of service')];
-    await step('its batch\'s rows read', () => {});
-    await step('its batch\'s rows moving', () => { S.batch = [batchRow(101, 'processing', 'Processing'), batchRow(103, 'awaiting_answer', 'Ready to review')]; });
-    await step('a row added to the dates to confirm', () => { S.rows = [...S.rows, row(7)]; });
-    await step('a drawn row\'s suggestion superseded', () => { S.rows = S.rows.map(r => (r.id === ID(2) ? row(2, { date: { ...row(2).date, suggested: { date: '2026-08-03', quote: 'Seen 08/03/2026', page: 1, read: 'c', why: '' } } }) : r)); });
-    await step('a drawn row gone', () => { S.rows = S.rows.filter(r => r.id !== ID(3)); });
-    await step('a batch going moving', () => { S.going = [going(1, 1, 1)]; });
-    await step('a new batch going', () => { S.going = [going(1, 1, 1), going(2, 3)]; });
-    await step('a batch going ended', () => { S.going = [going(1, 1, 1)]; });
-    await step('a read that fails', () => { S.fail = true; });
-    await step('another practice', () => { S.fail = false; S.practice = 'fa000000-0000-4000-8000-0000000000ee'; });
+    S.batch = [row(101, 'reading_date', 'Reading the date of service')];
+    await step('its batch\'s row read', () => {});
+    await step('its row given a date by a third reading', () => { S.batch = [row(101, 'awaiting_answer', 'Questions for you', { source: 'referee' }, { service_date: '2026-09-28' })]; });
+    await step('its row corrected on the document', () => { S.batch = [row(101, 'ready', 'Ready for approval', { source: 'agreed' }, { service_date: '2026-09-28', service_date_corrected: '2026-12-28' })]; });
+    await step('its row waiting for a person\'s date', () => { S.batch = [row(101, 'needs_date', 'Date of service needed', { reason: 'unsure' })]; });
+    await step('its document gone', () => { S.batch = []; });
+    await step('a batch going counted in its longest words', () => { S.going = [going(1, 200, 200, 200)]; });
+    await step('a drawn batch going ended (its words, its Stop out of use)', () => { S.going = []; });
+    await step('a new batch going', () => { S.going = [going(2, 3, 0, 0, { workspace: OTHER, practice: PRACTICE })]; });
+    await step('the files that need a date counted', () => { S.need = 1; });
+    await step('many files that need a date', () => { S.need = 1999; });
+    await step('a read that fails', () => { S.fail = 'failed'; });
+    await step('the server not reached', () => { S.fail = 'offline'; });
+    await step('another practice', () => { S.fail = ''; S.practice = OTHER; });
     await step('the page\'s own practice again', () => { S.practice = null; });
   } catch (error) {
     errors.push(String(error && error.stack || error));
   } finally {
-    await browser.close();
+    await ctx.close();
+  }
+  return result;
+}
+
+async function sight(browser, viewport) {
+  const { ctx, page, errors, S } = await bulkPage(browser, viewport);
+  const result = { run: 'sight', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, wrong: [], errors };
+  try {
+    // a batch on the page and a batch going drawn: each place there to hold its words
+    await page.setInputFiles('#bulkFiles', NAMES.slice(0, 1).map(pdf));
+    await page.check('#bulkAttest');
+    await page.click('[data-bulk="upload"]');
+    for (let i = 0; i < 20 && S.uploads < 1; i += 1) await page.clock.runFor(1100);
+    await page.waitForSelector('[data-bulk="clear"]:not([disabled])', { timeout: 20000 });
+    S.going = [going(1, 2), going(2, 1)];
+    await page.click('[data-bulk="show"]');  // the person's act draws the batches going
+    await page.waitForSelector('[data-going-words]', { timeout: 20000 });
+    await page.waitForSelector('[data-bulk="show"]:not([disabled])', { timeout: 20000 });
+    const said = sentences();
+    result.wrong.push(...await holds(page, '#bulkStatus', said.outcome, false));
+    result.wrong.push(...await holds(page, '#bulkNews', said.news, true));
+    result.wrong.push(...await holds(page, '[data-words="0"]', said.rows, true));
+    result.wrong.push(...await holds(page, '[data-going-words]', said.counts, true));
+    result.wrong.push(...await holds(page, '#bulkNeed', said.need, true));
+    result.checked = Object.values(said).reduce((n, list) => n + list.length, 0);
+  } catch (error) {
+    errors.push(String(error && error.stack || error));
+  } finally {
+    await ctx.close();
+  }
+  return result;
+}
+
+// the document's own page with ``doc`` (the server's JSON of a document waiting for a person's date), its card; its
+// acts answered refused with the server's longest sentence, so the card stays and says it
+async function card(browser, viewport, doc) {
+  const ctx = await context(browser, viewport);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  const result = { run: 'card', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, wrong: [], errors };
+  const reads = { doc: 0, dates: 0 };
+  await page.route(u => new URL(u).pathname === `/api/encounters/${doc.id}`, route => {
+    reads.doc += 1;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(doc) });
+  });
+  await page.route(u => new URL(u).pathname === '/api/bulk/dates', route => {
+    reads.dates += 1;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: doc.id, outcome: 'refused', error: PAUSED }] }) });
+  });
+  try {
+    await page.goto(`${BASE}/#doc/${doc.id}`);
+    await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
+    result.wrong.push(...await wide(page, '[data-date-card]'));
+    const sel = '[data-date-card], [data-date-card] button, [data-date-card] input, .review-column > *';
+    const before = await boxes(page, sel, true);
+    // a reading's date picked, then Code it pressed: refused, the card's own words alone change (its status place grows;
+    // what is below it on the page - the activity - moves with it, by the person's own act)
+    await page.click('[data-date-card] [data-card="pick"]');
+    await page.click('[data-date-card] [data-card="code"]');
+    await page.waitForFunction(() => document.querySelector('#needStatus')?.textContent.length > 20, null, { timeout: 20000 });
+    await page.waitForTimeout(150);
+    const moved = (await changes(page, before, sel)).filter(words => !/#needStatus|bulk-card|SECTION|activity-log|DETAILS/.test(words));
+    if (moved.length) result.wrong.push(...moved.map(words => `the card's act moved: ${words}`));
+    const said = [...Object.values(bulk.REASONS), bulk.CARD_DATE_TEXT, PAUSED, ...['code', 'skip', 'again'].flatMap(kind => [bulk.ACTS[kind].sending,
+      bulk.ACTS[kind].offline, `${bulk.ACTS[kind].failed} ${ROLE_ELSEWHERE}`])];
+    result.wrong.push(...await holds(page, '#needStatus', said, false));
+    result.wrong.push(...await wide(page, '[data-date-card]'));
+    result.reads = reads;
+    result.checked = said.length;
+  } catch (error) {
+    errors.push(String(error && error.stack || error));
+  } finally {
+    await ctx.close();
   }
   return result;
 }
 
 (async () => {
-  for (const viewport of VIEWPORTS) {
-    const result = await sweep(viewport);
-    console.log(`RESULT ${result.viewport} ${JSON.stringify(result)}`);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const viewport of LAYOUT) console.log(`RESULT ${JSON.stringify(await layout(browser, viewport))}`);
+    for (const viewport of SIGHT) console.log(`RESULT ${JSON.stringify(await sight(browser, viewport))}`);
+    if (CARD) for (const viewport of LAYOUT) console.log(`RESULT ${JSON.stringify(await card(browser, viewport, CARD))}`);
+  } finally {
+    await browser.close();
   }
   console.log('DONE');
 })().catch(error => { console.error(error); process.exitCode = 2; });

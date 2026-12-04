@@ -62,6 +62,8 @@ const STATE_LABELS = {
   needs_review: 'Needs your review', ready: 'Ready for approval', reviewed: 'Reviewed', no_codes: 'No codes found',
   earlier: 'Earlier review',
 };
+// The documents list's filter: every state, and the bulk upload's documents that need a person's date (D630)
+const FILTER_LABELS = { ...STATE_LABELS, needs_date: 'Need your date' };
 const STATE_TONES = { ready: 'green', reviewed: 'green', awaiting_answer: 'amber', needs_review: 'amber', failed: 'amber' };
 // The states that wait on a member: questions to answer, codes to review or to approve.
 const QUEUE_STATES = new Set(['awaiting_answer', 'needs_review', 'ready']);
@@ -1362,7 +1364,7 @@ const state = {
   // release 3 (R3-16): page memory, wiped at every end (forgetPicks)
   picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null,
   // release 4: the documents list's filter and sort; the registry's views and session listeners
-  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [],
+  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [], parts: [],
 };
 
 function uiState(overrides = {}) {
@@ -1438,7 +1440,7 @@ function listAddress(name, view = null) {
   if (name !== 'documents') return base;
   const chosen = record(view);
   const params = [];
-  if (lookup(STATE_LABELS, chosen.state, null) !== null) params.push(`state=${encodeURIComponent(chosen.state)}`);
+  if (lookup(FILTER_LABELS, chosen.state, null) !== null) params.push(`state=${encodeURIComponent(chosen.state)}`);
   if (LIST_SORTS.includes(chosen.sort) && chosen.sort !== LIST_SORTS[0]) params.push(`sort=${encodeURIComponent(chosen.sort)}`);
   return params.length ? `${base}&${params.join('&')}` : base;
 }
@@ -1497,7 +1499,7 @@ function listDescription(name, count, view = null) {
   if (name === 'queue') {
     return count ? `${count === 1 ? 'One document waits' : `${count} documents wait`} on you: questions to answer, or codes to review or approve.` : 'No document waits on you for an answer or a decision.';
   }
-  const status = name === 'documents' ? lookup(STATE_LABELS, record(view).state, null) : null;
+  const status = name === 'documents' ? lookup(FILTER_LABELS, record(view).state, null) : null;
   return `${plural(count, 'synthetic document', 'synthetic documents')} ${status === null ? 'in this workspace' : `with the status ${status}`}.`;
 }
 
@@ -1512,7 +1514,7 @@ function inviteMarkup(rows) {
 // The documents list's status filter (J7's state).
 function stateFilter(view = null) {
   const chosen = record(view).state || '';
-  const options = [['', 'Every status'], ...Object.entries(STATE_LABELS)]
+  const options = [['', 'Every status'], ...Object.entries(FILTER_LABELS)]
     .map(([value, label]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
   return `<select id="stateFilter" class="state-filter" aria-label="Status">${options}</select>`;
 }
@@ -1995,7 +1997,7 @@ function activityLog(doc, ui = {}) {
 
 function reviewColumn(doc, ui = {}) {
   const bar = codesOf(doc).length || exportOffered(doc) ? reviewBar(doc) : '';
-  return `${progressPanel(doc, ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
+  return `${progressPanel(doc, ui)}${state.parts.map(part => { try { return String(part(doc)); } catch { return ''; } }).join('')}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
 }
 
 // The whole review page. The right column, the heading and the quoted passages are redrawn on their own after a read
@@ -2702,7 +2704,7 @@ async function loadFinished(serial) {
 
 function setListView(change) {
   const next = { ...state.listView, ...change };
-  if (lookup(STATE_LABELS, next.state, null) === null) next.state = '';
+  if (lookup(FILTER_LABELS, next.state, null) === null) next.state = '';
   if (!LIST_SORTS.includes(next.sort)) next.sort = LIST_SORTS[0];
   if (next.state === state.listView.state && next.sort === state.listView.sort) return;
   state.listView = next;
@@ -5000,6 +5002,8 @@ function registry() {
   return Object.freeze({
     api: registryApi, session: () => state.session, onSession, registerView, slot,
     toast: message => { if (!state.leaving) toast(String(message ?? '')); }, confirm: confirmAsk,
+    // D630: a document page's part another script draws, and its read again
+    part: part => { if (typeof part === 'function') state.parts.push(part); }, refresh: () => refreshDocument(),
   });
 }
 
@@ -5877,7 +5881,7 @@ if (typeof module === 'object' && module.exports) {
     reviewHeading, viewerPanel, quotesPanel, progressSteps, progressPanel, questionsPanel, answersPanel, codeRow,
     codesSection, notesPanel, activityLog, reviewColumn, reviewView, reportItem, exportOptions, uploadForm, renderKey,
     viewerKey, api, sendAnswers, submitReview, handleDecision, progressAction, onClick, onInput, showQuote, state,
-    STATE_LABELS, CODE_STATUSES, DECISIONS, ACTION_BUTTONS, PHASES, PHASE_TITLES, STEP_KEYS, STEP_LABELS, PROGRESS_ACTIONS,
+    STATE_LABELS, FILTER_LABELS, CODE_STATUSES, DECISIONS, ACTION_BUTTONS, PHASES, PHASE_TITLES, STEP_KEYS, STEP_LABELS, PROGRESS_ACTIONS,
     INSURANCE_CHOICES, QUEUE_STATES, OUTDATED_TEXT, CHANGED_TEXT, UNITS_NOT_GIVEN, MODIFIERS_NOT_GIVEN, CLIENT_HEADER,
     CLIENT_VERSION, MAX_ANSWER_CHARS, CONVERTED_NOTE, REVIEW_AGAIN, MADE_HOLD_MS, LOADING_LATEST_TEXT, loadDocument, refreshDocument,
     findPassages, characterSpans, pageCharacters, pageText, overprintCopies, characterPieces, quoteEdges, foldedOccurrences,
