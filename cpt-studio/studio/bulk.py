@@ -652,14 +652,23 @@ def confirm(membership, user, items) -> list:
 def stop_batch(batch, user, practices) -> list:
     """The batch's Stop ({batch, stop}): stop_document for each of its files a Stop still reaches (_reachable), oldest
     first, in the batch's own practice (one of the person's), each with the person's membership there - one answer a
-    file, each decided under its own lock (a file that ended meanwhile is told so). A page rebuilt after a reload has
-    the batch from the server (going), not from the tab (REFUTE-5's R5-MONEY-1)."""
-    files = _reachable(Encounter.objects.select_related('workspace').filter(
+    file, each decided under its own lock (a file that ended meanwhile is told so); a batch with no such file, one
+    answer for the batch ({batch, outcome: 'refused', error}). A page rebuilt after a reload has the batch from the
+    server (going), not from the tab (REFUTE-5's R5-MONEY-1)."""
+    files = list(_reachable(Encounter.objects.select_related('workspace').filter(
         workspace_id__in=practices, destroyed_at__isnull=True, **{f'user_values__{BATCH_KEY}': str(batch)})).order_by(
-        'created_at', 'pk')
+        'created_at', 'pk')[:settings.BULK_FILES_PER_BATCH])  # every file a batch takes (R5A-5: not one read's cut)
+    if not files:
+        # a Stop that reaches no file is answered for the batch, in the one Stop's words (my own attack on repair 5,
+        # R5A-4: it answered nothing, and the page said nothing of the Stop pressed): nothing of it runs - or what runs of
+        # it is in a practice where the person is no longer a member, where their Stop ends with their role
+        elsewhere = _reachable(Encounter.objects.filter(
+            created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True,
+            **{f'user_values__{BATCH_KEY}': str(batch)}).exclude(workspace_id__in=practices)).exists()
+        return [{'batch': str(batch), 'outcome': 'refused', 'error': ERRORS['access' if elsewhere else 'nothing_to_stop']}]
     members = {}
     out = []
-    for encounter in files[:LIST_LIMIT]:
+    for encounter in files:
         if encounter.workspace_id not in members:
             members[encounter.workspace_id] = models.Membership.objects.filter(
                 user=user, workspace_id=encounter.workspace_id, active=True).first()

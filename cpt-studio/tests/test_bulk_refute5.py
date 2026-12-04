@@ -154,9 +154,12 @@ class OneStopTests(StopCase):
                             got = ((answers[0].get('outcome'), answers[0].get('error') or answers[0].get('note'))
                                    if answers else None)
                     if door == 'batch' and expected[name][0] == 'refused':
-                        # the batch's Stop answers for the files it still reaches: of one with nothing to stop it says
-                        # nothing (no file of it is stopped, and none told a sentence that is not its own)
-                        self.assertEqual((got, calls[before:]), (None, []))
+                        # the batch's Stop answers for the files it still reaches (none told a sentence that is not its
+                        # own): of a batch with nothing to stop it says so, for the batch, and stops nothing (my own
+                        # attack on repair 5, R5A-4 - this pin said nothing was answered at all, and the page then said
+                        # nothing of the Stop pressed)
+                        self.assertEqual((got, calls[before:]), (('refused', NOTHING_TO_STOP), []))
+                        self.assertEqual(answers[0].get('batch'), doc.user_values['batch'])
                         continue
                     self.assertEqual(got, expected[name])
                     self.assertEqual(calls[before:], [str(doc.pk)], 'a door that did not go through stop_document')
@@ -466,3 +469,50 @@ class EarlierSentenceTests(StopCase):
         self.assertEqual(refused.status_code, 409)
         self.assertNotIn('once more', refused.json()['error'], 'said of a document never coded')
         self.assertEqual(refused.json()['error'], bulk.UPLOADED_EARLIER_TEXT)
+
+
+# --- my own attack on repair 5 (REPAIR-5.md section 5) ------------------------------------------------------------------
+
+class EmptyBatchStopTests(StopCase):
+    """R5A-4 (my own attack): a batch's Stop that reached no file answered nothing ({"results": []}), so the page said
+    nothing of the Stop the person pressed - a Stop drawn from the page's last read, the batch ended since, or one kept
+    under the person's focus (R5A-2). It is answered for the batch now, in the one Stop's words: nothing of it runs -
+    or, its files running in a practice where the person is no longer a member, that their role ends it there. And
+    R5A-5: the batch's Stop reaches every file a batch takes, not one read of the list's cut."""
+
+    def test_a_batch_s_stop_that_reaches_no_file_says_so_for_the_batch(self):
+        self.pay(4000)
+        doc = self.make_batch(1)[0]
+        batch = doc.user_values['batch']
+        self.use(b.DateCoder(b.answered(NOT_FOUND), view=b.unseen()))
+        self.run_dates()  # it waits for its date: nothing of the batch runs
+        answers = self.confirm([{'batch': batch, 'stop': True}]).json()['results']
+        self.assertEqual(answers, [{'batch': batch, 'outcome': 'refused', 'error': NOTHING_TO_STOP}])
+        unknown = str(uuid.uuid4())
+        self.assertEqual(self.confirm([{'batch': unknown, 'stop': True}]).json()['results'],
+                         [{'batch': unknown, 'outcome': 'refused', 'error': NOTHING_TO_STOP}])
+
+    def test_a_batch_running_where_the_person_is_no_longer_a_member_is_said_so(self):
+        person = self.reviewer
+        models.Membership.objects.create(user=person, workspace=self.other_ws, role=models.Membership.REVIEWER)
+        doc = self.uploaded(b.note('B NOTE (synthetic)', 'Seen in clinic.'), batch=uuid.uuid4(),
+                            workspace=self.other_ws.pk)
+        batch = doc.user_values['batch']
+        models.Membership.objects.filter(user=person, workspace=self.other_ws).update(active=False)
+        answers = self.confirm([{'batch': batch, 'stop': True}]).json()['results']
+        self.assertEqual(answers, [{'batch': batch, 'outcome': 'refused', 'error': bulk.ERRORS['access']}],
+                         'a batch still read is said to have nothing running')
+        self.assertTrue(Job.objects.filter(encounter=doc, state=Job.QUEUED).exists(), 'a Stop out of reach stopped it')
+
+    @override_settings(BULK_FILES_PER_BATCH=3)
+    def test_the_batch_s_stop_reaches_every_file_a_batch_takes_whatever_one_list_read_names(self):
+        """R5A-5 (my own attack): the batch's Stop took its files at the list's own cut (LIST_LIMIT, the documents one read
+        names), not at what a batch takes (settings.BULK_FILES_PER_BATCH): equal today (200 and 200), but a batch larger
+        than one read of the list had its first files stopped, the rest read, coded and charged, under "N stopped"."""
+        self.pay(4000)
+        docs = self.make_batch(3)  # all three still read for their date
+        with mock.patch.object(bulk, 'LIST_LIMIT', 2):
+            answers = self.confirm([{'batch': docs[0].user_values['batch'], 'stop': True}]).json()['results']
+        self.assertEqual(sorted(answer['id'] for answer in answers if answer['outcome'] == 'stopped'),
+                         sorted(str(doc.pk) for doc in docs), answers)
+        self.assertFalse(Job.objects.filter(encounter__in=docs, state__in=(Job.QUEUED, Job.RUNNING)).exists())

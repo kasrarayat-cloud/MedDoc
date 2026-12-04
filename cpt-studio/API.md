@@ -288,8 +288,8 @@ Stop, an expired queue) is first moved to `needs_date`.
 An automated account is refused `403` (REFUTE-2's A1: these are the dates the reads could not settle).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
 "stop": true} | {"batch", "stop": true}]}` (1 to 200, each id and batch once) -> `200 {"results": [{"id", "outcome":
-"started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "error"?, "note"?, "billing"?}],
-"workspace"}`. A person who reviews in no practice of theirs is refused `403`; else each item is judged in its own
+"started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "error"?, "note"?, "billing"?} |
+{"batch", "outcome": "refused", "error"}], "workspace"}`. A person who reviews in no practice of theirs is refused `403`; else each item is judged in its own
 document's practice (REFUTE-5's R5-ACCESS-1). Each item is judged on its own, the person's membership
 read again for it under its row lock (an owner's change mid-confirm stops the items after it: REFUTE-3's R3-ACCESS-2):
 a date (a real day, not later than tomorrow UTC, not before 2000) settles a document waiting in `needs_date` and
@@ -299,7 +299,10 @@ never coded, its billing hold ended; Read again has a document whose reads were 
 an operator's reconcile - the others made around it, and after the reconcile it too; refused while a hold stands - its
 documents are read again by themselves once it is released, the reads the hold refused sent again by that release:
 REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop is the one Stop of every door - this one, the
-batch's `{batch, stop}` (one result a file of the batch a Stop still reaches) and the document's own
+batch's `{batch, stop}` (one result a file of the batch a Stop still reaches; a batch with none, one result for the
+batch, `{"batch", "outcome": "refused", "error"}`: "Nothing is running to stop.", or - its files running in a
+practice where the person is no longer a member - the role's sentence; my own attack on repair 5, R5A-4: it answered
+nothing, and the page said nothing of the Stop pressed) and the document's own
 `POST /api/encounters/<id>/stop` - each decided under the document's row lock, so a hold's release or a read's end
 landing at that moment is met as it is (`bulk.stop_document`: D612's third principle; REFUTE-5's R5-READS-2 and
 R5-MONEY-2): it stops whatever still runs for the file, or would by itself (`stopped`): its date read (it waits for the

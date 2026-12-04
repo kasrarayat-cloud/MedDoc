@@ -696,7 +696,8 @@ REFUTE-4's DATE4-2). A hold standing when a date is read sends the document to t
 refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1). A file still read
 for its date offers its Stop (Q3-S1), and so does one held for a paused reading (`bulk.held`: its page says the release
 reads and codes it by itself - REFUTE-4's R4-MONEY-1); the batch's Stop stops every file of it still read, coded or
-held (`bulk.stop_batch`, its files by `bulk._reachable`: R4-QUEUE-2). Every Stop - the document's page, the batch's,
+held (`bulk.stop_batch`, its files by `bulk._reachable`: R4-QUEUE-2; a batch with none is answered for the batch, in
+the same sentences - R5A-4). Every Stop - the document's page, the batch's,
 the API's - is one function, `bulk.stop_document`, deciding under the document's row lock from the row read under it,
 with one set of sentences (D612's third principle; REFUTE-5's R5-READS-2 and R5-MONEY-2: a release's re-read landing
 between an unlocked look and the lock was answered "nothing to stop" and then coded and charged); a test sweeps the
