@@ -229,7 +229,8 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
          'required': ('ANTHROPIC_API_KEY',), 'optional': ('ANTHROPIC_WORKSPACE_ID',)}
 # Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
 # container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT - and, from
-# D572, the specialty check's switch (SPECIALTY_CHECK), a fifth written the same way.
+# D572, the specialty check's switch (SPECIALTY_CHECK), a sixth written the same way (release 4.1's CMS_FACTS the
+# fifth).
 FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
                         'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
                         'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES',
@@ -283,7 +284,7 @@ FEATURE_SPECIALTIES = ('all',)
 # declaration; ops/test_install_cms_facts.py and ops/test_install_release3.py pin it.
 CMS_FACTS = 'checker'
 # D572 (the owner's direction; the build specification DESIGN.md 9.1.2): the specialty check, given as
-# FEATURE_SETTINGS_ENV names it to every container the four above are given (runtime_env, through feature_settings_env)
+# FEATURE_SETTINGS_ENV names it to every container the five above are given (runtime_env, through feature_settings_env)
 # and recorded among an app receipt's 'features'. 'on': a document that looks like another specialty, or that the
 # check cannot tell, stops before coding and is never charged until a person at the practice chooses Code it.
 # cptstudio/settings.py's default stays 'off' whatever this says (D-X-41); 'record' (checked and recorded, never
@@ -3408,8 +3409,8 @@ def billing_settings_env(mode=None, price=None) -> dict[str, str]:
 
 
 def feature_settings_env() -> dict[str, str]:
-    """{'CPT_STUDIO_<name>': value} of the five feature settings - release 3's four and release 4.1's CMS_FACTS
-    (FEATURES-SPEC R3-1, D-R41-5; FEATURE_SETTINGS_ENV names them):
+    """{'CPT_STUDIO_<name>': value} of the six feature settings - release 3's four, release 4.1's CMS_FACTS and D572's
+    SPECIALTY_CHECK (FEATURES-SPEC R3-1, D-R41-5, D572; FEATURE_SETTINGS_ENV names them):
     the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
     its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
     (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
@@ -3432,8 +3433,8 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), the five feature settings
-    (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), the six feature settings
+    (FEATURE_SETTINGS_ENV names them; FEATURE_SPECIALTIES comma-separated) and the two owner
     figures (CODING_FIGURES, at the revision's settings values). Release 4: every container is given billing's mode
     (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env:
     this revision's, or ``price``, an earlier revision's own, which only a switch-back gives)."""
@@ -3460,7 +3461,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
-    values.update(feature_settings_env())  # the five feature settings, given wherever the effort is (R3-1, D-R41-5)
+    values.update(feature_settings_env())  # the six feature settings, wherever the effort is (R3-1, D-R41-5, D572)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
@@ -6495,7 +6496,7 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the five settings this switch starts
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the six settings this switch starts
     # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
     # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
     # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
@@ -8048,9 +8049,9 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the five settings the new pair was started with, by environment name,
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the six settings the new pair was started with, by environment name,
     # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
-    # coder's mode and effort; the post-check reads the same five names from the running containers. The receipt of a
+    # coder's mode and effort; the post-check reads the same six names from the running containers. The receipt of a
     # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
     features = feature_settings_env()
     # Release 4 (S0-1, S0-2): billing's mode and the price the new pair was started with, by environment name, from the
@@ -8399,7 +8400,7 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the five settings this switch-back
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the six settings this switch-back
     # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
     # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
     # before B2 started nothing and records none

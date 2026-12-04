@@ -136,7 +136,9 @@ class SwitchTests(unittest.TestCase):
         self.assertEqual(install.CMS_FACTS, 'checker')
         self.assertEqual(install.FEATURE_SETTINGS_ENV['cms_facts'], 'CPT_STUDIO_CMS_FACTS')
         self.assertEqual(install.feature_settings_env()['CPT_STUDIO_CMS_FACTS'], 'checker')
-        self.assertEqual(len(install.FEATURE_SETTINGS_ENV), 5)
+        # the fifth of six since the merge of 2026-12-04: D572's SPECIALTY_CHECK is the sixth
+        self.assertEqual(list(install.FEATURE_SETTINGS_ENV).index('cms_facts'), 4)
+        self.assertEqual(len(install.FEATURE_SETTINGS_ENV), 6)
 
     def test_every_container_runtime_env_writes_is_given_it_once(self):
         for kwargs in ({}, {'coding': 'live'}, {'billing': 'enforce'}):
@@ -420,11 +422,12 @@ class RunbookTests(unittest.TestCase):
         self.assertIn('`--cms-facts-dir <abs>`', rows[phases.index('`cms-facts`')])
 
     def test_the_feature_settings_procedure_counts_every_setting_the_installer_writes(self):
-        # round 2's R2-INST-4: the installer writes FEATURE_SETTINGS_ENV's keys (five since D-R41-5); the procedure a
-        # settings change is declared and post-checked by counts them all, so none passes unnoticed
+        # round 2's R2-INST-4: the installer writes FEATURE_SETTINGS_ENV's keys (five since D-R41-5, six since D572's
+        # SPECIALTY_CHECK); the procedure a settings change is declared and post-checked by counts them all, so none
+        # passes unnoticed
         words = {3: 'three', 4: 'four', 5: 'five', 6: 'six'}
         count = len(install.FEATURE_SETTINGS_ENV)
-        self.assertEqual(count, 5)
+        self.assertEqual(count, 6)
         text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
         start = text.index("## Release 3's features: on, off, and a specialty added")
         section = ' '.join(text[start:text.index('\n## ', start + 1)].split())
