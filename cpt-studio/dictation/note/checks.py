@@ -533,7 +533,7 @@ class Item:
     id: str
     section: str
     sentences: list
-    origin: str = 'writer'                              # writer, move, answer (a fact's own item), gap
+    origin: str = 'writer'                              # writer, answer (a fact's own item), gap
 
 
 @dataclass
@@ -788,23 +788,6 @@ class Evaluation:
             item.sentences.pop(index)
             if sentence.kind == DICTATED:
                 self.removed[edit_id] = set(sentence.positions)
-        elif kind == 'move':
-            item, index, sentence = self._sentence_or_fail(op.get('sentence'))
-            item.sentences.pop(index)
-            if op.get('item'):
-                found = self.find_item(op['item'])
-                if found is None:
-                    raise Unreadable('replay')
-                target = found[2]
-            else:
-                section = op.get('section')
-                if section not in self.sections:
-                    raise Unreadable('replay')
-                target = Item(id=f'n{edit_id}', section=section, sentences=[], origin='move')
-                self.sections[section].append(target)
-            ids = [each.id for each in target.sentences]
-            before = op.get('before')
-            target.sentences.insert(ids.index(before) if before in ids else len(ids), sentence)
         elif kind == 'delete_item':
             found = self.find_item(op.get('item'))
             if found is None:
@@ -976,11 +959,10 @@ class Evaluation:
         for fact in self.template.facts:
             if fact['scope'] == 'note':
                 items = ['']
-            else:  # every live item is a finding, but an item made for a note fact's answer, until a sentence of
-                # his own or of the dictation moves into it (then its finding's questions are asked too)
+            else:  # every live item is a finding, but an item made for a note fact's answer (it holds his answer only:
+                # D622 took `move` out of the note's acts, the one way another sentence could enter it)
                 items = [item.id for item in self.sections.get(fact['section'], ())
-                         if self._live(item) and (item.origin != 'answer'
-                                                  or any(s.origin != 'answer' for s in item.sentences))]
+                         if self._live(item) and item.origin != 'answer']
             for item_id in items:
                 slot = (fact['key'], item_id)
                 answers = by_slot.get(slot, [])
@@ -1727,26 +1709,6 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         except OpRefused:
             raise OpRefused('keep_own') from None
         return 'edit', {'op': 'keep_own', 'sentence': sentence.id, 'text': text}
-    if kind == 'move':
-        _exact(raw, ('op', 'sentence'), ('item', 'section', 'before'))
-        _, _, sentence = _sentence(evaluation, raw['sentence'])
-        stored = {'op': 'move', 'sentence': sentence.id}
-        if ('item' in raw) == ('section' in raw):
-            raise OpRefused('shape')
-        if 'item' in raw:
-            found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None
-            if found is None:
-                raise OpRefused('missing')
-            stored['item'] = found[2].id
-            if 'before' in raw:
-                if raw['before'] not in [each.id for each in found[2].sentences] or raw['before'] == sentence.id:
-                    raise OpRefused('missing')
-                stored['before'] = raw['before']
-        else:
-            if raw['section'] not in evaluation.template.section or 'before' in raw:
-                raise OpRefused('missing')
-            stored['section'] = raw['section']
-        return 'edit', stored
     if kind == 'delete_item':
         _exact(raw, ('op', 'item'))
         found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None

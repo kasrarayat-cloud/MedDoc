@@ -405,18 +405,31 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
     def sign(self, dictation):
         return self.post(dictation, 'sign', {'shown_sha256': self.detail(dictation)['review']['shown_sha256']})
 
-    def test_attack_lc1a_a_checked_line_moved_under_another_finding_is_checked_again_before_it_signs(self):
+    def test_attack_lc1a_a_checked_line_can_no_longer_be_moved_under_another_finding(self):
+        # LC1-A's two moves (a hand-built request; the page sends none) are refused since D622: the note takes no move
+        from dictation.note import compose
         dictation = self.made()
         (a, [a1]), (b, [b1]), (c, [c1]) = self.findings(dictation)
         self.act(dictation, {'op': 'fact', 'fact': 'finding_treatment', 'item': b, 'answer': 'not_done'})
         self.act(dictation, {'op': 'delete', 'sentence': c1})
         self.assertEqual(self.checked(dictation)['line_check']['state'], 'done')
-        self.act(dictation, {'op': 'move', 'sentence': b1, 'item': c})
-        self.act(dictation, {'op': 'move', 'sentence': a1, 'item': b})  # the line now under "trimmed with a shaver"
-        review = self.detail(dictation)['review']
-        self.assertEqual(review['line_check']['state'], 'needed', 'where a line stands is part of what was checked')
-        self.assertEqual(self.sign(dictation).json()['details']['refusal'], 'check_lines')
-        self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())
+        for op in ({'op': 'move', 'sentence': b1, 'item': c}, {'op': 'move', 'sentence': a1, 'item': b}):
+            response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+            self.assertEqual((response.status_code, response.json()['details']['refusal']), (409, 'shape'))
+        self.assertEqual(self.findings(dictation), [(a, [a1]), (b, [b1]), (c, [])], 'nothing moved')
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done')
+
+    def test_round4_d622_a_move_request_is_refused_and_creates_no_note_edit(self):
+        from dictation.note import compose
+        dictation = self.made()
+        (a, [a1]), (b, _), _ = self.findings(dictation)
+        before = dm.NoteEdit.objects.filter(draft__dictation=dictation).count()
+        for op in ({'op': 'move', 'sentence': a1, 'item': b}, {'op': 'move', 'sentence': a1, 'section': 'ebl'}):
+            response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+            self.assertEqual(response.status_code, 409, response.content[:300])
+            self.assertEqual(response.json()['details']['refusal'], 'shape')
+        self.assertEqual(dm.NoteEdit.objects.filter(draft__dictation=dictation).count(), before, 'no edit written')
+        self.assertEqual(self.findings(dictation)[0], (a, [a1]))
 
     def test_attack_lc1b_a_contradiction_once_found_stays_open_when_the_note_comes_back_to_an_earlier_checked_text(self):
         from dictation.note import compose

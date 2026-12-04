@@ -229,20 +229,6 @@ CASES = [
     ('keep as your own in its own item', 'keep_own', 'own', lambda i, e: [_choice_op(e, f'n2:{i.s4b}', 'keep_own')], None),
     ('keep as your own in another section', 'keep_own', 'section', lambda i, e: [_choice_op(e, f'n2:{i.s7b}', 'keep_own')],
      None),
-    ('move into its own item', 'move', 'own', lambda i, e: [{'op': 'move', 'sentence': i.s6, 'item': i.f1}],
-     lambda i, e: [{'op': 'move', 'sentence': i.s6, 'item': i.f3}]),
-    ('move out of its own item', 'move', 'own', lambda i, e: [{'op': 'move', 'sentence': i.s4, 'item': i.f3}],
-     lambda i, e: [{'op': 'move', 'sentence': i.s4, 'item': i.f1, 'before': i.s4b}]),
-    ('move between other items', 'move', 'item', lambda i, e: [{'op': 'move', 'sentence': i.s6, 'item': i.f2}],
-     lambda i, e: [{'op': 'move', 'sentence': i.s6, 'item': i.f3}]),
-    ('move between sections', 'move', 'section', lambda i, e: [{'op': 'move', 'sentence': i.s7, 'item': i.add}],
-     lambda i, e: [{'op': 'move', 'sentence': i.s7, 'item': i.sed, 'before': i.s7b}]),
-    ('move into the gap line\'s section (its "Not documented." goes), and back', 'move', 'section',
-     lambda i, e: [{'op': 'move', 'sentence': i.s8, 'section': 'impression'}],
-     lambda i, e: [{'op': 'move', 'sentence': i.s8, 'item': i.add, 'before': i.s3dup}]),
-    ('move into the section line\'s section', 'move', 'section',
-     lambda i, e: [{'op': 'move', 'sentence': i.s7, 'item': i.ind}],
-     lambda i, e: [{'op': 'move', 'sentence': i.s7, 'item': i.sed, 'before': i.s7b}]),
     ('delete another item whole', 'delete_item', 'item', lambda i, e: [{'op': 'delete_item', 'item': i.f3}], None),
     ('delete its own item whole (the line goes with it)', 'delete_item', 'own',
      lambda i, e: [{'op': 'delete_item', 'item': i.f1}], None),
@@ -288,7 +274,7 @@ CASES = [
 # where each act kind can be made, as the review offers it: a gap is a section's; Keep it in, Keep as your own and a
 # typed field have the places the fixture gives them; a line's own Keep or Remove is the line's answer, swept below
 PLACES = {'edit': {'own', 'item', 'section'}, 'delete': {'own', 'item', 'section'}, 'keep_own': {'own', 'section'},
-          'move': {'own', 'item', 'section'}, 'delete_item': {'own', 'item', 'section'}, 'place': {'own', 'section'},
+          'delete_item': {'own', 'item', 'section'}, 'place': {'own', 'section'},
           'fact_typed': {'own', 'item', 'section'}, 'fact_one_click': {'own', 'item', 'section'}, 'gap': {'section'},
           'field': {'header'}, 'decide': {'section'}, 'line_keep': {'item'}, 'line_remove': {'item'}}
 
@@ -302,9 +288,14 @@ class FoundContradictionStaysTests(SweepMixin, SimpleTestCase):
             made.setdefault(kind, set()).add(place)
         self.assertEqual(made, PLACES)
         # every act the note route takes is in the sweep (validate_op's kinds; Keep and Remove of the line itself below)
-        self.assertEqual({'edit', 'delete', 'keep_own', 'move', 'delete_item', 'place', 'fact', 'gap', 'field', 'decide',
+        self.assertEqual({'edit', 'delete', 'keep_own', 'delete_item', 'place', 'fact', 'gap', 'field', 'decide',
                           checks.KEEP_LINE, checks.REMOVE_LINE},
                          {kind.split('_one')[0].split('_typed')[0] for kind in PLACES})
+
+    def test_d622_the_note_takes_no_move(self):
+        session, ids = base()
+        for op in ({'op': 'move', 'sentence': ids.s3, 'item': ids.f2}, {'op': 'move', 'sentence': ids.s8, 'section': 'impression'}):
+            self.assertEqual(session.refused(op), 'shape')
 
     def test_every_act_anywhere_then_a_check_that_agrees_then_its_undoing_leaves_every_found_contradiction_open(self):
         for name, _kind, _place, act, undo in CASES:

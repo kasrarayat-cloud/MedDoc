@@ -497,8 +497,9 @@ class HoldTests(PartitionMixin, SimpleTestCase):
                        {'op': 'delete', 'sentence': sentence_id}, {'op': 'keep_own', 'sentence': sentence_id}):
                 self.assertEqual(session.refused(op), 'held', op)
         self.assertEqual(session.refused({'op': 'delete_item', 'item': 'i2'}), 'held')
-        moved = session.do({'op': 'move', 'sentence': 's2', 'section': 'impression'})  # moving stays allowed
-        self.assertEqual(moved.holds, {'s1': ['2:3'], 's2': ['2:3']})
+        # D622 (the lead's decision before round 5): the note takes no move at all - refused as an act it does not take
+        self.assertEqual(session.refused({'op': 'move', 'sentence': 's2', 'section': 'impression'}), 'shape')
+        self.assertEqual(session.evaluation().holds, {'s1': ['2:3'], 's2': ['2:3']})
 
     def test_keep_as_own_of_a_held_sentence_not_found_is_refused_until_the_entry_is_decided(self):
         session = ns.Session(ns.answer({'procedure': [[S(src('S1', 'There was'), src('S1', 'perforation.'),
@@ -611,8 +612,7 @@ class PartitionPropertyTests(PartitionMixin, SimpleTestCase):
                             self.assertEqual(session.refused(op), 'held')
                     else:
                         options += [{'op': 'delete', 'sentence': sentence.id},
-                                    {'op': 'edit', 'sentence': sentence.id, 'text': 'Typed sentence.'},
-                                    {'op': 'move', 'sentence': sentence.id, 'section': 'impression'}]
+                                    {'op': 'edit', 'sentence': sentence.id, 'text': 'Typed sentence.'}]
                 for item in evaluation.open:
                     if item['kind'] == 'used_twice':
                         for holder in item['sentences']:
@@ -802,7 +802,7 @@ class FactTests(SimpleTestCase):
         self.assertEqual(self.reasons(evaluation)[('indication_type', '')], 'fact_not_in_note')
         self.assertEqual(self.reasons(evaluation)[('sedation_time', '')], 'found_elsewhere')
 
-    def test_a_finding_moved_into_a_note_facts_answer_item_has_its_questions_asked(self):
+    def test_d622_no_sentence_enters_a_note_facts_answer_item_so_its_questions_are_never_a_findings(self):
         template = json.loads(json.dumps(ns.COLONOSCOPY))
         template['facts'].append({'key': 'polyp_count', 'kind': 'quality', 'scope': 'note', 'section': 'findings',
                                   'ask': 'How many polyps?', 'label': 'Polyps found'})
@@ -813,10 +813,11 @@ class FactTests(SimpleTestCase):
         session = ns.Session(raw, ['A polyp in the sigmoid.'], template=template)
         session.do({'op': 'fact', 'fact': 'polyp_count', 'item': '', 'answer': 'typed', 'text': 'One polyp.'})
         self.assertNotIn(('lesion_site', 'n1'), self.reasons(session.evaluation()))  # an answer is not a finding
-        after = session.do({'op': 'move', 'sentence': 's1', 'item': 'n1'})
-        reasons = self.reasons(after)
-        self.assertEqual((reasons[('lesion_site', 'n1')], reasons[('lesion_action', 'n1')]),
-                         ('not_checked', 'not_checked'))
+        # D622: a move - the one way another sentence could enter an answer's item - is refused, so it stays an answer
+        self.assertEqual(session.refused({'op': 'move', 'sentence': 's1', 'item': 'n1'}), 'shape')
+        reasons = self.reasons(session.evaluation())
+        self.assertNotIn(('lesion_site', 'n1'), reasons)
+        self.assertEqual(reasons[('lesion_site', 'i1')], 'dictated')
 
     def test_deleting_a_finding_keeps_every_other_items_answers_on_their_own_items(self):
         raw = ns.answer({'findings': [[S(src('S1', 'A polyp in the sigmoid.'))], [S(src('S2', 'A cyst in the rectum.'))]]},
