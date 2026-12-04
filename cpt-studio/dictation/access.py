@@ -60,11 +60,16 @@ def may_dictate(membership) -> bool:
     return user.actor_kind == User.HUMAN and user.is_active
 
 
+def switch_rows(workspace):
+    """The practice switch's rows of ``workspace`` (its pk, or an OuterRef to one), the latest first: the ONE reading of
+    the switch - practice_on reads it, and so does the dictation loop's claim (worker.claim_next, the verifier's V2).
+    Rows are append-only and written one at a time by an operator's ruled act, so the highest id is the latest."""
+    return DictationAccess.objects.filter(workspace_id=workspace).order_by('-id')
+
+
 def practice_on(workspace_id) -> bool:
-    """Whether the practice's latest DictationAccess row says on; no row is off. Rows are append-only and written one
-    at a time by an operator's ruled act, so the highest id is the latest."""
-    latest = DictationAccess.objects.filter(workspace_id=workspace_id).order_by('-id').values_list('on', flat=True)[:1]
-    return list(latest) == [True]
+    """Whether the practice's latest DictationAccess row says on (switch_rows); no row is off."""
+    return list(switch_rows(workspace_id).values_list('on', flat=True)[:1]) == [True]
 
 
 def on_for(membership) -> bool:

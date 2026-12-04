@@ -70,7 +70,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, close_old_connections, connection, transaction
-from django.db.models import Case, Q, Value, When
+from django.db.models import Case, OuterRef, Q, Subquery, Value, When
 from django.utils import timezone
 
 from studio import audit, security_events
@@ -216,7 +216,12 @@ def claim_next(now=None):
     a time, the switch and the closed-practice rule hold for every candidate alike."""
     now = now or timezone.now()
     with transaction.atomic():
-        candidates = list(Job.objects.select_for_update(skip_locked=True).filter(state=Job.QUEUED)
+        # the verifier's V2 (round 5's D5FAIL-5): the queued work of a practice whose switch is off is never a candidate
+        # - read through the switch's one reading (access.switch_rows) - so it never heads the batch and stalls every
+        # practice's younger work; on_for still decides each claim below. Only the job rows are locked (of=self).
+        switch = Subquery(access.switch_rows(OuterRef('dictation__workspace_id')).values('on')[:1])
+        candidates = list(Job.objects.select_for_update(skip_locked=True, of=('self',)).filter(state=Job.QUEUED)
+                          .annotate(switch_on=switch).filter(switch_on=True)
                           .order_by(Case(When(kind=Job.CHECK_LINES, then=Value(0)), default=Value(1)), 'created_at', 'id')
                           [:CLAIM_BATCH])
         for job in candidates:

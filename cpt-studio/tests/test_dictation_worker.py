@@ -1094,3 +1094,39 @@ class CommandTests(WorkerCase):
             call_command('dictation_reconcile', '--run-id', str(run.pk), '--reason-file',
                          self.reason('a second reconcile of the run'), '--by', 'Synthetic Operator',
                          stdout=io.StringIO())
+
+
+@override_settings(DICTATION='on')
+class SwitchedOffWorkNeverHeadsTheClaimTests(TestCase):
+    """The verifier's V2 (round 5's D5FAIL-5 lens; laneINT2/MERGE-MAIN-2.md): the queued work of a practice whose switch
+    is off is never a candidate of the claim - read through the switch's one reading, dictation.access.switch_rows - so
+    twenty of it, older than anything else, never fill the claim's batch and stall every practice's younger work.
+    on_for still decides each claim. Fails first on a9405df8 (laneINT2/merge-main/ff3): the claim answered None."""
+
+    def queue(self, membership, kind, *, ago):
+        state = dm.Dictation.REVIEW if kind == dm.DictationJob.CHECK_LINES else dm.Dictation.TRANSCRIBING
+        dictation = ds.dictation(membership, state=state)
+        job = dm.DictationJob.objects.create(dictation=dictation, kind=kind, state=dm.DictationJob.QUEUED, params={},
+                                             requested_by=membership.user)
+        dm.DictationJob.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(seconds=ago))
+        return job
+
+    def test_twenty_queued_jobs_of_a_switched_off_practice_never_stall_another_practices_younger_work(self):
+        for kind in (dm.DictationJob.TRANSCRIBE, dm.DictationJob.CHECK_LINES):
+            with self.subTest(kind=kind):
+                dm.DictationJob.objects.all().delete()
+                off_practice = ds.practice('Synthetic practice switched off')
+                _user, off_member = ds.reviewer(off_practice)
+                stalled = [self.queue(off_member, kind, ago=3600 - n) for n in range(worker.CLAIM_BATCH)]
+                ds.set_access(off_practice, False)  # an operator's act after his doctors queued their work
+                on_practice = ds.practice('Synthetic practice switched on')
+                _other, on_member = ds.reviewer(on_practice)
+                younger = self.queue(on_member, dm.DictationJob.TRANSCRIBE, ago=60)
+                claimed = worker.claim_next()
+                self.assertIsNotNone(claimed, 'the switched-off practice\'s work stalled the claim')
+                self.assertEqual(claimed.pk, younger.pk)
+                self.assertEqual(set(dm.DictationJob.objects.filter(pk__in=[job.pk for job in stalled])
+                                     .values_list('state', flat=True)), {dm.DictationJob.QUEUED}, 'it stays queued')
+                ds.set_access(off_practice, True)  # switched on again: its work is claimed again, oldest first
+                again = worker.claim_next()
+                self.assertIn(again.pk, [job.pk for job in stalled])
