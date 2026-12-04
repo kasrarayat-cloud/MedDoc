@@ -51,8 +51,11 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # from the server; and its own attack's R5A-1..6: a date box typed in part, a control a refresh would take from under
 # the focus, the batch's Stop kept after its files are chosen again, a choice shown in place) - 27,060 B at the paused
 # WIP c1b49d027 (recorded there as 26,995 B, a figure taken before its last edits), 28,237 B at this repair's head, from
-# 25,187 B at f04c61a0c, WhiteNoise's own gzip.
-BUDGETS = {'bulk.js': 29000, 'bulk.css': 2000}
+# 25,187 B at f04c61a0c, WhiteNoise's own gzip; and 29,000 -> 32,000 B with repair 6 (REFUTE-6 and the lead's D621: one
+# act at a time with its timeout and its own words in a status place always there, a row's controls following its state,
+# no refresh drawing a part that holds a control - the batch's table and the going card written in place) - 30,926 B
+# with the page's repair, from 28,237 B at fdc035415, the same instrument.
+BUDGETS = {'bulk.js': 32000, 'bulk.css': 2000}
 NAMED_TESTS = (
     "a batch uploads one file at a time; a file refused on its own does not stop it; billing's refusal stops it and "
     "names every file not uploaded",
@@ -134,9 +137,8 @@ NAMED_TESTS = (
     "R5-PAGE-1: a 5 s read never focuses anything - the batch's heading is drawn once, and the page is never scrolled to "
     'it',
     "R5-PAGE-2: the batch's Stop keeps what the person typed and ticked in the held rows that stay waiting",
-    'R5-PAGE-3: a slow read the person asked for is never drawn over a row they touched meanwhile - Show the new list and '
-    'Confirm',
-    "R5-PAGE-4: Upload leads the focus to the batch's heading, never to Stop after this file",
+    'R5-PAGE-3: while a read the person asked for goes, no row is in use - its read draws the list, nothing typed meanwhile can be lost - Show the new list and Confirm',
+    'R5-PAGE-4: Upload leads the focus to the status place, never to Stop after this file',
     "R5-PAGE-5 and R5-READS-5: each refusal of the batch's Stop is said in its own words, in its file's row and in the "
     'notice',
     "R5-READS-1 (page): a coding step already sending is said to be stopping, in the document page's own words",
@@ -149,14 +151,28 @@ NAMED_TESTS = (
     "D612 fourth principle (sweep): a page that holds no batch rebuilds every going batch's Stop from the server, "
     'whatever its files do',
     # my own attack on repair 5 (REPAIR-5.md section 5)
-    'R5A-1: a date box typed in part from empty - its first digits fire no input event - or holding the focus, is never '
-    "drawn again by the Confirm's relist",
-    'R5A-2: a 5 s read never takes away the control that holds the focus - its part waits for the focus to leave it, and '
-    'a Stop pressed there is answered by the server',
+    'R5A-1: no date box is in use while a Confirm goes - one typed in part, or holding the focus, is never drawn over; the focus goes to the status place, never the body',
+    'R5A-2: a 5 s read never takes away a control, nor the one that holds the focus - and a Stop that reaches nothing is answered by the server, in its words',
     "R5A-3: the same files chosen again after a reload keep the batch's Stop - the server's, until the batch's own rows "
     'offer it',
     "R5A-6: a 5 s read never draws a part again for the person's own choice already shown - the Upload button and the "
     'select stay under the pointer',
+    # refutation 6 and the lead's D621: the findings, then a sweep for each of the five new principles (the ninth is the
+    # server's: tests/test_bulk_refute6.py)
+    'R6-PAGE-1: the rows a Confirm sends are out of use until it is answered - nothing typed or ticked meanwhile is shown as confirmed',
+    "R6-PAGE-2: while one act is sent every act control is out of use - a Stop during a Confirm, a second batch's Stop, a Confirm during a Stop: none pressed and dropped unsaid",
+    "R6-PAGE-3: a done row's controls are out of use, its readings' dates included - a date picked there never re-opens its box",
+    "R6-PAGE-4: a Stop that fails is said as a Stop, in its own words - with or without a list drawn, from the batch's card or the going card",
+    'R6-PAGE-5: a row read again is back in use the moment its read ends - whether or not it comes back as it was drawn',
+    "R6-PAGE-6: no refresh draws again a part that holds a control - the going card's Stop and the batch card's buttons stay under a press",
+    "R6-PAGE-7: no act leaves a busy mark or another act's refusal behind - each act's words replace the last",
+    "R6-MONEY-1 (page): a file refused because its batch was stopped stops the upload, said in the server's words - nothing offered to try again, nothing kept",
+    "R6-MONEY-2 (page): a batch going in another practice of the person's is offered its Stop, named by its practice - a viewer of this practice included",
+    'R6-READS-3 (page): of two batches, the one with nothing to stop is not said beside the files the same Stop stopped - a batch out of reach is',
+    "D621 fifth principle (sweep): from every act's press until its answer every control of the view is out of use - an upload's own Stop apart - the status place says which act is sent, and an act not answered in time is said",
+    "D621 sixth principle (sweep): every act's outcome and failure is said in its own words, in a status place that is always there",
+    "D621 seventh principle (sweep): a row's controls follow its state alone - none in use on a row done, its readings' dates included; in use again the moment its read ends",
+    'D621 eighth principle (sweep): no refresh draws again a part that holds a control - every control before a 5 s read is the same element after it, its words written in place',
 )
 
 

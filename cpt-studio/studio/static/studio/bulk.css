@@ -60,6 +60,9 @@
 .bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
 .bulk-restored { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft, #f2f4ee); }
 .bulk-restored p { margin: 0 0 8px; font-size: .9375rem; }
+/* the status place (D621's sixth principle): always there; once it says something, kept in sight at the screen's foot */
+.bulk-status:not(:empty) { position: sticky; bottom: 0; z-index: 2; margin: 14px 0 0; padding: 10px 14px;
+  border: 1px solid var(--line, #dfe3d8); border-radius: 10px; background: var(--paper, #fff); font-size: .9375rem; }
 @media (max-width: 640px) {
   .bulk-pending-row { grid-template-columns: minmax(0, 1fr); }
   .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 14px;

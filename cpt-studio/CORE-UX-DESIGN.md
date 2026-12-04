@@ -180,7 +180,17 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   said in its own row of the batch and in the notice, a refusal in its own words, and a batch with nothing to stop
   said so in the server's words; (4) the person's batches still going that the page does not hold (a reload, another
   tab, a sign-in, Choose other files), or holds but whose own card offers no Stop yet (the same files chosen again after
-  a reload), are listed from the server with a Stop each (`.bulk-going`, `[data-bulk=stopbatch]`). A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
+  a reload), are listed from the server with a Stop each - in every practice where they may stop them, named when it is
+  not the page's (`.bulk-going`, `[data-bulk=stopbatch]`). Five more (the lead's D621, each swept by a test): (5) one act
+  at a time - from the press until its answer and its own read, every control of the view is out of use (an upload's
+  own Stop after this file, and the rows it does not carry, apart), the focus on one of them led to the status place,
+  which says which act is sent; a request not answered in 45 s (a file's upload, 3 minutes) is said as not known; (6)
+  every act's outcome and its failure is said in that act's own words in the status place (`#bulkStatus`), always
+  there, kept in sight at the screen's foot; (7) a row's controls - its box, Leave out, its readings' dates - follow its
+  state alone: in use while the latest read shows it waiting and no answer to the person's act ended it, back in use the
+  moment a read ends; (8) no refresh draws again a part that holds a control - the batch's table, its buttons, the going
+  card, Show the new list: a refresh writes their words in place, and draws only a part with no control (its words, or
+  an empty part); (9) the server records a batch's Stop and refuses its later files, the uploading page stopping on it. A member who cannot upload reads the list without its controls. Every server string is escaped. These hooks are drawn by `bulk.js`
   at run time (its markup is run
   by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not part of section 8's contract, which
   `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
