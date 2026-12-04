@@ -82,7 +82,9 @@ class ContractTests(unittest.TestCase):
             'id', 'title', 'created_at', 'updated_at', 'state', 'state_label', 'permissions', 'document', 'context',
             'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports', 'activity',
             # release 3 (R3-15)
-            'diagnoses', 'service_date_corrected', 'can_correct_date']))
+            'diagnoses', 'service_date_corrected', 'can_correct_date',
+            # the bulk upload (the lead's D630): a batch's document's date - where it came from, or why it waits
+            'date_read']))
 
     def test_the_tools_name_the_servers_current_client_build(self):
         version = literal(APP / 'studio' / 'client_contract.py', 'VERSION')

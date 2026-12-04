@@ -501,8 +501,9 @@ class AgentConfirmTests(r.CustomerCase, TestCase):
         enc.refresh_from_db()
         self.assertEqual(enc.state, bulk.NEEDS_DATE)
         agent = self.client_for(self.agent)
-        listed = next(row for row in agent.get('/api/bulk').json()['documents'] if row['id'] == str(enc.pk))
-        pick = listed['date']['suggested']['date']
+        # the pick where it is shown since the lead's D630: the document's own page (its "Needs your date" card)
+        pick = agent.get(f'/api/encounters/{enc.pk}').json()['date_read']['suggested']['date']
+        self.assertEqual(pick, '2026-09-16')
         confirmed = agent.post('/api/bulk/dates', data=json.dumps({'items': [{'id': str(enc.pk), 'service_date': pick}]}),
                                content_type='application/json')
         enc.refresh_from_db()

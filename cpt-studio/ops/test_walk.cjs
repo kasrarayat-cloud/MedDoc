@@ -69,6 +69,9 @@ const FOUND_USED = RELEASE3 && Object.prototype.hasOwnProperty.call(CONTRACT.enc
 const J7_ROUND = ['icd10', 'date_correction'].filter(key => Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.round.keys, key));
 const R3_ROUND = () => ({ ...(RELEASE3 ? { automatic: false } : {}), ...(FOUND_USED ? { found_used: 0 } : {}),
   ...Object.fromEntries(J7_ROUND.map(key => [key, false])) });
+// THE BULK UPLOAD (the lead's D630): and its date_read once the contract lists it - null, as the server serves a document
+// of a single upload
+const BULK_DATE = Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys, 'date_read');
 const ACK = 'I reviewed this code against the document.';
 
 function scratch() {
@@ -123,6 +126,7 @@ function encounter(overrides = {}) {
     notes: ['The indication is not stated.'], readiness: { draft: true, approved: false, blockers: ['No code is approved.'] },
     reports: [], activity: [],
     ...(RELEASE3 ? { diagnoses: [], service_date_corrected: null, can_correct_date: false } : {}),
+    ...(BULK_DATE ? { date_read: null } : {}),
     ...overrides,
   };
 }
