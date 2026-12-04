@@ -42,8 +42,9 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # screen of a letter and of a waiting note, and an item's Write it again among more than two templates - 88 tests run;
 # 101 since repair 2's fifteen, laneINT2/REVIEW-REPAIR-2.md: round 2's page findings; 112 since its own attack's eight
 # and the three its self-review found; 116 since repair 3's D609 four, laneINT2/REVIEW-REPAIR-3.md; 122 since its six
-# of round 3's page findings; 130 since its own attack's eight - 132 tests run)
-MIN_DECLARED = 130
+# of round 3's page findings; 130 since its own attack's eight - 132 tests run; 140 since repair 4's ten,
+# laneINT2/REVIEW-REPAIR-4.md: round 4's page findings and the sweeps of D619's principles (3), (4) and (5) - 142 run)
+MIN_DECLARED = 140
 NAMED_TESTS = (
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',

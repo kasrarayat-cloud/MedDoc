@@ -44,9 +44,7 @@ class PageBrowserTests(walk.DictationWalkTests):
                 kind, _, rest = line.rstrip('\n').partition(' ')
                 if kind == 'ASK':
                     question = json.loads(rest)
-                    if question['ask'] == 'writing':
-                        dm.Dictation.objects.filter(pk=question['id']).update(state=dm.Dictation.WRITING)
-                    run.stdin.write('{}\n')
+                    run.stdin.write(json.dumps(self.answer(question)) + '\n')
                     run.stdin.flush()
                 elif kind == 'RESULT':
                     result = json.loads(rest)
@@ -62,12 +60,36 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual(result.pop('errors'), [], 'the page raised no error')
         return result
 
+    def answer(self, question) -> dict:
+        """What only the test can do, asked by the driver: move a dictation on; (repair 4) run the queued check of its lines
+        on lane W's run_job (replay: every line agrees), age that check past the bound with no thread taking it up, read
+        what the server holds."""
+        from tests import dictation_line_check as lc
+        from datetime import timedelta
+        rows = dm.Dictation.objects.filter(pk=question.get('id'))
+        if question['ask'] == 'writing':
+            rows.update(state=dm.Dictation.WRITING)
+        elif question['ask'] == 'run_check':
+            return {'job': lc.run_queued(rows.get())}
+        elif question['ask'] == 'age_check':
+            dm.DictationJob.objects.filter(dictation_id=question['id'], kind=dm.DictationJob.CHECK_LINES,
+                                           state=dm.DictationJob.QUEUED).update(created_at=timezone.now() - timedelta(minutes=3))
+        elif question['ask'] == 'server':
+            found = rows.first()
+            return {'exists': found is not None, 'state': found.state if found else '',
+                    'lines': (compose.review_payload(found) or {}).get('line_check', {}).get('state', '')
+                    if found is not None and found.state == dm.Dictation.REVIEW else '',
+                    'signatures': dm.NoteSignature.objects.filter(dictation_id=question.get('id')).count(),
+                    'jobs': sorted(dm.DictationJob.objects.filter(dictation_id=question.get('id'), kind=dm.DictationJob.CHECK_LINES)
+                                   .values_list('state', flat=True))}
+        return {}
+
     def doctor(self):
         practice = self.make_practice()
         user, membership = ds.reviewer(practice, name_to_print=walk.NAME)
         return user, membership
 
-    def signable(self, user, membership):
+    def signable(self, user, membership, *, checked=True):
         """The walk's colonoscopy written by lane T's stage (replay), every open part answered by its own act through
         lane N's route (an entry left out, an identifier put back, a question by its first fixed answer or typed, a gap
         left out), and the lines he chose checked (replay: they agree): a note the page can sign."""
@@ -110,7 +132,7 @@ class PageBrowserTests(walk.DictationWalkTests):
             response = client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps({'draft': review['draft'], 'op': op}),
                                    content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
             self.assertEqual(response.status_code, 200, response.content[:300])
-        if compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk)).get('line_check', {}).get('state') == 'needed':
+        if checked and compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk)).get('line_check', {}).get('state') == 'needed':
             from tests import dictation_line_check as lc  # D609's support (absent before it: the run then fails first)
             self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
         return dictation
@@ -161,3 +183,54 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertTrue(result['off_after_one'], 'Finish is drawn off while it waits for the pause')
         self.assertEqual(result['finishes'], 1, 'one Finish, not two')
         self.assertFalse(result['finish_after'], 'its failure gives Finish back')
+
+    # --- round 4 (laneINT2/REVIEW-REPAIR-4.md; D619 (3), (4), (5)): R4B-PG-1 to R4B-PG-4 in Chromium, failing first on
+    # e68e17f1d (laneINT2/repair4/ff); the check of his lines run by the test on lane W's run_job, on replay
+    def unchecked(self):
+        user, membership = self.doctor()
+        dictation = self.signable(user, membership, checked=False)
+        review = compose.review_payload(dictation)
+        self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'needed'), review['open'])
+        return user, dictation
+
+    def test_r4bpg1_discard_pressed_after_sign_the_checks_end_opens_no_sign_box_and_his_click_discards(self):
+        user, dictation = self.unchecked()
+        result = self.scenario('r4pg1', user, id=str(dictation.pk))
+        self.assertTrue(result['discard_box_open_at_the_end'], result)
+        self.assertFalse(result['sign_box_open_at_the_end'], 'no Sign box over his Discard box')
+        self.assertEqual(result['posts'], ['check-lines 200', 'discard 200'], 'his click aimed at Discard discards')
+        self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation_id=dictation.pk).exists())
+
+    def test_r4bpg2_a_discard_refused_after_sign_cancels_that_press(self):
+        user, dictation = self.unchecked()
+        result = self.scenario('r4pg2', user, id=str(dictation.pk))
+        self.assertIn('noteError: The lines you chose are being checked. You can discard it when this ends.', result['said'])
+        self.assertFalse(result['sign_box_open_at_the_end'], 'his refused Discard came after his press: no Sign box')
+        self.assertTrue(result['sign_box_after_his_press'], 'his own fresh press opens it')
+        self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.REVIEW)
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation_id=dictation.pk).exists())
+
+    def test_r4bpg3_a_start_answering_while_his_discard_is_out_never_carries_out_his_refused_discard(self):
+        user, _membership = self.doctor()
+        result = self.scenario('r4pg3', user)
+        self.assertTrue(result['server_after']['exists'], result)
+        self.assertEqual(result['discards_reaching_the_server'], 0, 'nothing discards it later')
+        self.assertTrue([box for box in result['said'] if 'could not do this just now' in box], result['said'])
+
+    def test_r4bpg4_a_check_nothing_takes_up_says_it_waits_keeps_discard_play_and_leaving_open_and_ends_at_its_bound(self):
+        from studio import jobs as house_jobs
+        from dictation import worker
+        house_jobs.beat(name=worker.LOOP_BEAT, now=timezone.now() - timezone.timedelta(minutes=10))  # the loop is down
+        user, dictation = self.unchecked()
+        result = self.scenario('r4pg4', user, id=str(dictation.pk))
+        self.assertEqual(result['waiting'], 'Waiting for the dictation service. It continues when it is back; nothing is lost. '
+                                            'If they are not checked within 2 minutes, you confirm each line yourself.')
+        self.assertTrue({'discard', 'play-all', 'list'} <= set(result['enabled']), result['enabled'])
+        self.assertNotIn('sign', result['enabled'])
+        self.assertEqual(result['after_the_bound']['lines'], 'done', result)
+        self.assertTrue(result['after_the_bound']['items'] and all(
+            item.startswith('This line could not be checked against your dictation.') for item in result['after_the_bound']['items']),
+            result['after_the_bound'])
+        self.assertEqual(result['discard'], 'discard 200')
+        self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists(), 'Discard, open throughout, discarded it')

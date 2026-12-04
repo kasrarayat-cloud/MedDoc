@@ -1564,7 +1564,8 @@ function liveDocument(extra = {}) {
     get textContent() { return el.text; }, set textContent(value) { state.error[el.attrs.id || ''] = String(value); },
     get disabled() { return el.attr('disabled') !== null; }, set disabled(value) { if (value) el.attrs.disabled = ''; else delete el.attrs.disabled; },
     get hidden() { return el.attr('hidden') !== null; }, set hidden(value) { if (value) el.attrs.hidden = ''; else delete el.attrs.hidden; },
-    value: el.attrs.value || '', focus() {}, setAttribute(name, value) { el.attrs[name] = String(value); },
+    // a textarea's value is its drawn content, as in a browser (repair 4: R4B-PG-7 reads what a box holds before a redraw)
+    value: el.attrs.value || (el.tag === 'textarea' ? el.text : ''), focus() {}, setAttribute(name, value) { el.attrs[name] = String(value); },
   } : null);
   // the page's own selectors scoped to #main ('#main button, #main textarea') read the drawing, which is #main's content
   // (repair 3: they matched nothing here before, so the page's read-only drawing was never seen by a test)
@@ -3657,7 +3658,11 @@ test('D609-2: Sign first asks for the check of the chosen lines, the review is r
   assert.match(screen.main.innerHTML, /<p class="checking" id="lineCheck" role="status">Checking the lines you chose against your dictation…<\/p>/);
   assert.equal(screen.find('#signButton')[0].attr('disabled'), '', 'Sign is off while the check is out');
   const drawnButtons = screen.find('button');
-  assert.ok(drawnButtons.length > 3 && drawnButtons.every(button => button.attr('disabled') !== null), 'read only while the check is out');
+  // D619 (5) (repair 4): read only while the check is out - but playing his dictation and leaving stay open (Discard too,
+  // while no thread has taken the check up: R4B-PG-4's test)
+  assert.ok(drawnButtons.length > 3, 'the review is drawn');
+  const on = new Set(drawnButtons.filter(button => button.attr('disabled') === null).map(button => button.attr('data-action')));
+  assert.deepEqual([...on].sort(), ['list', 'play-all', 'play-entry', 'play-kept'], 'read only while the check is out, but Play and leaving');
   click({ action: 'delete-sentence', sentence: 's1' });
   await settle();
   assert.equal(requests.filter(request => request.url.endsWith('/note')).length, 0, 'no act is sent while the check is out');
@@ -3665,7 +3670,12 @@ test('D609-2: Sign first asks for the check of the chosen lines, the review is r
   state = 'done';
   timers.advance(3000);  // the poll reads the check's end
   await settle(20);
-  assert.equal(dialog.open, true, 'the check his Sign asked for has ended: its box asks him to sign');
+  // D619 (3) (repair 4): his Delete after the press - refused while the check was out - was an act of his after it, so
+  // the check's end opens no box over it (with no act after the press it does: P3's sweep); his own next press opens it
+  assert.equal(dialog.open, false, 'an act of his after the press cancels that press');
+  click({ action: 'sign' });
+  await settle(20);
+  assert.equal(dialog.open, true, 'his own fresh press opens the box, the lines checked');
   D.endAll('test');
 });
 
@@ -4272,4 +4282,384 @@ test('LC6-A: the check\'s end opens no Sign box over a drawing that changed whil
   await settle(20);
   assert.equal(dialog.open, false, 'the drawing his Sign was pressed on changed: no box opens over the new one');
   D.endAll('test');
+});
+
+// --- repair 4 (laneINT2/REVIEW-REPAIR-4.md; D619): round 4's page findings, each failing first on e68e17f1d, and the ------
+// sweeps of the lead's principles - (3) the Sign box opens only from his own press, over its drawing, with nothing else
+// open or pending; (4) a refused act is never carried out later; (5) a check never blocks without end
+function heldOut(predicate) {
+  const at = held.findIndex(entry => predicate(entry.url, entry.method));
+  assert.ok(at >= 0, 'the request is held');
+  return held.splice(at, 1)[0];
+}
+const CHECKING_ANSWER = { status: 200, body: { dictation: DICTATION_ID, draft: 7, state: 'checking', job: 3 } };
+const WHILE_CHECKING = 'The lines you chose are being checked. You can discard it when this ends.';
+const REFUSED_WHILE_CHECKING = { status: 409, body: { error: WHILE_CHECKING, details: { refusal: 'discard_while_checking' } } };
+const enabledActions = screen => screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+const LISTENING_AND_LEAVING = ['list', 'play-all', 'play-entry', 'play-kept'];
+
+// checkReview()'s note as lane A serves it, the check of its lines in `flow.state` ('needed', 'checking', 'done'), lane A's
+// processing job of it `flow.job`, the loop's beat `flow.responding`; Sign's check-lines held until flow.released(), a note
+// act held while `holdAct`, a Discard answered by `discard`
+function signFlow({ discard = () => ({ status: 200, body: { id: DICTATION_ID, discarded: true } }), facts = [], job = 'running',
+  responding = true, extra = {}, holdAct = false } = {}) {
+  const flow = { state: 'needed', job, responding, dialog: dialogElement(), discardDialog: dialogElement() };
+  flow.screen = liveDocument({ '#signDialog': flow.dialog, '#signText': element({ tagName: 'P' }), '#discardDialog': flow.discardDialog,
+    '#discardText': element({ tagName: 'P' }), ...extra });
+  doc = flow.screen.doc;
+  flow.detail = () => ({ ...checkDetail(checkReview(flow.state, { facts })), processing: {
+    job: flow.state === 'checking' ? { kind: 'check_lines', state: flow.job } : null, responding: flow.responding } });
+  respond = (url, init) => {
+    const method = init.method || 'GET';
+    if (method === 'POST' && url.endsWith('/check-lines')) {
+      flow.state = 'checking';
+      return { hold: true, served: CHECKING_ANSWER };
+    }
+    if (method === 'POST' && url.endsWith('/discard')) return discard(url, init);
+    if (method === 'POST' && url.endsWith('/note')) {
+      const done = { status: 200, body: { dictation: DICTATION_ID, draft: 7, edits: 1, decisions: 0, open: 0 } };
+      return holdAct ? { hold: true, served: done } : done;
+    }
+    if (url === `/api/dictations/${DICTATION_ID}`) return { status: 200, body: flow.detail() };
+    return { status: 200, body: { dictations: [] } };
+  };
+  flow.released = async () => {
+    const entry = heldOut(url => url.endsWith('/check-lines'));
+    entry.release(entry.answer.served);
+    await settle(20);
+  };
+  flow.ended = async () => {
+    flow.state = 'done';
+    timers.advance(3000);
+    await settle(20);
+  };
+  return flow;
+}
+
+test('R4B-PG-1: Discard pressed after Sign - the check\'s end never opens the Sign box over his Discard box, and his click discards', async () => {
+  reset();
+  const flow = signFlow();
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  click({ action: 'discard' });  // the button beside Sign, on while Sign's check is asked
+  assert.equal(flow.discardDialog.open, true, 'his Discard box is open');
+  await flow.released();  // the review is drawn read only; his box stays open
+  await flow.ended();
+  assert.equal(flow.dialog.open, false, 'no Sign box over his Discard box: he acted after his press');
+  click({ action: 'discard-go' });
+  await settle(20);
+  assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.url.split('/').pop()), ['check-lines', 'discard'],
+    'his click aimed at Discard discards; nothing is signed');
+  D.endAll('test');
+});
+
+test('R4B-PG-2: a Discard refused after Sign cancels that press - no Sign box at the check\'s end, and his fresh press opens it', async () => {
+  reset();
+  const flow = signFlow({ discard: () => REFUSED_WHILE_CHECKING });
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  click({ action: 'discard' });
+  await flow.released();
+  click({ action: 'discard-go' });
+  await settle(20);
+  assert.equal(flow.screen.state.error.noteError, WHILE_CHECKING, 'the refusal is said');
+  await flow.ended();
+  assert.equal(flow.dialog.open, false, 'his Discard came after his press: the check\'s end asks him to sign nothing');
+  click({ action: 'sign' });
+  await settle(20);
+  assert.equal(flow.dialog.open, true, 'his own fresh press opens the box');
+  D.endAll('test');
+});
+
+test('R4B-PG-5: a refusal said while the check is out stays said through its polls, and goes with the check', async () => {
+  reset();
+  const flow = signFlow({ discard: () => REFUSED_WHILE_CHECKING });
+  const noteError = () => flow.screen.find('#noteError')[0];
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  click({ action: 'discard' });
+  await flow.released();
+  click({ action: 'discard-go' });
+  await settle(20);
+  assert.equal(noteError().attr('hidden'), null, 'said');
+  for (let poll = 0; poll < 3; poll++) {
+    timers.advance(3000);
+    await settle(20);
+  }
+  assert.match(flow.screen.main.innerHTML, /id="lineCheck" role="status">Checking/, 'the check is still out');
+  assert.equal(noteError().attr('hidden'), null, 'still said after three polls');
+  assert.equal(flow.screen.state.error.noteError, WHILE_CHECKING);
+  await flow.ended();
+  assert.notEqual(noteError().attr('hidden'), null, 'gone with the check it was about');
+  D.endAll('test');
+});
+
+test('R4B-PG-4, D4BFAIL-1, D619 (5): a check no thread has taken up says it waits, and how long; Discard, Play and leaving stay open', async () => {
+  const PAUSED = 'Waiting for the dictation service. It continues when it is back; nothing is lost.';
+  const QUEUED = 'Waiting for the dictation service to check the lines you chose.';
+  const LIMIT = 'If they are not checked within 2 minutes, you confirm each line yourself.';
+  for (const [job, responding, words, discardOpen] of [
+    ['queued', false, `${PAUSED} ${LIMIT}`, true], ['queued', true, `${QUEUED} ${LIMIT}`, true],
+    ['running', false, PAUSED, false], ['running', true, null, false]]) {
+    const where = `a check ${job}, the service ${responding ? 'beating' : 'silent'}`;
+    reset();
+    const flow = signFlow({ job, responding });
+    flow.state = 'checking';
+    await D.openDictation(DICTATION_ID);
+    for (let poll = 0; poll < 4; poll++) {
+      timers.advance(3000);
+      await settle(10);
+    }
+    const said = /<p class="note" id="checkWaits">([^<]*)<\/p>/.exec(flow.screen.main.innerHTML);
+    assert.equal(said ? unescapeHtml(said[1]) : null, words, where);
+    const on = new Set(enabledActions(flow.screen));
+    assert.ok(on.has('play-all') && on.has('list'), `${where}: Play and leaving stay open`);
+    assert.equal(on.has('discard'), discardOpen, `${where}: Discard open exactly while the server takes it`);
+    assert.deepEqual([...on].filter(action => !LISTENING_AND_LEAVING.includes(action) && action !== 'discard'), [],
+      `${where}: everything else waits for the check`);
+    if (discardOpen) {
+      click({ action: 'discard' });
+      click({ action: 'discard-go' });
+      await settle(20);
+      assert.ok(requests.some(r => r.method === 'POST' && r.url.endsWith('/discard')), `${where}: his Discard is sent`);
+    }
+    D.endAll('test');
+  }
+});
+
+test('R4B-PG-7: what he typed in a box opened while Sign\'s check was asked is kept through the check\'s redraws', async () => {
+  reset();
+  const box = { value: '', focus() {} };
+  const flow = signFlow({ extra: { '#lineEdit': box } });
+  const drawnBox = () => /<textarea id="lineEdit"[^>]*>([^<]*)<\/textarea>/.exec(flow.screen.main.innerHTML)?.[1];
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  click({ action: 'edit-sentence', sentence: 's1' });
+  await settle(5);
+  assert.equal(drawnBox(), 'There was perforation.');
+  box.value = 'ZZTYPEDZZ There was no perforation.';  // he types
+  await flow.released();
+  assert.equal(drawnBox(), 'ZZTYPEDZZ There was no perforation.', 'kept through the check\'s first read');
+  await flow.ended();
+  assert.equal(drawnBox(), 'ZZTYPEDZZ There was no perforation.', 'and through its end');
+  assert.equal(flow.dialog.open, false, 'his Edit came after his press: no Sign box');
+  click({ action: 'save-line' });
+  await settle(20);
+  const sent = requests.filter(r => r.url.endsWith('/note')).map(r => JSON.parse(r.body).op);
+  assert.deepEqual(sent, [{ op: 'edit', sentence: 's1', text: 'ZZTYPEDZZ There was no perforation.' }], 'his words are what he saves');
+  D.endAll('test');
+});
+
+test('R4B-PG-8: an act answered after the check is out never turns Sign on', async () => {
+  reset();
+  const flow = signFlow({ holdAct: true });
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });
+  await settle(20);
+  click({ action: 'delete-sentence', sentence: 's2' });  // sent while Sign's check is asked
+  await settle(5);
+  await flow.released();  // the check-lines answer first: the check is out
+  const act = heldOut(url => url.endsWith('/note'));
+  act.release(act.answer.served);  // then his act's
+  await settle(20);
+  assert.equal(flow.screen.find('#signButton')[0].attr('disabled'), '', 'Sign stays off while the check is out');
+  assert.deepEqual(enabledActions(flow.screen).filter(action => !LISTENING_AND_LEAVING.includes(action)), [],
+    'nothing but Play and leaving while the check is out');
+  D.endAll('test');
+});
+
+test('D619 (3) sweep: after his Sign press every act of his cancels it, in either window - the check\'s end opens a box only for a press that stands', async () => {
+  const ACTS = [
+    ['no act (his press stands)', null],
+    ['Discard pressed, its box kept', [{ action: 'discard' }, { action: 'discard-cancel' }]],
+    ['Discard pressed, its box left open', [{ action: 'discard' }]],
+    ['Discard refused', [{ action: 'discard' }, { action: 'discard-go' }]],
+    ['an Edit opened and cancelled', [{ action: 'edit-sentence', sentence: 's1' }, { action: 'cancel-line' }]],
+    ['a Delete', [{ action: 'delete-sentence', sentence: 's2' }]],
+    ['a typed field\'s Edit opened and cancelled', [{ action: 'edit-typed', field: 'patient' }, { action: 'cancel-line' }]],
+    ['a one-click answer', [{ action: 'answer-fact', fact: 'fact:retrieval:i1', choice: 'not_done' }]],
+    ['his dictations, then this note again', 'leave'],
+    ['playing his dictation (not an act on the note)', [{ action: 'play-all' }]],
+  ];
+  for (const when of ['while Sign\'s check is asked', 'while the check is out']) {
+    for (const [name, acts] of ACTS) {
+      reset();
+      const flow = signFlow({ facts: [RETRIEVAL_FACT], discard: () => REFUSED_WHILE_CHECKING });
+      await D.openDictation(DICTATION_ID);
+      click({ action: 'sign' });
+      await settle(20);
+      if (when === 'while the check is out') await flow.released();
+      if (acts === 'leave') {
+        await at('');
+        await at(`#d/${DICTATION_ID}`);
+      } else {
+        for (const dataset of acts || []) {
+          click(dataset);
+          await settle(5);
+        }
+      }
+      if (when !== 'while the check is out') await flow.released();
+      await flow.ended();
+      timers.advance(3000);
+      await settle(10);
+      const stands = acts === null || name.startsWith('playing');
+      assert.equal(flow.dialog.open, stands, `${name}, ${when}`);
+      D.endAll('test');
+    }
+  }
+});
+
+// R3AP-3's start (a new dictation's first take, its start answered lost - the dictation made - and its repeat held before
+// the server), and the doctor at that dictation reopened from his list; a served Discard removes its row (lane A's)
+async function reopenedWhileItsStartIsOut() {
+  useModel();
+  model.ids = [DICTATION_ID, SECOND_ID, '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d'];
+  const race = { mode: 'lose', hold: () => false, served: [] };
+  model.hold = (url, init) => {
+    if (init.method === 'POST' && url === '/api/dictations') return race.mode === 'lose' ? 'after' : race.mode === 'slow' ? 'before' : false;
+    return race.hold(url, init);
+  };
+  const serve = respond;
+  respond = (url, init) => {
+    const discarded = /^\/api\/dictations\/([0-9a-f-]{36})\/discard$/.exec(url);
+    const answer = serve(url, init);
+    if (discarded && answer.serve) {  // held before the server: it acts only when served
+      const later = answer.serve;
+      answer.serve = () => {
+        const done = later();
+        if (done.status === 200) race.served.push(model.rows.delete(discarded[1]) && discarded[1]);
+        return done;
+      };
+    }
+    const status = answer && (answer.served ? answer.served.status : answer.status);
+    if (discarded && status === 200) race.served.push(model.rows.delete(discarded[1]) && discarded[1]);
+    return answer;
+  };
+  race.screen = r3Screen('ZZPATIENTZZ Alpha');
+  doc = race.screen.doc;
+  hash.value = '#new';
+  await D.route();
+  await chooseAndTick(race.screen.els);
+  const node = FakeNode.made.at(-1);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, 2));
+  D.talkUp();
+  node.feed(tone(48000, 0.5));
+  await settle(20);
+  race.mode = 'slow';
+  letGo('lost');
+  await settle(20);
+  timers.advance(2500);
+  await settle(20);
+  race.mode = 'pass';
+  await at('');
+  await at(`#d/${DICTATION_ID}`);
+  return race;
+}
+
+const startOut = (url, method) => method === 'POST' && url === '/api/dictations';
+const discardOut = url => url.endsWith('/discard');
+async function minutes(count) {
+  for (let i = 0; i < count * 60; i++) {
+    timers.advance(1000);
+    await settle(5);
+  }
+}
+
+test('R4B-PG-3: a start answering while his Discard is out waits for its answer - refused, nothing discards the dictation later', async () => {
+  reset();
+  const race = await reopenedWhileItsStartIsOut();
+  let discards = 0;
+  race.hold = (url, init) => (init.method === 'POST' && discardOut(url) && ++discards === 1 ? 'before' : false);
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  const start = heldOut(startOut);
+  start.release(start.answer.serve());  // the first screen's start answers while his Discard is out
+  await settle(20);
+  assert.equal(requests.filter(r => discardOut(r.url)).length, 1, 'nothing discards it while his Discard is out');
+  heldOut(discardOut).release(BUSY_503);  // his Discard refused
+  await settle(20);
+  await minutes(5);
+  assert.ok(model.rows.has(DICTATION_ID), 'refused: the dictation stays');
+  assert.equal(requests.filter(r => discardOut(r.url)).length, 1, 'and no late, queued or retried Discard carries it out');
+  assert.ok(race.screen.shown().some(line => line.includes('The server could not do this just now')), 'he is told it was refused');
+  D.endAll('test');
+});
+
+test('R4B-PG-6: a Discard carried out whose answer was lost is not taken for refused - the start made anew is discarded late', async () => {
+  reset();
+  const race = await reopenedWhileItsStartIsOut();
+  let discards = 0;
+  race.hold = (url, init) => (init.method === 'POST' && discardOut(url) && ++discards === 1 ? 'after' : false);
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  heldOut(discardOut).release('offline');  // the server carried it out; its answer never came
+  await settle(20);
+  assert.ok(!model.rows.has(DICTATION_ID), 'carried out on the server');
+  const start = heldOut(startOut);
+  start.release(start.answer.serve());  // the slow repeat reaches the server: a dictation made anew under his key
+  await settle(20);
+  await minutes(5);
+  assert.deepEqual([...model.rows.keys()], [], 'the dictation made anew after his Discard is discarded too');
+  D.endAll('test');
+});
+
+test('D619 (4) sweep: a Discard the server refused is never carried out later, in any order of the answers; one carried out is never taken back', async () => {
+  const CASES = [
+    // [name, his Discard held as, how its answer comes, the start's answer before it, how the start answers, stays]
+    ['refused at once, then the start answers', false, null, false, 'answer', true],
+    ['the start answers while his Discard is out, then it is refused', 'before', BUSY_503, true, 'answer', true],
+    ['the start\'s answer lost while his Discard is out, then it is refused', 'before', BUSY_503, true, 'offline', true],
+    ['his Discard\'s answer never came, the server did nothing', 'before', 'offline', false, 'answer', true],
+    ['a proxy\'s page in place of his Discard\'s answer, the server did nothing', 'before', { status: 504, html: true, body: {} }, false, 'answer', true],
+    ['his Discard carried out, its answer lost, then the start answers', 'after', 'offline', false, 'answer', false],
+  ];
+  for (const [name, holdAs, hisAnswer, startFirst, startAnswer, stays] of CASES) {
+    reset();
+    const race = await reopenedWhileItsStartIsOut();
+    let discards = 0;
+    if (holdAs) race.hold = (url, init) => (init.method === 'POST' && discardOut(url) && ++discards === 1 ? holdAs : false);
+    else {  // refused at once, by lane A itself: its JSON 503, nothing done
+      const inner = respond;
+      let refusedOnce = false;
+      respond = (url, init) => {
+        if (!refusedOnce && init.method === 'POST' && discardOut(url)) {
+          refusedOnce = true;
+          return BUSY_503;
+        }
+        return inner(url, init);
+      };
+    }
+    click({ action: 'discard' });
+    click({ action: 'discard-go' });
+    await settle(20);
+    const letStart = async () => {
+      const start = heldOut(startOut);
+      if (startAnswer === 'offline') start.release('offline');
+      else start.release(start.answer.serve());
+      await settle(20);
+    };
+    if (startFirst) await letStart();
+    if (holdAs) {
+      const his = heldOut(discardOut);
+      his.release(hisAnswer === 'offline' ? 'offline' : holdAs === 'after' ? his.answer.served : hisAnswer);
+      await settle(20);
+    }
+    if (!startFirst) await letStart();
+    await minutes(5);
+    if (stays) {
+      assert.ok(model.rows.has(DICTATION_ID), `${name}: refused, the dictation stays`);
+      assert.equal(race.served.length, 0, `${name}: no Discard reached the server`);
+    } else {
+      assert.deepEqual([...model.rows.keys()], [], `${name}: carried out, and the dictation made anew discarded late`);
+    }
+    D.endAll('test');
+  }
 });

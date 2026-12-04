@@ -198,7 +198,134 @@ const scenarios = {
     return { off_after_one: offAfterOne, finishes: posts(log, '/finish').length,
       finish_after: await tab.$eval('#finishButton', button => button.disabled).catch(() => null), boxes: await boxes(tab) };
   },
+
+  // --- round 4 (laneINT2/REVIEW-REPAIR-4.md; D619 (3), (4), (5)) ---------------------------------------------------------
+  // R4B-PG-1: Sign, its check asked slowly; Discard pressed meanwhile; the check run by the loop and ended
+  async r4pg1(tab, log) {
+    const asked = gate();
+    await tab.route('**/check-lines', async route => { await asked.promise; await route.continue(); });
+    await openNote(tab);
+    await tab.click('#signButton');
+    await tab.waitForTimeout(300);
+    await tab.click('[data-action="discard"]');  // the button beside Sign, on while Sign's check is asked
+    await tab.waitForSelector('#discardDialog[open]', { timeout: WAIT_MS });
+    asked.open();
+    await checking(tab);
+    await ask({ ask: 'run_check', id: INPUT.id });  // every line agrees
+    await tab.waitForTimeout(4500);  // past the next poll of the review
+    const open = await dialogs(tab);
+    // his click, aimed at the Discard box's own Discard (where e68e17f1d drew the Sign box's Sign over it)
+    const target = await tab.locator('#discardDialog [data-action="discard-go"]').boundingBox();
+    await tab.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+    await tab.waitForTimeout(1500);
+    return { sign_box_open_at_the_end: open.sign, discard_box_open_at_the_end: open.discard, posts: postsSeen(log) };
+  },
+
+  // R4B-PG-2: Sign, its check asked slowly; Discard pressed meanwhile and refused (lane A's own 409 while a check is out)
+  async r4pg2(tab, log) {
+    const asked = gate();
+    await tab.route('**/check-lines', async route => { await asked.promise; await route.continue(); });
+    await tab.route('**/discard', route => route.fulfill({ status: 409, contentType: 'application/json',
+      body: JSON.stringify({ error: 'The lines you chose are being checked. You can discard it when this ends.',
+        details: { refusal: 'discard_while_checking' } }) }));
+    await openNote(tab);
+    await tab.click('#signButton');
+    await tab.waitForTimeout(300);
+    await tab.click('[data-action="discard"]');
+    await tab.waitForSelector('#discardDialog[open]', { timeout: WAIT_MS });
+    asked.open();
+    await checking(tab);
+    const refused = tab.waitForResponse(response => response.url().endsWith('/discard'));
+    await tab.click('#discardDialog [data-action="discard-go"]');
+    await refused;
+    await tab.waitForTimeout(300);
+    const said = await boxes(tab);
+    await ask({ ask: 'run_check', id: INPUT.id });
+    await tab.waitForTimeout(4500);
+    const atTheEnd = (await dialogs(tab)).sign;
+    await tab.click('#signButton', { timeout: 3000 }).catch(() => {});  // his own fresh press
+    await tab.waitForTimeout(1000);
+    const afterHisPress = (await dialogs(tab)).sign;
+    await tab.click('[data-action="sign-cancel"]', { timeout: 3000 }).catch(() => {});
+    return { said, sign_box_open_at_the_end: atTheEnd, sign_box_after_his_press: afterHisPress, posts: postsSeen(log) };
+  },
+
+  // R4B-PG-3: a new dictation's start reaches the server, its answer slow; the dictation opened from his list and
+  // discarded there, his Discard out while the start answers, then refused (503)
+  async r4pg3(tab, log) {
+    const startAnswer = gate();
+    const hisAnswer = gate();
+    let starts = 0;
+    let discards = 0;
+    let reached = 0;
+    await tab.route('**/api/dictations', async route => {
+      if (route.request().method() !== 'POST' || ++starts > 1) return route.continue();
+      const response = await route.fetch();  // it reaches the server; its answer waits
+      await startAnswer.promise;
+      return route.fulfill({ response });
+    });
+    await tab.route('**/discard', async route => {
+      if (++discards === 1) {
+        await hisAnswer.promise;
+        return route.fulfill(BUSY);  // his Discard: refused, nothing done
+      }
+      reached += 1;
+      return route.continue();
+    });
+    await newTake(tab);
+    await tab.waitForTimeout(1500);
+    await tab.evaluate(() => { location.hash = ''; });
+    await tab.waitForSelector('[data-action="open"]', { timeout: WAIT_MS });
+    await tab.click('[data-action="open"]');
+    await tab.waitForSelector('#talk', { timeout: WAIT_MS });
+    const id = await tab.evaluate(() => location.hash.slice(3));
+    await tab.click('[data-action="discard"]');
+    await tab.waitForSelector('#discardDialog[open]', { timeout: WAIT_MS });
+    await tab.click('[data-action="discard-go"]');
+    await tab.waitForTimeout(500);
+    startAnswer.open();  // the first screen's start answers while his Discard is out
+    await tab.waitForTimeout(2000);
+    hisAnswer.open();
+    await tab.waitForTimeout(4000);
+    return { server_after: await ask({ ask: 'server', id }), discards_reaching_the_server: reached, said: await boxes(tab),
+      posts: postsSeen(log) };
+  },
+
+  // R4B-PG-4: Sign with the dictation loop down - the check queued, nothing takes it up; then past its bound
+  async r4pg4(tab, log) {
+    await openNote(tab);
+    await tab.click('#signButton');
+    await checking(tab);
+    await tab.waitForTimeout(7000);  // two polls of the review
+    const waiting = await tab.$eval('#checkWaits', element => element.innerText).catch(() => null);
+    const enabled = await tab.$$eval('#main button', elements => elements.filter(element => !element.disabled)
+      .map(element => element.dataset.action || ''));
+    await ask({ ask: 'age_check', id: INPUT.id });  // the bound passes; nothing took the check up
+    await tab.waitForFunction(() => !/Checking/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
+      { timeout: 15000 }).catch(() => {});
+    const server = await ask({ ask: 'server', id: INPUT.id });
+    const items = await tab.$$eval('#main .items li strong', elements => elements.map(element => element.textContent));
+    let discard = '';
+    if (await tab.click('[data-action="discard"]', { timeout: 3000 }).then(() => true, () => false)) {
+      const answered = tab.waitForResponse(response => response.url().endsWith('/discard'), { timeout: 10000 });
+      await tab.click('#discardDialog [data-action="discard-go"]', { timeout: 3000 }).catch(() => {});
+      discard = await answered.then(response => `discard ${response.status()}`, () => '');
+    }
+    return { waiting, enabled, after_the_bound: { lines: server.lines, items }, discard, posts: postsSeen(log) };
+  },
 };
+
+async function openNote(tab) {
+  await tab.goto(`${base}/dictation/#d/${INPUT.id}`);
+  await tab.waitForSelector('#noteTitle', { timeout: WAIT_MS });
+}
+async function checking(tab) {
+  await tab.waitForFunction(() => /Checking the lines/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
+    { timeout: WAIT_MS });
+}
+const dialogs = tab => tab.evaluate(() => ({ sign: document.querySelector('#signDialog').open,
+  discard: document.querySelector('#discardDialog').open }));
+const postsSeen = log => log.filter(entry => entry.method === 'POST').map(entry => `${entry.path.split('/').pop()} ${entry.status}`);
 
 async function main() {
   const { chromium } = require(PLAYWRIGHT);
