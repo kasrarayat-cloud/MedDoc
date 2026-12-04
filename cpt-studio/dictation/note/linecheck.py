@@ -43,10 +43,12 @@ import copy
 import hashlib
 import json
 import logging
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from studio import audit
 from studio.fable import BUSY, CEILING, DECLINED, FAILED, HOLD, TOO_LONG, UNAVAILABLE, UNKNOWN, UNREADABLE
@@ -104,6 +106,12 @@ IN_FLIGHT = 'Another send of this dictation is in flight; nothing was sent.'
 ALREADY_RAN = 'This job already made a send; it is never sent again.'
 NOT_RESERVED = 'The check run could not be reserved; nothing was sent.'
 NOT_STARTED = 'The check run could not be marked sending; nothing was sent.'
+# D619 (5): a check left unclaimed this long ends as "could not be checked" (end_unclaimed). Two minutes: a running
+# dictation loop takes a queued job up within a second unless both its threads are busy; studio.jobs reads a worker
+# silent this long (WORKER_SILENT_SECONDS) as paused, which the review then says (dictation.js).
+CHECK_WAIT_SECONDS = 120
+WAITED = 'The lines were not checked: the check waited too long for the dictation service; nothing was sent.'
+WAITED_KIND = 'waited'
 OUTCOME_KINDS = frozenset({DECLINED, TOO_LONG, BUSY, HOLD, FAILED, UNKNOWN, UNAVAILABLE})
 
 
@@ -240,6 +248,47 @@ def _ended(dictation, draft, job, kind, *, context, lines, run=None, job_state=D
     _record(dictation, draft, job, context=context, lines=_not_checked(lines), state='not_checked', kind=kind, run=run)
     return note_stage.NoteOutcome(state=job_state, failure_kind=kind, run_id=str(run.pk) if run is not None else None,
                                   error=error or ERRORS.get(kind, ERRORS[FAILED]))
+
+
+def end_unclaimed(dictation, *, now=None) -> int:
+    """D619 (5), the lead's decision after round 4 (D4BFAIL-1, R4B-PG-4): a check never blocks without end. A check_lines
+    job of ``dictation`` still queued - no dictation thread has taken it up, as when the dictation loop is down (D-DB-19)
+    or busy - CHECK_WAIT_SECONDS after Sign asked for it ends here: the job failed with WAITED, nothing sent; and when it
+    is of the live draft of a dictation in review, every fixed line the note holds now is recorded not checked, so each
+    becomes the must-act item "could not be checked" he answers Keep the line or Remove it, and Sign is no longer
+    refused `checking` (only unresolved must-act items block a signature; billing never does, D549). Called by every
+    route that reads or acts on the review (the page's poll of the detail among them). Under the dictation's lock; the
+    loop's claim takes the job's row lock first, so a job a thread has taken is running and stays its thread's. Answers
+    how many jobs it ended."""
+    now = now or timezone.now()
+    cutoff = now - timedelta(seconds=CHECK_WAIT_SECONDS)
+    pk = getattr(dictation, 'pk', dictation)
+    if not DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_LINES, state=DictationJob.QUEUED,
+                                       created_at__lt=cutoff).exists():
+        return 0  # the usual answer, read without a lock
+    ended = 0
+    with transaction.atomic():
+        locked = Dictation.objects.select_for_update().select_related('workspace').filter(pk=pk).first()
+        if locked is None:
+            return 0
+        for job in DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_LINES, state=DictationJob.QUEUED,
+                                               created_at__lt=cutoff).order_by('id'):
+            if not DictationJob.objects.filter(pk=job.pk, state=DictationJob.QUEUED).update(
+                    state=DictationJob.FAILED, error=WAITED, finished_at=now):
+                continue  # a dictation thread took it up meanwhile: it is its thread's
+            ended += 1
+            params = job.params if isinstance(job.params, dict) else {}
+            loaded = compose.load(locked) if locked.state == Dictation.REVIEW else None
+            recorded = loaded is not None and loaded.draft.pk == params.get('draft') and loaded.evaluation.readable \
+                and bool(loaded.evaluation.fixed_lines)
+            if recorded:
+                lines = [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']}
+                         for line in loaded.evaluation.fixed_lines]
+                recorded = _record(locked, loaded.draft, job, context=loaded.evaluation.line_context,
+                                   lines=_not_checked(lines), state='not_checked', kind=WAITED_KIND)
+            audit.record(locked.workspace, 'dictation.lines_check_waited', dictation=str(locked.pk), job=job.pk,
+                         waited_s=int((now - job.created_at).total_seconds()), recorded=bool(recorded))
+    return ended
 
 
 def check_lines(job, *, now):

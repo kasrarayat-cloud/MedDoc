@@ -45,7 +45,7 @@ from studio.models import Membership, User
 from . import audio_store, handoff, library, printzone, reads, sweeps
 from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteDraft, NoteFile,
                      NoteSignature, PrintName, TranscriptVersion)
-from .note import compose
+from .note import compose, linecheck
 from .note.request import LINE_ENDS
 
 # --- the sentences a doctor reads (ops/verification/dictation-contract.json's "sentences": a test holds them equal) ---
@@ -526,6 +526,9 @@ def detail(request, dictation_id):
     transcripts, lane N's review payload and what is processing; recorded as dictation.detail before the answer, at most
     one row a minute per sign-in and dictation (dictation.reads.detail_seen_recently)."""
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL)
+    # D619 (5): a check of his lines no dictation thread took up in time ends now as "could not be checked" - the
+    # page's poll of a review whose check is out reads here, so a check never blocks Sign without end
+    linecheck.end_unclaimed(dictation)
     try:
         answer = _detail_payload(request, dictation)
     except printzone.ZoneUnavailable:

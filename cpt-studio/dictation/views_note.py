@@ -53,7 +53,7 @@ from studio.fable.document import canonical_text
 
 from . import audio_store, handoff, library, printzone, reads
 from . import models as dm
-from .note import checks, compose
+from .note import checks, compose, linecheck
 from .note.schema import UNSTORABLE, field
 from .render import note_document, note_docx, note_pdf, note_text
 
@@ -105,7 +105,14 @@ def _probe_recorded(request, dictation_id, route):
     """ACC-5 (the review repair): lane A's one scope first - another member's or practice's dictation is the missing
     one's 404 with its refused AccessRecord written, outside any transaction, so probing shows in the reads
     (dictation.reads.scoped; the contract's who_may_read, DS-10). The act then locks its own row again by id."""
-    reads.scoped(request, dictation_id, kind=reads.DETAIL, route=route)
+    return reads.scoped(request, dictation_id, kind=reads.DETAIL, route=route)
+
+
+def _waits_ended(dictation):
+    """D619 (5): a check of the doctor's lines no dictation thread took up in time ends as \"could not be checked\"
+    (dictation.note.linecheck.end_unclaimed) before the act reads the note - in its own transaction, outside the act's,
+    so a refused act never rolls it back - and no route waits on a check without end."""
+    linecheck.end_unclaimed(dictation)
 
 
 @require_POST
@@ -163,7 +170,7 @@ def _enabled(template_id, category):
 @require_POST
 def write_again(request, dictation_id):
     """A new note run (a paid write_note job inside the ceiling), in the same or the other template."""
-    _probe_recorded(request, dictation_id, 'write-again')
+    _waits_ended(_probe_recorded(request, dictation_id, 'write-again'))
     data = house_api._payload(request)
     if set(data) != {'template'} or not isinstance(data['template'], str):
         raise _shape_error()
@@ -215,7 +222,7 @@ def check_lines(request, dictation_id):
     """Sign's first step (D609): one check_lines job for the live draft, which the dictation loop sends once through the
     note writer's path (dictation.note.linecheck); answers the check's state. Nothing is queued while the lines are
     already checked or a check is out, and nothing is ever sent from here."""
-    _probe_recorded(request, dictation_id, 'check-lines')
+    _waits_ended(_probe_recorded(request, dictation_id, 'check-lines'))
     data = house_api._payload(request)
     if set(data) != {'draft'} or type(data['draft']) is not int:
         raise _shape_error()
@@ -300,7 +307,7 @@ def _discard_files(stored):
 @require_POST
 def sign(request, dictation_id):
     """Sign the note the page showed (its sha256), print both files and hand the signed text to CPT Studio's coding."""
-    _probe_recorded(request, dictation_id, 'sign')
+    _waits_ended(_probe_recorded(request, dictation_id, 'sign'))
     data = house_api._payload(request)
     shown = data.get('shown_sha256')
     if set(data) != {'shown_sha256'} or not isinstance(shown, str) or not _SHA256.fullmatch(shown):

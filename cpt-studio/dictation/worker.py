@@ -246,6 +246,8 @@ def _job_end(result):
         return Job.UNKNOWN, getattr(result, 'error', '') or '', {}
     if state in (jobs.FAILED, jobs.NOT_SENT):
         return Job.FAILED, getattr(result, 'error', '') or '', {}
+    if state == Job.CANCELLED:  # D4BFAIL-2 (round 4): a stage that did nothing - nothing to check, nothing sent - is
+        return Job.CANCELLED, getattr(result, 'error', '') or '', {}  # recorded so, with its own sentence
     return Job.SUCCEEDED, '', {}
 
 

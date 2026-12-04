@@ -338,3 +338,113 @@ class LiveDisciplineTests(LineCheckCase):
         edit = dm.NoteEdit.objects.get(op__op=checks.LINE_CHECK)
         self.assertEqual((edit.op['state'], edit.op['kind']), ('not_checked', 'ceiling'))
         self.assertEqual(len(self.line_items(dictation)), 1)
+
+
+class UnclaimedCheckTests(LineCheckCase):
+    """D619 (5), the lead's decision after round 4 (D4BFAIL-1, R4B-PG-4): a check never blocks without end. A check of
+    his lines queued while the dictation loop is down (D-DB-19: its beat stale, nothing claims) or busy waits at most
+    linecheck.CHECK_WAIT_SECONDS; then the server ends it as "could not be checked" - each line his to Keep or Remove -
+    so Sign is never refused `checking` without end. And the loop's job rows say what a check did (D4BFAIL-2)."""
+
+    def detail(self, dictation):
+        from studio import client_contract
+        response = self.client.get(f'/api/dictations/{dictation.pk}', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return response.json()
+
+    def loop_down(self):
+        from studio import jobs as house_jobs
+        house_jobs.beat(name=worker.LOOP_BEAT, now=timezone.now() - timezone.timedelta(minutes=10))
+
+    def waited(self, seconds=None):
+        seconds = 3600 if seconds is None else seconds  # an hour: past any bound
+        dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(
+            created_at=timezone.now() - timezone.timedelta(seconds=seconds))
+
+    def test_d4bfail1_a_check_nothing_takes_up_ends_at_the_bound_as_could_not_be_checked_and_sign_goes_on(self):
+        dictation = self.chosen()
+        self.loop_down()
+        self.asked(dictation)
+        detail = self.detail(dictation)
+        self.assertEqual((detail['review']['line_check']['state'], detail['processing']['job'],
+                          detail['processing']['responding']), ('checking', {'kind': 'check_lines', 'state': 'queued'},
+                                                                 False))
+        shown = detail['review']['shown_sha256']
+        self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': shown})), 'checking')
+        self.waited(5)
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'checking', 'inside the bound it waits')
+        self.waited()
+        review = self.detail(dictation)['review']  # the page's poll of the detail, past the bound
+        self.assertEqual(review['line_check'], {'state': 'done', 'lines': 1, 'checked': 1}, 'it waits without end')
+        job = dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES)
+        self.assertEqual((job.state, job.error), (dm.DictationJob.FAILED, linecheck.WAITED))
+        [item] = [item for item in review['items'] if item['kind'] == 'line']
+        self.assertEqual(item['label'], checks.LINE_NOT_CHECKED.format(line=SEDATION_LINE))
+        self.assertEqual([choice['choice'] for choice in item['choices']], [checks.KEEP_LINE, checks.REMOVE_LINE])
+        edit = dm.NoteEdit.objects.get(op__op=checks.LINE_CHECK)
+        self.assertEqual((edit.created_by_id, edit.op['state'], edit.op['kind'], edit.op['job']),
+                         (None, 'not_checked', linecheck.WAITED_KIND, job.pk))
+        waited = AuditEvent.objects.get(event='dictation.lines_check_waited').data
+        self.assertEqual((waited['job'], waited['recorded']), (job.pk, True))
+        self.assertIsNone(worker.claim_next(), 'ended: no thread takes it up later')
+        self.assertFalse(dm.DictationRun.objects.filter(purpose=dm.DictationRun.CHECK_LINES).exists(), 'nothing sent')
+        shown = review['shown_sha256']
+        self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': shown})), 'open')
+        self.act(dictation, next(choice['op'] for choice in item['choices'] if choice['choice'] == checks.KEEP_LINE))
+        self.assertEqual(self.post(dictation, 'sign', {'shown_sha256': shown}).status_code, 200)
+
+    def test_sign_check_lines_and_write_again_each_end_a_check_past_the_bound_first(self):
+        for route in ('sign', 'check-lines', 'write-again'):
+            with self.subTest(route=route):
+                dm.DictationJob.objects.all().delete()
+                dictation = self.chosen()
+                self.asked(dictation)
+                self.waited()
+                payload = self.payload(dictation)
+                body = {'sign': {'shown_sha256': payload['shown_sha256']}, 'check-lines': {'draft': payload['draft']},
+                        'write-again': {'template': 'gi.colonoscopy'}}[route]
+                response = self.post(dictation, route, body)
+                self.assertNotEqual(self.refusal(response), 'checking', response.content[:300])
+                self.assertEqual(dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES).state,
+                                 dm.DictationJob.FAILED)
+                if route == 'sign':
+                    self.assertEqual(self.refusal(response), 'open', 'each line is his to confirm first')
+                if route == 'check-lines':
+                    self.assertEqual(response.json()['state'], 'done')
+
+    def test_a_check_a_dictation_thread_took_up_is_never_ended_from_outside_however_long_it_runs(self):
+        dictation = self.chosen()
+        self.asked(dictation)
+        self.waited(36000)
+        dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(state=dm.DictationJob.RUNNING,
+                                                                               started_at=timezone.now())
+        self.assertEqual(linecheck.end_unclaimed(dictation), 0)
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'checking')
+        self.assertFalse(dm.NoteEdit.objects.filter(op__op=checks.LINE_CHECK).exists())
+
+    def test_the_bound_is_minutes_inside_it_the_check_waits_and_past_it_it_ends(self):
+        self.assertEqual(linecheck.CHECK_WAIT_SECONDS, 120)
+        dictation = self.chosen()
+        self.asked(dictation)
+        self.waited(linecheck.CHECK_WAIT_SECONDS - 2)
+        self.assertEqual(linecheck.end_unclaimed(dictation), 0)
+        self.waited(linecheck.CHECK_WAIT_SECONDS + 2)
+        self.assertEqual(linecheck.end_unclaimed(dictation), 1)
+        self.assertEqual(linecheck.end_unclaimed(dictation), 0, 'once')
+
+    def test_discard_is_accepted_while_the_check_waits_unclaimed(self):
+        dictation = self.chosen()
+        self.loop_down()
+        self.asked(dictation)
+        response = self.post(dictation, 'discard', {})
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+
+    def test_d4bfail2_a_check_that_checked_nothing_is_recorded_cancelled_with_its_sentence_never_succeeded(self):
+        dictation = self.chosen()
+        self.asked(dictation)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.WRITING)  # left review meanwhile
+        self.assertEqual(lc.run_queued(dictation, store=False), dm.DictationJob.CANCELLED)
+        job = dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES)
+        self.assertEqual((job.state, job.error), (dm.DictationJob.CANCELLED, linecheck.NOT_IN_REVIEW))
+        self.assertFalse(dm.NoteEdit.objects.filter(op__op=checks.LINE_CHECK).exists())
