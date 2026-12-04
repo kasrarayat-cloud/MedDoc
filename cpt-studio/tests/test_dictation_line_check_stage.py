@@ -8,6 +8,7 @@ The live path runs the real anthropic SDK over an in-memory transport (a closed 
 credentials loader replaced: nothing leaves the process); the rest replays. Synthetic data only; no AI call."""
 import json
 import tempfile
+from datetime import timedelta
 from unittest import mock
 
 import anthropic
@@ -448,3 +449,33 @@ class UnclaimedCheckTests(LineCheckCase):
         job = dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES)
         self.assertEqual((job.state, job.error), (dm.DictationJob.CANCELLED, linecheck.NOT_IN_REVIEW))
         self.assertFalse(dm.NoteEdit.objects.filter(op__op=checks.LINE_CHECK).exists())
+
+    def test_attack_c1_a_check_taken_up_then_lost_with_its_loop_ends_at_the_stale_bound_never_while_the_loop_beats(self):
+        from studio import jobs as house_jobs
+        dictation = self.chosen()
+        self.asked(dictation)
+        started = timezone.now() - timedelta(seconds=worker.STALE_JOB_SECONDS + 60)
+        dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(state=dm.DictationJob.RUNNING,
+                                                                               started_at=started)
+        house_jobs.beat(name=worker.LOOP_BEAT, now=timezone.now())  # the loop beats: its own stale sweep's to settle
+        self.assertEqual(linecheck.end_unclaimed(dictation), 0)
+        self.loop_down()
+        dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(started_at=timezone.now() - timedelta(minutes=5))
+        self.assertEqual(linecheck.end_unclaimed(dictation), 0, 'the loop silent, but inside the stale bound')
+        dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(started_at=started)
+        review = self.detail(dictation)['review']  # the page's poll, the loop silent and the stale bound past
+        self.assertEqual(review['line_check']['state'], 'done', 'it blocks without end')
+        job = dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES)
+        self.assertEqual((job.state, job.error), (dm.DictationJob.FAILED, linecheck.LOST))
+        [item] = [item for item in review['items'] if item['kind'] == 'line']
+        self.assertEqual(item['label'], checks.LINE_NOT_CHECKED.format(line=SEDATION_LINE))
+        self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': review['shown_sha256']})), 'open')
+
+    def test_the_pages_two_bounds_say_what_the_servers_are(self):
+        """One rule, two readers: the page says the bounds end_unclaimed keeps (D619 (5); the attack's C-1)."""
+        from django.conf import settings as django_settings
+        page = (django_settings.BASE_DIR / 'dictation' / 'static' / 'dictation' / 'dictation.js').read_text(encoding='utf-8')
+        self.assertEqual(linecheck.CHECK_WAIT_SECONDS, 120)
+        self.assertIn("'If they are not checked within 2 minutes, you confirm each line yourself.'", page)
+        self.assertEqual(worker.STALE_JOB_SECONDS, 900)
+        self.assertIn("'If the check has not ended within 15 minutes, you confirm each line yourself.'", page)

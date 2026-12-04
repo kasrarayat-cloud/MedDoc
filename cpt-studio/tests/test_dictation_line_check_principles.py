@@ -427,3 +427,46 @@ class LinesTakenOutAskNoNewCheckTests(SimpleTestCase):
                 session, ids = base()
                 evaluation = session.do(_choice_op(session.evaluation(), f'line:{line}', checks.REMOVE_LINE))
                 self.assertEqual(evaluation.line_check['state'], 'done', 'no line added or changed, no sentence edited')
+
+
+class AttackRepairsTests(SweepMixin, SimpleTestCase):
+    """Repair 4's own attack on lane N (laneINT2/REVIEW-REPAIR-4.md section 4), each lens probe turned around."""
+
+    def not_checked(self, session):
+        """A check that could not be made or read, appended as the loop appends it: every line not checked."""
+        evaluation = session.evaluation()
+        lines = [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines]
+        session.edits += 1
+        session.acts.append(('edit', session.edits, {'op': checks.LINE_CHECK, 'state': 'not_checked', 'kind': 'failed',
+                                                     'context': evaluation.line_context, 'run': '', 'job': session.edits,
+                                                     'lines': linecheck._not_checked(lines)}))
+        return session.evaluation()
+
+    def test_lca1_a_keep_of_an_older_finding_never_answers_a_later_check_that_could_not_judge_the_line(self):
+        for shape in ('the latest check quoted inexactly', 'the latest check could not be made'):
+            with self.subTest(shape=shape):
+                session, ids = base()
+                session.do(_choice_op(session.evaluation(), f'line:{ids.line_a}', checks.KEEP_LINE))  # his Keep on C1
+                session.do({'op': 'edit', 'sentence': ids.s4, 'text': 'The base was clean and flat.'})  # its own item
+                evaluation = checked(session, {ids.line_a: 'words in no text'}) if shape.endswith('inexactly') \
+                    else self.not_checked(session)
+                latest = max(edit for kind, edit, *_ in session.acts if kind == 'edit')
+                item = next((item for item in evaluation.open if item['kind'] == 'line' and item['line'] == ids.line_a), None)
+                self.assertIsNotNone(item, 'the latest check could not judge the line: it is his to confirm again')
+                self.assertEqual((item['verdict'], item['check']), (checks.UNCHECKED, latest))
+                session.do(_choice_op(evaluation, f'line:{ids.line_a}', checks.KEEP_LINE))
+                self.assertNotIn(ids.line_a, {item['line'] for item in session.evaluation().open if item['kind'] == 'line'})
+
+    def test_lca3_a_note_quote_across_two_sentences_printed_on_one_line_is_still_in_the_note(self):
+        session, ids = base()
+        session.do({'op': 'edit', 'sentence': ids.s8, 'text': 'Repeat colonoscopy in'})
+        evaluation = session.do({'op': 'edit', 'sentence': ids.s3dup, 'text': 'three years.'})
+        item = next(item for item in evaluation.review()['items'] if item['id'] == f'line:{ids.line_g}')
+        self.assertEqual(item['label'], "Your note says: 'Repeat colonoscopy in three years'. This line says: 'Not documented.'.")
+
+    def test_lca4_an_edit_that_changes_no_word_asks_for_no_second_check(self):
+        session, ids = base()
+        evaluation = session.evaluation()
+        same = evaluation.sentence_text(evaluation.find_sentence(ids.s5)[2])
+        after = session.do({'op': 'edit', 'sentence': ids.s5, 'text': same})
+        self.assertEqual((after.line_context, after.line_check['state']), (evaluation.line_context, 'done'))

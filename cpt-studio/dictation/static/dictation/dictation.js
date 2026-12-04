@@ -75,6 +75,8 @@ const CHECK_NOTE_TEXT = 'Sign first checks the lines you chose against your dict
 // dictation.note.linecheck.CHECK_WAIT_SECONDS: 120 s); meanwhile Discard, Play and leaving stay open
 const CHECK_QUEUED_TEXT = 'Waiting for the dictation service to check the lines you chose.';
 const CHECK_LIMIT_TEXT = 'If they are not checked within 2 minutes, you confirm each line yourself.';
+// the attack's C-1: a check taken up while the service fell silent ends on the server at its stale bound (900 s)
+const CHECK_LOST_LIMIT_TEXT = 'If the check has not ended within 15 minutes, you confirm each line yourself.';
 const CHOSEN_TEXT = 'Your one-click line';
 // SIGN3-1: a note whose Sign is answering is drawn read only wherever it is opened, and an act on it says why
 const SIGNING_TEXT = 'This note is being signed. Wait for the signature to finish.';
@@ -1869,7 +1871,9 @@ function checkWaits(detail) {
 // DICT-R-9), or the check waits to be taken up - and then, how long at most
 function checkWaitView(detail) {
   const waits = checkWaits(detail);
-  const words = [paused(detail) ? PAUSED_TEXT : waits ? CHECK_QUEUED_TEXT : '', waits ? CHECK_LIMIT_TEXT : ''].filter(Boolean);
+  const silent = paused(detail);
+  const words = [silent ? PAUSED_TEXT : waits ? CHECK_QUEUED_TEXT : '',
+    waits ? CHECK_LIMIT_TEXT : silent ? CHECK_LOST_LIMIT_TEXT : ''].filter(Boolean);
   return words.length ? `<p class="note" id="checkWaits">${escapeHtml(words.join(' '))}</p>` : '';
 }
 
@@ -1909,7 +1913,8 @@ function noteView(shell, detail, page_) {
     // D619 (5): while the check is out he may go to his dictations (as the status screens offer it), and nothing waits on him
     + `<div class="actions">${check === 'checking' ? '<button type="button" class="button" data-action="list">Your dictations</button>' : ''}`
     + '<button type="button" class="button" data-action="discard">Discard</button>'
-    + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable && !page_.editing && !page_.acting && check !== 'checking' ? '' : ' disabled'}>Sign</button></div></section>`;
+    + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable && !page_.editing && !page_.acting
+      && check !== 'checking' && !page_.discardsOut && (page_.drawnRead || 0) === (page_.reads || 0) ? '' : ' disabled'}>Sign</button></div></section>`;
 }
 
 // The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them; a
@@ -1997,6 +2002,7 @@ const page = {
   // repair 4: the box drawn open (R4B-PG-7); a refusal said while a check is out ({id, words}: R4B-PG-5); the Discards
   // whose answer is out (D619 (3): no Sign box opens meanwhile)
   editingDrawn: null, checkSaid: null, discardsOut: 0,
+  drawnRead: 0, givenBack: new Set(),  // the attack's S1: the read drawn; C-4: forms a refused Discard gave back
 };
 
 function newForm(detail = null) {
@@ -2304,6 +2310,7 @@ async function openDictation(id, { poll = false } = {}) {
     return;
   }
   if (page.nav !== nav || page.dictationId !== id || read !== page.reads) return;  // elsewhere, or read again since
+  page.drawnRead = read;  // the attack's S1: the latest read is the one drawn
   page.dictation = detail;
   const state = detail.state;
   if (state === 'recording') return showDictate(detail);
@@ -2900,6 +2907,17 @@ async function discardDictation() {
       if (!inFlight) Object.assign(other.form, { dictationId: other.form.dictationId || id, startBody: null });
     }
   }
+  // the attack's C-4 (repair 4): a first screen's form a refused Discard gave back (its recorder ended with that Discard,
+  // its start still out) is marked again by this Discard of the same dictation, so a start of it made anew is discarded late
+  for (const back of page.givenBack instanceof Set ? [...page.givenBack] : []) {
+    if (back === form || !((key && back.key === key) || (id && back.dictationId === id))) continue;
+    page.givenBack.delete(back);
+    marked.push([back, { dictationId: back.dictationId, discarded: back.discarded, startBody: back.startBody }]);
+    const inFlight = Boolean(back.starting) && !back.retrying;
+    back.discarded = true;
+    back.discardPending = outcome;
+    if (!inFlight) Object.assign(back, { dictationId: back.dictationId || id, startBody: null });
+  }
   holdPings(false);
   dropPlayer();
   clearTyped();
@@ -2912,6 +2930,8 @@ async function discardDictation() {
     return undefined;
   }
   page.discardsOut = (page.discardsOut || 0) + 1;  // D619 (3): no Sign box opens while a Discard's answer is out
+  const signButton = $('#signButton');
+  if (signButton) signButton.disabled = true;  // the attack's S4: nor is Sign offered meanwhile
   let refusal = null;
   try {
     await api(`${API}/${id}/discard`, { method: 'POST', json: {} });
@@ -2922,26 +2942,60 @@ async function discardDictation() {
   }
   // carried out, or the dictation is gone anyway (a 404 has drawn "Dictation removed"); R4B-PG-6: an answer that never
   // came - or a proxy's page in place of lane A's - is no refusal: whether it was carried out is read from the server
-  let carried = !refusal || refusal.status === 404;
-  if (!carried && outcomeUnknown(refusal)) carried = await discardHappened(id);
-  if (carried) {
+  if (!refusal || refusal.status === 404) {
     settled(true);
     if (!refusal && page.nav === nav) go('');
     return undefined;
   }
-  // R3AP-3, D619 (4): refused, the dictation stays - so nothing discards it later: the other screens' forms are given
-  // back (their late discard, if one waits, then does nothing), before anything that waited on this answer runs
-  for (const [other, before] of marked) Object.assign(other, before, { lateDiscard: null });
-  settled(false);
-  if (page.nav === nav && refusal.status !== 401) {
-    if (form) form.discarded = false;
-    const said = lost ? `${refusal.message} ${DISCARD_LOST_TEXT}` : refusal.message;
+  const said = lost ? `${refusal.message} ${DISCARD_LOST_TEXT}` : refusal.message;
+  const sayIt = () => {
+    if (refusal.status === 401) return;
+    if (page.nav !== nav) {
+      if (lost) tellLoss(said);  // the attack's C-5: what this Discard let go is said wherever he is now
+      return;
+    }
     showError(ERROR_BOXES[page.screen] || 'dictateError', said);
     announce(said);
     // R4B-PG-5: refused while the check of his lines is out, it stays said through that check's polls
     if (page.screen === 'note' && lineCheckOf(page.dictation?.review) === 'checking') page.checkSaid = { id, words: said };
+    offerSign();  // the attack's S4: Sign as the screen offers it again
+  };
+  const unknown = outcomeUnknown(refusal);
+  if (unknown) {
+    // R4B-PG-6, and the attack's C-2 and C-3: an outcome not known is said at once as the failure it was, and read
+    // again until known - the dictation gone (carried out: the marks stand, a start made anew is discarded late), or
+    // there on two reads a late try apart (it was not); never known, it is answered as refused
+    sayIt();
+    if (await discardOutcome(id)) {
+      settled(true);
+      return undefined;
+    }
   }
+  // R3AP-3, D619 (4): refused, the dictation stays - so nothing discards it later: the other screens' forms are given
+  // back (their late discard, if one waits, then does nothing), before anything that waited on this answer runs; and
+  // remembered, so his next Discard of this dictation marks them again (the attack's C-4)
+  for (const [other, before] of marked) {
+    Object.assign(other, before, { lateDiscard: null });
+    if (page.givenBack instanceof Set) page.givenBack.add(other);
+  }
+  settled(false);
+  if (form && page.nav === nav && refusal.status !== 401) form.discarded = false;
+  if (!unknown) sayIt();
   return undefined;
+}
+
+// The attack's C-2, C-3 (repair 4): whether a Discard of unknown outcome was carried out, read until known - true when
+// the dictation is gone, false when it is there on two reads a late try apart (the server may still be finishing it on
+// the first) or when it is never known.
+async function discardOutcome(id) {
+  let there = 0;
+  for (let attempt = 0; attempt < LATE_TRIES && !idle.gone; attempt++) {
+    if (attempt) await delay(lateDelay(attempt));
+    const known = await discardHappened(id);
+    if (known === true) return true;
+    if (known === false && ++there === 2) return false;
+  }
+  return false;
 }
 
 // R4B-PG-6 (round 4): an act's answer whose outcome is not known - no answer came, or a page that is not lane A's own
@@ -2959,7 +3013,7 @@ async function discardHappened(id) {
     await api(`${API}/${id}`, { poll: true });
     return false;
   } catch (error) {
-    return error.status === 404;
+    return error.status === 404 ? true : null;  // gone; or not known (the read failed too)
   }
 }
 
@@ -3056,6 +3110,7 @@ function showNote(detail) {
   // check's own read - never redrawn from the words the box started from
   const box = $('#lineEdit');
   if (page.editing && page.editing === page.editingDrawn && box && typeof box.value === 'string') page.editing.value = box.value;
+  if (page.editing) page.editing = editingStill(page.editing, detail.review);
   page.screen = 'note';
   if (!page.player || page.player.dictationId !== detail.id) {
     dropPlayer();
@@ -3075,7 +3130,9 @@ function showNote(detail) {
     // D609: the note is read only while the check is out (its answer redraws the review), polled until it ends. D619 (5):
     // playing his dictation and leaving stay open, and Discard while no dictation thread has taken the check up
     for (const control of $$('#main button, #main textarea')) control.disabled = true;
-    const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) ? ['discard'] : [])];
+    // (the attack's C-1: and while the service is silent - lane A takes a Discard unless the check's send is in flight,
+    // and says so when it is)
+    const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) || paused(detail) ? ['discard'] : [])];
     for (const control of $$(open.map(action => `#main [data-action="${action}"]`).join(', '))) control.disabled = false;
     // R4B-PG-5: a refusal said while this check is out (his Discard's) stays said through the poll's redraws
     if (page.checkSaid && page.checkSaid.id === detail.id) showError('noteError', page.checkSaid.words);
@@ -3088,17 +3145,19 @@ function showNote(detail) {
   const asked = page.lineCheck;
   page.lineCheck = null;
   // D619 (3): the Sign box opens only as the result of his own Sign press - still pending (no act of his since: onClick
-  // cancels it), over the very drawing it was pressed on, with nothing else open or pending: no box (Discard's, the
-  // idle warning's) and no Discard, act or Sign of this note in flight
+  // cancels it), over the very drawing it was pressed on, with nothing else open or pending: no box open (Discard's, the
+  // Sign box itself, the idle warning: each read from the box itself, which Escape closes without a click - the attack's
+  // S3) and no Discard, act or Sign of this note in flight
   if (asked && asked.nav === page.nav && asked.id === detail.id && asked.draft === detail.review?.draft && check === 'done'
-    && signReady(detail.review) && !dialogOpen() && !page.discarding && !page.discardsOut && !page.signing
-    && textDigest(drawnNote(detail.review) ?? '') === asked.pressed) signNote();
+    && signReady(detail.review) && !dialogOpen() && !$('#discardDialog')?.open && !$('#signDialog')?.open
+    && !page.discardsOut && textDigest(drawnNote(detail.review) ?? '') === asked.pressed) signNote();
 }
 
 // One act of the doctor's on the draft the page drew, as lane N's note route takes it: {draft, op} (the draft's id
 // from the review payload, so an act on a draft replaced in another tab is refused rather than applied to the new one).
-async function noteAct(op) {
+async function noteAct(op, { fromBox = false } = {}) {
   const id = page.dictationId;
+  const box = page.editing;  // the box open when this act was sent
   const draft = page.dictation?.review?.draft;
   const nav = page.nav;
   if (!id || !Number.isSafeInteger(draft)) return;
@@ -3124,7 +3183,9 @@ async function noteAct(op) {
     }
     if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
     if (refused && (refused.status === 401 || refused.status === 404)) return;
-    page.editing = null;
+    // the attack's S2, S2b (repair 4): the answer closes only the box whose own Save this was, and only when the server
+    // took it - a box opened while the act was out, or his Save refused, stays open with what he typed
+    if (fromBox && !refused && page.editing === box) page.editing = null;
     page.ask = null;
     await openDictation(id);
   } finally {
@@ -3166,6 +3227,20 @@ function offerHolders(sentence) {
   page.ask = { sentence, entries: held };
   showNote(page.dictation);
   return true;
+}
+
+// The attack's S2 (repair 4): a box kept through a redraw stands at the line of what it changes, found again by its target;
+// one whose sentence, typed field, item or fact the note no longer holds is closed - never left open where nothing is drawn
+function editingStill(editing, review) {
+  const target = editing.target || {};
+  if (target.kind === 'sentence' || target.kind === 'typed') {
+    const line = lineIndexOf(review, entry => (target.kind === 'sentence'
+      ? items(entry.sentences).some(sentence => sentence.id === target.sentence) : text(entry.field) && entry.field === target.field));
+    return line >= 0 ? Object.assign(editing, { line }) : null;
+  }
+  if (target.kind === 'item') return items(review?.items).some(item => item.id === target.item) ? editing : null;
+  if (target.kind === 'fact') return items(review?.facts).some(fact => fact.id === target.id) ? editing : null;
+  return editing;
 }
 
 function startLineEdit(index, value, target) {
@@ -3216,8 +3291,11 @@ function drawnNote(review) {
 }
 
 // Sign is offered only with nothing open, no box of a change open and no act in flight (ID-1, PAGE-2).
+// The attack's S1 and S4 (repair 4): and never while a later read of the note is still out (the drawing is about to change)
+// or a Discard's answer is out (D619 (3): nothing else pending).
 function signReady(review) {
-  return Boolean(review) && openCount(review).signable && !page.editing && !page.acting;
+  return Boolean(review) && openCount(review).signable && !page.editing && !page.acting && !page.discardsOut
+    && (page.drawnRead || 0) === (page.reads || 0);
 }
 
 async function signNote() {
@@ -3493,14 +3571,14 @@ function onClick(event) {
     const box = $('#lineEdit');
     const target = page.editing?.target;
     if (!box || !target) return;
-    if (target.kind === 'sentence') noteAct({ op: 'edit', sentence: target.sentence, text: box.value });
-    else if (target.kind === 'typed') noteAct({ op: 'field', field: target.field, value: box.value });
+    if (target.kind === 'sentence') noteAct({ op: 'edit', sentence: target.sentence, text: box.value }, { fromBox: true });
+    else if (target.kind === 'typed') noteAct({ op: 'field', field: target.field, value: box.value }, { fromBox: true });
     else if (target.kind === 'item') {
       const op = itemAct(items(review?.items).find(entry => entry.id === target.item), target.choice, box.value);
-      if (op) noteAct(op);
+      if (op) noteAct(op, { fromBox: true });
     } else if (target.kind === 'fact') {
       const op = factAct(items(review?.facts).find(entry => entry.id === target.id), target.choice, box.value);
-      if (op) noteAct(op);
+      if (op) noteAct(op, { fromBox: true });
     }
   } else if (action === 'cancel-line') {
     page.editing = null;
@@ -3591,6 +3669,10 @@ function onVisibility() {
 // Every listener the page needs, on the document and the window.
 function wire(doc) {
   doc.addEventListener('click', onClick);
+  // the attack's S3 (repair 4): a box closed by Escape - the dialog's own close - is no longer asked: its Discard or Sign
+  // is gone, and it holds back no press of his later
+  doc.querySelector?.('#discardDialog')?.addEventListener?.('close', () => { page.discarding = null; });
+  doc.querySelector?.('#signDialog')?.addEventListener?.('close', () => { page.signing = null; });
   doc.addEventListener('change', onChange);
   doc.addEventListener('input', onInput);
   doc.addEventListener('keydown', onKeyDown);

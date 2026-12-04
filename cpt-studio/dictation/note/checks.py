@@ -1071,7 +1071,9 @@ class Evaluation:
             # D609: every fixed line he chose (a question's one-click answer, V1-D-26's line, a gap's "Not documented."),
             # by the id of the act that made it, and the note's own text without them - what a check is of
             for block in blocks:
-                words = [[part['kind'], part['text']] for part in block['parts'] if part['kind'] in (DICTATED, TYPED)]
+                # the words as the check reads them - never whether a sentence was dictated or typed (LCA-4 of repair 4's
+                # attack: an Edit that changes no word asks for no second check)
+                words = [part['text'] for part in block['parts'] if part['kind'] in (DICTATED, TYPED)]
                 if words:  # LC4-3 (round 4): a block of fixed lines alone is no text of the note - a line taken out or
                     context.append([key, words])  # put back changes the lines, never the text they are checked against
                 # LC1-A (repair 3's attack): where a line stands is part of what was checked - the sentences of its
@@ -1260,20 +1262,23 @@ class Evaluation:
                 if verdict['verdict'] == CONTRADICTED:
                     found[own(verdict)] = (check, verdict)
         checked = sum(1 for line in lines if current(line) in verdicts)
-        written = [part['text'] for section in self.composition['sections'] for block in section['blocks']
-                   for part in block['parts'] if part['kind'] in (DICTATED, TYPED)]
+        # each item's sentences as the note prints them, on one line (LCA-3 of repair 4's attack: a quote across two of
+        # them is still in the note)
+        printed = [' '.join(part['text'] for part in block['parts'] if part['kind'] in (DICTATED, TYPED))
+                   for section in self.composition['sections'] for block in section['blocks']]
         opened = []
         for line in lines:
-            if own(line) in found:
-                check, verdict = found[own(line)]
-            elif current(line) in verdicts and verdicts[current(line)]['verdict'] == UNCHECKED and checked == len(lines):
-                check, verdict = result, verdicts[current(line)]
-            else:
+            # the latest contradiction found, then the latest check's own "could not be checked": the first of the two his
+            # Keep has not answered is the item (LCA-1 of repair 4's attack: a Keep of an older finding never answers a
+            # later check that could not judge the line - D609: every line such a check leaves is his to confirm)
+            asked = [found[own(line)]] if own(line) in found else []
+            if current(line) in verdicts and verdicts[current(line)]['verdict'] == UNCHECKED and checked == len(lines):
+                asked.append((result, verdicts[current(line)]))
+            check, verdict = next(((check, verdict) for check, verdict in asked
+                                   if (line['id'], line['text'], check['edit']) not in self.kept_lines), (None, None))
+            if check is None:
                 continue
-            if (line['id'], line['text'], check['edit']) in self.kept_lines:
-                continue
-            # a note's quote is looked for as the check's own reader found it: character for character in a sentence
-            in_note = verdict['source'] != 'note' or any(verdict['quote'] in text for text in written)
+            in_note = verdict['source'] != 'note' or any(verdict['quote'] in text for text in printed)
             opened.append({'id': f"line:{line['id']}", 'kind': 'line', 'line': line['id'], 'text': line['text'],
                            'section': line['section'], 'item': line['item'], 'verdict': verdict['verdict'],
                            'quote': verdict['quote'], 'source': verdict['source'], 'quote_in_note': in_note,

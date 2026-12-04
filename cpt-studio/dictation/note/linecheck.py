@@ -48,6 +48,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from studio import audit
@@ -112,6 +113,7 @@ NOT_STARTED = 'The check run could not be marked sending; nothing was sent.'
 CHECK_WAIT_SECONDS = 120
 WAITED = 'The lines were not checked: the check waited too long for the dictation service; nothing was sent.'
 WAITED_KIND = 'waited'
+LOST = 'The lines were not checked: the dictation service stopped while it checked them; the doctor confirms each line.'
 OUTCOME_KINDS = frozenset({DECLINED, TOO_LONG, BUSY, HOLD, FAILED, UNKNOWN, UNAVAILABLE})
 
 
@@ -260,22 +262,31 @@ def end_unclaimed(dictation, *, now=None) -> int:
     route that reads or acts on the review (the page's poll of the detail among them). Under the dictation's lock; the
     loop's claim takes the job's row lock first, so a job a thread has taken is running and stays its thread's. Answers
     how many jobs it ended."""
+    from studio import jobs as house_jobs  # here, not above: dictation.worker imports this module
+    from dictation import worker
     now = now or timezone.now()
-    cutoff = now - timedelta(seconds=CHECK_WAIT_SECONDS)
     pk = getattr(dictation, 'pk', dictation)
-    if not DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_LINES, state=DictationJob.QUEUED,
-                                       created_at__lt=cutoff).exists():
+    checks_of = DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_LINES)
+    waiting = Q(state=DictationJob.QUEUED, created_at__lt=now - timedelta(seconds=CHECK_WAIT_SECONDS))
+    # C-1 (repair 4's attack): a check a dictation thread took up and then lost with its whole loop (D-DB-19: only that
+    # loop stops, its beat goes silent, and nothing sweeps the job until the worker is restarted by hand) ends the same
+    # way once it has run the stale sweep's own bound (worker.STALE_JOB_SECONDS) with the loop silent; its runs are left
+    # for the stale sweep, which settles a send in flight as unknown
+    lost = Q(state=DictationJob.RUNNING, started_at__lt=now - timedelta(seconds=worker.STALE_JOB_SECONDS))
+    if not checks_of.filter(waiting).exists() and not (
+            checks_of.filter(lost).exists() and house_jobs.worker_responding(name=worker.LOOP_BEAT) is not True):
         return 0  # the usual answer, read without a lock
     ended = 0
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().select_related('workspace').filter(pk=pk).first()
         if locked is None:
             return 0
-        for job in DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_LINES, state=DictationJob.QUEUED,
-                                               created_at__lt=cutoff).order_by('id'):
-            if not DictationJob.objects.filter(pk=job.pk, state=DictationJob.QUEUED).update(
-                    state=DictationJob.FAILED, error=WAITED, finished_at=now):
-                continue  # a dictation thread took it up meanwhile: it is its thread's
+        silent = house_jobs.worker_responding(name=worker.LOOP_BEAT) is not True
+        for job in checks_of.filter(waiting | lost if silent else waiting).order_by('id'):
+            if not DictationJob.objects.filter(pk=job.pk, state=job.state).update(
+                    state=DictationJob.FAILED, error=WAITED if job.state == DictationJob.QUEUED else LOST,
+                    finished_at=now):
+                continue  # a dictation thread took it up, or finished it, meanwhile: it is its thread's
             ended += 1
             params = job.params if isinstance(job.params, dict) else {}
             loaded = compose.load(locked) if locked.state == Dictation.REVIEW else None
@@ -287,7 +298,7 @@ def end_unclaimed(dictation, *, now=None) -> int:
                 recorded = _record(locked, loaded.draft, job, context=loaded.evaluation.line_context,
                                    lines=_not_checked(lines), state='not_checked', kind=WAITED_KIND)
             audit.record(locked.workspace, 'dictation.lines_check_waited', dictation=str(locked.pk), job=job.pk,
-                         waited_s=int((now - job.created_at).total_seconds()), recorded=bool(recorded))
+                         waited_s=int((now - job.created_at).total_seconds()), recorded=bool(recorded), state_was=job.state)
     return ended
 
 
