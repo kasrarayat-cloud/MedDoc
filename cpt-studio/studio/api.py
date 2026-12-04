@@ -363,9 +363,10 @@ def encounters(request):
 
     A batch file (the lead's ruling D555, and the owner's default of 2026-12-03) is bound to the practice its batch was
     started in - ``workspace``, which the page sends with every file: the member's active membership of it, or 403, never
-    the practice active now (X1) - and has its own limit in place of the member's upload limit: one batch at a time a
-    person (429 rate_limited with the seconds to wait, before the file is read) and at most settings.BULK_FILES_PER_BATCH
-    files a batch (409, details.bulk batch_full). A file the batch already holds (the same bytes, X3) answers 200
+    the practice active now (X1) - and has its own limits in place of the member's upload limit (the owner's D636): one
+    batch at a time a person until it finishes (a new batch's first file 409, details.bulk batch_running with the batch
+    still read or coded, before the file is read) and at most settings.BULK_FILES_PER_BATCH files a batch (409,
+    details.bulk batch_full). A file the batch already holds (the same bytes, X3) answers 200
     {"id", "already_uploaded": true}: its document, nothing made, held, coded or charged again."""
     membership = active_membership(request.user)
     if request.method == 'GET':
@@ -413,9 +414,11 @@ def encounters(request):
     if batch is not None:
         if service_date:
             raise ApiError(400, BATCH_DATE)
-        wait = bulk.batch_wait(request.user, batch)  # one batch at a time a person: before the file is read
-        if wait:
-            raise RateLimited(wait)
+        # one batch at a time a person until it finishes (the owner's D636): a new batch's first file, before the file is
+        # read (intake reads it again under the person's account lock)
+        running = None if bulk.batch_started(batch, request.user) else bulk.running(request.user)
+        if running is not None:
+            raise ApiError(409, bulk.running_text(running), bulk=bulk.BATCH_RUNNING, **bulk.running_details(running))
     else:
         _limited(request, UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
                  workspace_id=membership.workspace_id)  # C5: before the file is read, stored or queued
@@ -453,8 +456,8 @@ def encounters(request):
         raise ApiError(409, bulk.BATCH_STOPPED_TEXT, bulk=bulk.BATCH_STOPPED)
     except intake.AccessEnded as exc:
         raise ApiError(403, REVIEWER_ONLY if exc.role else bulk.BATCH_ACCESS_TEXT)
-    except intake.BatchWait as exc:  # one batch at a time, read again under the membership's lock (REFUTE-2's K1)
-        raise RateLimited(exc.seconds)
+    except intake.BatchRunning as exc:  # one batch at a time, read again under the account's lock (REFUTE-2's K1)
+        raise ApiError(409, bulk.running_text(exc.running), bulk=bulk.BATCH_RUNNING, **bulk.running_details(exc.running))
     except intake.UploadKeyRefused as exc:
         raise ApiError(409, str(exc))
     except intake.PracticeClosed as exc:  # a batch's page stops on it (REFUTE-2's L1); one file's answer as before

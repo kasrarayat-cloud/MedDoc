@@ -49,9 +49,10 @@ def agreeing_coder(**kwargs):
     return b.DateCoder(agreeing(**kwargs), view=seeing())
 
 
-# One batch at a time a person (settings.BULK_BATCH_IDLE_SECONDS) is the batch's own rule, tested on its own
-# (LimitTests); here a test makes a batch per document - several a second - to keep same-byte notes apart
-@override_settings(BULK_BATCH_IDLE_SECONDS=0)
+# One batch at a time a person until it finishes (the owner's D636) is the batch's own rule, tested on its own
+# (LimitTests, tests/test_bulk_limits.py); here a test makes a batch per document - several a second, each still read - to
+# keep same-byte notes apart
+@b.several_batches
 class BulkCase(r.CustomerCase, TestCase):
     def setUp(self):
         super().setUp()
@@ -155,8 +156,9 @@ class UploadTests(BulkCase):
 
 # --- the limits: a batch's own (the owner's default of 2026-12-03), and the single upload's D8 -------------------------
 
-@override_settings(BULK_BATCH_IDLE_SECONDS=60)  # the setting's own value
 class LimitTests(BulkCase):
+    one_batch_rule = True  # the owner's D636, as it runs
+
     def single(self, data, client=None):
         """A single upload as the dashboard's dialog posts it: no batch, its own date."""
         from django.core.files.uploadedfile import SimpleUploadedFile
@@ -189,16 +191,14 @@ class LimitTests(BulkCase):
         self.assertEqual((again.status_code, twice.status_code, twice.json()['already_uploaded']), (201, 200, True))
         self.assertEqual(models.Encounter.objects.count(), 3)  # nothing of the refused file stored or queued
         self.assertEqual(Job.objects.filter(kind=jobs.DATE).count(), 3)
-        self.assertEqual(settings.BULK_FILES_PER_BATCH, 200)  # the owner's default
+        self.assertEqual(settings.BULK_FILES_PER_BATCH, 20)  # the owner's D636
 
-    def test_one_batch_at_a_time_a_person(self):
+    def test_one_batch_at_a_time_a_person_until_it_finishes(self):
+        # (restated for the owner's D636: the 60 s spacing it held is gone; tests/test_bulk_limits.py has the rule whole)
         first, second = uuid.uuid4(), uuid.uuid4()
         self.assertEqual(self.upload(batch=first).status_code, 201)
         refused = self.upload(b.note('OFFICE NOTE (synthetic)'), batch=second)
-        self.assertEqual((refused.status_code, refused.json().get('error')), (429, 'rate_limited'))
-        wait = refused.json()['retry_after']
-        self.assertTrue(0 < wait <= settings.BULK_BATCH_IDLE_SECONDS, wait)
-        self.assertEqual(refused['Retry-After'], str(wait))
+        self.assertEqual((refused.status_code, refused.json()['details']['bulk']), (409, bulk.BATCH_RUNNING))
         self.assertEqual(models.Encounter.objects.count(), 1)  # nothing of the refused file stored
         # the same batch goes on; a single upload and another person's batch are not this person's batch
         self.assertEqual(self.upload(b.note('OFFICE NOTE 2 (synthetic)'), batch=first).status_code, 201)
@@ -206,14 +206,10 @@ class LimitTests(BulkCase):
         other = f.member(self.ws)
         self.assertEqual(self.upload(b.note('OTHER (synthetic)'), batch=second, client=self.client_for(other))
                          .status_code, 201)
-        # the first batch's last file stored longer ago than the idle time: the next batch is taken, and the first waits
-        models.Encounter.objects.filter(created_by=self.reviewer).update(
-            created_at=timezone.now() - timedelta(seconds=settings.BULK_BATCH_IDLE_SECONDS + 1))
+        # the first batch finished (nothing of it read or coded any more): the next batch is taken
+        Job.objects.filter(encounter__created_by=self.reviewer).update(state=Job.SUCCEEDED)
         third = uuid.uuid4()
         self.assertEqual(self.upload(b.note('NEXT BATCH (synthetic)'), batch=third).status_code, 201)
-        self.assertEqual(self.upload(b.note('OFFICE NOTE 3 (synthetic)'), batch=first).status_code, 429)
-        from cptstudio import settings as configured
-        self.assertEqual(configured.BULK_BATCH_IDLE_SECONDS, 60)  # this class runs the setting's own value
 
 
 # --- the worker's date stage: three reads by Fable (D566, D567, D568) ------------------------------------------------
@@ -558,7 +554,7 @@ class ConfirmTests(BulkCase):
                      {'items': [{'id': str(enc.pk), 'service_date': '2026-09-15', 'leave_out': True}]},
                      {'items': [{'id': str(enc.pk), 'service_date': '2026-09-15'}] * 2},
                      {'items': [{'id': str(uuid.uuid4()), 'leave_out': True}] * 1 +
-                      [{'id': str(uuid.uuid4()), 'leave_out': True} for _ in range(bulk.CONFIRM_LIMIT)]}):
+                      [{'id': str(uuid.uuid4()), 'leave_out': True} for _ in range(settings.BULK_FILES_PER_BATCH)]}):
             with self.subTest(body=str(body)[:60]):
                 response = self.client.post('/api/bulk/dates', data=json.dumps(body), content_type='application/json')
                 self.assertEqual(response.status_code, 400)

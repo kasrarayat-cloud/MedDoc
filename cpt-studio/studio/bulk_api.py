@@ -6,10 +6,12 @@ every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_
     GET  /api/bulk[?batch=<uuid>[&workspace=<uuid>]]
                                     any member: with batch, that batch's documents in every state (its progress;
                                     workspace: the practice it was started in, the member's own) - oldest first, at most
-                                    bulk.LIST_LIMIT, each with where its date came from or what the reading found
+                                    the files a batch takes, each with where its date came from or what the reading found
                                     (bulk.row_json); without, no document at all - how many of the practice's documents
                                     wait for a person's date (needs_date: each is given it on its own page, the lead's
-                                    D630) and the person's batches going. Every read recorded as member.list, naming the
+                                    D630), the person's batch going (at most one) and the batch of theirs that still
+                                    runs, in any practice (running: the page takes no files meanwhile - the owner's
+                                    D636); always the files a batch takes (limit: settings.BULK_FILES_PER_BATCH). Every read recorded as member.list, naming the
                                     documents shown (a read of PHI: titles, the note's quotes), before it is served.
                                     Documents left in READING with no date job are first moved to NEEDS_DATE
                                     (bulk.sweep, this practice's only).
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import uuid
 
+from django.conf import settings
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -83,20 +86,22 @@ def bulk_list(request):
     # or the batch's
     waiting = (bulk.waiting(membership) if batch is None
                else sum(1 for row in rows if row['state'] == bulk.NEEDS_DATE))
-    # the list's every read (one batch's or all) names the person's batches a Stop still reaches, in every practice where
-    # they may stop them, so a page that holds none of its own offers their Stop from the server (D612's fourth
-    # principle; REFUTE-5's R5-MONEY-1, REFUTE-6's R6-MONEY-2); a batch's own read in its practice does not
+    # the list's every read (one batch's or all) names the person's batch going - in every practice where they may stop
+    # it - so a page that holds none of its own offers its Stop from the server (D612's fourth principle; REFUTE-5's
+    # R5-MONEY-1, REFUTE-6's R6-MONEY-2), and the batch of theirs that still runs, in any practice (the owner's D636: the
+    # page takes no files while one does); a batch's own read in its practice names neither
     going = [] if named else bulk.going(request.user)
+    running = None if named else bulk.running(request.user)
     return JsonResponse(_page_in_practice({'documents': rows, 'needs_date': waiting, 'going': going,
-                                           'limit': bulk.LIST_LIMIT,
+                                           'running': running, 'limit': settings.BULK_FILES_PER_BATCH,
                                            'batch': str(batch) if batch is not None else None}, membership))
 
 
 def _items(data) -> list:
     """The confirm's items, each {'id': UUID, 'service_date': str} or {'id': UUID, 'leave_out': True}; ApiError 400 for
-    any other shape, a repeated id, or more than bulk.CONFIRM_LIMIT."""
+    any other shape, a repeated id, or more than the files a batch takes (settings.BULK_FILES_PER_BATCH)."""
     items = data.get('items')
-    if not isinstance(items, list) or not items or len(items) > bulk.CONFIRM_LIMIT:
+    if not isinstance(items, list) or not items or len(items) > settings.BULK_FILES_PER_BATCH:
         raise ApiError(400, ITEMS_REQUIRED)
     out, seen = [], set()
     for item in items:

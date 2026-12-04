@@ -7,10 +7,11 @@ from __future__ import annotations
 import io
 import json
 import uuid
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from studio import dates
+from studio import bulk as bulk_module, dates
 from studio.fable import client as fable_client
 
 
@@ -164,6 +165,23 @@ class DateCoder:
     def models(self):
         """The model each request named, by read: [(read, model)] (D567: every read is Fable, the coder's model)."""
         return [(read, request.params['model']) for read, request in zip(self.reads, self.sent)]
+
+
+def several_batches(cls):
+    """A test class whose person runs several batches side by side, as rounds 1 to 8 built theirs: studio.bulk.running
+    answers None in it - the reader intake, the view and GET /api/bulk share - so a person's earlier batch, still read,
+    never refuses their next. The owner's one batch at a time until it finishes (D636) has its own tests
+    (tests/test_bulk_limits.py), and a class that sets ``one_batch_rule = True`` keeps the rule."""
+    setup = cls.setUp
+
+    def setUp(self):
+        if not getattr(self, 'one_batch_rule', False):
+            patcher = mock.patch.object(bulk_module, 'running', return_value=None)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        setup(self)
+    cls.setUp = setUp
+    return cls
 
 
 def upload(client, data, *, batch=None, workspace=None, insurance='medicare', name='synthetic-note.pdf', key=None,

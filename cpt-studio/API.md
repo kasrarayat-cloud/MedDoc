@@ -238,34 +238,40 @@ unchanged). A file the batch already holds in that practice (the same bytes: sen
 {"id", "already_uploaded": true}` - its document; nothing is made, held, coded or charged again. A file whose bytes the
 practice already holds in a document not left out - an earlier batch's, or a single upload's - answers `409 {"error",
 "details": {"bulk": "uploaded_earlier", "document": <its id>}}`: nothing is made, held, read, coded or charged
-(REFUTE-3's MONEY-1), unless the file is sent with `again=yes` - the person chose to upload it again anyway. Batch files have their own limit in place of the member's upload
-limit, which single uploads keep (30 in 10 minutes, D8): at most `BULK_FILES_PER_BATCH` (200) files a batch (the next
-`409 {"error", "details": {"bulk": "batch_full"}}`), no file of a batch the person stopped (its Stop recorded for the
+(REFUTE-3's MONEY-1), unless the file is sent with `again=yes` - the person chose to upload it again anyway. Batch files have their own limits in place of the member's upload
+limit, which single uploads keep (30 in 10 minutes, D8) - the owner's D636 (2026-12-04, superseding the default told under
+D555): at most `BULK_FILES_PER_BATCH` files a batch - 20; the owner plans to raise it to 50 once bulk upload has run
+cleanly in real use, by that one setting - (the next `409 {"error", "details": {"bulk": "batch_full"}}`), no file of a
+batch the person stopped (its Stop recorded for the
 batch itself - an audit row `bulk.batch_stopped` naming it, in each practice where the person may upload, whether or not
 a file of it is stored yet, `bulk.record_stop`; read under the batch's lock: `409 {"error", "details": {"bulk":
 "batch_stopped"}}`, the uploading page stopping on it - D621's ninth principle, D626 (C); REFUTE-6's R6-MONEY-1: a Stop
 from another tab stopped only the files stored so far; REFUTE-7's R7-READS-1: a Stop before the first file was stored
-recorded nothing), and one batch at a time a person - a file of another batch while
-another batch of theirs had a file stored less than `BULK_BATCH_IDLE_SECONDS` (60) ago, whatever its files carry,
-answers `429 rate_limited` with the seconds to wait, before the file is read and again under the membership's lock
-(the owner's default of 2026-12-03; REFUTE-2's K1).
+recorded nothing), and one batch at a time a person until it finishes - a new batch's first file, while a batch of
+theirs in any practice still has a file being read (its date stage queued or running) or coded (a round queued or
+running), answers `409 {"error": <its sentence, naming that batch by its start, practice and files>, "details":
+{"bulk": "batch_running", "batch", "since", "workspace", "practice", "total"}}`, before the file is read and again under
+the person's account lock (two tabs' first files at once: one is taken - REFUTE-2's K1); a file waiting for a person's
+date (held for a paused reading or not), stopped, left out, coded or failed does not count, and a batch Stop that
+leaves nothing running frees the person at once. Single uploads and other members' batches are not held by it.
 
 ### `GET /api/bulk[?batch=<uuid>[&workspace=<uuid>]]` (any member)
 
-With `batch`, that batch's documents in every state, oldest first, at most 200 (the page's progress; with
+With `batch`, that batch's documents in every state, oldest first, at most the files a batch takes (the page's progress; with
 `workspace`, the practice the batch was started in - the member's active membership of it, any role, else `403` -
 whichever practice is the session's now: REFUTE-3's R3-ACCESS-3). Without, no document at all (the lead's D630: a
 document waiting for a person's date is given it on its own page, and the documents list shows just those with
-`state=needs_date`). `{"documents": [row], "needs_date": n, "limit": 200, "batch": <uuid or null>, "workspace": <the
-practice's id>}`: without `batch`, `needs_date` counts every document waiting for a person's date in the practice; with
-`batch`, that batch's. Without `workspace` (every read, of one batch or none), `going` names the member's own
-batches a Stop still reaches - a file of it being read for its date, its coding review queued or running, or held for a
-paused reading - in every practice where they are an active owner or reviewer, the session's or another (REFUTE-6's
-R6-MONEY-2): `[{batch, since, files, reading, coding, held, total, workspace, practice}]` - `since` the batch's
-first file to the second, `total` every file of it, so two batches of one day are told apart (D626 (C); REFUTE-7's
-R7-MONEY-2) and never a file's title (REFUTE-8's R8-MONEY-1) - oldest first, at most 50 - so a page
-that holds no batch of its own (a reload, another tab, a sign-in, a session moved to another practice) offers their
-Stop from the server (D612's fourth principle; REFUTE-5's R5-MONEY-1); a batch's own read in its practice gives `[]`. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
+`state=needs_date`). `{"documents": [row], "needs_date": n, "limit": <the files a batch takes: BULK_FILES_PER_BATCH,
+20>, "batch": <uuid or null>, "going": [...], "running": {...} | null, "workspace": <the practice's id>}`: without
+`batch`, `needs_date` counts every document waiting for a person's date in the practice; with `batch`, that batch's.
+Without `workspace` (every read, of one batch or none), `running` names the member's own batch still being read or coded,
+in any practice (the owner's D636: the page takes no files while it does), and `going` the same batch when it is in a
+practice where they are an active owner or reviewer, the session's or another (REFUTE-6's R6-MONEY-2) - one at most:
+`{batch, since, files, reading, coding, held, total, workspace, practice}`, `since` the batch's first file to the
+second, `files` its files a Stop still reaches by what they do, `total` every file of it, never a file's title
+(REFUTE-8's R8-MONEY-1) - so a page that holds no batch of its own (a reload, another tab, a sign-in, a session moved to
+another practice) offers its Stop from the server (D612's fourth principle; REFUTE-5's R5-MONEY-1); a batch's own read
+in its practice gives `[]` and `null`. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
 `service_date_corrected` - the date corrected on the document, the one coding uses, PAGE-11 -, `insurance`,
 `created_at`), `mine` (the member's own upload) and `date`: `{source: agreed | referee | person | null, quote, page,
 reads, reason, again, found: [{date, quote, read, event, this_encounter}], suggested: {date, quote, page, read, why} |

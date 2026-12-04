@@ -34,11 +34,13 @@ P-PERSON): a batch is bound to the practice it was started in and to the person 
 practice, and is stored there under the member's active membership of it, as an owner or a reviewer, or refused
 (studio.api._batch_membership; intake reads that membership again under its row lock), never in another practice, and
 never into another person's batch; a file a batch already holds (the same bytes) is answered as already uploaded, with
-no second document, hold, coding or charge (intake); and batch files have their own limit - at most
-settings.BULK_FILES_PER_BATCH files a batch, one batch at a time a person (batch_wait, whatever the files carry; read
-again under the membership's lock) - while a single upload keeps D8's 30 per 10 minutes. The batch's own work - its date
-reads, and its documents' first rounds - waits in the queue up to BULK_QUEUE_DEADLINE, behind a practice's other work
-(studio.jobs.claim_next: REFUTE-2's Q1).
+no second document, hold, coding or charge (intake); and batch files have their own limits (the owner's D636,
+superseding the default told under D555) - at most settings.BULK_FILES_PER_BATCH files a batch (20 to start; 50 planned,
+by the one setting), and one batch at a time a person until it finishes: a new batch's first file is refused while a
+batch of theirs, in any practice, still has a file being read or coded (running; read again in intake under the person's
+account lock, whatever the files carry) - while a single upload keeps D8's 30 per 10 minutes. The batch's own work - its
+date reads, and its documents' first rounds - waits in the queue up to BULK_QUEUE_DEADLINE, behind a practice's other
+work (studio.jobs.claim_next: REFUTE-2's Q1).
 
 A person's acts (confirm): a date for a document in NEEDS_DATE (settled, source 'person', round 1 started under the
 guard), or leaving it out (LEFT_OUT: never coded; its LEFT_OUT_EVENT audit row ends its billing hold - billing holds a
@@ -54,9 +56,8 @@ unchanged: the reads use their primitives as they are).
 from __future__ import annotations
 
 import logging
-import math
 import uuid
-from datetime import date as dt_date, timedelta, timezone as dt_timezone
+from datetime import date as dt_date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
 
 from django.conf import settings
@@ -114,13 +115,13 @@ SOURCES = (AGREED, REFEREE, PERSON)
 LEFT_OUT_EVENT = billing.LEFT_OUT_EVENT  # read by studio.billing's hold (_held_documents): it ends the hold
 READ_EVENT, NEEDED_EVENT, QUEUED_EVENT = 'encounter.service_date_read', 'encounter.service_date_needed', 'bulk.date_queued'
 AGAIN_EVENT = 'bulk.date_read_again'  # a document's date read again: a person's request, or a hold released
-LIST_LIMIT = 200  # the documents one read of a batch names (its progress)
-CONFIRM_LIMIT = 200  # the items one confirm takes
+# (one read of a batch names every file it takes, and one confirm takes as many items: settings.BULK_FILES_PER_BATCH -
+# the one setting, which nothing copies)
 # How long the batch's own work - a date job, and a document's first round started from its date - may wait in the
-# queue before it expires (studio.jobs.QUEUE_DEADLINE, 120 minutes, is a single upload's): a batch of 200 is 200 date
-# stages of up to three reads and 200 rounds of coding, about 200 x (1 + 1.9) thread-minutes - some 145 minutes on four
-# threads for one practice alone, twice that with a second practice's batch beside it (REFUTE-2's Q1: 145 rounds of two
-# batches expired, each to be resumed by hand) - so a batch's work keeps its place for a day.
+# queue before it expires (studio.jobs.QUEUE_DEADLINE, 120 minutes, is a single upload's): a document's date stage of up
+# to three reads and its round of coding are about 1 + 1.9 thread-minutes, so a batch of 20 is some 15 minutes on four
+# threads and one of 50 some 36 - but many practices' batches share the threads (REFUTE-2's Q1: the rounds of two
+# batches of 200 expired, each to be resumed by hand), so a batch's work keeps its place for a day.
 BULK_QUEUE_DEADLINE = timedelta(hours=24)
 # why a document waits for a person (date_read.reason): studio.dates' (dates.WAIT_REASONS: the referee unsure, or no
 # read found a date), or why a read was not made or the date settled did not start - each a fixed word the page words
@@ -194,7 +195,11 @@ BATCH_ACCESS_TEXT = ('You no longer have access to the practice this batch was s
 BATCH_OTHER_PRACTICE_TEXT = 'This batch was started in another practice. Choose the files again.'
 BATCH_PERSON_TEXT = ('This batch was started by another person, so no file of it is uploaded under your name. Reload '
                      'the page and choose the files again to start your own batch.')
-BATCH_FULL_TEXT = 'A batch takes at most {limit} files. Upload the rest as another batch.'
+BATCH_FULL_TEXT = 'A batch takes at most {limit} files. Upload the rest as the next batch, once this one has finished.'
+# one batch at a time a person until it finishes (the owner's D636): a new batch's first file while a batch of theirs -
+# named by its start, its practice and its files - is still being read or coded
+BATCH_RUNNING_TEXT = ('Your batch started {when} in {practice} ({files}) is still being read or coded, so a new batch '
+                      'cannot start yet. Upload the next batch once it has finished.')
 # a file the practice already holds (MONEY-1): not uploaded again unless the person chooses to (the page's "Upload these
 # again anyway" sends it with again=yes)
 # true whatever became of the earlier document - coded, waiting, held, stopped (REFUTE-5's R5-MONEY-3: "code it once
@@ -204,6 +209,9 @@ UPLOADED_EARLIER_TEXT = ('This file is already among this practice\'s documents 
                          'read and coded as a new document.')
 UPLOADED_EARLIER = 'uploaded_earlier'  # details.bulk of such a file, with details.document: the document it is
 BATCH_FULL = 'batch_full'  # details.bulk of a file refused because its batch holds the most files a batch takes
+# details.bulk of a new batch's first file while a batch of the person's still runs (the owner's D636), with that batch:
+# details.batch, since, workspace, practice, total
+BATCH_RUNNING = 'batch_running'
 BATCH_PERSON = 'batch_person'  # details.bulk of a file of another person's batch (REFUTE-2's P-PERSON)
 BATCH_CLOSED = 'closed'  # details.bulk of a file refused because its practice is closed (REFUTE-2's L1: the page stops)
 # a file of a batch the person stopped (record_stop): refused at intake, the uploading page stops on it (D621's ninth
@@ -776,45 +784,90 @@ def _reachable(found):
                                                            workspace__closed_at__isnull=True)))
 
 
-def going(user) -> list:
-    """``user``'s own batches with a file a Stop still reaches - its date being read, its coding review queued or
-    running, or held for a paused reading - in every practice where the person may stop them (an active owner or
-    reviewer: stop_batch's rule), the session's practice or another (REFUTE-6's R6-MONEY-2: once the session moved to
-    another practice, a batch still read in the first had no Stop anywhere), so a page that holds no batch of its own (a
-    reload, another tab, a sign-in, Choose other files) offers their Stop from the server, never from the tab's record
-    alone (D612's fourth principle; REFUTE-5's R5-MONEY-1). Each batch told apart (D626 (C); REFUTE-7's R7-MONEY-2: two
-    batches of one day were drawn word for word alike): its start to the second and every file of it ('total') - never
-    a file's title (REFUTE-8's R8-MONEY-1: the titles of another practice's documents were served unrecorded).
-    [{'batch', 'since', 'files', 'reading', 'coding', 'held', 'total', 'workspace', 'practice'}], oldest first, at most
-    BATCHES_LISTED."""
-    practices = dict(models.Membership.objects.filter(
-        user_id=getattr(user, 'pk', None), active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER))
-        .values_list('workspace_id', 'workspace__name'))
-    rows = (_reachable(Encounter.objects.filter(workspace_id__in=practices, user_values__has_key=BATCH_KEY,
-                                                created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True))
-            .annotate(batch=KT(f'user_values__{BATCH_KEY}')).order_by().values_list('batch', 'state', 'coding',
-                                                                                  'created_at', 'workspace_id'))
+def _running(found):
+    """Of ``found`` (bulk documents), those still being read or coded: a date stage or a coding round queued or running
+    (the owner's D636). A file waiting for a person's date - held for a paused reading or not -, stopped, left out, coded
+    or failed is not."""
+    work = Job.objects.filter(encounter_id=OuterRef('pk'), kind__in=(jobs.DATE, jobs.CODE),
+                              state__in=(Job.QUEUED, Job.RUNNING))
+    return found.filter(Exists(work))
+
+
+def _batches(user, practices=None) -> list:
+    """``user``'s own batches that still run (_running) - in any practice, or in ``practices`` alone - the newest first by
+    its start (its first file, read or not). Each told apart (D626 (C); REFUTE-7's R7-MONEY-2): its start to the second,
+    its practice and every file of it ('total') - never a file's title (REFUTE-8's R8-MONEY-1); with its files a Stop
+    still reaches ('files'), by what they do ('reading', 'coding', 'held'). [{'batch', 'since', 'files', 'reading',
+    'coding', 'held', 'total', 'workspace', 'practice'}]"""
+    mine = Encounter.objects.filter(created_by_id=getattr(user, 'pk', None), user_values__has_key=BATCH_KEY,
+                                    destroyed_at__isnull=True)
+    if practices is not None:
+        mine = mine.filter(workspace_id__in=practices)
+    mine = mine.annotate(batch=KT(f'user_values__{BATCH_KEY}'))
+    ids = {value for value in _running(mine).order_by().values_list('batch', flat=True).distinct() if batch_id(value)}
+    if not ids:
+        return []
     groups = {}
-    for batch, state, coded, created, workspace_id in rows:
-        if not batch_id(batch):
-            continue
-        group = groups.setdefault(batch, {'batch': batch, 'since': created, 'files': 0, 'reading': 0, 'coding': 0,
-                                          'held': 0, 'workspace': str(workspace_id),
-                                          'practice': practices.get(workspace_id) or ''})
-        group['since'] = min(group['since'], created)
+    for batch, state, coded, workspace_id in (_reachable(mine.filter(batch__in=ids)).order_by()
+                                              .values_list('batch', 'state', 'coding', 'workspace_id')):
+        group = groups.setdefault(batch, {'batch': batch, 'files': 0, 'reading': 0, 'coding': 0, 'held': 0,
+                                          'workspace': str(workspace_id)})
         group['files'] += 1
         group['coding' if coded else 'reading' if state == READING else 'held'] += 1
-    listed = sorted(groups.values(), key=lambda group: group['since'])[:BATCHES_LISTED]
-    by_batch = {group['batch']: {**group, 'total': 0} for group in listed}
-    for batch, total, since in (Encounter.objects.filter(
-            workspace_id__in=practices, created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True)
-            .annotate(batch=KT(f'user_values__{BATCH_KEY}')).filter(batch__in=list(by_batch))
-            .values('batch').order_by().annotate(total=Count('pk'), since=Min('created_at'))
-            .values_list('batch', 'total', 'since')):
-        group = by_batch[batch]
-        group['total'] = total
-        group['since'] = min(group['since'], since)  # the batch's start: its first file, read or not
-    return [{**group, 'since': _iso(group['since'])} for group in by_batch.values()]
+    for batch, total, since in (mine.filter(batch__in=list(groups)).values('batch').order_by()
+                                .annotate(total=Count('pk'), since=Min('created_at')).values_list('batch', 'total', 'since')):
+        groups[batch].update(total=total, since=since)
+    names = dict(models.Workspace.objects.filter(pk__in={group['workspace'] for group in groups.values()})
+                 .values_list('pk', 'name'))
+    found = sorted(groups.values(), key=lambda group: group['since'], reverse=True)
+    return [{**group, 'since': _iso(group['since']), 'practice': names.get(uuid.UUID(group['workspace'])) or ''}
+            for group in found]
+
+
+def running(user):
+    """``user``'s batch that still runs (_running), in any practice - the newest, should a person's own acts on an
+    earlier batch's waiting files have set more than one going - or None: the one reader of the owner's one batch at a
+    time a person until it finishes (D636). intake refuses a new batch's first file while it answers one (read again
+    under the person's account lock: two tabs' first files of two batches at once, one taken), studio.api before the file
+    is read; GET /api/bulk tells the page, which takes no files meanwhile; a Stop that leaves nothing running frees the
+    person at once."""
+    found = _batches(user)
+    return found[0] if found else None
+
+
+def going(user) -> list:
+    """``user``'s batch that still runs, in a practice where the person may stop it (an active owner or reviewer:
+    stop_batch's rule) - the session's practice or another (REFUTE-6's R6-MONEY-2: once the session moved to another
+    practice, a batch still read in the first had no Stop anywhere) - so a page that holds no batch of its own (a reload,
+    another tab, a sign-in, Choose other files) offers its Stop from the server, never from the tab's record alone (D612's
+    fourth principle; REFUTE-5's R5-MONEY-1): one batch at most, the person's one batch at a time (the owner's D636).
+    [] or [{'batch', 'since', 'files', 'reading', 'coding', 'held', 'total', 'workspace', 'practice'}]"""
+    practices = list(models.Membership.objects.filter(
+        user_id=getattr(user, 'pk', None), active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER))
+        .values_list('workspace_id', flat=True))
+    return _batches(user, practices)[:1]
+
+
+def batch_started(batch, user) -> bool:
+    """Whether ``user`` has a document of ``batch`` already (in its practice, destroyed or not): its next file goes on in
+    a batch that started - the owner's one batch at a time (D636) judges a new batch's first file alone."""
+    return Encounter.objects.filter(created_by_id=getattr(user, 'pk', None),
+                                    **{f'user_values__{BATCH_KEY}': str(batch)}).exists()
+
+
+def running_text(found) -> str:
+    """BATCH_RUNNING_TEXT of the running batch ``found`` (running): its start as the server keeps it, in UTC to the
+    minute, its practice and its files."""
+    at = datetime.fromisoformat(found['since'].replace('Z', '+00:00')).astimezone(dt_timezone.utc)
+    files = found.get('total') or found.get('files') or 0
+    return BATCH_RUNNING_TEXT.format(when=f'{at:%b} {at.day}, {at.year} at {at:%H:%M} UTC',
+                                     practice=found.get('practice') or 'a practice of yours',
+                                     files=f'{files} file{"" if files == 1 else "s"}')
+
+
+def running_details(found) -> dict:
+    """The running batch as an answer's details carry it (beside details.bulk batch_running): the page names it."""
+    return {key: found.get(key) for key in ('batch', 'since', 'workspace', 'practice', 'total')}
 
 
 class AccessEnded(Exception):
@@ -1068,22 +1121,6 @@ def practice_duplicate(workspace_id, digest):
             .exclude(state=LEFT_OUT).order_by('created_at').first())
 
 
-def batch_wait(user, batch, now=None) -> int:
-    """The seconds ``user`` must wait before a file of ``batch`` is taken - 0 when it may be: one batch at a time a
-    person (the owner's default of 2026-12-03). Another batch of theirs had a file stored less than
-    settings.BULK_BATCH_IDLE_SECONDS ago - whatever its files carry, an attempt key or none (REFUTE-2's K1: keyless
-    files were never counted, so two keyless batches ran side by side) - so the next batch waits at most that long
-    after the last file of the one before (the page sends a batch's files one after another, at most one a second)."""
-    now = now or timezone.now()
-    idle = timedelta(seconds=settings.BULK_BATCH_IDLE_SECONDS)
-    latest = (Encounter.objects.filter(created_by=user, created_at__gt=now - idle, user_values__has_key=BATCH_KEY)
-              .exclude(**{f'user_values__{BATCH_KEY}': str(batch)}).order_by('-created_at')
-              .values_list('created_at', flat=True).first())
-    if latest is None:
-        return 0
-    return max(1, math.ceil((latest + idle - now).total_seconds()))
-
-
 def batch_duplicate(workspace_id, batch, digest):
     """The document of the batch, in its practice and not destroyed, whose first file has the sha256 ``digest`` - the
     same bytes already uploaded in this batch (X3: a file sent again after a sign-in, or chosen twice) - or None."""
@@ -1093,8 +1130,8 @@ def batch_duplicate(workspace_id, batch, digest):
 
 
 def batch_full(workspace_id, batch) -> bool:
-    """Whether the batch already holds the most files a batch takes (settings.BULK_FILES_PER_BATCH, the owner's default
-    of 2026-12-03), destroyed ones included."""
+    """Whether the batch already holds the most files a batch takes (settings.BULK_FILES_PER_BATCH, the owner's D636),
+    destroyed ones included."""
     return batch_documents(batch).filter(workspace_id=workspace_id).count() >= settings.BULK_FILES_PER_BATCH
 
 
@@ -1200,8 +1237,8 @@ def row_json(encounter, shown_state: str, label: str, waiting=None, closed=None)
 
 
 def list_rows(membership, batch, *, user=None) -> list:
-    """The batch's documents in the practice (``batch``: a UUID) - every state, oldest first, at most LIST_LIMIT: the
-    page's progress of its batch. A document with a round shows its stored state, as the documents list does. (The
+    """The batch's documents in the practice (``batch``: a UUID) - every state, oldest first, at most the files a batch
+    takes (settings.BULK_FILES_PER_BATCH): the page's progress of its batch. A document with a round shows its stored state, as the documents list does. (The
     practice's documents waiting for a person's date are no list of this page's any more: each is given its date on
     its own page, and the documents list shows just those - the lead's D630.)"""
     from . import customer  # here: studio.customer imports this module
@@ -1210,7 +1247,7 @@ def list_rows(membership, batch, *, user=None) -> list:
                                       user_values__has_key=BATCH_KEY, **{f'user_values__{BATCH_KEY}': str(batch)})
              .only('pk', 'title', 'state', 'user_values', 'created_at', 'workspace_id', 'created_by_id')
              .order_by('created_at', 'pk'))
-    rows = [encounter for encounter in found[:LIST_LIMIT] if is_bulk(encounter)]
+    rows = [encounter for encounter in found[:settings.BULK_FILES_PER_BATCH] if is_bulk(encounter)]
     coded = set(Round.objects.filter(encounter_id__in=[row.pk for row in rows]).order_by()
                 .values_list('encounter_id', flat=True))
     waiting = checking_ids(row.pk for row in rows if row.state == NEEDS_DATE)  # one query for the list (DATE4-2)
@@ -1222,9 +1259,6 @@ def list_rows(membership, batch, *, user=None) -> list:
         row['mine'] = user is not None and encounter.created_by_id == user.pk
         out.append(row)
     return out
-
-
-BATCHES_LISTED = 50  # the batches going that one read names (going)
 
 
 def waiting(membership) -> int:

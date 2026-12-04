@@ -9,7 +9,7 @@ The date rule stays the owner's (D566, D567, D568): three Fable reads decide eac
 small mechanical guards. Synthetic notes drawn with reportlab; the reads answered by tests.support.bulk.DateCoder and
 tests.support.coding.FakeCoder; nothing reaches the network."""
 import uuid
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 
 from django.test import override_settings
 from django.utils import timezone
@@ -87,20 +87,23 @@ class GoingToldApartTests(StopCase):
     2026: 3 being read.') - the server sent their start to the second, but nothing else to tell them apart - and the
     Stop meant for one stopped the other."""
 
-    def test_two_batches_of_one_day_are_told_apart_by_their_start_and_their_files_never_their_titles(self):
+    def test_the_batch_going_is_named_by_its_start_and_its_files_never_their_titles_one_a_person(self):
+        # (restated for the owner's D636: one batch at a time a person, so the going card holds one - the newest, should
+        # more than one run - named by its start and its files)
         early, late = uuid.uuid4(), uuid.uuid4()
         first = [self.uploaded(visit(50 + n), batch=early, name=f'early-{n}.pdf') for n in range(3)]
-        for n, doc in enumerate(first):  # earlier today, a second apart: the next batch may start
+        for n, doc in enumerate(first):  # earlier today, a second apart
             Encounter.objects.filter(pk=doc.pk).update(created_at=timezone.now() - timedelta(hours=2) + timedelta(seconds=n))
         second = [self.uploaded(visit(60 + n), batch=late, name=f'late-{n}.pdf') for n in range(4)]
-        going = {item['batch']: item for item in self.client.get('/api/bulk').json()['going']}
-        # how many files each holds - never their titles (REFUTE-8's R8-MONEY-1: another practice's titles were served
-        # unrecorded)
-        self.assertEqual((going[str(early)].get('total'), going[str(late)].get('total')), (3, 4),
-                         'a going batch does not say how many files it holds')
-        self.assertFalse(any('names' in item for item in going.values()))
-        self.assertNotIn(Encounter.objects.get(pk=second[0].pk).title, str(going))
-        self.assertNotEqual(going[str(early)]['since'][:16], going[str(late)]['since'][:16])
+        listed = self.client.get('/api/bulk').json()['going']
+        self.assertEqual([item['batch'] for item in listed], [str(late)], 'the going card holds more than one batch')
+        # how many files it holds - never their titles (REFUTE-8's R8-MONEY-1: another practice's titles were served
+        # unrecorded) - and its start, to the minute
+        self.assertEqual(listed[0].get('total'), 4, 'a going batch does not say how many files it holds')
+        self.assertNotIn('names', listed[0])
+        self.assertNotIn(Encounter.objects.get(pk=second[0].pk).title, str(listed))
+        earlier = Encounter.objects.get(pk=first[0].pk).created_at.astimezone(dt_timezone.utc).isoformat()[:16]
+        self.assertGreater(listed[0]['since'][:16], earlier, 'not the newest batch\'s start')
 
 
 # --- the server's LOWs -------------------------------------------------------------------------------------------------------

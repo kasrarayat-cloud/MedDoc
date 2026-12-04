@@ -744,7 +744,6 @@ class OracleTests(RefuteCase):
         self.assertEqual(v_known.status_code, 403)
 
 
-@override_settings(BULK_BATCH_IDLE_SECONDS=60)
 class OnePersonAtOnceTests(r.CustomerCase, TransactionTestCase):
     """R3-ACCESS-6 (LOW): two people's first files of one batch at one moment both joined it ([201, 201])."""
 
@@ -866,7 +865,7 @@ class ConsoleLineTests(MoneyCase):
 
 # --- my own attack on repair 3 ----------------------------------------------------------------------------------------
 
-@override_settings(BULK_BATCH_IDLE_SECONDS=0)
+@b.several_batches
 class SameBytesAtOnceTests(r.CustomerCase, TransactionTestCase):
     """A3: the practice's check for a file it already holds (MONEY-1) read no lock across batches - the same bytes in two
     batches at one moment (two people, or two tabs) were both made, held, coded and charged."""

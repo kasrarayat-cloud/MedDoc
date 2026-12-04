@@ -48,9 +48,11 @@ class VhostAdmitsBulkTests(release4.VhostAdmitsBillingTests):
     ROUTES = (('GET', '/api/bulk'), ('POST', '/api/bulk/dates'))
 
     def test_the_largest_confirm_fits_the_proxied_locations_body_limit(self):
-        # POST /api/bulk/dates carries at most bulk.CONFIRM_LIMIT items of an id and a date, as bulk.js sends them
-        limit = int(re.search(r'^CONFIRM_LIMIT = (\d+)', (APP_ROOT / 'studio' / 'bulk.py').read_text(encoding='utf-8'),
-                              re.M).group(1))
-        body = json.dumps({'items': [{'id': UUID, 'service_date': '2026-12-03'}] * limit}, separators=(',', ':'))
-        self.assertEqual(limit, 200)
-        self.assertLess(len(body.encode()), 64 * 1024 // 4)  # about 14 KiB: a quarter of the limit, with room
+        # POST /api/bulk/dates carries at most the files a batch takes (settings.BULK_FILES_PER_BATCH: the owner's D636,
+        # 20 now, 50 planned - one setting) of an id and a date each, as bulk.js could send them
+        limit = int(re.search(r'^BULK_FILES_PER_BATCH = (\d+)', (APP_ROOT / 'cptstudio' / 'settings.py')
+                              .read_text(encoding='utf-8'), re.M).group(1))
+        self.assertEqual(limit, 20)
+        for items in (limit, 50, 200):  # now, the owner's planned 50, and the old 200 for room
+            body = json.dumps({'items': [{'id': UUID, 'service_date': '2026-12-03'}] * items}, separators=(',', ':'))
+            self.assertLess(len(body.encode()), 64 * 1024 // 4)  # 200 items: about 14 KiB, a quarter of the limit

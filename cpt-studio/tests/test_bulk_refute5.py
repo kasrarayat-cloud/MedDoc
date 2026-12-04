@@ -188,7 +188,8 @@ class OneStopTests(StopCase):
         self.assertNotIn('jobs.busy(', view)
 
 
-@override_settings(BILLING='enforce', BULK_BATCH_IDLE_SECONDS=0)
+@override_settings(BILLING='enforce')
+@b.several_batches
 class RealLocksTests(r.CustomerCase, TransactionTestCase):
     """R5-MONEY-2 with real concurrency (the money lens's own shape: two threads, two connections, the real row locks):
     the release's tick holds the document's row lock - moved to READING, its HELD date job being queued, uncommitted -
@@ -516,12 +517,12 @@ class EmptyBatchStopTests(StopCase):
     @override_settings(BULK_FILES_PER_BATCH=3)
     def test_the_batch_s_stop_reaches_every_file_a_batch_takes_whatever_one_list_read_names(self):
         """R5A-5 (my own attack): the batch's Stop took its files at the list's own cut (LIST_LIMIT, the documents one read
-        names), not at what a batch takes (settings.BULK_FILES_PER_BATCH): equal today (200 and 200), but a batch larger
-        than one read of the list had its first files stopped, the rest read, coded and charged, under "N stopped"."""
+        names), not at what a batch takes (settings.BULK_FILES_PER_BATCH): equal then (200 and 200), but a batch larger
+        than one read of the list had its first files stopped, the rest read, coded and charged, under "N stopped". Since
+        the owner's D636 the list's cut is no copy: a batch's read and its Stop both take the one setting."""
         self.pay(4000)
         docs = self.make_batch(3)  # all three still read for their date
-        with mock.patch.object(bulk, 'LIST_LIMIT', 2):
-            answers = self.confirm([{'batch': docs[0].user_values['batch'], 'stop': True}]).json()['results']
+        answers = self.confirm([{'batch': docs[0].user_values['batch'], 'stop': True}]).json()['results']
         self.assertEqual(sorted(answer['id'] for answer in answers if answer['outcome'] == 'stopped'),
                          sorted(str(doc.pk) for doc in docs), answers)
         self.assertFalse(Job.objects.filter(encounter__in=docs, state__in=(Job.QUEUED, Job.RUNNING)).exists())

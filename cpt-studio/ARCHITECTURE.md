@@ -724,9 +724,12 @@ that state it) and starts round 1 (trigger upload) inside
 there, and under the batch's own lock, `bulk.lock_batch`, another person's file of it read again), every lookup of a
 batch scoped to its practice; a file the batch already holds (the same bytes) answers as already uploaded; a file whose
 bytes the practice already holds in a document not left out answers as such, naming it, unless the person chose to
-upload it again anyway (`bulk.practice_duplicate`: REFUTE-3's MONEY-1); and batch files have their own limit - 200 a
-batch, one batch at a time a person whatever its files carry (`bulk.batch_wait`, read again under the lock) - beside
-D8's 30 in 10 minutes for single uploads. A batch's work - its date jobs and its documents' first rounds - waits in the
+upload it again anyway (`bulk.practice_duplicate`: REFUTE-3's MONEY-1); and batch files have their own limits - the
+owner's D636: `BULK_FILES_PER_BATCH` a batch (20; 50 planned, one setting, which the page reads from `GET /api/bulk`), and
+one batch at a time a person until it finishes, whatever its files carry: a new batch's first file is refused while a
+batch of theirs in any practice has a date stage or a coding round queued or running (`bulk.running`, read before the
+file and again in `intake._create` under the person's account lock, the first row of session_store's lock order, so
+two tabs' first files at once start one batch) - beside D8's 30 in 10 minutes for single uploads. A batch's work - its date jobs and its documents' first rounds - waits in the
 queue up to `bulk.BULK_QUEUE_DEADLINE` (a day), behind its practice's other work, its batches taken in turn (5.2); a
 switch-back's close closes every such job whichever pair queued it when the next worker reads no dates (`ops/install.py`
 `CLOSE_STAGES`: a worker that reads dates is of this design and claims them fairly - REFUTE-4's R4-QUEUE-1; an earlier

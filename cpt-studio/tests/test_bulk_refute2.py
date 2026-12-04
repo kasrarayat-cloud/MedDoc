@@ -384,9 +384,10 @@ def keyless(client, data, *, batch, workspace, name='synthetic-note.pdf', key=No
     return client.post('/api/encounters', data=form)
 
 
-@override_settings(BULK_BATCH_IDLE_SECONDS=60)  # the setting's own value
 class OneBatchAtATimeTests(r.CustomerCase, TestCase):
-    """K1: the one-batch rule counted only files that carried an attempt key."""
+    """K1: the one-batch rule counted only files that carried an attempt key. Restated for the owner's D636 (one batch at
+    a time until it finishes, 409 batch_running, in place of the 60 s spacing's 429): no worker runs here, so the first
+    batch's files stay being read."""
 
     def setUp(self):
         super().setUp()
@@ -397,7 +398,8 @@ class OneBatchAtATimeTests(r.CustomerCase, TestCase):
         codes = [keyless(self.client, b.note(f'OFFICE NOTE A{i} (synthetic)'), batch=first, workspace=self.ws.pk)
                  .status_code for i in range(3)]
         answer = b.upload(self.client, b.note('OFFICE NOTE B0 (synthetic)'), batch=second, workspace=self.ws.pk)
-        self.assertEqual((codes, answer.status_code), ([201] * 3, 429), answer.content[:200])
+        self.assertEqual((codes, answer.status_code), ([201] * 3, 409), answer.content[:200])
+        self.assertEqual(answer.json()['details']['bulk'], bulk.BATCH_RUNNING)
         self.assertEqual(models.Encounter.objects.filter(**{'user_values__batch': str(second)}).count(), 0)
 
     def test_k1b_two_keyless_batches_interleaved_file_by_file_never_run_side_by_side(self):
@@ -406,33 +408,34 @@ class OneBatchAtATimeTests(r.CustomerCase, TestCase):
         for i in range(4):
             codes.append(keyless(self.client, b.note(f'A{i} (synthetic)'), batch=first, workspace=self.ws.pk).status_code)
             codes.append(keyless(self.client, b.note(f'B{i} (synthetic)'), batch=second, workspace=self.ws.pk).status_code)
-        self.assertEqual(codes, [201, 429] * 4)
+        self.assertEqual(codes, [201, 409] * 4)
 
     def test_k1c_an_empty_key_and_a_fresh_batch_a_file_are_held_the_same(self):
         answers = [keyless(self.client, b.note(f'EMPTY {i} (synthetic)'), batch=uuid.uuid4(), workspace=self.ws.pk,
                            key='').status_code for i in range(4)]
-        self.assertEqual(answers, [201, 429, 429, 429])
+        self.assertEqual(answers, [201, 409, 409, 409])
 
     def test_k1d_two_first_files_at_one_moment_are_held_under_the_membership_s_lock(self):
         """The race the view's check cannot see (it reads before the first file is stored): the transaction that would
-        store the second batch's first file reads the rule again under the membership's row lock."""
+        store the second batch's first file reads the rule again under the person's account lock (real threads:
+        tests/test_bulk_limits.py's TwoTabsTests)."""
         first, second = uuid.uuid4(), uuid.uuid4()
         self.assertEqual(b.upload(self.client, b.note('FIRST (synthetic)'), batch=first, workspace=self.ws.pk)
                          .status_code, 201)
-        real = bulk.batch_wait
+        real = bulk.running
         calls = []
 
-        def view_reads_before_the_store(user, batch, now=None):
-            calls.append(batch)
-            return 0 if len(calls) == 1 else real(user, batch, now)  # the view's read raced the first file's store
-        with mock.patch.object(bulk, 'batch_wait', side_effect=view_reads_before_the_store):
+        def view_reads_before_the_store(user):
+            calls.append(user)
+            return None if len(calls) == 1 else real(user)  # the view's read raced the first file's store
+        with mock.patch.object(bulk, 'running', side_effect=view_reads_before_the_store):
             answer = b.upload(self.client, b.note('SECOND (synthetic)'), batch=second, workspace=self.ws.pk)
-        self.assertEqual((answer.status_code, answer.json().get('error'), len(calls)), (429, 'rate_limited', 2))
+        self.assertEqual((answer.status_code, answer.json()['details']['bulk'], len(calls)), (409, bulk.BATCH_RUNNING, 2))
         self.assertEqual(models.Encounter.objects.count(), 1)
 
 
+@b.several_batches
 class RoleRaceTests(r.CustomerCase, TestCase):
-    @override_settings(BULK_BATCH_IDLE_SECONDS=0)
     def test_x1r_a_role_changed_to_viewer_between_the_check_and_the_store_stores_nothing(self):
         client = self.client_for(self.reviewer)
         batch = uuid.uuid4()
@@ -450,7 +453,6 @@ class RoleRaceTests(r.CustomerCase, TestCase):
         self.assertEqual(answer.json()['error'], api.REVIEWER_ONLY)
 
 
-@override_settings(BULK_BATCH_IDLE_SECONDS=60)
 class PersonTests(r.CustomerCase, TestCase):
     """P-PERSON: a batch bound to its practice but not to its person - a colleague signing in on the same browser
     while A's batch runs had A's next file stored under the colleague's name."""
@@ -469,7 +471,7 @@ class PersonTests(r.CustomerCase, TestCase):
         self.assertEqual(list(made.values_list('created_by', flat=True)), [self.reviewer.pk])
 
 
-@override_settings(BULK_BATCH_IDLE_SECONDS=0)
+@b.several_batches
 class ClosedPracticeTests(r.CustomerCase, TestCase):
     def test_l1_a_closed_practice_s_answer_tells_the_page_to_stop_the_batch(self):
         client = self.client_for(self.reviewer)
@@ -485,7 +487,7 @@ class ClosedPracticeTests(r.CustomerCase, TestCase):
         self.assertEqual((single.status_code, single.json()), (400, {'error': intake.CLOSED_TEXT, 'details': {}}))
 
 
-@override_settings(BULK_BATCH_IDLE_SECONDS=0)
+@b.several_batches
 class AgentConfirmTests(r.CustomerCase, TestCase):
     """A1: the practice's automated account confirmed the AI's prefilled pick, recorded and shown as a person's."""
 

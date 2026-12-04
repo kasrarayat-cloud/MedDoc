@@ -2599,6 +2599,11 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
 
 ## Known limits
 
+- The bulk upload's limits are the owner's D636 (2026-12-04): a batch takes at most `BULK_FILES_PER_BATCH` files
+  (`cptstudio/settings.py`) - 20 now - and a person runs one batch at a time until it finishes. The owner plans to raise
+  the batch to 50 files once bulk upload has run cleanly in real use: that is this one setting (the page reads it from
+  `GET /api/bulk`'s `limit`; nothing copies it), changed in a release of its own.
+
 - admin.quillmd.com's HTTP-01 challenge is answered by QuillMD's :80 block:
   the `cpt-studio` lineage renews by webroot for both names, and admin's
   challenge is served by the `quillmd` vhost's :80 `server_name` (its line
