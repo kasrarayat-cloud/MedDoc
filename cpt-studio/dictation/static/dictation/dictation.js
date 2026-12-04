@@ -81,9 +81,10 @@ const CHECK_SILENT_LIMIT_TEXT = 'If they are not checked within 2 minutes, you c
 // the attack's C-1: a check taken up while the service fell silent ends on the server at its stale bound (900 s)
 const CHECK_LOST_LIMIT_TEXT = 'If the check has not ended within 15 minutes, you confirm each line yourself.';
 // D5FAIL-3 of round 5 (D627): a check already taken up when the service fell silent does not continue when it is back
-// (a restart ends it), so its words promise nothing more; and a press whose check ended without a verdict is told so
+// (a restart ends it), so its words promise nothing more; and a press whose check ended with no verdict on the note as
+// it stands (a restart's sweep, a check that could not run, the note changed elsewhere meanwhile) is told so
 const SERVICE_WAIT_TEXT = 'Waiting for the dictation service.';
-const CHECK_ENDED_TEXT = 'The check of your lines did not finish, so nothing was signed. Press Sign to check them again.';
+const CHECK_ENDED_TEXT = 'The lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.';
 const CHOSEN_TEXT = 'Your one-click line';
 // SIGN3-1: a note whose Sign is answering is drawn read only wherever it is opened, and an act on it says why
 const SIGNING_TEXT = 'This note is being signed. Wait for the signature to finish.';

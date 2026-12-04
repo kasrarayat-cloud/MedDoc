@@ -5443,6 +5443,6 @@ test('D5FAIL-3: a check taken up when the service fell silent promises nothing m
   timers.advance(3000);
   await settle(20);
   assert.equal(flow.dialog.open, false, 'no Sign box');
-  assert.equal(flow.screen.state.error.noteError, 'The check of your lines did not finish, so nothing was signed. Press Sign to check them again.');
+  assert.equal(flow.screen.state.error.noteError, 'The lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.');
   D.endAll('test');
 });
