@@ -43,6 +43,7 @@ import copy
 import hashlib
 import json
 import logging
+import re
 from datetime import timedelta
 from decimal import Decimal
 
@@ -102,6 +103,7 @@ ERRORS = {
     FAILED: 'The check failed; the doctor confirms each line.',
 }
 NOT_IN_REVIEW = 'The note is not in review, or its draft was replaced; nothing was checked or sent.'
+ITEM_NUMBER = re.compile(r'^\d+\.\s+')  # an item's number as the Note document prints it before its sentences
 # D5FAIL-2 of round 5 (D627): the same end AFTER the send - never "nothing was sent"
 ANSWERED_LATE = 'The note left review, or its draft was replaced, before the check answered; its answer was not used.'
 NOTHING_TO_CHECK = 'The note holds no fixed line; nothing was checked or sent.'
@@ -232,7 +234,9 @@ def read_verdicts(raw, lines, segments, evaluation) -> list:
         verdict = {'id': line['id'], 'text': line['text'], 'anchor': line['anchor'], 'verdict': checks.AGREES, 'quote': '',
                    'source': ''}
         if entry['contradicted']:
-            quote = entry['quote'].strip()
+            # R5R-REG-1 (D635): the Note document prints an item's number before its sentences; a quote copied with it is
+            # taken without it, so what is recorded is words of the note, whatever renumbers the item later
+            quote = ITEM_NUMBER.sub('', entry['quote'].strip(), count=1)
             if quote and any(quote in text for text in spoken):
                 verdict.update(verdict=checks.CONTRADICTED, quote=quote, source='dictation')
             elif quote and any(quote in text for text in written):

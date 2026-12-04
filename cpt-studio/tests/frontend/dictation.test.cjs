@@ -5340,7 +5340,7 @@ test('P5-PG-2 (a): an act\'s answer lost while the check of his lines is out sta
   D.endAll('test');
 });
 
-test('P5-PG-2 (b): the check-lines answer lost while the server queued the check keeps his press - said through the check, the box at its end', async () => {
+test('P5-PG-2 (b), BOX5R-2: the check-lines answer lost while the server queued the check keeps his press - no failure said while it stands, the box at its end', async () => {
   lensReset();
   const flow = signFlow();
   const shown = () => flow.screen.find('#noteError')[0]?.attr('hidden') === null;
@@ -5352,7 +5352,8 @@ test('P5-PG-2 (b): the check-lines answer lost while the server queued the check
   assert.match(flow.screen.main.innerHTML, /id="lineCheck" role="status">Checking/, 'the read after it shows the check out');
   timers.advance(3000);
   await settle(20);
-  assert.equal(shown(), true, 'the lost answer stays said through the check\'s poll');
+  // BOX5R-2 (D635): a failure to try again would contradict the press that still stands - the check's drawing is true
+  assert.equal(shown(), false, 'no failure said while his press stands');
   await flow.ended();
   assert.equal(flow.dialog.open, true, 'his press, never refused, opens the Sign box at the check\'s end');
   D.endAll('test');
@@ -5444,5 +5445,126 @@ test('D5FAIL-3: a check taken up when the service fell silent promises nothing m
   await settle(20);
   assert.equal(flow.dialog.open, false, 'no Sign box');
   assert.equal(flow.screen.state.error.noteError, 'The lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.');
+  D.endAll('test');
+});
+
+// --- the merge step's LOWs (laneINT2/MERGE-MAIN-2.md; D635): the re-check's BOX5R-1 to BOX5R-5, each failing first on
+// 0a53f361 (laneINT2/merge-main/ff) --------------------------------------------------------------------------------
+test('BOX5R-1: a press of Hold to talk within a double click\'s reach of the warning closing starts no take; one a moment later does', async () => {
+  reset();
+  respond = () => ({ status: 200, body: { idle_seconds: 900, cap_seconds: 30000, warning_seconds: 120, session: TAG } });
+  const { recorder } = await armed();
+  const warning = dialogElement();
+  doc = formDocument('ZZPATIENTZZ Synthetic', { '#idleDialog': warning }).doc;
+  dictateScreen({ recorder });
+  D.page.dictationId = DICTATION_ID;
+  warning.showModal();
+  D.hideIdleWarning();  // the warning closes: his first press on Stay signed in, or his input's ping
+  D.talkDown();  // the second press, where Stay signed in was drawn over Hold to talk
+  assert.equal(Boolean(recorder.held), false, 'a press aimed at the closing warning records nothing');
+  D.talkUp();
+  timers.advance(1000);
+  D.talkDown();
+  assert.equal(Boolean(recorder.held), true, 'his press a moment later is a take');
+  D.talkUp();
+  D.endAll('test');
+});
+
+test('BOX5R-2: a check-lines answer lost after the warning cancelled his press leaves the warning\'s sentence said, at the check\'s end too', async () => {
+  lensReset();
+  const flow = boxFlow();
+  flow.state = 'needed';
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'sign' });  // check-lines held
+  await settle(20);
+  await warnByTimer();  // the warning cancels his press
+  click({ action: 'stay-signed-in' });
+  await settle(10);
+  heldOut(url => url.endsWith('/check-lines')).release('offline');  // the server queued the check; its answer lost
+  await settle(20);
+  assert.equal(flow.screen.state.error.noteError, D.SIGN_COVERED_TEXT, 'the warning\'s sentence, not a failure to try again');
+  await flow.ended();
+  assert.equal(flow.dialog.open, false);
+  assert.equal(flow.screen.state.error.noteError, D.SIGN_COVERED_TEXT, 'said again at the check\'s end');
+  D.endAll('test');
+});
+
+// a box the page drew, holding what he typed as a browser keeps it (the harness's own wrappers are made per query)
+function heldBox(flow, value) {
+  const box = { tagName: 'TEXTAREA', type: 'textarea', value, checked: false };
+  const inner = flow.screen.doc.querySelectorAll;
+  flow.screen.doc.querySelectorAll = selector => (selector === 'input, textarea' ? [box] : inner(selector));
+  return box;
+}
+
+test('BOX5R-3: a Discard of unknown outcome, then refused, gives back his words only into a box still empty - never over what he typed since', async () => {
+  for (const after of ['He typed this after the failure was said.', null]) {
+    lensReset();
+    const flow = signFlow({ discard: () => 'offline' });
+    flow.state = 'done';
+    await D.openDictation(DICTATION_ID);
+    const box = heldBox(flow, 'His first corrections.');
+    click({ action: 'discard' });
+    click({ action: 'discard-go' });
+    await settle(20);
+    assert.equal(box.value, '', 'emptied at once');
+    if (after) box.value = after;  // the box stays open and editable while the outcome is read
+    timers.advance(15000);  // the second read finds the dictation: the Discard was refused
+    await settle(30);
+    assert.equal(box.value, after || 'His first corrections.', after ? 'what he typed since stands' : 'nothing typed: given back');
+    D.endAll('test');
+  }
+});
+
+test('BOX5R-4: two refused Discards leave his words in the box, the first\'s give-back landing before the second is refused', async () => {
+  lensReset();
+  let sent = 0;
+  const flow = signFlow({ discard: () => (++sent === 1 ? 'offline' : { hold: true, served: BUSY_503 }) });
+  flow.state = 'done';
+  await D.openDictation(DICTATION_ID);
+  const box = heldBox(flow, 'His corrections, typed and not confirmed.');
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });  // the first: no answer, the server did nothing
+  await settle(20);
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });  // the second, told the server could not be reached: slow
+  await settle(20);
+  timers.advance(15000);  // the first is taken as refused: his words given back
+  await settle(30);
+  assert.equal(box.value, 'His corrections, typed and not confirmed.');
+  heldOut(url => url.endsWith('/discard')).release(BUSY_503);  // the second refused
+  await settle(20);
+  assert.equal(box.value, 'His corrections, typed and not confirmed.', 'the second gives back nothing over the first\'s');
+  D.endAll('test');
+});
+
+test('BOX5R-5: a refused Discard gives back into the box drawn now when an act\'s answer redrew the note meanwhile', async () => {
+  lensReset();
+  const flow = signFlow({ discard: () => ({ hold: true, served: BUSY_503 }) });
+  flow.state = 'done';
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'edit-sentence', sentence: 's1' });  // his Edit box open
+  await settle(10);
+  const editing = D.page.editing;
+  assert.ok(editing, 'the box is open');
+  const words = 'His own words for this line, typed and not saved.';
+  const old = { id: 'lineEdit', tagName: 'TEXTAREA', type: 'textarea', value: words, checked: false, isConnected: true };
+  let drawn = old;
+  const innerAll = flow.screen.doc.querySelectorAll;
+  const inner = flow.screen.doc.querySelector;
+  flow.screen.doc.querySelectorAll = selector => (selector === 'input, textarea' ? [drawn] : innerAll(selector));
+  flow.screen.doc.querySelector = selector => (selector === '#lineEdit' ? drawn : inner(selector));
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  assert.equal(old.value, '', 'emptied as the Discard was sent');
+  // an act of his answers meanwhile and the note is drawn anew: a new box, drawn from what the old one held then
+  old.isConnected = false;
+  drawn = { id: 'lineEdit', tagName: 'TEXTAREA', type: 'textarea', value: '', checked: false, isConnected: true };
+  editing.value = '';
+  heldOut(url => url.endsWith('/discard')).release(BUSY_503);
+  await settle(20);
+  assert.equal(drawn.value, words, 'given back into the box drawn now');
+  assert.equal(D.page.editing.value, words, 'and into the open edit it belongs to');
   D.endAll('test');
 });

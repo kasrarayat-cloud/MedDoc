@@ -482,8 +482,9 @@ class UnclaimedCheckTests(LineCheckCase):
         started = timezone.now() - timedelta(seconds=worker.STALE_JOB_SECONDS + 60)
         dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(state=dm.DictationJob.RUNNING,
                                                                                started_at=started)
-        dm.DictationRun.objects.create(
-            dictation=dictation, purpose=dm.DictationRun.CHECK_LINES, account=dm.DictationRun.ANTHROPIC,
+        dm.DictationRun.objects.create(  # a check's run names its own job, as linecheck makes it
+            dictation=dictation, job=dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES),
+            purpose=dm.DictationRun.CHECK_LINES, account=dm.DictationRun.ANTHROPIC,
             state=dm.DictationRun.SENDING, sent=True, request_sha256=hashlib.sha256(b'a synthetic check').hexdigest(),
             requested_by=self.user, worst_case_units=1, started_at=started)
 
@@ -507,6 +508,23 @@ class UnclaimedCheckTests(LineCheckCase):
         self.assertEqual((again.status_code, self.refusal(again), again.json()['error']),
                          (409, 'check_sending', 'The check of your lines ended, but its send has not finished. Try again '
                                                 'when that send ends.'))
+        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+
+    def test_r5rreg2_a_check_queued_after_a_lost_ones_send_is_not_what_refuses_the_discard(self):
+        """R5R-REG-2 of the re-check (D635): the lost check ended by the page's poll, its send still out; a new check of his
+        lines is queued meanwhile. Discard is refused for the old send - "its send has not finished" - never "being
+        checked ... when this ends", whose end would not free it. Fails first on 0a53f361 (laneINT2/merge-main/ff)."""
+        dictation = self.chosen()
+        self.asked(dictation)
+        self.lost_with_its_send_out(dictation)
+        self.loop_down()
+        self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done', 'the poll ended the lost check')
+        dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.CHECK_LINES, state=dm.DictationJob.QUEUED,
+                                       params={}, requested_by=self.user)  # a new check of his lines, nothing takes it up
+        refused = self.post(dictation, 'discard', {})
+        self.assertEqual((refused.status_code, refused.json()['error']),
+                         (409, 'The check of your lines ended, but its send has not finished. You can discard it when that '
+                               'send ends.'))
         self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
 
     def late_verdict(self, dictation, *, sign=False):

@@ -2741,6 +2741,7 @@ function talkDown() {
   const recorder = page.recorder;
   if (!recorder || page.screen !== 'dictate' || !page.form || recorder.form !== page.form || recorder.behind) return;
   if (dialogOpen()) return;  // PG2-4: never a take behind the Discard (or any) dialog
+  if (justClosed()) return;  // BOX5R-1: nor one a press aimed at the closing idle warning would start (A5-1)
   if (!recorder.dictationId && !page.form.dictationId && !page.dictation && !startable()) return;
   if (!recorder.press()) return;
   $('#talk')?.setAttribute('aria-pressed', 'true');
@@ -2952,6 +2953,7 @@ async function discardDictation() {
   }
   holdPings(false);
   dropPlayer();
+  const editing = page.editing;
   const typed = $$('input, textarea').filter(field => field.type !== 'hidden').map(field => [field, field.value, field.checked]);
   clearTyped();
   if (!id) {
@@ -3019,8 +3021,17 @@ async function discardDictation() {
   }
   settled(false);
   if (form && page.nav === nav && refusal.status !== 401) form.discarded = false;
-  // P5-PG-5 of round 5: refused, what he had typed on this screen goes back into its boxes, as they still stand
-  if (page.nav === nav && refusal.status !== 401) for (const [field, value, checked] of typed) Object.assign(field, { value, checked });
+  // P5-PG-5 of round 5: refused, what he had typed on this screen goes back into its boxes - into the box drawn now when
+  // a redraw replaced the one emptied (BOX5R-5), and only into a box still as this Discard left it: never over what he
+  // typed since, nor over what an earlier Discard gave back meanwhile (BOX5R-3, BOX5R-4)
+  if (page.nav === nav && refusal.status !== 401) {
+    for (const [field, value, checked] of typed) {
+      const box = field.isConnected === false && field.id ? $(`#${field.id}`) : field;
+      if (!box || (box.type === 'checkbox' ? box.checked : box.value !== '')) continue;
+      Object.assign(box, { value, checked });
+      if (box.id === 'lineEdit' && editing && page.editing === editing) editing.value = value;
+    }
+  }
   if (!unknown) sayIt();
   return undefined;
 }
@@ -3470,7 +3481,11 @@ async function checkLines(asked = null) {
   if (refused && page.lineCheck === asked && !outcomeUnknown(refused)) page.lineCheck = null;
   if (refused && (refused.status === 401 || refused.status === 404)) return;
   await openDictation(id);
-  if (refused && page.nav === nav) sayRefused(id, refused.message);
+  // BOX5R-2: an answer that never came, while his press stands (the read shows the check out, or its end already opened
+  // the Sign box) or the idle warning's cancelling is kept, is not said as a failure to try again - what the screen draws
+  // is what is true
+  const stands = outcomeUnknown(refused) && ((asked && page.lineCheck === asked) || Boolean(page.signing) || page.checkSaid?.stays);
+  if (refused && page.nav === nav && !stands) sayRefused(id, refused.message);
 }
 
 // "Write it again" (V1-D-21) and "Try again" (V1-D-9): lane N's write-again act, {template}; the server takes the
@@ -3563,6 +3578,12 @@ function openBox(dialog) {
   return page.boxes;
 }
 
+// A5-1, BOX5R-1: whether the idle warning closed within a double click's reach - a click or a press of Hold to talk then
+// was aimed at it, and acts on nothing it now lands on (onClick, talkDown)
+function justClosed() {
+  return idle.closedAt !== null && env.now() - idle.closedAt < CLICK_THROUGH_MS;
+}
+
 // The Sign or Discard box closes and what it asked is cancelled, with a Sign press still waiting for its check: the
 // sentence of what was cancelled, or ''
 function closeActs() {
@@ -3584,7 +3605,7 @@ const KEEPS_SIGN = new Set(['sign', 'sign-go', 'sign-cancel', 'play-all', 'hear'
 function onClick(event) {
   const button = event.target?.closest?.('[data-action]');
   if (!button) return;
-  if (idle.closedAt !== null && env.now() - idle.closedAt < CLICK_THROUGH_MS && !event.target?.closest?.('dialog[open]')) return;
+  if (justClosed() && !event.target?.closest?.('dialog[open]')) return;
   const action = button.dataset.action;
   const data = button.dataset;
   const review = page.dictation?.review;
@@ -3806,7 +3827,7 @@ if (typeof module === 'object' && module.exports) {
     sayPauses, refusalOf,
     // repair 3 (laneINT2/REVIEW-REPAIR-3.md; D609)
     CHECKING_TEXT, CHECK_NOTE_TEXT, CHOSEN_TEXT, lineCheckOf, checkLines, SIGNING_TEXT, DISCARD_LOST_TEXT, signingNote,
-    finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT,
+    finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

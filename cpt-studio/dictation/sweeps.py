@@ -92,8 +92,10 @@ def check_refusal(dictation_id) -> str:
     """Which refusal a check's send in flight is (D5FAIL-1 of round 5, D627): CHECKING while its job still runs; once
     the server's bound ended that job for this Sign (linecheck.end_unclaimed) - the send left to finish, or to the
     stale sweep at a restart - CHECK_SENDING, never "being checked" under a screen that says the check ended."""
-    running = dm.DictationJob.objects.filter(dictation_id=dictation_id, kind=dm.DictationJob.CHECK_LINES,
-                                             state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
+    # R5R-REG-2 of the re-check (D635): the send's OWN check job - another check queued meanwhile is not what holds it
+    running = dm.DictationRun.objects.filter(dictation_id=dictation_id, purpose=dm.DictationRun.CHECK_LINES,
+                                             state__in=IN_FLIGHT,
+                                             job__state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
     return CHECKING if running else CHECK_SENDING
 
 

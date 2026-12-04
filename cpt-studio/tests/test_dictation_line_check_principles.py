@@ -506,3 +506,38 @@ class OneReaderOfInTheNoteTests(SimpleTestCase):
         for session, ids in (split, whole):
             checked(session, {ids.line_a: quote})
             self.assertEqual(self.recorded(session, ids.line_a), (checks.CONTRADICTED, quote, 'note'))
+
+
+class ItemNumberIsNotWordsOfTheNoteTests(SimpleTestCase):
+    """R5R-REG-1 of the re-check (D635): an item's number is not words of the note - the Note document prints it, and an
+    ordinary act elsewhere renumbers it - so a quote that began with it is recorded without it, and its label stays true
+    after the renumbering ("Your note says", never "It no longer does" of words the note still prints). Fails first on
+    0a53f361 (laneINT2/merge-main/ff)."""
+    TEXTS = ('Colonoscopy with cold snare polypectomy.', 'Screening, average risk.',
+             'In the rectum a small polyp was left in place.',
+             'In the sigmoid colon a 5 mm polyp was removed with a cold snare.', 'Moderate sedation was given by me.',
+             'Repeat colonoscopy in five years.')
+    RAW = ns.answer(
+        {'procedure': [[S(src('S1'))]], 'indication': [[S(src('S2'))]], 'findings': [[S(src('S3'))], [S(src('S4'))]],
+         'sedation': [[S(src('S5'))]], 'additional': [[S(src('S6'))]]},
+        facts=[ns.fact('indication_type', 'not_dictated'), ns.fact('sedation_time', 'not_dictated'),
+               ns.fact('lesion_site', 'dictated', src('S3', 'In the rectum'), item=1),
+               ns.fact('lesion_site', 'dictated', src('S4', 'In the sigmoid colon'), item=2),
+               ns.fact('lesion_action', 'not_dictated', item=1), ns.fact('lesion_action', 'not_dictated', item=2)])
+
+    def test_r5rreg1_a_quote_with_its_items_number_is_recorded_without_it_and_stays_true_once_the_item_is_renumbered(self):
+        session = ns.Session(self.RAW, self.TEXTS, template=ns.COLONOSCOPY)
+        findings = session.evaluation().sections['findings']
+        first, second = findings[0].sentences[0].id, findings[1].sentences[0].id
+        session.do({'op': 'fact', 'fact': 'lesion_action', 'item': findings[1].id, 'answer': 'not_done'})
+        typed = 'In the sigmoid colon a 5 mm polyp was removed with a hot snare.'
+        session.do({'op': 'edit', 'sentence': second, 'text': typed})  # his words: in the note only
+        line = f'fact:lesion_action:{findings[1].id}'
+        checked(session, {line: f'2. {typed}'})  # the Note document's line copied whole, its number included
+        verdict = next(verdict for verdict in session.acts[-1][2]['lines'] if verdict['id'] == line)
+        self.assertEqual((verdict['verdict'], verdict['quote'], verdict['source']), (checks.CONTRADICTED, typed, 'note'))
+        evaluation = session.do({'op': 'delete', 'sentence': first})  # finding 1 goes: finding 2 is item 1 now
+        self.assertIn(f'1. {typed}', [checks.printed_block(block) for section in evaluation.composition['sections']
+                                      for block in section['blocks']], 'renumbered, word for word')
+        item = next(item for item in evaluation.review()['items'] if item['id'] == f'line:{line}')
+        self.assertEqual(item['label'], f"Your note says: '{typed}'. This line says: '{LINE_A_TEXT}'.")
