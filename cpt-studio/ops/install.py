@@ -3700,13 +3700,21 @@ READING_STAGE_KINDS = ('interpret', APPRAISE_KIND, QUESTION_KIND)
 #             next close (B7, once that web is drained); the previous worker is held while one stands.
 UNDO_HAZARDS = '''
 def undo_hazards():
-    """{encounter id: reasons}: the coding runs whose outcome is still unknown and not reconciled ('unknown')."""
+    """{encounter id: reasons}: the coding runs whose outcome is still unknown and not reconciled ('unknown'); and the
+    bulk upload's documents with no coding round (D630, D636; REFUTE-9's R9S-3) - its date being read or waiting for a
+    person's date ('bulk_date'), or left out ('bulk_left_out') - which a revision before the bulk upload reads as an
+    earlier review and offers to review again: coding it with no date read, and charging a file a person chose not to
+    code."""
     from studio import jobs, models
     Run = models.ProviderRun
     found = {}
     for pk in (Run.objects.filter(state=Run.UNKNOWN, reconciled_at__isnull=True, purpose__in=list(jobs.PURPOSES))
                .values_list('encounter_id', flat=True)):
         found.setdefault(str(pk), set()).add('unknown')
+    for pk, state in (models.Encounter.objects.filter(destroyed_at__isnull=True, user_values__has_key='batch',
+                                                      state__in=['reading_date', 'needs_date', 'left_out'],
+                                                      rounds__isnull=True).values_list('pk', 'state')):
+        found.setdefault(str(pk), set()).add('bulk_left_out' if state == 'left_out' else 'bulk_date')
     return {pk: sorted(reasons) for pk, reasons in sorted(found.items())}
 
 

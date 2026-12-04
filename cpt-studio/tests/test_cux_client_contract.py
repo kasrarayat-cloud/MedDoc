@@ -21,7 +21,12 @@ build before this one, is now the one named nowhere but here, where it is refuse
 (lane S0's scaffold, the lead's R4-1 to R4-6) makes it customer-2026-11-30, every copy in one commit, the copy list
 git grep -l of release 3's value at S0's base (31e44a32): the 21 files of VERSION_COPIES and this module. A page of
 release 3 left open across release 4's install is told to reload, and release 3's build joins the builds named
-nowhere but here."""
+nowhere but here. The bulk upload (REFUTE-9's R9S-2, the lead's D637) makes it customer-2026-12-04, every copy in one
+commit (git grep -l of release 4's value: the 21 files of VERSION_COPIES and this module): it changes the contract - a
+batch's file names its batch and practice, GET /api/bulk and POST /api/bulk/dates answer the page - and its page had
+named release 4's own build, so after a switch-back a release-4 server took each file of a batch as a one-file upload,
+coded at once with no date read (tests/test_bulk_contract.py). Release 4's build joins the builds named nowhere but
+here."""
 from __future__ import annotations
 
 import importlib.util
@@ -42,20 +47,20 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# release 4 (lane S0's build date; release 3's was FEATURES-SPEC section 7 and R3-1, D-X-43): the build every copy
-# names
-CURRENT_BUILD = 'customer-2026-11-30'
-# The build before this one: release 3's (FEATURES-SPEC section 7, D-X-43), the installed build, what a page left open
-# across release 4's switch sends. The name is release 2's, when the build before was release 1's, and is kept so that
+# the bulk upload (REFUTE-9's R9S-2, the lead's D637; release 4's was lane S0's build date, release 3's FEATURES-SPEC
+# section 7 and R3-1, D-X-43): the build every copy names
+CURRENT_BUILD = 'customer-2026-12-04'
+# The build before this one: release 4's (lane S0's), the installed build, what a page left open across the bulk
+# upload's install sends, and the build a switch-back from it returns to (tests/test_bulk_contract.py). The name is release 2's, when the build before was release 1's, and is kept so that
 # its importers (tests/test_lists.py, and any lane's test written against release 2's tree) keep working: it names the
 # build before this one, whichever release made it, never one not yet installed (D-X-43). This module is the only file
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-11-28'
+RELEASE_1_BUILD = 'customer-2026-11-30'
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
-# release 2's and release 3's, the build before this one
-BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', RELEASE_1_BUILD)
+# release 2's, release 3's and release 4's, the build before this one
+BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'

@@ -57,7 +57,7 @@ same list, and this module's tests run its vectors) - and an /api/ answer's ETag
 allowed; release 2's in-page view carries one, R2-15): anything else, a hash above all (API.md), is a hard header hit,
 as the walk reads it; a static file's own validators are WhiteNoise's and are not read - and every payload is held to
 ops/verification/customer-contract.json
-- the Fable coding build's customer contract (client contract customer-2026-11-30); the Django suite holds the server to
+- the Fable coding build's customer contract (client contract customer-2026-12-04); the Django suite holds the server to
 the same file through this module's readers (tests/test_api_customer.py). A string that is one of the encounter's own
 quotations - the passages of its document its codes cite and, from release 3 (R3-15, R3-17), its diagnoses cite, the
 answers found in it rest on, a conflict offers and an earlier answer carries - is not scanned; a passage chosen between

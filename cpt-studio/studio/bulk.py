@@ -98,6 +98,10 @@ HELD_MESSAGE = ('Reading dates is paused on this installation. Once it resumes, 
                 'give its date, or choose Don\'t code it, under Needs your date.')
 HELD_BLOCKER = 'The coding review has not started: reading the date of service is paused on this installation.'
 # a file whose date reading the person stopped (REFUTE-7's R7-READS-7)
+# a date the readings settled whose coding could not start (billing refused it, or it did not start): never said not
+# read (REFUTE-9's R9-CARD-7)
+NOT_STARTED_MESSAGE = ('The date of service was read from this note, but its coding could not start. A person who reviews '
+                       'in this practice starts it on this page, under Needs your date.')
 STOPPED_MESSAGE = ('Reading the date of service of this note was stopped. Read it again, or give its date, under Needs '
                    'your date; coding starts once a date is given.')
 DATE_JOB = jobs.DATE  # Job.kind of the date stage (studio.jobs.STAGES)
@@ -743,7 +747,9 @@ def record_stop(batch, user) -> None:
     meanwhile is stored first (and stopped by this Stop's own read of its files), every file after it refused (D621's
     ninth principle, D626 (C); REFUTE-6's R6-MONEY-1, REFUTE-7's R7-READS-1) - in the practices of its files once one is
     stored (a batch is bound to its practice), never in one that holds none of it (REFUTE-8's R8-READS-7: every practice
-    of the person's trail carried the act). A person who no longer reviews anywhere records nothing."""
+    of the person's trail carried the act). A person who no longer reviews anywhere records nothing, nor does a Stop of
+    another person's batch, which stops nothing of it (REFUTE-9's R9S-5: it was recorded in every practice where the
+    stopper reviews, none of which held the batch)."""
     memberships = list(models.Membership.objects.select_related('workspace').filter(
         user=user, active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER)).order_by('pk'))
     with transaction.atomic():
@@ -754,6 +760,8 @@ def record_stop(batch, user) -> None:
         stored = set(Encounter.objects.filter(created_by_id=getattr(user, 'pk', None),
                                               **{f'user_values__{BATCH_KEY}': str(batch)})
                      .values_list('workspace_id', flat=True))
+        if not stored and batch_documents(batch).exclude(created_by_id=getattr(user, 'pk', None)).exists():
+            return  # another person's batch: its Stop is refused (batch_person) and records nothing
         for membership in still:
             if stored and membership.workspace_id not in stored:
                 continue
@@ -1158,6 +1166,7 @@ def progress_block(encounter, now, can_review: bool = False) -> dict:
     message = (HELD_MESSAGE if queued and waiting != READING
                else jobs.CLOSED_MESSAGE if waiting == NEEDS_DATE and jobs.practice_closed(encounter.workspace_id)
                else STOPPED_MESSAGE if waiting == NEEDS_DATE and read.get('reason') == 'stopped'
+               else NOT_STARTED_MESSAGE if waiting == NEEDS_DATE and read.get('reason') in ('billing', 'not_started')
                else MESSAGES[waiting])
     return {'phase': 'queued' if queued else 'earlier', 'busy': queued, 'started_at': None,
             'finished_at': None, 'server_time': _iso(now),
@@ -1189,9 +1198,10 @@ def date_read_json(encounter, waiting=None, closed=None) -> dict:
     own dates with their words (``found``: 'a' the note's text, 'b' the pages as printed); whether the person may have
     its reads made again (``again``), and whether a read of it sent with no outcome known waits for an operator's check
     first, never sent again before (``checking``: REFUTE-4's DATE4-2). ``waiting``: awaiting_check's set for a list. A
-    held document of a closed practice waits for 'closed', never for a reading that resumes (REFUTE-8's R8-READS-4:
-    nothing reads it again there); ``closed``: whether its practice is closed, when the caller has read it (a list),
-    else read here for a held one alone."""
+    waiting document of a closed practice waits for 'closed', whatever stopped its date - never for a reading that
+    resumes, nor offered a read again: nothing reads it again or codes it there (REFUTE-8's R8-READS-4, REFUTE-9's
+    R9-CARD-3 and R9S-4); ``closed``: whether its practice is closed, when the caller has read it (a list), else read
+    here for a document with a reason."""
     from .customer import shown  # here: studio.customer imports this module
 
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
@@ -1206,7 +1216,10 @@ def date_read_json(encounter, waiting=None, closed=None) -> dict:
         suggested = {**suggested, 'why': shown(suggested['why'])}
     reads = [name for name in read.get('reads') or [] if name in READS] if source in (AGREED, REFEREE) else []
     reason = read.get('reason') if isinstance(read.get('reason'), str) and source is None else None
-    if reason == 'hold' and (jobs.practice_closed(encounter.workspace_id) if closed is None else closed):
+    # a closed practice's waiting file waits for 'closed', whatever else stopped its date: nothing is read again or
+    # coded there (REFUTE-8's R8-READS-4 for a held one; REFUTE-9's R9-CARD-3 and R9S-4 for the others, which offered a
+    # read again every press of which was refused 'closed')
+    if reason is not None and (jobs.practice_closed(encounter.workspace_id) if closed is None else closed):
         reason = 'closed'
     again = source is None and reason is not None and reason not in ('hold', 'closed') and can_read_again(read)
     checking = again and awaiting_check(encounter, waiting)

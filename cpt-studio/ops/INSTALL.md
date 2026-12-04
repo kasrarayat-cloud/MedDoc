@@ -963,7 +963,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-11-30`), which the server pins (specification 3.6), so that
+  customer-2026-12-04`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -1806,8 +1806,17 @@ dropped. A rehearsal before an install runs the whole sequence on the test
 instance with synthetic data only (RELEASE-1-SPEC 6.4): live is never restored
 or copied for it (P08, TEC-8 (5)).
 
-**What still refuses.** `undo_hazards` (`UNDO_HAZARDS_READ`) names one reason:
-**unknown** - a coding run whose outcome is still unknown and not reconciled.
+**What still refuses.** `undo_hazards` (`UNDO_HAZARDS_READ`) names three reasons:
+**unknown** - a coding run whose outcome is still unknown and not reconciled -
+and, since the bulk upload (REFUTE-9's R9S-3), **bulk_date** and
+**bulk_left_out** - a batch's document with no coding round, its date being
+read or waiting for a person's date, or left out. A revision before the bulk
+upload reads each as an earlier review and offers Review again, which codes it
+with no date read - and charges a file a person chose not to code - so a
+switch-back or `rollback-app` to such a revision refuses while one stands: give
+each waiting file its date (or let its reading settle it) on this revision
+first; a left-out file stands for good, so the way back from the bulk upload is
+a revision that has it.
 The earlier revision reads every unknown run of an encounter as an outcome to
 reconcile on its own console, and its reconcile allows one new attempt by its
 own rules (a paid Corti predict for an encounter of its own with a context),
@@ -1841,7 +1850,7 @@ the earlier image only for what that pair reads of its own.
 | `V1_ROWS` | this revision's | `app`, before the switch | kept (reads legacy rows only; models kept) |
 | `UNRUNNABLE_STAGES` | this revision's, and the next worker's (`stage_kinds_of`) | `app`; every undo | body kept (every revision's `jobs.STAGES`); `app` records it and no longer refuses on it; release 3 adds `icd10_rounds`, whether that image's `studio.jobs` reads a round's ICD-10 mode (D-X-102) |
 | `RECOMPUTE_STATES` | this revision's | `app` S6 and the swap; an undo that keeps this revision | rewritten: `studio.state.refresh` for encounters with a coding round, every other state left |
-| `UNDO_HAZARDS_READ`, `TOUCHED_SINCE_READ` | this revision's | `switch-back`, `rollback-app`, the app undos | rewritten: `unknown` coding runs only; the four tables among the records touched |
+| `UNDO_HAZARDS_READ`, `TOUCHED_SINCE_READ` | this revision's | `switch-back`, `rollback-app`, the app undos | rewritten: `unknown` coding runs, and the bulk upload's documents with no round (`bulk_date`, `bulk_left_out`); the four tables among the records touched |
 | `CLOSE_STAGES` | this revision's (the revision undone) | B4 and B7, `rollback-app`, the app undos | rewritten: (a) above; its answer's `relabel` and `hazards`; release 3 adds `icd10_failed` and `icd10_failed_ids` (D-X-102, D-X-108) |
 | `CODING_MADE` (was `INTERPRETATION_MADE`) | this revision's | every undo that hands the rows on | new: (d) above |
 | `PUT_BACK_STATES` (was `RECOMPUTE_STATES` with encounters) | the next pair's (e426c747c7b7's) | B4 and B7, `rollback-app`, the app undos | new: (c) above, that image's own `studio.review.refresh_state` (`studio.state` in an image of this design) |
