@@ -176,6 +176,7 @@ NAMED_TESTS = (
     'R10-PAGE-3: an act that takes away its own control leads the focus past a control out of use - Choose other files while another batch runs',
     # my own attack on repair 10
     "R10A-2: a press sends what its card was drawn from, never what a read found since; refused as changed, the card is drawn as the document stands, with the date typed and the server's sentence",
+    'R10A-3: a card is kept through a draw only while it shows the document drawn, so a press sends what it shows; a press refused as changed asks a read that draws whatever it reads',
 )
 
 

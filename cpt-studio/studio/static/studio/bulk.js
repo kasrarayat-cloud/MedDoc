@@ -337,8 +337,7 @@
   const stem = name => text(name).replace(/\.[^.]*$/, '').slice(0, 160);
 
   // what of a waiting document its card is drawn from (D643)
-  const cardShape = doc => JSON.stringify([doc?.state, doc?.permissions?.can_review, ...['reason', 'again', 'checking'].map(key => doc?.date_read?.[key]),
-    doc?.date_read?.suggested?.date, (Array.isArray(doc?.date_read?.found) ? doc.date_read.found : []).map(item => item?.date)]);
+  const cardShape = doc => JSON.stringify([doc?.state, doc?.permissions?.can_review, doc?.date_read]);  // the server's seen too
 
   // Whether a Stop's answer took it: a result at least, not every one refused for access or another person's batch
   // (REFUTE-8's R8-READS-3: a Stop refused for access was taken as stopped)
@@ -1398,8 +1397,9 @@
       const memo = state.cards.get(id);
       const shown = view.find?.(`[data-date-card="${id}"]`);
       // kept as drawn - after the page's own act too while the person is in it (R9A-1)
-      const kept = !memo?.ended && (state.fresh !== id || Boolean(shown?.contains?.(active())));
-      const carry = Boolean(shown) && (memo?.ended || state.fresh === id);  // R10-CARD-4
+      // R10A-3: kept only while it shows the document drawn - else drawn anew, what was typed carried (R10-CARD-4: shown)
+      const kept = !memo?.ended && (state.fresh !== id || Boolean(shown?.contains?.(active()))) && cardShape(doc) === cardShape(memo?.drawn);
+      const carry = Boolean(shown);
       if (memo?.drawn && kept && UUID.test(id) && shown) return cardMarkup(memo.drawn, memo);
       state.cards.delete(id);
       // R9-CARD-5: no card for an automated account - a person confirms these dates
@@ -1445,7 +1445,7 @@
       for (const el of controls()) el.disabled = false;
       if (result && (result.outcome !== 'refused' || result.changed) && typeof state.registry.refresh === 'function') {
         memo.ended = true;  // the person's own act: the page draws the document as it now stands
-        await state.registry.refresh();
+        await state.registry.refresh(result.changed ? { force: true } : undefined);  // R10A-3: drawn, whatever was before
         // the card gone with the state it was for: the focus never left on the page's body (D612's first principle)
         const gone = now().isConnected === false;
         if (gone && (!active() || active() === view.body?.())) view.main?.()?.focus?.({ preventScroll: true });

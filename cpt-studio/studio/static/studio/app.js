@@ -2880,8 +2880,7 @@ function showDocument(id, serial, fromList = false) {
   return loadDocument(id, serial, false).finally(() => clearTimeout(timer));
 }
 
-// D643: while a part's element marked data-keep is shown (bulk.js's card) only the person's acts draw the page; a poll's
-// read is told to the parts
+// D643: while a part's data-keep element is shown, only the person's acts draw the page; reads are told to the parts
 const held = () => Boolean($('#reviewColumn')?.querySelector?.('[data-keep]'));
 function tellParts(doc, kind = '') {
   for (const news of state.partNews) {
@@ -5030,7 +5029,7 @@ function registry() {
     part: (part, news) => {
       if (typeof part === 'function') state.parts.push(part);
       if (typeof news === 'function') state.partNews.push(news);  // D643
-    }, refresh: options => refreshDocument(options),
+    }, refresh: options => { if (options?.force) state.docKey = ''; return refreshDocument(options); },  // R10A-3
   });
 }
 

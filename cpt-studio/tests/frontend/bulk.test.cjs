@@ -2596,13 +2596,15 @@ test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the
   assert.match(keep || '', /^date-card-[0-9a-f-]{36}-\d+$/, 'the card is not marked for the page to keep');
   const ids = ['button', 'input'].flatMap(selector => view.card().querySelectorAll(selector)).map(el => el.getAttribute('id'));
   assert.ok(ids.length === 5 && ids.every(Boolean) && new Set(ids).size === ids.length, `a control the page cannot put the focus back on: ${ids}`);
-  // its reading resumed (the hold released): the poll reads the document as being read - the card in sight drawn as it was
+  // its reading resumed (the hold released): a poll's read never reaches the card - the page holds itself while it is
+  // shown (D643: app.js's own test, and the browser's CARDSTILL); a draw by the person's own act with the document as
+  // drawn keeps it as it was, the date typed with it
   const resumed = cardDoc({ state: 'reading_date', state_label: 'Reading the date of service' }, { reason: null, suggested: null, found: [] });
-  const drawn = view.page.cardPart(resumed);
+  const drawn = view.page.cardPart(held);
   view.doc.slot.innerHTML = drawn;
-  assert.equal(view.card()?.getAttribute('data-keep'), keep, 'the card was taken away, or drawn as another the page would not keep');
-  assert.equal(box().value, '2026-10-14', 'the date typed was lost to the read');
-  assert.equal(view.page.cardPart(resumed), drawn, 'a later read drew the card otherwise');
+  assert.equal(view.card()?.getAttribute('data-keep'), keep, 'the card was drawn as another the page would not keep');
+  assert.equal(box().value, '2026-10-14', 'the date typed was lost to the draw');
+  assert.equal(view.page.cardPart(held), drawn, 'a later draw drew the card otherwise');
   // a press: the server's own answer, said whole in the card; nothing read again
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
   await pause();
@@ -2877,20 +2879,21 @@ test('R9-CARD-2: the document page\'s own Stop ends its card\'s keeping - the ca
   doc.slot.innerHTML = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
   assert.ok(card().text.includes(bulk.REASONS.stopped), 'after the page\'s own Stop the card still says the held file is read by itself');
   assert.ok(card().querySelector('#needAgain'), 'Read again is not offered');
-  // R9A-1 (my own attack): after the page's own Stop, the person in the card - not typing yet - and a poll that finds the
-  // file being read: the card stays as drawn, never taken away under them
+  // R9A-1 (my own attack): after the page's own Stop, the person in the card - not typing yet. A poll that finds the file
+  // being read never reaches the card (D643: the page holds itself while it is shown - app.js's test, the browser's
+  // CARDSTILL); a draw by the person's own act keeps it as drawn while it shows the document drawn (R10A-3)
   page.onClick({ target: { closest: selector => (selector === '[data-action]' ? { getAttribute: name => (name === 'data-action' ? 'stop' : null) } : null) } });
   doc.active = card().querySelector('#needDate');
   const under = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
   doc.slot.innerHTML = under;
   doc.active = card().querySelector('#needDate');
-  assert.equal(page.cardPart(cardDoc({ state: 'reading_date' }, { reason: null })), under, 'the card was taken away under the person');
+  assert.equal(page.cardPart(cardDoc({}, { reason: 'stopped', again: true })), under, 'the card was drawn anew under the person');
   // the person uses the card again: kept as drawn once more (R8A-1)
   const box = card().querySelector('#needDate');
   box.value = '2026-09-1';
   page.onChange({ target: box });
   const drawn = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
-  assert.equal(page.cardPart(cardDoc({}, { reason: 'hold', again: false })), drawn, 'a read drew the card otherwise under the person\'s typing');
+  assert.equal(page.cardPart(cardDoc({}, { reason: 'stopped', again: true })), drawn, 'a draw drew the card otherwise under the person\'s typing');
 });
 
 test('R9-CARD-3: a closed practice\'s waiting document offers Don\'t code it alone - no date to give, no Code it, no Read again', () => {
@@ -2959,12 +2962,15 @@ test('R10-CARD-1: an answer that did not come in time ends nothing - its read is
   timers.at(-1)();  // 45 s and no answer
   await acting;
   assert.deepEqual(asked, [{ poll: true }], 'the late answer\'s read was not a poll\'s');
-  // the person clicks into the box again and types; a later draw (the person's own act elsewhere) keeps the card as drawn
+  // the person clicks into the box again and types; a later draw by their own act elsewhere keeps the card as drawn
+  // while the document is (D643: no read that is not theirs reaches it), else draws it as it stands, the date typed kept
   doc.active = card().querySelector('#needDate');
   const drawn = page.cardPart(held);
   assert.match(drawn, /data-date-card=/);
-  assert.equal(page.cardPart(cardDoc({ state: 'reading_date' }, { reason: null })), drawn, 'the card was taken away under the typing');
-  assert.equal(page.cardPart(cardDoc({}, { reason: 'unsure' })), drawn, 'a new date box was drawn under the typing');
+  assert.equal(page.cardPart(held), drawn, 'the card was drawn anew under the typing');
+  const anew = page.cardPart(cardDoc({}, { reason: 'unsure' }));
+  assert.notEqual(anew, drawn, 'a card kept that shows the document no more (R10A-3)');
+  assert.match(anew, /id="needDate" value="2026-11-14"/, 'the date typed was lost');
 });
 
 test('D643: a read that is not the person\'s act is said in the card\'s own place - what changed, the server not reached, a new build - and the card is never drawn anew by it', () => {
@@ -3034,6 +3040,28 @@ test('R10A-2: a press sends what its card was drawn from, never what a read foun
   other.page.onClick({ target: other.card().querySelector('[data-card="skip"]') });
   await pause();
   assert.deepEqual(other.refreshed, []);
+});
+
+test('R10A-3: a card is kept through a draw only while it shows the document drawn, so a press sends what it shows; a press refused as changed asks a read that draws whatever it reads', async () => {
+  const drawn = cardDoc({}, { again: true });
+  const changed = 'It changed since this card was drawn, so nothing was done. Check it again before you act.';
+  const view = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'refused', reason: 'changed', error: changed }] } }), drawn);
+  const asked = [];
+  view.reg.refresh = async options => { asked.push(options); };
+  const keep = view.card().getAttribute('data-keep');
+  const box = view.card().querySelector('#needDate');
+  box.value = '2026-10-14';
+  view.page.onChange({ target: box });
+  view.doc.active = box;  // typing in it when the page's own Stop is answered and the page drawn (the person's own act)
+  const stopped = cardDoc({}, { reason: 'stopped', suggested: null });
+  view.doc.slot.innerHTML = view.page.cardPart(stopped);
+  assert.notEqual(view.card().getAttribute('data-keep'), keep, 'kept, it would show and send what the document is no more');
+  assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '2026-10-14', 'the date typed was lost');
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items),
+    [[{ id: ID(60), service_date: '2026-10-14', seen: stopped.date_read }]]);
+  assert.deepEqual(asked, [{ force: true }], 'refused as changed: a read that draws nothing if the page drew that document last');
 });
 
 test('R10-CARD-4: what a person typed is never carried into a later visit - a page drawn anew draws the document as it stands', () => {

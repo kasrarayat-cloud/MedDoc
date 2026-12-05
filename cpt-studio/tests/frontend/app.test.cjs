@@ -9288,6 +9288,21 @@ test('D643: while a part\'s kept element is shown (the "Needs your date" card), 
   });
 });
 
+test('R10A-3: a part\'s forced read draws the page even when the document read is the one drawn last; an unforced one draws nothing then', async () => {
+  const drawn = fixture('encounter-reading.json');
+  const column = fakeElement({ innerHTML: 'THE CARD' });
+  const reads = (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`;
+  await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+    answers: [{ match: reads, status: 200, body: drawn }, { match: reads, status: 200, body: drawn }] }, async () => {
+    Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 93, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+    const registry = app.registry();
+    await registry.refresh();
+    assert.equal(column.innerHTML, 'THE CARD', 'control: the document drawn last, read again, draws nothing');
+    await registry.refresh({ force: true });
+    assert.notEqual(column.innerHTML, 'THE CARD', 'a forced read drew nothing');
+  });
+});
+
 test('R10A-1: a read that fails while the card is held is told to the parts, never a toast over it - a 404 as gone, any other as not checked, a document no longer polled too', async () => {
   const drawn = fixture('encounter-reading.json');
   const still = { ...clone(drawn), state: 'needs_date', progress: { busy: false } };
