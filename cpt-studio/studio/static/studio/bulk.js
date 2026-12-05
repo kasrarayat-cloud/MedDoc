@@ -86,7 +86,7 @@
   const notTakenText = left => `${left} file${left === 1 ? ' was' : 's were'} not taken: each is listed with why.`;
   // one batch at a time a person until it finishes (the owner's D636): the one fixed sentence, in the status place's
   // line of its own, while the person's batch is still read or coded - choosing and uploading out of use meanwhile
-  const RUNNING_TEXT = 'Your batch is still being read and coded. The next one can be uploaded when it finishes, usually about 15 minutes for 20 files.';
+  const RUNNING_TEXT = 'The next batch can be uploaded once yours is read and coded.';  // R10-PAGE-4: as short as the others
   const NOT_ATTESTED = 'Confirm that the documents are synthetic first.';
   const NONE_CHOSEN = 'Choose the PDF files to upload first.';
   const ALREADY_TEXT = 'Already uploaded in this batch.';

@@ -131,12 +131,14 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   files a batch takes - the server's (`GET /api/bulk`'s `limit`: 20, the owner's D636) - PDFs (`#bulkFiles`, or a drop on
   `.bulk-drop`); choosing more takes none, said in the status place before anything is sent ("A batch takes at most 20
   files: choose up to 20 now and upload the rest as the next batch."); a file that is no PDF by its name, empty or over
-  15 MB is listed as not taken. One batch at a time a person until it finishes (D636): while a batch of theirs, in any
-  practice, is still read or coded (`GET /api/bulk`'s `running`), choosing and uploading files are out of use - the chooser,
-  Upload, Try again and Upload these again - and the status place's news line says one fixed sentence ("Your batch is still
-  being read and coded. The next one can be uploaded when it finishes, usually about 15 minutes for 20 files."); the page
-  reads every 5 s meanwhile, and once it has finished they are in use again and the sentence goes - only their in-use
-  states and the line's words change (D626 (A)). Insurance is the same for all (`select[name=bulkInsurance]`) or chosen per file (`radio[name=bulkMode]`;
+  15 MB is listed as not taken. One batch at a time a person until it finishes (D636, on every file of a batch: REFUTE-10's
+  R10S-2): while another batch of theirs, in any practice, is still read or coded (`GET /api/bulk`'s `running`), choosing
+  and uploading files are out of use - the chooser, Upload, Try again and Upload these again; the page's own batch, or the
+  one it keeps, goes on (R10-PAGE-6) - files chosen or dropped then are each named with why, and a press then is said
+  (R10-PAGE-1, R10-PAGE-2); the status place's news line says one fixed sentence ("The next batch can be uploaded once
+  yours is read and coded." - as short as the line's other sentences, so it fits its two lines at every font size:
+  R10-PAGE-4); the page reads every 5 s meanwhile, and once it has finished they are in use again and the sentence goes -
+  only their in-use states and the line's words change (D626 (A)). Insurance is the same for all (`select[name=bulkInsurance]`) or chosen per file (`radio[name=bulkMode]`;
   Not sure allowed); the attestation (`#bulkAttest`) is required. Upload (`[data-bulk=upload]`) posts the files one at
   a time, at most one a second, each under its own attempt key and naming the practice the batch was started in; a
   file refused on its own is marked so and the batch goes on; billing's refusal, the batch's limits (another batch of

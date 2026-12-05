@@ -2681,7 +2681,9 @@ test('D636: while a batch of the person\'s is still read or coded, choosing and 
   await page.renderView(doc.slot);
   const input = doc.slot.querySelector('#bulkFiles');
   assert.equal(input.disabled, true, 'choosing files is in use while the batch runs');
-  assert.equal(doc.slot.querySelector('#bulkNews').text, 'Your batch is still being read and coded. The next one can be uploaded when it finishes, usually about 15 minutes for 20 files.');
+  assert.equal(doc.slot.querySelector('#bulkNews').text, 'The next batch can be uploaded once yours is read and coded.');
+  // R10-PAGE-4: no longer than the news sentences that fit their line at every font size (REFUTE-10's verifier)
+  assert.ok(bulk.RUNNING_TEXT.length <= Math.max(...[bulk.LIST_OFFLINE, bulk.LIST_FAILED, bulk.OTHER_PRACTICE, bulk.OTHER_PRACTICE_BUSY].map(words => words.length)));
   page.chooseFiles([file('a.pdf')]);  // what a browser would not deliver: nothing taken
   page.onDrop({ target: { closest: () => true }, preventDefault() {}, dataTransfer: { files: [file('b.pdf')] } });
   assert.deepEqual(page.state.ui.entries, [], 'files taken while the batch runs');
