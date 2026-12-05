@@ -6,6 +6,10 @@ refuted) and the lead's D643: the server's share, each test failing on 89699c9ab
           is refused while another batch of the person's still runs (the simpler of the two rules the lead offered: the
           batch that runs takes its own files; any other waits until it has finished);
   R10S-4: API.md said a confirm takes 1 to 200 items; the server takes BULK_FILES_PER_BATCH (20).
+And my own attack on repair 10, R10A-2 (D643: a change made elsewhere is refused truthfully on the next press): a press
+on a card the document changed under while it still waits - a read's end with other readings, a Stop, a hold - acted on
+the card's out-of-date premise (Code it coded the date the card was filled with from readings since replaced). The card
+sends what it was drawn from (``seen``), compared under the document's lock.
 R10S-1 has the installer's own module (ops/test_install_bulk_hazards.py); the card's and the page's findings are in
 tests/frontend/bulk.test.cjs and, in real Chromium, tests/test_bulk_layout_browser.py. Synthetic notes; no worker runs a
 job unless a test says so."""
@@ -19,7 +23,7 @@ from django.conf import settings
 from django.db import connections
 from django.test import TransactionTestCase
 
-from studio import bulk, intake, models
+from studio import bulk, bulk_api, intake, models
 from tests.support import bulk as b
 from tests.support import rounds as r
 from tests.test_bulk_limits import LimitCase, note
@@ -101,11 +105,94 @@ class EveryFileRaceTests(r.CustomerCase, TransactionTestCase):
         self.assertEqual(len(bulk._batches(self.reviewer)), 1, 'two of one person\'s batches run at once')
 
 
+class DrawnFromTests(LimitCase):
+    """R10A-2: POST /api/bulk/dates' ``seen`` - the document's date_read as the card was drawn from it."""
+
+    READ = {'source': None, 'reason': 'unsure', 'found': [{'date': '2026-09-15', 'quote': 'Seen 09/15/2026', 'read': 'a'}],
+            'suggested': {'date': '2026-09-15', 'quote': 'DOS 09/15/2026', 'page': 1, 'read': 'c', 'why': 'The visit line.'}}
+
+    def waiting(self, words='WAITING 1', read=None):
+        """A batch's document waiting for a person's date, its readings unsure, as the card is drawn from it."""
+        batch = uuid.uuid4()
+        enc = self.made(words, batch)
+        self.finish(batch)
+        values = dict(enc.user_values)
+        values[bulk.DATE_READ_KEY] = dict(read or self.READ)
+        Encounter.objects.filter(pk=enc.pk).update(state=bulk.NEEDS_DATE, user_values=values)
+        return enc
+
+    def shown(self, enc):
+        return self.client.get(f'/api/encounters/{enc.pk}').json()['date_read']
+
+    def changed(self, enc, **read):
+        """A change made elsewhere that leaves the document waiting: its stored date_read now ``read``."""
+        enc.refresh_from_db()
+        values = dict(enc.user_values)
+        values[bulk.DATE_READ_KEY] = {**values[bulk.DATE_READ_KEY], **read}
+        Encounter.objects.filter(pk=enc.pk).update(user_values=values)
+
+    def send(self, **item):
+        answer = self.client.post('/api/bulk/dates', data=json.dumps({'items': [item]}), content_type='application/json')
+        return answer.status_code, (answer.json().get('results') or [None])[0] if answer.status_code == 200 else answer.json()
+
+    def unmoved(self, enc):
+        enc.refresh_from_db()
+        self.assertEqual(enc.state, bulk.NEEDS_DATE, 'an act was taken on a card out of date')
+        self.assertFalse(models.CodingRound.objects.filter(encounter=enc).exists())
+        self.assertNotIn('service_date', {key for key, value in enc.user_values.items() if value})
+
+    def test_r10a_2_a_press_on_a_card_the_document_changed_under_is_refused_and_nothing_is_done(self):
+        refused = {'outcome': 'refused', 'reason': 'changed', 'error': bulk.ERRORS['changed']}
+        # (the sentence written out: a tree without it fails on what it says)
+        self.assertEqual(bulk.ERRORS['changed'], 'It changed since this card was drawn, so nothing was done. Check it '
+                                                 'again before you act.')
+        for change in ({'suggested': {'date': '2026-09-16', 'quote': 'DOS 09/16/2026', 'page': 1, 'read': 'c'}},  # a read's end
+                       {'reason': 'stopped'},  # a Stop elsewhere
+                       {'reason': 'hold'}):  # a hold
+            for act in ({'service_date': '2026-09-15'}, {'leave_out': True}, {'read_again': True}):
+                with self.subTest(change=change, act=act):
+                    enc = self.waiting(f'CHANGED {len(change)} {list(act)[0]}')
+                    drawn = self.shown(enc)
+                    self.changed(enc, **change)
+                    self.assertEqual(self.send(id=str(enc.pk), seen=drawn, **act), (200, {'id': str(enc.pk), **refused}))
+                    self.unmoved(enc)
+
+    def test_the_card_as_the_document_stands_acts_and_none_sent_acts_as_before(self):
+        enc, other = self.waiting('CURRENT 1'), self.waiting('NONE SENT 1')  # both first: a coded one's batch runs (D636)
+        drawn = self.shown(enc)
+        self.assertEqual(self.send(id=str(enc.pk), seen=drawn, service_date='2026-09-15'),
+                         (200, {'id': str(enc.pk), 'outcome': 'started'}))
+        self.changed(other, reason='stopped')
+        self.assertEqual(self.send(id=str(other.pk), leave_out=True), (200, {'id': str(other.pk), 'outcome': 'left_out'}))
+
+    def test_a_change_landing_after_the_request_but_before_the_act_s_lock_is_refused(self):
+        enc = self.waiting('RACE 1')
+        drawn = self.shown(enc)
+        real = bulk._person_date
+
+        def read_ends_meanwhile(value):  # read before the act's own lock, as the request is
+            self.changed(enc, suggested={'date': '2026-09-16', 'quote': 'DOS 09/16/2026', 'page': 1, 'read': 'c'})
+            return real(value)
+        with mock.patch.object(bulk, '_person_date', side_effect=read_ends_meanwhile):
+            status, result = self.send(id=str(enc.pk), seen=drawn, service_date='2026-09-15')
+        self.assertEqual((status, result['outcome'], result.get('reason')), (200, 'refused', 'changed'))
+        self.unmoved(enc)
+
+    def test_seen_is_a_card_s_date_read_and_never_a_stop_s(self):
+        enc = self.waiting('SHAPE 1')
+        for item in ({'id': str(enc.pk), 'service_date': '2026-09-15', 'seen': 'drawn'},
+                     {'id': str(enc.pk), 'stop': True, 'seen': self.shown(enc)}):
+            with self.subTest(item=item):
+                status, body = self.send(**item)
+                self.assertEqual((status, body['error']), (400, bulk_api.ITEMS_REQUIRED))
+        self.unmoved(enc)
+
+
 class ApiDocumentTests(LimitCase):
     def test_r10s_4_the_api_s_confirm_limit_is_the_setting(self):
         text = (ROOT / 'API.md').read_text(encoding='utf-8')
         self.assertNotIn('(1 to 200,', text)
-        self.assertIn('(1 to `BULK_FILES_PER_BATCH` - 20 -, each id and batch once)', text)
+        self.assertIn('(1 to `BULK_FILES_PER_BATCH` - 20 -, each id and batch once', text)  # then R10A-2's seen
         items = {'items': [{'id': str(uuid.uuid4()), 'leave_out': True} for _ in range(settings.BULK_FILES_PER_BATCH + 1)]}
         answer = self.client.post('/api/bulk/dates', data=json.dumps(items), content_type='application/json')
         self.assertEqual(answer.status_code, 400)

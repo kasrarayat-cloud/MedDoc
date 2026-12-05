@@ -270,13 +270,15 @@ class BulkLayoutBrowserTests(BulkCase):
                 self.assertGreaterEqual(result['held']['reads'], 1, 'the page never read the held file again')
                 # R9-CARD-1: the keys typed across the poll make the date typed - in the box and sent
                 self.assertEqual(result['held']['value'], '2026-12-01', 'the poll changed the date under the typing')
-                self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01'}]])
+                # R10A-2: with what the card was drawn from - the held file as first read
+                drawn = pair['held']['date_read']
+                self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'seen': drawn}]])
                 # R9A-1 (my own attack): after the page's own Stop (refused), the same - the card kept under the typing
                 after = result['heldAfterStop']
                 self.assertEqual({key: after[key] for key in ('kept', 'focus', 'moved', 'said', 'state', 'value')},
                                  {'kept': True, 'focus': 'needDate', 'moved': [], 'said': True, 'state': True,
                                   'value': '2026-12-01'})
-                self.assertEqual(after['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01'}]])
+                self.assertEqual(after['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'seen': drawn}]])
         for result in runs['cardstill']:
             with self.subTest(run='cardstill', viewport=result['viewport']):
                 self.assertEqual(result['errors'], [])
@@ -295,4 +297,5 @@ class BulkLayoutBrowserTests(BulkCase):
                 late = result['late']
                 self.assertEqual((late['read'], late['changes'], late['same'], late['status'], late['news']),
                                  (True, [], True, LATE_CODE, CHANGED))
-                self.assertEqual(late['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01'}]])
+                self.assertEqual(late['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01',
+                                                  'seen': pair['held']['date_read']}]])

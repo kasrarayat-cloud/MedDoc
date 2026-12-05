@@ -2204,7 +2204,7 @@ const cardDoc = (changes = {}, read = {}) => ({ id: ID(60), state: 'needs_date',
 function cardView(answers, doc = cardDoc({}, { again: true })) {
   const reg = registry(answers);
   const refreshed = [];
-  reg.part = () => {};
+  reg.part = (part, news) => { reg.news = news; };  // what a read that is not the person's act tells the card (D643)
   reg.refresh = async () => { refreshed.push(doc.id); };
   const timers = [];
   const page = live.page();
@@ -2535,7 +2535,7 @@ test('D630: the card\'s acts send its one document - its date, Don\'t code it, R
     assert.equal(card.querySelector('#needStatus').text, bulk.ACTS[kind].sending);
     gate.resolve();
     await pause();
-    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(60), ...item }]]);
+    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(60), ...item, seen: cardDoc({}, { again: true }).date_read }]]);
     assert.equal(card.querySelector('#needStatus').text, words);
     assert.deepEqual(view.refreshed, [ID(60)], `${kind}: the page did not read the document again`);
   }
@@ -2608,7 +2608,7 @@ test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the
   await pause();
   assert.equal(view.card().querySelector('#needStatus').text, notWaiting);
   assert.deepEqual(view.refreshed, []);
-  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(60), service_date: '2026-10-14' }]]);
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(60), service_date: '2026-10-14', seen: held.date_read }]], 'what the card was drawn from not sent (R10A-2)');
   // a page drawn anew (no card in sight): the document as it stands, nothing of the earlier visit's
   view.doc.slot.innerHTML = '';
   assert.equal(view.page.cardPart(resumed), '');
@@ -3005,6 +3005,33 @@ test('D643: a read that is not the person\'s act is said in the card\'s own plac
   newsOf(cardDoc({ id: ID(61) }), '');  // another document's read: not this card's
   assert.equal(news(card()), 'CPT Studio was updated: reload the page.');
   assert.ok(card() === before, 'a read drew the card anew');
+});
+
+test('R10A-2: a press sends what its card was drawn from, never what a read found since; refused as changed, the card is drawn as the document stands, with the date typed and the server\'s sentence', async () => {
+  const drawn = cardDoc({}, { again: true });
+  const changed = 'It changed since this card was drawn, so nothing was done. Check it again before you act.';
+  const view = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'refused', reason: 'changed', error: changed }] } }), drawn);
+  const box = view.card().querySelector('#needDate');
+  box.value = '2026-10-14';
+  view.page.onChange({ target: box });
+  view.reg.news(cardDoc({}, { suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } }));  // a poll found another reading
+  assert.equal(news(view.card()), 'It has changed since this card was drawn: reload to see it.');
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items),
+    [[{ id: ID(60), service_date: '2026-10-14', seen: drawn.date_read }]]);
+  assert.deepEqual(view.refreshed, [ID(60)], 'refused as changed: the document not read again (the person\'s own act)');
+  // the page draws the document as it now stands: the card drawn anew from it, the date typed and the sentence with it
+  const now = cardDoc({}, { suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } });
+  view.doc.slot.innerHTML = view.page.cardPart(now);
+  assert.match(view.card().text, /Sep 16, 2026/);
+  assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '2026-10-14', 'the date typed was lost');
+  assert.equal(view.card().querySelector('#needStatus').text, changed);
+  // any other refusal keeps the card as it is, nothing read again
+  const other = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'refused', error: 'Enter the date of service as a date (YYYY-MM-DD).' }] } }), drawn);
+  other.page.onClick({ target: other.card().querySelector('[data-card="skip"]') });
+  await pause();
+  assert.deepEqual(other.refreshed, []);
 });
 
 test('R10-CARD-4: what a person typed is never carried into a later visit - a page drawn anew draws the document as it stands', () => {

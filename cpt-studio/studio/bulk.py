@@ -154,6 +154,8 @@ STOPPING_TEXT = 'Stopping. A step that is already running finishes; nothing afte
 ERRORS = {
     # (said on the document's own card, D630: its page read again shows where it stands)
     'not_waiting': 'This document is not waiting for its date of service any more. Reload the page.',
+    # a press on a card the document has changed under since it was drawn (R10A-2; the page then draws it as it stands)
+    'changed': 'It changed since this card was drawn, so nothing was done. Check it again before you act.',
     'date': 'Enter the date of service as a date (YYYY-MM-DD).',
     'future': 'A date of service cannot be later than today.',
     'early': 'A date of service before 2000 is not one this service codes. Check the date.',
@@ -187,6 +189,7 @@ ERRORS = {
     # R7-MONEY-4: "this practice" read as the session's)
     'batch_role': 'Your role in {practice} no longer lets you stop this file, so nothing more was done.',
 }
+CHANGED_ANSWER = {'outcome': 'refused', 'reason': 'changed', 'error': ERRORS['changed']}  # (R10A-2)
 # REFUTE-2's A1: the dates the reads could not settle are a person's to give - an automated account's confirm is refused
 PERSON_CONFIRMS_TEXT = ('A person confirms these dates: they are the ones the readings could not settle. Sign in as '
                         'yourself to confirm them.')
@@ -385,12 +388,23 @@ class NotWaiting(Exception):
     """The document is not in the state the act needs (another act settled it first)."""
 
 
+class Changed(Exception):
+    """The document waits still, but not as the card that asked was drawn (``seen``: its date_read as served): a read's
+    end, a Stop, a hold, the practice closed - since (the lead's D643: refused truthfully on the next press)."""
+
+
+def drawn_from(locked, seen) -> bool:
+    """Whether a card drawn from ``seen`` (a document's date_read as served, or None: no card's) still shows ``locked``
+    - read under the document's own lock, as the act is."""
+    return seen is None or date_read_json(locked) == seen
+
+
 class StopKept(Exception):
     """A member's Stop was asked for while the worker read the date: the read's start of round 1 would lift it
     (studio.jobs.start_round clears a Stop), so the worker starts nothing; a person's own date still may."""
 
 
-def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING, membership=None):
+def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING, membership=None, seen=None):
     """Write the document's date of service and where it came from, and start its round 1 (trigger upload), in one
     transaction inside billing.restart_guard: the account first (while billing is on), then the document. ``job``: the
     date job doing it, marked succeeded first - its work ends where the round begins, so studio.jobs.start_round finds
@@ -399,7 +413,7 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
     person's, read again under its row lock before anything else (AccessEnded: REFUTE-3's R3-ACCESS-2) - the same
     order as an upload's (the membership, then the account, then the document). The round's code job keeps its place in
     the queue up to BULK_QUEUE_DEADLINE (a batch's work). Raises billing.Refused or studio.jobs.Refused (nothing
-    written) when the start is refused."""
+    written) when the start is refused, Changed when the person's card no longer shows the document (``seen``)."""
     with transaction.atomic():
         if membership is not None and not _reviewer_now(membership.pk):
             raise AccessEnded()
@@ -409,6 +423,8 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
                 if locked.state != expect or locked.destroyed_at is not None or Round.objects.filter(
                         encounter_id=locked.pk).exists():
                     raise NotWaiting()
+                if not drawn_from(locked, seen):
+                    raise Changed()
                 if job is not None and (locked.stopped_at is not None or _stop_asked(job, locked)):
                     raise StopKept()  # read under the document's lock: a Stop committed before it is never lifted
                 values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
@@ -669,10 +685,10 @@ def confirm(membership, user, items) -> list:
             out.append({**outcome, 'outcome': 'refused', 'error': ERRORS['not_waiting']})
             continue
         if item.get('leave_out'):
-            out.append({**outcome, **leave_out(encounter, user, membership=member)})
+            out.append({**outcome, **leave_out(encounter, user, membership=member, seen=item.get('seen'))})
             continue
         if item.get('read_again'):
-            out.append({**outcome, **read_again(encounter, user, membership=member)})
+            out.append({**outcome, **read_again(encounter, user, membership=member, seen=item.get('seen'))})
             continue
         value, error = _person_date(item.get('service_date'))
         if error:
@@ -683,7 +699,9 @@ def confirm(membership, user, items) -> list:
             continue
         try:
             settle(encounter, value, {'source': PERSON, 'by': str(user.pk)}, by=user, expect=NEEDS_DATE,
-                   membership=member)
+                   membership=member, seen=item.get('seen'))
+        except Changed:
+            out.append({**outcome, **CHANGED_ANSWER})
         except NotWaiting:
             out.append({**outcome, 'outcome': 'refused', 'error': ERRORS['not_waiting']})
         except AccessEnded:
@@ -878,15 +896,18 @@ class AccessEnded(Exception):
     lock): nothing of the act is written."""
 
 
-def leave_out(encounter, user, *, membership=None) -> dict:
+def leave_out(encounter, user, *, membership=None, seen=None) -> dict:
     """Leave a document in NEEDS_DATE out: LEFT_OUT, never coded, and LEFT_OUT_EVENT - the row that ends its billing
-    hold - in the same transaction (``membership``: the person's, read again under its lock first)."""
+    hold - in the same transaction (``membership``: the person's, read again under its lock first; ``seen``: what the
+    person's card was drawn from, refused 'changed' if it shows the document no more)."""
     with transaction.atomic():
         if membership is not None and not _reviewer_now(membership.pk):
             return {'outcome': 'refused', 'error': ERRORS['access']}
         locked = Encounter.objects.select_for_update().get(pk=encounter.pk)
         if locked.state != NEEDS_DATE or Round.objects.filter(encounter_id=locked.pk).exists():
             return {'outcome': 'refused', 'error': ERRORS['not_waiting']}
+        if not drawn_from(locked, seen):
+            return CHANGED_ANSWER
         values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
         read = dict(values.get(DATE_READ_KEY)) if isinstance(values.get(DATE_READ_KEY), dict) else {}
         values[DATE_READ_KEY] = {**read, 'left_out_by': str(user.pk), 'left_out_at': timezone.now().isoformat(
@@ -896,7 +917,7 @@ def leave_out(encounter, user, *, membership=None) -> dict:
     return {'outcome': 'left_out'}
 
 
-def read_again(encounter, user=None, *, automatic=False, membership=None) -> dict:
+def read_again(encounter, user=None, *, automatic=False, membership=None, seen=None) -> dict:
     """Have a document in NEEDS_DATE whose reads were not made, or not answered (READ_AGAIN), read again: back to
     READING with a fresh date job, kept in the queue as the batch's work is - a person's request (``user``: its job's
     key AGAIN_KEY, so a read refused before is sent again; a Stop the person had asked for is lifted, as a Resume lifts
@@ -914,6 +935,8 @@ def read_again(encounter, user=None, *, automatic=False, membership=None) -> dic
         if (locked.state != NEEDS_DATE or locked.destroyed_at is not None
                 or Round.objects.filter(encounter_id=locked.pk).exists() or not is_bulk(locked)):
             return {'outcome': 'refused', 'error': ERRORS['not_waiting']}
+        if not drawn_from(locked, seen):  # what the person's card was drawn from (``seen``), under this lock
+            return CHANGED_ANSWER
         if not can_read_again(read) or (automatic and (read.get('reason') != 'hold' or locked.stopped_at is not None)):
             return {'outcome': 'refused', 'error': ERRORS['not_again']}
         if jobs.practice_closed(locked.workspace_id):  # before a hold: nothing reads it again there (R8-READS-4)

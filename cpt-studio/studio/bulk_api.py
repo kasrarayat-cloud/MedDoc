@@ -38,7 +38,8 @@ from .api import ApiError, _payload, _recorded, _require_reviewer, _page_in_prac
 BULK_LIST = 'bulk'  # the list a member.list record of GET /api/bulk names (filters.list)
 BATCH_UNREADABLE = 'That batch could not be read. Open Upload many again.'
 ITEMS_REQUIRED = ('Send items: a list of {"id", "service_date"}, {"id", "leave_out": true}, {"id", "read_again": true}, '
-                  '{"id", "stop": true} or {"batch", "stop": true}.')
+                  '{"id", "stop": true} or {"batch", "stop": true}; a date, a leave out or a read again may add "seen", '
+                  'the date_read its card was drawn from.')
 FLAGS = ('leave_out', 'read_again', 'stop')  # an item's one act besides a date (REFUTE-3's R3-DATE-2 and Q3-S1)
 
 
@@ -123,11 +124,16 @@ def _items(data) -> list:
         if str(ident) != item['id'].lower() or ident in seen:
             raise ApiError(400, ITEMS_REQUIRED)
         seen.add(ident)
-        keys = set(item) - {'id'}
+        # what the person's card was drawn from: the act is refused 'changed' if the document shows otherwise now
+        # (bulk.drawn_from; my attack on repair 10, R10A-2) - a Stop's never (the one Stop of every door)
+        drawn = {'seen': item['seen']} if 'seen' in item else {}
+        if drawn and (not isinstance(item['seen'], dict) or item.get('stop') is True):
+            raise ApiError(400, ITEMS_REQUIRED)
+        keys = set(item) - {'id', 'seen'}
         if len(keys) == 1 and next(iter(keys)) in FLAGS and item[next(iter(keys))] is True:
-            out.append({'id': ident, next(iter(keys)): True})
+            out.append({'id': ident, next(iter(keys)): True, **drawn})
         elif keys == {'service_date'} and isinstance(item['service_date'], str):
-            out.append({'id': ident, 'service_date': item['service_date']})
+            out.append({'id': ident, 'service_date': item['service_date'], **drawn})
         else:
             raise ApiError(400, ITEMS_REQUIRED)
     return out

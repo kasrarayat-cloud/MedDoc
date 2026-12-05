@@ -671,7 +671,7 @@
     for (const item of isObject(body) && Array.isArray(body.results) ? body.results : []) {
       if (!isObject(item) || typeof item.id !== 'string') continue;
       const words = RESULT_WORDS[item.outcome] || text(item.error) || UNKNOWN_TEXT;
-      out.set(item.id, { outcome: Object.hasOwn(RESULT_WORDS, item.outcome) ? item.outcome : 'refused', text: words });
+      out.set(item.id, { outcome: Object.hasOwn(RESULT_WORDS, item.outcome) ? item.outcome : 'refused', text: words, changed: item.reason === 'changed' });
     }
     return out;
   }
@@ -1429,7 +1429,9 @@
       memo.date = text(box?.value);
       state.cards.set(id, memo);
       if (kind === 'code' && (box?.validity?.badInput === true || !dayText(memo.date))) { tell(CARD_DATE_TEXT); return undefined; }
-      const items = [kind === 'code' ? { id, service_date: memo.date } : kind === 'skip' ? { id, leave_out: true } : { id, read_again: true }];
+      // R10A-2: what it was drawn from - refused if the document changed under it since (D643)
+      const seen = isObject(memo.drawn?.date_read) ? { seen: memo.drawn.date_read } : {};
+      const items = [kind === 'code' ? { id, service_date: memo.date, ...seen } : kind === 'skip' ? { id, leave_out: true, ...seen } : { id, read_again: true, ...seen }];
       if (controls().includes(active())) card.querySelector('#needStatus')?.focus?.({ preventScroll: true });
       // D643: the room its late words take, given at the press
       card.querySelector('#needStatus')?.setAttribute?.('data-wait', '');
@@ -1441,7 +1443,7 @@
       const result = answer.status === 200 ? readResults(answer.body).get(id) : null;
       tell(answer.status === 200 ? (result ? result.text : UNKNOWN_TEXT) : failureText(kind, answer));
       for (const el of controls()) el.disabled = false;
-      if (result && result.outcome !== 'refused' && typeof state.registry.refresh === 'function') {
+      if (result && (result.outcome !== 'refused' || result.changed) && typeof state.registry.refresh === 'function') {
         memo.ended = true;  // the person's own act: the page draws the document as it now stands
         await state.registry.refresh();
         // the card gone with the state it was for: the focus never left on the page's body (D612's first principle)

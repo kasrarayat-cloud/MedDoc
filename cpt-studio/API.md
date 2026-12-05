@@ -305,8 +305,12 @@ Stop, an expired queue) is first moved to `needs_date`.
 An automated account's dates, Leave out and Read again are refused `403` (REFUTE-2's A1: these are the dates the reads
 could not settle); its Stops are taken as any client's (REFUTE-6's R6-READS-4).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
-"stop": true} | {"batch", "stop": true}]}` (1 to `BULK_FILES_PER_BATCH` - 20 -, each id and batch once) -> `200 {"results": [{"id", "outcome":
-"started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "error"?, "note"?, "billing"?} |
+"stop": true} | {"batch", "stop": true}]}` (1 to `BULK_FILES_PER_BATCH` - 20 -, each id and batch once; a date, a Leave
+out or a Read again may add `"seen"`: the document's `date_read` as its card was drawn from it - compared with the
+document's own under its row lock, the act is refused `{"outcome": "refused", "reason": "changed", "error"}` when they
+differ: a read's end, a Stop, a hold or a closed practice since - the lead's D643, refused truthfully on the next press;
+my own attack on repair 10, R10A-2) -> `200 {"results": [{"id", "outcome":
+"started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "reason"?, "error"?, "note"?, "billing"?} |
 {"batch", "outcome": "refused", "reason": "nothing_to_stop" | "batch_access", "error"}], "workspace"}` - a batch's
 Stop that reached no file is recorded all the same, so its sentence says the batch takes no more files (REFUTE-7's
 R7-READS-3), and one whose files are where the person is no longer a member says only that it could not be stopped from
