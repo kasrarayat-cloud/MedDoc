@@ -1816,7 +1816,11 @@ with no date read - and charges a file a person chose not to code - so a
 switch-back or `rollback-app` to such a revision refuses while one stands: give
 each waiting file its date (or let its reading settle it) on this revision
 first; a left-out file stands for good, so the way back from the bulk upload is
-a revision that has it.
+a revision that has it. A revision whose worker runs the bulk upload's date stage
+reads them as this one wrote them, so they hold nothing whose target has the bulk
+upload - read from the target's own image (its stage kinds), never assumed: a
+same-revision app's undo, a switch-back or rollback-app to a pair with the bulk
+upload goes on (REFUTE-10's R10S-1).
 The earlier revision reads every unknown run of an encounter as an outcome to
 reconcile on its own console, and its reconcile allows one new attempt by its
 own rules (a paid Corti predict for an encounter of its own with a context),

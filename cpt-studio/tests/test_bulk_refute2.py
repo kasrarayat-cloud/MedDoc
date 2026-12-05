@@ -425,9 +425,9 @@ class OneBatchAtATimeTests(r.CustomerCase, TestCase):
         real = bulk.running
         calls = []
 
-        def view_reads_before_the_store(user):
+        def view_reads_before_the_store(user, besides=None):  # repair 10: the batch being uploaded passed on (R10S-2)
             calls.append(user)
-            return None if len(calls) == 1 else real(user)  # the view's read raced the first file's store
+            return None if len(calls) == 1 else real(user, besides=besides)  # the view's read raced the first file's store
         with mock.patch.object(bulk, 'running', side_effect=view_reads_before_the_store):
             answer = b.upload(self.client, b.note('SECOND (synthetic)'), batch=second, workspace=self.ws.pk)
         self.assertEqual((answer.status_code, answer.json()['details']['bulk'], len(calls)), (409, bulk.BATCH_RUNNING, 2))

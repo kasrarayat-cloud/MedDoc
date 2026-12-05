@@ -414,9 +414,10 @@ def encounters(request):
     if batch is not None:
         if service_date:
             raise ApiError(400, BATCH_DATE)
-        # one batch at a time a person until it finishes (the owner's D636): a new batch's first file, before the file is
-        # read (intake reads it again under the person's account lock)
-        running = None if bulk.batch_started(batch, request.user) else bulk.running(request.user)
+        # one batch at a time a person until it finishes (the owner's D636): every file of a batch while another batch
+        # of the person's runs (REFUTE-10's R10S-2), before the file is read (intake reads it again under the person's
+        # account lock)
+        running = bulk.running(request.user, besides=batch)
         if running is not None:
             raise ApiError(409, bulk.running_text(running), bulk=bulk.BATCH_RUNNING, **bulk.running_details(running))
     else:

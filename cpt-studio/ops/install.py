@@ -3826,6 +3826,9 @@ KEPT_LONG = (Q(deadline_at__gt=F('created_at') + jobs.QUEUE_DEADLINE + datetime.
              & Q(**{f'encounter__user_values__has_key': jobs.BATCH_KEY}))
 since, now = datetime.datetime.fromisoformat(P['since']), timezone.now()
 kept = set(P.get('kinds') or COMMON_STAGE_KINDS)
+# REFUTE-10's R10S-1: a next worker that runs the bulk upload's date stage reads bulk's states as this revision wrote them
+# (the kinds read from its image, never assumed: COMMON_STAGE_KINDS has no date stage)
+BULK_READ = ('bulk_date', 'bulk_left_out') if DATE in kept else ()
 code_note = P.get('code_note') or P['note']
 failed_note = P.get('failed_note') or code_note  # a coding job whose round the close fails rather than cancels
 icd10_note = P.get('icd10_note') or failed_note  # a coding job whose round D-X-102 fails (nothing it sent unsettled)
@@ -3995,7 +3998,8 @@ for pk in sorted(encounters):
 coded = {str(pk) for pk in Round.objects.values_list('encounter_id', flat=True)}
 swept = {str(pk) for pk in Job.objects.exclude(kind=CODE).filter(finished_at__gte=since)
          .values_list('encounter_id', flat=True)}
-hazards = undo_hazards()
+hazards = {pk: [reason for reason in reasons if reason not in BULK_READ] for pk, reasons in undo_hazards().items()}
+hazards = {pk: reasons for pk, reasons in hazards.items() if reasons}
 for pk in (Job.objects.filter(state__in=(Job.QUEUED, Job.RUNNING)).exclude(kind__in=kept)
            .values_list('encounter_id', flat=True)):
     hazards[str(pk)] = sorted(set(hazards.get(str(pk), [])) | {'open_stage'})
@@ -5316,12 +5320,35 @@ def counts_summary(counts) -> str:
             + (f'; {len(counts["report"])} item(s) for the owner' if counts['report'] else ''))
 
 
+# The bulk upload's reasons (UNDO_HAZARDS): a revision whose worker runs the bulk upload's date stage reads them as this
+# revision wrote them (REFUTE-10's R10S-1)
+BULK_HAZARDS = ('bulk_date', 'bulk_left_out')
+
+
+def bulk_reads(kinds) -> frozenset:
+    """The bulk reasons a revision reads, by the stage kinds its worker runs (stage_kinds_of: its image read, never
+    assumed - COMMON_STAGE_KINDS has no date stage): both when it runs the bulk upload's date stage, none otherwise."""
+    return frozenset(BULK_HAZARDS) if 'date' in set(kinds or ()) else frozenset()
+
+
+def bulk_hazards_for(found, image_id, env_bytes) -> dict:
+    """``found`` (undo_hazards' answer) as a pair of ``image_id`` reads it: its bulk reasons dropped when that image's
+    worker runs the bulk upload's date stage (REFUTE-10's R10S-1: rollback-app refused for good once a file was left
+    out, though the pair it returns to had the bulk upload). The image is read only when a bulk reason stands."""
+    if not isinstance(found, dict) or not any(reason in BULK_HAZARDS for reasons in found.values() for reason in reasons):
+        return found
+    reads = bulk_reads(stage_kinds_of(image_id, env_bytes)) if image_id else frozenset()
+    left = {pk: [reason for reason in reasons if reason not in reads] for pk, reasons in found.items()}
+    return {pk: reasons for pk, reasons in left.items() if reasons}
+
+
 def target_reads(prev_image, env_bytes, kinds) -> frozenset:
     """DECISIONS D51: the hazard reasons the revision a switch-back returns to reads as this revision wrote them, so
     they are no hazard to it: 'participant' when its worker runs a participant stage (astra or fable), the three second
-    review reasons when it runs review2 (``kinds``: stage_kinds_of its image), and 'member_answer' and 'modifier' as its
-    own models say (TARGET_MODEL_READS, in its image). Never 'unknown', 'outcome', 'conflict' or 'reinstatement'."""
-    reads = set()
+    review reasons when it runs review2 (``kinds``: stage_kinds_of its image), the bulk upload's two when it runs the
+    date stage (REFUTE-10's R10S-1), and 'member_answer' and 'modifier' as its own models say (TARGET_MODEL_READS, in its
+    image). Never 'unknown', 'outcome', 'conflict' or 'reinstatement'."""
+    reads = set(bulk_reads(kinds))
     if {'astra', 'fable'} & set(kinds):
         reads.add('participant')
     if 'review2' in kinds:
@@ -11497,7 +11524,8 @@ def rollback_from_keep(ctx, keep) -> dict:
     image_id, live, idle, old_revision = keep['image_id'], keep['live'], keep['idle'], keep['old_revision']
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     require_db()
-    found = undo_hazards(image_id, env, ctx.revision)
+    # the pair it returns to - the parked one - reads the bulk upload's states when it has it (R10S-1)
+    found = bulk_hazards_for(undo_hazards(image_id, env, ctx.revision), (keep['parked_worker'] or keep['web'])['Image'], env)
     if found:
         raise InstallError(f'{hazard_summary(found)} hold records an older revision would act on, or show, wrongly '
                            'under its own rules; nothing was stopped or removed. Clear them on this revision\'s web, '
@@ -11740,6 +11768,11 @@ def phase_rollback_app(ctx) -> dict:
         # repair: a second review's response refused whole; P2RA, ROLLBACK lens 0: one the shown assessment did not
         # read); they are cleared on this revision's web, which keeps serving meanwhile.
         found = undo_hazards(first['Image'], env, revision)
+        # the pair that runs next - the parked one, when one is parked - reads the bulk upload's states when it has it
+        # (R10S-1); none parked is not known, so they stand
+        parked_pair = next((container for container in (inspect('container', SERVICES[role] + '-previous')
+                                                         for role in ('worker', 'web')) if container is not None), None)
+        found = bulk_hazards_for(found, parked_pair['Image'] if parked_pair else None, env)
         if found:
             raise InstallError(f'{hazard_summary(found)} hold records an older revision would act on, or show, wrongly '
                                'under its own rules; nothing was stopped or removed. Clear them on this revision\'s '

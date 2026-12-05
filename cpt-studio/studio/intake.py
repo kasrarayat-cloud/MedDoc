@@ -64,10 +64,11 @@ class PracticeClosed(ValidationError):
 
 
 class BatchRunning(Exception):
-    """A new batch's first file while a batch of the person's, in any practice, still has a file being read or coded
-    (the owner's D636: one batch at a time a person until it finishes) - read again under the person's account lock, the
-    first row any transaction meets (REFUTE-2's K1: two batches' first files at the same moment, two tabs' included):
-    ``running``, that batch (studio.bulk.running); nothing is stored."""
+    """A file of a batch while another batch of the person's, in any practice, still has a file being read or coded
+    (the owner's D636: one batch at a time a person until it finishes; REFUTE-10's R10S-2: every file of a batch, never
+    its first alone) - read again under the person's account lock, the first row any transaction meets (REFUTE-2's K1:
+    two batches' files at the same moment, two tabs' included): ``running``, that batch (studio.bulk.running); nothing is
+    stored."""
 
     def __init__(self, running: dict):
         super().__init__(str(running.get('batch')))
@@ -149,7 +150,7 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
     practice the batch was started in (studio.api), read again here under its row lock: no longer active, AccessEnded
     and nothing stored (X1); a file the batch already holds in that practice (the same bytes), BatchDuplicate - its
     document - before billing holds anything (X3); a batch already holding settings.BULK_FILES_PER_BATCH files,
-    BatchFull; a new batch's first file while a batch of the person's still runs, BatchRunning - read under the person's
+    BatchFull; a file of a batch while another batch of the person's still runs, BatchRunning - read under the person's
     account lock, taken before the membership's (studio.session_store's lock order), so one person's batch files are
     taken one at a time in every practice. The batch's own lock (bulk.lock_batch) is taken next, and another person's
     file of the batch read again under it (BatchPerson); a file whose bytes the practice already holds in a document not left out is
@@ -233,11 +234,11 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
         if jobs.practice_closed(membership.workspace_id):  # D1: read inside the transaction that would add the document
             raise PracticeClosed(CLOSED_TEXT)
         if batch is not None:  # under the person's account lock: a person's batch files are taken one at a time
-            # one batch at a time until it finishes (the owner's D636), read again here (K1: two first files at once)
-            if not bulk.batch_started(batch, user):
-                running = bulk.running(user)
-                if running is not None:
-                    raise BatchRunning(running)
+            # one batch at a time until it finishes (the owner's D636), on every file of a batch (REFUTE-10's R10S-2),
+            # read again here (K1: two batches' files at once)
+            running = bulk.running(user, besides=batch)
+            if running is not None:
+                raise BatchRunning(running)
             bulk.lock_batch(batch)  # and a batch's files one at a time, whoever sends them (R3-ACCESS-6)
             if bulk.batch_other_person(batch, user, membership.workspace_id):
                 raise BatchPerson()

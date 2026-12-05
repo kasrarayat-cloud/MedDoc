@@ -200,10 +200,10 @@ BATCH_OTHER_PRACTICE_TEXT = 'This batch was started in another practice. Choose 
 BATCH_PERSON_TEXT = ('This batch was started by another person, so no file of it is uploaded under your name. Reload '
                      'the page and choose the files again to start your own batch.')
 BATCH_FULL_TEXT = 'A batch takes at most {limit} files. Upload the rest as the next batch, once this one has finished.'
-# one batch at a time a person until it finishes (the owner's D636): a new batch's first file while a batch of theirs -
-# named by its start, its practice and its files - is still being read or coded
-BATCH_RUNNING_TEXT = ('Your batch started {when} in {practice} ({files}) is still being read or coded, so a new batch '
-                      'cannot start yet. Upload the next batch once it has finished.')
+# one batch at a time a person until it finishes (the owner's D636): any file of another batch while a batch of theirs -
+# named by its start, its practice and its files - is still being read or coded (REFUTE-10's R10S-2: every file)
+BATCH_RUNNING_TEXT = ('Your batch started {when} in {practice} ({files}) is still being read or coded, so no file of '
+                      'another batch can be uploaded until it has finished.')
 # a file the practice already holds (MONEY-1): not uploaded again unless the person chooses to (the page's "Upload these
 # again anyway" sends it with again=yes)
 # true whatever became of the earlier document - coded, waiting, held, stopped (REFUTE-5's R5-MONEY-3: "code it once
@@ -832,14 +832,16 @@ def _batches(user, practices=None) -> list:
             for group in found]
 
 
-def running(user):
-    """``user``'s batch that still runs (_running), in any practice - the newest, should a person's own acts on an
-    earlier batch's waiting files have set more than one going - or None: the one reader of the owner's one batch at a
-    time a person until it finishes (D636). intake refuses a new batch's first file while it answers one (read again
-    under the person's account lock: two tabs' first files of two batches at once, one taken), studio.api before the file
-    is read; GET /api/bulk tells the page, which takes no files meanwhile; a Stop that leaves nothing running frees the
+def running(user, besides=None):
+    """``user``'s batch that still runs (_running), in any practice, other than ``besides`` - the newest, should a
+    person's own acts on an earlier batch's waiting files have set more than one going - or None: the one reader of the
+    owner's one batch at a time a person until it finishes (D636). intake refuses EVERY file of a batch while another
+    batch of the person's runs (REFUTE-10's R10S-2: judged on a new batch's first file alone, a first batch's later files
+    were taken while a second ran - two batches read at once, the first with no Stop offered), read again under the
+    person's account lock (two tabs' files of two batches at once: one taken); studio.api before the file is read; GET
+    /api/bulk tells the page, which takes no file of another batch meanwhile; a Stop that leaves nothing running frees the
     person at once."""
-    found = _batches(user)
+    found = [item for item in _batches(user) if besides is None or item['batch'] != str(besides)]
     return found[0] if found else None
 
 
@@ -854,13 +856,6 @@ def going(user) -> list:
         user_id=getattr(user, 'pk', None), active=True, role__in=(models.Membership.OWNER, models.Membership.REVIEWER))
         .values_list('workspace_id', flat=True))
     return _batches(user, practices)[:1]
-
-
-def batch_started(batch, user) -> bool:
-    """Whether ``user`` has a document of ``batch`` already (in its practice, destroyed or not): its next file goes on in
-    a batch that started - the owner's one batch at a time (D636) judges a new batch's first file alone."""
-    return Encounter.objects.filter(created_by_id=getattr(user, 'pk', None),
-                                    **{f'user_values__{BATCH_KEY}': str(batch)}).exists()
 
 
 def running_text(found) -> str:
