@@ -213,9 +213,13 @@ def claim_next(now=None):
 
     D622 (the lead's decision before round 5): a queued check_lines job is claimed ahead of every other queued dictation
     job - its doctor waits at Sign, and it is one short Fable read - then the rest oldest first; one job of a dictation at
-    a time, the switch and the closed-practice rule hold for every candidate alike."""
+    a time, the switch and the closed-practice rule hold for every candidate alike. D640 (2): a closed practice's queued
+    work is cancelled first, whatever its switch, so V2's switch filter never hides work from the closed-practice rule
+    and the practice's disposal never waits on it."""
     now = now or timezone.now()
     with transaction.atomic():
+        Job.objects.filter(state=Job.QUEUED, dictation__workspace__closed_at__isnull=False).update(
+            state=Job.CANCELLED, error=CLOSED_JOB_ERROR, finished_at=now)  # D640 (2): before the switch filter
         # the verifier's V2 (round 5's D5FAIL-5): the queued work of a practice whose switch is off is never a candidate
         # - read through the switch's one reading (access.switch_rows) - so it never heads the batch and stalls every
         # practice's younger work; on_for still decides each claim below. Only the job rows are locked (of=self).

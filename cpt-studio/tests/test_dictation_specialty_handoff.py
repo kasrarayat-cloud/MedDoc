@@ -16,7 +16,7 @@ from __future__ import annotations
 from unittest import mock
 
 from django.db import transaction
-from django.test import Client, override_settings
+from django.test import Client, TestCase, override_settings
 
 from dictation import access, handoff, library
 from dictation import models as dm
@@ -207,6 +207,10 @@ class SeveralSpecialtiesTests(DictatedNoteCase):
         removed = self.note('ortho.arthroplasty')
         self.assertIsNone(self.record(removed))
         self.assertEqual(self.coded(sc.ours(), sc.ours()).roles(), CHECKED)
+        self.assertEqual(len(self.charges(removed)), 1, 'checked, then coded and charged once')  # D640: money
+        stopped = self.note('ortho.arthroplasty')
+        self.coded(*self.stop(stopped))
+        self.assertEqual((self.state_of(stopped), self.charges(stopped)), (state.OTHER_SPECIALTY, []), 'a stop: nothing')
 
     def test_lane_as_start_takes_the_added_specialtys_note_type_and_refuses_it_once_removed(self):
         """DESIGN 9.3 (b) where the doctor meets it: lane A's own start, the real library (no stand-in), takes a note type
@@ -227,3 +231,126 @@ class SeveralSpecialtiesTests(DictatedNoteCase):
         refused = start('ortho.arthroplasty')
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertEqual(dm.Dictation.objects.filter(template_id='ortho.arthroplasty').count(), 0)
+
+
+
+class Sends:
+    """A note writer stand-in (mode replay: no live gate, no count): it records each request and answers a refusal, so a
+    stage that reached the writer ends 'declined', and one stopped before it ends otherwise. Nothing leaves the process."""
+    mode, endpoint = 'replay', ''
+
+    def __init__(self):
+        self.requests = []
+
+    def send(self, request):
+        self.requests.append(request)
+        return fable_client.message_outcome({
+            'id': 'msg_synthetic_d640', 'type': 'message', 'role': 'assistant', 'model': 'claude-fable-5-2',
+            'content': [{'type': 'text', 'text': '{}'}], 'stop_reason': 'refusal', 'stop_details': {'category': 'synthetic'},
+            'usage': {'input_tokens': 1, 'output_tokens': 1}}, sent=False)
+
+
+@override_settings(DICTATION='on', FILES_ENCRYPTION='off', FILES_KEK_FILE='', NOTE_MODE='replay')
+class AStartedDictationKeepsItsNoteTypeTests(TestCase):
+    """D640 (1), the lead's rule after the merge check (HAND-1 = MERGE-LENS-1): an operator's specialty change never stops
+    a dictation already started (DESIGN 3.4). A dictation started on Orthopedic Surgery's note type, the specialty then
+    removed in each state before review - his words waiting, the note being written, the note failed and written again -
+    is written in that type, through lane A's routes and the dictation loop (claim_next, run_job; the writer a stand-in);
+    a removed type still cannot START a dictation. Fails first on c8ded0c2 (laneINT2/d640/ff): the stage failed it
+    'unavailable' with no send, and Write it again in its own type answered 409."""
+    WORDS = 'In the right knee the medial meniscus tear was trimmed.'
+
+    def setUp(self):
+        from tests.test_dictation_api import doctor_client
+        self.ws = ds.practice('Synthetic GI practice, Orthopedic Surgery added')
+        self.user, self.membership = ds.reviewer(self.ws)
+        self.client = doctor_client(self.user)
+        self.assertEqual(specialty.change(self.workspace(), specialty.ADD, ORTHO), [ORTHO])
+
+    def workspace(self):
+        return models.Workspace.objects.select_related('category').get(pk=self.ws.pk)
+
+    def remove(self):
+        self.assertEqual(specialty.change(self.workspace(), specialty.REMOVE, ORTHO), [])
+
+    def post(self, path, body):
+        import json
+        return self.client.post(path, json.dumps(body), content_type='application/json')
+
+    def start(self, template_id='ortho.arthroscopy'):
+        from tests.test_dictation_api import start_body
+        return self.post('/api/dictations', start_body(template_id=template_id, template_version=2))
+
+    def started(self):
+        made = self.start()
+        self.assertEqual(made.status_code, 201, made.content[:300])
+        return dm.Dictation.objects.get(pk=made.json()['id'])
+
+    def words(self, dictation):
+        from tests.test_dictation_api import machine_transcript
+        return machine_transcript(dictation, self.WORDS)  # the words ready to check
+
+    def confirm(self, dictation, machine):
+        answer = self.post(f'/api/dictations/{dictation.pk}/transcript', {'text': self.WORDS, 'machine_sha256': machine.sha256})
+        self.assertEqual(answer.status_code, 201, answer.content[:300])
+
+    def written(self, dictation):
+        """The dictation loop's claim and run, the writer the stand-in: what it was sent, and the dictation after it."""
+        from dictation import worker
+        from dictation.note import request as note_request
+        writer = Sends()
+        with mock.patch.object(note_request, 'writer', return_value=writer):
+            job = worker.claim_next()
+            self.assertIsNotNone(job, 'the loop claimed the note')
+            worker.run_job(job)
+        dictation.refresh_from_db()
+        return writer, dictation
+
+    def assert_written_in_its_type(self, writer, dictation, when):
+        self.assertEqual(len(writer.requests), 1, f'{when}: the note was sent to be written')
+        self.assertNotEqual(dictation.failure_kind, 'unavailable', f'{when}: never "not available" for its own type')
+        self.assertEqual((dictation.template_id, dictation.template_version), ('ortho.arthroscopy', 2))
+
+    def test_removed_while_his_words_wait_the_note_is_still_written_in_its_type(self):
+        dictation = self.started()
+        machine = self.words(dictation)
+        self.remove()
+        self.confirm(dictation, machine)
+        self.assert_written_in_its_type(*self.written(dictation), 'his words waiting')
+
+    def test_removed_while_the_note_is_written_it_is_still_written(self):
+        dictation = self.started()
+        self.confirm(dictation, self.words(dictation))
+        self.remove()
+        self.assert_written_in_its_type(*self.written(dictation), 'being written')
+
+    def test_failed_then_written_again_in_its_own_type_after_the_removal(self):
+        dictation = self.started()
+        self.confirm(dictation, self.words(dictation))
+        self.written(dictation)  # the writer declines: the note failed, his words kept
+        self.remove()
+        again = self.post(f'/api/dictations/{dictation.pk}/write-again', {'template': 'ortho.arthroscopy'})
+        self.assertEqual(again.status_code, 200, again.content[:300])
+        self.assert_written_in_its_type(*self.written(dictation), 'written again')
+
+    def test_a_removed_type_still_cannot_start_a_dictation_and_another_type_is_still_offered_by_the_current_ones(self):
+        self.remove()
+        refused = self.start('ortho.arthroscopy')
+        self.assertEqual(refused.status_code, 400, refused.content[:300])
+        self.assertEqual(self.start('general.procedure').status_code, 201)
+        self.assertFalse(dm.Dictation.objects.filter(template_id='ortho.arthroscopy').exists())
+
+    def test_hand2_a_review_read_reads_the_practices_specialties_with_its_workspace(self):
+        """HAND-2 (LOW): compose.load reads added_specialties with the workspace, in one statement."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from dictation.note import compose
+        dictation = ds.dictation(self.membership, state=dm.Dictation.REVIEW)
+        note = dm.NoteDraft.objects.filter(dictation=dictation).first()
+        if note is None:
+            from tests import dictation_note_support as ns
+            dictation, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        with CaptureQueriesContext(connection) as seen:
+            compose.load(dm.Dictation.objects.get(pk=dictation.pk))
+        on_workspace = [q['sql'] for q in seen.captured_queries if 'FROM "studio_workspace"' in q['sql']]
+        self.assertEqual(len(on_workspace), 1, on_workspace)

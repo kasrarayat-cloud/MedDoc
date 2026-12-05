@@ -5568,3 +5568,50 @@ test('BOX5R-5: a refused Discard gives back into the box drawn now when an act\'
   assert.equal(D.page.editing.value, words, 'and into the open edit it belongs to');
   D.endAll('test');
 });
+
+// --- D640 (the lead's rules after the merge check; laneINT2/MERGE-MAIN-2.md), each failing first on c8ded0c2b
+// (laneINT2/d640/ff) ---------------------------------------------------------------------------------------------------
+test('D640 (1): Try again writes a failed note again in its own note type, even one his practice no longer offers - never a silent nothing, never "not available"', async () => {
+  reset();
+  const screen = liveDocument();
+  doc = screen.doc;
+  const own = 'ortho.arthroscopy';  // a type of a specialty removed since the dictation started: not in the page's list
+  assert.equal((SHELL.templates || []).some(t => t.id === own), false, 'the page does not list it');
+  respond = (url, init) => ((init.method || 'GET') === 'POST' && url.endsWith('/write-again')
+    ? { status: 200, body: { id: DICTATION_ID, state: 'writing' } }
+    : url === `/api/dictations/${DICTATION_ID}`
+      ? { status: 200, body: { id: DICTATION_ID, state: 'failed', failure_kind: 'busy', template: { id: own, version: 2 },
+        transcript: { machine: null, doctor: { text: 'w' } }, times: {} } }
+      : { status: 200, body: { dictations: [] } });
+  await D.openDictation(DICTATION_ID);
+  assert.match(screen.main.innerHTML, /data-action="try-again"/);
+  assert.doesNotMatch(screen.main.innerHTML, /not available/, 'nothing says "not available" of the type it holds');
+  click({ action: 'try-again' });
+  await settle(20);
+  const sent = requests.filter(r => r.method === 'POST' && r.url.endsWith('/write-again'));
+  assert.equal(sent.length, 1, 'Try again asks the server');
+  assert.deepEqual(JSON.parse(sent[0].body), { template: own }, 'in the type the dictation holds');
+  D.endAll('test');
+});
+
+test('MERGE-LENS-3: a press of Hold to talk still held once the warning\'s window has passed is a take; one released inside it is none', async () => {
+  for (const held of [true, false]) {
+    reset();
+    respond = () => ({ status: 200, body: { idle_seconds: 900, cap_seconds: 30000, warning_seconds: 120, session: TAG } });
+    const { recorder } = await armed();
+    const warning = dialogElement();
+    doc = formDocument('ZZPATIENTZZ Synthetic', { '#idleDialog': warning }).doc;
+    dictateScreen({ recorder });
+    D.page.dictationId = DICTATION_ID;
+    warning.showModal();
+    D.hideIdleWarning();
+    timers.advance(400);
+    D.talkDown();  // pressed 400 ms after the close: inside A5-1's window
+    assert.equal(Boolean(recorder.held), false, 'no take at the press');
+    if (!held) D.talkUp();  // a stray click: released at once
+    timers.advance(400);  // the window has passed
+    assert.equal(Boolean(recorder.held), held, held ? 'his hold, past the window, is a take' : 'a released press starts none');
+    D.talkUp();
+    D.endAll('test');
+  }
+});

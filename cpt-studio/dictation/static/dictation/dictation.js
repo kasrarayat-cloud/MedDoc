@@ -2741,7 +2741,14 @@ function talkDown() {
   const recorder = page.recorder;
   if (!recorder || page.screen !== 'dictate' || !page.form || recorder.form !== page.form || recorder.behind) return;
   if (dialogOpen()) return;  // PG2-4: never a take behind the Discard (or any) dialog
-  if (justClosed()) return;  // BOX5R-1: nor one a press aimed at the closing idle warning would start (A5-1)
+  if (justClosed()) {
+    // BOX5R-1: no take a press aimed at the closing idle warning would start (A5-1); MERGE-LENS-3: a press still held
+    // once the window has passed is his own (a stray click is long released), and starts the take then
+    env.clearTimeout(page.heldPress);
+    page.heldPress = env.setTimeout(() => { page.heldPress = 0; talkDown(); },
+      Math.max(0, CLICK_THROUGH_MS - (env.now() - idle.closedAt)));
+    return;
+  }
   if (!recorder.dictationId && !page.form.dictationId && !page.dictation && !startable()) return;
   if (!recorder.press()) return;
   $('#talk')?.setAttribute('aria-pressed', 'true');
@@ -2752,6 +2759,8 @@ function talkDown() {
 
 // A release always counts, whatever screen is drawn now: a take never goes on after the doctor let go (PAGE-3).
 function talkUp() {
+  env.clearTimeout(page.heldPress);  // MERGE-LENS-3: released inside the window, it starts nothing
+  page.heldPress = 0;
   holdPings(false);
   const held = [page.recorder, ...page.pauses].filter(recorder => recorder && recorder.held);
   if (!held.length) {
@@ -3493,11 +3502,12 @@ async function checkLines(asked = null) {
 async function writeAgain(templateId) {
   const id = page.dictationId;
   const nav = page.nav;
-  const template = templatesOf(page.shell).find(t => t.id === templateId)
-    || templatesOf(page.shell).find(t => t.id === noteTemplateId(page.dictation));
-  if (!id || !template) return;
+  // D640 (1): the dictation's own note type is always its own to write again in, listed by the page or not - an
+  // operator's specialty change never stops a dictation already started; his practice's specialties decide the others
+  const chosen = templatesOf(page.shell).find(t => t.id === templateId)?.id || noteTemplateId(page.dictation);
+  if (!id || !chosen) return;
   try {
-    await api(`${API}/${id}/write-again`, { method: 'POST', json: { template: template.id } });
+    await api(`${API}/${id}/write-again`, { method: 'POST', json: { template: chosen } });
     if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
     dropPlayer();
     await openDictation(id);

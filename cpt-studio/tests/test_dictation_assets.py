@@ -47,8 +47,8 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # 166 since repair 5, laneINT2/REVIEW-REPAIR-5.md (D627): its own attack's ports kept from repair 4, round 5's R5-SIGN-1
 # (nothing ever covers an open act box: one declared in a loop over three boxes), the rule's own attack (A5-1) and round
 # 5's page LOWs - 171 run; 171 since the merge step's five, laneINT2/MERGE-MAIN-2.md (D635): the re-check's BOX5R-1 to
-# BOX5R-5 - 176 run)
-MIN_DECLARED = 171
+# BOX5R-5 - 176 run; 173 since D640's two, the merge check's rule (1) page half and MERGE-LENS-3 - 178 run)
+MIN_DECLARED = 173
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing

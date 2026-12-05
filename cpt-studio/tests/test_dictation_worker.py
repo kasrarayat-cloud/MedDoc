@@ -1130,3 +1130,24 @@ class SwitchedOffWorkNeverHeadsTheClaimTests(TestCase):
                 ds.set_access(off_practice, True)  # switched on again: its work is claimed again, oldest first
                 again = worker.claim_next()
                 self.assertIn(again.pk, [job.pk for job in stalled])
+
+    def test_d640_a_closed_practices_queued_work_is_cancelled_whatever_its_switch_and_its_disposal_is_planned(self):
+        """D640 (2), the lead's rule after the merge check (MERGE-LENS-2): a closed practice's queued dictation work is
+        always cancelled - V2's switch filter never hides it from the closed-practice rule - so the practice's disposal is
+        never blocked by it. A switched-off practice is closed with transcriptions and checks queued: the next claim
+        cancels them all and the plan is made. Fails first on c8ded0c2 (laneINT2/d640/ff): they stayed queued and the
+        plan was refused."""
+        from studio import disposal
+        reason = 'Synthetic: the practice ended its contract and chose destruction in writing.'
+        practice = ds.practice('Synthetic practice switched off, then closed')
+        _user, member = ds.reviewer(practice)
+        queued = [self.queue(member, kind, ago=600 - n) for n, kind in enumerate(
+            (dm.DictationJob.TRANSCRIBE, dm.DictationJob.TRANSCRIBE, dm.DictationJob.CHECK_LINES))]
+        ds.set_access(practice, False)
+        disposal.close(practice.pk, by='Synthetic Operator', reason=reason)
+        self.assertIsNone(worker.claim_next(), 'nothing of it is claimed')
+        self.assertEqual(sorted(dm.DictationJob.objects.filter(pk__in=[job.pk for job in queued])
+                                .values_list('state', 'error')),
+                         [(dm.DictationJob.CANCELLED, worker.CLOSED_JOB_ERROR)] * 3, 'cancelled at the next claim')
+        event = disposal.plan(disposal.workspace_scope(practice.pk), by='Synthetic Operator', reason=reason)
+        self.assertEqual(event.stage, 'planned', 'the disposal is planned: no queued work holds it back')

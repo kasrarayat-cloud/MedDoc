@@ -146,12 +146,14 @@ def confirmed_transcript(dictation):
 
 def _template_for(job, dictation):
     """The template this job writes in: the job's own (Write it again as another template) or the dictation's; None
-    when its practice's category is not offered it (D562), it cannot be loaded, or it is the dictation's own but not
-    the version it recorded at start."""
+    when it is not the library's current version of it (a retired version: Try again moves it on), it cannot be loaded,
+    or it is the dictation's own but not the version it recorded at start. D640 (1): never checked against the
+    practice's CURRENT specialties - the dictation holds the note type it was started with (or written again in), and an
+    operator's specialty change never stops a dictation already started (DESIGN 3.4)."""
     params = job.params if isinstance(job.params, dict) else {}
     template_id = params.get('template_id', dictation.template_id)
     version = params.get('template_version', dictation.template_version)
-    if not library.is_enabled(template_id, version, access.specialties(dictation.workspace)):  # DESIGN 9.3 (b)
+    if not library.is_current(template_id, version):
         return None
     try:
         template = library.load(template_id, version)

@@ -115,7 +115,8 @@ def load(dictation, *, draft=None):
     membership = membership_of(dictation)
     name_row = print_name_of(membership)
     author = membership.user if membership is not None else None
-    workspace = (house_models.Workspace.objects.select_related('category').only('name', 'category__slug')
+    workspace = (house_models.Workspace.objects.select_related('category')
+                 .only('name', 'category__slug', 'added_specialties')  # HAND-2: what access.specialties reads, in one statement
                  .get(pk=dictation.workspace_id))
     transcript = dm.TranscriptVersion.objects.only('segments').get(pk=draft.transcript_id)
     # D609: a check of this draft's fixed lines queued or running (Sign waits for it)

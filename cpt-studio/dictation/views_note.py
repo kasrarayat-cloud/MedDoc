@@ -172,11 +172,17 @@ def _enabled(template_id, category):
 @require_POST
 def write_again(request, dictation_id):
     """A new note run (a paid write_note job inside the ceiling), in the same or the other template."""
-    _waits_ended(_probe_recorded(request, dictation_id, 'write-again'))
+    probed = _probe_recorded(request, dictation_id, 'write-again')
+    _waits_ended(probed)
     data = house_api._payload(request)
     if set(data) != {'template'} or not isinstance(data['template'], str):
         raise _shape_error()
-    record = _enabled(data['template'], access.specialties(request.dictation_membership.workspace))  # DESIGN 9.3 (b)
+    # the practice's current specialties decide the types offered (DESIGN 9.3 (b)); D640 (1): Write it again in the
+    # dictation's OWN note type stays its own to ask - at the library's current version - when the practice no longer
+    # offers it (DESIGN 3.4: an operator's act never stops a dictation already started)
+    record = _enabled(data['template'], access.specialties(request.dictation_membership.workspace))
+    if record is None and data['template'] == getattr(probed, 'template_id', None):
+        record = library.current_record(data['template'])
     version = field(record, 'version') if record is not None else None
     if record is None or type(version) is not int or version < 1:
         raise house_api.ApiError(409, NO_TEMPLATE, refusal='template')

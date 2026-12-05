@@ -806,6 +806,31 @@ def offered(category) -> tuple:
     return tuple(own) + GENERAL_SET
 
 
+def current(template_id):
+    """The (id, version) of ``template_id`` the library offers now - in its specialty's row (OFFERED) or the general
+    set - or None for an id no row names. Read for a dictation that already holds the note type (D640 (1): an operator's
+    specialty change never stops a dictation already started - DESIGN 3.4), never through a practice's specialties."""
+    return next((pair for pairs in (*OFFERED.values(), GENERAL_SET) for pair in pairs if pair[0] == template_id), None)
+
+
+def is_current(template_id, version) -> bool:
+    """Whether ``template_id`` at ``version`` is the version the library offers now (current): a retired version is not
+    (its Try again moves the dictation to the current one)."""
+    return current(template_id) == (template_id, version)
+
+
+def current_record(template_id):
+    """The validated record of ``template_id``'s current version (current), or None when no row names it or it cannot
+    be used."""
+    pair = current(template_id)
+    if pair is None:
+        return None
+    try:
+        return load(*pair)
+    except TemplateUnavailable:
+        return None
+
+
 def enabled_templates(category) -> tuple:
     """The templates ``category`` is offered, in picker order (offered), each validated; TemplateUnavailable when any of
     them cannot be used, so no screen offers a list with one silently missing."""
