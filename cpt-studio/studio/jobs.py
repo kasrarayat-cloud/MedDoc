@@ -94,6 +94,9 @@ Job, Round, Run = models.Job, models.CodingRound, models.ProviderRun
 CODE = 'code'  # Job.kind of the coding stage
 DATE = 'date'  # Job.kind of the bulk upload's date stage (studio.bulk.stage_date): before a document's round 1
 BATCH_KEY = 'batch'  # Encounter.user_values key naming a bulk upload's batch (studio.bulk.BATCH_KEY is this one)
+# Encounter.user_values key of a batch document a person acted on from its own card (its date given, or its reads made
+# again): its work since is that document's own, not its batch's (the lead's D652 (2); studio.bulk.CARD_KEY is this one)
+CARD_KEY = 'card'
 READER, CHECKER = 'coding_reader', 'coding_checker'  # ProviderRun.purpose of its two sends
 # Release 3 (FEATURES-SPEC R3-11; D-F-14): ProviderRun.purpose of the document search's two sends, the finder's and the
 # answer checker's (13 and 14 of the column's 16 characters; studio_run_round3 names both, migration 0028)
@@ -2015,14 +2018,16 @@ def _practice_running():
 
 def _bulk_work():
     """1 for a job of the bulk upload's own work - a date read, or the first round of a document of a batch (one with
-    no round after its first, and no Resume: a later round, or a Resume, is a person's own request) - else 0: the
+    no round after its first, and no Resume: a later round, or a Resume, is a person's own request; so is what a person
+    asked from a document's own card, CARD_KEY - the lead's D652 (2)) - else 0: the
     claim's second key (REFUTE-2's Q1: a colleague's single upload waited 95 minutes behind its own practice's
     confirmed batch of 200), so within one practice a single upload, and any round a person asks for, is taken before
     the practice's batch work, which keeps its own order, the oldest first."""
     later = Round.objects.filter(encounter_id=OuterRef('encounter_id'), number__gt=1)
-    return Case(When(kind=DATE, then=Value(1)),
+    own = ~Q(encounter__user_values__has_key=CARD_KEY)
+    return Case(When(Q(kind=DATE) & own, then=Value(1)),
                 When(Q(encounter__user_values__has_key=BATCH_KEY) & ~Exists(later)
-                     & ~Q(idempotency_key__contains=':resume:'), then=Value(1)),
+                     & ~Q(idempotency_key__contains=':resume:') & own, then=Value(1)),
                 default=Value(0), output_field=IntegerField())
 
 

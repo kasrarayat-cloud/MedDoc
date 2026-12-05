@@ -62,7 +62,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Exists, Min, OuterRef, Q
+from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, Min, OuterRef, Q
 from django.db.models.fields.json import KT
 from django.utils import timezone
 
@@ -93,10 +93,13 @@ BLOCKERS = {READING: 'The coding review has not started: the date of service is 
 # a document held for a paused reading (held): read again by itself once reading resumes, and coded if the readings
 # settle it - said so, and its Stop offered (REFUTE-4's R4-MONEY-1: it said coding waited for the person, and nothing
 # could stop it)
-HELD_MESSAGE = ('Reading dates is paused on this installation. Once it resumes, the date of service of this document is '
-                'read again, and its coding starts if the readings settle it. Stop it to keep that from happening; or '
-                'give its date, or choose Don\'t code it, under Needs your date.')
-HELD_BLOCKER = 'The coding review has not started: reading the date of service is paused on this installation.'
+# (read again by itself once reading dates resumes - one batch of its uploader's at a time, read_held_again; the card's
+# Don't code it is its stop: the page offers no other act beside the card, the lead's D652 (1))
+HELD_MESSAGE = ('The date of service of this document is read again by itself once reading dates resumes on this '
+                'installation and no other batch of its uploader\'s is being read or coded, and its coding starts if '
+                'the readings settle it. To keep that from happening, give its date, or choose Don\'t code it, under '
+                'Needs your date.')
+HELD_BLOCKER = 'The coding review has not started: the date of service waits to be read again.'
 # a file whose date reading the person stopped (REFUTE-7's R7-READS-7)
 # a date the readings settled whose coding could not start (billing refused it, or it did not start): never said not
 # read (REFUTE-9's R9-CARD-7)
@@ -113,6 +116,10 @@ DATE_READER, DATE_VIEWER, DATE_REFEREE = dates.DATE_READER, dates.DATE_VIEWER, d
 DATE_PURPOSES = dates.PURPOSES
 READS = {'a': DATE_READER, 'b': DATE_VIEWER, 'c': DATE_REFEREE}
 BATCH_KEY, DATE_READ_KEY = jobs.BATCH_KEY, 'date_read'  # Encounter.user_values keys of a bulk document
+CARD_KEY = jobs.CARD_KEY  # ... and of one a person acted on from its own card: its work since is its own (D652 (2))
+# the largest page a browser's JSON holds exactly (Number.MAX_SAFE_INTEGER): a page above it is served as none, so the
+# card's seen comes back as it went (REFUTE-11's R11-CARD-3: every press of its card was refused 'changed', for good)
+MAX_PAGE = 2 ** 53 - 1
 # where a settled date came from: reads A and B agreeing, the referee siding with one of them, or a person
 AGREED, REFEREE, PERSON = 'agreed', 'referee', 'person'
 SOURCES = (AGREED, REFEREE, PERSON)
@@ -431,6 +438,9 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
                 values['service_date'] = value
                 values[DATE_READ_KEY] = {**{key: item for key, item in source.items() if item not in (None, '', [], {})},
                                          'at': timezone.now().isoformat(timespec='seconds')}
+                if job is None:  # a person's date, from the document's card: its coding is its own (D652 (2))
+                    values[CARD_KEY] = {'act': 'date', 'by': str(by.pk) if by is not None else None,
+                                        'at': timezone.now().isoformat(timespec='seconds')}
                 Encounter.objects.filter(pk=locked.pk).update(user_values=values, updated_at=timezone.now())
                 if job is not None:
                     Job.objects.filter(pk=job.pk).update(state=Job.SUCCEEDED, finished_at=timezone.now())
@@ -799,24 +809,38 @@ def _answer(result) -> dict:
     return {key: value for key, value in result.items() if key != 'jobs'}
 
 
+def _own(found):
+    """Of ``found`` (bulk documents), those whose work is still their batch's - never one a person acted on from its own
+    card since (CARD_KEY: its date given, or its reads made again there) - each with ``coding``: its first round queued
+    or running, not a Resume and with no round after it. What a person asks of one document - from its card, a later
+    round (a colleague's answers, a corrected date), a Resume - is that document's own work, not its batch's (the lead's
+    D652 (2); REFUTE-11's R11-PAGE-1, R11S-1, R11S-3: a card's Code it, a colleague's answers or a date's correction
+    made a finished batch run again - a new batch refused, the next batch's upload cut part-way, and its batch Stop
+    cancelled the colleague's round)."""
+    code = (Job.objects.filter(encounter_id=OuterRef('pk'), kind=jobs.CODE, state__in=(Job.QUEUED, Job.RUNNING))
+            .exclude(idempotency_key__contains=':resume:'))
+    later = Round.objects.filter(encounter_id=OuterRef('pk'), number__gt=1)
+    return (found.exclude(user_values__has_key=CARD_KEY)
+            .annotate(coding=ExpressionWrapper(Q(Exists(code)) & ~Q(Exists(later)), output_field=BooleanField())))
+
+
 def _reachable(found):
-    """Of ``found`` (bulk documents), those a Stop still reaches: its date being read, its coding review queued or
-    running (``coding``), or held for a paused reading and not stopped (the batch's Stop and going share it)."""
-    coding = Job.objects.filter(encounter_id=OuterRef('pk'), kind=jobs.CODE, state__in=(Job.QUEUED, Job.RUNNING))
+    """Of ``found`` (bulk documents), those a batch's Stop still reaches - its own work (_own): its date being read, its
+    first round queued or running (``coding``), or held for a paused reading and not stopped (the batch's Stop and going
+    share it)."""
     # (a held file of a closed practice is never read again - read_held_again skips it - so nothing of it runs: REFUTE-7's
     # R7-MONEY-5)
-    return (found.annotate(coding=Exists(coding), reason=KT(f'user_values__{DATE_READ_KEY}__reason'))
+    return (_own(found).annotate(reason=KT(f'user_values__{DATE_READ_KEY}__reason'))
             .filter(Q(state=READING) | Q(coding=True) | Q(state=NEEDS_DATE, stopped_at__isnull=True, reason='hold',
                                                            workspace__closed_at__isnull=True)))
 
 
 def _running(found):
-    """Of ``found`` (bulk documents), those still being read or coded: a date stage or a coding round queued or running
-    (the owner's D636). A file waiting for a person's date - held for a paused reading or not -, stopped, left out, coded
-    or failed is not."""
-    work = Job.objects.filter(encounter_id=OuterRef('pk'), kind__in=(jobs.DATE, jobs.CODE),
-                              state__in=(Job.QUEUED, Job.RUNNING))
-    return found.filter(Exists(work))
+    """Of ``found`` (bulk documents), those whose batch's own work still runs (_own): a date read queued or running, or
+    its first round (the owner's D636; the lead's D652 (2)). A file waiting for a person's date - held for a paused
+    reading or not -, stopped, left out, coded or failed is not, nor what a person asked of it since."""
+    date = Job.objects.filter(encounter_id=OuterRef('pk'), kind=jobs.DATE, state__in=(Job.QUEUED, Job.RUNNING))
+    return _own(found).filter(Q(Exists(date)) | Q(coding=True))
 
 
 def _batches(user, practices=None) -> list:
@@ -949,6 +973,9 @@ def read_again(encounter, user=None, *, automatic=False, membership=None, seen=N
         values[DATE_READ_KEY] = {'source': None, 'reason': None, 'again': {
             'reason': read.get('reason'), 'by': str(user.pk) if user is not None else None,
             'at': timezone.now().isoformat(timespec='seconds')}}
+        if not automatic:  # a person's Read again, from the document's card: its reads are its own (D652 (2))
+            values[CARD_KEY] = {'act': 'again', 'by': str(user.pk) if user is not None else None,
+                                'at': timezone.now().isoformat(timespec='seconds')}
         Encounter.objects.filter(pk=locked.pk).update(state=READING, user_values=values, updated_at=timezone.now())
         if not automatic:
             jobs.clear_stop(locked)  # the person asks for the read again: their own Stop is lifted, as a Resume does
@@ -989,14 +1016,26 @@ def checking_ids(ids) -> set:
 def read_held_again(limit: int = 500) -> int:
     """Every bulk document left waiting because a hold stood when its date was read (reason 'hold') read again by
     itself once no hold stands - at every tick of the worker's maintenance (REFUTE-3's R3-DATE-2: one practice's
-    refused read ended every practice's queued date reads for good, and its release read none again). How many."""
+    refused read ended every practice's queued date reads for good, and its release read none again) - one batch of a
+    person's at a time (the owner's D636; the lead's D652 (2)): a batch's held files only while no other batch of its
+    uploader's runs, the newest batch first - the one an upload may still be sending, never cut part-way (REFUTE-11's
+    R11S-1: the release read an earlier batch again, and the upload going on was refused file by file; REFUTE-10's
+    R10S-3: every held batch of a person's was read at once). A file a person took over from its card is its own work,
+    read again at once. How many."""
     if jobs.standing_holds().exists():
         return 0
     found = (Encounter.objects.filter(state=NEEDS_DATE, destroyed_at__isnull=True, workspace__closed_at__isnull=True,
                                       stopped_at__isnull=True, **{f'user_values__{DATE_READ_KEY}__reason': 'hold'})
-             .order_by('created_at', 'pk'))
-    queued = 0
+             .select_related('created_by').order_by('-created_at', '-pk'))
+    queued, behind = 0, {}
     for encounter in found[:limit]:
+        values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
+        if CARD_KEY not in values and encounter.created_by_id is not None:
+            mark = (encounter.created_by_id, str(values.get(BATCH_KEY)))
+            if mark not in behind:  # its uploader's other batch still runs: read again once it has finished
+                behind[mark] = running(encounter.created_by, besides=mark[1]) is not None
+            if behind[mark]:
+                continue
         if read_again(encounter, automatic=True).get('outcome') == 'reading':
             queued += 1
     return queued
@@ -1203,7 +1242,7 @@ def _item(value, keys) -> dict:
     out = {}
     for key in keys:
         item = value.get(key) if isinstance(value, dict) else None
-        out[key] = (item if key == 'page' and type(item) is int else
+        out[key] = (item if key == 'page' and type(item) is int and 0 < item <= MAX_PAGE else
                     item if key == 'this_encounter' and type(item) is bool else
                     item if key not in ('page', 'this_encounter') and isinstance(item, str) else None)
     return out
@@ -1243,7 +1282,7 @@ def date_read_json(encounter, waiting=None, closed=None) -> dict:
     checking = again and awaiting_check(encounter, waiting)
     return {'source': source,
             'quote': read.get('quote') if isinstance(read.get('quote'), str) and source != PERSON else None,
-            'page': read.get('page') if type(read.get('page')) is int and source != PERSON else None,
+            'page': read.get('page') if type(read.get('page')) is int and 0 < read['page'] <= MAX_PAGE and source != PERSON else None,
             'reads': reads,
             'reason': reason,
             # whether the person may have the reads made again (READ_AGAIN; a hold's are read again by themselves)
