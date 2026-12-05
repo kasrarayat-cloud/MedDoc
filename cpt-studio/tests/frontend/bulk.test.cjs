@@ -2921,9 +2921,10 @@ test('R9-CARD-5: an automated account is drawn no card - a person confirms these
   reg.part = () => {};
   const made = bulk.createBulk({ registry: reg, location: { hash: `#doc/${ID(60)}` }, screen: live.page().screen });
   made.start(null);
-  reg.session = () => ({ can_review: true, actor_kind: 'agent', workspace: { id: WORKSPACE } });
+  // restated by repair 10 (R10-CARD-3): the session as the server gives it (customer.session_json: under user)
+  reg.session = () => ({ can_review: true, user: { actor_kind: 'agent' }, workspace: { id: WORKSPACE } });
   assert.equal(made.cardPart(cardDoc()), '', 'the card drawn for an account whose every act is refused');
-  reg.session = () => ({ can_review: true, actor_kind: 'human', workspace: { id: WORKSPACE } });
+  reg.session = () => ({ can_review: true, user: { actor_kind: 'human' }, workspace: { id: WORKSPACE } });
   assert.match(made.cardPart(cardDoc()), /data-date-card=/, 'control: a person\'s card');
 });
 
@@ -2933,4 +2934,172 @@ test('R9-CARD-6 (the card): a date corrected on the document since is never said
     date_read: { source: 'agreed', quote: 'DOS 09/14/2026', page: 1, reads: ['a', 'b'] } };
   assert.equal(dom(bulk.cardMarkup(doc)).text, 'Before its correction, the date of service was Sep 14, 2026, read from the note (two readings agreed): “DOS 09/14/2026”.');
   assert.equal(dom(bulk.cardMarkup({ ...doc, service_date_corrected: null })).text, 'Date of service: Sep 14, 2026, read from the note (two readings agreed): “DOS 09/14/2026”.');
+});
+
+
+// --- refutation 10 (the multi-lens workflow on 89699c9ab) and the lead's D643: D626's rule on the card -----------------
+// While a "Needs your date" card is shown, nothing but the person's own act changes the document page or the card: app.js
+// draws nothing on a read that is not the person's act (tests/frontend/app.test.cjs), and tells the card, which says
+// what changed in its own fixed place. Each test fails on 89699c9ab; real Chromium sweeps every poll and answer path
+// (tests/test_bulk_layout_browser.py, CARDSTILL).
+const news = card => card.querySelector('#needNews')?.text;
+
+test('R10-CARD-1: an answer that did not come in time ends nothing - its read is a poll\'s, the card kept as drawn under the typing, never drawn anew', async () => {
+  const held = cardDoc({}, { reason: 'hold', again: false });
+  const { page, doc, reg, timers, card } = cardView(() => new Promise(() => {}), held);
+  const asked = [];
+  reg.refresh = async options => { asked.push(options); };
+  const box = card().querySelector('#needDate');
+  box.value = '2026-11-14';
+  page.onChange({ target: box });
+  const acting = page.cardAct(card(), 'code');
+  await pause();
+  timers.at(-1)();  // 45 s and no answer
+  await acting;
+  assert.deepEqual(asked, [{ poll: true }], 'the late answer\'s read was not a poll\'s');
+  // the person clicks into the box again and types; a later draw (the person's own act elsewhere) keeps the card as drawn
+  doc.active = card().querySelector('#needDate');
+  const drawn = page.cardPart(held);
+  assert.match(drawn, /data-date-card=/);
+  assert.equal(page.cardPart(cardDoc({ state: 'reading_date' }, { reason: null })), drawn, 'the card was taken away under the typing');
+  assert.equal(page.cardPart(cardDoc({}, { reason: 'unsure' })), drawn, 'a new date box was drawn under the typing');
+});
+
+test('D643: a read that is not the person\'s act is said in the card\'s own place - what changed, the server not reached, a new build - and the card is never drawn anew by it', () => {
+  const held = cardDoc({}, { reason: 'hold', again: false });
+  const told = [];
+  const reg = registry(() => ({ status: 200, body: {} }));
+  reg.part = (part, newsOf) => told.push([part, newsOf]);
+  reg.refresh = async () => {};
+  const live_ = live.page();
+  const made = bulk.createBulk({ registry: reg, location: { hash: `#doc/${ID(60)}` }, random: RANDOM, Form: FakeForm, setTimer: () => 1, clearTimer: () => {}, screen: live_.screen });
+  made.start(null);
+  assert.equal(told.length, 1);
+  const [part, newsOf] = told[0];
+  assert.equal(typeof newsOf, 'function', 'the card asked to be told no read');
+  live_.slot.innerHTML = part(held);
+  const card = () => live_.slot.querySelector('[data-date-card]');
+  const before = card();
+  assert.equal(news(card()), '');
+  newsOf(held);
+  assert.equal(news(card()), '', 'nothing changed: nothing said');
+  newsOf(cardDoc({ state: 'reading_date' }, { reason: null }));
+  assert.equal(news(card()), 'It has changed since this card was drawn: reload to see it.');
+  newsOf(held);
+  assert.equal(news(card()), '', 'back as drawn: the words go');
+  newsOf(cardDoc({}, { reason: 'unsure', suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } }));
+  assert.equal(news(card()), 'It has changed since this card was drawn: reload to see it.');
+  newsOf(null, 'offline');
+  assert.equal(news(card()), 'It has changed since this card was drawn: reload to see it.', 'a failed read erased what changed (R10A-1)');
+  newsOf(held);
+  newsOf(null, 'offline');
+  assert.equal(news(card()), 'Whether it has changed could not be checked just now.');
+  newsOf(held);
+  assert.equal(news(card()), '', 'read again as drawn: the words go');
+  newsOf(null, 'gone');
+  assert.equal(news(card()), 'It has changed since this card was drawn: reload to see it.', 'a 404: the server answered (R10A-1)');
+  newsOf(null, 'offline');
+  assert.equal(news(card()), 'It has changed since this card was drawn: reload to see it.');
+  newsOf(null, 'outdated');
+  assert.equal(news(card()), 'CPT Studio was updated: reload the page.');
+  newsOf(cardDoc({ id: ID(61) }), '');  // another document's read: not this card's
+  assert.equal(news(card()), 'CPT Studio was updated: reload the page.');
+  assert.ok(card() === before, 'a read drew the card anew');
+});
+
+test('R10-CARD-4: what a person typed is never carried into a later visit - a page drawn anew draws the document as it stands', () => {
+  const { page, doc, card } = cardView(() => ({ status: 200, body: { results: [] } }), cardDoc({}, { reason: 'hold', again: false }));
+  const box = card().querySelector('#needDate');
+  box.value = '2026-11-14';
+  page.onChange({ target: box });
+  // the page's own Stop, then the person leaves (the card not on the page) and opens the document again
+  page.onClick({ target: { closest: selector => (selector === '[data-action]' ? { getAttribute: name => (name === 'data-action' ? 'stop' : null) } : null) } });
+  doc.slot.innerHTML = '';
+  const again = cardDoc({}, { reason: 'unsure', suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } });
+  doc.slot.innerHTML = page.cardPart(again);
+  assert.equal(card().querySelector('#needDate').getAttribute('value'), '2026-09-16', 'an earlier visit\'s typing carried into a new one');
+  assert.equal(news(card()), '');
+});
+
+test('R10-CARD-5: a file held for a paused reading is said held in its row - read again when reading resumes, coded if its date is settled', () => {
+  const words = date => bulk.entryWords({ id: ID(1), status: 'uploaded' }, new Map([[ID(1), bulk.readRow(row(1, { date }))]]));
+  assert.equal(words({ reason: 'hold' }), 'Held: read again when reading resumes, coded if its date is settled');
+});
+
+test('R10-PAGE-1 and R10-PAGE-2: files chosen or dropped while another batch of the person\'s runs are each named with why, and a press of Upload, Try again or Upload these again then is said - never lost', async () => {
+  const runningBatch = { batch: BATCH(97), since: '2026-12-05T01:00:00Z', files: 3, reading: 3, coding: 0, held: 0, total: 3, workspace: WORKSPACE, practice: 'Synthetic practice' };
+  let running = null;
+  const { doc, reg, page } = liveView(path => (path === bulk.UPLOAD_URL ? { status: 201, body: { id: ID(1) } }
+    : { status: 200, body: { ...listOf([]).body, running } }), { store: { get: () => null, set: () => {}, remove: () => {} } });
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('a.pdf'), file('b.pdf')]);
+  page.state.ui.attested = true;
+  running = runningBatch;  // another tab started a batch: the next read says so
+  await page.refresh(true);
+  const upload = doc.slot.querySelector('[data-bulk="upload"]');
+  await page.upload();  // kept in use under the focus, pressed
+  assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 0);
+  assert.equal(said(doc), bulk.RUNNING_TEXT, 'the press was lost unsaid');
+  assert.ok(upload);
+  // Choose other files, then files chosen (the input kept in use under the focus) or dropped while it runs
+  page.onClick({ target: doc.slot.querySelector('[data-bulk="clear"]') });
+  page.chooseFiles([file('c.pdf'), file('d.docx')]);
+  assert.deepEqual(page.state.ui.entries, []);
+  assert.deepEqual(doc.slot.querySelectorAll('#bulkMissing li').map(li => li.text),
+    ['c.pdf: another batch of yours is still being read and coded', 'd.docx: another batch of yours is still being read and coded']);
+  assert.equal(said(doc), '2 files were not taken: each is listed with why.');
+  page.onDrop({ target: { closest: () => true }, preventDefault() {}, dataTransfer: { files: [file('e.pdf')] } });
+  assert.deepEqual(doc.slot.querySelectorAll('#bulkMissing li').map(li => li.text), ['e.pdf: another batch of yours is still being read and coded']);
+});
+
+test('R10-PAGE-6: the page\'s own batch still read never stops its own files - Try again and a kept batch go on in it; another batch of the person\'s does', async () => {
+  let n = 0;
+  let running = null;
+  const { doc, reg, page } = liveView(path => {
+    if (path === bulk.UPLOAD_URL) { n += 1; return n === 2 ? { status: 429, body: null } : { status: 201, body: { id: ID(n) } }; }
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([reading(1)]);
+    return { status: 200, body: { ...listOf([]).body, running } };
+  });
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('1.pdf'), file('2.pdf')]);
+  page.state.ui.attested = true;
+  running = null;
+  const sending = page.upload();
+  await sending;
+  running = { batch: page.state.ui.batch, since: '2026-12-05T01:00:00Z', files: 1, reading: 1, coding: 0, held: 0, total: 1, workspace: WORKSPACE, practice: '' };
+  await page.refresh(true);  // its own batch is the one that runs
+  assert.equal(doc.slot.querySelector('[data-bulk="retry"]').disabled, false, 'the page\'s own batch put its own rest out of use');
+  running = { ...running, batch: BATCH(98) };  // another batch of the person's runs
+  await page.refresh(true);
+  assert.equal(doc.slot.querySelector('[data-bulk="retry"]').disabled, true);
+  running = { ...running, batch: page.state.ui.batch };
+  await page.refresh(true);
+  page.onClick({ target: doc.slot.querySelector('[data-bulk="retry"]') });
+  await pause();
+  await pause();
+  assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 3, 'its rest was not sent in its own batch');
+});
+
+test('R10-PAGE-3: an act that takes away its own control leads the focus past a control out of use - Choose other files while another batch runs', async () => {
+  const { doc, page } = liveView(path => (path === bulk.UPLOAD_URL ? { status: 201, body: { id: ID(1) } }
+    : { status: 200, body: { ...listOf([]).body, running: { batch: BATCH(96), since: '2026-12-05T01:00:00Z', files: 1, reading: 1, coding: 0, held: 0, total: 1 } } }));
+  await page.renderView(doc.slot);
+  page.state.ui.running = null;  // chosen before the batch ran
+  page.chooseFiles([file('1.pdf')]);
+  await page.refresh(true);
+  const clear = doc.slot.querySelector('[data-bulk="clear"]');
+  doc.active = clear;
+  // a browser gives no focus to a control out of use: its focus() leaves the focus where it was
+  const proto = Object.getPrototypeOf(clear);
+  const real = proto.focus;
+  proto.focus = function focusInUse(options) { return this.disabled ? undefined : real.call(this, options); };
+  try {
+    page.onClick({ target: clear });
+  } finally {
+    proto.focus = real;
+  }
+  const input = doc.slot.querySelector('#bulkFiles');
+  assert.equal(input.disabled, true, 'control: the chooser drawn out of use');
+  assert.notEqual(doc.active?.attrs?.id, 'bulkFiles', 'the focus taken by a control out of use');
+  assert.equal(doc.active?.attrs?.id, 'bulkChooseTitle', 'the focus left on the page\'s body');
 });

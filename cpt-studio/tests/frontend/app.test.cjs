@@ -9257,6 +9257,62 @@ test('R3: the date of service: corrected by whom and when beside the date entere
   assert.deepEqual(app.answersPayload({ ...none, questions: [] }, null, null, { date: '2026-11-07' }), 'Write an answer to at least one question, then send.', 'never sent where it cannot be corrected');
 });
 
+test('D643: while a part\'s kept element is shown (the "Needs your date" card), a read that is not the person\'s act draws nothing - it is told to the parts: what it read, the server not reached, a new build - and the person\'s own read draws the page', async () => {
+  const drawn = fixture('encounter-reading.json');
+  const changed = { ...clone(drawn), title: 'Changed while the card was shown (synthetic)' };
+  const told = [];
+  const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (selector === '[data-keep]' ? fakeElement() : null) });
+  const heading = fakeElement({ innerHTML: 'THE HEADING' });
+  const notice = fakeElement({ hidden: true });
+  const reads = (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`;
+  await withPage({ elements: { reviewColumn: column, reviewHead: heading, quotesBox: fakeElement(), updateNotice: notice },
+    answers: [{ match: reads, status: 200, body: changed }, { match: reads, status: 503, body: { error: 'Service unavailable.' } },
+      { match: reads, status: 409, body: { error: 'CPT Studio was updated. Reload this page to continue.', error_code: 'client_outdated' } },
+      { match: reads, status: 200, body: changed }] }, async () => {
+    app.state.partNews.push((doc, kind) => told.push([doc ? doc.title : null, kind]));
+    try {
+      Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 91, docKey: '', viewerKey: app.viewerKey(drawn) });
+      await app.loadDocument(drawn.id, 91, true, true);  // a poll
+      assert.equal(column.innerHTML, 'THE CARD', 'a poll drew the column under the card');
+      assert.equal(heading.innerHTML, 'THE HEADING', 'a poll drew the heading above the card');
+      await app.loadDocument(drawn.id, 91, true, true);  // a poll the server does not answer
+      await app.loadDocument(drawn.id, 91, true, true);  // a poll answered by a new build
+      assert.equal(notice.hidden, true, 'the update notice drawn above the card');
+      assert.deepEqual(told, [[changed.title, ''], [null, 'offline'], [null, 'outdated']]);
+      app.state.outdated = false;
+      await app.loadDocument(drawn.id, 91, true, false);  // the person's own act's read
+      assert.notEqual(column.innerHTML, 'THE CARD', 'the person\'s own read did not draw the page');
+    } finally {
+      app.state.partNews.pop();
+    }
+  });
+});
+
+test('R10A-1: a read that fails while the card is held is told to the parts, never a toast over it - a 404 as gone, any other as not checked, a document no longer polled too', async () => {
+  const drawn = fixture('encounter-reading.json');
+  const still = { ...clone(drawn), state: 'needs_date', progress: { busy: false } };
+  const told = [];
+  const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (selector === '[data-keep]' ? fakeElement() : null) });
+  const toastBox = fakeElement({ textContent: '' });
+  const reads = (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`;
+  await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement(), quotesBox: fakeElement(), toast: toastBox },
+    answers: [{ match: reads, status: 404, body: { error: 'Not found.' } }, { match: reads, status: 503, body: { error: 'Service unavailable.' } }] }, async () => {
+    app.state.partNews.push((doc, kind) => told.push([doc ? doc.title : null, kind]));
+    try {
+      Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 92, docKey: '', viewerKey: app.viewerKey(drawn) });
+      await app.loadDocument(drawn.id, 92, true, true);  // a poll answered 404: the document gone, or access ended
+      assert.equal(app.shouldPoll(still), false, 'control: a document no longer polled');
+      app.state.doc = still;
+      await app.loadDocument(drawn.id, 92, true, true);  // the tab's return, the server not answering
+      assert.deepEqual(told, [[null, 'gone'], [null, 'offline'], [null, 'offline']]);
+      assert.equal(toastBox.textContent, '', 'a toast drawn over the card');
+      assert.equal(column.innerHTML, 'THE CARD');
+    } finally {
+      app.state.partNews.pop();
+    }
+  });
+});
+
 test('R9-CARD-6 (the date panel): a bulk document\'s first date is said read from the note, or given by a person - never entered at upload', () => {
   const doc = r3Doc();
   const said = read => dom(app.datePanel({ ...doc, date_read: read }, ui(doc))).one('p').text;

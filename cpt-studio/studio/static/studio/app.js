@@ -1364,7 +1364,7 @@ const state = {
   // release 3 (R3-16): page memory, wiped at every end (forgetPicks)
   picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null,
   // release 4: the documents list's filter and sort; the registry's views and session listeners
-  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [], parts: [],
+  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [], parts: [], partNews: [],
 };
 
 function uiState(overrides = {}) {
@@ -2158,7 +2158,8 @@ function showUpdateNotice() {
   state.outdated = true;
   stopPolling();
   const notice = $('#updateNotice');
-  if (notice) notice.hidden = false;
+  if (held()) tellParts(null, 'outdated');  // D643
+  else if (notice) notice.hidden = false;
 }
 
 // One call to the customer API. A change the server accepts with no body reads as an empty answer; a read must be JSON.
@@ -2879,8 +2880,18 @@ function showDocument(id, serial, fromList = false) {
   return loadDocument(id, serial, false).finally(() => clearTimeout(timer));
 }
 
+// D643: while a part's element marked data-keep is shown (bulk.js's card) only the person's acts draw the page; a poll's
+// read is told to the parts
+const held = () => Boolean($('#reviewColumn')?.querySelector?.('[data-keep]'));
+function tellParts(doc, kind = '') {
+  for (const news of state.partNews) {
+    try { news(doc, kind); } catch { /* a part's own, never the page's */ }
+  }
+}
+
 function setReconnecting(on) {
   state.reconnecting = on;
+  if (held()) return tellParts(null, on ? 'offline' : '');
   const line = $('.progress-reconnecting');
   if (line) line.hidden = !(on && shouldPoll(state.doc));
 }
@@ -2909,10 +2920,13 @@ async function loadDocument(id, serial, silent, poll = false) {
       return;
     }
     if (silent && state.doc) {
+      if (held() && error.status === 404) tellParts(null, 'gone');  // R10A-1
       if (shouldPoll(state.doc)) {
         state.poll.errors += 1;
         setReconnecting(true);
         schedulePoll(serial);
+      } else if (held()) {
+        tellParts(null, 'offline');
       } else {
         toast(`The review could not be refreshed. ${error.message}`);
       }
@@ -2927,6 +2941,14 @@ async function loadDocument(id, serial, silent, poll = false) {
   }
   if (serial !== state.routeSerial || older()) {
     if (state.route?.id !== doc?.id) dropRefused(doc);  // I1-16: left before its answers; the route's abort kept it
+    return;
+  }
+  if (poll && held()) {  // D643: nothing drawn
+    state.reads.applied = read;
+    state.poll.errors = 0;
+    state.doc = doc;
+    tellParts(doc);
+    schedulePoll(serial);
     return;
   }
   state.reads.applied = read;
@@ -2966,7 +2988,7 @@ async function refreshDocument({ poll = false } = {}) {
 
 // the refresh on return to the tab or on reconnecting is a poll: it never counts as the member's activity (B5)
 function refreshIfWaiting() {
-  if (state.route?.name === 'doc' && shouldPoll(state.doc) && !document.hidden) refreshDocument({ poll: true });
+  if (state.route?.name === 'doc' && (shouldPoll(state.doc) || held()) && !document.hidden) refreshDocument({ poll: true });
 }
 
 // Where the focus was, so a redraw can put it back: the element's id, the code row it sits in (its line and its code),
@@ -3035,7 +3057,7 @@ function renderDocument(doc, fresh, force = false) {
   if (partial) {
     $('#reviewHead').innerHTML = reviewHeading(doc);
     $('#quotesBox').innerHTML = quotesPanel(doc);
-    fillColumn($('#reviewColumn'), reviewColumn(doc, ui));
+    $('#reviewColumn').innerHTML = reviewColumn(doc, ui);
     if (another) clearViewerMark();
   } else {
     state.viewerKey = frame;
@@ -3058,7 +3080,7 @@ function renderDocument(doc, fresh, force = false) {
 // Elapsed time on the page: one timer that rewrites only the [data-elapsed] text, while the document is busy.
 function tick() {
   stopTicker();
-  if (state.route?.name !== 'doc' || !isBusy(state.doc)) return;
+  if (state.route?.name !== 'doc' || !isBusy(state.doc) || held()) return;
   const nodes = $$('[data-elapsed][data-since]:not([data-until])');
   if (!nodes.length) return;
   const now = Date.now() + state.clock;
@@ -4711,31 +4733,12 @@ function sendAnswers(button) {
   });
 }
 
-// The review column drawn from ``html``, an element marked data-keep (bulk.js's date card) drawn again left in the page
-// where it is: what is typed in it and the focus stay (R9-CARD-1)
-function fillColumn(column, html) {
-  const kept = new Map([...(column.children || [])].filter(el => el.dataset?.keep).map(el => [el.dataset.keep, el]));
-  if (!kept.size) { column.innerHTML = html; return; }
-  const box = document.createElement('div');
-  box.innerHTML = html;
-  const fresh = [...box.childNodes];
-  const stay = new Set(fresh.map(node => kept.get(node.dataset?.keep)).filter(Boolean));
-  for (const node of [...column.childNodes]) if (!stay.has(node)) node.remove();
-  let next = column.firstChild;
-  for (const node of fresh) {
-    const old = kept.get(node.dataset?.keep);
-    if (!old) column.insertBefore(node, next);
-    else if (old === next) next = old.nextSibling;
-    else column.insertBefore(old, next);
-  }
-}
-
 // Release 3: the review column alone.
 function redrawColumn() {
   const column = $('#reviewColumn');
   if (!column || !state.doc) return;
   const keep = focusTarget();
-  fillColumn(column, reviewColumn(state.doc, uiState()));
+  column.innerHTML = reviewColumn(state.doc, uiState());
   markSelectedQuote();
   restoreFocus(keep);
 }
@@ -5024,7 +5027,10 @@ function registry() {
     api: registryApi, session: () => state.session, onSession, registerView, slot,
     toast: message => { if (!state.leaving) toast(String(message ?? '')); }, confirm: confirmAsk,
     // D630: a document page's part another script draws, and its read again
-    part: part => { if (typeof part === 'function') state.parts.push(part); }, refresh: () => refreshDocument(),
+    part: (part, news) => {
+      if (typeof part === 'function') state.parts.push(part);
+      if (typeof news === 'function') state.partNews.push(news);  // D643
+    }, refresh: options => refreshDocument(options),
   });
 }
 

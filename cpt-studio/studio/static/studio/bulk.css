@@ -12,6 +12,8 @@
   margin-right: 20px; }
 .bulk-part { display: contents; }
 .bulk-drop { margin-top: 12px; }
+.bulk-view .bulk-drop { width: auto; }
+.bulk-drop:has(input:disabled) { cursor: not-allowed; opacity: .5; }
 .bulk-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 20px; padding: 0; border: 0; }
 .bulk-mode legend { margin-bottom: 6px; font-weight: 600; }
 .bulk-insurance select { max-width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3);
@@ -49,13 +51,18 @@
 html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
 .bulk-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 18px 20px;
   border: 1px solid var(--line, #dfe3d8); border-radius: var(--r, 12px); background: var(--paper, #fff);
-  overflow-wrap: anywhere; line-height: 1.5; }
+  overflow-wrap: anywhere; line-height: 1.5; container-type: inline-size; }
 .bulk-card h2 { margin: 0; font-size: 1rem; font-weight: 600; }
 .bulk-card p, .bulk-card .bulk-actions { margin: 0; }
 .bulk-card-date span { display: block; color: var(--muted, #5b665f); font-size: .8125rem; }
 .bulk-card-date input { min-height: 36px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3);
   border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
 .bulk-card-status { min-height: 1.5em; }
+.bulk-card-status[data-wait] { min-height: 7.5em; }
+@container (min-width: 380px) { .bulk-card-status[data-wait] { min-height: 6em; } }
+@container (min-width: 560px) { .bulk-card-status[data-wait] { min-height: 4.5em; } }
+@container (min-width: 760px) { .bulk-card-status[data-wait] { min-height: 3em; } }
+.bulk-card-news { min-height: 3em; color: var(--muted, #5b665f); }
 .bulk-read { font-size: .875rem; }
 .bulk-read small { display: block; color: var(--muted, #5b665f); }
 .bulk-card q { font-style: italic; }
@@ -91,7 +98,6 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
   .bulk-view .card > :not(.section-heading), .bulk-view .card > .bulk-part > :not(.section-heading) { margin-left: 14px;
     margin-right: 14px; }
 }
-/* the narrowest phones: a fourth line for the server's longest sentence of a file refused on its own */
 @media (max-width: 480px) {
   .bulk-news { min-height: 6em; }
 }

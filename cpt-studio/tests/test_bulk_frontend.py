@@ -60,8 +60,12 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # the page smaller) - 31,209 B with the page's repair (105,847 B raw), 31,303 B at this repair's head (106,148 B raw; its
 # own attack: R7A-1, R7A-2), from 31,435 B at e3b860265 (108,265 B raw). Repair 8 (the lead's D630: the list of dates,
 # its rows, Confirm, Leave out and Read again deleted; each file's Stop and the document's "Needs your date" card added)
-# keeps both budgets, its figures in REPAIR-8.md.
-BUDGETS = {'bulk.js': 31500, 'bulk.css': 2000}
+# keeps both budgets, its figures in REPAIR-8.md; repair 9 keeps them too. 31,500 -> 32,000 B with repair 10 (REFUTE-10
+# and the lead's D643: the card told a read that is not the person's act and saying it in a place of its own, a late
+# answer read as a poll is, the page's uploading out of use for another batch of the person's alone, a press or a choice
+# then said and its files named, a held file's row, the focus led past a control out of use) - 31,820 B at its page's
+# edit, from 31,080 B at 89699c9ab (WhiteNoise's gzip; 106,866 B raw from 104,155 B).
+BUDGETS = {'bulk.js': 32000, 'bulk.css': 2000}
 # the tests of the page's findings and principles that must be declared and pass (repair 8, the lead's D630: those of
 # the former list of dates dropped or moved to the document's card - each named in REPAIR-8.md)
 NAMED_TESTS = (
@@ -162,6 +166,14 @@ NAMED_TESTS = (
     "R9-CARD-4: a card's act whose answer did not come in time reads the document again, as its words say - drawn anew, the card keeps what was typed and said",
     'R9-CARD-5: an automated account is drawn no card - a person confirms these dates',
     "R9-CARD-6 (the card): a date corrected on the document since is never said its date of service beside the date panel's",
+    # refutation 10 (the lead's D643): the card's rule, and the page
+    "R10-CARD-1: an answer that did not come in time ends nothing - its read is a poll's, the card kept as drawn under the typing, never drawn anew",
+    "D643: a read that is not the person's act is said in the card's own place - what changed, the server not reached, a new build - and the card is never drawn anew by it",
+    'R10-CARD-4: what a person typed is never carried into a later visit - a page drawn anew draws the document as it stands',
+    'R10-CARD-5: a file held for a paused reading is said held in its row - read again when reading resumes, coded if its date is settled',
+    "R10-PAGE-1 and R10-PAGE-2: files chosen or dropped while another batch of the person's runs are each named with why, and a press of Upload, Try again or Upload these again then is said - never lost",
+    "R10-PAGE-6: the page's own batch still read never stops its own files - Try again and a kept batch go on in it; another batch of the person's does",
+    'R10-PAGE-3: an act that takes away its own control leads the focus past a control out of use - Choose other files while another batch runs',
 )
 
 

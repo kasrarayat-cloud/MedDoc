@@ -25,7 +25,12 @@ card is no wider than the screen at every width and zoom, each of its sentences 
 moves nothing but its own words. And a file held for a paused reading (the page polls it), as served, whose reading
 resumes while a date is typed in part in its card with the keyboard: the poll that reads it as being read takes nothing
 away and moves nothing - the card's element, the date typed and the focus stay - the keys typed after it complete the
-date typed, which is the one sent, and a press meets the server's own answer (my attack's R8A-1: the card was taken away
+date typed, which is the one sent, and a press meets the server's own answer. CARDSTILL (the lead's D643, D626's rule on
+the card): that page holding its card, every read that is not the person's act (polls, the tab's return, a new build)
+and an answer that did not come in time move no box of the review heading or column, never draw the card anew, keep
+the typed date and the focus, and say what changed in the card's own place - at the layout sweep's sizes and at the
+widths where the heading's badge wrapped (REFUTE-10's R10-CARD-2: the card moved 27 px; R10-CARD-1: a late answer's
+read took the card away under the typing) (my attack's R8A-1: the card was taken away
 under the typing; REFUTE-9's R9-CARD-1: taken out and put back, the date field began again at its month, and 12/01/2026
 typed across the poll was sent as 2026-02-01).
 
@@ -59,6 +64,18 @@ SIGHT = ['320x568x1', '390x844x1', '1280x800x1', '844x390x1', '640x400x2', '427x
 # what the page names of the files the sight run chooses that the batch does not take (R9-PAGE-1)
 NOT_TAKEN = ['visit-4.docx: Not a PDF: upload a Word or text file on its own, with its date of service.',
              'visit-5.pdf: The file is empty.']
+CARDSTILL = LAYOUT + ['505x800x1', '720x800x1', '810x800x1', '1000x800x1', '1090x800x1']
+# each read's step, and what the card's own place says after it (the sentences written out)
+CHANGED = 'It has changed since this card was drawn: reload to see it.'
+CARDSTILL_NEWS = {'the reading resumed': CHANGED, 'coded elsewhere': CHANGED, 'held again': '',
+                  'the server not answering': 'Whether it has changed could not be checked just now.',
+                  'held still': '', 'not available': CHANGED,  # R10A-1: a 404 is no server unreached
+                  'the reading resumed again': CHANGED, 'stopped in another tab': CHANGED,
+                  'the tab back, the server not answering': CHANGED,  # R10A-1: what is said stands, no toast
+                  'the tab back, the readings ended unsure': CHANGED,
+                  'the tab back, a new build': 'CPT Studio was updated: reload the page.'}
+LATE_CODE = ('The server did not answer within 45 seconds, so whether it is coded is not known. It is read again: check it '
+             'before you act again.')
 # a reading's words with no place to break, the longest a card shows: its quote and its readings' picks
 LONG_QUOTE = 'Date-of-Service:09/12/2026-signed-electronically-by-the-attending-physician-of-record-at-the-main-campus'
 
@@ -156,7 +173,24 @@ class BulkLayoutBrowserTests(BulkCase):
         models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.READING)  # the hold released: its reading resumed
         reading = self.client.get(f'/api/encounters/{enc.pk}').json()
         self.assertEqual((reading['state'], reading['progress']['busy']), (bulk.READING, True))
-        return {'held': held, 'reading': reading, 'not_waiting': bulk.ERRORS['not_waiting']}
+        # repair 10's CARDSTILL: the same file stopped in another tab, its readings ended unsure, then its date given
+        # elsewhere through the real confirm - each as served
+        values[bulk.DATE_READ_KEY] = {**values[bulk.DATE_READ_KEY], 'reason': 'stopped'}
+        models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.NEEDS_DATE, stopped_at=timezone.now(), user_values=values)
+        stopped = self.client.get(f'/api/encounters/{enc.pk}').json()
+        values[bulk.DATE_READ_KEY] = {**values[bulk.DATE_READ_KEY], 'reason': 'unsure', 'found': [
+            {'date': '2026-09-15', 'quote': 'Seen 09/15/2026', 'read': 'a'}], 'suggested': {
+            'date': '2026-09-16', 'quote': 'DOS 09/16/2026', 'page': 1, 'read': 'c', 'why': 'The visit line names it.'}}
+        models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.NEEDS_DATE, stopped_at=None, user_values=values)
+        unsure = self.client.get(f'/api/encounters/{enc.pk}').json()
+        self.assertEqual((stopped['date_read']['reason'], unsure['date_read']['reason']), ('stopped', 'unsure'))
+        given = self.client.post('/api/bulk/dates', data=json.dumps({'items': [{'id': str(enc.pk), 'service_date': '2026-09-16'}]}),
+                                 content_type='application/json').json()
+        self.assertEqual(given['results'][0]['outcome'], 'started')
+        coded = self.client.get(f'/api/encounters/{enc.pk}').json()
+        self.assertEqual((coded['state'], coded['progress']['busy']), ('processing', True))
+        return {'held': held, 'reading': reading, 'stopped': stopped, 'unsure': unsure, 'coded': coded,
+                'not_waiting': bulk.ERRORS['not_waiting']}
 
     def test_no_read_moves_anything_every_word_is_in_sight_and_the_card_fits(self):
         doc = self.waiting_document()
@@ -193,10 +227,11 @@ class BulkLayoutBrowserTests(BulkCase):
         lines = done.stdout.splitlines()
         self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
         results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
-        runs = {run: [result for result in results if result['run'] == run] for run in ('layout', 'sight', 'card')}
+        runs = {run: [result for result in results if result['run'] == run] for run in ('layout', 'sight', 'card', 'cardstill')}
         self.assertEqual([result['viewport'] for result in runs['layout']], LAYOUT)
         self.assertEqual([result['viewport'] for result in runs['sight']], SIGHT)
         self.assertEqual([result['viewport'] for result in runs['card']], LAYOUT)
+        self.assertEqual([result['viewport'] for result in runs['cardstill']], CARDSTILL)
         for result in runs['layout']:
             with self.subTest(run='layout', viewport=result['viewport']):
                 self.assertEqual(result['errors'], [])
@@ -217,6 +252,9 @@ class BulkLayoutBrowserTests(BulkCase):
                 # R9-PAGE-2: each act's outcome in sight where it is said, at every viewport
                 for act in ('unattested', 'stopRefused'):
                     self.assertTrue(result.get(act, {}).get('inView'), f'{act} said out of sight: {result.get(act)}')
+                # R10-PAGE-7: the drop zone inside its card, inset on both sides
+                zone = result.get('zone') or {}
+                self.assertTrue(zone.get('left', 0) > 0 and zone.get('right', 0) > 0, zone)
                 self.assertEqual(result['errors'], [])
                 self.assertGreaterEqual(result['checked'], 60)
                 self.assertEqual(result['wrong'], [])
@@ -239,3 +277,22 @@ class BulkLayoutBrowserTests(BulkCase):
                                  {'kept': True, 'focus': 'needDate', 'moved': [], 'said': True, 'state': True,
                                   'value': '2026-12-01'})
                 self.assertEqual(after['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01'}]])
+        for result in runs['cardstill']:
+            with self.subTest(run='cardstill', viewport=result['viewport']):
+                self.assertEqual(result['errors'], [])
+                steps = {step['step']: step for step in result['steps']}
+                self.assertEqual(list(steps), list(CARDSTILL_NEWS))
+                # D643: every read that is not the person's act read, and moved, drew, took away or scrolled nothing
+                self.assertEqual({name: (step['read'], step['changes'], step['same'], step['scrolled'])
+                                  for name, step in steps.items() if (step['read'], step['changes'], step['same'],
+                                                                      step['scrolled']) != (True, [], True, False)}, {})
+                self.assertEqual({name: step['news'] for name, step in steps.items()}, CARDSTILL_NEWS)
+                self.assertEqual([name for name, step in steps.items() if step['toast'] is not False], [], 'a toast over the card')
+                self.assertEqual({steps[name]['focus'] for name in list(CARDSTILL_NEWS)[:-1]}, {'needDate'})
+                self.assertEqual(steps['the tab back, a new build']['notice'], True, 'the update notice drawn above the card')
+                # the date typed across every read is the one in the box and the one sent
+                self.assertEqual(result['typed'], '2026-12-01')
+                late = result['late']
+                self.assertEqual((late['read'], late['changes'], late['same'], late['status'], late['news']),
+                                 (True, [], True, LATE_CODE, CHANGED))
+                self.assertEqual(late['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01'}]])

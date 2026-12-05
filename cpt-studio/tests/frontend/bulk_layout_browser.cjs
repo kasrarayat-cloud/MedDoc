@@ -29,6 +29,13 @@
 // moves, the date in the box and the date sent are the date typed, and a press meets the server's own answer (my attack's
 // R8A-1: the card was taken away under the typing; REFUTE-9's R9-CARD-1: taken out and put back, the date field began
 // again at its month, and the keys typed after the poll wrote another date - 12/01/2026 became 02/01/2026).
+//   CARDSTILL (the lead's D643, D626's rule on the card): the held file's page holding its card, a date typed in part,
+// then every read that is not the person's act - polls finding the reading resumed, the file coded elsewhere, held
+// again, the server not answering, the reading resumed again, the file stopped in another tab; the tab's return finding
+// the readings ended unsure; the rest of the date typed and Code it pressed, its answer not coming in time and its read;
+// the tab's return answered by a new build - moves no box of the review heading or column (to half a pixel), never draws
+// the card anew, keeps the typed date and the focus, and says what changed in the card's own place. At the layout
+// sweep's sizes and at the widths where the heading's badge wrapped (REFUTE-10's R10-CARD-2: the card moved 27 px).
 // Prints one 'RESULT <json>' line a run, then 'DONE'. Synthetic data only; nothing beyond 127.0.0.1.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -46,6 +53,9 @@ const LAYOUT = [[320, 568, true, 1], [360, 740, true, 1], [390, 844, true, 1], [
   [427, 267, false, 3], [320, 200, false, 4]];
 const SIGHT = [[320, 568, true, 1], [390, 844, true, 1], [1280, 800, false, 1], [844, 390, true, 1], [640, 400, false, 2],
   [427, 267, false, 3]];
+// the layout sweep's sizes, and the widths where the review heading's badge wrapped as the reading changed (R10-CARD-2)
+const CARDSTILL = [...LAYOUT, [505, 800, false, 1], [720, 800, false, 1], [810, 800, false, 1], [1000, 800, false, 1],
+  [1090, 800, false, 1]];
 // a busy server's answer to a Stop (the finding's own)
 const BUSY = 'The server is busy just now. Try again in a moment.';
 const ID = n => `9d2c1f0e-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -314,6 +324,14 @@ async function sight(browser, viewport) {
   const { ctx, page, errors, S } = await bulkPage(browser, viewport);
   const result = { run: 'sight', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, wrong: [], errors };
   try {
+    // the drop zone inside its card, inset on both sides (R10-PAGE-7: it ran 13-19 px past the card's right edge)
+    result.zone = await page.evaluate(() => {
+      const zone = document.querySelector('.bulk-drop');
+      const card = zone?.closest('.card');
+      if (!zone || !card) return null;
+      const [z, c] = [zone.getBoundingClientRect(), card.getBoundingClientRect()];
+      return { left: Math.round((z.left - c.left) * 2) / 2, right: Math.round((c.right - z.right) * 2) / 2 };
+    });
     // the batch's Stop answered by a busy server (R9-PAGE-2)
     await page.route(u => new URL(u).pathname === '/api/bulk/dates', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: BUSY }) }));
     // a batch on the page and a batch going drawn: each place there to hold its words - the files chosen with two the
@@ -454,12 +472,86 @@ async function held(ctx, errors, { pageStop = false } = {}) {
   return out;
 }
 
+// CARDSTILL: see the header. Each step's read is the page's own (a poll) or the tab's return (visibilitychange)
+async function cardStill(browser, viewport) {
+  const ctx = await context(browser, viewport);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  const result = { run: 'cardstill', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, steps: [], errors };
+  const id = HELD.held.id;
+  let answer = { status: 200, body: HELD.held };
+  let gets = 0;
+  const sent = [];
+  await page.clock.install();
+  await page.route(u => new URL(u).pathname === `/api/encounters/${id}`, route => {
+    gets += 1;
+    return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.body) });
+  });
+  await page.route(u => new URL(u).pathname === '/api/bulk/dates', route => { sent.push(JSON.parse(route.request().postData()).items); });
+  const sel = '#reviewHead, #reviewHead *, #reviewColumn > *, [data-date-card] *';
+  const seen = () => page.evaluate(() => ({ same: document.querySelector('[data-date-card]')?.dataset.still === 'drawn',
+    focus: document.activeElement?.id || document.activeElement?.tagName || null, scrollY: window.scrollY,
+    news: document.querySelector('#needNews')?.textContent ?? null, status: document.querySelector('#needStatus')?.textContent ?? null,
+    notice: document.querySelector('#updateNotice')?.hidden ?? null, toast: document.querySelector('#toast')?.classList.contains('visible') ?? null }));
+  try {
+    await page.goto(`${BASE}/#doc/${id}`);
+    await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
+    await page.focus('#needDate');
+    await page.keyboard.type('1');  // the month's first digit: the person goes on typing across every read
+    await page.evaluate(() => { document.querySelector('[data-date-card]').dataset.still = 'drawn'; });
+    let before = await boxes(page, sel, true);
+    let scrolled = (await seen()).scrollY;
+    const step = async (name, next, how = 'poll') => {
+      answer = next;
+      const count = gets;
+      if (how === 'return') await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      else for (let i = 0; i < 90 && gets === count; i += 1) await page.clock.runFor(1000);
+      for (let i = 0; i < 50 && gets === count; i += 1) await page.waitForTimeout(20);
+      await page.waitForTimeout(200);
+      const now = await seen();
+      result.steps.push({ step: name, read: gets > count, changes: await changes(page, before, sel), ...now,
+        scrolled: now.scrollY !== scrolled });
+    };
+    await step('the reading resumed', { status: 200, body: HELD.reading });
+    await step('coded elsewhere', { status: 200, body: HELD.coded });
+    await step('held again', { status: 200, body: HELD.held });
+    await step('the server not answering', { status: 503, body: { error: 'Service unavailable.' } });
+    await step('held still', { status: 200, body: HELD.held });
+    await step('not available', { status: 404, body: { error: 'Not found.' } });  // gone, or access ended (R10A-1)
+    await step('the reading resumed again', { status: 200, body: HELD.reading });
+    await step('stopped in another tab', { status: 200, body: HELD.stopped });  // not busy: the page polls no more
+    await step('the tab back, the server not answering', { status: 503, body: { error: 'Service unavailable.' } }, 'return');
+    await step('the tab back, the readings ended unsure', { status: 200, body: HELD.unsure }, 'return');
+    // the rest of the date typed after every read, then Code it - the person's act; its answer never comes
+    await page.keyboard.type('2012026');
+    result.typed = await page.evaluate(() => document.querySelector('#needDate')?.value ?? null);
+    await page.click('#needCode');
+    await page.waitForTimeout(200);
+    const pressed = await boxes(page, sel, true);
+    const count = gets;
+    await page.clock.runFor(46000);  // 45 s and no answer: the late words, then the document read as a poll reads it
+    for (let i = 0; i < 50 && gets === count; i += 1) await page.waitForTimeout(20);
+    await page.waitForTimeout(200);
+    result.late = { read: gets > count, changes: await changes(page, pressed, sel), sent, ...(await seen()) };
+    [before, scrolled] = [await boxes(page, sel, true), (await seen()).scrollY];  // as the person's own press left it
+    await step('the tab back, a new build', { status: 409, body: { error: 'CPT Studio was updated. Reload this page to continue.',
+      error_code: 'client_outdated' } }, 'return');
+  } catch (error) {
+    errors.push(String(error && error.stack || error));
+  } finally {
+    await ctx.close();
+  }
+  return result;
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     for (const viewport of LAYOUT) console.log(`RESULT ${JSON.stringify(await layout(browser, viewport))}`);
     for (const viewport of SIGHT) console.log(`RESULT ${JSON.stringify(await sight(browser, viewport))}`);
     if (CARD) for (const viewport of LAYOUT) console.log(`RESULT ${JSON.stringify(await card(browser, viewport, CARD))}`);
+    if (HELD && HELD.coded) for (const viewport of CARDSTILL) console.log(`RESULT ${JSON.stringify(await cardStill(browser, viewport))}`);
   } finally {
     await browser.close();
   }
