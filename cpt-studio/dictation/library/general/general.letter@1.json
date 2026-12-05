@@ -1,0 +1,113 @@
+{
+  "schema": "dictation-template@2",
+  "id": "general.letter",
+  "version": 1,
+  "specialty": "general",
+  "kind": "letter",
+  "form": "report",
+  "title": "Referral or results letter",
+  "print_title": "Letter",
+  "goes_to_coding": false,
+  "standards": [
+    "AMA-EM-2023",
+    "CMS-482.24"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One letter per dictation. Say whom it is to and why in its purpose; your signature prints last.",
+    "A letter is signed and printed, and never sent for coding."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "purpose",
+      "title": "Purpose",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Whom the letter is to, and why you are writing: a referral, a consultation report or results.",
+      "instruct": "Write why the letter is written and to whom, as dictated."
+    },
+    {
+      "key": "summary",
+      "title": "Summary",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "What you found or did, and when.",
+      "instruct": "Write the summary of the visit or procedure as dictated, keeping dates and findings as said."
+    },
+    {
+      "key": "results",
+      "title": "Results",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Test or pathology results, in the words you want the reader to see.",
+      "instruct": "Write each result as dictated, in the doctor's words. Add no explanation, reassurance, risk or number the doctor did not say."
+    },
+    {
+      "key": "recommendations",
+      "title": "Recommendations",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "What you advise, and what you ask the reader to do.",
+      "instruct": "Write one numbered item per recommendation or request, in the doctor's words. Never work out an interval or a date."
+    },
+    {
+      "key": "follow_up",
+      "title": "Follow-up",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "When and how to follow up, and whom to contact.",
+      "instruct": "Write the follow-up and the contact only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "subject",
+      "kind": "letter",
+      "scope": "note",
+      "section": "purpose",
+      "applies": "",
+      "ask": "Which visit, procedure or test is this letter about?",
+      "label": "Visit or test",
+      "why": "A letter names the visit or test it reports, so its reader can match it."
+    },
+    {
+      "key": "next_step",
+      "kind": "letter",
+      "scope": "note",
+      "section": "recommendations",
+      "applies": "",
+      "ask": "What is the next step?",
+      "label": "Next step",
+      "why": "A referral reply or a results letter says what happens next."
+    }
+  ],
+  "clinician_label": "Clinician"
+}

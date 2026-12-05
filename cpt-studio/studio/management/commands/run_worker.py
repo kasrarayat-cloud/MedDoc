@@ -7,6 +7,10 @@ from studio import billing, jobs
 # The coder's sender and its SDK, loaded at the worker's start (release 2, R2-4): studio.jobs imports them only where a
 # send needs them, so the web never loads them, and a release that cannot load them stops here, never at a document.
 from studio.fable import client  # noqa: F401
+# Dictation Studio's loop (DS-20, D-DB-19), and with it Dictation's speech sender (dictation.speech.transport, DS-18):
+# started before the coder's loop and joined after it, whatever Dictation's switch says (its sweeps run while it is
+# off; only its claims ask the switch). A dead dictation loop stops only itself, never this worker.
+from dictation import worker as dictation_worker
 
 # How long the command waits for the heartbeat thread to see that the worker is done (it looks every 0.1 s).
 HEARTBEAT_JOIN_SECONDS = 5
@@ -36,6 +40,7 @@ class Command(BaseCommand):
         done = threading.Event()
         jobs.beat()
         heartbeat = jobs.start_heartbeat(done.is_set)
+        dictation = []
         try:
             # release 4 (lane S0's hook; lane BC's body): billing's startup sweep - nothing read while billing is off;
             # it never raises
@@ -43,10 +48,15 @@ class Command(BaseCommand):
             if options['once']:
                 jobs.mark_stale()
                 jobs.drain(stopping.is_set, threads=options['threads'], poll_seconds=options['poll_seconds'])
+                dictation_worker.drain(stopping.is_set)
                 return
+            # its threads end when the worker is told to stop, or when the coder's loop below has returned (done)
+            dictation = dictation_worker.start(stopping, done=done)
             self.stdout.write('CPT Studio worker started.')
             jobs.work(stopping.is_set, poll_seconds=options['poll_seconds'], threads=options['threads'])
             self.stdout.write('CPT Studio worker stopped.')
         finally:
             done.set()
             heartbeat.join(timeout=HEARTBEAT_JOIN_SECONDS)
+            for thread in dictation:
+                thread.join()  # each finishes its current dictation job first, as the coder's threads do

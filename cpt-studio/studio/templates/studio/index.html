@@ -56,7 +56,8 @@
         <a href="#workspace" data-nav="workspace"><svg aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
         <a href="#documents" data-nav="documents"><svg aria-hidden="true"><use href="#i-file"/></svg>Documents<span class="nav-count" id="documentsCount" hidden></span></a>
         <a href="#queue" data-nav="queue"><svg aria-hidden="true"><use href="#i-circle-check"/></svg>Review queue<span class="nav-count queue-count" id="queueCount" hidden></span></a>
-        <a href="#team" data-nav="team" id="teamNav" hidden><svg aria-hidden="true"><use href="#i-shield"/></svg>Team</a>
+        <a href="#team" data-nav="team" id="teamNav" hidden><svg aria-hidden="true"><use href="#i-shield"/></svg>Team</a>{% if dictation %}
+        <a href="/dictation/" id="dictationNav"><svg aria-hidden="true"><use href="#i-arrow"/></svg>Dictation Studio</a>{% endif %}
       </nav>
       <div class="sidebar-bottom">
         <a class="help-link" href="#how-it-works" data-nav="how-it-works"><svg aria-hidden="true"><use href="#i-help"/></svg>How it works</a>

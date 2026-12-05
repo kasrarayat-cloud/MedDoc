@@ -95,7 +95,8 @@ except BaseException as exc:  # reported, never raised: the test reads the repor
 # bring back) and the sender
 SDK = ('anthropic', 'httpx', 'httpx2', 'httpcore', 'pydantic', 'jiter', 'anyio')
 MARKERS = ('cptstudio.wsgi', 'cptstudio.urls', 'cptstudio.urls_admin', 'studio.api', 'studio.jobs',
-           'studio.management.commands.run_worker', 'studio.fable.client', 'anthropic', 'studio.fable.answers')
+           'studio.management.commands.run_worker', 'studio.fable.client', 'anthropic', 'studio.fable.answers',
+           'dictation.speech.transport', 'dictation.worker')
 print('PROBE ' + json.dumps({
     'error': error, 'opened': opened, 'started': started, 'threads': threading.active_count(),
     'os_threads': len(os.listdir('/proc/self/task')),
@@ -125,6 +126,14 @@ JOBS_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.jobs\n'
 # it - as the web does once studio.jobs runs the answer step - loads no AI library.
 ANSWERS_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.fable.answers\n'
 WORKER_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.management.commands.run_worker\n'
+# Dictation Studio (DS-18, lane W): the modules of Dictation's speech and money a web view may import - none may load the
+# speech sender (dictation.speech.transport, httpx2) or the dictation loop (dictation.worker), which the worker loads at
+# its start through run_worker.
+DICTATION_WEB_IMPORT_STEP = DJANGO_SETUP_STEP + '''
+import dictation.jobs, dictation.sweeps, dictation.access
+import dictation.speech.audio, dictation.speech.contract, dictation.speech.elevenlabs, dictation.speech.pricing
+import dictation.speech.client, dictation.speech.fake, dictation.speech.replay
+'''
 # The control: after the web, a connection asked of Django, one asked of the driver, a thread through threading and a
 # native one - each must trip.
 TRIPWIRE_CONTROL_STEP = WEB_IMPORT_STEP + '''
@@ -180,6 +189,32 @@ class TheWebLoadsNoAiLibraryTests(SimpleTestCase):
         for name in ('studio.management.commands.run_worker', 'studio.fable.client', 'anthropic'):
             with self.subTest(name=name):
                 self.assertIn(name, worker['loaded'])
+
+
+class DictationSpeechSenderTests(SimpleTestCase):
+    """DS-18 (lane W): the web never loads Dictation's speech sender or its loop; the worker loads both at its start."""
+
+    def test_the_web_loads_neither_the_speech_sender_nor_the_dictation_loop(self):
+        web = import_probe(WEB_IMPORT_STEP)
+        self.assertIsNone(web['error'])
+        self.assertIn('cptstudio.urls', web['loaded'])  # the web was loaded, so the absence below is the web's
+        self.assertNotIn('dictation.speech.transport', web['loaded'])
+        self.assertNotIn('dictation.worker', web['loaded'])
+
+    def test_dictations_modules_a_view_may_import_load_no_sender(self):
+        found = import_probe(DICTATION_WEB_IMPORT_STEP)
+        self.assertIsNone(found['error'])
+        self.assertNotIn('dictation.speech.transport', found['loaded'])
+        self.assertNotIn('dictation.worker', found['loaded'])
+        self.assertEqual(found['ai'], [])  # no httpx2, no SDK
+
+    def test_the_worker_loads_the_speech_sender_and_the_dictation_loop_at_its_start(self):
+        worker = import_probe(WORKER_IMPORT_STEP)
+        self.assertIsNone(worker['error'])
+        for name in ('dictation.worker', 'dictation.speech.transport'):
+            with self.subTest(name=name):
+                self.assertIn(name, worker['loaded'])
+        self.assertIn('httpx2', worker['ai'])
 
 
 class NothingHappensAtImportTests(SimpleTestCase):
@@ -334,9 +369,12 @@ class TheMasterLoadsAndWarmsTheWebTests(SimpleTestCase):
     def test_every_page_template_is_compiled_into_the_cache_requests_read(self):
         _, report = self.warmed()
         folder = Path(settings.BASE_DIR) / 'studio' / 'templates'
-        expected = sorted(path.relative_to(folder).as_posix() for path in folder.rglob('*.html'))
+        expected = [path.relative_to(folder).as_posix() for path in folder.rglob('*.html')]
         self.assertGreater(len(expected), 10)
-        self.assertEqual(report['templates'], expected)
+        # Dictation Studio (DS-2): its page's templates too, once lane P's dictation/page.html exists (cptstudio/warm.py)
+        dictation = Path(settings.BASE_DIR) / 'dictation' / 'templates'
+        expected += [path.relative_to(dictation).as_posix() for path in dictation.rglob('*.html')]
+        self.assertEqual(report['templates'], sorted(expected))
 
     def test_the_manifest_the_hashers_library_and_the_password_rules_are_loaded(self):
         _, report = self.warmed()

@@ -882,6 +882,11 @@ class ManageArgumentTests(unittest.TestCase):
                         # release 4.1 (D-R41-5, D-R41-6): the cms-facts and icd10cm-tables phases' folders
                         # (ops/test_install_cms_facts.py and ops/test_install_icd10cm_tables.py hold them)
                         'cms_facts_dir', 'icd10cm_tables_dir',
+                        'access',  # Dictation Studio (DS-4): dictation-access's on or off
+                        # Dictation (DS-21, V1-D-10): the speech and note modes and authorities; dictation-hold and
+                        # dictation-reconcile's arguments
+                        'speech_mode', 'speech_authorization_ref', 'note_mode', 'note_authorization_ref',
+                        'account', 'release', 'run_id',
                         # release 3 (D-X-49): two per pinned ICD-10-CM release, so a new release needs no edit here
                         *{name for version in install.ICD10CM_FILES for name in install.icd10cm_arguments(version)}}
         with mock.patch('sys.stderr', io.StringIO()), mock.patch.object(install, 'argument_problem', return_value=''):

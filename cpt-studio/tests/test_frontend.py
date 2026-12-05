@@ -361,6 +361,14 @@ class ShellTemplateTests(SimpleTestCase):
                 self.assertEqual(audit.handlers, [])
                 self.assertEqual(audit.unsafe_urls, [])
                 self.assertEqual([src for src in audit.script_sources if src not in allowed and '{% static' not in src], [])
+        # Dictation Studio's page (DS-28): the same audit, and its one script is its own, by {% static %}
+        with self.subTest('dictation/page.html'):
+            audit = _audit((ROOT / 'dictation' / 'templates' / 'dictation' / 'page.html').read_text(encoding='utf-8'))
+            self.assertFalse(audit.inline_script)
+            self.assertEqual(audit.handlers, [])
+            self.assertEqual(audit.unsafe_urls, [])
+            self.assertEqual(audit.external, [])
+            self.assertEqual(audit.script_sources, ["{% static 'dictation/dictation.js' %}"])
 
 
 class StaticAssetTests(SimpleTestCase):
@@ -399,6 +407,14 @@ class StaticAssetTests(SimpleTestCase):
         favicon = (STATIC / 'favicon.svg').read_text(encoding='utf-8')
         self.assertTrue(favicon.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
         self.assertNotIn('<script', favicon)
+        # Dictation Studio's three files (DS-29) under the same rules
+        dictation = ROOT / 'dictation' / 'static' / 'dictation'
+        for name in ('dictation.js', 'dictation-worklet.js', 'dictation.css'):
+            text = (dictation / name).read_text(encoding='utf-8')
+            self.assertIsNone(re.search(r'https?://|@import|url\(', text), name)
+            if name.endswith('.js'):
+                for unsafe in ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML'):
+                    self.assertNotIn(unsafe, text, name)
 
     def test_the_customer_page_names_no_vendor_model_or_machinery(self):
         for path in (STATIC / 'app.js', STATIC / 'styles.css', TEMPLATES / 'index.html', TEMPLATES / 'login.html',
