@@ -213,19 +213,50 @@ class GrantsTests(DictationRows):
 
 
 class HasDictationTests(unittest.TestCase):
+    """has_dictation is proved in two halves, as has_disposal is (test_install_r1_repair.DisposalReadTests): the reading
+    on stubbed git answers, which needs no history; and the real tree, whose half about release 3's head is skipped
+    where that commit is not in the clone - CI checks out one commit (actions/checkout, default depth), and asserting
+    that the commit is present failed the cpt-studio workflow on PR #1559 for that reason alone."""
+
     def test_dictation_is_read_from_the_revisions_tree(self):
+        real, revision = test_install.REAL_HAS_DICTATION, 'd' * 40
+        files = [f'{revision}:{path}' for path in install.DICTATION_FILES]
+        self.assertTrue(files)
+
+        def git(commit_code, present):
+            seen = []
+
+            def fake_run(argv, **kwargs):
+                seen.append(argv[-1])
+                if argv[-1].endswith('^{commit}'):
+                    return SimpleNamespace(returncode=commit_code, stdout=b'', stderr=b'')
+                return SimpleNamespace(returncode=0 if argv[-1] in present else 128, stdout=b'', stderr=b'')
+            return fake_run, seen
+        fake, seen = git(0, set(files))
+        with mock.patch.object(install, 'run', fake):
+            self.assertIs(real(revision), True)
+        self.assertEqual(seen, [f'{revision}^{{commit}}', *files])  # the commit first, then every file
+        for missing in files:  # any one file absent is a revision without Dictation
+            fake, _ = git(0, set(files) - {missing})
+            with self.subTest(missing=missing), mock.patch.object(install, 'run', fake):
+                self.assertIs(real(revision), False)
+        fake, seen = git(128, set(files))
+        with mock.patch.object(install, 'run', fake), self.assertRaisesRegex(install.InstallError, 'cannot read'):
+            real(revision)
+        self.assertEqual(seen, [f'{revision}^{{commit}}'])  # refused on the commit, no file read
+        with self.assertRaisesRegex(install.InstallError, '40-character'):
+            real('abc')
+
+    def test_on_this_tree_the_head_has_it_and_release_3s_head_does_not(self):
         real = test_install.REAL_HAS_DICTATION
         head = install.run(['git', '-C', str(REPO_ROOT), 'rev-parse', 'HEAD']).stdout.decode().strip()
         self.assertIs(real(head), True)
         known = install.run(['git', '-C', str(REPO_ROOT), 'cat-file', '-e', f'{BASE_REVISION}^{{commit}}'],
                             check=False)
-        self.assertEqual(known.returncode, 0)
+        if known.returncode:
+            raise unittest.SkipTest(f'{BASE_REVISION[:12]} is not in this clone; the reading itself is proved on '
+                                    'stubbed answers (test_dictation_is_read_from_the_revisions_tree)')
         self.assertIs(real(BASE_REVISION), False)  # release 3's head, before Dictation
-        with self.assertRaisesRegex(install.InstallError, '40-character'):
-            real('abc')
-        with mock.patch.object(install, 'run', return_value=SimpleNamespace(returncode=128, stdout=b'', stderr=b'')), \
-                self.assertRaisesRegex(install.InstallError, 'cannot read'):
-            real('d' * 40)
 
 
 class DisposeRefusalTests(TemporaryDirectoryTest):
