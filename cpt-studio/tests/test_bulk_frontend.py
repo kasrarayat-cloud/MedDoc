@@ -174,6 +174,8 @@ NAMED_TESTS = (
     "R10-PAGE-1 and R10-PAGE-2: files chosen or dropped while another batch of the person's runs are each named with why, and a press of Upload, Try again or Upload these again then is said - never lost",
     "R10-PAGE-6: the page's own batch still read never stops its own files - Try again and a kept batch go on in it; another batch of the person's does",
     'R10-PAGE-3: an act that takes away its own control leads the focus past a control out of use - Choose other files while another batch runs',
+    # my own attack on repair 10
+    "R10A-2: a press sends what its card was drawn from, never what a read found since; refused as changed, the card is drawn as the document stands, with the date typed and the server's sentence",
 )
 
 
