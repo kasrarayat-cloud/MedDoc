@@ -289,3 +289,74 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertIn('noteError: The server could not do this just now. Try again in a moment.', result['said'])
         self.assertEqual(result['box'], result['typed'], 'what he typed is back in the box')
         self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+
+    # --- D644 (the D640 re-check): D640R-1 in Chromium - two notes on Orthopedic Surgery's arthroscopy type reach review
+    # by lane T's real stage (a misfit naming Colonoscopy, and an empty note; the writer a stand-in answering each), the
+    # operator removes the specialty, and a fresh page load offers Write it again in the note's own type on both - the
+    # misfit's answered 200 - and never another type of the removed specialty. Failing first on 25a489eb
+    # (laneINT2/d640/ff2): no own-type button was drawn.
+    def test_d640r1_the_review_screen_offers_write_it_again_in_the_notes_own_type_after_its_specialty_is_removed(self):
+        import json
+        from unittest import mock
+        from dictation import worker
+        from dictation.note import request as note_request
+        from studio import models as house_models
+        from studio import specialty
+        from studio.fable import client as fable_client
+        from tests.test_dictation_api import doctor_client, machine_transcript, start_body
+        own, ortho = 'ortho.arthroscopy', 'orthopedic-surgery'
+        user, membership = self.doctor()
+
+        def workspace():
+            return house_models.Workspace.objects.select_related('category').get(pk=membership.workspace_id)
+        self.assertEqual(specialty.change(workspace(), specialty.ADD, ortho), [ortho])
+        client = doctor_client(user)
+
+        class Answers:
+            """The note writer, a stand-in (replay mode; nothing leaves the process): one fixed synthetic answer."""
+            mode, endpoint = 'replay', ''
+
+            def __init__(self, answer):
+                self.answer, self.sends = answer, 0
+
+            def send(self, request):
+                self.sends += 1
+                return fable_client.message_outcome({
+                    'id': 'msg_synthetic_d644', 'type': 'message', 'role': 'assistant', 'model': 'claude-fable-5-2',
+                    'content': [{'type': 'text', 'text': json.dumps(self.answer)}], 'stop_reason': 'end_turn',
+                    'usage': {'input_tokens': 1, 'output_tokens': 1}}, sent=False)
+
+        def in_review(misfit):
+            made = client.post('/api/dictations', json.dumps(start_body(template_id=own, template_version=2)),
+                               content_type='application/json')
+            self.assertEqual(made.status_code, 201, made.content[:300])
+            dictation = dm.Dictation.objects.get(pk=made.json()['id'])
+            words = 'In the right knee the medial meniscus tear was trimmed.'
+            machine = machine_transcript(dictation, words)
+            confirmed = client.post(f'/api/dictations/{dictation.pk}/transcript',
+                                    json.dumps({'text': words, 'machine_sha256': machine.sha256}), content_type='application/json')
+            self.assertEqual(confirmed.status_code, 201, confirmed.content[:300])
+            segment = dm.TranscriptVersion.objects.filter(dictation=dictation, kind=dm.TranscriptVersion.DOCTOR).latest('id').segments[0]
+            answer = ({'template_fit': {'fits': False, 'better_template': 'gi.colonoscopy', 'why': 'synthetic'},
+                       'sections': [{'section': 'procedure', 'items': [{'sentences': [
+                           {'text': segment['text'], 'sources': [{'segment': segment['label'], 'words': segment['text']}]}]}]}],
+                       'facts': [], 'set_aside': []} if misfit else
+                      {'template_fit': {'fits': True, 'better_template': '', 'why': 'synthetic'}, 'sections': [], 'facts': [],
+                       'set_aside': []})
+            writer = Answers(answer)
+            with mock.patch.object(note_request, 'writer', return_value=writer):
+                job = worker.claim_next()
+                self.assertEqual(job.dictation_id, dictation.pk)
+                worker.run_job(job)
+            dictation.refresh_from_db()
+            self.assertEqual((writer.sends, dictation.state), (1, dm.Dictation.REVIEW), dictation.failure_kind)
+            return dictation
+        misfit, empty = in_review(True), in_review(False)
+        self.assertEqual(specialty.change(workspace(), specialty.REMOVE, ortho), [])
+        result = self.scenario('d640r1', user, ids=[str(misfit.pk), str(empty.pk)], own=own)
+        for note in result['notes']:
+            with self.subTest(note=note['id']):
+                self.assertIn([own, 'Write it again as Knee or shoulder arthroscopy'], note['buttons'], note['buttons'])
+                self.assertFalse([pair for pair in note['buttons'] if pair[0].startswith('ortho.') and pair[0] != own],
+                                 'never another type of the removed specialty')
+        self.assertEqual(result['clicked'], 'write-again 200', result)

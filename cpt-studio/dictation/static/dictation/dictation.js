@@ -1747,6 +1747,17 @@ function noteTemplateId(detail) {
   return text(detail?.review?.template?.id) || text(detail?.template?.id);
 }
 
+// D640 (1) on the page, D640R-1 of its re-check (D644): the dictation's own note type to write it again in - from the
+// page's list when it holds it, else from the review's own template, which the server sends with the note - so an
+// operator's specialty change never takes it away; the list (the practice's current specialties) decides only the
+// OTHER types offered, and a NEW dictation's
+function ownType(shell, detail) {
+  const noteId = noteTemplateId(detail);
+  const own = detail?.review?.template;
+  return templatesOf(shell).find(t => t.id === noteId)
+    || (noteId && text(own?.id) === noteId && text(own?.title) ? { id: noteId, title: text(own.title) } : null);
+}
+
 // The fit mark (V1-D-21): Write it again as the template the writer named, when the practice is offered it; when it
 // named none, as each other template the practice is offered (the doctor picks; with more than two offered, D562, no
 // one of them is "the other"); or as the same one; or Discard.
@@ -1754,7 +1765,7 @@ function fitView(shell, detail, fit) {
   if (!fit || typeof fit !== 'object') return '';
   const noteId = noteTemplateId(detail);
   const offered = templatesOf(shell);
-  const same = offered.find(t => t.id === noteId) || null;
+  const same = ownType(shell, detail);
   const named = text(fit.better_template);
   const better = named && named !== noteId ? offered.find(t => t.id === named) || null : null;
   const others = better ? [better] : offered.filter(t => t.id !== noteId);
@@ -1771,7 +1782,7 @@ function fitView(shell, detail, fit) {
 function writeAgainButtons(shell, detail) {
   const noteId = noteTemplateId(detail);
   const offered = templatesOf(shell);
-  const same = offered.find(t => t.id === noteId) || null;
+  const same = ownType(shell, detail);
   return [same, ...offered.filter(t => t.id !== noteId)].filter(Boolean).map(template => `<button type="button" class="button" data-action="write-again" `
     + `data-template="${escapeHtml(template.id)}">Write it again as ${escapeHtml(text(template.title))}</button>`).join('');
 }
@@ -3748,6 +3759,9 @@ function onKeyDown(event) {
 // Letting go of Space always ends a held take, whatever screen an act's answer drew meanwhile (PAGE-3).
 function onKeyUp(event) {
   if (!isSpace(event)) return;
+  // D640R-2 (D644): a Space released anywhere - a box included - ends a press A5-1's window deferred (MERGE-LENS-3)
+  env.clearTimeout(page.heldPress);
+  page.heldPress = 0;
   const held = [page.recorder, ...page.pauses].some(recorder => recorder && recorder.held);
   // nothing held: Space is the talk key's only where its press was (an armed microphone, not a box's or dialog's own)
   if (!held && (page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target))) return;
@@ -3837,7 +3851,7 @@ if (typeof module === 'object' && module.exports) {
     sayPauses, refusalOf,
     // repair 3 (laneINT2/REVIEW-REPAIR-3.md; D609)
     CHECKING_TEXT, CHECK_NOTE_TEXT, CHOSEN_TEXT, lineCheckOf, checkLines, SIGNING_TEXT, DISCARD_LOST_TEXT, signingNote,
-    finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed,
+    finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, ownType,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

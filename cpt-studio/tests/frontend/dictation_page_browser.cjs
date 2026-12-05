@@ -317,6 +317,26 @@ const scenarios = {
   // --- round 5 (laneINT2/REVIEW-REPAIR-5.md; D627): R5-SIGN-1 - the page's own idle timer opens the warning over the box
   // his own press opened; the warning then closes (his double click, his key's activity ping, another tab's deadline) and
   // his click lands where that box drew its own button. The test shortens the session's idle settings, nothing else.
+  // D644's D640R-1: notes in review on a note type whose specialty was removed since, each opened by a fresh page load;
+  // then the first note's Write it again in its own type
+  async d640r1(tab, log) {
+    const notes = [];
+    for (const id of INPUT.ids) {
+      await tab.goto('about:blank');
+      await tab.goto(`${base}/dictation/#d/${id}`);
+      await tab.waitForSelector('#noteTitle', { timeout: WAIT_MS });
+      notes.push({ id, buttons: await tab.$$eval('[data-action="write-again"]',
+        elements => elements.map(element => [element.dataset.template, element.textContent])) });
+    }
+    await tab.goto('about:blank');
+    await tab.goto(`${base}/dictation/#d/${INPUT.ids[0]}`);
+    await tab.waitForSelector('#noteTitle', { timeout: WAIT_MS });
+    const answered = tab.waitForResponse(response => response.url().endsWith('/write-again'), { timeout: 10000 });
+    const pressed = await tab.click(`[data-action="write-again"][data-template="${INPUT.own}"]`, { timeout: 5000 })
+      .then(() => true, () => false);
+    const clicked = pressed ? await answered.then(response => `write-again ${response.status()}`, () => 'no answer') : 'no button';
+    return { notes, clicked, posts: postsSeen(log) };
+  },
   // P5-PG-5 (round 5): his words typed into a line's open Edit box, then a Discard the server refuses (503)
   async r5pg5(tab, log) {
     await tab.route('**/discard', route => route.fulfill(BUSY));

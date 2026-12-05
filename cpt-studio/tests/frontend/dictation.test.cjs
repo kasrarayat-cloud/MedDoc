@@ -5615,3 +5615,47 @@ test('MERGE-LENS-3: a press of Hold to talk still held once the warning\'s windo
     D.endAll('test');
   }
 });
+
+// --- D644 (the D640 re-check): D640R-1 to D640R-3, each failing first on 25a489eb (laneINT2/d640/ff2) ------------------
+const OWN_TYPE = { id: 'ortho.arthroscopy', version: 2, title: 'Knee or shoulder arthroscopy', print_title: 'Arthroscopy Operative Report' };
+const LISTED = { ...SHELL, templates: [...SHELL.templates, { id: OWN_TYPE.id, version: 2, title: OWN_TYPE.title, cues: [], lines: [] }] };
+const againOf = html => [...html.matchAll(/data-action="write-again" data-template="([^"]+)">Write it again as ([^<]+)</g)]
+  .map(match => [match[1], match[2]]);
+const EMPTY_ITEM = { id: 'empty_note', kind: 'empty_note', label: 'Nothing in this note would print, so it cannot be signed. Write it again, or discard it.',
+  detail: '', decided: '', sentence: '', sentences: [], choices: [] };
+const ownDetail = review => ({ id: DICTATION_ID, state: 'review', template: { id: OWN_TYPE.id, version: 2 }, review: { ...review, template: OWN_TYPE } });
+
+test('D640R-1 (D644): the misfit and the empty note offer Write it again in the dictation\'s own type, before and after its specialty is removed', () => {
+  const misfit = { fits: false, better_template: 'gi.colonoscopy', misfit: true, kind: 'other',
+    sentence: 'Write it again as Colonoscopy Report or as Arthroscopy Operative Report, or discard it.' };
+  for (const [when, shell] of [['before the removal', LISTED], ['after the removal', SHELL]]) {
+    const fitted = againOf(D.noteView(shell, ownDetail({ ...REVIEW(), fit: misfit }), D.page));
+    assert.deepEqual(fitted, [['gi.colonoscopy', 'Colonoscopy'], [OWN_TYPE.id, OWN_TYPE.title]],
+      `${when}: the misfit offers the type the writer named and its own`);
+    const emptied = againOf(D.noteView(shell, ownDetail({ ...resolved(REVIEW(), 1), items: [EMPTY_ITEM] }), D.page));
+    assert.deepEqual(emptied[0], [OWN_TYPE.id, OWN_TYPE.title], `${when}: the empty note offers its own type first`);
+    assert.equal(emptied.filter(pair => pair[0] === OWN_TYPE.id).length, 1, `${when}: once`);
+  }
+  // the practice's list alone decides the OTHER types: a removed type is never another dictation's choice
+  const gi = againOf(D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    review: { ...resolved(REVIEW(), 1), items: [EMPTY_ITEM] } }, D.page));
+  assert.ok(gi.length && !gi.some(pair => pair[0].startsWith('ortho.')), JSON.stringify(gi));
+});
+
+test('D640R-2 (D644): a Space released on a box inside the window ends the deferred press - no take later with nothing held', async () => {
+  reset();
+  respond = () => ({ status: 200, body: { idle_seconds: 900, cap_seconds: 30000, warning_seconds: 120, session: TAG } });
+  const { recorder } = await armed();
+  const warning = dialogElement();
+  doc = formDocument('ZZPATIENTZZ Synthetic', { '#idleDialog': warning }).doc;
+  dictateScreen({ recorder });
+  D.page.dictationId = DICTATION_ID;
+  warning.showModal();
+  D.hideIdleWarning();
+  timers.advance(400);
+  D.talkDown();  // inside the window: deferred
+  D.onKeyUp({ ...SPACE, target: { tagName: 'INPUT', type: 'text' } });  // released with the focus moved into a box
+  timers.advance(1000);
+  assert.equal(Boolean(recorder.held), false, 'no take with nothing held');
+  D.endAll('test');
+});
