@@ -2,10 +2,11 @@
 
 One plain Messages API call per note: ``client.messages.stream(...)`` then ``get_final_message()``, through the SDK's
 NON-beta namespace (the coder uses only the beta one, studio/fable/client.py), with the SDK client the coder's own
-LiveCoder.client() makes (the coder's credentials file read by path at send time, max_retries=0: nothing is ever sent
-again automatically). The request holds exactly model, max_tokens, system, messages and output_config (effort and the
-answer schema lane N's dictation.note.schema.answer_schema builds); no betas, fallbacks, tools, citations, thread,
-container, mcp_servers, context_management, temperature, thinking, metadata or cache control (SPEC 3.6, DS-D-13).
+LiveCoder.client() makes (the coder's credentials file read by path at send time, max_retries=0: the SDK sends nothing
+again by itself; the one automatic write again, of an EMPTY answer, is the stage's own job, D700, dictation.note.stage
+step 10). The request holds exactly model, max_tokens, system, messages and output_config (effort and the answer
+schema lane N's dictation.note.schema.answer_schema builds); no betas, fallbacks, tools, citations, thread, container,
+mcp_servers, context_management, temperature, thinking, metadata or cache control (SPEC 3.6, DS-D-13).
 
 The input, in order (SPEC 3.6, less revision 5's cuts): the system text (dictation.note.prompt.NOTE_SYSTEM); the
 template as plain text with the other enabled template's id, title and printed title; the confirmed transcript as one

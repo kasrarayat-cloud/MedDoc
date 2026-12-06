@@ -1,9 +1,9 @@
 """The write_note stage (lane T, T2; BUILD-PLAN 2.2 and 2.4; SPEC 3.6; DS-22; V1-D-9, V1-D-22, V1-D-23; DS-D-11, -12).
 
 write_note(job, *, now) is called by lane W's dictation loop for a claimed `write_note` DictationJob. One call sends at
-most once, and nothing is ever sent again automatically (SPEC 3.6; the house rule, ARCHITECTURE.md) - with one narrow
-exception, D700's (step 10): an EMPTY answer for words the doctor dictated is written again once, by a write_note job
-the stage queues itself, never a second time. In order:
+most once, and nothing is ever sent again automatically (SPEC 3.6; the house rule, ARCHITECTURE.md section 2, Truth rule
+2) - with one narrow exception, D700's, which that rule names (step 10): an EMPTY answer for words the doctor dictated
+is written again once, by a write_note job the stage queues itself, never a second time. In order:
 
 1. The dictation still waits for its note (state `writing`), the job is its own doctor's, and Dictation is on for him
    (dictation.access.on_for, read now). Otherwise nothing is written or sent.
@@ -29,20 +29,29 @@ the stage queues itself, never a second time. In order:
     older draft replaced), the dictation to `review`, in one transaction. An unreadable answer (N1), a refusal, a
     max_tokens stop, the ceiling and every definite failure end the dictation `failed` with the kind V1-D-9's Try again
     or Discard reads; an unknown outcome waits for an operator.
-    D700, the house rule's one exception: a succeeded answer that is EMPTY (empty_answer: no item in any section,
-    nothing set aside, no fact answered) for a confirmed transcript with words is not stored - unless this job is
-    itself that write again. Its run stays recorded as every run is (its cost counted against the dictation's spend and
+    D700, the house rule's one exception: a succeeded answer that is EMPTY (empty_answer: no sentence in any item of
+    any section and nothing set aside, so it accounts for no word; its facts are not read) for a confirmed transcript
+    with words, in the note type the writer finds it fits (checks.misfit, the review's own reading), is not stored -
+    unless this job is itself that write again, or that write again could not fit the ceiling (the dictation's spend,
+    this answer's cost counted, plus the worst case step 7 counted for this same request, past DICTATION_CEILING_USD:
+    step 8 would refuse it). Its run stays recorded as every run is (its cost counted against the dictation's spend and
     DICTATION_CEILING_USD), the dictation stays `writing`, and under the dictation's lock ONE write_note job is queued -
     exactly what the doctor's Write it again queues (dictation.views_note.write_again: his job, in the template this one
     wrote in) - its params naming the empty run (EMPTY_RETRY_OF), with an audit row of its own,
     `dictation.note_empty_retry`. That job meets every guard of a send as any write_note job does (steps 1-9: on_for,
     the template, holds, unknown runs, the live gate, the free count, the ceiling, the lock), and the doctor's Discard
     wins over it as over any; its own empty answer is stored as any answer is, so the doctor sees empty_note (Write it
-    again, or discard it). Why: on 2026-12-06 two of seven live notes were valid but empty for perfectly heard short
-    dictations, the writer's output almost all thinking - against its own instructions (dictation.note.prompt
-    NOTE_SYSTEM: account for every word; say for each fact whether the dictation states it) - and one Write it again
-    gave a full note for the same request. Nothing forces content (no schema minimum: forcing it could push the writer
-    to invent).
+    again, or discard it). Round 1 of D700's refutation set its edges: an empty MISFIT is stored as today, so its fit
+    item puts the choice of note type to the doctor (V1-D-21) rather than the stage asking again in the type the writer
+    rejected; an empty answer whose write again the ceiling would refuse is stored as today (empty_note), never queued
+    to fail; and a write again that ends without an answer - refused by a guard, declined, too long, failed, or of
+    unknown outcome - ends the dictation as any write_note does (Try again or Discard; an unknown outcome waits for an
+    operator), not with the empty answer it replaced, deliberately: the doctor's own Write it again after empty_note
+    would have met the same end, and that answer held nothing to review. Why: on 2026-12-06 two of seven live notes were
+    valid but empty for perfectly heard short dictations, the writer's output almost all thinking - against its own
+    instructions (dictation.note.prompt NOTE_SYSTEM: account for every word, by a sentence or set_aside; say for each
+    fact whether the dictation states it) - and one Write it again gave a full note for the same request. Nothing forces
+    content (no schema minimum: forcing it could push the writer to invent).
 
 Returns a NoteOutcome, which lane W's loop settles the job with (its `state` is DictationJob's terminal state). Every
 record it writes - DictationJob.error words, the audit rows, the log lines - holds ids, kinds, states, counts and
@@ -257,10 +266,13 @@ def _store_draft(dictation, run, transcript, template, answer, now):
 
 
 def empty_answer(answer) -> bool:
-    """D700: whether a stored answer (lane N's read_answer) holds nothing - no item in any section, nothing set aside,
-    no fact answered - whatever its template_fit says. Step 10's one reading of an empty answer."""
-    return (not any(section['items'] for section in answer['sections']) and not answer['set_aside']
-            and not answer['facts'])
+    """D700: whether a stored answer (lane N's read_answer) accounts for no word - no sentence in any item of any
+    section, and nothing set aside. Step 10's one reading of an empty answer. Round 1 of D700's refutation: an item
+    holding no sentence prints nothing (the checks print sentences only), and its facts are not read - NOTE_SYSTEM
+    accounts for each word by a sentence or set_aside alone, so an answer of facts only accounts for no word and prints
+    nothing, as an empty one. Its template_fit is not read here: step 10 reads it (checks.misfit)."""
+    return (not any(item['sentences'] for section in answer['sections'] for item in section['items'])
+            and not answer['set_aside'])
 
 
 def _words(transcript) -> int:
@@ -273,17 +285,25 @@ def _words(transcript) -> int:
     return sum(1 for text in texts for token in text.split() if checks.word_key(token))
 
 
-def _write_again(dictation, workspace, job, run, template, answer, words) -> NoteOutcome:
+def _write_again(dictation, workspace, job, run, template, answer, words, *, worst, ceiling) -> Optional[NoteOutcome]:
     """D700 (step 10): the one write again of ``run``'s EMPTY answer, in one transaction under the dictation's lock
     while it still waits for its note: ONE write_note job queued as the doctor's Write it again queues one (his, in
     the template ``run`` was written in), its params naming ``run`` (EMPTY_RETRY_OF), and its audit row (ids, counts
     and hashes only). Nothing is stored and the dictation stays `writing`; nothing is queued when it no longer
-    waits."""
+    waits. None - nothing queued, the answer stored as any answer is (step 10) - when the write again could not fit
+    the ceiling: the dictation's spend now (``run``'s cost counted) plus ``worst``, the worst case step 7 counted for
+    this same request, past ``ceiling`` - step 8's own test, which would refuse it (round 1 of D700's refutation: a
+    write again queued to fail there left the doctor a failed dictation and no draft)."""
     try:
         with transaction.atomic():
             locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
             if locked is None or locked.state != Dictation.WRITING:
                 return NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=NOT_WAITING)
+            spent = dictation_jobs.spent_usd(locked)
+            if spent + worst > ceiling:
+                log.info('dictation %s: the empty answer of note run %s is not written again: it could not fit the '
+                         'ceiling (spent %s, worst case %s)', locked.pk, run.pk, spent, worst)
+                return None
             again = DictationJob.objects.create(
                 dictation=locked, kind=DictationJob.WRITE_NOTE, requested_by_id=job.requested_by_id,
                 params={'template_id': template.id, 'template_version': template.version, EMPTY_RETRY_OF: str(run.pk)})
@@ -443,12 +463,17 @@ def write_note(job, *, now):
                 answer = None
         if not isinstance(answer, dict):
             return _failed(dictation, UNREADABLE, run=run)
-        # D700: an empty answer for words the doctor dictated is written again once, by itself - never a second time
+        # D700: an empty answer for words the doctor dictated, in the note type the writer finds it fits, is written
+        # again once, by itself - never a second time, and never when that write again could not fit the ceiling
         params = job.params if isinstance(job.params, dict) else {}
-        if empty_answer(answer) and not params.get(EMPTY_RETRY_OF):
+        if empty_answer(answer) and not checks.misfit(answer['template_fit'], template.id) \
+                and not params.get(EMPTY_RETRY_OF):
             words = _words(transcript)
             if words:
-                return _write_again(dictation, workspace, job, run, template, answer, words)
+                again = _write_again(dictation, workspace, job, run, template, answer, words, worst=worst,
+                                     ceiling=ceiling)
+                if again is not None:
+                    return again
         try:
             draft = _store_draft(dictation, run, transcript, template, answer, now)
         except Exception as exc:  # noqa: BLE001 - the answer stays in its run; the doctor may Try again or Discard

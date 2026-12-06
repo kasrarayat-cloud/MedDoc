@@ -7,13 +7,22 @@ counted as every run is, nothing is stored, the dictation stays `writing`, and O
 doctor's Write it again queues - which every guard of a send meets as it meets any write_note job; that job's own empty
 answer is stored as today (the doctor sees empty_note), and nothing more is ever sent by itself.
 
+Round 1 of D700's refutation set its edges: EMPTY is read at the sentence - an item holding no sentence prints nothing -
+and its facts are not read (NOTE_SYSTEM accounts for each word by a sentence or set_aside alone); an empty MISFIT is
+stored as today, its fit item putting the choice of note type to the doctor (V1-D-21); a write again the ceiling would
+refuse is never queued (the empty answer is stored as today); a write again that ends without an answer ends the
+dictation as any write_note does; and the guides that state the house rule name its one exception.
+
 Each test names the bad shape it fails on: an empty answer stored as the draft, written again twice, or written again
-with no record of its run's cost or of the write again; a write again of an answer holding anything, of a refusal, of an
-unreadable answer, of a max_tokens stop, or of an answer to a transcript with no word; a write again in another template
-than the one written, for another person, past the ceiling or past any other guard of a send, or queued for a dictation
-that no longer waits for its note; a doctor's Discard or Write it again that does not meet the write again as it meets
-any write_note job; a stray job or draft. Synthetic data only; nothing leaves the process (the writer is
-tests.test_dictation_stage's FakeWriter).
+with no record of its run's cost or of the write again; an answer whose items hold no sentence, or of facts alone,
+stored where an empty one is written again; a write again of an answer holding a sentence or a set-aside entry, of a
+refusal, of an unreadable answer, of a max_tokens stop, of an empty misfit, or of an answer to a transcript with no word
+(and none for a transcript of one word); a write again in another template than the one written, for another person,
+past the ceiling or past any other guard of a send, queued when the ceiling must refuse it (or not queued one unit
+inside it), or queued for a dictation that no longer waits for its note; a write again that ends without an answer and
+leaves anything but the end any write_note's has; a doctor's Discard or Write it again that does not meet the write
+again as it meets any write_note job; a stray job or draft; a guide that still says no paid request is ever sent again.
+Synthetic data only; nothing leaves the process (the writer is tests.test_dictation_stage's FakeWriter).
 """
 from __future__ import annotations
 
@@ -25,8 +34,9 @@ import time
 from decimal import Decimal
 from unittest import mock
 
+from django.conf import settings
 from django.db import connection, transaction
-from django.test import TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TransactionTestCase, override_settings
 
 from dictation import jobs as dictation_jobs
 from dictation import library, sweeps, views, worker
@@ -47,6 +57,7 @@ EMPTY = {'template_fit': {'fits': True, 'better_template': '', 'why': ''}, 'sect
          'set_aside': []}
 USAGE = {'input_tokens': 5815, 'output_tokens': 2805}  # C17B's empty answer (D700): its output almost all thinking
 MARK = 'empty_retry_of'  # the write again's own params name the run whose answer was empty
+EGD = 'gi.egd'  # the other note type a GI practice is offered beside the colonoscopy (version 2)
 
 
 def written(answer, *, stop='end_turn'):
@@ -55,7 +66,7 @@ def written(answer, *, stop='end_turn'):
 
 
 def holding(**parts):
-    """An answer holding nothing but ``parts`` (sections, set_aside or facts)."""
+    """An answer holding nothing but ``parts`` (sections, set_aside, facts or its template_fit)."""
     return {**json.loads(json.dumps(EMPTY)), **parts}
 
 
@@ -79,6 +90,12 @@ class EmptyRetryCase(StageCase):
     def state(self, dictation=None):
         found = dm.Dictation.objects.get(pk=(dictation or self.dictation).pk)
         return found.state, found.failure_kind
+
+    def retry_rows(self, dictation=None):
+        """The `dictation.note_empty_retry` audit rows of the dictation."""
+        pk = str((dictation or self.dictation).pk)
+        return [row for row in AuditEvent.objects.filter(event='dictation.note_empty_retry').order_by('id')
+                if row.data.get('dictation') == pk]
 
     def loop(self, writer, job):
         """``job`` run by lane W's loop (claimed, run, settled), the note writer ``writer``: the job's end."""
@@ -108,6 +125,20 @@ class EmptyRetryCase(StageCase):
         """Another dictation of this doctor, waiting for its note: (dictation, its confirmed transcript, its job)."""
         dictation = self.writing_dictation(replay_answers.FIXED[self.fixed])
         return dictation, self.confirm(dictation, self.fixed), self.job_for(dictation)
+
+    def assert_written_again(self, dictation, writer, outcome, answer):
+        """``outcome`` the end of the dictation's first job, its EMPTY ``answer`` written again once: nothing stored,
+        still `writing`, ONE write again queued naming the run, its audit row, one send."""
+        [run] = self.note_runs(dictation)
+        self.assertEqual((outcome.state, outcome.draft_id), (dm.DictationJob.SUCCEEDED, None))
+        self.assertEqual((self.drafts(dictation), self.state(dictation)), ([], (dm.Dictation.WRITING, '')))
+        [again] = self.queued(dictation)
+        self.assertEqual(again.params, {'template_id': self.template.id, 'template_version': self.template.version,
+                                        MARK: str(run.pk)})
+        [row] = self.retry_rows(dictation)
+        self.assertEqual((row.data['run'], row.data['sections']), (str(run.pk), len(answer['sections'])))
+        self.assertEqual(len(writer.sends), 1)
+        return again
 
 
 class TheEmptyAnswerIsWrittenAgainOnceTests(EmptyRetryCase):
@@ -184,17 +215,17 @@ class TheEmptyAnswerIsWrittenAgainOnceTests(EmptyRetryCase):
 
     def test_a_write_again_in_the_other_template_is_written_again_in_that_template(self):
         # the doctor's own Write it again as the other template (its job names it), answered empty
-        dm.DictationJob.objects.filter(pk=self.job.pk).update(params={'template_id': 'gi.egd', 'template_version': 2})
+        dm.DictationJob.objects.filter(pk=self.job.pk).update(params={'template_id': EGD, 'template_version': 2})
         self.job.refresh_from_db()
         writer = FakeWriter(self.dictation, [written(EMPTY), answered('upper_endoscopy')])
         self.assertEqual(self.loop(writer, self.job), dm.DictationJob.SUCCEEDED)
         [again] = self.queued()
         [run] = self.note_runs()
-        self.assertEqual(again.params, {'template_id': 'gi.egd', 'template_version': 2, MARK: str(run.pk)})
+        self.assertEqual(again.params, {'template_id': EGD, 'template_version': 2, MARK: str(run.pk)})
         self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)
         self.assertEqual([request.template_ref for request in writer.sends], ['gi.egd@2', 'gi.egd@2'])
         [draft] = self.drafts()
-        self.assertEqual((draft.template_id, draft.template_version), ('gi.egd', 2))
+        self.assertEqual((draft.template_id, draft.template_version), (EGD, 2))
 
     def test_an_empty_answer_with_its_sections_listed_but_no_item_is_written_again(self):
         listed = holding(sections=[{'section': key, 'items': []} for key in ('procedure', 'findings')])
@@ -204,15 +235,65 @@ class TheEmptyAnswerIsWrittenAgainOnceTests(EmptyRetryCase):
         self.assertEqual(len(self.queued()), 1)
         self.assertEqual(AuditEvent.objects.get(event='dictation.note_empty_retry').data['sections'], 2)
 
+    def test_an_answer_whose_items_hold_no_sentence_is_written_again(self):
+        # round 1 (the predicate lens): an item holding no sentence prints nothing - the checks print sentences only -
+        # so an answer whose items hold none accounts for no word, as an empty one does; stored, it got exactly the
+        # review a stored empty answer gets, with no write again. Every section of the template with one such item,
+        # and one section with two.
+        keys = [section.key for section in self.template.sections]
+        shapes = {
+            'every section': holding(sections=[{'section': key, 'items': [{'sentences': []}]} for key in keys]),
+            'one section': holding(sections=[{'section': keys[0], 'items': [{'sentences': []}, {'sentences': []}]}]),
+        }
+        for name, answer in shapes.items():
+            with self.subTest(shape=name):
+                dictation, _transcript, job = self.fresh()
+                writer = FakeWriter(dictation, [written(answer)])
+                self.assert_written_again(dictation, writer, self.run_stage(writer, job), answer)
+
+    def test_an_answer_of_facts_alone_is_written_again(self):
+        # round 1 (the predicate lens): a fact answer accounts for no word - NOTE_SYSTEM accounts for each word by a
+        # sentence or set_aside alone - and an answer of facts alone prints nothing; stored, it got the empty answer's
+        # review with no write again. Every fact of the template answered not_dictated (a finding fact for an item 1
+        # the answer does not hold), and one fact alone.
+        facts = [{'fact': fact.key, 'item': 0 if fact.scope == 'note' else 1, 'status': 'not_dictated', 'sources': [],
+                  'missing': 'Not said.'} for fact in self.template.facts]
+        shapes = {'every fact': holding(facts=facts), 'one fact': holding(facts=facts[:1])}
+        for name, answer in shapes.items():
+            with self.subTest(shape=name):
+                dictation, _transcript, job = self.fresh()
+                writer = FakeWriter(dictation, [written(answer)])
+                self.assert_written_again(dictation, writer, self.run_stage(writer, job), answer)
+
+    def test_a_one_word_transcript_answered_empty_is_written_again_once(self):
+        # round 1 (the predicate lens): a transcript of one word has words - the edge of "a transcript with words",
+        # which the 96-word fixture alone left open (any rule that counted more than one word passed)
+        dictation = self.writing_dictation(replay_answers.FIXED[self.fixed])
+        text = 'Synthetic'  # one segment holding one word
+        dm.TranscriptVersion.objects.create(dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text,
+                                            segments=[{'label': 'S1', 'text': text}], sha256=ds.sha(text),
+                                            created_by=self.user)
+        writer = FakeWriter(dictation, [written(EMPTY)])
+        self.assert_written_again(dictation, writer, self.run_stage(writer, self.job_for(dictation)), EMPTY)
+        [row] = self.retry_rows(dictation)
+        self.assertEqual(row.data['words'], 1)
+
 
 class EverythingElseIsUnchangedTests(EmptyRetryCase):
-    def test_an_answer_holding_an_item_a_set_aside_entry_or_a_fact_is_stored_as_today(self):
+    def test_an_answer_holding_a_sentence_or_a_set_aside_entry_is_stored_as_today(self):
+        held = {'sentences': [sentence('Colonoscopy.')]}
+        aside = [{'segment': 'S1', 'words': '', 'why': 'other', 'kept_as': []}]
+        facts = [{'fact': 'prep_quality', 'item': 0, 'status': 'not_dictated', 'sources': [],
+                  'missing': 'The preparation quality.'}]
         cases = {
-            'an item': holding(sections=[{'section': 'procedure', 'items': [
-                {'sentences': [sentence('Colonoscopy.')]}]}]),
-            'a set-aside entry': holding(set_aside=[{'segment': 'S1', 'words': '', 'why': 'other', 'kept_as': []}]),
-            'a fact answered': holding(facts=[{'fact': 'prep_quality', 'item': 0, 'status': 'not_dictated',
-                                               'sources': [], 'missing': 'The preparation quality.'}]),
+            'a sentence': holding(sections=[{'section': 'procedure', 'items': [held]}]),
+            'a set-aside entry': holding(set_aside=aside),
+            'a sentence beside items holding none': holding(sections=[
+                {'section': 'procedure', 'items': [{'sentences': []}, held]}, {'section': 'findings', 'items': [
+                    {'sentences': []}]}]),
+            'items holding no sentence, and a set-aside entry': holding(
+                sections=[{'section': 'procedure', 'items': [{'sentences': []}]}], set_aside=aside),
+            'facts, and a set-aside entry': holding(facts=facts, set_aside=aside),
         }
         writer = FakeWriter(self.dictation, [written(answer) for answer in cases.values()])
         for name in cases:
@@ -225,6 +306,40 @@ class EverythingElseIsUnchangedTests(EmptyRetryCase):
                 self.assertEqual(self.queued(), [])
         self.assertEqual(len(writer.sends), len(cases))
         self.assertFalse(AuditEvent.objects.filter(event='dictation.note_empty_retry').exists())
+
+    def test_an_empty_misfit_is_stored_as_today_and_its_fit_item_puts_the_note_type_to_the_doctor(self):
+        # round 1 (the state lens): written again in the note type the writer had just rejected, an empty misfit lost
+        # that judgment whenever the second answer said it fits - the review then showed no fit item and offered no
+        # other type - and the named type was refused (409 `state`) while the write again waited. A misfit is read as
+        # the review reads it (checks.misfit): stored as today, one send, review, its fit item (naming the other type
+        # the practice is offered) beside empty_note, and Write it again in that type answered at once (V1-D-21).
+        shapes = (  # (fits, better_template, the fit item's kind)
+            (False, EGD, 'other'), (True, EGD, 'other'), (False, '', 'none'), (False, self.template.id, 'none'))
+        for fits, better, kind in shapes:
+            with self.subTest(fits=fits, better_template=better):
+                dictation, _transcript, job = self.fresh()
+                answer = holding(template_fit={'fits': fits, 'better_template': better, 'why': 'Synthetic.'})
+                writer = FakeWriter(dictation, [written(answer)])
+                self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)  # run and settled by lane W
+                drafts = self.drafts(dictation)
+                self.assertEqual(len(drafts), 1, 'stored as today')
+                self.assertEqual(drafts[0].run_id, dm.DictationRun.objects.get(job=job).pk)
+                self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
+                self.assertEqual((self.queued(dictation), self.retry_rows(dictation), len(writer.sends)), ([], [], 1))
+                evaluation = compose.load(dm.Dictation.objects.get(pk=dictation.pk)).evaluation
+                self.assertEqual((evaluation.fit['misfit'], evaluation.fit['kind'], evaluation.fit['better_template']),
+                                 (True, kind, EGD if kind == 'other' else ''))
+                self.assertTrue({'fit', 'empty_note'} <= {item['kind'] for item in evaluation.open}, evaluation.open)
+                if kind == 'other':  # the doctor's choice, offered at once: Write it again as the type it names
+                    response = self.write_again(EGD, dictation)
+                    self.assertEqual(response.status_code, 200, response.content[:300])
+                    mine = dm.DictationJob.objects.get(pk=response.json()['job'])
+                    self.assertEqual(mine.params, {'template_id': EGD, 'template_version': 2})
+        # the control: a template_fit naming the template itself that fits is a fit, as the review reads it
+        dictation, _transcript, job = self.fresh()
+        answer = holding(template_fit={'fits': True, 'better_template': self.template.id, 'why': ''})
+        writer = FakeWriter(dictation, [written(answer)])
+        self.assert_written_again(dictation, writer, self.run_stage(writer, job), answer)
 
     def test_a_full_answer_a_refusal_a_max_tokens_stop_and_an_unreadable_answer_are_unchanged(self):
         cases = [
@@ -263,6 +378,16 @@ class EverythingElseIsUnchangedTests(EmptyRetryCase):
         self.assertFalse(AuditEvent.objects.filter(event='dictation.note_empty_retry').exists())
 
 
+class Dropping(FakeWriter):
+    """A FakeWriter whose second send starts and then loses its connection: an unknown outcome."""
+
+    def send(self, request):
+        if len(self.sends) == 1:
+            self.sends.append(request)
+            raise ConnectionError('synthetic: the connection dropped after the request was sent')
+        return super().send(request)
+
+
 class EveryGuardHoldsForTheWriteAgainTests(EmptyRetryCase):
     def emptied(self):
         """A fresh dictation whose first answer was empty: (dictation, the writer, its write again, claimed)."""
@@ -272,20 +397,60 @@ class EveryGuardHoldsForTheWriteAgainTests(EmptyRetryCase):
         again = self.claimed(writer, dictation)
         return dictation, writer, again
 
-    def test_the_ceiling_refuses_the_write_again_and_the_dictation_ends_as_at_the_ceiling(self):
-        speech = ds.speech_run(self.dictation, now=NOW)
+    def spend_before(self, dictation, units):
+        """The dictation's speech run counted at ``units`` (whole units of $0.00000001) before its note is written."""
+        speech = ds.speech_run(dictation, now=NOW)
+        dm.DictationRun.objects.filter(pk=speech.pk).update(cost_units=units)
+
+    def test_a_write_again_the_ceiling_would_refuse_is_never_queued_and_the_empty_answer_is_stored_as_today(self):
+        # round 1 (the state lens): queued when the ceiling must refuse it - the spend, the empty answer's cost
+        # counted, plus the worst case of this same request - the write again failed the dictation at the ceiling
+        # with no draft, and his Try again failed there again: Discard was all that was left. Now nothing is queued and
+        # the empty answer is stored as any answer is (empty_note: finish it by hand, write it again, or discard it).
         worst = note_request.worst_case_usd(5_000)
-        dm.DictationRun.objects.filter(pk=speech.pk).update(cost_units=int((Decimal(3) - worst) * UNITS))
+        self.spend_before(self.dictation, int((Decimal(3) - worst) * UNITS))
         writer = FakeWriter(self.dictation, [written(EMPTY), answered()])
         self.assertEqual(self.loop(writer, self.job), dm.DictationJob.SUCCEEDED)  # the first send fits, just
-        again = self.claimed(writer)
-        self.assertEqual(self.loop(writer, again), dm.DictationJob.FAILED)
-        again.refresh_from_db()
-        self.assertEqual(again.error, stage.ERRORS[stage.CEILING])
-        self.assertEqual(self.state(), (dm.Dictation.FAILED, stage.CEILING))
-        self.assertEqual((len(writer.sends), len(self.note_runs()), self.drafts(), self.queued()), (1, 1, [], []))
+        [run] = self.note_runs()
+        self.assertEqual(self.state(), (dm.Dictation.REVIEW, ''))
+        [draft] = self.drafts()
+        self.assertEqual(draft.run_id, run.pk)
+        self.assertIn('empty_note', [item['kind'] for item in compose.load(self.dictation).evaluation.open])
+        self.assertEqual((len(writer.sends), self.queued(), self.retry_rows()), (1, [], []))
+        with mock.patch.object(note_request, 'writer', return_value=writer):
+            self.assertIsNone(worker.claim_next(NOW))
         spent = dictation_jobs.spent_usd(self.dictation)
         self.assertGreater(spent + worst, Decimal(3))  # the empty answer's cost is what the write again could not fit
+
+    def test_the_write_again_is_queued_while_it_fits_the_ceiling_exactly_and_not_one_unit_past_it(self):
+        # the edge in whole units of $0.00000001: a spend before the note of the ceiling less the request's worst case
+        # and the empty answer's cost leaves the write again exactly room - queued, and sent (its own step 8 lets it
+        # go); one unit more and it is not queued, the empty answer stored as today
+        worst = note_request.worst_case_usd(5_000)
+        self.assertEqual(Decimal(note_request.usd_units(worst)), worst * UNITS)  # the units hold it exactly
+        edge = int(Decimal(3) * UNITS) - note_request.usd_units(worst) - note_request.usd_units(
+            pricing.cost_usd(USAGE))
+        for label, before in (('at the edge', edge), ('one unit past it', edge + 1)):
+            with self.subTest(label):
+                dictation, _transcript, job = self.fresh()
+                self.spend_before(dictation, before)
+                writer = FakeWriter(dictation, [written(EMPTY), answered()])
+                self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)
+                room = Decimal(3) - dictation_jobs.spent_usd(dictation) - worst  # what the write again would leave
+                if before == edge:
+                    self.assertEqual(room, 0)
+                    [again] = self.queued(dictation)
+                    self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)
+                    self.assertEqual((len(writer.sends), len(self.retry_rows(dictation))), (2, 1))
+                    [draft] = self.drafts(dictation)
+                    self.assertEqual(draft.run_id, dm.DictationRun.objects.get(job=again).pk)
+                else:
+                    self.assertEqual(room, -1 / UNITS)
+                    self.assertEqual((len(writer.sends), self.queued(dictation), self.retry_rows(dictation)),
+                                     (1, [], []))
+                    [draft] = self.drafts(dictation)
+                    self.assertEqual(draft.run_id, self.note_runs(dictation)[0].pk)
+                self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
 
     def test_a_hold_an_unknown_run_dictation_switched_off_the_live_gate_and_a_failed_count_each_stop_it(self):
         def done(_):
@@ -309,6 +474,45 @@ class EveryGuardHoldsForTheWriteAgainTests(EmptyRetryCase):
                 self.assertEqual((outcome.state, outcome.failure_kind), (dm.DictationJob.FAILED, kind))
                 self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, kind))
                 self.assertEqual((len(writer.sends), self.drafts(dictation)), (1, []))
+
+    def test_a_write_again_that_ends_without_an_answer_ends_the_dictation_as_any_write_note_does(self):
+        # round 1's recorded choice (the state lens): a write again that ends without an answer - its outcome unknown,
+        # a refusal, or refused at its own ceiling (its count grown past the one its queueing met) - ends the dictation
+        # as any write_note does (V1-D-9: Try again or Discard; an unknown outcome waits for an operator), not with the
+        # empty answer it replaced: the doctor's own Write it again after empty_note would have met the same end, and
+        # that answer held nothing to review. The empty answer's run stays recorded and counted.
+        worst = note_request.worst_case_usd(5_000)
+        cost = note_request.usd_units(pricing.cost_usd(USAGE))
+        endings = (  # (name, the kind it ends with, the write again's job state, Write it again's answer)
+            ('unknown', stage.UNKNOWN, dm.DictationJob.UNKNOWN, (409, 'unknown_run')),
+            ('declined', stage.DECLINED, dm.DictationJob.FAILED, (200, None)),
+            ('the ceiling', stage.CEILING, dm.DictationJob.FAILED, (200, None)),
+        )
+        for name, kind, job_state, pressed in endings:
+            with self.subTest(ending=name):
+                dictation, _transcript, job = self.fresh()
+                if name == 'unknown':
+                    writer = Dropping(dictation, [written(EMPTY)])
+                elif name == 'declined':
+                    writer = FakeWriter(dictation, [written(EMPTY), written(EMPTY, stop='refusal')])
+                else:  # exactly room for the write again at the count its queueing met, none at a larger one
+                    self.spend_before(dictation, int(Decimal(3) * UNITS) - note_request.usd_units(worst) - cost)
+                    writer = FakeWriter(dictation, [written(EMPTY), answered()])
+                self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)
+                [again] = self.queued(dictation)
+                if name == 'the ceiling':
+                    writer.counted = 6_000
+                self.assertEqual(self.loop(writer, again), job_state)
+                self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, kind))
+                self.assertEqual((self.drafts(dictation), self.queued(dictation)), ([], []))
+                self.assertEqual(len(writer.sends), 1 if name == 'the ceiling' else 2)
+                first = dm.DictationRun.objects.get(job=job)
+                self.assertEqual((first.state, first.cost_units), (dm.DictationRun.SUCCEEDED, cost))
+                response = self.write_again(self.template.id, dictation)
+                self.assertEqual((response.status_code, (response.json().get('details') or {}).get('refusal')),
+                                 pressed, response.content[:300])
+                if response.status_code == 200:  # his Try again, queued: set aside, so the next loop claims its own job
+                    dm.DictationJob.objects.filter(pk=response.json()['job']).update(state=dm.DictationJob.CANCELLED)
 
     def test_a_dictation_that_no_longer_waits_for_its_note_gets_no_write_again(self):
         reader = note_schema.read_answer
@@ -388,7 +592,7 @@ class TheDoctorsActsMeetItAsAnyWriteNoteTests(EmptyRetryCase):
         for when in ('queued', 'running'):
             if when == 'running':
                 self.assertEqual(self.claimed(writer).pk, again.pk)
-            for template in ('gi.colonoscopy', 'gi.egd'):
+            for template in ('gi.colonoscopy', EGD):
                 with self.subTest(when=when, template=template):
                     response = self.write_again(template)
                     self.assertEqual((response.status_code, response.json()['details']),
@@ -396,16 +600,46 @@ class TheDoctorsActsMeetItAsAnyWriteNoteTests(EmptyRetryCase):
                     self.assertEqual(dm.DictationJob.objects.filter(dictation=self.dictation).count(), 2)
         self.assertEqual(self.loop(writer, dm.DictationJob.objects.get(pk=again.pk)), dm.DictationJob.SUCCEEDED)
         self.assertEqual(self.state(), (dm.Dictation.REVIEW, ''))  # its empty answer stored: empty_note
-        response = self.write_again('gi.egd')
+        response = self.write_again(EGD)
         self.assertEqual(response.status_code, 200, response.content[:300])
         mine = dm.DictationJob.objects.get(pk=response.json()['job'])
-        self.assertEqual(mine.params, {'template_id': 'gi.egd', 'template_version': 2})  # his own: no mark
+        self.assertEqual(mine.params, {'template_id': EGD, 'template_version': 2})  # his own: no mark
         self.assertEqual(self.queued(), [mine])
         self.assertIsNone(compose.live_draft(dm.Dictation.objects.get(pk=self.dictation.pk)), 'its draft replaced')
         # the control: his own queued write_note meets his next press exactly so
         response = self.write_again('gi.colonoscopy')
         self.assertEqual((response.status_code, response.json()['details']), (409, {'refusal': 'state'}))
         self.assertEqual(self.queued(), [mine])
+
+
+class TheHouseRuleNamesItsOneExceptionTests(SimpleTestCase):
+    def test_every_guide_that_states_the_house_rule_names_d700s_one_exception(self):
+        """Round 1 (the money lens): ARCHITECTURE.md's Truth rule 2 - the rule the stage cites - said "No automatic
+        resend of a paid request, ever.", README.md listed "Resend a paid request automatically" under what CPT Studio
+        does not do, and dictation.note.request's parenthesis said "nothing is ever sent again automatically", while
+        the stage sends an EMPTY answer's request again once by itself. Each now names the one exception, and none
+        says the old sentence. (studio/fable/client.py's "(max_retries=0: no paid request is ever sent again
+        automatically)" is the coder's file, blob-pinned by tests.test_request_identity, and speaks of its SDK
+        client's own retries: it is left as it is.)"""
+        guides = {name: ' '.join((settings.BASE_DIR / name).read_text(encoding='utf-8').split())
+                  for name in ('ARCHITECTURE.md', 'README.md')}
+        guides['dictation.note.request'] = ' '.join(note_request.__doc__.split())
+        guides['dictation.note.stage'] = ' '.join(stage.__doc__.split())
+        for name, text in guides.items():
+            with self.subTest(guide=name):
+                self.assertNotIn('No automatic resend of a paid request, ever.', text)
+                self.assertNotIn('Resend a paid request automatically:', text)
+                self.assertNotIn('max_retries=0: nothing is ever sent again automatically)', text)
+                self.assertIn('D700', text)
+        self.assertIn("**No automatic resend of a paid request, with one exception: Dictation's (D700).**",
+                      guides['ARCHITECTURE.md'])
+        self.assertIn("The one exception: Dictation's note stage (`dictation/note/stage.py`, step 10) writes an EMPTY "
+                      'note answer again once, by itself', guides['ARCHITECTURE.md'])
+        self.assertIn("Resend a paid request automatically, with one exception: Dictation's note stage writes an EMPTY "
+                      'note answer again once, by itself, never a second time', guides['README.md'])
+        self.assertIn("the one automatic write again, of an EMPTY answer, is the stage's own job, D700",
+                      guides['dictation.note.request'])
+        self.assertIn('the house rule, ARCHITECTURE.md section 2, Truth rule 2', guides['dictation.note.stage'])
 
 
 @override_settings(DICTATION='on', NOTE_MODE='live', NOTE_AUTHORIZATION_REF=GO, DICTATION_CEILING_USD='3')
