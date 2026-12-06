@@ -647,7 +647,8 @@ class RepeatedOptionTests(TemporaryDirectoryTest):
                                                     '--reason-file', 'REASON', '--by', 'Ada Lovelace', '--by',
                                                     'Ada Lovelace'), '--by'),
                 # release 4 (round 1 of lane RL, RL-r1-0-4): app names billing's mode too
-                ('another phase', 'app', ('--coding-mode', 'disabled', '--coding-mode', 'disabled', '--billing', 'off'),
+                ('another phase', 'app', ('--coding-mode', 'disabled', '--coding-mode', 'disabled', '--billing', 'off',
+                                          '--speech-mode', 'disabled', '--note-mode', 'disabled'),  # release 4.2 (D682): and Dictation's modes
                  '--coding-mode')):
             with self.subTest(label):
                 code, record, world, door = self.main(*extra, phase=phase)

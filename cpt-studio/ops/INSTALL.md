@@ -169,7 +169,11 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   is not a problem (the coder can then only be installed disabled), but a
   sources directory that is not root 0700, or a source that is not a root 0600
   regular file, is. Corti's source is no longer required, and no other source
-  is read. Since release 2 of the admin move it also records the coupling of
+  is judged. Since release 4.2 it also reports Dictation's speech key's source
+  (`speech_source`: absent, or present and whether it is a root 0600 regular
+  file) and never fails on it: preflight gates every phase, a switch-back to a
+  release without Dictation among them, and the secrets phase refuses a bad
+  speech source by itself. Since release 2 of the admin move it also records the coupling of
   the `quillmd` vhost and `quillmd-cpt` (before or after is a baseline; any
   other state is a problem), checks admin.quillmd.com's DNS (A `147.189.172.8`
   only) and proves its HTTP-01 route (a probe file served for
@@ -198,7 +202,16 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   source `absent`. A missing source is `not provided`: the coder can then only
   be installed disabled. The receipt's `coding_credentials` names its state,
   whether its source is there and the expected key names found; no value leaves
-  the helper. Astra's `openai.env` is no longer read.
+  the helper. Astra's `openai.env` is no longer read. Then (release 4.2), in a
+  run of its own after the coder's, Dictation's speech key under the same rules:
+  `/etc/cpt-studio-provider-sources/speech-elevenlabs.env` to
+  `/etc/cpt-studio/speech-elevenlabs-credentials.env`, 10150:10150 0400, its
+  one key name `ELEVENLABS_API_KEY`; the receipt's `speech_credentials` says
+  the same of it. A missing speech source is `not provided` (`--speech-mode`
+  can then only be `disabled`). A speech source the helper refuses writes no
+  speech copy and fails the phase after the coder's copy, never before it; the
+  refusal says what was done with the coder's file. The worker alone mounts
+  the speech copy, read-only, and only with `--speech-mode live`.
 - **image** first reads the revision's migrations (with `ast`; nothing is
   imported or run) and refuses, before building anything, any migration after
   0005 that is not additive for a pair that does not know it. 0005 is the leaf
@@ -2284,10 +2297,17 @@ recomputes every state.
   specialty is provisioned with `manage provision` directly.
 - Rotating the coder's key: the owner replaces its source; remove
   `/etc/cpt-studio/anthropic-credentials.env` by hand (root), run `secrets`,
-  which copies the new source, then `app` with the same `--coding-mode` and `--billing`: the
+  which copies the new source, then `app` with the same `--coding-mode`,
+  `--billing`, `--speech-mode` and `--note-mode` (and their authorization
+  references; app refuses a line that leaves any of the four modes out): the
   running worker's mount holds the file it was started with. `secrets` refuses a
   copy that differs from its source rather than replace it.
-- A staged `.anthropic-credentials.env.new` in `/etc/cpt-studio/` from an
+- Rotating Dictation's speech key (release 4.2): the same, with
+  `speech-elevenlabs.env` and `/etc/cpt-studio/speech-elevenlabs-credentials.env`;
+  the new source must be a root 0600 regular file holding `ELEVENLABS_API_KEY`
+  once and nothing else.
+- A staged `.anthropic-credentials.env.new` or
+  `.speech-elevenlabs-credentials.env.new` in `/etc/cpt-studio/` from an
   interrupted `secrets`: delete it by hand and rerun; `secrets` refuses while one
   exists.
 

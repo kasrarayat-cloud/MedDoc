@@ -107,7 +107,7 @@ class ParticipantArgumentTests(unittest.TestCase):
         self.assertEqual((args.astra_mode, args.fable_mode), ('disabled', 'disabled'))
         self.assertEqual(self.parse('--phase', 'passages').phase, 'passages')
         # an app phase names none: its pair runs them disabled (release 4, RL-r1-0-4: it names billing's mode)
-        args = self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off')
+        args = self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off', '--speech-mode', 'disabled', '--note-mode', 'disabled')
         self.assertEqual((args.astra_mode, args.fable_mode, args.provider_mode), ('disabled', 'disabled', None))
 
     def test_refusals(self):
@@ -349,8 +349,8 @@ class ServiceMountTests(unittest.TestCase):
 class ParticipantSecretsHelperTests(TemporaryDirectoryTest):
     """H_PARTICIPANT_SECRETS executed in-process; copied_credentials() builds its parameters and mounts for real. The
     helper is read here over both participants' specs, as earlier secrets phases ran it; the Fable coding build's
-    secrets phase ran it over the coder's Anthropic file alone, and from release 4.2 runs it over that file and
-    Dictation's speech key in one run (provider_secrets, the last tests below)."""
+    secrets phase runs it over the coder's Anthropic file (coding_secrets) and, from release 4.2, in a run of its own,
+    over Dictation's speech key (speech_secrets; the last tests below)."""
 
     def setUp(self):
         super().setUp()
@@ -398,12 +398,27 @@ class ParticipantSecretsHelperTests(TemporaryDirectoryTest):
             self.assertNotIn(value, text)
         return str(caught.exception)
 
-    def provider(self, folder=None):
-        """provider_secrets through the helper run here (release 4.2: the coder's file and the speech key, one run)."""
+    def speech(self, folder=None):
+        """speech_secrets through the helper run here (release 4.2: Dictation's speech key, a run of its own)."""
         folder = folder or {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
         with mock.patch.object(install, 'helper_stat', return_value={install.PROVIDER_SOURCES: folder}), \
                 mock.patch.object(install, 'run_helper', self.helper):
-            return install.provider_secrets()
+            return install.speech_secrets()
+
+    def phase(self, folder=None):
+        """phase_secrets with the two-file set stood in for and both credential runs through the helper run here."""
+        folder = folder or {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
+        stat = {install.PROVIDER_SOURCES: folder, install.LEGACY_INTERPRETER_COPY: {'exists': False}}
+
+        def helper(body, params, **kwargs):
+            if body is install.H_ETC_DIR:
+                return {'etc_dir': 'present'}
+            if body is install.H_SECRETS:
+                return {'state': 'present', 'files': {}}
+            return self.helper(body, params, **kwargs)
+        with mock.patch.object(install, 'run_helper', helper), \
+                mock.patch.object(install, 'helper_stat', side_effect=lambda paths: {p: stat[p] for p in paths}):
+            return install.phase_secrets(SimpleNamespace())
 
     def owner(self, name):
         return self.fake.owners.get(str(self.target / name))
@@ -509,7 +524,7 @@ class ParticipantSecretsHelperTests(TemporaryDirectoryTest):
             with self.subTest(folder=folder), \
                     mock.patch.object(install, 'helper_stat', return_value={install.PROVIDER_SOURCES: folder}), \
                     mock.patch.object(install, 'run_helper') as helper, self.assertRaises(install.InstallError):
-                install.provider_secrets()
+                install.coding_secrets()
             helper.assert_not_called()
 
     def test_an_installed_copy_must_equal_its_source_with_its_owner_and_mode(self):
@@ -522,7 +537,7 @@ class ParticipantSecretsHelperTests(TemporaryDirectoryTest):
         os.chmod(self.target / 'openai-credentials.env', 0o440)
         self.assertIn('is not the 10150:10150 0400 regular file', self.refused())
 
-    def test_phase_secrets_copies_the_coders_file_and_the_speech_key_in_one_run_only_after_the_two_file_set(self):
+    def test_phase_secrets_copies_the_coders_file_then_the_speech_key_each_in_its_own_run_after_the_two_file_set(self):
         order, copied = [], []
 
         def helper(body, params, **kwargs):
@@ -533,10 +548,10 @@ class ParticipantSecretsHelperTests(TemporaryDirectoryTest):
                 self.assertEqual(params, {'app_keys': list(install.APP_ENV_KEYS), 'db_keys': list(install.DB_ENV_KEYS)})
                 return {'state': 'present', 'files': {}}
             copied.append([(entry['name'], entry['source'], entry['target']) for entry in params['participants']])
-            return {'participants': {'anthropic': {'state': 'created', 'source': 'present',
-                                                   'key_names': ['ANTHROPIC_API_KEY']},
-                                     'elevenlabs': {'state': 'created', 'source': 'present',
-                                                    'key_names': ['ELEVENLABS_API_KEY']}}}
+            name = params['participants'][0]['name']
+            return {'participants': {name: {'state': 'created', 'source': 'present',
+                                            'key_names': [{'anthropic': 'ANTHROPIC_API_KEY',
+                                                           'elevenlabs': 'ELEVENLABS_API_KEY'}[name]]}}}
         folder = {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
         for legacy, said in (({'exists': False}, 'absent'),
                              ({'exists': True, 'kind': 'file', 'uid': 10150, 'gid': 10150, 'mode': '0o400'}, 'present')):
@@ -547,13 +562,14 @@ class ParticipantSecretsHelperTests(TemporaryDirectoryTest):
                     mock.patch.object(install, 'helper_stat', side_effect=lambda paths: {p: stat[p] for p in paths}):
                 result = install.phase_secrets(SimpleNamespace())
                 self.assertEqual([body for body, _ in order],
-                                 [install.H_ETC_DIR, install.H_SECRETS, install.H_PARTICIPANT_SECRETS])
+                                 [install.H_ETC_DIR, install.H_SECRETS, install.H_PARTICIPANT_SECRETS,
+                                  install.H_PARTICIPANT_SECRETS])
                 # Corti's source is no longer mounted: the two-file set reads nothing but /etc/cpt-studio
                 self.assertEqual(order[1][1], [f'type=bind,src={install.ETC_DIR},dst=/target'])
-                # one copy run, of the coder's Anthropic file and (release 4.2) Dictation's speech key (no Astra
-                # source is read)
-                self.assertEqual(copied, [[('anthropic', 'anthropic.env', 'anthropic-credentials.env'),
-                                           ('elevenlabs', 'speech-elevenlabs.env',
+                # two copy runs: the coder's Anthropic file first, then (release 4.2) Dictation's speech key, each
+                # alone (no Astra source is read)
+                self.assertEqual(copied, [[('anthropic', 'anthropic.env', 'anthropic-credentials.env')],
+                                          [('elevenlabs', 'speech-elevenlabs.env',
                                             'speech-elevenlabs-credentials.env')]])
                 self.assertIn('coding credentials: anthropic created; speech credentials: elevenlabs created',
                               result['summary'])
@@ -577,126 +593,158 @@ class ParticipantSecretsHelperTests(TemporaryDirectoryTest):
             install.phase_secrets(SimpleNamespace())
         self.assertNotIn(install.H_PARTICIPANT_SECRETS, [body for body, _ in order])
 
-    def test_an_answer_that_does_not_say_what_was_done_with_either_file_refuses(self):
+    def test_an_answer_that_does_not_say_what_was_done_with_the_coders_file_refuses(self):
         folder = {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
-        said = {'state': 'present', 'source': 'present', 'key_names': []}
-        for answer, vendor in (({'participants': {}}, 'Anthropic'), ({'participants': {'anthropic': {}}}, 'Anthropic'),
-                               ({'participants': {'anthropic': {'state': None}}}, 'Anthropic'),
-                               ({'participants': {'elevenlabs': said}}, 'Anthropic'),
-                               ({'participants': {'anthropic': said}}, 'ElevenLabs'),
-                               ({'participants': {'anthropic': said, 'elevenlabs': {}}}, 'ElevenLabs'),
-                               ({'participants': {'anthropic': said, 'elevenlabs': {'state': 3}}}, 'ElevenLabs')):
+        for answer in ({'participants': {}}, {'participants': {'anthropic': {}}},
+                       {'participants': {'anthropic': {'state': None}}}):
             with self.subTest(answer=answer), \
                     mock.patch.object(install, 'helper_stat', return_value={install.PROVIDER_SOURCES: folder}), \
                     mock.patch.object(install, 'run_helper', return_value=answer), \
-                    self.assertRaisesRegex(install.InstallError, f'did not say what it did with the {vendor} file'):
-                install.provider_secrets()
+                    self.assertRaisesRegex(install.InstallError, 'did not say what it did with the Anthropic file'):
+                install.coding_secrets()
 
-    def test_provider_secrets_copies_both_files_once_byte_for_byte_and_reports_names_only(self):
-        # release 4.2 (D682): the coder's file and the speech key, through the real helper, in one run
-        self.source('anthropic.env', ANTHROPIC_FILE)
+    def test_speech_secrets_copies_the_key_once_byte_for_byte_and_reports_its_name_only(self):
+        # release 4.2 (D682): through the real helper, a run of its own
         self.source('speech-elevenlabs.env', ELEVENLABS_FILE)
-        report = self.provider()
-        self.assertEqual(report, {
-            'anthropic': {'state': 'created', 'source': 'present', 'key_names': ['ANTHROPIC_API_KEY']},
-            'elevenlabs': {'state': 'created', 'source': 'present', 'key_names': ['ELEVENLABS_API_KEY']}})
-        for name, data in (('anthropic-credentials.env', ANTHROPIC_FILE),
-                           ('speech-elevenlabs-credentials.env', ELEVENLABS_FILE)):
-            path = self.target / name
-            self.assertEqual(path.read_bytes(), data)
-            self.assertEqual(os.stat(path).st_mode & 0o777, 0o400)
-            self.assertEqual(self.owner(name), (install.APP_UID, install.APP_UID))
-        self.assertEqual(sorted(path.name for path in self.target.iterdir()),
-                         ['anthropic-credentials.env', 'speech-elevenlabs-credentials.env'])
-        self.assertEqual(len(self.helper_calls), 1)  # one run
-        self.assertEqual([(entry['name'], entry['source_path'], entry['target_path'], entry['required'])
-                          for entry in self.helper_calls[0]['params']['participants']],
-                         [('anthropic', install.CODER['source'], install.CODER['target'], ['ANTHROPIC_API_KEY']),
-                          ('elevenlabs', install.SPEECH['source'], install.SPEECH['target'], ['ELEVENLABS_API_KEY'])])
-        self.assertTrue(self.helper_calls[0]['sensitive'])
-        for value in (ANTHROPIC_VALUE, ELEVENLABS_VALUE):
-            self.assertNotIn(value, json.dumps(report))
-            self.assertNotIn(value, json.dumps(self.helper_calls[0]['params']))
-        again = self.provider()
-        self.assertEqual({name: entry['state'] for name, entry in again.items()},
-                         {'anthropic': 'present', 'elevenlabs': 'present'})
+        report = self.speech()
+        self.assertEqual(report, {'elevenlabs': {'state': 'created', 'source': 'present',
+                                                 'key_names': ['ELEVENLABS_API_KEY']}})
+        path = self.target / 'speech-elevenlabs-credentials.env'
+        self.assertEqual(path.read_bytes(), ELEVENLABS_FILE)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o400)
+        self.assertEqual(self.owner('speech-elevenlabs-credentials.env'), (install.APP_UID, install.APP_UID))
+        self.assertEqual(sorted(path.name for path in self.target.iterdir()), ['speech-elevenlabs-credentials.env'])
+        call = self.helper_calls[0]
+        self.assertEqual([(entry['name'], entry['source_path'], entry['target_path'], entry['required'],
+                           entry['optional']) for entry in call['params']['participants']],
+                         [('elevenlabs', install.SPEECH['source'], install.SPEECH['target'], ['ELEVENLABS_API_KEY'],
+                           [])])
+        self.assertTrue(call['sensitive'])
+        self.assertNotIn(ELEVENLABS_VALUE, json.dumps(report))
+        self.assertNotIn(ELEVENLABS_VALUE, json.dumps(call['params']))
+        self.assertEqual(self.speech()['elevenlabs']['state'], 'present')
+        self.assertEqual(path.read_bytes(), ELEVENLABS_FILE)
 
-    def test_a_missing_speech_key_leaves_it_not_provided_and_still_copies_the_coders_file(self):
-        self.source('anthropic.env', ANTHROPIC_FILE)
-        report = self.provider()
-        self.assertEqual(report['anthropic']['state'], 'created')
-        self.assertEqual(report['elevenlabs'], {'state': 'not provided', 'source': 'absent', 'key_names': []})
-        self.assertFalse((self.target / 'speech-elevenlabs-credentials.env').exists())
+    def test_speech_secrets_without_a_source_says_not_provided_and_writes_nothing(self):
+        self.source('anthropic.env', ANTHROPIC_FILE)  # the coder's source is not the speech run's to read
+        self.assertEqual(self.speech(), {'elevenlabs': {'state': 'not provided', 'source': 'absent', 'key_names': []}})
+        self.assertEqual(list(self.target.iterdir()), [])
+        self.assertEqual(self.speech({'exists': False})['elevenlabs']['state'], 'not provided')
 
-    def test_a_speech_key_the_helper_refuses_writes_neither_copy(self):
-        # one run: a speech source that is not root-only 0600 (D545 read it 0644 first) - or holds another key, or
-        # none - refuses the run, and the coder's file is not copied either; the reverse holds as well
+    def test_every_refusal_of_the_speech_key_writes_no_speech_copy(self):
         cases = {
-            'group-readable speech key': ('speech-elevenlabs.env', ELEVENLABS_FILE, 0o644, True,
-                                          'speech-elevenlabs.env is not a root-owned 0600 regular file'),
-            'speech key not owned by root': ('speech-elevenlabs.env', ELEVENLABS_FILE, 0o600, False,
-                                             'not a root-owned 0600'),
-            'no speech key name': ('speech-elevenlabs.env', b'XI_API_KEY=synthetic\n', 0o600, True,
-                                   'lacks key name(s): ELEVENLABS_API_KEY'),
-            'a speech key pasted without its name': ('speech-elevenlabs.env', ELEVENLABS_VALUE.encode() + b'\n',
-                                                     0o600, True, '1 line(s) setting no key of ELEVENLABS_API_KEY'),
-            'a repeated speech key': ('speech-elevenlabs.env', ELEVENLABS_FILE + ELEVENLABS_FILE, 0o600, True,
-                                      'sets ELEVENLABS_API_KEY more than once'),
-            'group-readable coder file': ('anthropic.env', ANTHROPIC_FILE, 0o640, True,
-                                          'anthropic.env is not a root-owned 0600 regular file'),
+            'group-readable (D545 first read it 0644)': (ELEVENLABS_FILE, 0o644, True,
+                                                         'speech-elevenlabs.env is not a root-owned 0600 regular file'),
+            'not owned by root': (ELEVENLABS_FILE, 0o600, False, 'not a root-owned 0600'),
+            'another vendor\'s key': (ANTHROPIC_FILE, 0o600, True, 'lacks key name(s): ELEVENLABS_API_KEY'),
+            'a pasted key with no name': (ELEVENLABS_VALUE.encode() + b'\n', 0o600, True,
+                                          '1 line(s) setting no key of ELEVENLABS_API_KEY'),
+            'a repeated key': (ELEVENLABS_FILE + ELEVENLABS_FILE, 0o600, True, 'sets ELEVENLABS_API_KEY more than once'),
+            'too large': (ELEVENLABS_FILE + b'#' * install.PARTICIPANT_FILE_LIMIT, 0o600, True, 'larger than'),
         }
-        for label, (name, data, mode, root, message) in cases.items():
+        for label, (data, mode, root, message) in cases.items():
             with self.subTest(label):
                 for path in self.sources.iterdir():
                     path.unlink()
-                self.source('anthropic.env', ANTHROPIC_FILE)
-                self.source('speech-elevenlabs.env', ELEVENLABS_FILE)
-                self.source(name, data, mode=mode, root=root)
-                before = sorted(path.name for path in self.target.iterdir())
+                self.source('speech-elevenlabs.env', data, mode=mode, root=root)
                 with self.assertRaises(install.InstallError) as caught:
-                    self.provider()
+                    self.speech()
                 self.assertIn(message, str(caught.exception))
-                self.assertEqual(sorted(path.name for path in self.target.iterdir()), before)  # neither copy
+                self.assertEqual(list(self.target.iterdir()), [])
                 text = str(caught.exception) + json.dumps(caught.exception.details)
-                for value in (ANTHROPIC_VALUE, ELEVENLABS_VALUE):
-                    self.assertNotIn(value, text)
+                self.assertNotIn(ELEVENLABS_VALUE, text)
+                self.assertNotIn(ANTHROPIC_VALUE, text)
 
-    def test_an_installed_speech_copy_must_equal_its_source(self):
-        self.source('anthropic.env', ANTHROPIC_FILE)
+    def test_a_speech_copy_that_differs_from_its_source_is_refused_and_kept(self):
         source = self.source('speech-elevenlabs.env', ELEVENLABS_FILE)
-        self.provider()
+        self.speech()
         source.write_bytes(ELEVENLABS_FILE.replace(b'0123', b'9999'))
         with self.assertRaises(install.InstallError) as caught:
-            self.provider()
+            self.speech()
         self.assertIn('differs from its source', str(caught.exception))
         self.assertEqual((self.target / 'speech-elevenlabs-credentials.env').read_bytes(), ELEVENLABS_FILE)
 
-    def test_preflight_names_a_source_that_is_not_root_only_and_accepts_one_that_is_absent(self):
+    def test_a_refused_speech_key_never_holds_back_the_coders_copy(self):
+        # the refutation of 9328c7a1d: one run for both let a mis-moded speech source block a coder key rotation (and
+        # with preflight, the switch-back); the coder's file is copied in its own run first, and the refusal that
+        # follows says so
+        self.source('anthropic.env', ANTHROPIC_FILE)
+        self.source('speech-elevenlabs.env', ELEVENLABS_FILE, mode=0o644)
+        with self.assertRaises(install.InstallError) as caught:
+            self.phase()
+        message = str(caught.exception)
+        self.assertIn('speech-elevenlabs.env is not a root-owned 0600 regular file', message)
+        self.assertIn("The coder's file was handled first, in its own run (coding credentials: anthropic created)",
+                      message)
+        self.assertEqual(caught.exception.details['coding_credentials'],
+                         {'anthropic': {'state': 'created', 'source': 'present', 'key_names': ['ANTHROPIC_API_KEY']}})
+        self.assertEqual(sorted(path.name for path in self.target.iterdir()), ['anthropic-credentials.env'])
+        self.assertEqual((self.target / 'anthropic-credentials.env').read_bytes(), ANTHROPIC_FILE)
+        for value in (ANTHROPIC_VALUE, ELEVENLABS_VALUE):
+            self.assertNotIn(value, message + json.dumps(caught.exception.details))
+        # placed right, the phase completes: the coder's copy present, the speech copy created
+        os.chmod(self.sources / 'speech-elevenlabs.env', 0o600)
+        result = self.phase()
+        self.assertEqual({name: entry['state'] for name, entry in
+                          {**result['coding_credentials'], **result['speech_credentials']}.items()},
+                         {'anthropic': 'present', 'elevenlabs': 'created'})
+        # and a coder's source the helper refuses stops the phase before the speech run
+        os.chmod(self.sources / 'anthropic.env', 0o640)
+        (self.target / 'speech-elevenlabs-credentials.env').unlink()
+        calls = len(self.helper_calls)
+        with self.assertRaises(install.InstallError):
+            self.phase()
+        self.assertEqual(len(self.helper_calls), calls + 1)
+        self.assertFalse((self.target / 'speech-elevenlabs-credentials.env').exists())
+
+    def test_an_answer_that_does_not_say_what_was_done_with_the_speech_key_refuses(self):
+        folder = {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
+        for answer in ({'participants': {}}, {'participants': {'elevenlabs': {}}},
+                       {'participants': {'elevenlabs': {'state': None}}},
+                       {'participants': {'anthropic': {'state': 'present', 'source': 'present', 'key_names': []}}}):
+            with self.subTest(answer=answer), \
+                    mock.patch.object(install, 'helper_stat', return_value={install.PROVIDER_SOURCES: folder}), \
+                    mock.patch.object(install, 'run_helper', return_value=answer), \
+                    self.assertRaisesRegex(install.InstallError, 'did not say what it did with the ElevenLabs file'):
+                install.speech_secrets()
+
+    def test_preflight_reports_the_speech_source_and_never_refuses_on_it(self):
+        # release 4.2: the speech key's source is reported (speech_source_state), never a problem - preflight gates
+        # the switch-back to a release without Dictation (the refutation of 9328c7a1d)
         coder, speech = install.CODER['source'], install.SPEECH['source']
-        paths = {install.PROVIDER_SOURCES: {'exists': False}, coder: {'exists': False}, speech: {'exists': False}}
-        self.assertEqual(install.provider_source_problems(paths), [])
+        folder = {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
         root_only = {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o600'}
+        for found, said in (({'exists': False}, {'path': speech, 'state': 'absent'}),
+                            (root_only, {'path': speech, 'state': 'present',
+                                         'judged': 'a root-owned 0600 regular file'}),
+                            ({**root_only, 'mode': '0o644'}, {'path': speech, 'state': 'present',
+                             'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it, and '
+                                       '--speech-mode live with it'}),
+                            ({'exists': True, 'kind': 'link', 'uid': 0, 'gid': 0, 'mode': '0o777'},
+                             {'path': speech, 'state': 'present',
+                              'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it, and '
+                                        '--speech-mode live with it'})):
+            with self.subTest(found=found):
+                paths = {install.PROVIDER_SOURCES: folder, coder: root_only, speech: found}
+                self.assertEqual(install.coding_source_problems(paths), [])
+                self.assertEqual(install.speech_source_state(paths), said)
+        self.assertEqual(install.speech_source_state({}), {'path': speech, 'state': 'not read'})
+
+    def test_preflight_names_a_coder_source_that_is_not_root_only_and_accepts_one_that_is_absent(self):
+        coder = install.CODER['source']
+        paths = {install.PROVIDER_SOURCES: {'exists': False}, coder: {'exists': False}}
+        self.assertEqual(install.coding_source_problems(paths), [])
         paths[install.PROVIDER_SOURCES] = {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
-        paths[coder] = dict(root_only)
-        self.assertEqual(install.provider_source_problems(paths), [])  # the speech key absent: nothing said
-        paths[speech] = dict(root_only)
-        self.assertEqual(install.provider_source_problems(paths), [])
+        paths[coder] = {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o600'}
+        self.assertEqual(install.coding_source_problems(paths), [])
         # an Astra source is no longer read: nothing is said of it, whatever its mode
-        self.assertEqual(install.provider_source_problems({**paths, ASTRA['source']: {
+        self.assertEqual(install.coding_source_problems({**paths, ASTRA['source']: {
             'exists': True, 'kind': 'file', 'uid': 1000, 'gid': 0, 'mode': '0o644'}}), [])
-        # release 4.2: the speech key as D545 first read it (root's, 0644) is named, as the secrets phase would refuse it
-        paths[speech] = {**root_only, 'mode': '0o644'}
-        self.assertEqual(install.provider_source_problems(paths),
-                         [f'{speech} is not a root-owned 0600 regular file'])
-        paths[speech] = {'exists': True, 'kind': 'link', 'uid': 0, 'gid': 0, 'mode': '0o777'}
-        self.assertEqual(install.provider_source_problems(paths),
-                         [f'{speech} is not a root-owned 0600 regular file'])
         paths[coder] = {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o644'}
         paths[install.PROVIDER_SOURCES] = {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o755'}
-        self.assertEqual(install.provider_source_problems(paths),
+        self.assertEqual(install.coding_source_problems(paths),
                          [f'{install.PROVIDER_SOURCES} is not a root-owned 0700 directory',
-                          f'{coder} is not a root-owned 0600 regular file',
-                          f'{speech} is not a root-owned 0600 regular file'])
+                          f'{coder} is not a root-owned 0600 regular file'])
 
 
 class CredentialScanTests(TemporaryDirectoryTest):
@@ -945,7 +993,8 @@ class NoCredentialValueLeavesTheInstallerTests(TemporaryDirectoryTest):
         try:
             code = install.main(['--phase', 'app', '--revision', REVISION, '--receipts', str(receipts),
                                  '--coding-mode', 'live', '--authorization-ref', RULING,
-                                 '--billing', 'off'])  # release 4 (RL-r1-0-4): the mode is always named
+                                 '--billing', 'off',  # release 4 (RL-r1-0-4): the mode is always named
+                                 '--speech-mode', 'disabled', '--note-mode', 'disabled'])  # release 4.2 (D682): so are Dictation's
         finally:
             for patcher in reversed(patches):
                 patcher.stop()

@@ -440,10 +440,12 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
 
 class ArgumentTests(unittest.TestCase):
     def test_the_app_phase_alone_takes_billing_and_only_a_mode(self):
-        self.assertEqual(parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'enforce').billing, 'enforce')
+        dictation = ('--speech-mode', 'disabled', '--note-mode', 'disabled')  # release 4.2 (D682): always named too
+        self.assertEqual(parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'enforce', *dictation).billing,
+                         'enforce')
         self.assertEqual(parse('--phase', 'app', '--coding-mode', 'live', '--authorization-ref', RULING, '--billing',
-                               'record').billing, 'record')
-        given = parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off')
+                               'record', *dictation).billing, 'record')
+        given = parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off', *dictation)
         self.assertEqual((given.billing, install.billing_mode(given)), ('off', 'off'))
         # round 1, RL-r1-0-4 (the plan's R4-16: an explicit mode, as --coding-mode is): an app not given --billing is
         # refused before anything runs - release 3's command line copied, the same-revision re-runs INSTALL.md names

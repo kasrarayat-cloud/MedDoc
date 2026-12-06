@@ -720,10 +720,11 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(self.parse('--phase', 'preflight').phase, 'preflight')
         # release 4 (round 1 of lane RL, RL-r1-0-4): app names billing's mode as it names the coder's
         args = self.parse('--phase', 'app', '--coding-mode', 'live', '--authorization-ref',
-                          'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md', '--billing', 'enforce')
+                          'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md', '--billing', 'enforce',
+                          '--speech-mode', 'disabled', '--note-mode', 'disabled')  # release 4.2 (D682): Dictation's modes always named
         self.assertEqual((args.coding_mode, args.provider_mode, args.billing), ('live', None, 'enforce'))
-        self.assertEqual(self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off').coding_mode,
-                         'disabled')
+        self.assertEqual(self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off',
+                                    '--speech-mode', 'disabled', '--note-mode', 'disabled').coding_mode, 'disabled')
         # release 1 (A8): the previous pair's Corti is started disabled (live is refused: no BAA), its coder as given
         args = self.parse('--phase', 'switch-back', '--provider-mode', 'disabled', '--coding-mode', 'live',
                           '--authorization-ref', 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md')
@@ -743,25 +744,29 @@ class ArgumentTests(unittest.TestCase):
         # release 4 (round 2 of lane RL, RL-r2-0-0): every app line below names --billing, so only its own guard can
         # refuse it - without it, RL-r1-0-4's '--phase app needs an explicit --billing' refused each line whatever its
         # own guard did, and these pins (exit 2 only) passed with any of those guards removed
-        self.refused('--phase', 'app', '--pfs-zip', '/x/a.zip', '--coding-mode', 'disabled', '--billing', 'off')
+        self.refused('--phase', 'app', '--pfs-zip', '/x/a.zip', '--coding-mode', 'disabled', '--billing', 'off',
+                     '--speech-mode', 'disabled', '--note-mode', 'disabled')  # release 4.2 (D682): so is Dictation's new requirement, for the same reason
         self.refused('--phase', 'reference', '--pfs-zip', '/x/a.zip')
         zips = ('--pfs-zip', '/x/a.zip', '--mue-zip', '/x/b.zip', '--pfs-retrieved-at', '2026-10-23T20:59:00Z')
         self.refused('--phase', 'reference', *zips)
         for moment in ('2026-10-23T20:59:00', 'yesterday', '2999-01-01T00:00:00Z'):
             self.refused('--phase', 'reference', *zips, '--mue-retrieved-at', moment)
-        self.refused('--phase', 'app', '--billing', 'off')  # the coding mode is always explicit
-        self.refused('--phase', 'app', '--coding-mode', 'live', '--billing', 'off')  # live needs the recorded authority
-        self.refused('--phase', 'app', '--coding-mode', 'replay', '--billing', 'off')  # never a pair replaying
+        # release 4.2 (D682): each line names Dictation's two modes too, so each is refused by its own guard
+        dictation = ('--speech-mode', 'disabled', '--note-mode', 'disabled')
+        self.refused('--phase', 'app', '--billing', 'off', *dictation)  # the coding mode is always explicit
+        self.refused('--phase', 'app', '--coding-mode', 'live', '--billing', 'off', *dictation)  # needs the authority
+        self.refused('--phase', 'app', '--coding-mode', 'replay', '--billing', 'off', *dictation)  # never replaying
         self.refused('--phase', 'app', '--coding-mode', 'disabled', '--authorization-ref', 'docs/x.md',
-                     '--billing', 'off')
+                     '--billing', 'off', *dictation)
         # the Fable coding build has no Corti: --provider-mode is a switch-back's, for the previous pair
-        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--provider-mode', 'disabled', '--billing', 'off')
+        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--provider-mode', 'disabled', '--billing', 'off',
+                     *dictation)
         self.refused('--phase', 'switch-back')
         self.refused('--phase', 'switch-back', '--provider-mode', 'live')
         # the reference is a relative repository path, held by its own sentence on an app line and a switch-back's
         # (round 2 of lane RL, RL-r2-0-0: no test anywhere held it)
         for reference in ('../outside.md', '/etc/passwd', 'docs/../../x', 'docs/x.md; rm -rf /', 'a' * 201):
-            for line in (('--phase', 'app', '--coding-mode', 'live', '--billing', 'off'),
+            for line in (('--phase', 'app', '--coding-mode', 'live', '--billing', 'off', '--speech-mode', 'disabled', '--note-mode', 'disabled'),
                          ('--phase', 'switch-back', '--provider-mode', 'disabled', '--coding-mode', 'live')):
                 with self.subTest(reference=reference, phase=line[1]):
                     self.assertIn('--authorization-ref must be a relative repository path',

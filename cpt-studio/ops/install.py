@@ -164,7 +164,8 @@ CORTI_TARGET = f'{ETC_DIR}/corti-credentials.env'
 # worker alone, for a live participant only; the web is given the path and no file, as for Corti. A missing source
 # leaves that participant disabled. Models and endpoints are the adapters' constants, never the installer's.
 # The Fable coding build drops the participants (D351): an app phase starts its pair with both disabled, and the secrets
-# phase copies the Anthropic source alone (CODER). Their entries stay for a switch-back to an earlier revision's pair,
+# phase copies the Anthropic source (CODER) and, from release 4.2, in a run of its own, Dictation's speech key (SPEECH),
+# no participant's. Their entries stay for a switch-back to an earlier revision's pair,
 # which is started with the modes its own app phase was given (--astra-mode, --fable-mode), from the copies already on
 # the host.
 PROVIDER_SOURCES = '/etc/cpt-studio-provider-sources'
@@ -230,8 +231,8 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
 # Dictation Studio's speech key (DS-21; SPEC 3.4 "Credentials", DS-D-35; lane W): ElevenLabs' key, which the owner
 # places as SPEECH['source'] (key name ELEVENLABS_API_KEY) and which the WORKER alone binds, read-only, at
 # SPEECH['mounted'] when --speech-mode is live - never the web (service_problems refuses any bind in a web), never the
-# legacy openai.env. The secrets phase copies it beside the coder's file, in one run (provider_secrets; release 4.2,
-# D682). --speech-mode live needs that copy (check_credential_files), read by the application's own loader
+# legacy openai.env. The secrets phase copies it after the coder's file, in a run of its own (speech_secrets; release
+# 4.2, D682). --speech-mode live needs that copy (check_credential_files), read by the application's own loader
 # (dictation.speech.credentials.load) in the worker's mount layout, offline, before anything changes
 # (check_credential_parsing), and a --speech-authorization-ref of its own: the coder's --authorization-ref covers no new
 # vendor (SPEC 3.4 step 2). The note writer (lane T) sends with the coder's Anthropic file (CODER), bound ONCE whether
@@ -1167,6 +1168,13 @@ def argument_problem(args) -> str:
         # so every other refusal of the line keeps its own reason.
         if args.phase == 'app' and getattr(args, 'billing', None) is None:
             return '--phase app needs an explicit --billing (off, record or enforce).'
+        # release 4.2 (D682; the refutation of 9328c7a1d): with Dictation on (DICTATION), an app line that leaves the
+        # speech and note modes out - a same-revision re-run, a later release's line copied from 4.1's - would restart
+        # the pair with Dictation's sends disabled while every switched-on practice still admits its doctors, and verify
+        # stays green; so both are always named, as the billing mode is. Asked after it, for the same reason.
+        if args.phase == 'app' and (getattr(args, 'speech_mode', None) is None
+                                    or getattr(args, 'note_mode', None) is None):
+            return '--phase app needs an explicit --speech-mode and --note-mode (each disabled or live).'
     if args.phase == 'provision':
         if not args.owner_username:
             return '--phase provision needs --owner-username.'
@@ -1953,8 +1961,8 @@ print(json.dumps(R, sort_keys=True))
 # echoed (a key pasted without its name would otherwise be printed as one). A copy is written once, byte for byte,
 # 10150:10150 0400, and read back; a copy already there must equal its source (to rotate: remove the copy by hand, run
 # the secrets phase, then the app phase, whose new worker mounts the new file). Values never leave the helper. The Fable
-# coding build ran it over the coder's Anthropic file alone; from release 4.2 the secrets phase runs it over that file
-# and Dictation's speech key, in one run (provider_secrets): the rules are the participants', kept.
+# coding build runs it over the coder's Anthropic file (coding_secrets) and, from release 4.2, in a run of its own, over
+# Dictation's speech key (speech_secrets): the rules are the participants', kept.
 H_PARTICIPANT_SECRETS = '''
 T, S = '/target', '/sources'
 EXPECTED = {'regular': True, 'uid': P['uid'], 'gid': P['uid'], 'mode': '0o400'}
@@ -2443,26 +2451,36 @@ def validate_env_text(text, keys):
         raise InstallError('A protected environment file lacks: ' + ', '.join(k for k in keys if k not in seen) + '.')
 
 
-def provider_secrets() -> dict:
-    """The Fable coder's credential (CODER) and, from release 4.2 (DECISIONS D682), Dictation's speech key (SPEECH),
-    copied in ONE run of H_PARTICIPANT_SECRETS (the participants' rules): each source, when the owner placed it, is
-    copied once into /etc/cpt-studio (10150:10150 0400), checked by key name only; a missing source leaves it 'not
-    provided', and what needs it can then only be installed disabled (--coding-mode and --note-mode live need the
-    coder's copy, --speech-mode live the speech key's: check_credential_files). One run, so a source the helper refuses
-    (one that is not a root-owned 0600 regular file, say) writes neither copy. The sources directory is mounted only
-    once it is seen to be a root-owned 0700 directory (and the helper looks again); anything else refuses with nothing
-    written. No other source is copied: the Astra (OpenAI) one is no longer read. {CODER['name']: {state, source,
-    key_names}, SPEECH['name']: the same}. An answer that does not say what was done with either file refuses
-    (DECISIONS D66: never read as "none")."""
-    copied = copied_credentials({CODER['name']: CODER, SPEECH['name']: SPEECH}, 'coding or speech')
-    entries = {}
-    for spec, vendor in ((CODER, 'Anthropic'), (SPEECH, 'ElevenLabs')):
-        entry = copied.get(spec['name']) if isinstance(copied, dict) else None
-        if not (isinstance(entry, dict) and isinstance(entry.get('state'), str)):
-            raise InstallError(f'The copy of the coding and speech credentials did not say what it did with the '
-                               f'{vendor} file.', details={'credentials': copied})
-        entries[spec['name']] = entry
-    return entries
+def coding_secrets() -> dict:
+    """The Fable coder's credential (CODER; H_PARTICIPANT_SECRETS, the participants' rules): its source, when the owner
+    placed it, is copied once into /etc/cpt-studio (10150:10150 0400), checked by key name only; a missing source leaves
+    it 'not provided', and the coder can then only be installed disabled. The sources directory is mounted only once it
+    is seen to be a root-owned 0700 directory (and the helper looks again); anything else refuses with nothing written.
+    No other source is copied: the Astra (OpenAI) one is no longer read. {CODER['name']: {state, source, key_names}}. An
+    answer that does not say what was done with the file refuses (DECISIONS D66: never read as "none")."""
+    copied = copied_credentials({CODER['name']: CODER}, 'coding')
+    entry = copied.get(CODER['name']) if isinstance(copied, dict) else None
+    if not (isinstance(entry, dict) and isinstance(entry.get('state'), str)):
+        raise InstallError("The copy of the coding credentials did not say what it did with the Anthropic file.",
+                           details={'coding_credentials': copied})
+    return {CODER['name']: entry}
+
+
+def speech_secrets() -> dict:
+    """Dictation's speech key (SPEECH; release 4.2, DECISIONS D682), copied under the coder's rules
+    (H_PARTICIPANT_SECRETS) but in a run of its own, after the coder's: its source, when the owner placed it, is copied
+    once into /etc/cpt-studio (10150:10150 0400), checked by key name only (ELEVENLABS_API_KEY); a missing source leaves
+    it 'not provided', and --speech-mode can then only be installed disabled (check_credential_files). A source the
+    helper refuses writes no speech copy, and never holds back the coder's: a speech-key problem must not block the
+    coder's copy, nor - through preflight - a switch-back to a release without Dictation (the refutation of 9328c7a1d).
+    {SPEECH['name']: {state, source, key_names}}. An answer that does not say what was done with the file refuses
+    (DECISIONS D66)."""
+    copied = copied_credentials({SPEECH['name']: SPEECH}, 'speech')
+    entry = copied.get(SPEECH['name']) if isinstance(copied, dict) else None
+    if not (isinstance(entry, dict) and isinstance(entry.get('state'), str)):
+        raise InstallError("The copy of the speech credentials did not say what it did with the ElevenLabs file.",
+                           details={'speech_credentials': copied})
+    return {SPEECH['name']: entry}
 
 
 LEGACY_COPY_NOTE = (f"{LEGACY_INTERPRETER_COPY}, the earlier Gemini interpreter's key copy, is left untouched: "
@@ -7467,22 +7485,37 @@ def undo_switch_s4(ctx, cause, *, image_id, env_bytes, plan, preflight, parked, 
 
 # --- phases ------------------------------------------------------------------------
 
-def provider_source_problems(paths) -> list:
-    """The Fable coder's source (CODER) and, from release 4.2, Dictation's speech key's (SPEECH) are each optional here -
-    preflight does not know the modes the app phase will be given, and the app phase refuses --coding-mode,
-    --note-mode or --speech-mode live without the copy it needs - but one that is there must be root-only, in a
-    root-only directory, or the secrets phase refuses it, and the other with it (HARNESS.md 8's rules; provider_secrets
-    copies both in one run). No other source is judged: the secrets phase reads no other now (Corti's and Astra's are no
-    longer read). ``paths``: helper_stat's answer for PROVIDER_SOURCES and both sources."""
+def coding_source_problems(paths) -> list:
+    """The Fable coder's source (CODER) is optional here - preflight does not know the mode the app phase will be given,
+    and the app phase refuses --coding-mode live without its copy - but one that is there must be root-only, in a
+    root-only directory, or the secrets phase refuses it (HARNESS.md 8's rules). No other source is judged: Corti's and
+    Astra's are no longer read, and Dictation's speech key's is only reported (speech_source_state). ``paths``:
+    helper_stat's answer for PROVIDER_SOURCES and CODER's source."""
     problems = []
     folder = paths[PROVIDER_SOURCES]
     if folder.get('exists') and folder != {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}:
         problems.append(f'{PROVIDER_SOURCES} is not a root-owned 0700 directory')
-    for spec in (CODER, SPEECH):
-        found = paths[spec['source']]
-        if found.get('exists') and found != {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o600'}:
-            problems.append(f'{spec["source"]} is not a root-owned 0600 regular file')
+    found = paths[CODER['source']]
+    if found.get('exists') and found != {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o600'}:
+        problems.append(f'{CODER["source"]} is not a root-owned 0600 regular file')
     return problems
+
+
+def speech_source_state(paths) -> dict:
+    """What preflight says of Dictation's speech key's source (SPEECH; release 4.2, D682): reported, NEVER a problem.
+    Preflight gates every phase - a switch-back to a release without Dictation among them - and the secrets phase
+    refuses a source that is not a root-owned 0600 regular file before it writes a speech copy (speech_secrets), so a
+    speech-key problem stops only what needs the key (the refutation of 9328c7a1d). ``paths``: helper_stat's answer.
+    {'path', 'state': 'absent' | 'present' | 'not read', and with 'present', 'judged'}."""
+    found = paths.get(SPEECH['source']) if isinstance(paths, dict) else None
+    if not isinstance(found, dict):
+        return {'path': SPEECH['source'], 'state': 'not read'}
+    if not found.get('exists'):
+        return {'path': SPEECH['source'], 'state': 'absent'}
+    root_only = found == {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o600'}
+    return {'path': SPEECH['source'], 'state': 'present',
+            'judged': 'a root-owned 0600 regular file' if root_only
+            else 'not a root-owned 0600 regular file: the secrets phase refuses it, and --speech-mode live with it'}
 
 
 def phase_preflight(ctx) -> dict:
@@ -7551,15 +7584,15 @@ def phase_preflight(ctx) -> dict:
     details['images'] = {ref: bool(inspect('image', ref)) for ref in (HELPER_IMAGE, POSTGRES_IMAGE)}
     if not all(details['images'].values()):
         problems.append('a pinned image (helper or postgres) is not present locally')
-    # the Fable coder's and (release 4.2) the speech key's sources and copies are the only credentials paths read
-    # (CODER, SPEECH; Corti's source is no longer required), and the earlier interpreter's own key copy is stat'd only
-    # to be reported (LEGACY_INTERPRETER_COPY; never a problem)
+    # the Fable coder's source and copy are the only credentials paths judged (CODER; Corti's source is no longer
+    # required); Dictation's speech key's source (release 4.2, SPEECH) and the earlier interpreter's own key copy are
+    # stat'd only to be reported (speech_source_state, LEGACY_INTERPRETER_COPY; never a problem)
     details['paths'] = helper_stat(list(dict.fromkeys([
         ETC_DIR, *LE_DIRS, ACME_CHALLENGE_DIR, PROVIDER_SOURCES, CODER['source'], CODER['target'], SPEECH['source'],
-        SPEECH['target'], LEGACY_INTERPRETER_COPY])))
-    problems += provider_source_problems(details['paths'])
+        LEGACY_INTERPRETER_COPY])))
+    problems += coding_source_problems(details['paths'])
     details['coding_source'] = 'present' if details['paths'][CODER['source']].get('exists') else 'absent'
-    details['speech_source'] = 'present' if details['paths'][SPEECH['source']].get('exists') else 'absent'
+    details['speech_source'] = speech_source_state(details['paths'])
     details['legacy_interpreter_copy'] = legacy_copy_state(details['paths'])
     details['letsencrypt'] = le_state()
     if not all(details['letsencrypt']['dirs'].values()):
@@ -7596,13 +7629,19 @@ def phase_secrets(ctx) -> dict:
     etc = run_helper(H_ETC_DIR, {}, mounts=['type=bind,src=/etc,dst=/host-etc'])
     result = run_helper(H_SECRETS, {'app_keys': list(APP_ENV_KEYS), 'db_keys': list(DB_ENV_KEYS)},
                         mounts=[f'type=bind,src={ETC_DIR},dst=/target'], sensitive=True)
-    # The Fable coder's credentials and (release 4.2, D682) Dictation's speech key, in one copy run after the set above
-    # and never part of it (CODER, SPEECH: the participants' rules). Corti's source is no longer read and Astra's no
-    # longer copied; copies an earlier install wrote are left as they are, and the earlier interpreter's own key copy is
-    # only reported.
-    copied = provider_secrets()
-    coding, speech = {CODER['name']: copied[CODER['name']]}, {SPEECH['name']: copied[SPEECH['name']]}
+    # The Fable coder's credentials, after the set above and never part of it (CODER: the participants' rules), then
+    # (release 4.2, D682) Dictation's speech key in a run of its own (SPEECH), so a speech-key refusal never holds back
+    # the coder's copy - it fails the phase after it, saying what was done with the coder's file. Corti's source is no
+    # longer read and Astra's no longer copied; copies an earlier install wrote are left as they are, and the earlier
+    # interpreter's own key copy is only reported.
+    coding = coding_secrets()
     states = ', '.join(f'{name} {entry["state"]}' for name, entry in coding.items())
+    try:
+        speech = speech_secrets()
+    except InstallError as error:
+        said = dict(error.details) if isinstance(error.details, dict) else {}
+        raise InstallError(f'{error} The coder\'s file was handled first, in its own run (coding credentials: '
+                           f'{states}).', output=error.output, details={**said, 'coding_credentials': coding}) from error
     spoken = ', '.join(f'{name} {entry["state"]}' for name, entry in speech.items())
     legacy = legacy_copy_state(helper_stat([LEGACY_INTERPRETER_COPY]))
     return {'etc_dir': etc['etc_dir'], **result, 'coding_credentials': coding, 'speech_credentials': speech,
