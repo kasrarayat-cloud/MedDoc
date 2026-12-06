@@ -558,7 +558,8 @@ class StopBoundTests(unittest.TestCase):
                 mock.patch.object(install, 'check_tree', side_effect=AssertionError('the tree was read')), \
                 mock.patch('sys.stdout', stdout):
             code = install.main(['--phase', 'app', '--revision', REVISION, '--receipts', str(receipts),
-                                 '--coding-mode', 'disabled', '--billing', 'off'])  # release 4 (RL-r1-0-4)
+                                 '--coding-mode', 'disabled', '--billing', 'off',  # release 4 (RL-r1-0-4)
+                                 '--speech-mode', 'disabled', '--note-mode', 'disabled'])  # release 4.2 (D682)
         self.assertEqual(code, 1)
         self.assertFalse(app.called)
         self.assertIn('RULED_ACT_MAX_SECS=9000 or more', stdout.getvalue())
@@ -586,7 +587,8 @@ class CodingArgumentTests(unittest.TestCase):
                       self.refused('--phase', 'app', '--coding-mode', 'disabled', '--authorization-ref', RULING))
         self.assertIn("invalid choice: 'replay'", self.refused('--phase', 'app', '--coding-mode', 'replay'))
         # release 4 (round 1 of lane RL, RL-r1-0-4): app names billing's mode as it names the coder's
-        args = self.parse('--phase', 'app', '--coding-mode', 'live', '--authorization-ref', RULING, '--billing', 'off')
+        args = self.parse('--phase', 'app', '--coding-mode', 'live', '--authorization-ref', RULING, '--billing', 'off',
+                          '--speech-mode', 'disabled', '--note-mode', 'disabled')  # release 4.2 (D682): Dictation's modes always named
         self.assertEqual((args.coding_mode, args.authorization_ref, install.coding_mode(args)), ('live', RULING, 'live'))
         for phase in ('preflight', 'secrets', 'image', 'db', 'verify', 'rollback-app', 'license-note', 'operators'):
             with self.subTest(phase=phase):

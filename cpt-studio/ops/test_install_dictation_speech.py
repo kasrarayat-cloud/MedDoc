@@ -82,7 +82,8 @@ class ArgumentTests(unittest.TestCase):
 
     def test_live_needs_its_own_authority_and_an_authority_needs_live(self):
         # release 4 (RL-r1-0-4): an app line names --billing, asked after every other refusal, so the refusals below
-        # are Dictation's own with or without it, and the line parsed whole names it
+        # are Dictation's own with or without it, and the line parsed whole names it; release 4.2 (D682): it names the
+        # speech and note modes too, asked after --billing
         app = ('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off')
         self.assertIn('--speech-mode live needs --speech-authorization-ref', refused(*app, '--speech-mode', 'live'))
         self.assertIn('--note-mode live needs --note-authorization-ref', refused(*app, '--note-mode', 'live'))
@@ -100,7 +101,16 @@ class ArgumentTests(unittest.TestCase):
         args = parse(*app, '--speech-mode', 'live', '--speech-authorization-ref', RULING, '--note-mode', 'live',
                      '--note-authorization-ref', RULING)
         self.assertEqual(install.dictation_modes(args), dictation('live', 'live'))
-        self.assertEqual(install.dictation_modes(parse(*app)), dictation())
+        self.assertEqual(install.dictation_modes(parse(*app, '--speech-mode', 'disabled', '--note-mode', 'disabled')), dictation())
+        # release 4.2 (D682; the refutation of 9328c7a1d): with Dictation on, an app line that leaves either mode out is
+        # refused - it would restart the pair with Dictation's sends off while switched-on practices admit doctors
+        for line in ((), ('--speech-mode', 'disabled'), ('--note-mode', 'disabled'),
+                     ('--speech-mode', 'live', '--speech-authorization-ref', RULING)):
+            with self.subTest(line=line):
+                self.assertIn('--phase app needs an explicit --speech-mode and --note-mode (each disabled or live)',
+                              refused(*app, *line))
+        # asked last: a line missing --billing too still names --billing first
+        self.assertIn('--phase app needs an explicit --billing', refused('--phase', 'app', '--coding-mode', 'disabled'))
         self.assertEqual(install.dictation_modes(SimpleNamespace()), dictation())  # an args object naming neither
 
     def test_the_switch_backs_earlier_pair_gets_neither_mode(self):

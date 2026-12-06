@@ -1385,7 +1385,7 @@ class PreflightTests(TemporaryDirectoryTest):
     """phase_preflight with the host stood in: the coupling invariant (either state, never another), admin.quillmd.com's
     DNS and HTTP-01 route, and a check-cotenants that honours the installer's skip."""
 
-    def run_preflight(self, *, quillmd=None, live=None, dns=None, admin_acme=True, judged=(), link=True):
+    def run_preflight(self, *, quillmd=None, live=None, dns=None, admin_acme=True, judged=(), link=True, paths=None):
         quillmd = quillmd or install.QUILLMD_VHOST_AFTER
         live = rendered(9151)['https'] if live is None else live
         dns = dns or {}
@@ -1393,9 +1393,11 @@ class PreflightTests(TemporaryDirectoryTest):
         def getaddrinfo(host, port, type=0):
             return dns.get(host, [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (install.PUBLIC_IPV4, port))])
 
-        def helper_stat(paths):
-            return {path: ({'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
-                           if path == install.PROVIDER_SOURCES else {'exists': False}) for path in paths}
+        def helper_stat(asked):
+            found = {path: ({'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}
+                            if path == install.PROVIDER_SOURCES else {'exists': False}) for path in asked}
+            found.update({path: value for path, value in (paths or {}).items() if path in found})  # a test's answers
+            return found
 
         def run_helper(body, params, **kwargs):
             return {'written': True} if body == install.H_ACME_WRITE else {'removed': True}
@@ -1427,6 +1429,24 @@ class PreflightTests(TemporaryDirectoryTest):
                 return install.phase_preflight(ctx), []
             except install.InstallError as error:
                 return error.details, error.details['problems']
+
+    def test_a_speech_source_that_is_not_root_only_is_reported_and_never_a_problem(self):
+        # release 4.2 (D682; the refutation of 9328c7a1d): preflight gates every phase - the switch-back to release 4.1,
+        # which never reads the key, among them - so the speech key's source is reported and never refuses it; the
+        # coder's source in the same state still does (the control)
+        group = {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o644'}
+        details, problems = self.run_preflight(paths={install.SPEECH['source']: group})
+        self.assertEqual(problems, [])
+        self.assertEqual(details['speech_source'], {
+            'path': install.SPEECH['source'], 'state': 'present',
+            'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it (--speech-mode live needs the installed copy)'})
+        details, problems = self.run_preflight(paths={install.SPEECH['source']: {**group, 'mode': '0o600'}})
+        self.assertEqual((problems, details['speech_source']['judged']), ([], 'a root-owned 0600 regular file'))
+        details, problems = self.run_preflight()
+        self.assertEqual((problems, details['speech_source']), ([], {'path': install.SPEECH['source'],
+                                                                      'state': 'absent'}))
+        details, problems = self.run_preflight(paths={install.CODER['source']: group})
+        self.assertEqual(problems, [f'{install.CODER["source"]} is not a root-owned 0600 regular file'])
 
     def test_either_state_of_the_coupling_invariant_is_a_baseline(self):
         details, problems = self.run_preflight()  # after the ingress: the act's second preflight

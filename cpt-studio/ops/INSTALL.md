@@ -82,13 +82,13 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | # | phase | extra arguments | changes |
 |---|---|---|---|
 | 1 | `preflight` | — | nothing (one ACME probe file written and removed) |
-| 2 | `secrets` | — | creates `/etc/cpt-studio/` and its two files, once; copies the coder's Anthropic credentials source when the owner placed it, once; an earlier `gemini.env` is reported, never touched |
+| 2 | `secrets` | — | creates `/etc/cpt-studio/` and its two files, once; copies the coder's Anthropic credentials source when the owner placed it, once, then (release 4.2) Dictation's speech key in a run of its own; an earlier `gemini.env` is reported, never touched |
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
 | 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory and swap set to 512m/512m in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
 | 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eight pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
 | 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), after `db` (its files volume: the phase refuses until it is there) and before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
-| 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
+| 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given) and `--speech-mode` and `--note-mode` (each `disabled` or `live`; release 4.2: always explicit too, refused when not given; `live` each under its own `--speech-authorization-ref` / `--note-authorization-ref`, the speech key's installed copy mounted read-only into the worker alone): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
 | 7 | `passages` | — | each committed `studio/reference/data/` file imported (`PassageSource`, `ReferencePassage`); idempotent |
@@ -169,7 +169,12 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   is not a problem (the coder can then only be installed disabled), but a
   sources directory that is not root 0700, or a source that is not a root 0600
   regular file, is. Corti's source is no longer required, and no other source
-  is read. Since release 2 of the admin move it also records the coupling of
+  is judged. Since release 4.2 it also reports Dictation's speech key's source
+  (`speech_source`: absent, or present and whether it is a root 0600 regular
+  file) and never fails on it: a switch-back to a release without Dictation,
+  which never reads the key, needs a successful preflight (and the act asks a
+  fresh one before it), the secrets phase refuses a bad speech source by itself,
+  and `app` reads only the installed copy. Since release 2 of the admin move it also records the coupling of
   the `quillmd` vhost and `quillmd-cpt` (before or after is a baseline; any
   other state is a problem), checks admin.quillmd.com's DNS (A `147.189.172.8`
   only) and proves its HTTP-01 route (a probe file served for
@@ -198,7 +203,17 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   source `absent`. A missing source is `not provided`: the coder can then only
   be installed disabled. The receipt's `coding_credentials` names its state,
   whether its source is there and the expected key names found; no value leaves
-  the helper. Astra's `openai.env` is no longer read.
+  the helper. Astra's `openai.env` is no longer read. Then (release 4.2), in a
+  run of its own after the coder's, Dictation's speech key under the same rules:
+  `/etc/cpt-studio-provider-sources/speech-elevenlabs.env` to
+  `/etc/cpt-studio/speech-elevenlabs-credentials.env`, 10150:10150 0400, its
+  one key name `ELEVENLABS_API_KEY`; the receipt's `speech_credentials` says
+  the same of it. A missing speech source writes no copy (`not provided` when
+  none is installed either); `app`'s `--speech-mode live` needs the installed
+  copy, which it reads instead of the source. A speech source the helper refuses writes no
+  speech copy and fails the phase after the coder's copy, never before it; the
+  refusal says what was done with the coder's file. The worker alone mounts
+  the speech copy, read-only, and only with `--speech-mode live`.
 - **image** first reads the revision's migrations (with `ast`; nothing is
   imported or run) and refuses, before building anything, any migration after
   0005 that is not additive for a pair that does not know it. 0005 is the leaf
@@ -1358,7 +1373,9 @@ declaration.**
    with `converter` before `app`, which refuses until a healthy converter of
    this revision runs: `preflight`, `image`, `converter`, `app` in the running
    pair's coding mode and billing mode (on the live site `--coding-mode live --authorization-ref
-   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md --billing enforce`) and under the door's
+   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md --billing enforce`) and, from release 4.2, its
+   Dictation modes (`--speech-mode` and `--note-mode` with their references, as its last `app` receipt's
+   `dictation_modes` names them) and under the door's
    ceiling (**Invocation**), `passages`, `license-note`, `verify`. `app` is the blue/green switch: nobody is signed
    out, a tab open across it is asked to reload, and coding pauses while the
    worker is handed over.
@@ -1446,6 +1463,15 @@ same-revision `app` (lane S0's contract, S0-1, names `enforce` as the mode billi
   (`serving_billing`). The receipt still says whether it was given
   (`billing.given`: always true through the command line), and the release's
   declaration names the mode its post-check holds both containers to.
+- **`app` always names `--speech-mode` and `--note-mode`** (release 4.2,
+  DECISIONS D682; the refutation of 9328c7a1d): with Dictation on (`DICTATION`),
+  an `app` line that leaves them out would restart the pair with Dictation's
+  sends disabled while every switched-on practice still admits its doctors, and
+  verify stays green - so it is refused, asked after `--billing`. Every re-run of
+  `app` this file prescribes gives the modes the serving pair runs, with their
+  references: its last `app` receipt's `dictation_modes` - except the migrating
+  `app` of a restore from an older backup, which gives `disabled` to both, as it
+  gives `--coding-mode disabled` (**Restoring the database**).
 - **Every other container runs billing `off`**: every one-shot of the app image
   (the migrate, the dispose step, `manage`, every in-image script). The two
   exceptions: `manage billing-grant` (below), whose one-shot is given the
@@ -2284,10 +2310,17 @@ recomputes every state.
   specialty is provisioned with `manage provision` directly.
 - Rotating the coder's key: the owner replaces its source; remove
   `/etc/cpt-studio/anthropic-credentials.env` by hand (root), run `secrets`,
-  which copies the new source, then `app` with the same `--coding-mode` and `--billing`: the
+  which copies the new source, then `app` with the same `--coding-mode`,
+  `--billing`, `--speech-mode` and `--note-mode` (and their authorization
+  references; app refuses a line that leaves any of the four modes out): the
   running worker's mount holds the file it was started with. `secrets` refuses a
   copy that differs from its source rather than replace it.
-- A staged `.anthropic-credentials.env.new` in `/etc/cpt-studio/` from an
+- Rotating Dictation's speech key (release 4.2): the same, with
+  `speech-elevenlabs.env` and `/etc/cpt-studio/speech-elevenlabs-credentials.env`;
+  the new source must be a root 0600 regular file holding `ELEVENLABS_API_KEY`
+  once and nothing else.
+- A staged `.anthropic-credentials.env.new` or
+  `.speech-elevenlabs-credentials.env.new` in `/etc/cpt-studio/` from an
   interrupted `secrets`: delete it by hand and rerun; `secrets` refuses while one
   exists.
 
@@ -2467,7 +2500,8 @@ serves both kinds of host (refutation round 3, installer-0):
    revision must have disposal); with no pair at all the replay runs too,
    since nothing serves.
 5. Start a pair. On the serving host rerun `app` with the `--coding-mode` (and
-   `--authorization-ref`) and the `--billing` it was installed with - with its web stopped, `app`
+   `--authorization-ref`), the `--billing` and (release 4.2) the `--speech-mode` and `--note-mode` (and
+   their references) it was installed with - its last `app` receipt's `dictation_modes` - with its web stopped, `app`
    replaces the pair on the port the vhost names - or start the stopped pair
    as root: `docker start cpt-studio-web cpt-studio-worker`. On a fresh
    server, `app`, and only then `http-vhost`, `cert` and `ingress`, in that
@@ -2478,7 +2512,8 @@ serves both kinds of host (refutation round 3, installer-0):
 A backup from before this revision's migrations (the dump taken before an
 install) is replayed onto only once it is migrated, and only `app` migrates:
 `migrate --check` refuses the replay until then. Run that `app` with
-`--coding-mode disabled`, so its worker sends nothing (and the `--billing` the site runs), then stop the pair at
+`--coding-mode disabled`, `--speech-mode disabled` and `--note-mode disabled`, so its worker sends nothing
+(Dictation's worker claims queued dictation work by itself; release 4.2) (and the `--billing` the site runs), then stop the pair at
 once as in step 1 and go on from step 3; on the serving host its web serves
 the restored copy in between (**Known limits**). The ledger's MAC is keyed by the
 application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
@@ -2800,7 +2835,7 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   only by `app`, which starts the pair: on the serving host its web serves the
   restored copy - the documents the ledger destroyed among them - from that
   `app` until the pair is stopped for the replay (with `--coding-mode
-  disabled` nothing is sent), while on a fresh server nothing is served before
+  disabled`, and from release 4.2 `--speech-mode disabled --note-mode disabled`, nothing is sent), while on a fresh server nothing is served before
   `ingress` (**Restoring the database**).
 - A refusal that quotes the re-grant approval line (`Approved: --regrant
   <name>`) inside a fence or a quote the installer's reader does not take for
