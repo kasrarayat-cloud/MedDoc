@@ -207,6 +207,8 @@ EVENT_LABELS = {
     'dictation.note_counting': 'Dictated note: token count requested',
     'dictation.note_sending': 'Dictated note: request sent',
     'dictation.note_finished': 'Dictated note: request ended',
+    # D700: the writer answered an empty note, and the stage asked it once more by itself (dictation.note.stage)
+    'dictation.note_empty_retry': 'Dictated note: empty answer, written again once',
     'dictation.note_edited': 'Dictated note edited',
     # D609: the check of the fixed lines the doctor chose, before Sign (dictation.note.linecheck), ids and counts only
     'dictation.lines_check_requested': 'Dictated note: check of the chosen lines requested',

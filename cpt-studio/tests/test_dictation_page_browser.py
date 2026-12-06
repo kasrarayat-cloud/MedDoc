@@ -291,7 +291,8 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
 
     # --- D644 (the D640 re-check): D640R-1 in Chromium - two notes on Orthopedic Surgery's arthroscopy type reach review
-    # by lane T's real stage (a misfit naming Colonoscopy, and an empty note; the writer a stand-in answering each), the
+    # by lane T's real stage (a misfit naming Colonoscopy, and an empty note - since D700 after the stage's one write
+    # again, answered empty too; the writer a stand-in answering each), the
     # operator removes the specialty, and a fresh page load offers Write it again in the note's own type on both - the
     # misfit's answered 200 - and never another type of the removed specialty. Failing first on 25a489eb
     # (laneINT2/d640/ff2): no own-type button was drawn.
@@ -348,8 +349,13 @@ class PageBrowserTests(walk.DictationWalkTests):
                 job = worker.claim_next()
                 self.assertEqual(job.dictation_id, dictation.pk)
                 worker.run_job(job)
+                if not misfit:  # D700: the empty answer's one write again, claimed and run as any write_note job
+                    again = worker.claim_next()
+                    self.assertEqual(again.dictation_id, dictation.pk)
+                    worker.run_job(again)
             dictation.refresh_from_db()
-            self.assertEqual((writer.sends, dictation.state), (1, dm.Dictation.REVIEW), dictation.failure_kind)
+            self.assertEqual((writer.sends, dictation.state), (1 if misfit else 2, dm.Dictation.REVIEW),
+                             dictation.failure_kind)
             return dictation
         misfit, empty = in_review(True), in_review(False)
         self.assertEqual(specialty.change(workspace(), specialty.REMOVE, ortho), [])

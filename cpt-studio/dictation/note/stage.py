@@ -1,7 +1,9 @@
 """The write_note stage (lane T, T2; BUILD-PLAN 2.2 and 2.4; SPEC 3.6; DS-22; V1-D-9, V1-D-22, V1-D-23; DS-D-11, -12).
 
 write_note(job, *, now) is called by lane W's dictation loop for a claimed `write_note` DictationJob. One call sends at
-most once, and nothing is ever sent again automatically (SPEC 3.6; the house rule, ARCHITECTURE.md). In order:
+most once, and nothing is ever sent again automatically (SPEC 3.6; the house rule, ARCHITECTURE.md) - with one narrow
+exception, D700's (step 10): an EMPTY answer for words the doctor dictated is written again once, by a write_note job
+the stage queues itself, never a second time. In order:
 
 1. The dictation still waits for its note (state `writing`), the job is its own doctor's, and Dictation is on for him
    (dictation.access.on_for, read now). Otherwise nothing is written or sent.
@@ -27,6 +29,20 @@ most once, and nothing is ever sent again automatically (SPEC 3.6; the house rul
     older draft replaced), the dictation to `review`, in one transaction. An unreadable answer (N1), a refusal, a
     max_tokens stop, the ceiling and every definite failure end the dictation `failed` with the kind V1-D-9's Try again
     or Discard reads; an unknown outcome waits for an operator.
+    D700, the house rule's one exception: a succeeded answer that is EMPTY (empty_answer: no item in any section,
+    nothing set aside, no fact answered) for a confirmed transcript with words is not stored - unless this job is
+    itself that write again. Its run stays recorded as every run is (its cost counted against the dictation's spend and
+    DICTATION_CEILING_USD), the dictation stays `writing`, and under the dictation's lock ONE write_note job is queued -
+    exactly what the doctor's Write it again queues (dictation.views_note.write_again: his job, in the template this one
+    wrote in) - its params naming the empty run (EMPTY_RETRY_OF), with an audit row of its own,
+    `dictation.note_empty_retry`. That job meets every guard of a send as any write_note job does (steps 1-9: on_for,
+    the template, holds, unknown runs, the live gate, the free count, the ceiling, the lock), and the doctor's Discard
+    wins over it as over any; its own empty answer is stored as any answer is, so the doctor sees empty_note (Write it
+    again, or discard it). Why: on 2026-12-06 two of seven live notes were valid but empty for perfectly heard short
+    dictations, the writer's output almost all thinking - against its own instructions (dictation.note.prompt
+    NOTE_SYSTEM: account for every word; say for each fact whether the dictation states it) - and one Write it again
+    gave a full note for the same request. Nothing forces content (no schema minimum: forcing it could push the writer
+    to invent).
 
 Returns a NoteOutcome, which lane W's loop settles the job with (its `state` is DictationJob's terminal state). Every
 record it writes - DictationJob.error words, the audit rows, the log lines - holds ids, kinds, states, counts and
@@ -53,6 +69,7 @@ from studio.models import Membership
 from dictation import access, library
 from dictation import jobs as dictation_jobs
 from dictation.models import (Dictation, DictationHold, DictationJob, DictationRun, NoteDraft, TranscriptVersion)
+from dictation.note import checks
 from dictation.note import request as note_request
 from dictation.note import schema as note_schema
 
@@ -80,6 +97,9 @@ UNRECORDED = ('The answer arrived but its outcome could not be recorded (logged)
 UNSENT_RESERVATION = 'Nothing was sent: the stage stopped after reserving this note run and before sending it.'
 # The run outcomes a dictation's failed note reads: studio.fable's kinds, imported, never copied (SPEC 3.6 Failures).
 OUTCOME_KINDS = frozenset({DECLINED, TOO_LONG, BUSY, HOLD, FAILED, UNKNOWN, UNAVAILABLE})
+# D700: the params key of the write_note job step 10 queues after an empty answer, naming the empty run; a job that
+# holds it is that write again, whose own empty answer is stored as any answer is (never written again by itself)
+EMPTY_RETRY_OF = 'empty_retry_of'
 
 
 @dataclass(frozen=True)
@@ -236,6 +256,50 @@ def _store_draft(dictation, run, transcript, template, answer, now):
     return draft
 
 
+def empty_answer(answer) -> bool:
+    """D700: whether a stored answer (lane N's read_answer) holds nothing - no item in any section, nothing set aside,
+    no fact answered - whatever its template_fit says. Step 10's one reading of an empty answer."""
+    return (not any(section['items'] for section in answer['sections']) and not answer['set_aside']
+            and not answer['facts'])
+
+
+def _words(transcript) -> int:
+    """How many words the confirmed transcript holds, read from the segments its request was built from (step 7): a
+    token of punctuation only has no word's key (dictation.note.checks.word_key) and is none."""
+    try:
+        texts = note_request.segment_texts(transcript.segments)
+    except note_request.RequestRefused:  # not reached: step 7 built the request from these very segments
+        return 0
+    return sum(1 for text in texts for token in text.split() if checks.word_key(token))
+
+
+def _write_again(dictation, workspace, job, run, template, answer, words) -> NoteOutcome:
+    """D700 (step 10): the one write again of ``run``'s EMPTY answer, in one transaction under the dictation's lock
+    while it still waits for its note: ONE write_note job queued as the doctor's Write it again queues one (his, in
+    the template ``run`` was written in), its params naming ``run`` (EMPTY_RETRY_OF), and its audit row (ids, counts
+    and hashes only). Nothing is stored and the dictation stays `writing`; nothing is queued when it no longer
+    waits."""
+    try:
+        with transaction.atomic():
+            locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
+            if locked is None or locked.state != Dictation.WRITING:
+                return NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=NOT_WAITING)
+            again = DictationJob.objects.create(
+                dictation=locked, kind=DictationJob.WRITE_NOTE, requested_by_id=job.requested_by_id,
+                params={'template_id': template.id, 'template_version': template.version, EMPTY_RETRY_OF: str(run.pk)})
+            audit.record(workspace, 'dictation.note_empty_retry', dictation=str(locked.pk), job=str(job.pk),
+                         run=str(run.pk), retry_job=str(again.pk), template=template.id, version=template.version,
+                         words=words, sections=len(answer['sections']),
+                         answer_sha256=_sha256(note_request.canonical(answer)))
+    except Exception as exc:  # noqa: BLE001 - the answer stays in its run; the doctor may Try again or Discard
+        log.error('dictation %s: the write again of note run %s could not be queued (%s)', dictation.pk, run.pk,
+                  type(exc).__name__)
+        return _failed(dictation, FAILED, run=run)
+    log.info('dictation %s: note run %s answered an empty note; it is written again once (job %s)', dictation.pk,
+             run.pk, again.pk)
+    return NoteOutcome(state=DictationJob.SUCCEEDED, run_id=str(run.pk))
+
+
 def write_note(job, *, now):
     """Run one write_note job at ``now`` (an injected aware datetime); the NoteOutcome lane W's loop settles the job
     with (see the module)."""
@@ -379,6 +443,12 @@ def write_note(job, *, now):
                 answer = None
         if not isinstance(answer, dict):
             return _failed(dictation, UNREADABLE, run=run)
+        # D700: an empty answer for words the doctor dictated is written again once, by itself - never a second time
+        params = job.params if isinstance(job.params, dict) else {}
+        if empty_answer(answer) and not params.get(EMPTY_RETRY_OF):
+            words = _words(transcript)
+            if words:
+                return _write_again(dictation, workspace, job, run, template, answer, words)
         try:
             draft = _store_draft(dictation, run, transcript, template, answer, now)
         except Exception as exc:  # noqa: BLE001 - the answer stays in its run; the doctor may Try again or Discard
