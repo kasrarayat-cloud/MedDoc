@@ -211,6 +211,8 @@ class MarkTests(TestCase):
             'member.bundle_download', 'ops.list', 'ops.workspace', 'ops.spending', 'ops.activity', 'ops.detail',
             'ops.content_open', 'ops.original', 'ops.reads',
             # release 4 (lane S0; lane BS's views record them)
-            'member.billing', 'member.billing_download', 'ops.billing', 'ops.billing_account', 'ops.billing_export'})
+            'member.billing', 'member.billing_download', 'ops.billing', 'ops.billing_account', 'ops.billing_export',
+            # Dictation Studio (DS-13, SPEC 3.10): a doctor's own dictations
+            'dictation.list', 'dictation.detail', 'dictation.audio', 'dictation.file'})
         self.assertTrue(all(len(kind) <= models.AccessRecord._meta.get_field('view').max_length
                             for kind in read_audit.VIEW_KINDS))

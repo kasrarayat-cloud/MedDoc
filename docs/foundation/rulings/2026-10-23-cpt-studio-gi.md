@@ -9389,3 +9389,1732 @@ build's BUILD.md, REPAIR-1, "For the lead to tell"), and they are appended here 
   ops/INSTALL.md says, they are decided again from the reads already paid for and stop when those reads named another
   specialty or could not tell, and a read is sent again only as anywhere else (one of unknown outcome that an operator
   has since reconciled, or every read when the practice's specialties changed meanwhile).
+
+### Owner direction, 2026-11-26 (799ffbc5) — our own dictation software; a report on the best workflow and voice models first — DECISIONS D439
+
+D439 — 2026-11-26T19:57:22Z — OWNER DIRECTION: our own dictation software; a report on the best workflow and voice models first (session 799ffbc5), verbatim
+
+> but we probably need to have dictation software we need to have our software dictation i want you to report back to me the best work flow for dictation which bring us less msitakes with advacne hearing i want to use best models liek fable but for voice idk which one is same as fable power i want you to tell and reprot me back for dictation please let me know
+  - Read as: after D437/D438's answer he leans to CPT Studio having its own dictation (a product direction, class a,
+    his), and asks first for a report: the workflow with the fewest mistakes, and which speech models are the best
+    (the "Fable" of voice). Applied: a research report now (a workflow: public sources fetched fresh, the repository's
+    own dictation pipeline in QuillMD's rebuild read only, no provider call, no paid test, no live data); no build
+    starts until he has the report. Any paid accuracy test of speech services is money (class d): proposed in the
+    report with its cost, run only with his go, one pair at a time (2026-11-15 rule). The CommandHealth connection
+    (D429, D438) stays open beside it.
+
+(Copied from the host decision log, DECISIONS.md, lines 20710-20718, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner direction, 2026-11-26 (799ffbc5) — build dictation from scratch; no QuillMD code — DECISIONS D440
+
+D440 — 2026-11-26T20:02:35Z — OWNER DIRECTION: build dictation from scratch; no QuillMD code (session 799ffbc5), verbatim
+
+> Forget about quillmd recording we build from scratch ground again that was disaster we dont use that codes anymore
+  - Read as: CPT Studio's own dictation (D439) is built from scratch inside CPT Studio; nothing from QuillMD (its
+    recording, transcription or note code) is reused or proposed. Supersedes, on this point only, the session's
+    answers under D437 (2) and D438 that named QuillMD's pipeline as a starting point; those entries keep their text.
+  - Applied: the research workflow wf_0e757b7b-20c was stopped about three minutes in, before any researcher had
+    returned, and relaunched as wf_cf870e2e-fc5 with the rule in every brief: its code reader now reads only
+    cpt-studio/ (how a text document enters, the page's headers for a microphone, the outside-service pattern, storage).
+  - D439 applied 2026-11-26 ~21:05Z: the report was delivered (/home/claude/dictation-research-20261126/
+    REPORT-final-from-workflow.md); the owner was asked once, in one batch: vendor accounts for a synthetic test with a
+    spending cap (class d), how long a dictation's audio is kept after the doctor confirms (class d, deletion of data),
+    and the order against release 3 (class a). Decided by the session under D422 and told, not asked: first version
+    records then transcribes (no live words), no AI rewriting of the transcript, one engine chosen by our own test,
+    key-term hints tested both ways and kept only if they measure better, the dictation page a separate module outside
+    app.js's size budget, and an active recording counts as activity for the idle sign-out within the session cap.
+
+(Copied from the host decision log, DECISIONS.md, lines 20720-20734, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner direction, 2026-11-26 (799ffbc5) — dictation is a separate QuillMD product; agents make the document, not a coded engine — DECISIONS D441
+
+D441 — 2026-11-26T21:53:27Z — OWNER DIRECTION: dictation is a separate QuillMD product; agents make the document, not a coded engine (session 799ffbc5), verbatim
+
+> for dictation i wanna be seperate product under name of the QuillMD like DIC Studio or DICTAiton Studio also after the doctor Finishend how would our agent create a file word or pdf and put the docotrso isntrutctres in it? like how does command helath or company liek this manage this situtaion? because i dotn want to build an old engine by coding which wil ltake like mroea than a year and getting glicthc constantl;y i wanna let agnets handle the stuff either fable or Grok bot ot dor or claude agent so what is your think?
+  - Read as (class a, his): the dictation (D439) is its own product under the QuillMD name (his name ideas: "DIC
+    Studio", "Dictation Studio"), not a part of CPT Studio; built from scratch (D440 stands: no old QuillMD code).
+    Supersedes, on where it lives, D439/D440's "inside CPT Studio". The note is written by the AI from the doctor's own
+    instructions; no rule-based template engine (his "old engine by coding"). Asked for the session's opinion: given
+    in the reply (Fable through the plain Messages API writes the note from the confirmed transcript and the doctor's
+    one-time instructions, only from what was dictated, gaps shown not filled; our server renders Word and PDF with a
+    small fixed layout; Anthropic's file-making features are not HIPAA-eligible: Agent Skills, code execution, the
+    Files API and Managed Agents answer 400 for a HIPAA organization (platform.claude.com api-and-data-retention,
+    fetched 2026-11-26); one model vendor, one BAA; Grok not recommended).
+
+(Copied from the host decision log, DECISIONS.md, lines 20736-20746, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner proposal, agreed, 2026-11-26 (799ffbc5) — our own template library per specialty; no doctor uploads in the product — DECISIONS D442
+
+D442 — 2026-11-26T22:01:29Z — OWNER PROPOSAL, agreed: our own template library per specialty; no doctor uploads in the product (session 799ffbc5), verbatim
+
+> i just worried about the part like docotr uplaod their own files we had this before and it was disaster i diont want to stucked init and i also want to make evberything autoamtic with fable or ai agents what solution we have for Word or pdf style like doctors wants to uplaod it or its better to make liek top 10 wod or pdf for each medical category so we force doctors to use ours either if they have their own i can get it and make them edibale and then use it right? what do you sduggest?
+  - Read as his proposal (class a) with a request for the session's view; the session agreed in the reply: Dictation
+    Studio offers only QuillMD's own templates, per specialty (GI first: colonoscopy, upper endoscopy, flexible
+    sigmoidoscopy, consult, letters); a doctor customises by settings (letterhead, logo, signature, section order,
+    optional sections, approved wording), never by uploading a file; a doctor's own form is rebuilt by QuillMD as one of
+    its templates, offline, checked with made-up notes, then given to his account. Everything after the dictation is
+    automatic (Fable picks or the doctor taps the template, fills its sections only from what was said, flags missing
+    coding-critical facts before signing; PDF and Word printed by our own renderer; the note sent to CPT Studio).
+
+(Copied from the host decision log, DECISIONS.md, lines 20748-20756, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner question, 2026-11-26 (799ffbc5) — how to make a template library most doctors are happy with — DECISIONS D443
+
+D443 — 2026-11-26T22:05:57Z — OWNER QUESTION: how to make a template library most doctors are happy with (session 799ffbc5), verbatim
+
+> how could you a tempalte library which make msot of the doctors happy?
+  - A question, no decision. Answered with a plan for Dictation Studio's library (D442): build each GI template on the
+    national standard (ASGE's Minimal Standard Terminology and the ASGE/ACG quality indicators, the base GI report
+    software uses); make each template complete for coding; a personal settings layer; the AI offering a doctor's
+    repeated edits as his defaults, applied only on his yes; a pilot with 3-5 GI doctors on made-up dictations before
+    launch; measure notes signed without edits; start with about six GI templates.
+
+(Copied from the host decision log, DECISIONS.md, lines 20758-20764, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner question, 2026-11-26 (799ffbc5) — is a Dictation Studio worth it? — DECISIONS D444
+
+D444 — 2026-11-26T22:08:48Z — OWNER QUESTION: is a Dictation Studio worth it? (session 799ffbc5), verbatim
+
+> do you think its worth it to have a dictation studio? i belive its competition era so as long as i can product all the stuff and let ppl and doctr use mine and if they become happy i earn ea lot but idk what is your opinion?
+  - A question for the session's opinion, no decision. Answered: worth it as GI's front door to CPT Studio ("talk once,
+    get the note and the codes"), not as a general dictation product against large incumbents; real patients (the BAA
+    and release 1b's security items) are what turns either product into revenue, so they come first; validate price
+    with the doctor who tested CPT Studio and a few GI practices before building past a first version.
+
+(Copied from the host decision log, DECISIONS.md, lines 20766-20771, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner direction, 2026-11-26 (799ffbc5) — one simple full package (note -> PDF and Word -> CPT coding), EMR connection later — DECISIONS D445
+
+D445 — 2026-11-26T22:13:48Z — OWNER DIRECTION: one simple full package (note -> PDF and Word -> CPT coding), EMR connection later (session 799ffbc5), verbatim
+
+> i already approve fro cpt from doctors they literally told me it was 100 accurate but the real headche is comand helath i want doctors use our stuido like a real medical studio and i want have somethign simple really simple like get a note turn into pdf and word and it goes to cpt for coding and they have full package also they have emr acht called we have to connect that as well later to move the stuff in their emr or what ever they have what is your opinion?
+  - Read as (class a, his): Dictation Studio replaces the need for CommandHealth for doctors who use it: a dictated note
+    becomes PDF and Word and goes to CPT Studio for coding automatically, one simple package; the doctors' EMR is
+    connected later so notes and codes move into it. The EMR's name is unclear in his words ("acht"): asked once.
+    Session's opinion given: agreed; the doctor's screen stays three steps (dictate, review, sign); the EMR link needs
+    the EMR's partner program and real-patient readiness first (BAA, release 1b's security items, patient matching
+    from the EMR's schedule); until then the files are downloaded and filed by the practice.
+
+(Copied from the host decision log, DECISIONS.md, lines 20773-20780, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner question, 2026-11-26 (799ffbc5) — dictation under CPT Studio or its own studio? — DECISIONS D446
+
+D446 — 2026-11-26T22:18:22Z — OWNER QUESTION: dictation under CPT Studio or its own studio? (session 799ffbc5), verbatim
+
+> Dictaiton should be under the CPT stuido or its better to have their own studio?
+  - A question reopening D441's "separate product". Session's recommendation in the reply: one app, two studios: build
+    Dictation Studio inside CPT Studio's platform (one login, its accounts, security, read records, encryption, BAA
+    flow, installer and switch-back), shown as its own "Dictation Studio" tab and brand, switched on per practice and
+    priced on its own; a separate app would rebuild all of that and double what must be secured and audited. Planned
+    this way unless he says otherwise; D441's brand (QuillMD) and D440 (no old QuillMD code) stand.
+
+(Copied from the host decision log, DECISIONS.md, lines 20782-20788, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner direction, 2026-11-26 (799ffbc5) — start Dictation Studio now — DECISIONS D447
+
+D447 — 2026-11-26T22:26:01Z — OWNER DIRECTION: start Dictation Studio now (session 799ffbc5), verbatim
+
+> ok perfect then lets also strat the Dictation as well
+  - Read as: he accepts D446's plan (one app, two studios: Dictation Studio inside CPT Studio's platform as its own
+    tab and brand) and asks to start now, beside release 2, Excel 2.1 and release 3 (answers D439's "order" question:
+    now). Applied: the design starts (a workflow; code and public documents read only; no provider call; synthetic
+    data only). Not read as approval of money or accounts (class d): the speech-vendor accounts and the paid accuracy
+    test still wait for his explicit go, so the design uses a fake speech service in every test; the audio-keeping
+    window (class d) is a setting with a short default until he names it.
+
+(Copied from the host decision log, DECISIONS.md, lines 20790-20797, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner decision, 2026-11-26 (799ffbc5) — ElevenLabs, its best and newest model; the key to be stored by him; how long to keep data — DECISIONS D448
+
+D448 — 2026-11-26T22:32:10Z — OWNER DECISION: ElevenLabs, its best and newest model; the key to be stored by him; how long to keep data (session 799ffbc5), verbatim
+
+> we will use the best and newset model of elevnlab jsut give me the code to store the key for ya and also how many days for keeping data honestly dont know what strantd and hippa tells? later we probaslbly have to get a storage as well but for now how man ydays we keep idk check what is strnatdd and what hippa says
+  - Read as (class a and d, his): the speech vendor is ElevenLabs. Its docs (read 2026-11-26) name Scribe v3 the newest
+    and most accurate model for recorded audio and Scribe v2 Medical its medical fine-tune (model_id scribe_v2_medical)
+    on the same endpoint; both are measured on our synthetic GI dictations and the better is kept. His storing a key for
+    this use is read as his go for the paid accuracy test on synthetic dictations only, one pair at a time, cap $15
+    in all (speech fees about $0.20-0.40 an hour of audio). He stores the key himself on the host, by a command that
+    never shows it (given in the reply): /home/claude/.cpt-studio-elevenlabs/elevenlabs.key, mode 0600, owner claude;
+    no session opens or prints it; code reads it by path only. The BAA (ElevenLabs: enterprise contract with Zero
+    Retention Mode) comes before real patients.
+  - Retention, recommended in the reply (HHS FAQ 580: the Privacy Rule sets no medical-record retention period; state
+    law does, and PHI must be safeguarded for as long as it is kept; HIPAA's own documentation is kept 6 years, 45 CFR
+    164.316(b)(2)): audio deleted automatically 30 days after the doctor signs, never used for training; the transcript
+    and signed note kept while the practice is a customer (the official medical record is the practice's), exported then
+    deleted when it leaves, as the BAA requires; activity records 6 years. Set as the defaults; he may change them.
+  - D448 follow-up, 2026-11-26 22:36:19Z (the file's own time): the owner stored the key. Checked by metadata only
+    (stat, never opened): /home/claude/.cpt-studio-elevenlabs/ claude 700; elevenlabs.key claude 600, 52 bytes.
+
+(Copied from the host decision log, DECISIONS.md, lines 20799-20815, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner request, 2026-11-27 (799ffbc5) — computer voices instead of reading the scripts — DECISIONS D449
+
+D449 — 2026-11-27T00:26:59Z — OWNER REQUEST: computer voices instead of reading the scripts (session 799ffbc5), verbatim
+
+> honestly its hard to read this cause i dont know how to pronunce some of them is there any alternative way we can try liek using agent to talk?
+  - Read as: make the test audio with ElevenLabs' computer voices (text-to-speech), inside D448's approved test and its
+    $15 cap (synthetic scripts only; one pair at a time; the lead runs every paid call; the key read by path only).
+    Three voices, plus noisy-room and phone-quality copies, to be less clean than a studio voice. Told plainly: computer
+    voices are clearer than doctors, so the error rates will look better than real life; the test compares the two
+    models fairly and proves the whole chain; a doctor reads a few during the pilot for the real number. If his key is
+    limited to Speech to Text, Text to Speech must be ticked too. Harness built and refuted first (wf_ec395d17-222), no
+    paid call before the refutation passes.
+
+(Copied from the host decision log, DECISIONS.md, lines 20817-20825, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner approval, 2026-11-27 (799ffbc5) — the dictation test's cap raised to $25 — DECISIONS D450
+
+D450 — 2026-11-27T00:31:04Z — OWNER APPROVAL: the dictation test's cap raised to $25 (session 799ffbc5), verbatim
+
+> you can increase cap testin to 25$
+  - Read as (class d, his): D448/D449's paid dictation test may spend up to $25 in all (computer voices, transcription,
+    and any coding runs), synthetic scripts only, one pair first, every call in the harness's ledger. Applied: the
+    harness runs with its cap at $23 (a margin inside $25); the extra room buys five voices and the more natural voice
+    model instead of the cheapest, for a fairer comparison.
+
+(Copied from the host decision log, DECISIONS.md, lines 20827-20832, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner direction, 2026-11-27 (799ffbc5) — test little; stop at a good result and move on — DECISIONS D451
+
+D451 — 2026-11-27T00:33:06Z — OWNER DIRECTION: test little; stop at a good result and move on (session 799ffbc5), verbatim
+
+> make sure dont put you test a lot if you get a good feddback leave it and move to the next step
+  - The stop rule, written BEFORE any paid call (the 2026-11-15 rule: stop as soon as it works):
+    Stage 1: script 01, one voice, clean audio, both models (one pair): proves the chain and the real costs.
+    Stage 2: scripts 01, 04 and 09 (colonoscopy with several lesions, cecum not reached, the combined session), two
+    voices, clean and noisy-room audio, both models.
+    STOP after stage 2 if one model has no critical error on clean audio and no more critical errors and medical-term
+    errors than the other on the noisy copies: it is chosen. If both have no critical error on clean audio and tie,
+    the lower total word error rate wins; within 0.5 points, scribe_v2_medical (tuned for drug names and anatomy, a
+    vendor claim, recorded as a judgment). Only if stage 2 is unclear: the next scripts, a pair at a time, until clear
+    or the $23 cap. Then the next step: Dictation Studio's build.
+
+(Copied from the host decision log, DECISIONS.md, lines 20834-20844, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Session record, 2026-11-27 (799ffbc5) — Dictation Studio's design done; the lead's rulings on its open questions — DECISIONS D452
+
+D452 — 2026-11-27 ~01:10Z — Dictation Studio's design done; the lead's rulings on its open questions (session 799ffbc5)
+
+  - The design (wf_971aae2d-c04): /home/claude/dictation-studio-20261126/design/DICTATION-SPEC.md, 35 items, decisions
+    DS-D-1..DS-D-49; 49 critic findings, all real, 47 applied in full and 2 in part. Its estimate: Dict-1 about 5-7 weeks
+    of calendar after release 2 is installed and the Spending tab and Excel 2.1 are merged, then the paid tests, one
+    synthetic practice, and a 3-5-doctor pilot. This replaces the research report's "1 to 3 weeks" (a judgment for a
+    narrower first version); the owner is told plainly.
+  - Ruled by the lead under D445 (the practice downloads and files the notes): DS-D-36 is amended so a SIGNED note's PDF
+    and Word files can be downloaded by the practice's members, recorded like every other read; an unsigned dictation,
+    its audio and its transcript stay the author's alone.
+  - Ruled: before building, the plan is cut to the smallest first version a pilot doctor can use (the owner's "really
+    simple", D445), re-planned after release 2's install, when the branch point exists; a second spec refutation round
+    runs on that cut plan before any lane builds.
+  - The one owner act needed now (class d): in his ElevenLabs account, switch off "Data use" (the setting that lets the
+    vendor use our content to improve its models) before the computer-voice test sends anything. Narrowing the key to
+    speech-to-text waits until that test is done (the test also uses text-to-speech).
+
+(Copied from the host decision log, DECISIONS.md, lines 20846-20860, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner input, 2026-11-27 (799ffbc5) — the ElevenLabs key has no restriction; the doctors' EMR "I think is ACHT" — DECISIONS D453
+
+D453 — 2026-11-27T03:55:02Z — OWNER INPUT: the ElevenLabs key has no restriction; the doctors' EMR "I think is ACHT" (session 799ffbc5), verbatim
+
+> Elevenlab key has no restriction and the app they use for emr i think is ACHT
+  - The key: unrestricted (all features, no credit limit). The computer-voice test needs text-to-speech, so it runs as is;
+    narrowing it (speech-to-text only, a credit limit, this host's address) is recommended before Dictation Studio's
+    install and required before real patients.
+  - "Data use" was not answered. The lead amends D452's gate, with its reason: the test sends only made-up scripts and
+    computer voices, which carry no patient or confidential content, so the setting is not a gate for this test; it is
+    a gate before any real patient's audio or words are sent. He is asked once more to switch it off when he can.
+  - The EMR: no product called "ACHT" was found (a web search, 2026-11-27); asked once to check the name on its login
+    page or with the doctor; not needed until the EMR connection is planned (D445).
+
+(Copied from the host decision log, DECISIONS.md, lines 20862-20871, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Session record, 2026-11-27 (799ffbc5) — Dictation test: the speech model chosen, scribe_v2_medical — DECISIONS D454
+
+D454 — 2026-11-27 ~04:10Z — Dictation test: the speech model chosen, scribe_v2_medical (session 799ffbc5, under D448-D451)
+
+  - Stage 1 and most of stage 2 ran one pair at a time on ElevenLabs computer voices (eleven_v4_turbo; voices Adam, US
+    male, and Bella, US female; plain words), scripts 01 and 04, clean and noisy: 8 recordings, 16 transcripts.
+    scribe_v3: 0.00% word errors; scribe_v2_medical: 0.04% (two words, both in noisy audio); both 0 of 304 critical
+    facts wrong and 0 of 52 medical terms wrong.
+  - Stage 2 ended at 8 of its 12 recordings: script 09's voice request came back as MP3 instead of raw PCM and the
+    harness stopped, as built (one stop earlier: a 429 rate limit on the usage reading, refused before any paid call).
+    Deviation from D451, stated: script 09 was not measured. Under D451's declared tie rule (no critical error on clean
+    audio for either; a word-error gap within 0.5 points -> scribe_v2_medical) and the owner's "dont test a lot ... if
+    you get a good feddback leave it and move to the next step" (D451), the test stops here.
+  - CHOSEN: scribe_v2_medical (ElevenLabs' medical model; the tie rule's choice; tuned for drug names and anatomy, a
+    vendor claim). Limits, said plainly: computer voices are far cleaner than doctors, so these numbers are a floor of
+    difficulty, not real-world accuracy; a few real dictations are measured at the pilot.
+  - Spent: $2.75 counted against the $23 cap (ledger runs/LIVE-SPEND.jsonl; measured credits 2,059 of the account's
+    174,875). Follow-ups: the vendor's stored test transcripts are deleted when Dictation Studio's vendor-copy deletion is
+    built and tested on them; the key is narrowed before Dictation Studio's install.
+
+(Copied from the host decision log, DECISIONS.md, lines 20873-20888, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Owner reply, 2026-11-28 (799ffbc5) — no further speed test; he tests on live; finish the jobs as soon as possible — DECISIONS D457
+
+D457 — 2026-11-28 ~09:38Z — OWNER REPLY to the release 2 install message: no further speed test; he tests on live; finish the jobs as soon as possible (session 799ffbc5), verbatim
+
+> no need to test and round for another speed test ill try it on live and let you know just focus to finish the jobs asap i gotta test whole the thigns audit agents speed dictation everything hopefully soon
+  - Read as his answer to the install message's offer ("If you say stop on these two, I'll fix both and run the full
+    speed test again"): no stop - D-R2-60's two rows are not re-measured; he will judge the speed on live. It is recorded
+    verbatim in the release 2 declaration's OWNER_REPLY_R2_30, as his words; it objects to nothing told (the hour, the
+    class-b Word notice, the residuals), so the act keeps its hour (15:00 UTC).
+  - "finish the jobs asap": release 2 installs today; release 3 (ICD-10, the auto-answer agent, with Excel and Spending)
+    continues at full speed; Dictation Studio ("dictation") moves up: its final design pass and build start now, in
+    parallel, instead of after release 3 (the earlier branch point). D451 (test little; stop at a good result) applies:
+    no extra measurement rounds beyond the gates each release already declared.
+
+(Copied from the host decision log, DECISIONS.md, lines 20910-20919, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Session record, 2026-11-28 (799ffbc5) — Dictation Studio v1: the spec's decisions DS-D-1 to DS-D-49 (DS-D-1 as corrected), revision 5's decisions V1-D-1 to V1-D-27, the lead's rulings LEAD, LEAD3 and LEAD4, and the build plan's rulings D-DB-1 to D-DB-27 with the lead's decisions on them, recorded before Dictation Studio is built
+
+Recorded by lane F as the first commit on `feat/dict-v1-foundation-20261128`, which starts at release 3's integration
+head `2dc1ee4390b685405ec20811a4fb653394fb0fd8` (D-DB-1), before anything that depends on these decisions is built:
+AGENTS.md (a ruling is recorded by the receiving session in its first commit); the spec's DS-1 as revision 5's
+V1-D-18 widens it; the build plan's section 5.1 item 3; and the lead's decisions on the build plan, item 6 ("The
+rulings commit (V1-D-18's DS-1 and the plan's 5.1 item 3) is lane F's FIRST commit, docs only, union."), which
+governs D-DB-1 (e)'s "the lead's". Documents only: nothing above this entry is changed, and no line is removed.
+
+**Copied just above this entry**, each under its own heading: the owner's and the session's decisions D439 to D454
+and D457. **Cited, not copied again:** D437 and D438 (above, "... — DECISIONS D437", "... — DECISIONS D438") and D455
+and D456 (above, recorded by release 3's lane F), each with its row in `docs/foundation/RULINGS.md`.
+
+**Sources, read only, by sha256:**
+- the spec `/home/claude/dictation-studio-20261126/design/DICTATION-SPEC.md` (`b2fb05f40c25f4cb972ad7ff569f4df0df2808f3c73911e039fcc884ae0a24d6`), section 9, lines 2590-2840;
+- revision 5 of the cut `/home/claude/dictation-studio-20261126/v1-cut/rev5/DICTATION-V1-CUT-rev5.md` (`299b121e494805d3d1cf74dcffacedcb074ec821f5b43c3ed906ef9433792200`), section 2, lines 150-887;
+- the lead's rulings on the cut `/home/claude/dictation-studio-20261126/v1-cut/V1-LEAD-RULINGS.md` (`409265d422bf241e7562751bbc4805698d008e0055800cadbc11c314118a2cf6`), `/home/claude/dictation-studio-20261126/v1-cut/V1-LEAD-RULINGS-rev3.md` (`ce31fac0206ab72995f1b94b748d850dafcc9ee40f6eb73bc9dbe3d5e7c14c4a`) and
+  `/home/claude/dictation-studio-20261126/v1-cut/V1-LEAD-RULINGS-rev4.md` (`8599545e4940dbff438d5437ff54df6a686bfd2b013c358db0b6de155b465b33`), each whole;
+- the build plan `/home/claude/dictation-studio-20261126/build-plan/BUILD-PLAN.md` (`4389ac1cf2e963ecac925c9d95f9b15db6ddbf9d57070d484d2c811c2f7a37ad`), section 1: lines 73-75, 79-107
+  and 111-317;
+- the lead's decisions on the build plan `/home/claude/dictation-studio-20261126/lead/DICT-LEAD-DECISIONS.md` (`baffdacc7fd50d4be9a107bb062d7076e22cc9f0d43aeae1b8500b1492d7fce3`), whole;
+- the host decision log `/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md` (`59479d0c4b6fe4348da3cbe5611f859dbd91e9fe61c445f482c9cd742e6381a0`), for the entries above.
+
+**Authority, in order** (the lanes' common brief; the lead's decisions "govern where [they differ]" from the build
+plan): (1) the build plan's rulings D-DB-1 to D-DB-27 as the lead accepted them, with his decisions below; (2) revision
+5's decisions V1-D-1 to V1-D-27, and revision 5 wherever it differs from the spec; (3) the spec, with DS-D-1 to
+DS-D-49; (4) LEAD, LEAD3 and LEAD4, the later governing where they differ.
+
+**Adopted, and on what reading** (lane F's, stated so it can be checked). Revision 5 proposes V1-D-1 to V1-D-27 "for
+the lead to adopt" and says DS-1 records the adopted ones. No file names a subset: the lead's decisions accept the
+build plan, whose rulings, lanes and briefs build on all of revision 5's decisions, and its D-DB-24 accepts revision
+5's section 10 as written but item 8 (D-DB-19). So all 27 are recorded here as adopted, V1-D-25 standing withdrawn by
+V1-D-26 as revision 5 writes it. If the lead adopted fewer, the correction is a dated entry appended below, never an
+edit of this one.
+
+**DS-1's check (V1-D-18), with its three controls**, run on this file after this entry was appended; the measured
+values are in the commit's message, not here, so this entry holds no figure it cannot have seen:
+
+    sed -n '/^\*\*DS-D-1\. /,/^\*\*DS-D-2\. /p' docs/foundation/rulings/2026-10-23-cpt-studio-gi.md | tr -s ' \n' ' ' | grep -c "it is the owner's own later decisio[n]"
+
+#### The spec's decisions DS-D-1 to DS-D-49, verbatim (DS-D-1 as corrected on 2026-11-27)
+
+`DICTATION-SPEC.md` lines 2590-2840, the body of its section 9, "Decisions DS-D-1 to DS-D-49". One
+dated line is added after DS-D-1, marked as DS-1's and not the spec's, as V1-D-18 directs.
+
+Made here under D422 and recorded in lane dF's first commit (DS-1). None is an owner class; each names its reason.
+
+**DS-D-1. D448 governs where it is newer than the brief.** ElevenLabs only; `scribe_v3` and `scribe_v2_medical`
+measured. *Why:* the vendor and "its best and newest model" are the owner's own later decision (D448), and the readers
+predate it. *Corrected 2026-11-27 (round 4, data-0):* this entry said the speech test's go, its $15 cap and the 30-day
+audio deletion were also his decision; they are not. The go and the $15 cap were the session's READING of his storing
+the key (D448 'Read as'; he later raised the test's cap to $25 himself, D450), and the 30-day deletion was the session's
+RECOMMENDATION in its reply to his question (D448 'Retention, recommended in the reply'), not his answer: it stays an
+owner item (class d) in the one batch. The builders' rules do not change: fake in every test, no builder calls a vendor.
+
+*Appended 2026-11-28 by DS-1 (revision 5's V1-D-18), not the spec's text:* The quoted 'its best and newest model' is D448's heading; the owner's words are 'the best and newset model of elevnlab' (DECISIONS:20800).
+
+**DS-D-2. A page of its own, `/dictation/`, not a route inside `app.js`** (D1 §1.3 over D5 §7). *Why:* the microphone
+is allowed on that page only, instead of on the whole coding page; `app.js` grows by zero bytes, where a minimal hook
+measured 187 B, 45 B over the gate (D1 §1.2), so no allowance has to be argued against release 3's; the brand gets its
+own stylesheet while `styles.css` stays pinned; a fault in one page cannot break the other; and it reads as its own
+studio (D446). *Cost accepted:* its own small `api()` with a 20th copy of the client value, pinned; its own timer copy,
+pinned to the doctors' protocol; a page load between the studios.
+
+**DS-D-3. A new Django app with its own migration chain** (D5 §4). *Why:* it cannot collide with release 3's migrations
+0022-0028 or its three lanes in `studio/models.py`. *Cost:* two installer holes, closed first (DS-3).
+
+**DS-D-4. 16 kHz mono PCM from an AudioWorklet; one WAV built by the worker; one new nginx location** (D2 §3 over
+D5 §9.4 and S5's MediaRecorder). *Why:* the duration is exact from the byte count, so the cost check needs no parser of
+untrusted WebM or MP4 bytes and no ffmpeg; every arm gets identical bytes; playback needs no media element. With D448
+the format no longer has to suit three vendors, but exact duration and identical bytes still decide it. *Cost:* 1.92 MB a
+minute, and a 480,000-byte segment needs one location and the `https-vhost` phase. No voice-activity trimming: push to
+talk already drops the silences between takes, and invented words in silence are measured (section 5.3).
+
+**DS-D-5. 15-second segments.** *Why:* at most 15 seconds are lost at a 409, an idle end or a 401 (D5 §6), and each
+body stays well inside the edge's memory and large-body limits. One POST every 15 seconds per doctor is far inside the
+write zone.
+
+**DS-D-6. A 15-minute cap, refused, never cut.** *Why:* between D2's 10 minutes and D5's 20: long enough for a
+consultation, short enough to bound storage (28.8 MB) and the note's input. The paid test includes two 8-10 minute items,
+because ElevenLabs splits files over 8 minutes internally and that effect is unknown. *Revised 2026-11-27:* the cap is
+kept, and the recording is served in parts, because a 15-minute WAV is larger than the edge's 24 MiB response buffers
+(DS-D-42).
+
+**DS-D-7. Recording counts as activity only while the talk button is held; the cap never moves.** *Why:* D440's words
+are "an active recording"; a released button is a doctor thinking or away, and release 1's B5 control is for the person
+at the screen. The cap bounds everything (`cpt-studio/cptstudio/settings.py:178`).
+
+**DS-D-8. A dictation read's id goes in `AccessRecord.filters`** (D5 §8.1 over D1 §7.2). *Why:* no `studio` migration,
+so nothing re-enters the studio chain behind release 3; `filters` already takes ids
+(`cpt-studio/studio/read_audit.py:77-104`). *Cost:* the console's reads page shows these rows by kind until a later
+console change shows the id.
+
+**DS-D-9. One ceiling per dictation for speech and note sends, $3 proposed** (an owner figure; D2 $0.50, D3 $5, D5 $2).
+*Why:* one figure is easier to reason about; $3 admits the first note send's $1.34 worst case plus speech and a few
+"write again" sends once real costs settle, and stays far under the owner's flat $7 a note (D432, via D3 §13).
+
+**DS-D-10. Dictation's own worker threads and slots** (D1 §9.3, D2 §7.5 over D3 §13). *Why:* every coding thread can
+be busy for over 2,000 s (D1 §9.3), and a doctor waiting on "Transcribing" behind four codings is the product failing.
+One figure, `CONCURRENT_DICTATIONS` (2), covers speech and note jobs.
+
+**DS-D-11. Holds per vendor account in a dictation table; the note writer also obeys the coder's standing hold; the
+coder is not edited.** *Why:* a speech refusal must not stop coding, and `InterpreterHold` needs a `ProviderRun`
+(`cpt-studio/studio/models.py:686`), which a dictation run is not. *Residual, accepted:* an Anthropic refusal first met
+by the note writer stops coding only at the coder's own next send, one refused (unbilled) call later.
+
+**DS-D-12. An unknown outcome waits for an operator.** *Why:* "no automatic resend of a paid request, ever"
+(`cpt-studio/ARCHITECTURE.md:36-38`) is a house rule; speech is cheap, but changing the rule for one sender makes two
+rules (D2 §11 item 5 asked; the house rule is kept in v1).
+
+**DS-D-13. Structured output; no Citations, no beta header, no server-side fallback, no tools** (D3 §3, §15). *Why:*
+structured output makes a note's shape certain, where the coder's marker parser drew both HIGH findings of its fix pass
+(D3 §3); citations cannot join it in one call; every beta is "generally not covered" by the BAA. The claude-api skill
+recommends fallbacks for Fable 5.2 by default; this design declines them for HIPAA, and a refusal is a failed run the
+doctor sees.
+
+**DS-D-14. Exact by default; tidy per section; letters tidy with no paraphrase** (D3 §4.2 over D4 §5.6). *Why:* in
+exact sections the printed words are the dictated words by construction (N3), which is the strongest guard on the
+clinical path; a paraphrase cannot be checked by plumbing, so the doctor dictates the plain words himself. *Revised
+2026-11-27:* the one exception in an exact section is an approved wording fired by exactly its trigger words (N5),
+tagged "your wording"; and a tidy sentence with added words needs the doctor's Keep, while every mark he dictated but
+the four joining ones stays (N4).
+
+**DS-D-15. A required section left out prints its heading and "Not documented." only by the doctor's act** (D4 R4, T-4
+over D3 §8). *Why:* a required heading missing from a signed record cannot be told from a printing fault; the fixed words
+record a choice the doctor made, and Fable is still told never to write them.
+
+**DS-D-16. Four fact answers; `not_applicable` only with an `applies` text; finding facts answered per item** (D3 §6
+with D4 §4.3). *Why:* `partly` tells the doctor what is missing; D4's rule stops "not applicable" becoming a way to
+silence a fact; per-item answers carry D4's per-lesion facts, which decide codes (site, size, tool). *Revised
+2026-11-27:* the doctor's "not done" or "not applicable" prints one fixed line in the fact's item or section ("Sedation:
+not done."), recorded with who and when, so his answer reaches the note and the coder instead of turning into "Not
+documented."; finding facts are keyed to stable item ids, and their sources must sit in their own item (N8).
+
+**DS-D-17. No table sections in v1.** *Why:* a table cell would need sources of its own, and specimens read as well as
+numbered items ("Jar A: ..."). One less shape to prove on the clinical path.
+
+**DS-D-18. Upper endoscopy with colonoscopy is its own template file, not a composition.** *Why:* composition is code
+that merges templates, which is engine-like (D441); a seventh data file is data. The same-session case is common (gi-04,
+D4 §5.7), and one document lets the coder see both procedures.
+
+**DS-D-19. Approved wordings are whole sentences fired by dictated trigger words, without digits, reviewed at setup; no
+preferred-term substitution in v1** (D3 N5 with D4 §7.3). *Why:* the doctor's own text, only where he dictated its
+trigger, is checkable by keys (N5); word-for-word substitution is the tidy rewrite surface, and a code find-and-replace
+would be a word list. *Revised 2026-11-27:* a wording's sources are exactly its trigger words, as one unbroken run, so it
+cannot swallow a dictated biopsy beside them or fire on "not reached"; it prints in every mode; its content keeps D4
+§7.3's limits (one organ or segment normal; no measurement, landmark, classification or named negative); and it is
+installed only through QuillMD's reviewed path, which the doctor can switch off but not add to. D442 names "approved
+wording" among the settings, so this needs no new owner decision; general voice macros stay out (section 8.1).
+
+**DS-D-20. After v1:** edits offered as defaults, "Add by voice", "Choose for me", doctor-form variants and addenda; the
+edit log is kept from v1 (D4 §7.6 over D3 §12). *Why:* each adds a paid call or a new shape to refute, and "something
+simple, really simple" (D445) is the first version's test. The log makes the proposals possible later.
+
+**DS-D-21. Only the dictating doctor signs his dictation**, from a human account with an owner or reviewer role; no
+step-up until release 1b's doctors' second factor. Unsigned dictations are visible to their doctor only. *Why:* the
+attestation taken before any audio left the browser and the revision's attester (`cpt-studio/studio/intake.py:160`) then
+name the same person; members have no second factor today (the console's is the operators': `cpt-studio/studio/second_factor.py:1-12`).
+Who may read is DS-D-36.
+
+**DS-D-22. The signed note enters coding as pasted text inside the signing transaction, with a neutral title; letters
+never** (D1 §6.2, D3 §10, D5 §2.5). *Why:* no change to the coder, the request pins hold, and byte identity is testable
+end to end. A `.txt` upload or the signed PDF would change what the coder reads and costs.
+
+**DS-D-23. Note files are bytes in an immutable table, made once at signing, sealed with release 1b.** *Why:*
+`ExportArtifact`'s own pattern (`cpt-studio/studio/models.py:1158-1178`); no second file store to sweep; a signing
+that cannot make its files signs nothing.
+
+**DS-D-24. Word written with the standard library; python-docx stays a test reader** (D4 §10.3). *Why:* deterministic
+bytes by construction; no lxml in the image; the house Word gate reads the result.
+
+**DS-D-25. Transcript marks from the engine's logprob only once the paid test sets the threshold; each needs Keep or
+Fix.** *Why:* confidence shading does not help people find errors (S4 §7), and doctors miss planted errors unless made
+to act (REPORT §7). An unmeasured threshold would be a guess shown as a safety feature.
+
+**DS-D-26. Key terms only if the test shows they help; general GI terms; at most 100; data, not code** (D440; D2 §4.7).
+*Why:* hints can make unspoken words appear; 100 or fewer avoids the vendor's minimum bill; a list sent with every
+request must never hold patient data.
+
+**DS-D-27. Retention defaults**: audio 30 days after signing (D448); an unsigned dictation 30 days after its last change;
+a discard at once; audio not in a leaving practice's export; a legal hold stops every sweep. *Why:* one number for the
+doctor to learn; the export holds what D448 names (transcripts and signed notes); audio is not the record, and deleting
+it after a lawsuit is filed would be spoliation (S4 §14). Each default is his to change (class d). *Revised 2026-11-27:*
+"last change" is a write (a segment, a confirmation, an edit, a resolution), never a read, and the list shows the date
+that rule gives, recomputed at each change; the vendor's copy goes with ours (DS-D-46); and "deleted" is stated as an
+unlink wherever the window is stated (section 3.3).
+
+**DS-D-28. Dictation's sweeps run in its own module and loop, not in `studio/maintenance.py`** (D5 §2.5 over D1 §8.3).
+*Why:* release 3's lane R edits that file; a sweep of its own keeps the two apart and needs no edit to release 1's
+maintenance proof.
+
+**DS-D-29. A practice switched off answers 404 everywhere; the switch deletes nothing.** *Why:* the simplest state to
+test and to declare; retention still applies; switching back on restores access. *Revised 2026-11-27:* "404" means
+exactly an unknown path's answer (DS-D-37), and "retention still applies" is made true by the sweeps never asking the
+switch (DS-D-45).
+
+**DS-D-30. The scored speech test uses recordings made through the page's own capture code and requests built by the
+real adapter, run by the supervised session; a probe may run first.** *Why:* the test must measure what production
+sends; the probe fixes the request shape before it is coded ("probe the provider before the contract"). If the owner
+wants the model chosen sooner, close-microphone WAV recordings labelled "not production capture", sent by the standalone
+harness with the same request, may choose it; two pairs are then recorded through the page and re-run through the real
+adapter before Dict-2.
+
+**DS-D-31. The template library lives in `dictation/library/`**, not under a folder named `templates`. *Why:* Django's
+app template loader reads `<app>/templates/`; data files there would sit in its search path.
+
+**DS-D-32. `numbers_format` and every optional rewriting field are not sent; the probe records the defaults.** *Why:*
+"no AI rewriting" (D440) covers the vendor's own formatting switches; the default is recorded, not assumed.
+
+**DS-D-33. Builders and lenses never read the test's answer key; its sha256 is committed with the decision rule.**
+*Why:* a design or a check tuned to the answer key would pass the test and prove nothing ("no evidence before the
+event").
+
+**DS-D-34. A separate `dictation_export` command for a leaving practice** (no edit to `studio/record_bundle.py`). *Why:*
+D448 requires the export; a command of its own keeps the existing bundle's proofs unchanged; the termination runbook runs
+both. *Revised 2026-11-27:* it copies `export_workspace`'s fail-closed rules (a ruled act; a new 0700 folder of 0600
+files written once; its `DisposalEvent` in the same guard; an unrecorded copy removed; counts-only output), uses the
+installer's export folder, mount and seal, and is named in `CANNOT_REACH` until destroyed: a whole practice's dictated
+record must never sit on this disk with no record of it.
+
+**DS-D-35. The speech key: an install reads only the installer's source folder, under the name
+`speech-elevenlabs.env`; D448's file serves the host harness only.** *Why:* the installer's copy-unread, worker-only
+pattern is the tested one (`cpt-studio/ops/install.py:150-223`); a per-vendor name never shares a source, copy or mount
+with the legacy `openai.env` (D21); and the release image's user (uid 10150: `cpt-studio/deploy/Dockerfile:28-29`; `cpt-studio/ops/install.py:131`) cannot read
+a 0600 file owned by `claude`, so the harness runs on the host as `claude`. *Revised 2026-11-27:* every process running
+as `claude` can read D448's file, and code bounds the install key's egress only while every later change keeps the
+bound, so each key is also narrowed by the vendor (speech to text only, its own credit limit, this host's address), set
+by the owner in the vendor's console and recorded in DECISIONS (section 2.8).
+
+The review of 2026-11-27 added DS-D-36 to DS-D-49 (section 10 names the finding behind each).
+
+**DS-D-36. Dictation Studio serves only the members who can dictate, and each of them only his own dictations.** A
+viewer, or another doctor of the same practice, gets the same 404 as a missing dictation, with a refused read row; a
+viewer never gets `microphone=(self)`. *Why:* the house's "any member may read" (`cpt-studio/studio/api.py:5-6`) was
+made for coded documents; a dictation's audio and transcripts hold what the note set aside (fillers, identifiers, the
+pre-roll), so minimum necessary is its doctor; the signed text still reaches every member as the coded document in CPT
+Studio, so nothing the practice needs is lost; and a scope stated only in prose is a builder's guess, so it is pinned
+by tests. *Cost:* in v1, staff who do not dictate cannot download another doctor's PDF or Word file; a practice-wide
+list of signed files is after v1.
+
+**DS-D-37. One outermost gate, in the console's `operator_view` shape, for the page and every route.** *Why:* only a
+gate that answers before the sign-in check, the client contract, the CSRF check and the method can give exactly what an
+unknown path gives; `api_view` and `login_required` each answer otherwise, and so say that the feature exists. *Cost:* a
+signed-out visit to `/dictation/` answers 404, not the sign-in page.
+
+**DS-D-38. The server refuses a signature while any must-act item, gap or flag is open, recomputing them itself.**
+*Why:* the page is not a control (a stale script, a count defect or a hand-made request all reach the server), and the
+house's own approvals are refused by the server (`cpt-studio/studio/decisions.py:7`, `:161-166`).
+
+**DS-D-39. Every sentence is one run of dictated words in transcript order; a word used twice, a set-aside word inside
+or next to a sentence, and every correction or repetition need the doctor's act.** *Why:* positions alone show a splice,
+a dropped "no" and a double use, so no word list is needed; and doctors miss what they are not made to act on (REPORT
+§7). *Cost:* more taps; the pilot counts them, and if they are too many the trade is the owner's.
+
+**DS-D-40. An organ subheading prints only from words that name it or from the doctor's choice.** *Why:* a heading is a
+printed site; one the system chose would be the only undictated clinical fact in an exact section.
+
+**DS-D-41. Every act answers ids, states, counts and hashes; text comes back only through the recorded detail read; no
+preview PDF.** *Why:* the route test checks an act only for its reason, so an act that echoed the note would be an
+unrecorded read of PHI; the review screen already draws every line as it prints.
+
+**DS-D-42. The recording is served in parts of at most 4 MiB, and the audio and note-file routes join the edge's
+download class.** *Why:* a 15-minute WAV is 3.6 MB larger than the 24 MiB response buffers, so one slow reader would
+hold a web process, and outside the class 40 answers could hold 960 MiB; parts fit the buffers and leave the cap the
+owner's figure.
+
+**DS-D-43. Rates never expire on a date; money is whole units of $0.00000001, rounded up.** *Why:* an end date stops
+production on a calendar day with nobody named to renew it, and the coder has none
+(`cpt-studio/studio/fable/pricing.py:17-24`); the Spending tab's unit makes every later report exact; rounding up
+never shows a cost below what it was.
+
+**DS-D-44. Dict-1 ships `dictation_spending`, not a section of the Spending tab.** *Why:* the tab merges before the
+branch point, and its unit, column allowlist, 13-statement budget and 10-second scale gate (with a 1.2% margin) were not
+designed for dictation; a section of its own is a later item, re-measured, while Dict-1 keeps its data ready (units,
+usage in the kept audit rows).
+
+**DS-D-45. The sweeps never ask the switch; each run writes its event; installs and switch-backs declare what falls
+due.** *Why:* D448's window binds the data, not the feature, so it must hold for a practice switched off or closed and
+a doctor turned off; a run with no event is invisible, and a never-written event is due at once, so Dict-1's
+declaration names it; the installer assumes no row is deleted unannounced during an install, so each declaration lists
+the expiries in its window; a switch-back has no loop, so it says how many recordings wait.
+
+**DS-D-46. No send before the account's "Data use" is off; the vendor's transcript is deleted when our audio is.**
+*Why:* on a non-enterprise account the vendor's terms license our content to improve its services unless that setting
+is off, and an opt-out does not reach back; D448's "never used for training" and "deleted after 30 days" must hold on
+the vendor's side too, until Zero Retention Mode keeps nothing there.
+
+**DS-D-47. The installer's rehearsal runs both modes disabled; every flow that needs the fake runs on a test stack
+outside the installer.** *Why:* an install allows only `disabled` or `live`, and "fake on an install" is a mutation the
+suite kills; an override in the installer would be one more door to a live site showing a fake transcript.
+
+**DS-D-48. The segment index travels in a header; no audit row per segment.** *Why:* the kept access log keeps a path
+only when each part is a route word, a UUID or a hashed name, so a numbered path would drop every upload line; and 60
+audit rows per dictation would flood the activity page, while the segment rows and the finish row keep the same facts.
+
+**DS-D-49. The note writer's paid pairs are sized to the templates' acceptance: 21 pairs, six notes per template.**
+*Why:* acceptance needs six to ten made-up dictations per template version, and 15 pairs could not reach it; one batch
+serves both, under one go. *Cost:* about $5.46-19.32, cap $25 proposed (the owner's figure).
+
+#### Revision 5's decisions V1-D-1 to V1-D-27, verbatim
+
+`DICTATION-V1-CUT-rev5.md` lines 150-887, the body of its section 2, "The cut's decisions, V1-D-1
+to V1-D-27". Its `[r5: ...]` tags and its line breaks are kept as written.
+
+Proposed under D422 for the lead to adopt; DS-1 records the adopted ones, with LEAD's, LEAD3's and LEAD4's rulings
+(V1-D-18). None removes
+anything that works today, so none is class b. D442's settings layer and template list, and D443's "about six GI
+templates", are phased, not dropped, and the owner is told them in the one batch (`OWNER-BATCH.md`, "What I am telling
+you"), as SPEC:2583-2584 told him DS-D-1 to DS-D-49.
+
+**V1-D-1. Two templates, each its own note: `gi.colonoscopy@1` and `gi.egd@1`**. Revision 3's third,
+`gi.egd_colonoscopy@1`, leaves v1 with every rule it needed (V1-D-26). *Why not seven:* the lead's order under D452;
+every template on the clinical path costs its content, six accepted notes (SPEC:1378-1382) and a GI doctor's review.
+
+**V1-D-2. Every section `exact`; no `tidy`.** A section becomes tidy only by a doctor's setting (SPEC:1293-1294) or by
+being a letter (SPEC:1295-1297), both out of v1. N4 (SPEC:1240), the Keep on added words, and the surface of the
+critics'
+F7 (SPEC:2861) go with it. The template's `mode` field stays; v1's validator allows only `exact`. *Cost:* no joining
+words. Every printed body word is a dictated word, each sentence one run of his words in his order (N15), with a capital
+letter and a closing period added (N3, SPEC:1239); a word the AI set aside prints only if he puts it back (V1-D-20). The
+header lines are the typed fields and the name to print [r5: L4-2].
+
+**V1-D-3. No settings layer, but one doctor setting, the name to print, and one print zone.**
+- **The letterhead** prints the practice's name (`Workspace.name`, `cpt-studio/studio/models.py:85`). The start route
+  refuses, writing nothing, with a fixed sentence, when that name fails N11's printable rule (SPEC:1247) or prints no
+  ink
+  (`blank()`, `cpt-studio/studio/physician_pdf.py:192-196`).
+- **The name to print** (LEAD Q7). One setting per doctor in a practice, required, set by himself on the Dictate screen
+  before his first dictation, shown there as "Signed as <name>" with [Change]. It prints in the endoscopist line, in the
+  signature line of all three renderings and in the Sign box. It is stored the way the console stores a name (`_field`,
+  `cpt-studio/studio/console.py:270-292`: Unicode NFC, runs of white space, the no-break space among them, made one
+  space,
+  ends stripped, `:282`), and every rule applies to that stored form: it must print ink (N11 alone passes an empty
+  name),
+  pass N11, hold a letter or digit (`console.py:290-291`), be at most 120 characters, and not equal the account's
+  username, case-folded (provisioning stores the username as the display name when none is given:
+  `management/commands/provision.py:206`; the installer reaches that by default, `ops/install.py:726`, `:8181`). It is
+  never read from `User.display_name` or `label()` (`models.py:59`, `:66-67`). Its rows are append-only (the audit row
+  holds ids, never the name), and each signed note records the row it printed. The start route refuses while it is
+  unset;
+  the sign transaction refuses (409, nothing written) while it is unset or fails a rule. **The endoscopist line is the
+  name to print and nothing else**: v1's two templates type exactly the Dictate screen's six fields (SPEC:312-314:
+  patient, date of birth, date of service, place of service, insurance, referring clinician); D4's `endoscopist`,
+  `assistants` and `record_number` (`D4-templates.md:221`, `:224`, `:295-296`, `:379`) are not v1's, and DS-27 refuses
+  any other typed field. *Why a setting and not the account's name:* nothing edits a display name after an account is
+  made
+  (`console.py:407`; `provision.py:203-230`), the console marks it optional, and owners the installer makes carry none.
+  *Cost:* about one working day across dS, dA, dP and dW2-core.
+- **Printed times** (LEAD Q5 (c): decided, not asked). `DICTATION_PRINT_TIME_ZONE = 'America/Los_Angeles'`, one install
+  setting (the owner's recorded zone: D412 "pacefic time"; D431), given to every container and recorded in the install
+  receipt beside the coder's figures (`ops/install.py:3037`, `:3116`, `:7398`). **Every printed time names its zone**
+  ("2:02 PM PST", "PDT" in summer) in the PDF, the Word file and the coding text's signature line; **a signed note never
+  prints UTC** (the lead's reading of D431). The value is checked at import with DS-2's other values; whether the image
+  can load the zone is checked when a dictation starts and again at signing, each refusing with a sentence and writing
+  nothing, never at process start (LEAD3). dF loads the zone in the release image at its first build (`python3 -I -c`
+  with `zoneinfo`); if the data is absent, the `tzdata` wheel is pinned under the house's 14-day rule (SPEC:2931) and
+  Dict-1 waits for it. The server's own zone stays UTC (`cptstudio/settings.py:133`). **The page shows every time and
+  date
+  in the same zone, named**: the Signed line, the recording's deletion date (SPEC:436-438) and the list's times
+  (SPEC:294-299) are computed by the server in the print zone and sent as text, never taken from `TIME_ZONE`,
+  `timezone.localdate()`, the browser's zone or the house's UTC `formatTimestamp` (`studio/static/studio/app.js:196`).
+  **A deletion date is the print-zone date of the moment the sweep deletes** (the stored time plus the keep days), never
+  the stored value's own date nor a date plus 30 calendar days; **while the zone cannot be loaded, the list and detail
+  reads answer with V1-D-3's sentence and carry no time**, never a time in another zone.
+- The footer mark is always on, the date style is fixed, there is no logo, and each section's title, order and presence
+  are the template's. *Moves:* `PracticeNoteSettings`, `DoctorNoteSettings`, `GET` and `POST /api/dictation-settings`
+  (SPEC:826), the settings screen, `alt_titles` and the logo install (SPEC:1384-1399). *Why:* none of these settings
+  changes a fact (SPEC:1394-1399); each is a versioned row, a route, a screen and its tests; the pilot shows which ones
+  doctors ask for.
+
+**V1-D-4. Playback stays in v1, as the spec writes it** (LEAD Q1). Nothing makes the pilot scripted (SPEC:2485-2486,
+:2523), a dictation can wait days for its review (SPEC:293-295, :342-343), and the owner was told that hearing the word
+is what stops a misheard one (REPORT:24, :109-112). So v1 keeps `GET /api/dictations/<id>/audio?part=<n>` (SPEC:819),
+the
+read kind `dictation.audio` (SPEC:1509), the audio half of the download class with its slow-reader measurement and the
+web's and the worker's `memory.peak` (SPEC:840-850, :2464; DS-D-42 at :2804-2807), the page's fetch, join and play,
+tap-to-hear and Play all (SPEC:1116-1118), and the time ranges kept by alignment after an edit (SPEC:1127-1128). **No
+part is cached by the browser:** every
+Dictation answer is non-static, which the house's middleware serves `Cache-Control: no-store`
+(`cpt-studio/studio/access.py:65`), and DS-12 pins it on an audio part, a transcript read and a note read
+[r5: data-l6]. *Cost:*
+about 3 working days in dA, dP and dINT, under one on the critical path. Playback cannot find a word lost before the
+pre-roll or after the take ended, so the rolls keep their own checks (V1-D-12 (b), (c); V1-D-24): the walk's edge case
+sees a roll dropped or cut below 200 ms, and DS-30's node tests see any shorter one; counts (1) and (1b) see a take
+whose
+ring opened or whose post-roll closed on a word the engine still writes, or within 50 ms of one; only the first doctor's
+counts (3) see a word lost whole.
+
+**V1-D-5. No marks on uncertain words.** DS-D-25's own rule: until the threshold is set, no marks are shown
+(SPEC:1122-1123), and the decision rule ships none when no value catches a majority of confirmed critical errors
+(SPEC:2165-2167); D454 confirmed none. The pilot's typed fixes, read against the engine's logprobs as numbers only, give
+v1.1 its data.
+
+**V1-D-6. No key terms.** Never measured (D454; `harness.py:2127-2130`), and DS-D-26 uses them only if measured to help
+(SPEC:1106). *Moves:* `SPEECH_HINTS`, the `gi@1` list, its validator, the hints arms and their rate.
+
+**V1-D-7. One engine, `scribe_v2_medical`** (D454). `SPEECH_ENGINE` allows that value only; DS-16 pins one golden
+request. *Why:* one model, pinned, re-tested on any change (REPORT:117, :226). *Cost:* `scribe_v3`, D448's newest, two
+words better on D454's synthetic audio and passed over by D451's tie rule (within 0.5 points), is refused at start;
+using
+it later is a code change in dF and dW1 (the allowed value, its golden request, a probe, the refusal test) with its
+refutation pass.
+
+**V1-D-8. Upper endoscopy's findings are numbered; no organ headings** (LEAD Q2). Its specimens are numbered too, as
+DS-D-17 rules for tables (SPEC:2677-2678). **The Findings speaking cue asks for the organ inside each finding** ("Each
+finding: the organ and where, what, size, grade, what you did."), replacing D4's "Organ by organ"
+(`D4-templates.md:390`).
+**The writer's instruction says that an organ said on its own opens the sentence of the finding after it, as one run
+(N15), and is not set aside as a spoken heading.** If the writer sets it aside anyway, V1-D-20 makes it a must-act
+entry:
+the organ returns only by his Put it back into the finding after it. If the writer also answered that item's site
+`not_dictated`, its "Where?" flag stays his to answer, and every answer prints something: his typed copy of the organ,
+or
+"Site: not done." beside the organ he put back; v1 adds no answer kind for this two-error path, and section 9 says so.
+At least one upper endoscopy script dictates findings organ by organ, each organ said on its own,
+with expected items naming their organs committed before pair 1; an organ the writer sets aside, prints as its own item,
+or joins to another finding stops the pairs (section 5.4). *Moves:* the `by_organ` shape, the schema's `group` and
+`group_sources` (SPEC:1197-1199), the system text's addition (b) (SPEC:1165-1166), N6's group rule and N9's organ half
+(SPEC:1242, :1245), "Which organ?", DS-D-40 (SPEC:2797-2798). *Why:* an organ heading is the one printed fact the system
+could choose, and needs its own accounting, all for layout. *Cost:* a numbered list ("1. The esophagus was normal."),
+not
+organ headings; the GI doctor's review can bring them back in v1.1.
+
+**V1-D-9. No typed-note fallback** (LEAD Q6: out of v1 for a synthetic pilot, back before real patients). After an
+unreadable draft, a refusal, a `max_tokens` stop or the ceiling, the doctor may Try again (a paid run, inside the
+ceiling) or Discard; an unknown outcome still waits for an operator (SPEC:1312-1316). The refusal reads "The note could
+not be written from this dictation. Try again, or discard it." (SPEC:1313); N1's "or type the note (below)" (SPEC:1237)
+and "The doctor can always type the note ..." (SPEC:1315-1316) do not hold in v1; DS-31 pins the refusal text and its
+two
+actions. *Moves:* "Typing the note" (SPEC:424-426, :1281-1286) and its test (SPEC:1885). *Why:* a second editor with its
+own checklist logic, for failures structured output makes rare. *Cost:* a note the AI cannot write cannot be typed in
+v1;
+V1-D-23 holds its return before real patients.
+
+**V1-D-10. Three manage commands: `dictation-access`, `dictation-hold`, `dictation-reconcile`.** `dictation-spending`
+moves to v1.1, beside a Dictation section of the Spending tab (DS-D-44); `dictation-legal-hold` and `dictation-export`
+move to the real-patient release, where SPEC 6.7 item 6 puts the legal-hold procedure and the termination runbook
+(SPEC:2506-2507). *Why:* a synthetic recording is evidence in no dispute and a synthetic note is never filed; each
+command
+costs a branch, its arguments, their rules and an ops test (SPEC:1573-1578). **On spend, said plainly:** each
+dictation's
+spend is bounded by the ceiling (SPEC:1538), but nothing bounds or shows the pilot's total. The runs keep their usage
+(SPEC:1531-1537), so v1.1's command reports it after the fact; until then the speech share shows only in the owner's
+ElevenLabs account, and the note writer's share sits inside the coder's Anthropic bill (SPEC:1148), where it cannot be
+told apart from coding. Keeping the command in v1 costs about 0.75 of a lane-day, 0.25 on the critical path: the lead's
+option (section 10).
+
+**V1-D-11. Sealing stays in Dict-1, as DS-6 writes it; Dictation adds no system check; release 1b needs no Dictation
+change.**
+*Why no check.* A check in the shape of the house's E101 is registered for the whole project, and Django runs every
+registered check for `manage.py check`, `migrate`, the test runner and `run_worker` (measured on Django 5.2.17). With
+`FILES_ENCRYPTION` on by release 1b, it would have failed CPT Studio's CI (`scripts/ci/verify-cpt-studio.sh:24`, `:42`),
+its install's image phase and migrate (`cpt-studio/ops/install.py:7054-7069`, `:7313`, `:7353-7358`) and its coding
+worker (`cpt-studio/deploy/entrypoint.sh:30`, `:38`), until Dictation's sealing existed.
+*The rule.* `dictation/audio_store.py` and the note-file writer seal every write while `FILES_ENCRYPTION` is on
+(`file_crypto.seal`, `cpt-studio/studio/file_crypto.py:163`), and **open every read by the blob's own format, never by
+the switch**: `file_crypto.is_sealed(blob)` (`:63`), then `open_sealed` (`:172`), otherwise the plain bytes. That is CPT
+Studio's own mixed mode ("reads accept plain and sealed data", `file_crypto.py:7`), so a file stored before release 1b
+turns encryption on still opens after it, and a sealed one opens with the switch off; the recorded sha256 is the
+plaintext's, checked after opening. Downloads serve the stored file opened, not its stored bytes (SPEC:1448 amended).
+**The tests can see the flip**: the audio route's test, both download tests and the transcription
+job's send test (on the fake) each run twice, pinned off and pinned on with a test key-encryption key, and assert that
+part 0 starts with `RIFF` and the parts join to the stored WAV's plaintext, that each PDF and Word download equals the
+bytes rendered at signing, and that the file the fake receives starts with `RIFF`. Every other test that stores or reads
+bytes pins `FILES_ENCRYPTION` and exactly one key source (`key_encryption_key` refuses both set:
+`file_crypto.py:127-129`),
+so release 1b's flip changes no Dictation test; dINT runs the suite once more with the constant flipped.
+*Release 1b's database roles*. Its least-privilege item A10 lets the web's and the
+worker's database role DELETE on two house tables only and only INSERT and SELECT on append-only tables, with only the
+disposal run as the owner (RELEASE-1-SPEC:959-981, as `check3/data-6/NOTES.txt` and `check3/product-9/notes.md` read
+it; not re-read here). Dictation's Discard and sweeps delete its rows as that role (SPEC:885-887, :1671-1674, :1697). So
+Dict-1 carries its own grants: its installer block, run as the owner after migrate, grants the app's role, when that
+role
+is not a superuser, DELETE on exactly the tables Discard and the sweeps delete from, and nothing more; on the current
+host
+the app connects as the bootstrap superuser (`cpt-studio/ops/INSTALL.md:2276-2277`), so the step reports nothing to
+grant. The lead tells A10's plan that Dictation's tables exist.
+*What moves to Dictation's own real-patient release* (V1-D-23's list), because LEAD rules that release 1b carries
+nothing
+of Dictation's: **the key per recording**, which makes a deletion a cryptographic erase (SPEC:917-919; SPEC 6.7 item 4);
+**the malware scan's scope for audio**; and **a fresh second factor at signing** (SPEC:2500-2503; DS-D-21 at
+SPEC:2697-2698; row 22 at SPEC:629), on CPT Studio's doctors' second factor, which D402 records as before real PHI.
+*Every refusal Dictation adds sits inside Dictation*: its gate, its routes, its worker stages. Two things of the spec's
+still reach the whole process, kept as written: DS-2's settings refused at import (SPEC:1621-1625), and DS-20's liveness
+rule (SPEC:1036-1038), which section 10 puts to the lead.
+*Cost:* about 0.8 working day in dS and dINT, and about 0.4 more across dS, dA and dW1 for the twice-run route tests,
+the grants and their test. *Makes wrong:* SPEC:917-919 and SPEC 6.7 item 4 where they give that key, the scan and
+the fresh factor to release 1b; SPEC:865-866's `open_sealed` "when `FILES_ENCRYPTION` is on";
+SPEC:1448's "serve the stored bytes"; DS-D-21's step-up (section 9).
+
+**V1-D-12. The speech checks v1 needs.**
+- (a) **One probe** of the exact production request (SPEC:969-983) before DS-16 freezes its golden request. HARNESS
+  cannot send it as it stands: it sends only a (script, voice, kind) item with no stored answer (`harness.py:2351-2353`,
+  `:2708`), all 8 of D454's WAVs already have a `scribe_v2_medical` answer, a cut WAV fails its record (`:2048-2049`),
+  and
+  the file goes out as `<audio id>.wav` (`:2161`), not `dictation.wav` (SPEC:974). So the lead, who runs every vendor
+  call, copies `runs/live/audio/clean/S01_A_clean.wav` and its `.json` record into `runs/<new folder>/audio/clean/`, and
+  `voices.json`, `settings.json` and `mode.json` into `runs/<new folder>/`, a folder with no transcripts; adds, by one
+  count-asserted edit, the three missing fields (`harness.py:2127-2130`), the file name
+  `dictation.wav` (`:2161`) and the matching recorded `request` (`:2169-2170`); runs `voices --dry-run --port 99xx`,
+  then
+  `run --dry-run --port 99xx`, in a dry folder of its own against `fake_server.py` started on that port
+  (`harness.py:2331-2332`; a live folder refuses a dry run, `:1598-1606`; the fake reads none of the three fields,
+  `fake_server.py:454-457`); then sends that whole WAV once (about two minutes: $0.0066 at $0.20 an
+  hour, SPEC:956; about $0.14 at the harness's rate, against its $23 cap):
+  `run --live --workdir runs/<new folder> --only 01,A,clean --models scribe_v2_medical --max-calls 1`. Another script or
+  voice stops after its text-to-speech call, before any speech call (`harness.py:2003-2004`); another kind makes no such
+  call and fails the second check below. **If the owner has narrowed the key to speech to text**
+  (`OWNER-BATCH.md` item 5 (b)), the usage reading HARNESS takes first answers 401 and nothing is sent
+  (`harness.py:2681-2688`; `README.md:138-139`), so the command also carries
+  `--no-usage "key narrowed to speech to text, OWNER-BATCH item 5 (b)"`: the lead's recorded decision that one sub-cent
+  call needs no reading; the cap still counts the probe at the ledger's rate. **Before anyone reads
+  the answer:** `runs/LIVE-SPEND.jsonl` shows exactly one new `sent` row for the new folder, the `STT` row and no `TTS`
+  row, with an ok result, and `<new folder>/transcripts/scribe_v2_medical/S01_A_clean.json` carries a `transcription_id`
+  that is not one of D454's 16. That answer, read by a person, freezes DS-16's golden request. **A "no" to item 2
+  cancels the probe, and a
+  probe that fails these checks is not sent again** (item 2 covers one call): DS-16 then freezes from the vendor's API
+  reference, and the first Dict-2 send, read by a person before the owner's next dictation, is recorded in DECISIONS as
+  its check; a mismatch switches Dict-2 off until DS-16 is fixed [r5: L4-4, data-m3, check-l1]. LEAD's Q5 (b) puts the
+  probe "under D448/D450's go, stated as covered unless he says otherwise" (`OWNER-BATCH.md` item 2), so it is sent no
+  sooner than two days after the batch goes out, or on his answer if that comes first.
+- (b) **A free capture check** in the browser walk, in two cases. *The whole case:* one of D454's WAVs played as
+  Chromium's fake microphone with `%noloop` (D2 §6.6), recorded in one press held for the source's length less the 400
+  ms
+  pre-roll and the post-roll; the stored WAV is compared at 16 kHz with the stretch of its source found by
+  cross-correlation: duration within 1%, and a similarity score whose pass line is written into the walk's file before
+  the page's WAV is first scored, above every negative control and below the positive one (section 5.1). *The edge
+  case:* a D454 clean WAV cut, at word times read as numbers from its stored answer (`words[].start` and `.end`, never
+  the text), so that a word begins at its first sample and another ends at its last; the press 200 ms after the clip's
+  first sample and the release 200 ms before its last; the stored WAV must hold the whole clip, its first and last
+  words'
+  stretches each above the same pass line and its duration within 1%. A roll dropped, or cut below the 200 ms by which
+  the press and the release lie inside the clip, fails it; DS-30's exact-length tests see any shorter roll. No vendor
+  call.
+- (c) **The first pilot doctor's voice through the page, on his own made-up dictations, never on the owner reading
+  scripts** (LEAD on product-1 and build-4; D449). A gate: its pass lines are written into Dict-2's
+  declaration before Dict-2's go, and it runs before any other pilot doctor dictates: the first doctor's first sessions,
+  at least three of his own made-up dictations and 20 takes, at least five begun while he is already speaking (he starts
+  the sentence, then presses) and at least five released on his last word, both committed with the pass lines. Measured
+  from the stored answers, each take's press, pre-roll and release offsets, and the page's capture counts (V1-D-24),
+  counts and numbers only, never text, with no extra send:
+  (1) *first words*: each take's first word's start against the take's first sample (its press less its pre-roll as
+  applied); a first word starting less than 50 ms after that sample, or before it, is at risk;
+  (1b) *last words*: each take's last word's end against its last sample; a last word ending less than 50 ms before that
+  sample, or after it, is at risk;
+  both are taken only at an edge where audio was lost, never at a seam, where a take's pre-roll was cut at the previous
+  take's last sample and no sample is lost (V1-D-24): neither the take after a seam by (1) nor the take before it by
+  (1b);
+  (2) *capture*: the page's two counts at Finish (V1-D-24);
+  (3) *his words and his ear*: the first doctor reports, outside the product, three counts: the takes whose transcript
+  at
+  Review does not begin at the first word he said for that take, before or after his press; the takes whose transcript
+  does not end at the last word he said; and, with playback (V1-D-4), the takes he heard begin or end cut. He reviews
+  each of the gate's dictations as soon as its transcript is ready, before he records the next, and counts a take whose
+  first or last word he cannot recall for certain. A misheard word still
+  counts as there; the words themselves are never written down or stored.
+  **Pass:** at least five takes with a whole pre-roll whose first word began before the press, and at least five takes
+  ending at a measured edge whose last word ended after the release; no take at risk
+  by (1) or (1b); both counts of (2) zero; every count of (3) zero. **A run with fewer than five of either kind has not
+  tested that roll: it is run again, never passed.** A take at risk by (1) raises `DICTATION_PREROLL_MS`, and one at
+  risk
+  by (1b) raises `DICTATION_POSTROLL_MS`, each within 300-500 ms (REPORT:357; SPEC:740), and the check runs again before
+  the others start; if 500 ms still fails, the lead rules. **A count of (2) above zero is a capture fault, not a roll
+  setting**: the run stops, the lead finds its cause (the page, the machine or the microphone's level), and the check
+  runs
+  again after the change, never passed on the same takes. **A first- or last-word count of (3) is
+  never cleared by a passing re-run alone** (a raise keeps a word lost whole only if the word is shorter than the raise,
+  and the doctor who counted it now presses sooner): the other doctors start only on the lead's written ruling. The 50
+  ms is fixed before the pass lines are committed, from D454's 16 stored answers (the
+  engine's start lag and end lead against the WAVs' energy, numbers only; the check measured a median of 20-40 ms and a
+  90th percentile of 70-100 ms). Counts (1) and (1b) are first checked on plants (DS-30), so an
+  offset read at the wrong point cannot pass them. Every pilot take then keeps counts (1) and (1b) at Confirm, as
+  numbers;
+  neither sees a word lost whole when 50 ms or more separates it from the take's edge, or when the engine does not write
+  a cut word, which through the pilot rests on the doctor's Review. The pilot's words changed per
+  minute of audio give a lower bound on the error rate from real voices, not the scored "real number" D449's reply
+  described; the owner is told.
+DS-17's fixtures come from D454's 16 answers and the probe's. DS-33 moves to the real-patient release (SPEC:2508). This
+replaces DS-D-30's "two pairs are then recorded through the page and re-run through the real adapter before Dict-2"
+(SPEC:2743-2744) and the spec's owner item "who reads the scripts aloud" (SPEC:2570).
+
+**V1-D-13. The note writer's paid notes.** **6 pairs**, three per template, each a short and a realistic note; **2
+single notes**, V1-D-21's template-fit checks; and **room for one template's re-acceptance** after the GI doctor's look
+at
+the samples (3 more pairs), so the owner is asked once. Effort `high`; the criteria and every plant's expected
+outcome committed first; one pair at a time, stopping at the first failure. The pairs are also the templates' acceptance
+(SPEC:1378-1382). **Cap $15**, as LEAD3 confirmed, and the only bound promised: $1.82-6.44 expected at the spec's
+assumed token counts (section 5.4); a second template's re-acceptance, or one the cap's guard stops, is a new request
+to the owner [r5: data-l1]. *Needs the owner's go* (class d; `OWNER-BATCH.md` item 1).
+The criteria hold V1-D-20's must-act count, with a pass line written before pair 1.
+
+**V1-D-14. DS-32 corrected.** The speech vendor's and models' names go into the dictation scan's own list (inside
+`ops/scan_dictation.py`, or a file of its own beside the shared one);
+`cpt-studio/ops/verification/customer-denylist.json`
+is not edited. Every pattern in that file is applied by the customer scan (`cpt-studio/ops/scan_customer.py:91-100`,
+`:165-166`) and by `ops/walk.cjs` (`scan_customer.py:45`, `:123`), which release 3's lane M owns, and four of its rules
+are repeated at runtime by `cpt-studio/studio/customer.py:116-117`. The two-word "eleven labs" is not used (section
+8.1).
+The spec's mutation row "the vendor's name missing from the denylist" (SPEC:2064) is reworded to the dictation scan's
+own
+list (section 5.2), and the shared file's byte-identity is checked by dINT's step, from the merge base with `main`
+(section 5.1).
+
+**V1-D-15. The practice members' download of signed files (D452) waits for v1.1** (LEAD Q3). In v1 the dictating doctor
+downloads his own files, and every member reads the signed text as the coded document in CPT Studio (SPEC:1485-1489).
+*Why:* D445's filing is of real patients' notes, and no synthetic note is filed. **D452's ruling is the lead's, not the
+owner's** ("Ruled by the lead under D445", DECISIONS:20852-20854), told to him at the time as the lead's own decision;
+the batch says so (`OWNER-BATCH.md`, "What I am telling you"). V1-D-23 holds its return before real patients.
+
+**V1-D-16. Desktop Chrome and Edge only in v1** (the walk's browser: SPEC:1946-1951). The page says so in one line.
+Firefox and Safari, and lens 4's probes of them (SPEC:2293-2295), move to v1.1.
+
+**V1-D-17. Lane order: dW2 splits in two.** **dW2-core** (the answer schema, the checks, compose and sign, the
+renderers,
+the hand-off) starts after dS, beside dW1. **dW2-send** (the prompt, the request with its live gate and token count, the
+SDK test, and the `write_note` stage DS-20's loop calls) follows dW1 and dW2-core. dP builds against dA's contract file
+from the start. **dW2-core merges after dA**: DS-24's sign view and its route go into dA's `dictation/views.py` and
+`urls.py`, and its classification into `tests/test_route_coverage.py` (SPEC:640, :793, :823, :1741, :1876); dW2-core
+builds everything else from dS's merge and rebases onto dA before it writes the sign view. **dP merges after dA and
+dW2-core, but DS-30's walk to sign and its capture check also need dW1, dT and dW2-send, so they first run at dINT**, as
+the host gate of SPEC:1948-1951. *Why:* it takes dW1's five days off the critical path. *Cost:* two refutation passes on
+dW2, both on the critical path, and any dP fix the walk's first run forces (lenses 1, 2 and 4 again) lands at dINT.
+
+**V1-D-18. Rulings.** DS-1 records D439-D454 (not D439-D448), DS-D-1 to DS-D-49, the V1-D decisions the lead adopts, and
+the lead's rulings of 2026-11-27, all three files (LEAD, LEAD3, LEAD4) [r5: L4-1], in lane dF's first commit (the house
+rule: the receiving session records a
+ruling before building on it); `docs/foundation/RULINGS.md` holds rows for D437 and D438 only (`:578-579` at R2I).
+**DS-D-1's body is copied as the spec now holds it, corrected on 2026-11-27 (SPEC:2592-2598)**: only the vendor and its
+newest model are the owner's own decision; the test's go and its $15 cap were the session's reading of his storing the
+key, raised by his own D450 to $25, and the 30-day audio deletion was the session's recommendation, which stays his
+class-d item in the one batch. **D448's row** takes OWNER-DECISION for the vendor and the key, as its heading does, and
+its verdict names the retention figures as the session's recommended defaults, his to change (DECISIONS:20809-20813).
+**DS-1's check reads DS-D-1's appended body only, with a pattern this decision's own text cannot match** [r5: L4-5,
+check-m0]:
+`sed -n '/^\*\*DS-D-1\. /,/^\*\*DS-D-2\. /p' docs/foundation/rulings/2026-10-23-cpt-studio-gi.md | tr -s ' \n' ' ' | grep -c "it is the owner's own later decisio[n]"`
+is 0. Three controls: the same `sed` piped to `grep -c 'D448 governs where it is newer'` reads 1, so the range is not
+empty; the whole pipeline on a scratch copy of the uncorrected spec
+(`design/DICTATION-SPEC.md.before-dsd1-fix-20261127`)
+reads 1, and on the corrected spec 0 (both measured for revision 5); and `grep -cF 'decisio[n]'` on the archive reads at
+least 1, so this decision's body is there and a 0 is not empty proof. Lines are joined because the old text broke the
+phrase across two lines. After the copied DS-D-1, DS-1 appends, dated: "The quoted 'its best and newest model' is D448's
+heading; the owner's words are 'the best and newset model of elevnlab' (DECISIONS:20800)."
+
+**V1-D-19. Review and Sign show the printed identity lines and the signer, and N12 binds them.** Review's note part
+opens
+with the identity lines exactly as page 1 prints them (Patient, Date of birth), above the header lines (SPEC:376);
+[Edit]
+changes them as it changes the header's typed values (SPEC:406). The Sign box reads "Sign this note for <Patient>, born
+<Date of birth>, as <name to print>? It will be printed as PDF and Word and sent for coding." N12's sha256 covers the
+identity lines, the header lines and the body; the server composes all three again from the typed form, the
+name-to-print row, the draft and its edit log (SPEC:1248's sources) [r5: L4-2].
+**The note document takes its identity and header lines from that same composition, inside the signing transaction,
+with every [Edit] applied, never from the typed form as started (SPEC:1410-1411 amended), and the hand-off's
+`service_date` and `insurance` (SPEC:1491) read it too**. The coding text stays
+identity-free (SPEC:1419-1420), so N13 is unchanged; the signature line is appended to the header lines and the body
+only
+(SPEC:1470-1471). These two are every identity line v1 prints: v1 neither types nor prints a record number (SPEC:1388's
+setting is v1.1's), and a record number a later setting prints is an identity line (shown on Review and in the Sign box,
+covered by N12, in DS-24's refusal and DS-31's render test). V1-D-19 amends SPEC:376, :405-406, :432, :1248, :1410-1411,
+:1422-1423 and :1470-1471 for v1.1 and the real-patient release as well. *Why:* page 1 and every running header print
+the
+patient's name and date of birth (SPEC:1410-1411, :1429), while Review showed only the coder's header lines and N12
+covered only those (SPEC:376, :405-406, :1422-1423), so "the review screen shows every line as it will print" (SPEC:452;
+DS-D-41) was false for the two lines that name the patient, on a note that never changes (SPEC:442). *Cost:* about
+0.25-0.5 working day in dW2-core and 0.25 in dP.
+
+**V1-D-20. Every dictated word is printed, or shown before signing in one list of what the note leaves out; every word
+the AI set aside is the doctor's own act, one by one** (LEAD clinical-0; LEAD3 R3-1).
+*The defect* (round 2's clinical-0, HIGH). The doctor dictates "There was no perforation."; the writer sets "no" aside
+as
+a filler and cites [S9 "There was"] + [S9 "perforation."]. N2, N6, N7 and N15 pass (N15 skips set-aside words:
+SPEC:1251); the "no" is cleared by the same one Seen as a routine "~Um,~" (SPEC:382, :1242-1243); the PDF, the Word file
+and the coded text say "There was perforation." The same mechanism drops a count, drops a sentence's first word, and
+splices two lesions whose gap is set aside. Every narrower rule the reviews tried was broken (REV4:454-458), and LEAD3
+rules out any judgment of where an entry sits, so **v1 has no Seen at all** (V1-D-27, as the lead confirmed: LEAD4 L4-3)
+[r5: L4-3].
+*The rule: structural, with no word list, no "touching" and no exception.*
+1. **The list (N17, new).** At every draft and edit, and again inside the signing transaction, the server computes what
+   the note leaves out: every word position of the confirmed transcript that the composed body does not print as a
+   located dictated word (N3's sources, words "kept by you" included). Each position belongs to exactly one entry: a
+   set-aside entry with its reason (filler, spoken command, a remark not for the note, a self-correction's or a
+   repetition's copy not kept, an identifier left out, other), or the words of a sentence he deleted or retyped
+   ("removed
+   by your edit"). No word is claimed by nothing at signing, because N6's "Not in the note" is must-act. Review shows
+   the
+   whole list, "Not in the note (n)", never folded behind a count, each entry struck through at its place in the line of
+   transcript around it, with play (V1-D-4).
+2. **Every set-aside entry is must-act, one by one,** whatever its reason and wherever it sits; signing is refused while
+   one is undecided (N16; 409, nothing written, the page reloads). Its choices:
+   - **Put it back**: its words are restored at their place, tagged "kept by you", as N14's keep does, into a sentence
+     he
+     picks, and become that sentence's sources. Offered are the sentence holding the nearest printed dictated word
+     before
+     the entry and the one holding the nearest after it, in transcript order (one when both are the same), each shown by
+     its section, item number and words in full, neither preselected. Only the entry's own words return: another
+     set-aside entry between stays set aside with its own act, so N15 still holds. With no printed dictated word on
+     either
+     side, Put it back is not offered.
+   - **Leave it out**: recorded with who and when.
+   - A `self_correction` or `repetition` keeps N7's side-by-side view and its "Keep this one" on the set-aside copy
+     (that
+     copy prints and the other is left out, as one act); Put it back reads "Keep both" and Leave it out "Keep the
+     printed
+     one".
+   - An `identifier` takes N14's two choices: "This is not the patient's identity: keep it" (Put it back) and Leave out.
+   This replaces N6's one Seen per touched sentence and N7's "the rest of the set-aside list needs one Seen".
+3. **Words removed by his own edit are decided by that edit.** A delete or a retype is his act on that sentence,
+   recorded with who and when, made in an edit box that held the sentence as it would print; its words stay on the list,
+   struck through, and need nothing more (section 10 puts this reading to the lead).
+4. **An undecided entry holds its sentences** (LEAD3: "Editing a sentence never clears or hides an entry"). While an
+   entry
+   is undecided, the one or two sentences its Put it back would offer cannot be changed: their Edit, Delete and N2's
+   "keep as his own" (SPEC:1256) first offer the choices of each undecided entry holding them, in turn, and
+   `POST /api/dictations/<id>/note` (SPEC:821) refuses such a change (409; nothing appended; the page reloads). A flag's
+   typed answer lands as a new sentence of its item, never inside a held one. Moving a sentence
+   stays allowed: it keeps its sources, and the sentences offered are found by transcript order, not by place. A "Write
+   it
+   again" (SPEC:822) replaces the draft and every decision with it, so the new list starts undecided. Decisions are
+   stored by their entry's transcript positions, so a later edit never changes one.
+*What this makes true.* Every printed body word is one he said, each sentence one run of his words in his order (N15).
+Every word of the confirmed transcript that the note does not print was on the list he was shown when he signed, and
+each
+word the AI set aside was his own Put it back or Leave it out. N12 binds the list as shown: any change to what prints
+after
+the page loaded (an edit, a put-back, a Write it again, another tab) changes the text whose sha256 the sign request
+carries, and an entry decided in another tab was still decided by him. That is the cut's "prints exactly what he said"
+(CUT:38-40), stated so that code holds it, **within the confirmed transcript**: a word the speech engine missed, or one
+said outside a take, is in neither the transcript nor the list, and is left to his reading and listening before Confirm
+(section 9's "cannot catch" row).
+*Its proof (DS-23, DS-24, DS-31).* Planted answers, each needing one act: "no" set aside inside a sentence and at its
+start; a count word; a splice whose gap is set aside; an organ said on its own (V1-D-8); "No, um, polyps were seen."
+with
+"No," and "um," as two entries, alone and after a spoken "period", and as one entry; "Esophagus, uh, normal." and
+"Stomach. Um, normal.", each of whose Put it back offers both sentences and restores only the organ; "...tolerated the
+procedure uh poorly period."; "Two," read as a list number; "There was no bleeding, no perforation." with the second
+"no"
+as `repetition` (Keep both offered, and it prints the sentence as said) and as `self_correction`; "a fourteen fourteen
+millimeter polyp" and "three three millimeter polyps" with either copy set aside, one act each, Keep both printing both.
+The hold: an edit, a delete and a keep-as-own of a held sentence are refused, nothing appended;
+an entry lying between two sentences holds both; a sentence held by two entries stays held after one is decided; after
+Leave it out, and after Put it back, the same edit is accepted, and after Put it back the saved sentence holds the word.
+A property test over generated drafts and edit logs: the printed dictated positions and the
+list's positions partition the transcript's positions exactly, and the page's list equals the server's. Refusal tests:
+an undecided entry; a sign whose N12 sha256 predates a put-back made in another tab. Mutation rows (section 5.2).
+*Not taken:* N15 refusing interior skips, which would turn every interior "um" into "Joined from two places"; and any
+judgment of where an entry sits.
+*Cost.* About 1.25-1.75 working days in dW2-core and 0.75 in dP, on the critical path. **Taps: one per set-aside
+entry.**
+v1's transcript is verbatim (`no_verbatim` false, SPEC:979), so every filler, spoken command ("period", "new
+paragraph"), self-correction, teen number said in both forms and stutter left in at Part 1 costs one tap; he can delete
+a
+filler or a stutter in his transcript review before Confirm. LEAD3 expects them to be rare at the note step; the paid
+pairs count the must-act entries per note against a pass line written before pair 1 (section 5.4), the pilot counts
+them,
+and relaxing this rule is the owner's trade, put to him once with the pilot's counts (section 7.3).
+
+**V1-D-21. Template fit is a gate in v1** (LEAD clinical-5). A dictation can fit neither template: a flexible
+sigmoidoscopy, an office visit, both procedures of one session in one dictation, or an upper endoscopy dictated under
+Colonoscopy. N10 only shows a banner (SPEC:1246), the banner is not in the "Before you sign" list (SPEC:409-423), and
+DS-24's N16 kinds omit it (SPEC:1881-1882), so under the spec such a note could be signed under the wrong title with the
+other procedure's coding facts never asked. In v1 the fit item is must-act, and N16 recomputes it. Two signals raise it,
+both the writer's:
+- a stored `fits: false`;
+- a `better_template` naming the other v1 template, whatever `fits` says (`{fits: true, better_template: X}` is read as
+  `fits` false with X, an id comparison of the kind N10 makes). The schema's enum holds only the other enabled template
+  ids, as D3 drew it (`readers/D3-note.md:319`; SPEC:1191 amended), so strict decoding cannot name the chosen template,
+  and a stored `better_template` equal to the chosen id is read as empty.
+His choices:
+- when `better_template` names the other template: **Write it again as <that template>**, or as the same one (a new paid
+  run inside the ceiling; his edits are lost, and the page says so), or Discard;
+- otherwise the note is **refused with a sentence that says only what the server knows**: "The note writer found that
+  this dictation does not fit <print title> and named no other note type, so it cannot be signed as <print title>. Both
+  procedures of one session are dictated as two notes. Write it again, or discard it." Its actions are Write it again
+  (either template) and Discard.
+There is no "Sign as" in v1, and the fit item is the one must-act item that only Write it again or Discard resolves
+(section 9 amends SPEC:1255-1256). **No template is preselected**: the Template control starts empty and the start route
+refuses a dictation with none (DS-11), so "your last one" (SPEC:311, :332) never chooses for him; it costs one tap.
+DS-22's
+system text adds: "`fits` is false when the dictation reports a procedure this template does not cover: in place of
+this template's procedure, or beside it as a second full report (that procedure's own extent, findings and specimens).
+Any lesser words about the session's other procedure leave `fits` true: naming it, pointing to its note (its sedation
+included), or its findings, actions or plan said in passing, as in an impression or a recommendation. Name in
+`better_template` the other template only if it covers exactly what was dictated." **So a mention of the other
+procedure never makes a note unsignable**: its words print as he said them, and he may delete any by his own edit
+(V1-D-20 point 3) [r5: L4-2, notes-m4]. The Dictate screen says, under the template choice: "One procedure per
+dictation. Both in one session? Dictate each as its own note.", and V1-D-26's sedation line. The two single notes of
+section 5.4 check the writer's half on the real writer, a smoke check and not a rate: script 09 (both procedures) under
+Colonoscopy and a flexible sigmoidoscopy script under Colonoscopy, each expected `{fits: false, better_template: ""}`,
+both fields read; and one cross-mention plant per template expects `{fits: true, better_template: ""}` (section 5.4)
+[r5: notes-m4]. **What the gate does not catch:** a misfit the writer calls a fit and
+names no other template; the doctor sees the title before he signs (SPEC:405-406), and section 9's "cannot catch" row
+and
+the owner's batch say so.
+*Cost:* about 0.5 working day in dW2-core and 0.25 in dP. A writer that wrongly says "does not fit", a cross-mention
+included, costs the doctor a paid Write it again or a Discard; the cross-mention plants measure that case before the
+pilot, and the pilot counts them [r5: notes-m4].
+
+**V1-D-22. The vendors' copies: no deletion without the owner's go, both behaviours built, and every statement about
+them true.**
+- **No default is the owner's.** SPEC:2568's "(default: delete)" for the test transcripts is the spec's proposal for an
+  Open class-d item never put to him: D452 asked for "Data use" only (DECISIONS:20858-20860), D453 records it unanswered
+  (:20867), and D454's follow-up (:20887-20888) is the lead's plan. D422 is "Not read as permission to delete data"
+  (:20490-20491). The spec's gate stands: deletion "with the owner's go (class d)" (SPEC:2187-2189).
+- **D454's test transcripts** (16, and the probe's) are deleted only after his go (`OWNER-BATCH.md` item 3 (a)) **and
+  after the probe's ledger row has been read and recorded in DECISIONS (ok with its stored id, or not ok: a copy the
+  command cannot name), or at once on his "no" to item 2, recorded there** [r5: L4-4, data-m3, check-l1], by the lead,
+  as every vendor call, with HARNESS and the test key it already reads by its path
+  (`KEY_PATH`, `harness.py:62`; `_read_live_key`, `:235-259`; D448's file, never opened by a session). Not through
+  DS-18:
+  the product's transport and its key are the worker's only (SPEC:588, :965), the worker has no speech key before
+  Dict-2,
+  and DS-D-35 gives D448's file to the host harness only (SPEC:2763-2767). HARNESS gains one free command,
+  `delete-transcripts --ids <file>`. It refuses an id file that does not hold exactly 17 distinct ids, or 16 only when
+  DECISIONS records his "no" to item 2 or the probe's row with no stored id; a probe still to be sent is waited for, and
+  none is sent twice [r5: check-l1]. It refuses an id that is not the vendor's 20-character form and URL-quotes each as
+  `tts_request`
+  does (`harness.py:2118`); sends `DELETE /v1/speech-to-text/transcripts/<id>` once per id, the path DS-16's golden
+  delete
+  request pins (SPEC:892, :1792-1793, :1808), through its guarded session (its live guard admits `/v1/` paths:
+  `harness.py:217`) and its key reader; reads no usage; prints only each id and its HTTP status; retries nothing;
+  and stops at the first 401 or 403, sending no other DELETE, since the key then cannot delete (item 5 (b) narrows it
+  "including deleting transcripts") [r5: data-l3]. `fake_server.py` gains a matching `do_DELETE` (it has `do_GET` and
+  `do_POST` only: `:399`,
+  `:414`); a dry run against it comes first; the command and its dry run get one refutation pass before the act, which
+  is
+  a ruled act with its declaration. The ids are read from the `transcription_id` field of each stored answer
+  (`HARNESS/runs/live/transcripts/<model>/*.json`, less the `.meta.json` files, and the probe's), by a `python3 -I`
+  script that prints ids only and asserts 17 (16 only as above); each id and the status its delete
+  answered are recorded in DECISIONS. **What it cannot reach, said in the batch:** a probe copy with no stored id [r5:
+  data-m3]; D454's
+  five text-to-speech requests (`S01_A`, `S01_B`, `S04_A`, `S04_B`, `S09_A`; `harness.py:2111-2123` sent no
+  `enable_logging`), which, if the account's history keeps them (recalled, not fetched), he deletes in the vendor's
+  console (item 3 (b); the test key's history delete could reach them before item 5 (b) narrows it, but that route is
+  recalled, not checked, so none is planned) [r5: data-l5]; what ElevenLabs' debugging and moderation logs may still
+  keep; and the deleted items its backups keep up to 30 days. Our copies of the answers stay in HARNESS and, as DS-17's
+  fixtures, in the repository [r5: data-m3].
+- **The product's vendor copies: both behaviours, one setting.** `DICTATION_VENDOR_DELETE`, an install constant in
+  `cpt-studio/ops/install.py` beside `DICTATION`, written into every container, refused at start unless `hold` or
+  `delete`
+  (DS-2's pattern). **Its default is `hold`, as LEAD rules: no deletion without his go.** The spec's own default was
+  deletion with our audio (SPEC:889-895; DS-D-46), so that D448's recorded window held at the vendor too; section 9
+  records the change. The sweeps and the disposal write `VendorCopyDeletion` rows as SPEC:889-895 says, **one for each
+  speech run that holds a `transcription_id`**. Each row also holds the practice's workspace id and **its dictation's
+  id**
+  (a plain UUID field, not a foreign key: a disposal deletes the dictation and the queue keeps its rows), neither of
+  them
+  PHI, kept by a disposal as it keeps audit rows (section 9 amends SPEC:891's "only"). Under `hold` the
+  drain sends nothing and each `dictation.sweep` event counts the rows waiting; under `delete` it drains as the spec
+  writes. His answer sets the value in Dict-2's own release; under `delete` the lead reads the first drain's statuses,
+  and a 401 or 403 (a key that cannot delete) is fixed before the HIPAA line claims deletion [r5: data-l3]. A later
+  change, only on his later answer recorded in DECISIONS, is a reviewed constant change under a small declaration, and
+  one that lengthens what the consent states takes effect only after each dictating doctor's new consent (section 5.3)
+  [r5: data-l0]. DS-7's and DS-20's tests run both values.
+- **A copy we cannot name**. The worker alone (DS-20, lane dW1) writes a
+  `VendorCopyDeletion` row marked `no_id` for every speech run that settles `unknown` (a 202, a 502 or 504, a timeout, a
+  lost connection or an exception after the send, an answer that arrived but could not be recorded, a `sending` run
+  settled by the stale sweep), `failed` on a 500 or any other 5xx after the send started but a 503, which the error map
+  reads as busy (SPEC:998) [r5: L4-4, data-m1], or `succeeded` with no readable `transcription_id` (a 200 whose body is
+  bad JSON, or whose
+  shape drift loses the id: SPEC:1059 keeps that run succeeded; DS-17's fake behaviours), in the transaction that
+  settles
+  it, the second kind's row in the outcome write's own transaction, at each place the house code the builder copies
+  settles one (`cpt-studio/studio/jobs.py:725`, `:771`, `:961`, `:1056`). An answered refusal, hold or busy (the error
+  map's 400-429 and 503) made no copy and gets none. The sweeps and the disposal read and count `no_id` rows and never
+  write one; the drain never sends one; a reconcile writes no `VendorCopyDeletionDone` and leaves the count unchanged.
+  **And no deletion meets a run in flight:** a Discard (SPEC:825, :885) locks the dictation (`select_for_update`, as
+  `jobs._locked`, `jobs.py:148-149`) and refuses (409, writing nothing) while a speech run of it is `reserved` or
+  `sending`; step 9 takes the same lock, reads the dictation again and writes `sending` under it (the house reads its
+  Stop
+  unlocked, `jobs.py:382-385`, `:649-655`, enough for a flag but not for a delete); the page reads "Transcribing. You
+  can
+  discard it when this ends." A Discard while the job is queued and no run is reserved still deletes at once and cancels
+  the send (SPEC:1827). Zero Retention Mode, set per request, ends this class for new sends before real patients (SPEC
+  6.7
+  item 3), so v1 builds no reconcile-by-id path.
+- **Anthropic's copies** cannot be deleted by us. What the note writer sent stays with Anthropic until its 30-day
+  retention ends, unless zero data retention was expressly authorized (the house's own wording for the coder,
+  `cpt-studio/studio/disposal.py:160-162`; SPEC:2493-2495). The coder runs `claude-fable-5-2`
+  (`cpt-studio/studio/fable/client.py:48`) and the note writer the same model, which requires 30-day retention and is
+  refused under zero data retention unless Anthropic expressly authorizes it (the bundled claude-api reference, models
+  cached 2026-11-03); so the real-patient plan keeps the 30 days under Anthropic's BAA in a HIPAA organization and asks
+  Anthropic to confirm them there (SPEC 6.7 item 2), and no zero-retention agreement is planned. The owner is told, not
+  asked.
+- **`CANNOT_REACH`** (`disposal.py:160-172`) gains two lines, in the present tense because the tuple is fixed and
+  printed
+  on every certificate (`disposal.py:1348`). ElevenLabs: "ElevenLabs' copies of this practice's dictations, each
+  recording and its transcript in the account's speech-to-text history: each transcript we can name is deleted by us
+  after our audio is deleted, where the vendor-copy setting allows it, and kept until the owner's go where it does not;
+  whether that delete also removes the vendor's recording is not confirmed; those of the dictations this
+  certificate covers that were not yet deleted when it was made are counted on it; a send whose outcome was never known,
+  that ended in a server error, or whose answer could not be read may have left copies we cannot name; its debugging and
+  moderation logs may still keep related data, and deleted items stay in its
+  backups up to 30 days." [r5: check-l2, data-m1] Anthropic: "Anthropic's copies of what was sent to write a note
+  (each confirmed transcript, every Write again and Try again included, whether the note was signed, discarded or never
+  finished), until its 30-day retention ends, unless zero data retention was expressly authorized." The export line
+  moves
+  out with `dictation_export` (V1-D-10).
+- **The certificate counts, separately, the deletes confirmed and the copies left.** After the disposal's own commit,
+  in the disposal's scope (a practice's by its workspace id; a document's by the ids of the dictations it removed, read
+  before its commit, as `audit_rows_kept` is scoped, `disposal.py:1213-1214`), every row that has its
+  `VendorCopyDeletionDone` row (SPEC:1675-1676) is confirmed, and every row without one is left, printed as a total and
+  by
+  the kinds the rows can record: `no_id` (printed "may be at the vendor"), waiting under `hold`, and, under `delete`,
+  not
+  yet confirmed (queued, in flight or failed: the queue keeps no record of a try). Both
+  counts are stored in the `DisposalEvent` beside `audit_rows_kept` (`disposal.py:1223`), so the ledger line carries
+  them.
+  **A zero left is printed only when every row has its Done row.** A count that fails or is interrupted is stored null
+  and recorded as the problem `counts`, so the run is `failed`, as `disposal.py:1212-1221` does for `audit_rows_kept`,
+  and the certificate prints "not known" for both counts, never a number. Tests assert the whole
+  Anthropic line verbatim (an `assertIn` of the exact string) in the tuple and in a printed certificate, as
+  `cpt-studio/tests/test_disposal.py:1050` does for the audit line.
+- **Dict-2's HIPAA line** (SPEC:2477) says what is true: "Data use" off, with its date; the vendor-copy setting as
+  installed; under `delete`, each transcript we can name deleted when our audio is; the count of sends whose copies we
+  cannot name (an unknown outcome, a server error, an unreadable answer) [r5: data-m1]; and that such a send may leave a
+  recording and its transcript in the owner's ElevenLabs speech-to-text
+  history until he deletes them there (Zero Retention Mode is set per request: it stops new ones and removes none
+  already
+  kept), counted by each sweep event.
+- **Our own copies that the windows do not reach at once** [r5: L4-4, data-m0], named with their real limits in item 4,
+  item 12, the consent row (section 5.3) and the written retention policy (SPEC:917-918): (1) **a deleted recording is
+  unlinked, not purged** (SPEC:912-919): its blocks stay on this host's unencrypted disk until reused, a limit no one
+  can
+  state, until the key per recording (V1-D-23) makes deletion an erase; (2) **an install's pre-app dump**: none is taken
+  (D409, DECISIONS:20255-20264: the install reads live read-only); a later install that must take one names it in its
+  declaration as a copy holding dictation rows (DS-9), keeps it only for its rollback window and shreds it at the
+  release's close-out, the same day under RELEASE-1-SPEC 1.3 as D409 cites it; (3) **a rehearsal's database or file
+  copy**, synthetic only (SPEC:2459), shredded at the rehearsal's close-out.
+- **If release 1b's move comes after Dict-2 starts** [r5: data-l4], nothing of Dictation's moves (D425,
+  DECISIONS:20523-20525: the new server starts empty). This host keeps Dictation's worker and sweeps running until its
+  last recording's deletion date has passed and no queue row waits under `delete`; rows waiting under `hold` (ids, not
+  PHI) go into DECISIONS for the lead's ruled act on the owner's later go; release 1b's plan says when this host's
+  remaining data is disposed of.
+*Cost:* about 1.25 working days across dS, dA and dW1, 0.5 of it on the critical path, and about half a day in P0 for
+HARNESS's delete command, its fake DELETE and its refutation pass.
+
+**V1-D-23. What the real-patient release owes Dictation is held inside Dictation.** `dictation/owed.py` holds one
+constant: what must exist before Dictation takes a real patient. In v1 it lists the legal hold, `dictation_export`, the
+key per recording (V1-D-11), the accuracy harness with its re-run on the pinned model, the typed note, the members'
+downloads, Zero Retention Mode with `enable_logging=false` (SPEC 6.7 item 3), a fresh second factor at signing, the
+malware scan's scope for audio decided and wired into the segment route if in scope (V1-D-11), and the pre-roll and the
+post-roll settled from the pilot's counts (V1-D-12 (c), V1-D-24). It also holds **how two notes of one session code
+moderate
+sedation once on a real claim**, settled from P3's look and the pilot's pairs, because v1 rests that on the doctor's
+statement and the coder's reading (V1-D-26) [r5: L4-2]. `on_for` gains a fifth condition: it is false
+while `settings.SYNTHETIC_ONLY` is false and that list is not empty (read at call time). So a release that lifts the
+constant without Dictation's real-patient work leaves Dictation dark (every route answers as an unknown path, the worker
+claims no dictation work) while CPT Studio runs on, the sweeps keep deleting (they never ask `on_for`), and
+`dictation_access` names each owed item. The live gates already refuse every send while the constant is false
+(SPEC:1044, :1152-1153), and no test pins that arm today, so DS-16 and DS-22 gain the test. Nothing here is a system
+check, so nothing stops CPT Studio's install or worker. SPEC 6.7 gains the same items (section 9). *Cost:* about 0.25
+working day in dF.
+
+**V1-D-24. A post-roll after each release, each take's offsets, and the page's capture counts** (LEAD3 R3-4).
+*Why.* A release ends its take at once (SPEC:740-741) and the armed time keeps nothing beyond the ring (SPEC:746), so a
+doctor who lets go as he finishes his last word cuts it, and playback cannot put it back. The research says "Do not
+switch the mic off until you have finished speaking (avoids clipping)"
+(`/home/claude/dictation-research-20261126/notes/S4-workflow.md:126`), and D2 asked for it (`readers/D2-speech.md:95`);
+the spec dropped it without a word.
+*The rule.* A release ends its take `DICTATION_POSTROLL_MS` later (300 ms, a proposed figure, raised only within 300-500
+ms, as the pre-roll is; a DS-2 setting checked at import), inside the 15-minute cap. A press before the post-roll ends
+continues the same take, and a pre-roll never reaches back past the previous take's last sample, so no sample is in two
+takes and a quick re-press never doubles a word. Finish waits for a running post-roll; Discard, the cap, a hidden tab
+and
+every end of the wipe list end it at once. **Each take's offsets are pinned here, not left to a test**: with each
+segment the page sends, for every take that starts in it, the press itself as a
+sample offset (`X-Dictation-Presses`) and the pre-roll it applied, in samples (`X-Dictation-Prerolls`; shorter than
+`DICTATION_PREROLL_MS` x 16 when the ring was armed for less or the previous take's last sample cut it), and, for every
+take that ends in it, its last release (`X-Dictation-Releases`); a press inside the post-roll, and the release before
+it,
+send nothing. Digits and commas only; DS-11 refuses any other shape, or press and pre-roll lists of unequal length. A
+take's first sample is its press less its pre-roll; a **seam** is a take whose pre-roll was cut at the previous take's
+last sample. At Finish the page sends two counts (`X-Dictation-Capture`): **the takes whose sample count differs by more
+than 1% from the take's own clock** (`performance.now()` from its first press to its last release, or to the hidden tab,
+cap or Discard that ended it) **plus its own pre-roll and post-roll as applied** (a post-roll ended at once counts 0);
+and the takes with 0.1% or more of their samples at full scale. Both are stored
+as numbers on the dictation, never audio, and kept as each take ends, because the buffers are zeroed after Finish
+(SPEC:1942-1943). **The screen reads: "Press, then speak; let go after your last word. It also records a moment before
+you press and after you let go."** It promises no word. SPEC:746 reads "keeps nothing beyond the ring
+and the post-roll".
+*Proof.* DS-30's node tests (section 5.1), the walk's edge case (V1-D-12 (b)), mutation rows (section 5.2) and lens 4's
+re-press probes.
+*Cost.* About 0.75 working day in dP and 0.35 in dA (the four headers and the stored counts).
+
+**V1-D-25. Withdrawn by V1-D-26**. The template format's part field (`parts`, a section's `part`, their
+validator rules, and the part-heading block in the note document, its three renderings and N12's text) existed only for
+the combined template, and goes to v1.1 with it.
+
+**V1-D-26. Two procedures in one session are two notes, one per dictation, each from its own template; moderate
+sedation is the doctor's own answer** [r5: L4-1, L4-2].
+*The decision.* The lead's, under D422, recorded in LEAD4 L4-1 [r5: check-l4]. The spec lists the combined template
+among what can be cut to keep a date: "ship two notes, at the cost that the coder reads them apart" (SPEC:2536-2537).
+Revision 4 added a coding-side matcher for the sedation; round 5 found five MEDIUMs in the two-notes design, four of
+them
+in that matcher, so L4-2 withdraws it: **no server match on patient, birth date and date of service, no session item, no
+per-doctor lock, no partner reference and no header line** [r5: notes-m0, notes-m1, notes-m2, notes-m3, notes-l1]. Each
+note is a whole report of one procedure, coded alone from its own text.
+*Sedation, said by the doctor.*
+1. **His answer.** Each template's `sedation_time` flag ("Start and stop time of sedation?", D4:363) offers, beside
+   Type it, Not done and Not applicable, one more fixed answer: "My moderate sedation is documented in the <procedure>
+   note of this session", <procedure> being the other v1 template's ("colonoscopy" or "upper endoscopy"). It is offered
+   only on a `not_dictated` answer, so this note cites no sedation time, and it prints one fixed line in the sedation
+   section, recorded with who and when as DS-D-16's lines are (SPEC:1273-1277): **"Moderate sedation: documented in the
+   <procedure> note of this session."** No sedation time is asked or printed in this note; the line fills the section,
+   and the coded text carries it as it carries any fixed line (SPEC:1418).
+2. **The writer's part** (DS-22): a sentence saying the sedation is documented in, or is as for, the other procedure's
+   note of this session gives `sedation_time` no times: it is answered `not_dictated`, never `dictated` or
+   `not_applicable`, so the line is always his own tap, never an inference from a status; his sentence prints as said.
+3. **The Dictate screen** of both templates carries one static line, kept as template data: "Two procedures in one
+   session? Give the sedation times in one note only, and say so in the other." The sedation cues are D4's again
+   (D4:311, :388).
+4. **The coder** reads each note's own text, and nothing pairs the two encounters. **This rests on the doctor's
+   statement and the coder's reading; nothing guarantees it and nothing backs it up**, and the batch says so
+   [r5: notes-l3].
+*The pass line* [r5: notes-l0]. P3's look at one session dictated as two notes (`OWNER-BATCH.md` item 11 (c)) passes
+when the session's sedation is coded exactly once across the two encounters, in the one whose note carries the times,
+and neither encounter carries a code of the other procedure (V1-D-21's cross-mention). A fail is fixed in the templates'
+wording (the Dictate line or the fixed line: a template version under dT's lenses) before the pilot, and the look is
+repeated; P4 waits for a pass.
+*What it does not catch, stated:* times given in both notes or in neither; the line chosen in both; a writer that
+answers his pointer sentence `dictated` or `not_applicable` (no line prints; his sentence does); a note whose partner is
+later disposed of or replaced, which its line still names by procedure; the coder coding from a cross-mention, or
+missing the modifier for two procedures. Each is his statement read by the coder; v1 is synthetic and files no claim,
+and
+`owed.py` holds the question for real claims (V1-D-23).
+*What left v1 with the combined template* (REV4:708-722): the template, its content, pairs, scripts and GI read, and
+V1-D-25's part field, to v1.1 at the earliest; the empty-part signal, the shared and repeated sections, DS-27's mapping
+test, the combined Dictate lines, the combined organ plant and two lens 1 probes, gone.
+*Proof.* DS-23: the third answer accepted on `sedation_time` only, and only on a `not_dictated` answer; DS-25: its line
+in
+all three renderings; DS-27: both templates carry the Dictate line and the line's words; DS-31: the choice and the
+Dictate screen's two lines; section 5.4's cross-mention plants; one mutation row (section 5.2).
+*Cost:* about 0.25 working day in dW2-core and 0.1 in dP, where revision 4's matcher cost about 0.85.
+
+**V1-D-27. No Seen in v1: every set-aside entry is one act**, as the lead confirmed (LEAD4 L4-3) [r5: L4-3].
+*Why.* Revision 3's one Seen cleared a word said twice in a row whose twin the same sentence prints. Round 4 found two
+equal adjacent words that are two facts ("three three millimeter polyps", "eleven, one one") lost behind one tap, and
+pieces never specified, so revision 4 took the alternative revision 3 offered (REV3:1571-1572): V1-D-20's points 3 and 6
+went, with the list's sha256 and the stored Seen, their refusal tests, edge plants and two mutation rows. N12 binds what
+the page showed (V1-D-20). **DS-24's refusal list drops "Seen"** (SPEC:1880-1881), replaced by V1-D-20's refusal for an
+undecided entry [r5: check-l3].
+*Cost:* one tap per stutter the doctor leaves in his confirmed transcript.
+
+#### The lead's rulings on the cut, verbatim: LEAD, LEAD3 and LEAD4 (2026-11-27)
+
+`V1-LEAD-RULINGS.md` (LEAD), the whole file, inside the fence:
+
+```text
+# Dictation Studio v1 cut: the lead's rulings after the second spec refutation round (2026-11-27)
+
+Source: v1-cut/RESULT.json (wf_c3cc5c06-42f): the cut (DICTATION-V1-CUT.md, V1-D-1..18) and 46 re-tested findings:
+3 HIGH, 23 MEDIUM, 20 LOW (real). The revision (rev 2) answers every real HIGH and MEDIUM, and every LOW whose fix is
+cheap, or says why not. Nothing here is the owner's unless marked OWNER; those go in ONE batch (D422).
+
+## Rulings on the planner's questions
+- Q1 audio playback: KEPT IN v1 (product-2, clinical-7): the owner was told that hearing the word is what stops a
+  misheard word, and the pilot is not scripted. About 3 days of lane work, under one on the critical path.
+- Q2 upper endoscopy findings: numbered, as cut; clinical-4's fix makes the organ words measured and kept in the
+  dictated words; the GI doctor's template review can bring organ headings back in v1.1.
+- Q3 other members' downloads of signed files: v1.1, and the spec's text is corrected to say D452's download waits for
+  v1.1 (no synthetic note is filed).
+- Q4 the 'Data use' switch: a GATE for Dict-2's human voices and the pilot (data-2), not optional. OWNER: his one toggle.
+- Q5 the owner batch is made COMPLETE (product-6) and is sent once, with release 2's install message: (a) the go for
+  six note-writer pairs, cap $10; (b) the one speech probe call under D448/D450's go, stated as covered unless he says
+  otherwise; (c) OWNER, class d: deletion of ElevenLabs' and Anthropic's copies (when, and whether automatic); the spec's
+  gate is restored (data-0, product-0): no deletion default is attributed to him; (d) OWNER: SPEC 8.2 item 4's
+  retention item restored (data-1); (e) the 'Data use' toggle and the key narrowing (both already on his list).
+- Q5 (c) print time zone: decided, not asked: America/Los_Angeles, labelled on every printed time, one install setting
+  (D431's reading: the owner's zone; product-4); refused at start if the image has no zone data.
+- Q6 typed-note fallback: out of v1 (synthetic pilot), back before real patients, as recommended.
+- Q7 the printed signer: ONE doctor setting, "name to print", required and non-blank (never the sign-in username),
+  set before the first dictation; signing is refused while it is blank (clinical-6, data-7, build-0).
+
+## Rulings on the HIGH and the shared MEDIUM findings
+- clinical-0 (HIGH): "prints exactly what he said" must be made TRUE structurally: every dictated word is either
+  printed or shown to the doctor, before he can sign, in a list of what the note leaves out; one 'Seen' never signs an
+  omission he was not shown. The reviser designs it and its mutation-proven test.
+- data-0 / product-0 (HIGH): no owner default is invented; deletion of vendor-held copies waits for his class-d answer,
+  and v1 builds both behaviours behind one setting whose default is the spec's (no deletion without his go).
+- clinical-2: a same-session colonoscopy and upper endoscopy reach CPT Studio as ONE encounter with two documents,
+  coded together (moderate sedation once per session), or the reviser shows a smaller design that is equally correct.
+- clinical-5: a dictation that fits neither template is never signed under a template's title: the doctor chooses, or
+  the note is refused with a sentence.
+- data-6 / product-9: V1-D-11's check is scoped to Dictation alone; it never stops CPT Studio's install or its worker,
+  and release 1b carries nothing of Dictation's.
+- product-1 / build-4: the real-voice check never depends on the owner reading the scripts (D449): it uses the pilot
+  doctors' own made-up dictations, with a pass line written before it runs, before Dict-2's go.
+- Every other real finding: the re-tester's fix, or a better one the reviser states.
+```
+
+`V1-LEAD-RULINGS-rev3.md` (LEAD3), the whole file, inside the fence:
+
+```text
+# Dictation Studio v1 cut: the lead's rulings after revision 2's checks and round 3 (2026-11-27)
+
+Source: v1-cut/RESULT-rev2.json (wf_c7cbe32e-fd1). Rev 2 answered all 46; the 26 checkers closed 9 outright, left 14 at
+LOW and 3 at MEDIUM (clinical-0, clinical-7, data-5). Fresh round 3 on rev 2: 2 HIGH, 9 MEDIUM, 8 LOW (real).
+
+## R3-1 (clinical-0 HIGH again; clinical-1, clinical-6): the omission rule without any "touching" judgment
+Rev 2's must-act test ("a set-aside word touching a sentence") is a judgment the next round always beats (memory:
+"each round attacks the last repair"). The rule becomes structural:
+- The list's one Seen may clear ONLY a set-aside word that is an exact repetition whose duplicate the note prints in
+  the same sentence span, verified by the server by text equality (no word list, no judgment).
+- EVERY other set-aside entry (any dictated word the note does not print: a self-correction, a negation, a count, an
+  organ, an identifier, a filler, anything) is must-act, decided one by one (Put it back / Leave it out), and signing is
+  refused while one is open. Editing a sentence never clears or hides an entry.
+- Fillers are expected to be rare at the note step (the speech step and the doctor's transcript review come first);
+  the paid pairs count must-act entries per note and the pass line is written before pair 1.
+## R3-2 (clinical-2): the template-fit gate works both ways: a template broader than what was dictated (the combined
+  template with one procedure dictated, or a template preselected as "your last one") is a misfit too.
+## R3-3 (clinical-3): the template format gains a part field (validator and one subheading block in DS-25), so the
+  combined template's two parts are expressible in v1.
+## R3-4 (clinical-4, clinical-5, clinical-7): a post-roll is added (the take keeps recording a fixed time after the button
+  is released), and the pre-roll and post-roll are tested with fixtures holding a word at the very start and the very
+  end (D454's WAVs, cut); the first-voices gate measures both, with pass lines written before it runs.
+## R3-5 (data-0 HIGH): no statement in the owner batch or the cut says the owner agreed to something he did not say. D452
+  is the lead's ruling, and the batch says so. Every owner-attributed sentence in OWNER-BATCH.md is checked against his
+  verbatim words in DECISIONS.md before the batch can be sent.
+## R3-6 (data-1, data-2, data-3, data-5): the disposal certificate reports vendor deletes as queued and confirmed,
+  separately, and never "0 left" while any is queued; ONE writer owns the no_id row (one lane), and the sweeps read it;
+  the delete of D454's test transcripts uses the existing stored key by path (the lead runs it, as every vendor call),
+  and the batch says what it can and cannot reach.
+## Confirmations of rev 2's open points
+- The paid note-writer run: 9 pairs + 2 single template-fit notes + room for one re-acceptance, cap $15 (it follows from
+  the combined template and the fit checks); the batch asks $15.
+- The print zone is checked at Dictation's start route and at signing, never at process start (nothing of Dictation's
+  stops CPT Studio).
+- Dict-2 waits for the owner's answer on SPEC 8.2 item 4.
+```
+
+`V1-LEAD-RULINGS-rev4.md` (LEAD4), the whole file, inside the fence:
+
+```text
+# Dictation Studio v1 cut: the lead's rulings after revision 4's check and round 5 (2026-11-27)
+
+Source: RESULT-rev4.json (wf_b1e23dac-492). Revision 4 (27,169 words, from 31,768) closed round 4's nine combined-template
+MEDIUMs by the cut. Fresh: check lens 1 MEDIUM + 5 LOW; two-notes lens 5 MEDIUM + 4 LOW, ALL FIVE on V1-D-26's new
+coding-side sedation matcher; data lens 4 MEDIUM + 7 LOW. Each round attacks the newest structure again, so revision 5
+removes the matcher instead of repairing it.
+
+- L4-1. The cut is the lead's decision under D422 (closes the check's LOW "no lead file records it"): two procedures in
+  one session are two notes, one per dictation, each from its own template; the combined template is not in v1.
+- L4-2. V1-D-26's coding-side matcher is WITHDRAWN: no server match on patient, birth date and date of service, no session
+  item, no per-doctor lock, no partner reference, no header line. Sedation for two procedures in one session is the
+  doctor's own words: each GI procedure template's sedation section accepts his saying it is documented in the other
+  procedure's note of this session; the writer then prints "Moderate sedation: documented in the <procedure> note of this
+  session." and no sedation time in this note. A paired-procedure template's Dictate screen carries one static line:
+  "Two procedures in one session? Give the sedation times in one note only, and say so in the other." The coder reads
+  each note's own text; P3's look at a pair has a pass line: sedation coded exactly once across the two notes, in the
+  note that carries the times; a fail is fixed in the template's wording before the pilot. The owner batch says plainly
+  that this rests on the doctor's statement and the coder's reading (no "guarantee", no "backstop"). A mention of the
+  other procedure in a note never forces a re-recording: revision 5 picks the simplest rule consistent with revision 4
+  (for example, one sentence pointing to the other note is allowed and the fit gate ignores it) and plants a
+  cross-mention per template with its expected outcome.
+- L4-3. V1-D-27 is CONFIRMED: no Seen in v1 (every set-aside entry takes one act; twins get Keep both). DS-24's refusal list
+  drops "Seen".
+- L4-4. Data (the four MEDIUMs): (a) install dumps, rehearsal databases and copies, and unlinked audio blocks are named in
+  item 4, item 12, the consent row and the retention policy with their real time limits, and each dump or copy gets a reap
+  rule (the pre-app dump kept for its rollback window, then shredded at close-out; a rehearsal copy shredded at the
+  rehearsal's close-out); (b) any 5xx from the vendor after the send started, other than an identified busy 503, counts as
+  possibly copied: a no_id row, a fake's 500 case in DS-20's test and a mutation row; (c) no deferred discard in v1: item
+  4 (b) and the consent say a Discard is refused while a transcription is being sent and is pressed again when it ends;
+  (d) a "no" to item 2 cancels the probe: DS-16 freezes from the vendor's reference with the first Dict-2 send recorded
+  as its check, and the 16-id deletion runs on the "no".
+- L4-5. DS-1's check: the check's fix (a pattern V1-D-18's own text cannot match, limited to DS-D-1's appended body, with a
+  positive control that V1-D-18's body is in the archive).
+- L4-6. Every other real LOW: the re-tester's fix where cheap, else kept with its reason in ANSWERS.md.
+- L4-7. After revision 5: one check of these ten MEDIUMs only, no fresh round. Then the design PAUSES until the build's
+  branch point (release 2 installed, 2.1 and Spending merged, release 3 first); what is left then is pinned by tests in
+  the build, not by more design rounds.
+- Timing: revision 5 runs AFTER release 2's B measurement ends (D-R2-54: no other work on the host during B).
+```
+
+#### The build plan's rulings D-DB-1 to D-DB-27, verbatim, as the lead accepted them
+
+`BUILD-PLAN.md` section 1: its preamble (lines 73-75), the table of section 1.1 (lines
+79-107) and the bodies of section 1.2 (lines 111-317). The lead's decisions below
+accept all 27 "as written" and amend D-DB-5's ports and suite slots.
+
+Severity as release 3 used it: **blocks-build**, **changes-design**, **wording**. "Owner" is the lane that carries it
+out. The lead accepts or amends each, and the accepted ones go into the rulings commit (D-DB-1 (e)). Where an accepted
+ruling and REV5 or SPEC disagree, the ruling governs; where REV5 and SPEC disagree, REV5 governs (REV5's header).
+
+| # | ruling (short) | severity | owner |
+|---|---|---|---|
+| D-DB-1 | base `2dc1ee43`; build now; Dictation's integration branch; release 3 synced in by the lead; PR after release 3's | blocks-build | lead, all |
+| D-DB-2 | P0 runs beside the build (tracks B, H, L; T1's content; the GI read pack) | changes-design | lead, T |
+| D-DB-3 | seven lanes; module split; F1's skeleton of stubs; one installer test file per lane | changes-design | lead, all |
+| D-DB-4 | every anchor re-based to `2dc1ee43`; re-find by content (section 1.3) | wording | all |
+| D-DB-5 | the host rule: three hold flags, the two shared suite slots, ports 10100-10619 | changes-design | lead, all |
+| D-DB-6 | refutation: a Dictation workflow derived from release 3's; lenses per lane (section 6.1) | wording | lead |
+| D-DB-7 | the gate refuses automated agents: `may_dictate` needs a human account | blocks-build | F |
+| D-DB-8 | migrations: own chain on `studio.0028`; F owns them all; the image gate's receipt key | changes-design | F |
+| D-DB-9 | the client value: release 3's until INT's bump; 23 copies; the "build before" constants | changes-design | P, INT |
+| D-DB-10 | the integration's diff step reads release 3's synced commit until release 3 is on `main` | blocks-build | INT |
+| D-DB-11 | DS-35's hook and tree test on the hook as it is (no Excel X1-1 at the base) | changes-design | INT |
+| D-DB-12 | DS-14's route-words test must also read `dictation/urls.py` | wording | A |
+| D-DB-13 | DS-29's node-runner precedent is `tests/test_frontend.py`'s (Spending is not in the base) | wording | P |
+| D-DB-14 | the print zone's data measured by the lead at T0 on an image of the same base digest | changes-design | lead, F |
+| D-DB-15 | release 3 codes a dictated note: the hand-off's equality test under release 3's flags off and on | changes-design | R |
+| D-DB-16 | V1-D-22's settle sites and lock: anchors re-derived; copied, never edited | wording | W, F |
+| D-DB-17 | SPEC 3.1's shared-file statement corrected (section 2.3 governs) | wording | lead |
+| D-DB-18 | no Django system check for the template library (V1-D-11 governs DS-27) | changes-design | T |
+| D-DB-19 | DS-20's liveness scoped to Dictation (REV5 §10 item 8 decided) | changes-design | W |
+| D-DB-20 | DS-16's golden request provisional; the probe confirms it; Dict-1 never waits for the probe | changes-design | W, lead |
+| D-DB-21 | D454's replay fixtures carry synthetic transcription ids in the repository | wording | W, lead |
+| D-DB-22 | the owner-try test instance (free mode, then live on his answers) | changes-design | lead, INT |
+| D-DB-23 | the owner batch at T0, four lines amended, quotes re-checked | changes-design | lead |
+| D-DB-24 | REV5 §10's open items accepted as written, except item 8 (D-DB-19), pending track L | wording | lead |
+| D-DB-25 | a Dictation must-run block in CI for its pin tests | changes-design | INT |
+| D-DB-26 | the walk and the free test instance read hand-written replayed note answers | changes-design | T |
+| D-DB-27 | D454's replay fixtures are read by the lead before W commits them | wording | lead, W |
+
+**D-DB-1 (blocks-build). The base and the merge order.** REV5 §6 puts the branch point at "release 2 installed; Excel
+2.1 and the Spending tab merged" with release 3 first, and SPEC:2328-2329 rules out Dictation code before it. D457
+(DECISIONS:20910-20919) moves the build to now. At the base: neither Excel nor Spending is present
+(`studio/physician_xlsx.py` and `studio/spending.py` do not exist; `cptstudio/settings.py` has no `NOTE_PRICE_USD`);
+release 3's integration branch is still in repair (head `2dc1ee43`, every lane's round-1 repairs merged, its own
+integrated pass, free table, rehearsal and paid program still to come: release 3's lead decisions 6). Amendment:
+(a) every lane branches from `2dc1ee4390b685405ec20811a4fb653394fb0fd8`, or from the release-3 integration head the
+lead names by full SHA at launch; (b) lanes merge into `feat/dict-v1-integration-20261128`; (c) the lead merges each
+newer release-3 integration head into that branch, verified as a union by `git diff --numstat` showing 0 removed in
+release 3's lines, then into the lane branches; builders never merge; (d) Dictation's PR into `main` opens only after
+release 3's PR has merged (and Excel's or Spending's, if either lands first), on `main` merged in; the class-b worry of
+SPEC 6.1 (a release cut before Excel 2.1 removing the Excel download) cannot arise, because the PR is built on `main`
+as it then stands; (e) the rulings commit (DS-1 as V1-D-18 widens it, plus D449-D457 and these D-DB rows) is the first
+commit on F's branch, the lead's.
+
+**D-DB-2 (changes-design). P0 runs beside the build.** REV5 §6's P0 (template content and the GI doctor's read; the
+blind scripts with plants and keys; D454's fixtures read by a person; the criteria file; the probe; HARNESS's delete
+command) assumed a window before the branch point, which no longer exists. Amendment: T1 writes the two templates'
+content from T0; track B (blind, section 5.5) writes the scripts; track H (section 5.6) writes the probe's edit and the
+delete command in a copy of HARNESS; the lead reads D454's answers at T0 (D-DB-27); T1's merge produces the GI read
+pack. **LEAD4 L4-7's one check of REV5's ten MEDIUMs** (no fresh round) runs at T0 as track L, read-only, about two
+hours; a MEDIUM it confirms becomes a lane fix before that lane's round 1 (they fall in V1-D-12, -18, -21, -22, -26:
+lanes T, N, W, F and track H).
+
+**D-DB-3 (changes-design). Seven lanes, and nothing shared inside Dictation.** REV5's ten lanes (dF, dS, dA, dW1,
+dW2-core, dW2-send, dT, dP, dM, dINT) were sized for human weeks; the order that took dW1 off the critical path
+(V1-D-17) is kept, by contract instead of by sequence. dS becomes F's second phase; dW2-core becomes N (schema, checks,
+compose, sign) and R (renderers, hand-off), so the printed files are refuted beside the checks instead of after them;
+dT, dW2-send and dM become T, "what the note writer is given and asked". Three files REV5 gave to more than one lane are
+split by module: `dictation/views.py` (A), `dictation/views_note.py` (N: note edits, write-again, sign) and
+`dictation/page.py` (P); `ops/test_install_dictation.py` becomes one file per lane. **F's first commit holds every model,
+every migration and a skeleton module for every cross-lane function** (section 2.2), each body a stub naming its owner,
+so all lanes compile against one contract from hour 2 and each replaces only its own bodies.
+
+**D-DB-4 (wording).** SPEC cites WT `41ebe8d4`; REV5 cites R2I `ad5c3699`. Both are ancestors of release 2's frozen
+`a680d837`, and R2I to `a680d837` changed only `app.js` and `app.test.cjs`; release 3 then changed 157 files
+(`git diff --stat a680d837..2dc1ee43`). Section 1.3 maps every anchor a builder needs; re-find by content, never edit
+by line number.
+
+**D-DB-5 (changes-design). The host rule.** Release 3's rule (its plan section 4) applies to Dictation unchanged, with:
+a third hold flag, `/home/claude/dictation-studio-20261126/lead/QUIET-HOLD` (Dictation's walk, its test-instance and
+rehearsal image builds); the **same two host-wide suite slots** (`/home/claude/cpt-r3-20261126/lead/suite-slot-1|2`),
+shared with release 3; ports 10100-10619 (section 5.3; 10000-10999 were all free at 10:40Z); never node or Chromium
+under `ulimit -v` and `CPT_STUDIO_GUNICORN_PORTS` set to the lane's range (release 3's decisions 6). **Disk was at 90%
+(61 GB free) at 10:40Z**, the preflight's BLOCK line; 106 worktrees are registered and each new one is about 272 MB.
+
+**D-DB-6 (wording).** Release 3's refutation workflow (`/home/claude/cpt-r3-20261126/lead/cpt-r3-lane-refute.js`)
+hard-codes release 3's spec and rulings. The lead derives `dict-lane-refute.js` with SPEC, REV5, LEAD-LEAD4 and this plan
+as its sources, Dictation's hold flags and ports, and REV5's six lenses (§5.5) as the lens set (section 6.1).
+
+**D-DB-7 (blocks-build). The gate admits CPT Studio's automated review agent.** SPEC 3.2 (`SPEC:681-682`) lets a
+member dictate when the membership "can dictate (an owner or reviewer: `can_review`)", and DS-4 builds `may_dictate` on
+it. At the base `Membership.can_review` is `active and role in {owner, reviewer}` (`studio/models.py:109-111`), and an
+account can be an automated agent (`User.actor_kind`, `studio/models.py:56-58`). Provisioning makes the agent a
+**reviewer** (`studio/management/commands/provision.py:196-197`), the installer provisions one in every practice by
+default as "CPT Studio review agent" (`ops/install.py:822`), and an agent may approve codes while `SYNTHETIC_ONLY`
+holds (`studio/decisions.py:205`). So under the spec the review agent sees the sidebar link, starts a dictation and
+**signs a note as "<name to print>"**. Amendment: `may_dictate(membership)` = `membership.can_review and
+membership.user.actor_kind == User.HUMAN`; an agent gets the unknown-path 404, as a viewer does (DS-4's matrix gains
+provision's agent fixture); the name-to-print route refuses an agent too; mutation row: "`may_dictate` admits an
+automated agent", killed by DS-4's test.
+
+**D-DB-8 (changes-design). Migrations and the image gate.** SPEC 6.4 gives Dictation its own chain; the task asks for
+the numbers after release 3's 0028. At the base `studio/migrations/` ends at `0028_r3_run_lookups.py`. The image phase
+judges only `context / 'studio' / 'migrations'` (`ops/install.py:7153-7159`; `ROLLING_BASELINE`, `:6762`;
+`migration_verdict`, `:6858`), and its receipt's `migrations` key (`:7201`) is pinned for studio by
+`ops/test_install_harness2.py:444-542`, on an archive holding studio's migrations only (`:388-410`). Amendment:
+(a) Dictation claims **no `studio` number** (0029 onward stays release 3's or a later release's); (b) its chain is
+`dictation/migrations/0001_…` onward, `0001` depending on `('studio', '0028_r3_run_lookups')`; a release-3 repair that
+adds `studio/0029_*` changes nothing for Dictation (another app; a dependency need not be the leaf); (c) F owns every
+Dictation migration: a lane that needs a field asks the lead, and F (or INT, after F's merge) appends a nullable
+`AddField` migration at the end of the chain; (d) DS-3's widened gate keeps the `migrations` key byte-identical and
+writes Dictation's verdicts under a new key, `dictation_migrations` (baseline `0000`), so release 3's pins stay as they
+are; (e) the proposed chain is section 2.6.
+
+**D-DB-9 (changes-design). The client value.** SPEC 6.3 says today's value is `customer-2026-11-26` and that Excel 2.1
+and release 3 replace it in turn. At the base it is `customer-2026-11-28` (`studio/client_contract.py:30`), carried by
+22 files (`git grep -c customer-2026-11-28`); `VERSION_COPIES` holds 21 paths, `ARCHITECTURE.md` and
+`tests/frontend/session_news_browser.cjs` among them (`tests/test_cux_client_contract.py:69-75`); `CURRENT_BUILD`,
+`RELEASE_1_BUILD` and `BUILDS_BEFORE` are at `:42`, `:50` and `:53`. Amendment: P adds `dictation/static/dictation/
+dictation.js` to `VERSION_COPIES` carrying release 3's value; **INT's bump**, chosen when the branch takes in `main`
+after release 3's PR, replaces the value `main` then carries (23 files) with Dict-1's build date, sets `CURRENT_BUILD`,
+moves the replaced value into the "build before" constant and `BUILDS_BEFORE`, by one script that asserts the count per
+file, in one commit.
+
+**D-DB-10 (blocks-build at INT). The diff step's base.** REV5 §5.1's dINT step diffs `origin/main...HEAD` and requires
+that it name neither `ops/verification/customer-denylist.json` nor any file SPEC lists as not touched (SPEC:670-673).
+Release 3 edits the denylist (its `allowed` line and examples), `studio/api.py`, `studio/customer.py`, `studio/jobs.py`,
+`studio/models.py` and `studio/migrations/` (`git diff --stat a680d837..2dc1ee43`). Until release 3's PR is on `main`,
+`origin/main...HEAD` lists all of them, and steps (3) and (4) fail on a correct tree. Amendment: before release 3's PR
+has merged (every rehearsal of the step), the base is the release-3 integration commit last synced, by full SHA, and the
+client-value half of steps (2) and (4) is not yet asked (the bump comes at the landing PR); on the landing PR's head after
+release 3 is on `main` and the bump, the base is `origin/main` and the step runs whole, as REV5 writes it.
+
+**D-DB-11 (changes-design). The audio hook.** DS-35 adds the audio extensions "on the hook as Excel 2.1's X1-1 rewrites
+it" and models `tests/test_no_audio_in_tree.py` on Excel's `tests/test_no_spreadsheet_in_tree.py`. At the base the hook
+still reads `git diff --cached --name-only --diff-filter=A` space-split (`scripts/hooks/pre-commit:109-115`) and the
+spreadsheet test does not exist. Amendment: INT adds the extensions to the hook as it stands (the case at `:115`),
+writes the tree walk fresh, and if Excel's rewrite reaches `main` first the sync resolves the hook as a union, proved by
+the hook's tests in a throwaway repository.
+
+**D-DB-12 (wording).** DS-14 says the test holding `ROUTE_WORDS` to the URLconfs "also reads the included dictation
+URLconf". It reads only `cptstudio/urls.py` and `urls_admin.py` by a `path('…'` pattern
+(`ops/test_install_r1_logs.py:111-118`); an `include` line contributes nothing. Amendment: lane A adds
+`dictation/urls.py` to that loop, and keeps the two file routes literal (as SPEC already requires).
+
+**D-DB-13 (wording).** DS-29 cites `tests/test_spending_assets.py:137-153` as the node-runner precedent; Spending is not
+in the base. The precedent is `tests/test_frontend.py`'s runner of `app.test.cjs` (about `:694`).
+
+**D-DB-14 (changes-design). The print zone's data.** V1-D-3 checks the zone at start and at signing, and says the image's
+zone data is "measured once at dF's first image build" (REV5 §11). No lane runs docker, and no code at the base imports
+`zoneinfo` (`git grep zoneinfo` finds none); `requirements.txt` pins no `tzdata`. The release image's base is pinned by
+digest (`deploy/Dockerfile:13`, `python:3.12-slim-bookworm@sha256:6a0e06f5…`) and unchanged by release 3. Amendment: the
+lead measures it at T0 in a throwaway container of an image already built from that digest
+(`python3 -I -c "import zoneinfo; zoneinfo.ZoneInfo('America/Los_Angeles')"`, `--network none`, never naming a live
+container). If the data is absent, F adds a `tzdata` pin in its first commit under the house's 14-day rule.
+
+**D-DB-15 (changes-design). Release 3 codes a dictated note.** DS-26's test holds that a dictated note's coding request
+equals a paste's of the same text byte for byte. At the base the round fixes its ICD-10 mode when it is created
+(`studio/jobs.py:230-234`, `start_round` `:246-264`, D-X-54), and with ICD-10 on, release 3 reads the date of service
+(`studio/decisions.py:354`); the answer step may search the note when `AUTO_ANSWER` is on. The equality still holds,
+because both paths call `intake.create_encounter` (`studio/intake.py:77`, its block `:141-163`). Amendment: R runs the
+equality test in a gastroenterology workspace with release 3's flags off and with `ICD10=on`, `AUTO_ANSWER=show`, and
+the hand-off passes `service_date` and `insurance` from N12's composition (V1-D-19); OB item 7's "CPT Studio's usual cost
+per document" then includes release 3's sends where they are on (said in the batch's existing words; no change needed).
+
+**D-DB-16 (wording).** V1-D-22 cites the coder's lock and its four `unknown` settle sites at R2I lines. At the base:
+`jobs._locked` `:195-196`; `_finish_run` `:1144`; `_settle_unrecorded` `:1186`; `_settle_in_flight` `:1375`;
+`mark_stale`'s orphans `:1474-1482`; the claim `:1312`; `beat` `:1537`, `start_heartbeat` `:1548`. Dictation copies the
+pattern in its own modules and edits none of them.
+
+**D-DB-17 (wording).** SPEC 3.1 says release 3's lane A edits `studio/console.py`, and release 2 edits
+`ops/dev_preview_server.cjs` and `ops/test_walk.cjs`. At the base release 3 has not touched `console.py`; it added two
+rows to `DISPOSAL_TABLES` (`studio/disposal.py:140-145`) and edited `dev_preview_server.cjs` (+264), `walk.cjs` and
+`test_walk.cjs`. Section 2.3 is the list that governs.
+
+**D-DB-18 (changes-design). An inconsistency inside REV5.** V1-D-11's heading is "Dictation adds no system check",
+because a registered check runs for `manage.py check`, `migrate`, the test runner and `run_worker`, and would stop CPT
+Studio. REV5 is silent on DS-27, so SPEC governs it, and SPEC gives `dictation/library.py` "the validator, the loader,
+the system check" and says templates "load and validate at import, so a broken template fails the image's system check"
+(SPEC:1360). Amendment: V1-D-11 governs; the library has no registered check and loads nothing at import; DS-27's tests
+fail CI on a broken template, and the loader validates when Dictation first uses a template, refusing inside Dictation
+with a sentence. `DictationConfig.ready()` stays empty.
+
+**D-DB-19 (changes-design). DS-20's liveness, decided.** REV5 §10 item 8 left it to the lead (REV4:1409-1414 sets out
+both readings). At the base the worker has one heartbeat for the process (`studio/management/commands/run_worker.py:33-38`)
+and the coder is the product the owner sells. Under the spec's reading a dead dictation thread sets the worker's stop:
+coding pauses until the longest job ends and the container restarts, and a fault that repeats would pause coding again
+and again. LEAD's ruling on data-6 and product-9 is that nothing of Dictation's stops CPT Studio's worker. Amendment:
+scoped. A dictation thread or loop that dies stops only the dictation loop, writes a kept log line and a SecurityEvent
+`dictation.loop_stopped` (ids only), and Dictation's own beat (`jobs.beat(name='dictation')`) goes stale, so
+"Transcribing" says processing is paused; recovery is a worker restart by hand. DS-20's test, its mutation row ("a dead
+dictation loop stopping the coding worker, or leaving Dictation's beat fresh") and lens 3's claim are inverted.
+
+**D-DB-20 (changes-design). The probe leaves the build's path.** V1-D-12 (a) freezes DS-16's golden request after the
+probe, which goes no sooner than two days after the batch. Amendment: W builds and pins DS-16's request from SPEC 3.4's
+field list (`SPEC:969-983`: `model_id=scribe_v2_medical`, `file=dictation.wav`, `language_code=en`,
+`timestamps_granularity=word`, `tag_audio_events=false`, `diarize=false`, `no_verbatim=false`, `temperature=0`,
+`seed=0`; no `keyterms`; no `enable_logging` on the test account), marked provisional in the test's docstring; Dict-1
+merges without the probe (it installs switched off and holds no speech key). The probe's answer, read by a person,
+confirms it before the first live send of a human voice (the test instance's live mode or Dict-2); a mismatch is fixed
+with its pin before any further live send. On the owner's "no" to item 2, REV5's own path applies (the first live send,
+read by a person, is the check).
+
+**D-DB-21 (wording).** D454's 16 stored answers carry the vendor's `transcription_id`s, which item 3 (a) uses to delete
+them. Amendment: the copies W commits as DS-17's replay fixtures carry synthetic 20-character ids; the vendor's ids stay
+only in HARNESS.
+
+**D-DB-22 (changes-design). The owner-try test instance.** The owner wants to test dictation himself soon (D457), and
+Dict-2 waits for the paid pairs and a GI doctor's two reads. Amendment: at the integrated head the lead starts a test
+instance outside the installer (docker, from that head; an empty synthetic database, D425; Dictation on for one
+synthetic practice; listening on 127.0.0.1 only; coding disabled unless he asks to see it). **Free mode** at once:
+`SPEECH_MODE=fake`, `NOTE_MODE=replay` (SPEC 2.7, DS-D-47), D454's WAVs through Chromium's fake microphone: every screen,
+no AI. **Live mode** (`SPEECH_MODE=live`, `NOTE_MODE=live`, both authority references naming his recorded answers) only
+after items 5 (a), 6, 7, 8 (as amended to name the test copy) and 12, and D-DB-20's confirmation; he reaches it through
+an SSH tunnel the lead first proves with the walk's own browser on `http://localhost` (a secure context for the
+microphone). Never the live host. Each live dictation stays inside item 7's $3.
+
+**D-DB-23 (changes-design). The owner batch, at T0.** OB's opening says it is "Sent once, with release 2's install
+message"; that message went out before D457 without it, and RESUME-NOTES records that the batch was not ready to send
+(LEAD3 R3-5). Amendment: send it at T0, once, as the last message of the lead's turn, after: (a) the opening reads
+"sent once, at the start of Dictation Studio's build"; (b) "Timing" gives this plan's figures (section 4) instead of "8 to
+10 weeks"; (c) item 8 reads "first on a test copy of the site that only this server can reach, for your own try, then for
+the one test practice, then for the pilot"; (d) item 6 says the key command comes with this batch if he wants the test
+copy's live try, else with the test practice's install note, and item 12 covers a dictation on the test copy; (e) R3-5's
+quote check is re-run on every edited line (the amendments add no owner quote).
+
+**D-DB-24 (wording).** REV5 §10's "left for the lead" items are accepted as written (1 the sedation line is his tap;
+2 the cross-mention rule; 3 the probe sent once; 4 `owed.py`'s session-sedation item; 5 `dictation_spending` in v1.1;
+6 the size, superseded by section 4; 7 words removed by his edit are decided by that edit; 9 Anthropic's copies told;
+10 the probe's two days; 11 Dict-1's own grants; 12 the figures fixed before their evidence; 13 the DECISIONS record),
+except item 8 (D-DB-19), and subject to track L.
+
+**D-DB-25 (changes-design).** Release 3 added a CI must-run block for its pins (`scripts/ci/verify-cpt-studio.sh:72-122`).
+Dictation's pins (the note request, the speech golden requests, the renderers' golden sha256 values, the gate's
+off-equals-unknown-path test) get a block of their own, added by INT from the ids each lane reports, so a renamed pin
+cannot pass CI by discovery alone.
+
+**D-DB-26 (changes-design).** SPEC:2016 runs the walk with `NOTE_MODE` "replayed from a recorded synthetic answer", and
+the free test instance needs the same. No recorded answer exists before the paid pairs. Amendment: T2 ships a small tool
+that stores a hand-written synthetic answer, in the API's final-message shape, under the request sha256 the product
+builds for a fixed synthetic dictation; the walk's dictations and the free test instance use those; the pairs'
+recordings replace them for regression replay later.
+
+**D-DB-27 (wording).** REV5 says D454's 16 answers become DS-17's fixtures "once a person has read them". The lead reads
+them at T0 (synthetic computer-voice transcripts of scripts 01 and 04) and gives W the file list; no builder opens
+HARNESS's run folders.
+
+#### The lead's decisions on the build plan, verbatim (2026-11-28)
+
+`DICT-LEAD-DECISIONS.md`, the whole file, inside the fence:
+
+```text
+# Dictation Studio build: the lead's decisions on the build plan (2026-11-28 ~11:05Z; owner D457: test it soon)
+
+Source: /home/claude/dictation-studio-20261126/build-plan/ (BUILD-PLAN.md, briefs/). Governs where it differs.
+
+1. ACCEPTED: the 27 rulings D-DB-1 to D-DB-27 as written in BUILD-PLAN.md section 1, and the plan's lanes, contracts,
+   migrations (dictation/0001_ onward after studio 0028_r3_run_lookups) and merge order.
+2. BASE: release 3's integration head 2dc1ee4390b685405ec20811a4fb653394fb0fd8 (unchanged from the plan). The eight
+   worktrees exist (made by the lead): /opt/meddoc-pro/.worktrees/dict-{f,a,w,n,t,r,p,int}-20261128 on
+   feat/dict-v1-{foundation,api,speech,note,templates,print,page,integration}-20261128, setup-worktree.sh run,
+   rebuild/.venv re-pointed to /home/claude/cpt-r1-20261124/venv-rebuild.
+3. PORTS MOVED (the plan's 10100+ ranges collide with release 3's lens ports 10000-10149): every Dictation range is the
+   plan's plus 1000: F 11100-11149, A 11150-11199, W 11200-11249, N 11250-11299, T 11300-11349, R 11350-11399,
+   P 11400-11449, INT 11500-11599, the test instance 11600-11609, track H 11610-11619.
+4. SUITE SLOT: release 3 is the owner's priority (D455). Dictation's full suites use ONLY
+   /home/claude/dictation-studio-20261126/lead/suite-slot-3 (flock -n -E 75; retry each minute, at most 60), never
+   release 3's slots 1 and 2.
+5. HOLDS: before any full suite, Chromium/Playwright, node test suite or docker, check
+   /home/claude/cpt-r2-20261125/lead/QUIET-HOLD and /home/claude/cpt-r3-20261126/lead/QUIET-HOLD; while either exists,
+   WRITE ONLY (code, tests, docs, git, single-file syntax checks). Release 2 installs 15:00-18:00Z today; its holds are set
+   then.
+6. The rulings commit (V1-D-18's DS-1 and the plan's 5.1 item 3) is lane F's FIRST commit, docs only, union.
+7. The owner batch goes from the lead, condensed for reading, with the full text kept in rev5/OWNER-BATCH.md; the build
+   does not wait for it (everything before the paid and live steps runs free).
+```
+
+(Copied from the files named above, by their sha256, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)

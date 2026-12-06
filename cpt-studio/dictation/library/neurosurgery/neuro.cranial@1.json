@@ -1,0 +1,294 @@
+{
+  "schema": "dictation-template@2",
+  "id": "neuro.cranial",
+  "version": 1,
+  "specialty": "neurosurgery",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Cranial procedure",
+  "print_title": "Cranial Procedure Report",
+  "goes_to_coding": true,
+  "standards": [
+    "TJC-RC.02.01.03",
+    "CMS-482.51",
+    "TJC-UNIVERSAL-PROTOCOL"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "preop_diagnosis",
+      "title": "Preoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis before the operation, with sides and levels.",
+      "instruct": "Write the preoperative diagnosis as dictated, with every side and level as said."
+    },
+    {
+      "key": "postop_diagnosis",
+      "title": "Postoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis after the operation, or say that it is the same.",
+      "instruct": "Write the postoperative diagnosis as dictated. If the doctor said it is the same as before, write that in his words; never copy the preoperative diagnosis into it yourself."
+    },
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each procedure done: craniotomy, craniectomy, burr hole, biopsy, shunt or drain, with the side.",
+      "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
+    },
+    {
+      "key": "team",
+      "title": "Surgeons and assistants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
+      "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
+    },
+    {
+      "key": "anesthesia",
+      "title": "Anesthesia",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The type of anesthesia, who gave it, and any nerve block.",
+      "instruct": "Write the type of anesthesia, who gave it and any nerve block, as dictated."
+    },
+    {
+      "key": "indications",
+      "title": "Indications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
+      "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
+    },
+    {
+      "key": "technique",
+      "title": "Description of the procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Position, head fixation, navigation, incision, opening, what was done, closure.",
+      "instruct": "Write the procedure in the order dictated: positioning, head fixation, navigation, the incision, the bone opening, the dural opening, what was done, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "What you found, and how much of a lesion was removed.",
+      "instruct": "Write the operative findings as dictated, keeping sides, levels, sizes and grades as said. Describe a normal structure only as dictated."
+    },
+    {
+      "key": "implants",
+      "title": "Implants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Plates, devices, a shunt valve and its setting, if any.",
+      "instruct": "Write each implant and any valve setting only as said."
+    },
+    {
+      "key": "neuromonitoring",
+      "title": "Neuromonitoring",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Mapping or monitoring used, and any change.",
+      "instruct": "Write the mapping or monitoring and any change only as dictated."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each specimen, where it was sent, and any frozen section result, or say there were none.",
+      "instruct": "Write each specimen, where it was sent and any frozen section result, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "ebl",
+      "title": "Estimated blood loss",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The estimated blood loss, and any transfusion or cell saver.",
+      "instruct": "Write the estimated blood loss, and any transfusion or cell saver, exactly as said."
+    },
+    {
+      "key": "drains",
+      "title": "Drains",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Drains or catheters placed, if any.",
+      "instruct": "Write each drain or catheter and where it was placed, only as said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any intraoperative complication, and what was done.",
+      "instruct": "Write any complication and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The patient's condition, neurological status and where the patient went.",
+      "instruct": "Write the condition, the neurological status and the destination only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "side_location",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which region, on which side?",
+      "label": "Side and location",
+      "why": "The side and location are checked against the site marking and decide how a cranial procedure is reported."
+    },
+    {
+      "key": "approach",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which approach: craniotomy, craniectomy, burr hole, twist drill or endoscopic?",
+      "label": "Approach",
+      "why": "The approach decides how a cranial procedure is reported."
+    },
+    {
+      "key": "navigation",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Was computer-assisted navigation used?",
+      "label": "Navigation",
+      "why": "Navigation may be reported in addition to a cranial operation, but never with a stereotactic procedure's own code."
+    },
+    {
+      "key": "bone_flap",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when a bone flap was raised",
+      "ask": "Was the bone flap replaced?",
+      "label": "Bone flap replacement",
+      "why": "Whether the bone flap was replaced or kept out matters for later care."
+    },
+    {
+      "key": "resection_extent",
+      "kind": "quality",
+      "scope": "note",
+      "section": "findings",
+      "applies": "only when a lesion was removed",
+      "ask": "How much of the lesion was removed: all that was seen, part of it, or a biopsy only?",
+      "label": "Extent of resection",
+      "why": "The extent of resection is documented for every tumor operation."
+    },
+    {
+      "key": "frozen_section",
+      "kind": "quality",
+      "scope": "note",
+      "section": "specimens",
+      "applies": "only when a frozen section was sent",
+      "ask": "The frozen section result?",
+      "label": "Frozen section",
+      "why": "An intraoperative pathology result guides the operation and is documented with it."
+    },
+    {
+      "key": "microscope",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Was the operating microscope used?",
+      "label": "Operating microscope",
+      "why": "Use of the operating microscope may be reported in addition to some spine and cranial operations."
+    },
+    {
+      "key": "assistants",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when an assistant or a co-surgeon took part",
+      "ask": "Who assisted you or operated with you?",
+      "label": "Assistants",
+      "why": "Assistants and co-surgeons are named with the tasks they did, and their work is reported on its own."
+    }
+  ],
+  "clinician_label": "Surgeon"
+}

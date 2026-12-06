@@ -1,0 +1,312 @@
+{
+  "schema": "dictation-template@3",
+  "id": "ortho.fracture_fixation",
+  "version": 2,
+  "specialty": "orthopedic-surgery",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Fracture fixation",
+  "print_title": "Fracture Fixation Operative Report",
+  "goes_to_coding": true,
+  "standards": [
+    "TJC-RC.02.01.03",
+    "CMS-482.51",
+    "TJC-UNIVERSAL-PROTOCOL",
+    "AO-OTA-2018",
+    "GUSTILO-ANDERSON"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "Say each procedure, side and level as you go. A procedure this note type does not cover is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "preop_diagnosis",
+      "title": "Preoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis before the operation, with sides and levels.",
+      "instruct": "Write the preoperative diagnosis as dictated, with every side and level as said."
+    },
+    {
+      "key": "postop_diagnosis",
+      "title": "Postoperative diagnosis",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The diagnosis after the operation, or say that it is the same.",
+      "instruct": "Write the postoperative diagnosis as dictated. If the doctor said it is the same as before, write that in his words; never copy the preoperative diagnosis into it yourself."
+    },
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The fracture treated, the side, and how: open, closed or percutaneous, and the fixation.",
+      "instruct": "Name each procedure performed, with its side and level, in the doctor's words and in the order said. Name only what the doctor said was done."
+    },
+    {
+      "key": "team",
+      "title": "Surgeons and assistants",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Co-surgeons and assistants, and the significant part each did, if any.",
+      "instruct": "Write each co-surgeon or assistant and the part of the operation each did, only as said."
+    },
+    {
+      "key": "anesthesia",
+      "title": "Anesthesia",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The type of anesthesia, who gave it, and any nerve block.",
+      "instruct": "Write the type of anesthesia, who gave it and any nerve block, as dictated."
+    },
+    {
+      "key": "indications",
+      "title": "Indications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the operation: symptoms, findings, imaging, treatment tried.",
+      "instruct": "Write the indications as dictated: the symptoms and their duration, the examination and imaging findings, and the treatment tried, keeping durations, sides and levels as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "times",
+      "title": "Operative times",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The start and end times of the operation, if you record them here.",
+      "instruct": "Write the times exactly as said. Never work out a duration."
+    },
+    {
+      "key": "technique",
+      "title": "Description of the procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Position, approach, reduction, fixation, imaging, closure.",
+      "instruct": "Write the procedure in the order dictated: positioning, the approach, how the fracture was reduced, the fixation, the imaging checks, and closure. Keep every side, level, size, count and setting exactly as said. Add no step the doctor did not say."
+    },
+    {
+      "key": "findings",
+      "title": "Findings",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "What you found at the operation, and the soft tissues.",
+      "instruct": "Write the operative findings as dictated, keeping sides, levels, sizes and grades as said. Describe a normal structure only as dictated."
+    },
+    {
+      "key": "implants",
+      "title": "Implants",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Plates, screws, nails, pins or wires, with their sizes.",
+      "instruct": "Write each implant with its type and size exactly as said. Add no implant or size that was not said."
+    },
+    {
+      "key": "imaging",
+      "title": "Imaging",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Fluoroscopy: the views, and the reduction they showed.",
+      "instruct": "Write the imaging and what it showed only as dictated."
+    },
+    {
+      "key": "specimens",
+      "title": "Specimens",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Each specimen and where it was sent, or say there were none.",
+      "instruct": "Write each specimen and where it was sent, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "ebl",
+      "title": "Estimated blood loss",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The estimated blood loss, and any transfusion or cell saver.",
+      "instruct": "Write the estimated blood loss, and any transfusion or cell saver, exactly as said."
+    },
+    {
+      "key": "drains",
+      "title": "Drains",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Drains placed and where, if any.",
+      "instruct": "Write each drain and where it was placed, only as said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any intraoperative complication, and what was done.",
+      "instruct": "Write any complication and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "disposition",
+      "title": "Disposition",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Condition, neurovascular status, weight bearing, and where the patient went.",
+      "instruct": "Write the condition, the neurovascular status, weight bearing and the destination only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "classification",
+      "kind": "coding",
+      "scope": "note",
+      "section": "preop_diagnosis",
+      "applies": "",
+      "ask": "The fracture's classification?",
+      "label": "Fracture classification",
+      "why": "The fracture's pattern and classification decide how it is coded and guide its care.",
+      "answers": []
+    },
+    {
+      "key": "open_grade",
+      "kind": "coding",
+      "scope": "note",
+      "section": "preop_diagnosis",
+      "applies": "only for an open fracture",
+      "ask": "The open fracture's grade?",
+      "label": "Open fracture grade",
+      "why": "An open fracture is coded by its grade.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "treatment",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Was the treatment closed, open or percutaneous?",
+      "label": "Treatment",
+      "why": "Closed, open and percutaneous treatment of a fracture are reported differently.",
+      "answers": []
+    },
+    {
+      "key": "fixation",
+      "kind": "coding",
+      "scope": "note",
+      "section": "implants",
+      "applies": "",
+      "ask": "Which fixation: plate and screws, nail, pins, wires or an external fixator?",
+      "label": "Fixation",
+      "why": "The kind of fixation decides how fracture care is reported.",
+      "answers": []
+    },
+    {
+      "key": "debridement",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only for an open fracture",
+      "ask": "How deep was the debridement?",
+      "label": "Debridement depth",
+      "why": "Debridement of an open fracture is reported by its depth.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "neurovascular",
+      "kind": "quality",
+      "scope": "note",
+      "section": "disposition",
+      "applies": "",
+      "ask": "The neurovascular status after the operation?",
+      "label": "Neurovascular status",
+      "why": "Neurovascular status is documented around every fracture operation.",
+      "answers": []
+    },
+    {
+      "key": "assistants",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when an assistant took part",
+      "ask": "Who assisted you?",
+      "label": "Assistants",
+      "why": "Assistants are named with the tasks they did, and their work is reported on its own.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "co_surgeons",
+      "kind": "coding",
+      "scope": "note",
+      "section": "team",
+      "applies": "only when a co-surgeon took part",
+      "ask": "Who operated with you as a co-surgeon?",
+      "label": "Co-surgeons",
+      "why": "Co-surgeons are named with the parts they did, and each one's work is reported on its own.",
+      "answers": [
+        "not_applicable"
+      ]
+    }
+  ],
+  "clinician_label": "Surgeon"
+}

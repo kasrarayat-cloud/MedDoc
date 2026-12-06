@@ -1,0 +1,231 @@
+{
+  "schema": "dictation-template@3",
+  "id": "ortho.joint_injection",
+  "version": 2,
+  "specialty": "orthopedic-surgery",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Joint injection or aspiration",
+  "print_title": "Joint Injection or Aspiration Note",
+  "goes_to_coding": true,
+  "standards": [
+    "TJC-UNIVERSAL-PROTOCOL"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One procedure per dictation. Two procedures in one session? Dictate each as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Injection, aspiration or both, the joint and the side.",
+      "instruct": "Name the procedure that was done, the joint and the side, in the doctor's words. Name only what was said."
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why it was done.",
+      "instruct": "Write the reason as dictated."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "technique",
+      "title": "Technique",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Approach, needle, guidance; each drug with its dose and volume; the fluid drawn off and where it went.",
+      "instruct": "Write how it was done in the order dictated: position, skin preparation, approach, the needle and any guidance; each drug with its strength, dose and volume; and the volume and look of any fluid drawn off and where it was sent. Keep every number with its unit exactly as said. Add no step, drug, dose or volume that was not said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any adverse event, and what was done.",
+      "instruct": "Write any adverse event and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "instructions",
+      "title": "Instructions",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The aftercare advice given, if you record it.",
+      "instruct": "Write the aftercare advice only as dictated."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "joint",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which joint?",
+      "label": "Joint",
+      "why": "Joint injections and aspirations are reported by the size of the joint.",
+      "answers": []
+    },
+    {
+      "key": "side",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "only for a joint with a side",
+      "ask": "Which side?",
+      "label": "Side",
+      "why": "Each side done is reported on its own.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "guidance",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Which imaging guidance was used, if any: ultrasound with an image recorded, fluoroscopy, CT or MR?",
+      "label": "Imaging guidance",
+      "why": "An injection with ultrasound guidance and a recorded image is reported as one service; fluoroscopic, CT or MR guidance is reported in addition.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "drugs",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when a drug was injected",
+      "ask": "Each drug injected, with its dose?",
+      "label": "Drugs and doses",
+      "why": "A drug injected is reported by its name and dose; a local anesthetic is usually not reported on its own.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "discarded",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when a single-dose vial was used",
+      "ask": "How much of each single-dose vial was discarded?",
+      "label": "Discarded drug amount",
+      "why": "An amount discarded from a single-dose vial is reported with the drug.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "aspirate",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when fluid was drawn off",
+      "ask": "The volume of the fluid drawn off?",
+      "label": "Aspirate volume",
+      "why": "The fluid drawn off is described.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "aspirate_look",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when fluid was drawn off",
+      "ask": "The look of the fluid drawn off?",
+      "label": "Aspirate appearance",
+      "why": "The fluid drawn off is described.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "aspirate_tests",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only when fluid was drawn off",
+      "ask": "Which tests was the fluid sent for?",
+      "label": "Fluid tests",
+      "why": "Any test the fluid is sent for is documented.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "consent",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "time_out",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site.",
+      "answers": [
+        "not_done"
+      ]
+    }
+  ],
+  "clinician_label": "Performing clinician"
+}

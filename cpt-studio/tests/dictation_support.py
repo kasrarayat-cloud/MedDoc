@@ -1,0 +1,179 @@
+"""Synthetic factories for Dictation Studio's tests (lane F's contract commit; BUILD-PLAN 2.4). Named so the suite tool,
+which runs tests/test_*.py, never runs it as a module. Every lane's tests build their practices, members and
+dictations here; a lane that needs another factory adds it in its own test module, or asks lane F.
+
+Synthetic data only: the patient is ZZPATIENTZZ (a canary any scan can look for), names are made up, nothing is real.
+No factory reads the wall clock for a value a test asserts: each takes ``now`` (an aware datetime), defaulting to
+timezone.now() only where a test does not look at the time. No factory writes a file: the store's files are each
+test's own, in a tempfile.TemporaryDirectory() under TMPDIR.
+"""
+from __future__ import annotations
+
+import hashlib
+import itertools
+import uuid
+
+from django.utils import timezone
+
+from dictation import models as dm
+from studio import models
+
+GI = 'gastroenterology'
+OPERATOR = 'Synthetic Operator'
+_counter = itertools.count(1)
+
+# The Dictate screen's six typed fields (V1-D-3), synthetic; lane T's templates name the same six.
+TYPED = {
+    'patient': 'ZZPATIENTZZ Synthetic',
+    'date_of_birth': '1970-01-01',
+    'date_of_service': '2027-01-14',
+    'place_of_service': 'Synthetic Endoscopy Center',
+    'insurance': 'commercial',
+    'referring_clinician': 'Dr Referring Example',
+}
+TEMPLATE_ID, TEMPLATE_VERSION, TEMPLATE_SHA256 = 'gi.colonoscopy', 1, '0' * 64
+EVERY_STATE = (dm.Dictation.RECORDING, dm.Dictation.TRANSCRIBING, dm.Dictation.TRANSCRIBED, dm.Dictation.WRITING,
+               dm.Dictation.REVIEW, dm.Dictation.SIGNED, dm.Dictation.FAILED)
+
+
+def sha(text: str | bytes) -> str:
+    return hashlib.sha256(text.encode('utf-8') if isinstance(text, str) else text).hexdigest()
+
+
+def category(slug=GI):
+    """The specialty's category, found or made as provisioning makes it (provision.SPECIALTIES)."""
+    from studio.management.commands import provision
+    label, profiles_version = provision.SPECIALTIES[slug]
+    found, _ = models.Category.objects.get_or_create(slug=slug, defaults={'name': label,
+                                                                           'profiles_version': profiles_version})
+    return found
+
+
+def practice(name=None, *, slug=GI, on=True, closed=False, now=None):
+    """A synthetic practice of the specialty ``slug``; Dictation switched on for it (one DictationAccess row) unless
+    ``on`` is False (no row, which is off); closed (Workspace.closed_at set) when ``closed``."""
+    workspace = models.Workspace.objects.create(name=name or f'Synthetic GI practice {next(_counter)}',
+                                                category=category(slug))
+    if on:
+        set_access(workspace, True)
+    if closed:
+        workspace.closed_at = now or timezone.now()
+        workspace.save(update_fields=['closed_at'])
+    return workspace
+
+
+def set_access(workspace, on: bool, *, by=OPERATOR):
+    """One more DictationAccess row, as `manage.py dictation_access` writes it; the latest row decides."""
+    return dm.DictationAccess.objects.create(workspace=workspace, on=on, by=by, reason_sha256=sha(f'reason {on}'))
+
+
+def account(*, kind=models.User.HUMAN, username=None, display_name=None):
+    username = username or f'dictator{next(_counter)}'
+    return models.User.objects.create_user(username=username, password='synthetic-pass-123!', actor_kind=kind,
+                                           display_name=username.title() if display_name is None else display_name)
+
+
+def member(workspace, role=models.Membership.REVIEWER, *, kind=models.User.HUMAN, name_to_print='', username=None,
+           display_name=None, active=True):
+    """(user, membership): a member of ``workspace`` in ``role``; a PrintName row when ``name_to_print`` is given."""
+    user = account(kind=kind, username=username, display_name=display_name)
+    membership = models.Membership.objects.create(user=user, workspace=workspace, role=role, active=active)
+    if name_to_print:
+        print_name(membership, name_to_print)
+    return user, membership
+
+
+def owner(workspace, *, name_to_print='Dr Owner Synthetic', **kwargs):
+    """A practice owner who dictates, with a name to print."""
+    return member(workspace, models.Membership.OWNER, name_to_print=name_to_print, **kwargs)
+
+
+def reviewer(workspace, *, name_to_print='Dr Reviewer Synthetic', **kwargs):
+    """A reviewer who dictates, with a name to print."""
+    return member(workspace, models.Membership.REVIEWER, name_to_print=name_to_print, **kwargs)
+
+
+def agent(workspace):
+    """The automated review agent as provisioning makes it (provision.py: an AGENT account, its display name its
+    username, a REVIEWER membership): can_review is true for it, and it must never dictate or sign (D-DB-7)."""
+    username = f'review-agent-{next(_counter)}'
+    return member(workspace, models.Membership.REVIEWER, kind=models.User.AGENT, username=username,
+                  display_name=username)
+
+
+def viewer(workspace):
+    """A viewer: a member who may not dictate."""
+    return member(workspace, models.Membership.VIEWER)
+
+
+def print_name(membership, name):
+    """One more PrintName row (the latest is in force), stored as given: lane A's route normalises before it writes."""
+    return dm.PrintName.objects.create(membership=membership, name=name)
+
+
+def dictation(membership, *, state=dm.Dictation.RECORDING, template_id=TEMPLATE_ID, template_version=TEMPLATE_VERSION,
+              typed=None, now=None, signed_at=None):
+    """A dictation of ``membership``'s doctor in its practice, in ``state``; its times at ``now``. A dictation in state
+    `signed` gets its whole chain (signed_chain); every other state gets the rows that state implies, no files."""
+    now = now or timezone.now()
+    made = dm.Dictation.objects.create(
+        workspace=membership.workspace, author=membership.user, attested_by=membership.user, client_key=uuid.uuid4(),
+        attested_at=now, template_id=template_id, template_version=template_version, template_sha256=TEMPLATE_SHA256,
+        typed=dict(TYPED if typed is None else typed), state=state, last_change_at=now)
+    dm.Dictation.objects.filter(pk=made.pk).update(created_at=now)
+    made.refresh_from_db()
+    if state in (dm.Dictation.TRANSCRIBING, dm.Dictation.TRANSCRIBED, dm.Dictation.WRITING, dm.Dictation.REVIEW,
+                 dm.Dictation.SIGNED, dm.Dictation.FAILED):
+        made.segment_count, made.byte_total, made.finished_at = 1, 32000, now
+        made.save(update_fields=['segment_count', 'byte_total', 'finished_at'])
+    if state == dm.Dictation.SIGNED:
+        signed_chain(made, membership, now=signed_at or now)
+    return made
+
+
+def speech_run(dictation_row, *, state=dm.DictationRun.SUCCEEDED, transcription_id=None, now=None):
+    """A transcribe run of ``dictation_row``; a synthetic 20-character transcription id when it succeeded, unless
+    ``transcription_id`` says otherwise ('' for a run that holds none)."""
+    if transcription_id is None:
+        transcription_id = f'synth{uuid.uuid4().hex[:15]}' if state == dm.DictationRun.SUCCEEDED else ''
+    return dm.DictationRun.objects.create(
+        dictation=dictation_row, purpose=dm.DictationRun.TRANSCRIBE, account=dm.DictationRun.ELEVENLABS, state=state,
+        sent=state not in (dm.DictationRun.RESERVED, dm.DictationRun.NOT_SENT), request_sha256=sha(uuid.uuid4().hex),
+        transcription_id=transcription_id, requested_by=dictation_row.author, worst_case_units=5_011_112,
+        started_at=now, finished_at=now if state in dm.DictationRun.TERMINAL else None)
+
+
+def signed_chain(dictation_row, membership, *, now):
+    """The rows a signed dictation holds: a speech run and its machine transcript, the confirmed transcript, a note run
+    and its draft, the name to print in force, the signature (no NoteFile rows and no files: a test that needs them
+    stores them through dictation.audio_store itself). Returns the NoteSignature."""
+    author = dictation_row.author
+    run = speech_run(dictation_row, now=now)
+    text = 'The colonoscope was advanced to the cecum.'
+    dm.TranscriptVersion.objects.create(dictation=dictation_row, kind=dm.TranscriptVersion.MACHINE, run=run,
+                                        text=text, sha256=sha(text))
+    confirmed = dm.TranscriptVersion.objects.create(dictation=dictation_row, kind=dm.TranscriptVersion.DOCTOR,
+                                                    text=text, sha256=sha(text + ' confirmed'), created_by=author)
+    note_run = dm.DictationRun.objects.create(
+        dictation=dictation_row, purpose=dm.DictationRun.WRITE_NOTE, account=dm.DictationRun.ANTHROPIC,
+        state=dm.DictationRun.SUCCEEDED, sent=True, request_sha256=sha(uuid.uuid4().hex), requested_by=author,
+        worst_case_units=134_000_000, started_at=now, finished_at=now)
+    draft = dm.NoteDraft.objects.create(dictation=dictation_row, run=note_run, transcript=confirmed,
+                                        template_id=dictation_row.template_id,
+                                        template_version=dictation_row.template_version,
+                                        template_sha256=dictation_row.template_sha256, answer={},
+                                        answer_sha256=sha('{}'))
+    name = dm.PrintName.objects.filter(membership=membership).order_by('-id').first() or print_name(
+        membership, 'Dr Signer Synthetic')
+    signed = 'SYNTHETIC SIGNED NOTE\nElectronically signed by Dr Signer Synthetic.'
+    signature = dm.NoteSignature.objects.create(dictation=dictation_row, draft=draft, print_name=name, text=signed,
+                                                text_sha256=sha(signed), shown_sha256=sha('shown'), signed_by=author,
+                                                signed_at=now)
+    dictation_row.state, dictation_row.signed_at, dictation_row.last_change_at = dm.Dictation.SIGNED, now, now
+    dictation_row.save(update_fields=['state', 'signed_at', 'last_change_at'])
+    return signature
+
+
+def dictation_in_each_state(membership, *, now=None):
+    """{state: a dictation of ``membership`` in that state}, one per state of EVERY_STATE."""
+    return {state: dictation(membership, state=state, now=now) for state in EVERY_STATE}

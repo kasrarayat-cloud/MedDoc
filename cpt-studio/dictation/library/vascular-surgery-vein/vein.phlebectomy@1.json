@@ -1,0 +1,177 @@
+{
+  "schema": "dictation-template@2",
+  "id": "vein.phlebectomy",
+  "version": 1,
+  "specialty": "vascular-surgery-vein",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Ambulatory phlebectomy",
+  "print_title": "Ambulatory Phlebectomy Procedure Note",
+  "goes_to_coding": true,
+  "standards": [
+    "SVS-AVF-2011",
+    "CEAP-2020"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One procedure per dictation. Two procedures in one session? Dictate each as its own note.",
+    "Moderate sedation you gave for both? Give its times in one note only, and say so in the other."
+  ],
+  "sedation_elsewhere": {
+    "fact": "sedation_time",
+    "choice": "My moderate sedation is documented in the other procedure note of this session",
+    "line": "Moderate sedation: documented in the other procedure note of this session."
+  },
+  "sections": [
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The veins removed and the leg.",
+      "instruct": "Name the veins removed and the leg, in the doctor's words. Name only what was said."
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Symptoms, CEAP class, duplex findings and treatment tried.",
+      "instruct": "Write the indication as dictated: the symptoms and their duration, the CEAP class, the duplex findings and the treatment tried, keeping each vein, leg, measurement and duration as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "anesthesia",
+      "title": "Anesthesia and sedation",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Tumescent and local anesthesia, and any sedation: who gave it, drugs, doses, volumes and times.",
+      "instruct": "Write the anesthesia and any sedation, who gave it, each drug with its dose and volume, and any times, exactly as dictated."
+    },
+    {
+      "key": "technique",
+      "title": "Technique",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Marking, the number of incisions, the veins removed, closure.",
+      "instruct": "Write the procedure in the order dictated: the marking, the number of incisions in each leg, the veins removed and the closure. Keep every count exactly as said. Add no step that was not said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any adverse event, and what was done.",
+      "instruct": "Write any adverse event and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "aftercare",
+      "title": "Aftercare",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Compression, walking, follow-up ultrasound.",
+      "instruct": "Write the aftercare only as dictated. Never work out when a follow-up ultrasound is due."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "leg",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which leg, or both?",
+      "label": "Leg",
+      "why": "Phlebectomy is reported for each leg treated."
+    },
+    {
+      "key": "incisions",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "How many stab incisions in each leg?",
+      "label": "Number of incisions",
+      "why": "Phlebectomy is reported by the number of incisions in each leg."
+    },
+    {
+      "key": "sedation_by",
+      "kind": "coding",
+      "scope": "note",
+      "section": "anesthesia",
+      "applies": "",
+      "ask": "Who gave sedation, if any: you with a trained observer, an anesthesia professional, or none?",
+      "label": "Sedation given by",
+      "why": "Moderate sedation is reported by the clinician doing the procedure only when he gives it, with an independent trained observer."
+    },
+    {
+      "key": "sedation_time",
+      "kind": "coding",
+      "scope": "note",
+      "section": "anesthesia",
+      "applies": "only when you gave moderate sedation",
+      "ask": "Start and stop time of the moderate sedation?",
+      "label": "Sedation times",
+      "why": "Moderate sedation is reported only with at least 10 minutes of intraservice time."
+    },
+    {
+      "key": "consent",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure."
+    },
+    {
+      "key": "time_out",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site."
+    }
+  ],
+  "clinician_label": "Performing clinician"
+}

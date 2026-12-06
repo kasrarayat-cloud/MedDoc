@@ -1,0 +1,186 @@
+{
+  "schema": "dictation-template@3",
+  "id": "vein.sclerotherapy",
+  "version": 2,
+  "specialty": "vascular-surgery-vein",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Sclerotherapy",
+  "print_title": "Sclerotherapy Procedure Note",
+  "goes_to_coding": true,
+  "standards": [
+    "SVS-AVF-2011",
+    "CEAP-2020"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One procedure per dictation. Two procedures in one session? Dictate each as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "procedure",
+      "title": "Procedure",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The veins treated and the legs: spider, reticular or varicose veins.",
+      "instruct": "Name the veins treated and the legs, in the doctor's words. Name only what was said."
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Symptoms, or a cosmetic request, and earlier treatment.",
+      "instruct": "Write the reason for treatment as dictated, keeping the symptoms and the earlier treatment as said."
+    },
+    {
+      "key": "consent",
+      "title": "Consent and time-out",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Consent, the risks discussed, site marking and the time-out, if you record them here.",
+      "instruct": "Write only what was said about informed consent, the risks discussed, site marking and the time-out."
+    },
+    {
+      "key": "technique",
+      "title": "Technique",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The sclerosant, its strength, liquid or foam, the volume, the number of injections, any ultrasound guidance.",
+      "instruct": "Write the procedure in the order dictated: the sclerosant, its strength, liquid or foam, the volume, the number of injections and any ultrasound guidance. Keep every number with its unit exactly as said. Add no step that was not said."
+    },
+    {
+      "key": "complications",
+      "title": "Complications",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Any adverse event, and what was done.",
+      "instruct": "Write any adverse event and what was done about it, as dictated. Write that there were none only if the doctor said so."
+    },
+    {
+      "key": "aftercare",
+      "title": "Aftercare",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Compression, walking, follow-up ultrasound.",
+      "instruct": "Write the aftercare only as dictated. Never work out when a follow-up ultrasound is due."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "legs",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "Which leg or legs?",
+      "label": "Legs",
+      "why": "Sclerotherapy is reported for each leg treated.",
+      "answers": []
+    },
+    {
+      "key": "veins_per_leg",
+      "kind": "coding",
+      "scope": "note",
+      "section": "procedure",
+      "applies": "",
+      "ask": "One vein or several veins in each leg?",
+      "label": "Veins per leg",
+      "why": "Sclerotherapy of one vein and of several veins in a leg are reported differently.",
+      "answers": []
+    },
+    {
+      "key": "sclerosant_form",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Which sclerosant was used?",
+      "label": "Sclerosant",
+      "why": "Which agent and foam was used decides how sclerotherapy is reported.",
+      "answers": []
+    },
+    {
+      "key": "sclerosant_state",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "In which form was it injected: liquid, physician-made foam or a manufactured foam?",
+      "label": "Sclerosant form",
+      "why": "Which agent and foam was used decides how sclerotherapy is reported.",
+      "answers": []
+    },
+    {
+      "key": "guidance",
+      "kind": "coding",
+      "scope": "note",
+      "section": "technique",
+      "applies": "",
+      "ask": "Was ultrasound guidance used?",
+      "label": "Ultrasound guidance",
+      "why": "Ultrasound guidance of a sclerotherapy injection may be reported on its own.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "consent",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was informed consent obtained?",
+      "label": "Informed consent",
+      "why": "Informed consent is documented before every invasive procedure.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "time_out",
+      "kind": "quality",
+      "scope": "note",
+      "section": "consent",
+      "applies": "",
+      "ask": "Was a time-out done before the procedure?",
+      "label": "Time-out",
+      "why": "A time-out before an invasive procedure confirms the patient, the procedure and the site.",
+      "answers": [
+        "not_done"
+      ]
+    }
+  ],
+  "clinician_label": "Performing clinician"
+}
