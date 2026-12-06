@@ -956,14 +956,15 @@ def parse_args(argv=None):
                              'given to the web and the worker, never to a one-shot; a switch-back gives the previous '
                              'pair\'s (off when not given, which a switch-back to a revision with billing refuses)')
     parser.add_argument('--speech-mode', choices=SPEECH_MODES,
-                        help='app: Dictation Studio\'s speech send (DS-21; CPT_STUDIO_SPEECH_MODE), disabled when not '
-                             'given; live sends under --speech-authorization-ref with the speech key mounted into the '
-                             'worker alone. Never fake or replay on an install')
+                        help='app: Dictation Studio\'s speech send (DS-21; CPT_STUDIO_SPEECH_MODE), required by app '
+                             '(release 4.2) - disabled, or live under --speech-authorization-ref with the installed '
+                             'speech-key copy mounted into the worker alone. Never fake or replay on an install')
     parser.add_argument('--speech-authorization-ref', help='app, --speech-mode live: the owner\'s recorded go for live '
                                                            'speech sends, a ruling file tracked at the revision')
     parser.add_argument('--note-mode', choices=NOTE_MODES,
-                        help='app: Dictation Studio\'s note writer (CPT_STUDIO_NOTE_MODE), disabled when not given; live '
-                             'sends under --note-authorization-ref with the Anthropic file mounted into the worker once')
+                        help='app: Dictation Studio\'s note writer (CPT_STUDIO_NOTE_MODE), required by app (release '
+                             '4.2) - disabled, or live under --note-authorization-ref with the Anthropic file mounted '
+                             'into the worker once')
     parser.add_argument('--note-authorization-ref', help='app, --note-mode live: the owner\'s recorded go for live note '
                                                          'sends, a ruling file tracked at the revision')
     parser.add_argument('--provider-mode', choices=('disabled', 'live'),
@@ -2469,8 +2470,9 @@ def coding_secrets() -> dict:
 def speech_secrets() -> dict:
     """Dictation's speech key (SPEECH; release 4.2, DECISIONS D682), copied under the coder's rules
     (H_PARTICIPANT_SECRETS) but in a run of its own, after the coder's: its source, when the owner placed it, is copied
-    once into /etc/cpt-studio (10150:10150 0400), checked by key name only (ELEVENLABS_API_KEY); a missing source leaves
-    it 'not provided', and --speech-mode can then only be installed disabled (check_credential_files). A source the
+    once into /etc/cpt-studio (10150:10150 0400), checked by key name only (ELEVENLABS_API_KEY); a missing source writes
+    no copy ('not provided' when none is installed either), and app's --speech-mode live needs the installed copy
+    (check_credential_files reads the copy, never the source). A source the
     helper refuses writes no speech copy, and never holds back the coder's: a speech-key problem must not block the
     coder's copy, nor - through preflight - a switch-back to a release without Dictation (the refutation of 9328c7a1d).
     {SPEECH['name']: {state, source, key_names}}. An answer that does not say what was done with the file refuses
@@ -7503,9 +7505,11 @@ def coding_source_problems(paths) -> list:
 
 def speech_source_state(paths) -> dict:
     """What preflight says of Dictation's speech key's source (SPEECH; release 4.2, D682): reported, NEVER a problem.
-    Preflight gates every phase - a switch-back to a release without Dictation among them - and the secrets phase
-    refuses a source that is not a root-owned 0600 regular file before it writes a speech copy (speech_secrets), so a
-    speech-key problem stops only what needs the key (the refutation of 9328c7a1d). ``paths``: helper_stat's answer.
+    A switch-back - to a release without Dictation, which never reads the key - needs a successful preflight, and the
+    act asks a fresh one before it; the secrets phase refuses a source that is not a root-owned 0600 regular file before
+    it writes a speech copy (speech_secrets), and app's --speech-mode live reads the installed copy, never the source
+    (check_credential_files). So a speech-key problem stops only what needs the key (the refutations of 9328c7a1d and
+    6d7669607). ``paths``: helper_stat's answer.
     {'path', 'state': 'absent' | 'present' | 'not read', and with 'present', 'judged'}."""
     found = paths.get(SPEECH['source']) if isinstance(paths, dict) else None
     if not isinstance(found, dict):
@@ -7515,7 +7519,8 @@ def speech_source_state(paths) -> dict:
     root_only = found == {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o600'}
     return {'path': SPEECH['source'], 'state': 'present',
             'judged': 'a root-owned 0600 regular file' if root_only
-            else 'not a root-owned 0600 regular file: the secrets phase refuses it, and --speech-mode live with it'}
+            else 'not a root-owned 0600 regular file: the secrets phase refuses it (--speech-mode live needs the '
+                 'installed copy)'}
 
 
 def phase_preflight(ctx) -> dict:

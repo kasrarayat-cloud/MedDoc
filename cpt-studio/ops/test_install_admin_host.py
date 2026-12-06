@@ -1439,7 +1439,7 @@ class PreflightTests(TemporaryDirectoryTest):
         self.assertEqual(problems, [])
         self.assertEqual(details['speech_source'], {
             'path': install.SPEECH['source'], 'state': 'present',
-            'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it, and --speech-mode live with it'})
+            'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it (--speech-mode live needs the installed copy)'})
         details, problems = self.run_preflight(paths={install.SPEECH['source']: {**group, 'mode': '0o600'}})
         self.assertEqual((problems, details['speech_source']['judged']), ([], 'a root-owned 0600 regular file'))
         details, problems = self.run_preflight()

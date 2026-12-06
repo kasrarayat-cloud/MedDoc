@@ -718,12 +718,10 @@ class ParticipantSecretsHelperTests(TemporaryDirectoryTest):
                             (root_only, {'path': speech, 'state': 'present',
                                          'judged': 'a root-owned 0600 regular file'}),
                             ({**root_only, 'mode': '0o644'}, {'path': speech, 'state': 'present',
-                             'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it, and '
-                                       '--speech-mode live with it'}),
+                             'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it (--speech-mode live needs the installed copy)'}),
                             ({'exists': True, 'kind': 'link', 'uid': 0, 'gid': 0, 'mode': '0o777'},
                              {'path': speech, 'state': 'present',
-                              'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it, and '
-                                        '--speech-mode live with it'})):
+                              'judged': 'not a root-owned 0600 regular file: the secrets phase refuses it (--speech-mode live needs the installed copy)'})):
             with self.subTest(found=found):
                 paths = {install.PROVIDER_SOURCES: folder, coder: root_only, speech: found}
                 self.assertEqual(install.coding_source_problems(paths), [])
