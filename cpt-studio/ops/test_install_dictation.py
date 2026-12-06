@@ -6,8 +6,9 @@
   dictation migration holding RunPython refuses the build (mutation F-1: a gate reading studio alone fails here); a
   CreateModel-only chain passes; an archive with no dictation folder passes with the receipt unchanged; an app folder
   with migrations the installer has no baseline for refuses.
-- The three install constants (DS-4, V1-D-3, V1-D-22): DICTATION 'off', DICTATION_PRINT_TIME_ZONE
-  'America/Los_Angeles', DICTATION_VENDOR_DELETE 'hold', written by runtime_env into every container it gives the coder's
+- The three install constants (DS-4, V1-D-3, V1-D-22): DICTATION 'on' (release 4.2, D682; Dict-1 installed 'off'),
+  DICTATION_PRINT_TIME_ZONE 'America/Los_Angeles', DICTATION_VENDOR_DELETE 'hold', written by runtime_env into every
+  container it gives the coder's
   effort, each once, and recorded in the app phase's receipt as 'dictation'.
 - The manage act (DS-4; SPEC 3.11, 6.5): --phase manage --command dictation-access through the REAL phase_manage with
   Docker stood in for (test_install_r1.ManageWorld), on and off, its command line, its reason as a RAM-only file, and
@@ -40,7 +41,7 @@ OTHER = 'b' * 40
 IMAGE = 'sha256:' + 'c' * 64
 RULING = 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
 WORKSPACE = '7a1c2e9b-4d3f-4b8a-9c6d-0e1f2a3b4c5d'
-DECLARED = {'CPT_STUDIO_DICTATION': 'off', 'CPT_STUDIO_DICTATION_PRINT_TIME_ZONE': 'America/Los_Angeles',
+DECLARED = {'CPT_STUDIO_DICTATION': 'on', 'CPT_STUDIO_DICTATION_PRINT_TIME_ZONE': 'America/Los_Angeles',
             'CPT_STUDIO_DICTATION_VENDOR_DELETE': 'hold'}
 CONVERTED = {'head': '%PDF-', 'bytes': 8123, 'sha256': 'e' * 64}
 CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link']
@@ -214,9 +215,11 @@ class ImageGateTests(TemporaryDirectoryTest):
 
 
 class DeclaredValuesTests(unittest.TestCase):
-    def test_dictation_installs_off_in_the_owners_zone_and_holding_vendor_copies(self):
+    def test_dictation_installs_on_in_the_owners_zone_and_holding_vendor_copies(self):
+        # release 4.2 (D682): on - which opens nothing by itself (a practice dictates only once its own ruled act has
+        # switched it on, and only while SYNTHETIC_ONLY holds or dictation.owed is empty: dictation.access.on_for)
         self.assertEqual((install.DICTATION, install.DICTATION_PRINT_TIME_ZONE, install.DICTATION_VENDOR_DELETE),
-                         ('off', 'America/Los_Angeles', 'hold'))
+                         ('on', 'America/Los_Angeles', 'hold'))
         self.assertEqual(install.dictation_settings_env(), DECLARED)
 
     def test_the_names_are_the_variables_the_settings_read(self):
@@ -230,7 +233,10 @@ class DeclaredValuesTests(unittest.TestCase):
 
     def test_the_install_constants_are_the_settings_defaults(self):
         # cptstudio/settings.py's _env('<name>', '<default>') for each: the installer writes the default, so an install
-        # and a checkout agree (read with ast; nothing is imported)
+        # and a checkout agree (read with ast; nothing is imported) - but for the global switch, by design from release
+        # 4.2 (D682): the install says 'on' while a checkout stays 'off', so nothing run without the installer's
+        # environment (a test, a developer's run) has Dictation on unless it says so (every test that needs it on sets
+        # it); both values are pinned here, so neither moves alone
         defaults = {}
         tree = ast.parse((APP_ROOT / 'cptstudio' / 'settings.py').read_text(encoding='utf-8'))
         for node in ast.walk(tree):
@@ -239,7 +245,10 @@ class DeclaredValuesTests(unittest.TestCase):
                 defaults[node.args[0].value] = node.args[1].value
         for name, value in DECLARED.items():
             with self.subTest(variable=name):
-                self.assertEqual(defaults[name[len('CPT_STUDIO_'):]], value)
+                if name == 'CPT_STUDIO_DICTATION':
+                    self.assertEqual((defaults['DICTATION'], value), ('off', 'on'))
+                else:
+                    self.assertEqual(defaults[name[len('CPT_STUDIO_'):]], value)
 
 
 class EveryContainerTests(unittest.TestCase):
@@ -275,9 +284,10 @@ class EveryContainerTests(unittest.TestCase):
         self.assert_carries_the_three(calls[0]['environment'])
 
     def test_a_reviewed_change_of_a_constant_is_what_every_container_is_given(self):
-        with mock.patch.multiple(install, DICTATION='on', DICTATION_VENDOR_DELETE='delete'):
+        with mock.patch.multiple(install, DICTATION='off', DICTATION_VENDOR_DELETE='delete'):
             given = dict(entries(install.runtime_env('disabled', '')))
-        self.assertEqual((given['CPT_STUDIO_DICTATION'], given['CPT_STUDIO_DICTATION_VENDOR_DELETE']), ('on', 'delete'))
+        self.assertEqual((given['CPT_STUDIO_DICTATION'], given['CPT_STUDIO_DICTATION_VENDOR_DELETE']),
+                         ('off', 'delete'))
 
 
 class AppReceiptTests(TemporaryDirectoryTest):
@@ -312,9 +322,9 @@ class AppReceiptTests(TemporaryDirectoryTest):
         self.assertEqual((caught.exception.details or {}).get('dictation'), DECLARED)
 
     def test_a_reviewed_change_is_what_the_receipt_records(self):
-        with mock.patch.multiple(install, DICTATION='on'):
+        with mock.patch.multiple(install, DICTATION='off'):
             details = self.app(AppWorld(self.tmp), app_args(self.tmp, coding='disabled'))
-        self.assertEqual(details.get('dictation'), {**DECLARED, 'CPT_STUDIO_DICTATION': 'on'})
+        self.assertEqual(details.get('dictation'), {**DECLARED, 'CPT_STUDIO_DICTATION': 'off'})
 
 
 class DictationAccessActTests(TemporaryDirectoryTest):

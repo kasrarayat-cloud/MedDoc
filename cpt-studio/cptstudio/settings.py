@@ -47,7 +47,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.staticfiles',
     'studio',
-    # Dictation Studio (D446, D447; DS-2): after studio, whose models it links to; it installs switched off (DICTATION)
+    # Dictation Studio (D446, D447; DS-2): after studio, whose models it links to; Dict-1 installed it switched off and
+    # release 4.2 installs it switched on (DICTATION; DECISIONS D682), each practice still off until its own act
     'dictation',
 ]
 # The site's own security headers wrap WhiteNoise, so static files get them too (DECISIONS D368, round 3): above all the
@@ -445,7 +446,9 @@ FUNDS_REQUEST_MAX_CENTS = 200000
 # is loaded or checked at import (V1-D-11, D-DB-18: no system check). The installer writes DICTATION,
 # DICTATION_PRINT_TIME_ZONE and DICTATION_VENDOR_DELETE into every container from its own constants
 # (ops/install.py); the rest keep these defaults on an install unless a reviewed change sets them.
-# - DICTATION: the global switch, 'off' (the install's value) or 'on'; nothing but dictation.access reads it.
+# - DICTATION: the global switch, 'off' (this default: a checkout, a test, anything run without the installer's
+#   environment) or 'on' (the install's value from release 4.2, DECISIONS D682; a practice still dictates only once its
+#   own ruled act has switched it on); nothing but dictation.access reads it.
 # - SPEECH_MODE: 'disabled' (sends nothing), 'fake' or 'replay' (tests and the test stack; no network), 'live' (lane W;
 #   an install allows only 'disabled' or 'live'). SPEECH_ENGINE: scribe_v2_medical only (V1-D-7, D454). No SPEECH_HINTS
 #   (V1-D-6). The credentials file is read by path at send time, in the worker only (lane W).
