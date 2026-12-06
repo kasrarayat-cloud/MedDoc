@@ -2512,8 +2512,8 @@ serves both kinds of host (refutation round 3, installer-0):
 A backup from before this revision's migrations (the dump taken before an
 install) is replayed onto only once it is migrated, and only `app` migrates:
 `migrate --check` refuses the replay until then. Run that `app` with
-`--coding-mode disabled --speech-mode disabled --note-mode disabled`, so its worker sends nothing (Dictation's
-worker claims queued dictation work by itself; release 4.2) (and the `--billing` the site runs), then stop the pair at
+`--coding-mode disabled`, `--speech-mode disabled` and `--note-mode disabled`, so its worker sends nothing
+(Dictation's worker claims queued dictation work by itself; release 4.2) (and the `--billing` the site runs), then stop the pair at
 once as in step 1 and go on from step 3; on the serving host its web serves
 the restored copy in between (**Known limits**). The ledger's MAC is keyed by the
 application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
