@@ -115,7 +115,7 @@ the door's ceiling RULED_ACT_MAX_SECS=9000, fixed in act_r42.sh, and no other RU
 The package as run (sha256, first 16; act_r42.sh compares the first nine at every phase - a difference refuses a
 changing phase, and a read-only phase or switch-back writes it into its log as NOT-AS-DECLARED - post_check_r42.sh its
 own six and walk_check_r42.sh its three, a difference a bound stop): act_r42.sh e9f8daaae3c6fbd6, pre_app_r42.sh
-72c6cc3eda8e2192, post_check_r42.sh 2d1d018b5be32feb, baseline_r42.sh f700ab1f7d226793,
+5746003364b4c414, post_check_r42.sh 2d1d018b5be32feb, baseline_r42.sh f700ab1f7d226793,
 baseline_compare_r42.py fe81607d5aa2b9b1, baseline_diff_r42.sh 1059c338f44c0bac, key_check_r42.sh f3899bee171e2843,
 live_check_r42.py 7a866a2d080f0410, access_report_r42.sh 28d97b714c832296, walk_check_r42.sh 5941cb1d5b940d3b,
 flat_credentials_r42.py 727a7a3bb67d940f, and the reads made around the act, held_check_r42.sh ae006d05e4210b3f
@@ -152,8 +152,9 @@ container the installer starts - the web, the worker and each one-shot - and, on
 whose tree reads none of the three settings: D683), which opens nothing by itself. The speech send (ElevenLabs'
 speech-to-text, scribe_v2_medical) and the note writer (Anthropic's Fable, the coder's model and copy) are live under the
 owner's recorded go, the one ruling file named twice above; the speech key - D545's file, the owner's chmod measured done
-(root:root 0600, 71 bytes, D682) - is copied by the secrets phase to /etc/cpt-studio/speech-elevenlabs-credentials.env
-(10150:10150 0400) and bound read-only into the worker alone, never the web; the coder's copy stays as it stands and is
+(root:root 0600, 71 bytes, D682) - was copied by the first window's secrets phase to /etc/cpt-studio/speech-elevenlabs-credentials.env
+(10150:10150 0400; its receipt secrets-20261207T123449921131Z.json, 12:34:46Z to 12:34:49Z - this act's secrets reads
+it present, byte-equal to its source) and is bound read-only into the worker alone, never the web; the coder's copy stays as it stands and is
 bound once into the worker (the coder and the note writer). Each of the five practices is switched on by its own ruled
 act after verify (`--phase manage --command dictation-access --access on`, its workspace id the Baseline block's), one
 DictationAccess row and one dictation.access_set security event each. Dictation then admits, in each practice, a person
@@ -166,13 +167,15 @@ is the owner's own decision. The worker's dictation loop runs from app on: one d
 tick, counts only (set aside by kind in the post-check).
 
 The stages, the revision's HTTPS template rendered as install.render does it for each web port: STAGE_9150
-`5939fd71656a623abe2c8a126a9a7dad8342c575bd65ef607110182587932d7b` and STAGE_9151 `994705fe8e61d59c0130b9e53d405005666dd03ec7c74776a04628162b8149ab` (https-vhost writes STAGE_9151 - release 4.1's web serves 9151 - and
+`5939fd71656a623abe2c8a126a9a7dad8342c575bd65ef607110182587932d7b` and STAGE_9151 `994705fe8e61d59c0130b9e53d405005666dd03ec7c74776a04628162b8149ab` (the first window's https-vhost wrote STAGE_9151 - release 4.1's web serves 9151 - and
 app's S3 writes STAGE_9150, its switch 9151 to 9150; pre_app_r42.sh holds STAGE_9151 to quillmd-cpt before app and both
 digests to the revision's HTTPS template rendered for each port by its installer's own render). Release 4.1's stage for
-9151, 57e1bec0fd2260daf14230cb44d42fb5e35e58cad1fae141d842c5ff45ef0f19, is what quillmd-cpt holds before https-vhost.
+9151, 57e1bec0fd2260daf14230cb44d42fb5e35e58cad1fae141d842c5ff45ef0f19, is what quillmd-cpt held before the first window's https-vhost wrote STAGE_9151 (its receipt https-vhost-20261207T123623966189Z.json,
+12:36:18Z to 12:36:23Z); it holds STAGE_9151 since,
+which this act's https-vhost re-verifies (no reload).
 
 Held declarations (DEPLOYMENT_RUNBOOK 2.5): held_check_r42.sh on `340f7c4cadce1f7fc7a45cdf750e0db4a6abbab6..44653d9de10b4509b3cfdd25dfc1c0e489ebec35`:
-held_check_r42.sh 340f7c4cadce1f7fc7a45cdf750e0db4a6abbab6 44653d9de10b4509b3cfdd25dfc1c0e489ebec35 at 2026-12-07T08:48:10Z (HELD_TREE /opt/meddoc-pro/.worktrees/dict-empty-retry-20261206; /home/claude/cpt-r42-20261205/release/act/r42-act/held-check-20261207T084810Z.txt), its last line `possibly held: 4`: 132 runtime files (130 under cpt-studio/), 36 declarations and reports naming them; READ IT docs/foundation/mutations/20261129-quillmd-front-page.md - judged NOT held: it changes the QuillMD front page's own nginx file and no path this act ships; READ IT 20261130-, 20261202- and 20261205-cpt-studio-db-swap-restore.md - judged NOT held: executed swap-limit restores whose effect (memory.swap.max 0, read at 08:48Z and again at item 8) this act requires; none POSSIBLY HELD (each POSSIBLY HELD or READ IT line judged here, by name; its last line's "possibly held" counts
+held_check_r42.sh 340f7c4cadce1f7fc7a45cdf750e0db4a6abbab6 44653d9de10b4509b3cfdd25dfc1c0e489ebec35 at 2026-12-07T15:08:53Z (HELD_TREE /opt/meddoc-pro/.worktrees/dict-empty-retry-20261206; /home/claude/cpt-r42-20261205/release/act/r42-act/held-check-20261207T150853Z.txt; its READ IT and held lines the first declaration's run's, 08:48:10Z, exactly; the one declaration added to main since the revision this path's first version, the ended act's), its last line `possibly held: 4`: 132 runtime files (130 under cpt-studio/), 36 declarations and reports naming them; READ IT docs/foundation/mutations/20261129-quillmd-front-page.md - judged NOT held: it changes the QuillMD front page's own nginx file and no path this act ships; READ IT 20261130-, 20261202- and 20261205-cpt-studio-db-swap-restore.md - judged NOT held: executed swap-limit restores whose effect (memory.swap.max 0, read in the first window and again at item 8) this act requires; none POSSIBLY HELD (each POSSIBLY HELD or READ IT line judged here, by name; its last line's "possibly held" counts
 the READ IT lines with them).
 
 The tree read three ways (main_diff_r42.sh, its status on its own line, its console kept): CANDIDATE_TREE
@@ -182,26 +185,31 @@ itself, #1565's merge on main, its tree the PR head e96b76578's: D734's change o
 the re-check's words aefe2b6da and b52ed04b2 - against the revision: 0, an identity: a tree compared with itself proves
 nothing, so what proves this package's facts at the revision is its own suite and mutants run there
 (PACKAGE_TESTS_RESULT; REBASE-LIVE.md); act_r42.sh refuses every phase on a revision whose tree is not the candidate's);
-MAIN_DIFF reading 1, before this commit: main_diff_r42.sh /opt/meddoc-pro/.worktrees/dict-empty-retry-20261206 44653d9de10b4509b3cfdd25dfc1c0e489ebec35 origin/main --fetch at 2026-12-07T09:03:25Z, the line after `diff rc` 0 (EQUAL: no change under cpt-studio/, the door or the co-tenant check; console /home/claude/cpt-r42-20261205/release/act/main-diff-r42-20261207T090325Z.console); readings 2 (immediately before merge-pr.sh) and 3 (against the merge commit that lands this declaration) are the lead's at the merge, each recorded with its console in the act report - a 1 at either STOPS (the revision against origin/main before this commit, again before merge-pr.sh, and against the
+MAIN_DIFF reading 1, before this commit: main_diff_r42.sh /opt/meddoc-pro/.worktrees/dict-empty-retry-20261206 44653d9de10b4509b3cfdd25dfc1c0e489ebec35 origin/main --fetch at 2026-12-07T15:09:13Z (main at 696455925537da41350a351455b7a50a9763fb82, the first declaration's merge), the line after `diff rc` 0 (EQUAL: no change under cpt-studio/, the door or the co-tenant check; console /home/claude/cpt-r42-20261205/release/act/main-diff-r42-20261207T150913Z.console); readings 2 (immediately before merge-pr.sh) and 3 (against the merge commit that lands this declaration) are the lead's at the merge, each recorded with its console in the act report - a 1 at either STOPS (the revision against origin/main before this commit, again before merge-pr.sh, and against the
 merge commit that lands this declaration: 0 each time).
 
 ## The phases, in order (act_r42.sh; each a ruled act through the door, its receipt read before the next)
 
-1. `preflight` - read-only: the host, the co-tenants, the serving pair release 4.1's; its receipt reports the speech
+1. `preflight` under a new TAG (the first window's act-r42-preflight.log stands: a read-only phase runs once a log) -
+   read-only: the host, the co-tenants, the serving pair release 4.1's; its receipt reports the speech
    key's source (speech_source: present, a root-owned 0600 regular file), never a problem.
 2. `secrets` - the coder's copy as it stands (coding_secrets: present), then the speech key's copy in a run of its own
-   (speech_secrets: created, 10150:10150 0400, ELEVENLABS_API_KEY alone); refused unless key_check_r42.sh's newest KEY
+   (speech_secrets: present - the first window's copy, 10150:10150 0400, ELEVENLABS_API_KEY alone, byte-equal to its
+   source: nothing written); refused unless key_check_r42.sh's newest KEY
    CHECK PASS (both keys' metadata, never their bytes) and baseline_diff_r42.sh's newest BASELINE PASS under this
    declaration are each at most 900 s old, and the newest preflight receipt under it reports the speech key's source a
    root-owned 0600 regular file.
 3. `image` - builds cpt-studio:44653d9de10b (no row; refused unless the newest BASELINE PASS under this declaration is
    at most 900 s old and secrets' receipt names the speech copy created or present and the coder's present).
-4. `converter` - the converter replaced with the revision's image.
+4. `converter` - the revision's converter, started in the first window, kept (state present: the same image id,
+   revision and health); replaced with the same image only if one of those differs.
 5. `cert` - the certificate lineage as the revision's installer keeps it (certbot --keep-until-expiring: a lineage not
    due is kept) and its receipt of THIS revision, which https-vhost requires.
-6. `https-vhost` - quillmd-cpt rewritten to the revision's stage for 9151 (STAGE_9151), the port release 4.1's web
-   publishes: the +11 lines reach nginx before app's switch, and app's replacement plan no longer refuses it.
-7. `preflight` again (TAG) - app compares co-tenant routing with the newest preflight, which must follow https-vhost.
+6. `https-vhost` - quillmd-cpt holds the revision's stage for 9151 (STAGE_9151) since the first window: re-verified
+   only, with no write, nginx -t or reload (already_installed true, replaced null); it runs because app and the
+   post-check need its receipt under this declaration (the +11 lines reached nginx in the first window, before app's
+   switch as required).
+7. `preflight` again under another new TAG (not the first window's after-vhost) - app compares co-tenant routing with the newest preflight, which must follow https-vhost.
 8. pre_app_r42.sh (not a phase) - read-only; PRE-APP PASS before app (item list in "Expected changes").
 9. `app` - the dictation app's six migrations (one attempt), the web switched 9151 to 9150 blue/green (S1 to S6), the
    worker replaced (S4), `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md
@@ -262,6 +270,24 @@ finding 4, D739). The live check after it: none paid (structural, by the GI agen
 owner does not dictate, D688): the full walk is the AI-voice campaign on the test copy, its cost inside the paid checks'
 total.
 
+## This declaration follows an ended act (D759)
+
+Release 4.2's first declaration - this path's version committed as 4e380efce23ceaba5f727f5afd73ff37aaadb219 and merged
+as 696455925537da41350a351455b7a50a9763fb82 (its sha256, first 16, 942f2da93cee0340) - ran preflight, the key check,
+secrets, image, converter, cert, https-vhost and the after-vhost preflight in its window, every one exit 0
+(2026-12-07T12:34:14Z to 12:36:47Z, the first preflight's start to the after-vhost preflight's end), and its act ended
+before app: pre_app_r42.sh stopped on
+`encounters_round_state_outside_eight 1` - release 2's row counting one encounter in other_specialty, a state the
+revision labels (D759). Nothing of app ran: release 4.1 serves, with the revision's converter and its vhost render in
+place. The repair is in pre_app_r42.sh alone among the act's scripts (PACKAGE-NOTES.md, "The D759 repair"): the
+round-state gate reads the image's own state.LABELS and counts, read-only, the encounters with a round in a state
+outside them - measured on live with the script's own query (the image's ten: no row; release 2's eight:
+other_specialty 1; the ten without ready: ready 119); RUNBOOK-r42.md item 8 runs pre_app_r42.sh itself, and two
+read-only checks of this text, before the commit; two rounds of read-only lenses found no defect in the gate (D761,
+D762). This act is a continuation under a new declaration (act_r42.sh; RUNBOOK-r42.md, After a PRE-APP STOP, steps 1 to 7, and item 13): secrets, image,
+converter, cert and https-vhost run again under it, in order, the first run's logs kept as
+act-r42-<phase>.decl-942f2da93cee0340.log; its preflight and pre-app logs take new TAGs.
+
 ## Measured before this declaration
 
 The rehearsal (rehearsal_r42.sh, r0 = release 4.1's revision, r1 = 44653d9de10b4509b3cfdd25dfc1c0e489ebec35; the live path on synthetic keys,
@@ -272,21 +298,54 @@ voice, the words' accuracy, the note's facts kept and anything it added, how the
 check, the signature and both files, the coding hand-off, time and cost - no clinical text): at the revision 44653d9de (harness ledger 44653d9de10b; D743, D744, D745; every value from each pair's `read`, REPORT.md and each dictation's *-score.json and *-seen.json - counts only): r42-pair-5 FAILED, judged document (D743) - V12C (vascular-surgery-vein, vein.duplex@2, voice C, 82.7 s in 6 pieces): WER 0.00% (0 of 167), 0 critical facts heard wrong; ONE write_note send, written in full, 27 of 27 facts, 15 sentences all supported, its measured values each kept; signed; PDF and DOCX 200; coded, needs_review; note 30 s, coding 90 s; dictation $0.1890, coding $0.4539. N13A (neurosurgery, neuro.office_visit@2, voice A, 135.4 s in 10 pieces): WER 1.51% (5 of 331), 1 critical fact heard wrong - the speech engine dropped one unit word after a correctly heard number, which the writer rightly did not add; ONE write_note send, 52 of 53 facts, 24 sentences all supported; the lead's hand reads: no spine level outside the script's, the self-corrected level absent as it should be, no sentence kept as the writer's own or edited; one line check; signed; PDF and DOCX 200; coded, needs_review; note 46 s, coding 120 s; dictation $0.3004, coding $0.5666. r42-pair-7 PASSED (D744, D745) - C17B (general.consultation@2 in gastroenterology, with the specialty check; voice B, 77.9 s in 6 pieces): WER 5.56% (9 of 162: every error one of four unit phrases the speech engine wrote as its abbreviation; every number heard right), 0 critical facts heard wrong; ONE write_note send, 26 of 26 facts, 19 sentences all supported; the lead's hand reads: each lab value with its own analyte and its own unit, the self-corrected slip absent, the follow-up's time word as said; two line checks; signed; PDF and DOCX 200; coded, awaiting_answer (the coder asked a question); note 50 s, coding 135 s; dictation $0.3100, coding $0.6852. R16A (orthopedic-surgery, ortho.arthroscopy@2, voice A, 139.1 s in 10 pieces): WER 0.00% (0 of 329), 0 critical facts heard wrong; ONE write_note send, 36 of 36 facts, 33 sentences all supported; the lead's hand reads: each of six surfaces its own grade in its own sentence, the self-corrected grade slip absent, the dictated side 6 of 6 and the other side 0, no swap, no changed site; one line check; signed; PDF and DOCX 200; coded, needs_review; note 96 s, coding 120 s; dictation $0.5390, coding $0.5785. No answer at the revision was EMPTY, so no dictation.note_empty_retry row and no text-form send occurred in the paid pairs; the text form is proven by the lab (7 of 7 read by the strict reader) and the suite. Before it: at 1fa49bb3 r42-pair-6 passed (P15C general.postoperative, B14B bariatric.sleeve_gastrectomy), r42-pair-2 stopped at S08C on a sound-alike word (document, D695), r42-pair-3 at S04A-N on the harness's click policy (check, D696), r42-pair-5 and r42-pair-7 on EMPTY notes (D699 document, D700 class-rule); at b004bcad r42-pair-5 stopped at V12C answered EMPTY by its first send and by the automatic write again (class-rule, D720: the reason for D734) and r42-pair-7 was not run; at 45eaff9d pair-1 passed (O11A, S01A; D656). The lab (D724 to D734; 52 paid sends on made-up dictations at b004bcad, outside the harness's ledger, $11.053216): EMPTY answers on three note types, clustered in time; two instruction fixes and higher efforts (xhigh, max) refuted; without the output format 16 of 16 wrote the full note; the shipped text form 7 of 7 read by the strict reader.
 Dictation v1 makes no table sections (DS-D-17, dictation/library.py:159-183): a table-shaped dictation is written as
 the template's lines, and the campaign measures whether every value is kept. The
-package's tests: `16 of 16 tests exited 0; 1266 of 1266 checks passed` (summary sha256 b73cc9c47d778a16) - the lead's run at the merge commit after his swap (D741), the revision compared 44653d9de10b4509b3cfdd25dfc1c0e489ebec35 in /opt/meddoc-pro/.worktrees/dict-empty-retry-20261206, 2026-12-07T08:11:42Z to 08:19:03Z (summary /home/claude/cpt-r42-20261205/release/scratch/test-work-20261207T081142Z/summary.txt): compare 42, baseline 13, baseline_diff 30, pre_app 49, act 428, post_check 108, live_check 36, walk_check 36, key_check 40, log_readers 29, rehearsal 157, phase 12, paid_checks 126, flat_credentials 13, lists 49 and docs 98 checks, each test exit 0 and every check passed; before it the D734 re-point's run at the PR head e96b76578 (TESTS.md's last: scratch/test-work-20261207T080106Z, 1266 of 1266, sha256 d96c9cba70a35621), then the D700 re-point's at 49fef1044 (test-work-20261207T024359Z, 1263 of 1263, a1af763f075574a3), round 3b's review's (test-work-20261206T165859Z, 1254 of 1254, 6abd68a7a4c90497), round 3b's (test-work-20261206T134449Z, 1236 of 1236, 923ce05d8535f786), review round 2's (test-work-20261206T111605Z, 1191 of 1191, 3f738019f78f1d13) and the first re-point's at 1fa49bb3 (test-work-20261206T064552Z, 1016 of 1016, f4496821998e873c), each 16 of 16 tests exit 0; the package unchanged since the run began (no file of PACKAGE-NOTES.md's sha256 list modified after 08:11:38Z, the 54 equal to it, read 2026-12-07T09:06:13Z) (tests/run_tests.sh 44653d9de10b4509b3cfdd25dfc1c0e489ebec35). The gates on the revision (RUNBOOK-r42.md
+package's tests: `16 of 16 tests exited 0; 1309 of 1309 checks passed` (summary sha256 6d2839a38dd3d659) - the lead's run after the D759 repair and its two review rounds, the revision compared 44653d9de10b4509b3cfdd25dfc1c0e489ebec35 in /opt/meddoc-pro/.worktrees/cpt-r42-suite-20261207, 2026-12-07T14:15:02Z to 14:22:31Z (summary /home/claude/cpt-r42-20261205/release/scratch/test-work-20261207T141502Z/summary.txt): compare 42, baseline 13, baseline_diff 30, pre_app 88, act 428, post_check 108, live_check 36, walk_check 36, key_check 40, log_readers 29, rehearsal 157, phase 12, paid_checks 126, flat_credentials 13, lists 49 and docs 102 checks, each test exit 0 and every check passed; the mutation proofs: the whole batch at the package before the repair, 176 of 176 caught (scratch/mutants-20261207T082841Z, 08:28Z to 10:25Z), and at the repaired package every mutant of a changed file or judged by tests/t_pre_app_r42.py or tests/t_docs_r42.py - the round-state gate's sixteen, PR1 to PR16, among them - 45 of 45 caught, the mutated scripts unchanged (scratch/fix-d759/mutants-sel-134654, 13:46Z to 13:51Z) - at the package of 13:46Z, before review round 2's RUNBOOK-r42.md edits (14:13:51Z), so every mutant judged by tests/t_docs_r42.py or of RUNBOOK-r42.md ran again at the final package: 22 of 22 caught, the mutated files unchanged (scratch/fix-d759/mutants-docs-153934, 15:39Z to 15:42Z); before it two runs of the repaired package that did not pass, each for a cause outside the repair - test-work-20261207T130048Z, 1287 of 1289 (the docs test: two __pycache__ files the lead's syntax check wrote, and the review's mode lock; D760, D761) and test-work-20261207T133618Z, 1308 of 1309 (the docs test: a new 11.6 reference not yet classified; D762) - and the first declaration's run (test-work-20261207T081142Z, 1266 of 1266, b73cc9c47d778a16) and the earlier re-points' (TESTS.md); the package unchanged since the run began (no file of PACKAGE-NOTES.md's sha256 list modified after 14:15:02Z, read at this fill) (tests/run_tests.sh 44653d9de10b4509b3cfdd25dfc1c0e489ebec35). The gates on the revision (RUNBOOK-r42.md
 item 2): the final full suite on the revision's tree (the run to cite: tools/full_suite_tree.sh on the WHOLE revision's tree (git archive of 44653d9de10b4509b3cfdd25dfc1c0e489ebec35 at /home/claude/s42; CPT_TEST_PY the app's venv /home/claude/cpt-r1-20261124/venv-r1, cryptography 50.0.1, Django 5.2.17, pypdf 6.21.4), 2026-12-07T09:57:48Z to 11:04:40Z (/home/claude/s42out/full-suite.log and out/summary.txt): check exit 0; migrations exit 0; django-v1 exit 0, Ran 4221 tests, OK (skipped=8) - every tests/test_*.py module, one process each; verification exit 0, Ran 49, OK; node app.test exit 0, # pass 299 # fail 0; ops Ran 1481 with 1 failure and 5 errors and the walk 175 of 176 - every one of the seven on the COPY, not the product: five ops tests and walk test 63 run `git rev-parse HEAD` on the tree and an archive copy is no repository, and ops test_bench.BenchTabPaintTests measured a paint at 339.3 against its 340 floor under the gate's full load; each RE-RUN GREEN in a clean detached checkout of the revision, /opt/meddoc-pro/.worktrees/cpt-r42-suite-20261207 (HEAD 44653d9de, status clean before and after; the same environment): test_install_admin_host Ran 62 OK, test_install_dictation_records Ran 15 OK, test_install_r1_repair Ran 80 OK, test_install_release4 Ran 44 OK (10:54:48Z to 10:55:21Z), test_bench Ran 126 OK alone (10:55:31Z to 10:57:20Z, load 0.61), ops/test_walk.cjs # tests 176 # pass 176 (11:04:37Z to 11:13:17Z; /home/claude/s42out/rerun/). Two earlier runs are VOID and named: the first (09:12:32Z to 09:30:47Z) ran under a venv without the cryptography package (D752); the second (09:31:13Z, stopped at 09:59Z) ran cpt-studio/ alone at a path too long for the converter's socket and without scripts/ and front/ (D753)); the walk's browser tests among it
 (ops/test_walk.cjs with Playwright in the clean detached checkout of the revision (/opt/meddoc-pro/.worktrees/cpt-r42-suite-20261207, HEAD 44653d9de10b4509b3cfdd25dfc1c0e489ebec35), 2026-12-07T11:04:37Z to 11:13:17Z: exit 0, `# tests 176 # pass 176 # fail 0 # cancelled 0 # skipped 0 # todo 0` (/home/claude/s42out/rerun/node-test_walk.log); in the full run on the archive copy 175 of 176, its test 63 reading `git rev-parse HEAD` on a copy that is no repository (SUITE_RESULT)); the revision's runs - CI, cpt-studio and secrets-scan - by full SHA and by branch (read 2026-12-07T09:12:49Z by full SHA (`gh run list --commit 44653d9de10b4509b3cfdd25dfc1c0e489ebec35`) and by branch main filtered to that SHA, both views identical (/home/claude/cpt-r42-20261205/release/act/r42-act/ci-citation-20261207T091249Z.txt): cpt-studio (push) completed/success, run 47776679364, attempt 1 (2026-12-07T08:01:48Z to 08:42:16Z); CI (push) completed/success, run 47776679374, attempt 1 (08:01:48Z to 08:24:50Z); secrets-scan (push) completed/success, run 47776679305, attempt 1 (08:01:48Z to 08:02:14Z) - no failed attempt; PR #1565's head e96b76578a5b7bcbd39ed581c0206855537e7abf on the identical tree (f59015a9d950fd0dbfd544e664a10c78820402f7): CI 47768902345, secrets-scan 47768902341 and cpt-studio 47768902373, each pull_request completed/success, attempt 1; an
 attempt that failed named beside the attempt cited, never left out - D686's rule, from main's cpt-studio 47612231711 on
 the earlier revision 1fa49bb3, whose attempt 1 failed one race test and was re-run once: both attempts named).
-The owner told, in three messages (the third, about 09:20Z, D751, moved only the window's end to 13:30Z, 05:30 Pacific - the end first told - so the act has room): (1) 2026-12-07T08:43:33Z (D746, which records it as about 08:42Z), the last message of the lead's turn (session b2984a7a-23d8-4d4d-b0d7-db36c615c053's transcript, /home/claude/.claude/projects/-opt-meddoc-pro/b2984a7a-23d8-4d4d-b0d7-db36c615c053.jsonl line 54281, 4624 characters, sha256 2dea6026c39d952da2cbf8be84851c7cd49d5194b68b4459c8b5df5c23b06dcc; its turn_duration line 54282, the owner's reply next): what installs (Dictation Studio switched on in the five practices, each by its own switch during the window; a person allowed to dictate records, checks the transcript, reads the note, signs and sends it to coding; the GI practice's automated review account never can) and when (Monday 7 December 12:00 to 13:30 UTC, 04:00 to 05:30 Pacific, the site online throughout, about 7 hours from the daily maintenance at about 19:05 UTC - superseded by (2)); the stay-off from 11:00 UTC, 03:00 Pacific (superseded by (2)), until told it is done, and why (a change after the final database reading makes the declaration be redone; a write during the install stops the final checks); the live sends with his keys (each recording to ElevenLabs' speech-to-text, the confirmed transcript to Fable for the note); made-up patients only, each dictation marked made-up by its doctor before a note is written; at most $3 of speech and note a dictation ($0.19 to $0.54 in the tests), each signed note's coding apart, on his Anthropic account ($0.45 to $0.69 a note in the tests, capped at $25 a document), about $28 a dictation at worst, nothing capping the total across dictations with billing off; the automatic write again of an EMPTY note as the lead's decision - once, in a different answer format, under the same checks, the first try unchanged, the one exception to his rule against an automatic resend of a paid request, his to object to, undone by one revert; no tables yet (measured values written as lines); the coverage from the pairs - a passing voice test for the vein duplex, the consultation, the knee arthroscopy, the postoperative visit, the sleeve gastrectomy, the colonoscopy and the general follow-up; told as never voice-tested the upper endoscopy and the neurosurgery office visit (each stopped on one word of the speech engine's), most other note types of each specialty, and the general procedure and letter; the campaign's results at the revision, counts only (words 167 of 167, 326 of 331, 153 of 162 and 329 of 329; facts 27 of 27, 52 of 53, 26 of 26 and 36 of 36; all four notes written on the first try, signed and handed to coding; the hand reads done), the earlier rounds' passes and the two failures of every round speech-engine word slips caught by the doctor's transcript check; the rehearsal passed every gate, the switch-back and the switch forward again among them; the switch-back and its limits (release 4.1 serves, Dictation gone from every practice, the new tables and the speech key's installed copy kept unused, deleting either his; unknown coding runs blocking it cleared only by him on admin.quillmd.com with his password and passkey, told in one line); before any real patient the ElevenLabs enterprise contract with a BAA and Zero Retention and a separate Anthropic HIPAA account, "Data use" off and the narrowed key recommended now and required then; nothing else needed from him, no dictation asked of him; the test spending $26.40 of the $45 limit ($15.15 of pairs, $11.05 of the lab's experiments, $0.19 of one manual write again), the test copy's copy of his speech key removed and its removal confirmed; an objection before 12:00 UTC stops it. Not told, of item 5's words: about ACT_MINUTES minutes; that the write again is once per ATTEMPT (told "once"), only in a note type the answer fits, inside the dictation's $3 with both sends counted, that without the first try's format 16 of 16 test sends wrote the full note, and that an unreadable answer is shown as such and a rare empty answer of another shape, or the write again's own, as before; two dictations at once and 15 minutes each; a letter never coded and a note of another specialty's type specialty-checked first; at a switch-back, a dictation in progress stopping where it stands; and it offered to run one made-up dictation on live afterwards if he would like to watch one, which this declaration does not declare (D689: no live dictation is made). (2) 2026-12-07T08:48:52Z (D748), the last message of the lead's turn (transcript line 54406, 1005 characters, sha256 0c9aa3c923a28af1c28eee26061c94b87481397ca0e9e3b98b63ed110cb6b220; its turn_duration line 54407), at the owner's reply of 08:46:42Z (line 54283): the earliest safe start, and the new times on Monday 7 December - the stay-off from 09:00 UTC, 01:00 Pacific, until told it is done, and the window 10:30 to 12:00 UTC, 02:30 to 04:00 Pacific, the site online, far from the daily maintenance at about 19:05 UTC; everything else of (1) standing; an objection before 10:30 UTC stops it. Nothing of this act is asked of him, a dictation least of all (D689: he
+The owner told, in two messages: (1) 2026-12-07T14:24:07Z (D762), the last message of the lead's turn (session
+b2984a7a-23d8-4d4d-b0d7-db36c615c053's transcript, /home/claude/.claude/projects/-opt-meddoc-pro/b2984a7a-23d8-4d4d-b0d7-db36c615c053.jsonl
+line 57832, 4159 characters, sha256 8546818715007ee4dcfbb4b4b6ecb87f0609ebb252fba02a4caca5f3821b9568; the owner's reply
+next, line 57834): why a second window (the first stopped itself before the switch-over on an out-of-date check -
+fixed, tested and reviewed in two rounds, nothing else in the release changed); when (the window and the stay-off
+below, under The window, in UTC and Pacific with their weekday and date, about 5 minutes for the switch and about 30 for the checks after
+it, the site online, the daily maintenance at about 19:09 UTC well after the window); the stay-off as no use at all,
+and why (a change after item 8's reading costs the window; one between the switch and the after-checks stops them for
+good and leaves a switch-back to decide); what installs (Dictation Studio switched on in the five practices during the
+window; a person who may dictate - an owner or reviewer who is a person - records, transcribes, reads the note, signs
+it and hands it to coding; never the GI review agent); the live sends under his go (ElevenLabs speech-to-text, Fable
+for the note, his keys); synthetic patients only, each dictation attested by its own doctor; at most $3 of speech and
+note sends a dictation, two at once, 15 minutes each; each signed note of a coded type coded on his Anthropic account
+($0.60 to $0.83 told as measured - pair-1's at 45eaff9d, corrected in (2) to the revision's $0.45 to $0.69 - $25 a
+document revision, about $28 a dictation at worst, nothing capping the total with
+billing off); an EMPTY note written again once, by itself, in another answer form, inside the $3 (D700: the house
+rule's one exception, the lead's decision, told as undone by one revert - corrected in (2): two; the shipped form 7 of 7 in the lab); no vendor copy
+deleted without his go; before any real patient the ElevenLabs enterprise contract with a BAA and Zero Retention and a
+separate Anthropic HIPAA organization, neither in place, lifting synthetic-only his; Data use off and the key narrowed
+recommended, not a gate; tables written as lines; the campaign's results, counts only, and the note types its pairs
+passed; the paid checks finished at $26.40 of the $45 cap, the speech key copied into the test copy alone; the
+switch-back and its limits (release 4.1 again, Dictation gone from every practice, a dictation in progress stopping, the
+tables and the speech copy kept, deleting them his; a refused switch-back's reconcile his on admin.quillmd.com, told
+in one line); nothing asked of him, and the one-line told message when it is finished. (2) 2026-12-07T15:41:43Z (transcript line 58417, 1575 characters, sha256 46c628fc1bf573fc96171a71dd49ae31b24ca4460d13bdcca8f1867a043e5497) (D765), the last message of
+its turn: two corrections of (1) - undoing the EMPTY note's write again takes two reverts, #1565's then #1564's, not
+one (D750), and the exception is his to object to; the coding measured at the revision $0.45 to $0.69 a note, as the
+morning's message told ($0.60 to $0.83 was pair-1's, D656) - and the words of item 5 that (1) left out: the write
+again once per attempt, only in a note type the answer fits, both sends counted inside the $3, its answer held to the
+same checks (an unreadable one shown as such, a rare empty one as before); a note of another specialty's type
+specialty-checked first, three paid reads outside the $25; a letter never coded; the rehearsal's result and its
+switch-back's (each PASS); the test copy's copy of his speech key removed by down, its removal read back; the note
+types never voice-tested (most of each specialty's, general.procedure and general.letter); the cap raised from $35 to
+$45 under his own go (D736, D739). Not told, of item 5's words: none left. Release 4.2's first declaration
+was told in three messages that morning (D746, D748, D751; its version of this file records them). Nothing of this act is asked of him, a dictation least of all (D689: he
 does not dictate, D688; he watches the feature through the campaign's results, CAMPAIGN_RESULTS above). Anything else:
 this declaration is not committed.
 
-## Baseline (read-only, `read_at 2026-12-07T11:13:39Z`; re-read immediately before the commit that lands this declaration; this act's preflight receipt and pre_app_r42.sh are binding)
+## Baseline (read-only, `read_at 2026-12-07T15:16:31Z`; re-read immediately before the commit that lands this declaration; this act's preflight receipt and pre_app_r42.sh are binding)
 
 baseline_r42.sh's reading, pasted whole between `read_at` and the co-tenants line (pre_app_r42.sh, baseline_diff_r42.sh and
 post_check_r42.sh hold the declared baseline file to this block byte for byte):
 
-    read_at 2026-12-07T11:13:39Z
+    read_at 2026-12-07T15:16:31Z
     transaction_read_only on
     encounters 229
     revisions 230
@@ -398,7 +457,7 @@ post_check_r42.sh hold the declared baseline file to this block byte for byte):
     job review2 succeeded 2
     runs_unreconciled_unknown 0
     runs_reserved_or_sending 0
-    last_audit export.created 2026-12-06T01:45:23Z 120496
+    last_audit export.created 2026-12-06T01:45:23Z 135068
     account amir human t owner t
     account demo-reviewer human t reviewer t
     account kasra human t owner t
@@ -578,7 +637,7 @@ post_check_r42.sh hold the declared baseline file to this block byte for byte):
     last_maintenance_daily 2026-12-06T19:09:02Z
     last_maintenance_weekly 2026-12-02T19:04:38Z
     web_db_connections 4
-    web_db_connection_ages 1077,743,652,14
+    web_db_connection_ages 779,475,323,48
     table_rows studio_codinganswer 21
     table_rows studio_user 16
     table_bytes studio_codinganswer 147456
@@ -675,19 +734,23 @@ and post_check_r42.sh after the act - no restart, recreation or re-imaging).
 
 ## Expected changes, per phase
 
-- preflight, image, converter, preflight again: no row of the database; image builds cpt-studio:44653d9de10b; converter
-  replaces release 4.1's converter with the revision's image (or keeps one already running it).
-- secrets: no row; /etc/cpt-studio/speech-elevenlabs-credentials.env created, 10150:10150 0400, from D545's source
-  (ELEVENLABS_API_KEY alone, its bytes never read outside the installer's helper); the coder's copy
-  /etc/cpt-studio/anthropic-credentials.env present as it stands (coding_secrets: present); app.env and db.env as they
-  stand; the receipt's speech_credentials created and coding_credentials present, key names only.
+- preflight, image, converter, preflight again: no row of the database; image builds cpt-studio:44653d9de10b again (the
+  first window's build, from its cache: the same tag); converter keeps the revision's converter the first window started
+  (its receipt converter-20261207T123552253660Z.json, healthy by 12:35:52Z), or replaces it with the same image.
+- secrets: no row; /etc/cpt-studio/speech-elevenlabs-credentials.env present as the first window's secrets created it
+  (its receipt secrets-20261207T123449921131Z.json, 12:34:46Z to 12:34:49Z), 10150:10150 0400, from D545's source (ELEVENLABS_API_KEY alone, its bytes never read outside the
+  installer's helper), byte-equal to it; the coder's copy /etc/cpt-studio/anthropic-credentials.env present as it stands
+  (coding_secrets: present); app.env and db.env as they stand; the receipt's speech_credentials present and
+  coding_credentials present, key names only (review round 2 of the D759 repair, L8-2).
 - cert: no row; the lineage kept unless due (2027-02-21T18:19:31Z (release 3.2's declaration:486-487; cert-20261123T191752916593Z-01-certbot.log:6) read before the act), its receipt of this revision.
-- https-vhost: no row; quillmd-cpt from release 4.1's stage (57e1bec0fd2260da) to STAGE_9151, nginx reloaded, the
-  co-tenants' answers unchanged.
+- https-vhost: no row; quillmd-cpt holds STAGE_9151 since the first window's https-vhost (its receipt, 12:36:18Z to 12:36:23Z, from
+  release 4.1's stage 57e1bec0fd2260da): re-verified, no reload (its receipt already_installed true, replaced null), the
+  co-tenants' answers unchanged (L8-2).
 - baseline_diff_r42.sh runs before secrets (it compares exactly, with no deltas, and reads the database container's line
   against this declaration's): act_r42.sh refuses secrets and image unless its newest kept reading says BASELINE PASS
   under this declaration, made at most 900 s before.
-- pre_app_r42.sh (not a phase): read-only; PRE-APP PASS - pending exactly the six dictation migrations, the seventeen
+- pre_app_r42.sh (not a phase): read-only; PRE-APP PASS - no encounter with a round in a state none of the revision's
+  (state.LABELS, printed by the image: D759), pending exactly the six dictation migrations, the seventeen
   tables absent, the serving pair release 4.1's (its web on 127.0.0.1:9151), quillmd-cpt the declared STAGE_9151 and
   both declared stages the revision's own renders, the database container the declared one, no test copy (cptg-*)
   running, the reading equal to this Baseline (no row moved).
@@ -796,10 +859,10 @@ dictation: D689); access_report_r42.sh at S3 + 1 hour; the act's report
 ## Rollback per phase, and its limits
 
 - before app (secrets, image, converter, cert, https-vhost): the running pair is release 4.1's, which reads no speech key
-  and no Dictation setting; the speech copy secrets wrote stays in /etc/cpt-studio, unread (deleting a key copy is the
-  owner's decision, class d); an https-vhost that ran left R's stage for 9151 in quillmd-cpt, which serves release 4.1's
-  web unchanged (its Dictation location answers what 4.1 does for an unknown path) - no rollback needed; a failed
-  https-vhost is the installer's own restore.
+  and no Dictation setting; the speech copy the first window's secrets wrote stays in /etc/cpt-studio, unread (deleting a key copy is
+  the owner's decision, class d); quillmd-cpt holds R's stage for 9151 since the first window, whatever this act
+  reaches, and it serves release 4.1's web unchanged (its Dictation location answers what 4.1 does for an unknown path)
+  - no rollback needed; this act's https-vhost only re-verifies it, so a failed one wrote and restores nothing.
 - app or after: `switch-back` to release 4.1's pair with the arguments switch-back takes for it (`--provider-mode
   disabled --coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md --billing off`;
   release 4.1's app took no --provider-mode, its installer starting Corti disabled itself), with
@@ -894,7 +957,12 @@ dictation started from the new link is one such use - and those rows are recorde
 and the live check and the walk check are named in the act's report as not run under this declaration (release 4.1's
 PKG-r2-3-0). A difference not in this declaration is the finding, whatever its explanation.
 
-The owner objecting (RUNBOOK-r42.md item 5; his replies: 2026-12-07T08:46:42Z, verbatim: "ISNTEAD OF 3 AM PACIFI C CAN YOU RUN RIGHT NOW?" - read as a request to move the window earlier, not an objection to any told item; answered by the second told message (2026-12-07T08:48:52Z, D748: the stay-off from 09:00Z, the window from 10:30Z) and the third (about 09:20Z, D751: the window's end at 13:30Z); none since, before this commit): an objection to a told item before this
+The owner objecting (RUNBOOK-r42.md item 5; his replies to this declaration's told message: 2026-12-07T15:06:12Z, verbatim: "No one is working with cpt tho you can isntall when ever you want"
+- read as a statement that the stay-off holds already and a leave to install at any time,
+not an objection to any told item; answered in one message, the last of its turn (2026-12-07T15:13:00Z, transcript line 57984, 390 characters, sha256 6572bed578d4334fd6a58639f794682be6b86d6d42dee08e0ca20e47c11ab24f), the told
+times kept (the commit's and the merge commit's CI, not the stay-off, bound the act's start); none since, before this
+commit; the first declaration's reply, 2026-12-07T08:46:42Z, "ISNTEAD OF 3 AM PACIFI C CAN YOU RUN RIGHT NOW?", as
+its version records): an objection to a told item before this
 commit - the act does not start under this declaration, his words recorded; after it, the act stops before the next phase
 up to app; after app has started, app is not undone - no further access act runs (an objection naming a practice stops
 that practice's act and every later one), the post-check's rows for the access acts not run are judged by hand, and it
@@ -903,11 +971,20 @@ PKG-r1-3-3, restored by review round 2, finding 6).
 
 ## The window
 
-Monday 2026-12-07 10:30Z to 13:30Z (Monday 7 December 02:30 to 05:30 Pacific, PST; its start told at 2026-12-07T08:48:52Z, D748, its end - the end first told - again at about 09:20Z, D751 - moved earlier at the owner's request of 08:46:42Z from Monday 2026-12-07 12:00Z to 13:30Z, 04:00 to 05:30 Pacific, told at 08:43:33Z, D746) (UTC and Pacific, each with its weekday and date, told to the owner: RUNBOOK-r42.md item 5), placed away from
-the maintenance due times (last_maintenance_daily 2026-12-06T19:09:02Z and last_maintenance_weekly 2026-12-02T19:04:38Z, the rows of the read-only baseline_r42.sh reading of 2026-12-07T08:41:23Z, taken before item 5's messages (/home/claude/cpt-r42-20261205/release/act/r42-act/baseline-pre-told-20261207T084123Z.txt:290-291, sha256 60eee5500b08e3b2; read again at item 8): the next daily about Monday 2026-12-07T19:09Z and the next weekly about Wednesday 2026-12-09T19:04Z, both away from the window - its end about 5.5 hours before the next daily); the owner and every member off CPT Studio from Monday 2026-12-07 09:00Z (Monday 7 December 01:00 Pacific, PST; told at 2026-12-07T08:48:52Z, D748 - replacing the 11:00Z, 03:00 Pacific, told at 08:43:33Z, D746) until
-told the install is finished: any write between app and the post-check - a dictation started among them - stops the
-post-check for good, and the live check takes only a passing post-check log (release 4.1's PKG-r1-0-9, PKG-r2-3-0 and
-PKG-r3-3-1, restored by review round 2, finding 8).
+Monday 2026-12-07 16:30Z to 18:00Z (Monday 7 December 08:30 to 10:00 Pacific, PST; told at 2026-12-07T14:24:07Z, D762 -
+release 4.2's second window: the first, 10:30Z to 13:30Z, ended before app, D759) (UTC and Pacific, each with its
+weekday and date, told to the owner: RUNBOOK-r42.md item 5), placed away from the maintenance due times
+(last_maintenance_daily 2026-12-06T19:09:02Z and last_maintenance_weekly 2026-12-02T19:04:38Z, the rows of the first
+window's read-only readings - its pre-app reading of 2026-12-07T12:36:53Z,
+/home/claude/cpt-r42-20261205/release/act/baseline-r42-pre-app-20261207T123651Z.txt - and read again at item 8): the
+next daily about Monday 2026-12-07T19:09Z and the next weekly about Wednesday 2026-12-09T19:04Z, both away from the
+window - its end 69 minutes before the next daily, app expected about 16:45Z; the owner and every member off CPT
+Studio from Monday 2026-12-07 15:15Z (Monday 7 December 07:15 Pacific, PST; told at 2026-12-07T14:24:07Z, D762, as no
+use at all - an upload, a coding, a Review again or Code it, an answer, a download or a password change: review round 1
+of the D759 repair, L4-1; the owner's reply at 15:06:12Z: no one is working with CPT Studio) until told the install is
+finished: any write between app and the post-check - a dictation started among them - stops the post-check for good,
+and the live check takes only a passing post-check log (release 4.1's PKG-r1-0-9, PKG-r2-3-0 and PKG-r3-3-1, restored
+by review round 2, finding 8).
 
 The window's end: no changing phase up to app starts after it, a WAIT or a continuation included; the act then ends
 under this declaration and a new declaration names another hour, told to him in a one-line message of its own, the last
