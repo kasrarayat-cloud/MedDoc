@@ -29,9 +29,9 @@ is written again once, by a write_note job the stage queues itself, never a seco
     older draft replaced), the dictation to `review`, in one transaction. An unreadable answer (N1), a refusal, a
     max_tokens stop, the ceiling and every definite failure end the dictation `failed` with the kind V1-D-9's Try again
     or Discard reads; an unknown outcome waits for an operator.
-    D700, the house rule's one exception: a succeeded answer that is EMPTY (empty_answer: no sentence in any item of any
-    section and nothing set aside - no set-aside entry that names a word of the confirmed transcript, as the review
-    reads one - so it accounts for no word; its facts are not read) for a confirmed transcript with words, in the note
+    D700, the house rule's one exception: a succeeded answer that is EMPTY (empty_answer: an answer whose review would
+    hold no sentence and no set-aside entry - no sentence in any item of any section, and no set-aside entry the review
+    locates in the confirmed transcript; its facts are not read) for a confirmed transcript with words, in the note
     type the writer finds it fits (checks.misfit, the review's own reading), is not stored - unless this job is itself
     that write again, or that write again could not fit the ceiling (the dictation's spend, this answer's cost counted,
     plus the worst case step 7 counted for this same request, past DICTATION_CEILING_USD: step 8 would refuse it). Its
@@ -48,9 +48,12 @@ is written again once, by a write_note job the stage queues itself, never a seco
     without an answer - refused by a guard, declined, too long, failed, or of unknown outcome - ends the dictation as
     any write_note does (Try again or Discard; an unknown outcome waits for an operator), not with the empty answer it
     replaced, deliberately: the doctor's own Write it again after empty_note would have met the same end, and that
-    answer held nothing to review. Round 2 read a set-aside entry at its words: an entry that names no word of the
-    transcript (an unknown or blank segment label, words its segment does not hold) is dropped from the review, so an
-    answer of such entries alone gets exactly an empty answer's review and is EMPTY too. Why: on 2026-12-06 two of seven
+    answer held nothing to review. Round 2 read a set-aside entry as the review locates one: an entry the review
+    locates nowhere (an unknown or blank segment label, words its segment does not hold as one run) is dropped from the
+    review, so an answer of such entries alone gets exactly an empty answer's review and is EMPTY too. Round 3 (the
+    lead's D712) kept that reading and says what it reads: a set-aside entry the review locates - a word or a mark of
+    punctuation, such as "..." - is one it shows on its list (under its reason: Filler for one set aside as filler), so
+    that answer is stored with empty_note, as every answer was before D700. Why: on 2026-12-06 two of seven
     live notes were valid but empty for perfectly heard short dictations, the writer's output almost all thinking -
     against its own instructions (dictation.note.prompt NOTE_SYSTEM: account for every word, by a sentence or set_aside;
     say for each fact whether the dictation states it) - and one Write it again gave a full note for the same request.
@@ -270,17 +273,21 @@ def _store_draft(dictation, run, transcript, template, answer, now):
 
 def empty_answer(answer, segments) -> bool:
     """D700: whether a stored answer (lane N's read_answer) is EMPTY for the confirmed transcript whose ``segments``
-    (TranscriptVersion.segments) its request was built from - no sentence in any item of any section, and nothing set
-    aside: no set-aside entry that names a word of the transcript, as the review reads one (dictation.note.checks:
-    the entry's segment and words located there, checks.occurrences; an entry that locates nothing - an unknown or
-    blank segment label, words its segment does not hold - is dropped from the review, checks.Evaluation._claim, and
-    its kept_as is never located). Step 10's one reading of an empty answer. Round 1 of D700's refutation: an item
-    holding no sentence prints nothing (the checks print sentences only), and its facts are not read - NOTE_SYSTEM
-    accounts for each word by a sentence or set_aside alone, so an answer of facts only accounts for no word and prints
-    nothing, as an empty one. Round 2: a set-aside entry is read at its words, not as a list entry - an answer whose
-    entries name no word of the transcript gets exactly an empty answer's review, so it is EMPTY too. When the checks
-    cannot read the transcript (never one the doctor's confirm stored: the review could not read it either), any entry
-    counts and the answer is stored as today. Its template_fit is not read here: step 10 reads it (checks.misfit)."""
+    (TranscriptVersion.segments) its request was built from: an answer whose review would hold no sentence and no
+    set-aside entry - no sentence in any item of any section, and no set-aside entry the review locates
+    (dictation.note.checks: the entry's segment named and its words found there as one run of word keys, blank words
+    the whole segment, checks.occurrences; an entry located nowhere - an unknown or blank segment label, words its
+    segment does not hold as one run - is dropped from the review, checks.Evaluation._claim; its kept_as is never
+    located). Step 10's one reading of an empty answer. Round 1 of D700's refutation: an item holding no sentence prints
+    nothing (the checks print sentences only), and its facts are not read - NOTE_SYSTEM accounts for each word by a
+    sentence or set_aside alone, so an answer of facts only accounts for no word and prints nothing, as an empty one.
+    Round 2: a set-aside entry is read as the review locates it, not as a list entry - an answer whose entries the
+    review locates nowhere gets exactly an empty answer's review, so it is EMPTY too. Round 3 (the lead's D712) says
+    what that reads: an entry the review locates is one it shows on its list, a word or a mark of punctuation alone
+    (such as "...", whose key is empty: no word for _words), so that answer is stored with empty_note, as every answer
+    was before D700. When the checks cannot read the transcript (never one the doctor's confirm stored: the review could
+    not read it either), any entry counts and the answer is stored as today. Its template_fit is not read here: step 10
+    reads it (checks.misfit)."""
     if any(item['sentences'] for section in answer['sections'] for item in section['items']):
         return False
     if not answer['set_aside']:
@@ -295,7 +302,9 @@ def empty_answer(answer, segments) -> bool:
 
 def _words(transcript) -> int:
     """How many words the confirmed transcript holds, read from the segments its request was built from (step 7): a
-    token of punctuation only has no word's key (dictation.note.checks.word_key) and is none."""
+    token of punctuation only has no word's key (dictation.note.checks.word_key) and is none. It answers whether there
+    were words to account for, not what the review shows: a set-aside entry locating a mark of punctuation alone is
+    still one the review shows (empty_answer; the lead's D712)."""
     try:
         texts = note_request.segment_texts(transcript.segments)
     except note_request.RequestRefused:  # not reached: step 7 built the request from these very segments

@@ -11139,10 +11139,13 @@ DS-D-12's premise no longer holds for one case. The lines it cites (`cpt-studio/
 2) now read "No automatic resend of a paid request, with one exception: Dictation's (D700)", and the Dictation spec's
 "nothing is ever sent again automatically" (its section 3.6) is superseded for this case alone (D705). The exception:
 Dictation's note stage (`cpt-studio/dictation/note/stage.py`, step 10) writes an EMPTY write_note answer again once, by
-itself. EMPTY is a succeeded answer with no sentence in any item of any section and nothing set aside - no set-aside
-entry that names a word of the confirmed transcript, as the review reads one (round 2 of the refutation; proposed to the
-lead for the ledger) - its facts not read, for a confirmed transcript with words, in a note type the answer fits (an
-empty misfit is stored: its fit item puts the note type to the doctor, V1-D-21). The write again is ONE write_note job
+itself. EMPTY is a succeeded answer whose review would hold no sentence and no set-aside entry - no sentence in any item
+of any section, and no set-aside entry the review locates in the confirmed transcript (round 2 of the refutation,
+recorded by the lead as D709) - its facts not read, for a confirmed transcript with words, in a note type the answer
+fits (an empty misfit is stored: its fit item puts the note type to the doctor, V1-D-21). A set-aside entry the review
+locates - a word or a mark of punctuation, such as "..." - is one it shows on its list (under its reason: Filler for one
+set aside as filler), so that answer is stored with empty_note, as every answer was before D700 (round 3, the lead's
+D712). The write again is ONE write_note job
 the stage queues itself, what the doctor's Write it again queues, under every guard of a send, only when it fits
 `DICTATION_CEILING_USD` at the queueing (else the empty answer is stored as before), never a second time, and audited
 as `dictation.note_empty_retry`; both runs count in the dictation's spend, and a write again that ends without an answer

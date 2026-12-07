@@ -7,6 +7,13 @@ name: cpt-studio
 # the AGENTS.md allowlist table test among them), so a change to the hook, to
 # what it calls or sources, or to AGENTS.md runs them too (the Excel lane's
 # refutation round 3, X3-3).
+# The DS-D-12 guard of D700's module (test_dictation_empty_retry.py,
+# test_the_owner_directive_amends_ds_d_12_in_an_entry_appended_below_its_kept_words)
+# reads docs/foundation/rulings/2026-10-23-cpt-studio-gi.md, so a change to that
+# one file runs it too (D700's refutation round 3, the lead's D712). RULINGS.md
+# and docs/foundation/** are left out on purpose: every ledger change would run
+# this job, and the guard reads the row wherever scripts/rotate-ledger.sh may
+# leave it (the head or any archive), so a rotation never reds it.
 on:
   pull_request:
     paths:
@@ -18,6 +25,7 @@ on:
       - 'scripts/lib/inflight.sh'
       - 'scripts/lib/runs-api.sh'
       - 'scripts/check-ruling-recorded.sh'
+      - 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
   push:
     branches: [main]
     paths:
@@ -29,6 +37,7 @@ on:
       - 'scripts/lib/inflight.sh'
       - 'scripts/lib/runs-api.sh'
       - 'scripts/check-ruling-recorded.sh'
+      - 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
 
 permissions:
   contents: read
