@@ -11154,3 +11154,9 @@ perfectly heard short dictations, and one Write it again gave a full note for th
 
 DS-D-12's own rule stands: an unknown outcome waits for an operator, and the write again obeys it (the stage's step 5);
 the SDK client still retries nothing (`max_retries=0`).
+
+2026-12-07 (the lead's D734): the write again is sent in the text form - the same request without
+`output_config.format`, the answer schema in the system text, its answer read from its one text block (one surrounding
+code fence stripped at most) by the same reader and checks - because under the json_schema format the writer sometimes
+ends its turn right after thinking and the format closes the answer as the minimal valid JSON; the first send is
+unchanged, and the ceiling at the queueing is that of the text-form request.
