@@ -13,7 +13,8 @@ counts and sha256 values only (DS-D-41).
   (409, nothing appended; V1-D-20 point 4). Audit dictation.note_edited (counts).
 - write_again: POST /api/dictations/<id>/write-again {template}. "Write it again" (V1-D-21) and "Try again" (V1-D-9): the
   live draft and every decision on it are replaced; one write_note job is queued in the same or the other enabled
-  template, which lane T's stage sends once, inside the ceiling; nothing is ever sent again automatically. Refused while
+  template, which lane T's stage sends once, inside the ceiling; nothing is ever sent again automatically but the one
+  write again lane T's stage queues itself after an EMPTY answer (D700: dictation.note.stage, step 10). Refused while
   a job is queued or running, a run is reserved or sending, or a run's outcome is unknown and not reconciled. Audit
   dictation.write_again.
 - sign: POST /api/dictations/<id>/sign {shown_sha256} (DICT-R-5: the sha256 the page showed, under the name the review

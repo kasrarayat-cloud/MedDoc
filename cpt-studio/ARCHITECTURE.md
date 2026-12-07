@@ -35,9 +35,16 @@ of another specialty has exactly (ops/INSTALL.md, provision).
 
 1. **Fable's decision is final apart from the human.** No code holds, drops, downgrades or upgrades a code the coding
    step returned. The only glue logic is the combination of the two reads (5.3) and display hygiene (5.10).
-2. **No automatic resend of a paid request, ever.** The SDK client retries nothing (`max_retries=0`); a round reuses a
-   read it already paid for; an outcome that may have reached the vendor is `unknown`, and no one may resume or retry
-   its round until an operator has reconciled it (5.4).
+2. **No automatic resend of a paid request, with one exception: Dictation's (D700).** The SDK client retries nothing
+   (`max_retries=0`); a round reuses a read it already paid for; an outcome that may have reached the vendor is
+   `unknown`, and no one may resume or retry its round until an operator has reconciled it (5.4). The one exception:
+   Dictation's note stage (`dictation/note/stage.py`, step 10) writes an EMPTY note answer again once, by itself - a
+   succeeded answer whose review would hold no sentence and no set-aside entry, for a confirmed transcript with words,
+   in the note type the writer finds it fits - through ONE queued write_note job that meets every guard of a send, only
+   when it fits `DICTATION_CEILING_USD`, and never a second time; it is audited (`dictation.note_empty_retry`) and both
+   runs count in the dictation's spend. A set-aside entry the review locates - a word or a mark of punctuation, such as
+   "..." - is one it shows on its list (under its reason: Filler for one set aside as filler), so that answer is stored
+   with empty_note, as every answer was before D700.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
 4. **Credentials are read from the file settings names, by path**, at send time; never printed, logged, stored in a row

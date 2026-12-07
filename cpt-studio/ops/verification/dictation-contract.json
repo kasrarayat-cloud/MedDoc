@@ -312,6 +312,7 @@
     "dictation.print_name_set": {"writer": "A", "data": ["print_name"]},
     "dictation.speech_sending": {"writer": "W"}, "dictation.speech_finished": {"writer": "W"},
     "dictation.note_counting": {"writer": "T"}, "dictation.note_sending": {"writer": "T"}, "dictation.note_finished": {"writer": "T"},
+    "dictation.note_empty_retry": {"writer": "T", "data": ["dictation", "job", "run", "retry_job", "template", "version", "words", "sections", "answer_sha256"]},
     "dictation.note_edited": {"writer": "N"}, "dictation.write_again": {"writer": "N"}, "dictation.signed": {"writer": "N"}, "dictation.handed_off": {"writer": "N"},
     "dictation.coding_waits": {"writer": "N"}, "dictation.coding_no_owner": {"writer": "R", "data": ["dictation", "signature"]},
     "dictation.lines_check_requested": {"writer": "N", "data": ["dictation", "draft", "job", "lines"]},

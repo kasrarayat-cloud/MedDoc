@@ -466,7 +466,7 @@ class TheFakeSdkRecordsTheNonBetaCallTests(SimpleTestCase):
         self.assertNotIn('beta', names)
         for name, kwargs in calls:
             if name == 'client':
-                self.assertEqual(kwargs['max_retries'], 0)  # nothing is ever sent again automatically
+                self.assertEqual(kwargs['max_retries'], 0)  # the SDK client sends nothing again by itself
         count_params = calls[1][1]
         self.assertEqual(sorted(key for key in count_params if key != 'timeout'),
                          ['messages', 'model', 'output_config', 'system'])

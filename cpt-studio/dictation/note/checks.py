@@ -369,6 +369,23 @@ def field_problem(name, value) -> str:
     return ''
 
 
+# --- the writer's fit judgment (V1-D-21) ------------------------------------------------------------------------------
+
+def better_template(template_fit, template_id) -> str:
+    """The other template the writer's ``template_fit`` names as the better one for the template ``template_id``: ''
+    when it names none, or names that template itself."""
+    named = template_fit['better_template']
+    return named if named != template_id else ''
+
+
+def misfit(template_fit, template_id) -> bool:
+    """Whether the writer's ``template_fit`` finds the dictation a misfit for the template ``template_id``: it says it
+    does not fit, or it names another template as the better one. The one reading of a misfit - the review's fit item
+    (Evaluation._open_items) and lane T's stage, which never writes an empty misfit again by itself (D700, round 1 of
+    its refutation: the fit item puts the choice of note type to the doctor)."""
+    return bool(better_template(template_fit, template_id)) or not template_fit['fits']
+
+
 # --- the template and the transcript ----------------------------------------------------------------------------------
 
 def _fact_answers(value):
@@ -1140,11 +1157,11 @@ class Evaluation:
     def _open_items(self):
         template, opened = self.template, []
         fit = self.answer['template_fit']
-        better = fit['better_template'] if fit['better_template'] != template.id else ''
+        better = better_template(fit, template.id)
         if better and better in self.other_templates:
             self.fit = {'fits': False, 'better_template': better, 'misfit': True, 'kind': 'other',
                         'sentence': MISFIT_OTHER.format(other=self.other_templates[better], title=template.print_title)}
-        elif better or not fit['fits']:
+        elif misfit(fit, template.id):
             self.fit = {'fits': False, 'better_template': '', 'misfit': True, 'kind': 'none',
                         'sentence': MISFIT_NONE.format(title=template.print_title)}
         else:
