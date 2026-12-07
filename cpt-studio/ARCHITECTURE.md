@@ -44,7 +44,14 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    when it fits `DICTATION_CEILING_USD`, and never a second time; it is audited (`dictation.note_empty_retry`) and both
    runs count in the dictation's spend. A set-aside entry the review locates - a word or a mark of punctuation, such as
    "..." - is one it shows on its list (under its reason: Filler for one set aside as filler), so that answer is stored
-   with empty_note, as every answer was before D700.
+   with empty_note, as every answer was before D700. The write again is sent in the text form (D734): the same request
+   without `output_config.format` (its effort kept), the answer schema written into the system text instead, and its
+   answer - its one text block, one surrounding code fence stripped at most - read by the same reader and checks (and
+   by that reader against the template too, as the format held every first send's answer to it). Why:
+   under the json_schema format the writer sometimes ends its turn right after thinking, and the format then closes the
+   answer as the minimal valid JSON, an EMPTY note (in about 20-40% of sends, at every effort and with every
+   instruction tried; without the format 16 of 16 sends wrote the full note). The first send is unchanged; the ceiling
+   the write again must fit at its queueing is its own text-form request's, counted as any send's.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
 4. **Credentials are read from the file settings names, by path**, at send time; never printed, logged, stored in a row

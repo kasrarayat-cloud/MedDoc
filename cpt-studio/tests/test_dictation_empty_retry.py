@@ -210,16 +210,18 @@ class TheEmptyAnswerIsWrittenAgainOnceTests(EmptyRetryCase):
                            MARK: str(run.pk)}))
         events = list(AuditEvent.objects.filter(workspace=self.practice, event__startswith='dictation.note_')
                       .order_by('created_at', 'id').values_list('event', flat=True))
+        # D734: the write again's own request - this one's text form - counted at its queueing, its row first
         self.assertEqual(events, ['dictation.note_counting', 'dictation.note_sending', 'dictation.note_finished',
-                                  'dictation.note_empty_retry'])
-        # its own row: ids, counts and hashes only (every value pinned here), never a word of the transcript or note
+                                  'dictation.note_counting', 'dictation.note_empty_retry'])
+        # its own row: ids, counts, hashes and the form the write again is sent in only (every value pinned here),
+        # never a word of the transcript or note
         row = AuditEvent.objects.get(event='dictation.note_empty_retry')
         words = sum(len(text.split()) for text in replay_answers.FIXED[self.fixed].segments)
         self.assertEqual(row.data, {
             'dictation': str(self.dictation.pk), 'job': str(self.job.pk), 'run': str(run.pk),
             'retry_job': str(again.pk), 'template': self.template.id, 'version': self.template.version,
             'words': words, 'sections': 0,
-            'answer_sha256': note_schema.answer_sha256(note_schema.read_answer(json.dumps(EMPTY)))})
+            'answer_sha256': note_schema.answer_sha256(note_schema.read_answer(json.dumps(EMPTY))), 'form': 'text'})
 
     def test_the_write_agains_own_empty_answer_is_stored_as_today_and_nothing_more_is_sent(self):
         writer = FakeWriter(self.dictation, [written(EMPTY), written(EMPTY), answered()])

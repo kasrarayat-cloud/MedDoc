@@ -8,6 +8,16 @@ step 10). The request holds exactly model, max_tokens, system, messages and outp
 schema lane N's dictation.note.schema.answer_schema builds); no betas, fallbacks, tools, citations, thread, container,
 mcp_servers, context_management, temperature, thinking, metadata or cache control (SPEC 3.6, DS-D-13).
 
+That automatic write again is sent in the request's TEXT FORM (text_form, D734): the same request with output_config's
+format removed (its effort kept) and the same answer schema written into the system text instead, after TEXT_FORM_LEAD.
+Why: under the json_schema format the writer sometimes ends its turn right after thinking (its thinking had planned the
+full note), and the format then closes the answer as the minimal valid JSON - fits true, every list empty: an EMPTY note
+- in about 20-40% of sends, at every effort and with every instruction the lab tried; without the format, the schema in
+the system text, 16 of 16 lab sends wrote the full note, the 7 of the final form read by the strict reader directly
+(the lead's D727-D734; the lab's V6, whose request text_form makes byte for byte). Its answer is read from its one text
+block with ONE surrounding code fence stripped at most (text_form_answer), then by the same strict reader: anything
+else is the unreadable answer it always was. The first send is unchanged: build's request, its answer read as it is.
+
 The input, in order (SPEC 3.6, less revision 5's cuts): the system text (dictation.note.prompt.NOTE_SYSTEM); the
 template as plain text with the other enabled template's id, title and printed title; the confirmed transcript as one
 text document titled "Dictation", one segment per line as ``S12 | words`` (labels S1..Sn in order, SPEC 3.5); and the
@@ -18,6 +28,8 @@ canonical JSON (the coder's form); NOTE_MODE=replay reads the recorded final mes
 
 - build(template, others, segments, schema): the request, pure (no database, no settings, no SDK);
 - for_draft(dictation, transcript, template): the production request (lane N's answer_schema);
+- text_form(request), text_form_answer(text): D734's text form of a request, pure, and the reading of its answer's text
+  (one surrounding code fence stripped at most): the stage's automatic write again sends the one and reads the other;
 - live_gate_problem(dictation, requested_by): '' when a live send may go, else why not (V1-D-23);
 - worst_case_usd(counted), usd_units(amount): the coder's own worst-case formula, one attempt (DS-D-43's units);
 - LiveNoteWriter, ReplayNoteWriter, writer(mode): the senders; count_input_tokens and send.
@@ -31,6 +43,7 @@ import copy
 import hashlib
 import json
 import logging
+import re
 import time
 import unicodedata
 from dataclasses import dataclass, replace
@@ -67,6 +80,16 @@ UNITS_PER_USD = Decimal(100_000_000)  # DS-D-43: money is whole units of $0.0000
 SEGMENT_LABEL = 'S{}'
 # Characters that would end a line of the transcript document (str.splitlines' set) or that the database cannot hold.
 LINE_ENDS = frozenset('\n\r\x0b\x0c\x1c\x1d\x1e\x85  \x00')
+# D734: the form of the stage's automatic write again (text_form): no output_config.format, the schema in the system
+TEXT_FORM = 'text'
+# D734: the words before the answer schema in a text form's system text, word for word the lab's V6 (lab.py
+# V6_SCHEMA_LEAD), whose 7 of 7 sends were written and read by the strict reader directly
+TEXT_FORM_LEAD = ('Write the answer as one JSON object and nothing else. It must follow this JSON Schema exactly: '
+                  'every required property, no other property, each value of the type and the values the schema '
+                  'allows.')
+# D734: ONE code fence around the whole answer text - opened by ``` or ```json and a line feed, closed by a line feed
+# and ``` - with nothing outside it but JSON white space (RFC 8259: space, tab, line feed, carriage return)
+TEXT_FORM_FENCE = re.compile(r'[ \t\n\r]*```(?:json)?\n(?P<inside>.*)\n```[ \t\n\r]*', re.DOTALL)
 
 # The live gate's refusals (fixed words; nothing of the dictation in them).
 NOT_SYNTHETIC_ONLY = 'Notes are written only while this installation is synthetic-only.'
@@ -173,6 +196,41 @@ def for_draft(dictation, transcript, template) -> NoteRequest:
     others = library.other_templates(template, access.specialties(dictation.workspace))
     answer_schema = note_schema.answer_schema(template, tuple(other.id for other in others))
     return build(template, others, transcript.segments, answer_schema)
+
+
+def text_form(request: NoteRequest) -> NoteRequest:
+    """D734: ``request`` (build's: its answer schema sent as output_config's json_schema format) in its TEXT FORM - the
+    request the stage's automatic write again of an EMPTY answer sends. Exactly two things change: output_config loses
+    its format (its effort kept), and the system text gains, after a blank line, TEXT_FORM_LEAD, a line feed and that
+    same schema as compact JSON (ensure_ascii False, separators ',' and ':', its keys in the stored request's order) -
+    the lab's V6, byte for byte. Every other key is a copy of ``request``'s, which is left as it was, and so is every
+    other field; the sha256 is recomputed as build computes it (of the canonical JSON, the params kept as that JSON
+    reads back). Pure. RequestRefused when ``request`` holds no json_schema format, a text form included: the schema is
+    never written into the system text twice."""
+    params = copy.deepcopy(request.params)
+    config = params.get('output_config')
+    answer_format = config.get('format') if isinstance(config, dict) else None
+    if not (isinstance(answer_format, dict) and answer_format.get('type') == 'json_schema'
+            and isinstance(answer_format.get('schema'), dict) and isinstance(params.get('system'), str)):
+        raise RequestRefused('the request holds no answer schema to write into its system text')
+    params['output_config'] = {key: value for key, value in config.items() if key != 'format'}
+    params['system'] = (params['system'] + '\n\n' + TEXT_FORM_LEAD + '\n'
+                        + json.dumps(answer_format['schema'], ensure_ascii=False, separators=(',', ':')))
+    body = canonical(params)
+    return replace(request, params=json.loads(body), sha256=hashlib.sha256(body).hexdigest())
+
+
+def text_form_answer(text: Optional[str]) -> Optional[str]:
+    """D734: the answer text of a TEXT FORM request (text_form) - its final message's one text block (answer_text) - as
+    the strict reader is given it: with ONE surrounding code fence stripped (TEXT_FORM_FENCE: the whole text one fence,
+    ```json or ```, with nothing outside it but JSON white space), or as it is. Nothing else is taken away or looked
+    for: what is left is read whole by dictation.note.schema.read_answer, so a second fence, a word before or after
+    the object or its fence, and a truncated object are the unreadable answer (N1) they always were. None stays
+    None. Never used for the first send, whose answer is read as it comes (the json_schema format sends no fence)."""
+    if not isinstance(text, str):
+        return text
+    fence = TEXT_FORM_FENCE.fullmatch(text)
+    return fence.group('inside') if fence else text
 
 
 def count_params(request: NoteRequest) -> dict:

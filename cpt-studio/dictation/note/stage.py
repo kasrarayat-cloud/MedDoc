@@ -16,17 +16,19 @@ is written again once, by a write_note job the stage queues itself, never a seco
    speech or note, blocks every new send of its dictation.
 6. Live only, the live gate (dictation.note.request.live_gate_problem: SYNTHETIC_ONLY, NOTE_AUTHORIZATION_REF, the
    dictation attested by its own doctor, the request his).
-7. The request (dictation.note.request.for_draft), then, live only, its free token count, the audit row
-   `dictation.note_counting` written BEFORE it is asked (the count hands the whole request to the vendor's endpoint,
-   as the coder's provider.counting row records: studio/jobs.py); no count, nothing sent (`busy`).
+7. The request (dictation.note.request.for_draft; the automatic write again's in its text form, D734, below), then,
+   live only, its free token count, the audit row `dictation.note_counting` written BEFORE it is asked (the count hands
+   the whole request to the vendor's endpoint, as the coder's provider.counting row records: studio/jobs.py); no count,
+   nothing sent (`busy`).
 8. Under the dictation's lock (select_for_update, the lock Discard and lane W's mark_sending take): still `writing`, no
    other send in flight, no unknown run; the dictation's spend so far (speech and notes: dictation.jobs.spent_usd) plus
    this send's worst case within DICTATION_CEILING_USD; then the run reserved (dictation.jobs.reserve_run) and given its
    request, BEFORE any network traffic.
 9. Marked `sending` (dictation.jobs.mark_sending, under the lock), sent once, settled once (dictation.jobs.settle; when
    that cannot be recorded, the run is set `unknown` here, as the house's _settle_unrecorded does).
-10. A succeeded answer read by lane N's dictation.note.schema.read_answer and stored as the dictation's NoteDraft (any
-    older draft replaced), the dictation to `review`, in one transaction. An unreadable answer (N1), a refusal, a
+10. A succeeded answer read by lane N's dictation.note.schema.read_answer (the automatic write again's after one
+    surrounding code fence is stripped, at most, D734) and stored as the dictation's NoteDraft (any older draft
+    replaced), the dictation to `review`, in one transaction. An unreadable answer (N1), a refusal, a
     max_tokens stop, the ceiling and every definite failure end the dictation `failed` with the kind V1-D-9's Try again
     or Discard reads; an unknown outcome waits for an operator.
     D700, the house rule's one exception: a succeeded answer that is EMPTY (empty_answer: an answer whose review would
@@ -58,6 +60,23 @@ is written again once, by a write_note job the stage queues itself, never a seco
     against its own instructions (dictation.note.prompt NOTE_SYSTEM: account for every word, by a sentence or set_aside;
     say for each fact whether the dictation states it) - and one Write it again gave a full note for the same request.
     Nothing forces content (no schema minimum: forcing it could push the writer to invent).
+    D734: that write again is sent in the TEXT FORM (dictation.note.request.text_form): the same request without
+    output_config.format (its effort kept), the same answer schema written into the system text instead. Why: paid lab
+    sends found the EMPTY answer's cause - under the json_schema format the writer sometimes ends its turn right after
+    thinking (its thinking had planned the full note), and the format then closes the answer as the minimal valid JSON
+    (fits true, every list empty), in about 20-40% of sends, at every effort and with every instruction tried; without
+    the format, the schema in the system text, 16 of 16 sends wrote the full note (the lead's D727-D734). Its answer is
+    its one text block with ONE surrounding code fence stripped at most (text_form_answer), read by the same read_answer
+    and the same checks; anything else is the unreadable answer it always was. No format holds that answer to the
+    template any more, so the same reader also reads it with the template (read_answer's template and
+    other_template_ids: the template's section and fact keys, and only the request's other templates in
+    better_template - what the format allowed a first send's answer): an answer the format could not have given is the
+    unreadable answer too, never a draft the review cannot read (dictation.note.checks refuses those keys); the answer
+    stored is the one read as every answer is. Its own EMPTY answer is stored, never sent again. The ceiling it must
+    fit at its queueing is its own request's: that text form, counted there as step 7 counts a request (its
+    `dictation.note_counting` row first) and never while a hold stands (step 4) - with no count, or a hold, nothing is
+    queued and the answer is stored as before D700; its audit row names the form. The first send - its request, its
+    count and its reading - is exactly as before.
 
 Returns a NoteOutcome, which lane W's loop settles the job with (its `state` is DictationJob's terminal state). Every
 record it writes - DictationJob.error words, the audit rows, the log lines - holds ids, kinds, states, counts and
@@ -115,6 +134,14 @@ OUTCOME_KINDS = frozenset({DECLINED, TOO_LONG, BUSY, HOLD, FAILED, UNKNOWN, UNAV
 # D700: the params key of the write_note job step 10 queues after an empty answer, naming the empty run; a job that
 # holds it is that write again, whose own empty answer is stored as any answer is (never written again by itself)
 EMPTY_RETRY_OF = 'empty_retry_of'
+
+
+def _written_again(job) -> bool:
+    """D700: whether ``job`` is the stage's own automatic write again of an EMPTY answer (its params name the empty run,
+    EMPTY_RETRY_OF): sent in the text form, its answer read through text_form_answer (D734), and its own empty answer
+    stored as any answer is. A doctor's job (Write it again, Try again, his confirm's) never names one."""
+    params = job.params if isinstance(job.params, dict) else {}
+    return bool(params.get(EMPTY_RETRY_OF))
 
 
 @dataclass(frozen=True)
@@ -312,16 +339,49 @@ def _words(transcript) -> int:
     return sum(1 for text in texts for token in text.split() if checks.word_key(token))
 
 
-def _write_again(dictation, workspace, job, run, template, answer, words, *, worst, ceiling) -> Optional[NoteOutcome]:
+def _text_form_worst(dictation, workspace, job, writer, request) -> Optional[Decimal]:
+    """D734 (step 10): the worst case of the write again's own request - the TEXT FORM of ``request``, this send's
+    (dictation.note.request.text_form), which is what the write again sends - for the ceiling at its queueing. Never
+    while a hold stands (step 4: a hold stops every note send and every count). Live, it is counted as step 7 counts a
+    request: the audit row `dictation.note_counting` (this job's, the text form's sha256) written BEFORE it is asked,
+    then the free token count; with no endpoint (replay) nothing is counted and it is Decimal(0), as at step 7. None -
+    nothing can be queued, the answer is stored as any answer is - when a hold stands or no count comes back (then
+    `dictation.note_count_failed`, as step 7 writes it)."""
+    if note_hold_stands():
+        log.info('dictation %s: the empty answer of note job %s is not written again: a hold on note sends stands',
+                 dictation.pk, job.pk)
+        return None
+    again = note_request.text_form(request)
+    if not writer.endpoint:
+        return Decimal(0)
+    audit.record(workspace, 'dictation.note_counting', dictation=str(dictation.pk), job=str(job.pk),
+                 request_sha256=again.sha256)
+    counted = writer.count_input_tokens(again)
+    if type(counted) is not int or counted < 1:
+        log.warning('dictation %s: the write again\'s request could not be counted; it is not queued', dictation.pk)
+        audit.record(workspace, 'dictation.note_count_failed', dictation=str(dictation.pk), job=str(job.pk))
+        return None
+    return note_request.worst_case_usd(counted)
+
+
+def _write_again(dictation, workspace, job, run, template, answer, words, *, writer, request,
+                 ceiling) -> Optional[NoteOutcome]:
     """D700 (step 10): the one write again of ``run``'s EMPTY answer, in one transaction under the dictation's lock
     while it still waits for its note: ONE write_note job queued as the doctor's Write it again queues one (his, in
     the template ``run`` was written in), its params naming ``run`` (EMPTY_RETRY_OF), and its audit row (ids, counts
-    and hashes only). Nothing is stored and the dictation stays `writing`; nothing is queued when it no longer
-    waits. None - nothing queued, the answer stored as any answer is (step 10) - when the write again could not fit
-    the ceiling: the dictation's spend now (``run``'s cost counted) plus ``worst``, the worst case step 7 counted for
-    this same request, past ``ceiling`` - step 8's own test, which would refuse it (round 1 of D700's refutation: a
-    write again queued to fail there left the doctor a failed dictation and no draft)."""
+    and hashes only, and the form the write again is sent in: D734's text form). Nothing is stored and the dictation
+    stays `writing`; nothing is queued (or counted) when it no longer waits. None - nothing queued, the answer stored
+    as any answer is (step 10) - when the write again's own request has no worst case (_text_form_worst: a hold stands,
+    or its count failed) or could not fit the ceiling: the dictation's spend now (``run``'s cost counted) plus that
+    worst case, of the TEXT FORM of ``request`` (the request the write again sends, D734), past ``ceiling`` - step 8's
+    own test, which would refuse it (round 1 of D700's refutation: a write again queued to fail there left the doctor
+    a failed dictation and no draft)."""
     try:
+        if not Dictation.objects.filter(pk=dictation.pk, state=Dictation.WRITING).exists():
+            return NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=NOT_WAITING)
+        worst = _text_form_worst(dictation, workspace, job, writer, request)
+        if worst is None:
+            return None
         with transaction.atomic():
             locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
             if locked is None or locked.state != Dictation.WRITING:
@@ -337,7 +397,7 @@ def _write_again(dictation, workspace, job, run, template, answer, words, *, wor
             audit.record(workspace, 'dictation.note_empty_retry', dictation=str(locked.pk), job=str(job.pk),
                          run=str(run.pk), retry_job=str(again.pk), template=template.id, version=template.version,
                          words=words, sections=len(answer['sections']),
-                         answer_sha256=_sha256(note_request.canonical(answer)))
+                         answer_sha256=_sha256(note_request.canonical(answer)), form=note_request.TEXT_FORM)
     except Exception as exc:  # noqa: BLE001 - the answer stays in its run; the doctor may Try again or Discard
         log.error('dictation %s: the write again of note run %s could not be queued (%s)', dictation.pk, run.pk,
                   type(exc).__name__)
@@ -389,9 +449,12 @@ def write_note(job, *, now):
         if problem:
             log.warning('dictation %s: the note was not sent (the live gate refused)', dictation.pk)
             return _failed(dictation, UNAVAILABLE)
-    # 7. the request and its count
+    # 7. the request and its count (D734: the automatic write again's request is the text form of the same request)
+    written_again = _written_again(job)
     try:
         request = note_request.for_draft(dictation, transcript, template)
+        if written_again:
+            request = note_request.text_form(request)
     except note_request.RequestRefused as exc:
         log.warning('dictation %s: no note request could be built (%s)', dictation.pk, exc.reason)
         return _failed(dictation, UNAVAILABLE)
@@ -481,24 +544,28 @@ def write_note(job, *, now):
     # 10. the answer
     if outcome.state == 'succeeded':
         raw = note_request.answer_text(outcome.message)
+        if written_again:  # D734: the text form's answer, ONE surrounding code fence stripped at most
+            raw = note_request.text_form_answer(raw)
         answer = None
         if raw is not None:
             try:
                 answer = note_schema.read_answer(raw)
+                if written_again:  # D734: held to the template as the json_schema format holds a first send's answer
+                    note_schema.read_answer(raw, template=template, other_template_ids=request.other_template_ids)
             except Exception as exc:  # noqa: BLE001 - N1: the draft is unreadable; nothing is stored or resent
                 log.info('dictation %s: the note answer was not readable (%s)', dictation.pk, type(exc).__name__)
                 answer = None
         if not isinstance(answer, dict):
             return _failed(dictation, UNREADABLE, run=run)
         # D700: an empty answer for words the doctor dictated, in the note type the writer finds it fits, is written
-        # again once, by itself - never a second time, and never when that write again could not fit the ceiling
-        params = job.params if isinstance(job.params, dict) else {}
+        # again once, by itself - never a second time, and never when that write again could not fit the ceiling (its
+        # own request's worst case: the text form of this one, D734)
         if empty_answer(answer, transcript.segments) and not checks.misfit(answer['template_fit'], template.id) \
-                and not params.get(EMPTY_RETRY_OF):
+                and not written_again:
             words = _words(transcript)
             if words:
-                again = _write_again(dictation, workspace, job, run, template, answer, words, worst=worst,
-                                     ceiling=ceiling)
+                again = _write_again(dictation, workspace, job, run, template, answer, words, writer=writer,
+                                     request=request, ceiling=ceiling)
                 if again is not None:
                     return again
         try:
