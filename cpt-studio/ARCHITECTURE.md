@@ -39,8 +39,9 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    (`max_retries=0`); a round reuses a read it already paid for; an outcome that may have reached the vendor is
    `unknown`, and no one may resume or retry its round until an operator has reconciled it (5.4). The one exception:
    Dictation's note stage (`dictation/note/stage.py`, step 10) writes an EMPTY note answer again once, by itself - a
-   succeeded answer with no sentence and nothing set aside, for a confirmed transcript with words, in the note type the
-   writer finds it fits - through ONE queued write_note job that meets every guard of a send, only when it fits
+   succeeded answer with no sentence and nothing set aside (no set-aside entry that names a word of the confirmed
+   transcript, as the review reads one), for a confirmed transcript with words, in the note type the writer finds it
+   fits - through ONE queued write_note job that meets every guard of a send, only when it fits
    `DICTATION_CEILING_USD`, and never a second time; it is audited (`dictation.note_empty_retry`) and both runs count
    in the dictation's spend.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not

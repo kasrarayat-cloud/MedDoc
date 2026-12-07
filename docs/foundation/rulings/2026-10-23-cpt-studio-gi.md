@@ -11118,3 +11118,36 @@ Source: /home/claude/dictation-studio-20261126/build-plan/ (BUILD-PLAN.md, brief
 ```
 
 (Copied from the files named above, by their sha256, on 2026-11-28 by session 799ffbc5, lane F of Dictation Studio.)
+
+### Session record, 2026-12-06 (D703's round-2 repair) — Dictation Studio: DS-D-12 amended by the lead's D700 (its edges D705), recorded on the fix branch
+
+Recorded on `feat/dict-empty-note-retry-20261206` in the repair commit of round 2 of D700's refutation (the lead's
+D703), after that round confirmed that this file still stated DS-D-12's premise - one house rule, "no automatic resend
+of a paid request, ever", kept in v1 - while the code it governs had made one exception (D700, from `bf4502423`) and no
+ruling recorded it: the CONTRADICTION AGENTS.md names. Documents only: DS-D-12, among the spec's decisions copied above
+verbatim, is not changed, and no line is removed; this dated entry is its correction, as that block's own entry
+directs ("the correction is a dated entry appended below, never an edit of this one").
+
+**Sources, read only:** the host decision log `/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`
+(`6a9d81acb913b8c6572a12ae8c9d539ba0d2d0a1055157a7c0a45795dd53b113` when read), its entries D699, D700 and D705 (the
+lead's; D705 records round 1 of the refutation as its repair proposed it); the repairs' account
+`/home/claude/dict-empty-retry-20261206/BUILD.md`, sections "Round 1 repair" and "Round 2 repair".
+
+## DS-D-12 amended (the lead's D700; its edges D705) - Dictation's note stage writes an EMPTY answer again once, by itself; an unknown outcome still waits for an operator
+
+DS-D-12's premise no longer holds for one case. The lines it cites (`cpt-studio/ARCHITECTURE.md` section 2, Truth rule
+2) now read "No automatic resend of a paid request, with one exception: Dictation's (D700)", and the Dictation spec's
+"nothing is ever sent again automatically" (its section 3.6) is superseded for this case alone (D705). The exception:
+Dictation's note stage (`cpt-studio/dictation/note/stage.py`, step 10) writes an EMPTY write_note answer again once, by
+itself. EMPTY is a succeeded answer with no sentence in any item of any section and nothing set aside - no set-aside
+entry that names a word of the confirmed transcript, as the review reads one (round 2 of the refutation; proposed to the
+lead for the ledger) - its facts not read, for a confirmed transcript with words, in a note type the answer fits (an
+empty misfit is stored: its fit item puts the note type to the doctor, V1-D-21). The write again is ONE write_note job
+the stage queues itself, what the doctor's Write it again queues, under every guard of a send, only when it fits
+`DICTATION_CEILING_USD` at the queueing (else the empty answer is stored as before), never a second time, and audited
+as `dictation.note_empty_retry`; both runs count in the dictation's spend, and a write again that ends without an answer
+ends the dictation as any write_note does. *Why:* on 2026-12-06 two of seven live note answers were valid but empty for
+perfectly heard short dictations, and one Write it again gave a full note for the same request (D699, D700).
+
+DS-D-12's own rule stands: an unknown outcome waits for an operator, and the write again obeys it (the stage's step 5);
+the SDK client still retries nothing (`max_retries=0`).

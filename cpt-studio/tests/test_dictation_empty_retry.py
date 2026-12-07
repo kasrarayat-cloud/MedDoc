@@ -13,15 +13,24 @@ stored as today, its fit item putting the choice of note type to the doctor (V1-
 refuse is never queued (the empty answer is stored as today); a write again that ends without an answer ends the
 dictation as any write_note does; and the guides that state the house rule name its one exception.
 
+Round 2 read a set-aside entry at its words, as the review reads one: an entry that names no word of the transcript (an
+unknown or blank segment label, words its segment does not hold) is dropped from the review, so an answer of such
+entries alone is EMPTY too, and an answer holding no sentence is written again exactly when its review would hold no
+set-aside entry. Its tests also pin what round 1's controls left to chance: a sentence in any item of any section, facts
+that answer anything and cite anything, words only after segments holding none - and the Owner directive, whose DS-D-12
+records D700's one exception in an entry appended below its own kept words.
+
 Each test names the bad shape it fails on: an empty answer stored as the draft, written again twice, or written again
-with no record of its run's cost or of the write again; an answer whose items hold no sentence, or of facts alone,
-stored where an empty one is written again; a write again of an answer holding a sentence or a set-aside entry, of a
-refusal, of an unreadable answer, of a max_tokens stop, of an empty misfit, or of an answer to a transcript with no word
-(and none for a transcript of one word); a write again in another template than the one written, for another person,
-past the ceiling or past any other guard of a send, queued when the ceiling must refuse it (or not queued one unit
-inside it), or queued for a dictation that no longer waits for its note; a write again that ends without an answer and
-leaves anything but the end any write_note's has; a doctor's Discard or Write it again that does not meet the write
-again as it meets any write_note job; a stray job or draft; a guide that still says no paid request is ever sent again.
+with no record of its run's cost or of the write again; an answer whose items hold no sentence, of facts alone (whatever
+they answer or cite), or of set-aside entries naming no word of the transcript, stored where an empty one is written
+again; a write again of an answer holding a sentence (in any item of any section) or a set-aside entry its review would
+hold, of a refusal, of an unreadable answer, of a max_tokens stop, of an empty misfit, or of an answer to a transcript
+with no word (and none for a transcript of one word, or of words only after segments of none); a write again in another
+template than the one written, for another person, past the ceiling or past any other guard of a send, queued when the
+ceiling must refuse it (or not queued one unit inside it), or queued for a dictation that no longer waits for its note;
+a write again that ends without an answer and leaves anything but the end any write_note's has; a doctor's Discard or
+Write it again that does not meet the write again as it meets any write_note job; a stray job or draft; a guide that
+still says no paid request is ever sent again, or an Owner directive whose DS-D-12 is rewritten or not amended.
 Synthetic data only; nothing leaves the process (the writer is tests.test_dictation_stage's FakeWriter).
 """
 from __future__ import annotations
@@ -41,7 +50,7 @@ from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from dictation import jobs as dictation_jobs
 from dictation import library, sweeps, views, worker
 from dictation import models as dm
-from dictation.note import compose, replay_answers, stage
+from dictation.note import checks, compose, replay_answers, stage
 from dictation.note import request as note_request
 from dictation.note import schema as note_schema
 from studio import audit
@@ -49,7 +58,7 @@ from studio.fable import client as fable_client
 from studio.fable import pricing
 from studio.models import AuditEvent
 from tests import dictation_support as ds
-from tests.test_dictation_api import doctor_client
+from tests.test_dictation_api import doctor_client, machine_transcript
 from tests.test_dictation_note_request import n_stand_ins
 from tests.test_dictation_stage import GO, NOW, UNITS, FakeWriter, StageCase, answered, message
 
@@ -72,6 +81,16 @@ def holding(**parts):
 
 def sentence(text, segment='S1'):
     return {'text': text, 'sources': [{'segment': segment, 'words': ''}]}
+
+
+def aside_entry(segment, words, why='filler', kept_as=()):
+    """A set-aside entry naming ``words`` of the segment labelled ``segment`` ('' words: the whole segment)."""
+    return {'segment': segment, 'words': words, 'why': why, 'kept_as': [dict(source) for source in kept_as]}
+
+
+def keyed(text):
+    """How many words of ``text`` have a word's key (dictation.note.checks.word_key): the stage's words."""
+    return sum(1 for token in text.split() if checks.word_key(token))
 
 
 class EmptyRetryCase(StageCase):
@@ -125,6 +144,15 @@ class EmptyRetryCase(StageCase):
         """Another dictation of this doctor, waiting for its note: (dictation, its confirmed transcript, its job)."""
         dictation = self.writing_dictation(replay_answers.FIXED[self.fixed])
         return dictation, self.confirm(dictation, self.fixed), self.job_for(dictation)
+
+    def with_segments(self, segments):
+        """Another dictation of this doctor, waiting for its note, whose confirmed transcript holds ``segments`` as
+        given (TranscriptVersion.segments): (dictation, its job)."""
+        dictation = self.writing_dictation(replay_answers.FIXED[self.fixed])
+        text = ' '.join(row['text'] if isinstance(row, dict) else row for row in segments)
+        dm.TranscriptVersion.objects.create(dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text,
+                                            segments=segments, sha256=ds.sha(text), created_by=self.user)
+        return dictation, self.job_for(dictation)
 
     def assert_written_again(self, dictation, writer, outcome, answer):
         """``outcome`` the end of the dictation's first job, its EMPTY ``answer`` written again once: nothing stored,
@@ -278,6 +306,132 @@ class TheEmptyAnswerIsWrittenAgainOnceTests(EmptyRetryCase):
         [row] = self.retry_rows(dictation)
         self.assertEqual(row.data['words'], 1)
 
+    def test_an_answer_whose_set_aside_entries_name_no_word_of_the_transcript_is_written_again(self):
+        # round 2 (the predicate lens): "nothing set aside" was read as an empty list, so an entry naming no word of the
+        # transcript - an unknown or blank segment label, words its segment does not hold - made the answer not EMPTY:
+        # stored with no write again, though the review drops such an entry (dictation.note.checks: it locates
+        # nothing) and the doctor got exactly the stored empty answer's review. An entry is read as the review reads
+        # it, at its segment and words; its kept_as is never located.
+        rows = replay_answers.segment_rows(self.fixed)
+        transcript = checks.Transcript.read(rows)
+        shapes = {
+            'an unknown segment label': [aside_entry('S404', '')],
+            'a blank segment label': [aside_entry('', '', 'other')],
+            'words its segment does not hold': [aside_entry(rows[0]['label'], 'qqqv zzqv')],
+            'such words, its kept_as naming a whole segment': [aside_entry(
+                rows[6]['label'], 'zzqv', 'self_correction', [{'segment': rows[0]['label'], 'words': ''}])],
+            'two such entries': [aside_entry('S0', '', 'repetition'), aside_entry(rows[2]['label'], 'qqqv',
+                                                                                   'spoken_command')],
+        }
+        for name, entries in shapes.items():
+            with self.subTest(shape=name):
+                # the shape: each entry locates nothing in the transcript, as the review locates one
+                self.assertEqual([checks.occurrences(transcript, entry) for entry in entries], [[]] * len(entries))
+                dictation, _transcript, job = self.fresh()
+                answer = holding(set_aside=entries)
+                writer = FakeWriter(dictation, [written(answer)])
+                self.assert_written_again(dictation, writer, self.run_stage(writer, job), answer)
+
+    def test_an_answer_holding_no_sentence_is_written_again_exactly_when_its_review_would_hold_no_set_aside_entry(self):
+        # the stage's reading against the review's own (dictation.note.checks.evaluate, from the same stored answer
+        # and transcript): an answer holding no sentence is written again exactly when its review would hold no
+        # set-aside entry - so no answer stored as holding something gets an empty answer's review, and no set-aside
+        # entry the review would show is thrown away by a write again. A segment of punctuation only is one of the
+        # review's words: an entry setting it aside is shown, so that answer is stored.
+        rows = replay_answers.segment_rows(self.fixed)
+        first, second, last = rows[0]['label'], rows[1]['label'], rows[-1]['label']
+        ellipsis = [{'label': 'S1', 'text': '...'}, {'label': 'S2', 'text': 'Synthetic words here.'}]
+        corpus = (  # (name, the transcript's segments, the set-aside entries, its review holds a set-aside entry)
+            ('nothing set aside', rows, [], False),
+            ('an unknown segment label', rows, [aside_entry('S404', '')], False),
+            ('a blank segment label', rows, [aside_entry('', '')], False),
+            ('words its segment does not hold', rows, [aside_entry(first, 'qqqv')], False),
+            ('the whole first segment', rows, [aside_entry(first, '')], True),
+            ('the whole last segment', rows, [aside_entry(last, '')], True),
+            ('the first word of the second segment', rows, [aside_entry(second, rows[1]['text'].split()[0])], True),
+            ('one naming no word, then one naming a segment', rows, [aside_entry('S404', ''), aside_entry(first, '')],
+             True),
+            ('a segment of punctuation only', ellipsis, [aside_entry('S1', '')], True),
+        )
+        for name, segments, entries, held in corpus:
+            with self.subTest(set_aside=name):
+                answer = holding(set_aside=entries)
+                review = checks.evaluate(self.template, note_schema.read_answer(json.dumps(answer)), segments)
+                self.assertTrue(review.readable, review.reason)
+                self.assertEqual(any(entry.kind == checks.SET_ASIDE for entry in review.entries), held)  # the corpus
+                dictation, job = self.with_segments(segments)
+                writer = FakeWriter(dictation, [written(answer)])
+                self.assertEqual(self.run_stage(writer, job).state, dm.DictationJob.SUCCEEDED)
+                self.assertEqual((len(writer.sends), len(self.drafts(dictation)), len(self.queued(dictation)),
+                                  len(self.retry_rows(dictation))), (1, 1, 0, 0) if held else (1, 0, 1, 1))
+
+    def test_an_answer_of_facts_alone_is_written_again_whatever_its_facts_answer_or_cite(self):
+        # round 2 (the identity-claims lens): "facts are not read" was pinned with facts answered not_dictated and
+        # citing nothing, so a reading that took a fact answered dictated, or one citing a source, as content passed
+        # the suite - and stored the realistic facts-only answer with no write again. Every fact of the template
+        # answered each status in turn, citing the first segment; dictated citing nothing; the statuses mixed; and
+        # dictated facts beside items holding no sentence.
+        label = replay_answers.segment_rows(self.fixed)[0]['label']
+
+        def facts(status, *, cite=True, mixed=False):
+            return [{'fact': fact.key, 'item': 0 if fact.scope == 'note' else 1,
+                     'status': note_schema.STATUS[number % len(note_schema.STATUS)] if mixed else status,
+                     'sources': [{'segment': label, 'words': ''}] if cite else [], 'missing': ''}
+                    for number, fact in enumerate(self.template.facts)]
+        keys = [section.key for section in self.template.sections]
+        shapes = {f'{status}, citing a segment': holding(facts=facts(status)) for status in note_schema.STATUS}
+        shapes['dictated, citing nothing'] = holding(facts=facts('dictated', cite=False))
+        shapes['every status in turn, citing a segment'] = holding(facts=facts('', mixed=True))
+        shapes['dictated, citing a segment, beside items holding no sentence'] = holding(
+            sections=[{'section': key, 'items': [{'sentences': []}]} for key in keys], facts=facts('dictated'))
+        for name, answer in shapes.items():
+            with self.subTest(facts=name):
+                dictation, _transcript, job = self.fresh()
+                writer = FakeWriter(dictation, [written(answer)])
+                self.assert_written_again(dictation, writer, self.run_stage(writer, job), answer)
+
+    def test_an_empty_answer_to_words_only_after_segments_holding_none_is_written_again_once(self):
+        # round 2 (the identity-claims lens): "a transcript with words" was pinned with one segment alone, so a reading
+        # of the first segment alone passed the suite. Words only after a first segment of none (no word's key,
+        # dictation.note.checks.word_key): two segments, and three with the word in the last; the audit counts them.
+        for texts, words in ((('...', 'Synthetic words here.'), 3), (('...', '-- !', 'Synthetic.'), 1)):
+            with self.subTest(segments=len(texts)):
+                self.assertEqual([keyed(text) for text in texts], [0] * (len(texts) - 1) + [words])  # the shape
+                dictation, job = self.with_segments([{'label': f'S{number}', 'text': text}
+                                                     for number, text in enumerate(texts, 1)])
+                writer = FakeWriter(dictation, [written(EMPTY)])
+                self.assert_written_again(dictation, writer, self.run_stage(writer, job), EMPTY)
+                [row] = self.retry_rows(dictation)
+                self.assertEqual(row.data['words'], words)
+
+    def test_through_his_own_confirm_words_after_an_ellipsis_are_words_and_an_empty_answer_is_written_again(self):
+        # the shape is the doctor's own: his confirm cuts a segment after '...' (dictation.views.doctor_transcript), so
+        # '... Synthetic words here.' is stored as a segment of no word and one of three; his confirm's job, run by
+        # lane W's loop, answered EMPTY, is written again once, and the write again's answer is his draft
+        fixed = replay_answers.FIXED[self.fixed]
+        dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED, template_id=fixed.template[0],
+                                 template_version=fixed.template[1], now=NOW)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=self.template.sha256)
+        words = '... Synthetic words here.'
+        machine = machine_transcript(dictation, words)
+        response = self.client.post(f'/api/dictations/{dictation.pk}/transcript',
+                                    json.dumps({'text': words, 'machine_sha256': machine.sha256}),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 201, response.content[:300])
+        confirmed = dm.TranscriptVersion.objects.get(dictation=dictation, kind=dm.TranscriptVersion.DOCTOR)
+        self.assertEqual([keyed(row['text']) for row in confirmed.segments], [0, 3])
+        [first] = self.queued(dictation)
+        writer = FakeWriter(dictation, [written(EMPTY), answered()])
+        self.assertEqual(self.loop(writer, first), dm.DictationJob.SUCCEEDED)
+        [row] = self.retry_rows(dictation)
+        self.assertEqual(row.data['words'], 3)
+        [again] = self.queued(dictation)
+        self.assertEqual(again.params[MARK], str(dm.DictationRun.objects.get(job=first).pk))
+        self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)
+        self.assertEqual((len(writer.sends), self.state(dictation)), (2, (dm.Dictation.REVIEW, '')))
+        [draft] = self.drafts(dictation)
+        self.assertEqual(draft.run_id, dm.DictationRun.objects.get(job=again).pk)
+
 
 class EverythingElseIsUnchangedTests(EmptyRetryCase):
     def test_an_answer_holding_a_sentence_or_a_set_aside_entry_is_stored_as_today(self):
@@ -285,6 +439,8 @@ class EverythingElseIsUnchangedTests(EmptyRetryCase):
         aside = [{'segment': 'S1', 'words': '', 'why': 'other', 'kept_as': []}]
         facts = [{'fact': 'prep_quality', 'item': 0, 'status': 'not_dictated', 'sources': [],
                   'missing': 'The preparation quality.'}]
+        cited = [{'fact': fact.key, 'item': 0 if fact.scope == 'note' else 1, 'status': 'dictated',
+                  'sources': [{'segment': 'S1', 'words': ''}], 'missing': ''} for fact in self.template.facts]
         cases = {
             'a sentence': holding(sections=[{'section': 'procedure', 'items': [held]}]),
             'a set-aside entry': holding(set_aside=aside),
@@ -294,6 +450,10 @@ class EverythingElseIsUnchangedTests(EmptyRetryCase):
             'items holding no sentence, and a set-aside entry': holding(
                 sections=[{'section': 'procedure', 'items': [{'sentences': []}]}], set_aside=aside),
             'facts, and a set-aside entry': holding(facts=facts, set_aside=aside),
+            # round 2: facts answered dictated, each citing a segment, beside a set-aside entry (stored: the entry)
+            'facts answered dictated, citing a segment, and a set-aside entry': holding(facts=cited, set_aside=aside),
+            # round 2: an entry naming no word read first, then one naming a whole segment (every entry is read)
+            'an entry naming no word, then one naming a segment': holding(set_aside=[aside_entry('S404', ''), *aside]),
         }
         writer = FakeWriter(self.dictation, [written(answer) for answer in cases.values()])
         for name in cases:
@@ -376,6 +536,57 @@ class EverythingElseIsUnchangedTests(EmptyRetryCase):
         self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
         self.assertEqual((self.queued(dictation), len(writer.sends)), ([], 1))
         self.assertFalse(AuditEvent.objects.filter(event='dictation.note_empty_retry').exists())
+
+    def test_one_sentence_in_any_item_of_any_section_is_stored_as_today(self):
+        # round 2 (the identity-claims lens): every control above held its sentence in the first listed section, as its
+        # first or last item, so a reading of the first section alone, or of each section's last item alone, passed the
+        # whole dictation suite - while it threw such an answer away and sent again, its sentence never reaching the
+        # draft. Every section of the template listed, each with an item holding no sentence, and one sentence as the
+        # first, the middle or the last of three items of each section in turn; and the first section listed with no
+        # item. Each is stored after ONE send: review, the first run's draft holding the sentence, nothing queued.
+        keys = [section.key for section in self.template.sections]
+        held = {'sentences': [sentence('Colonoscopy.')]}
+        shapes = {}  # (section, item): (the answer, where its sentence is: [(section, sentences per item)])
+        for key in keys:
+            for place, index in (('first', 0), ('middle', 1), ('last', 2)):
+                items = [{'sentences': []} for _ in range(3)]
+                items[index] = held
+                shapes[(key, place)] = (holding(sections=[
+                    {'section': other, 'items': items if other == key else [{'sentences': []}]} for other in keys]),
+                    [(key, [int(number == index) for number in range(3)])])
+        shapes[(keys[1], 'the only, after a first section listed with no item')] = (holding(sections=[
+            {'section': keys[0], 'items': []}, {'section': keys[1], 'items': [held]}]), [(keys[1], [1])])
+        for (key, place), (answer, where) in shapes.items():
+            with self.subTest(section=key, item=place):
+                dictation, _transcript, job = self.fresh()
+                writer = FakeWriter(dictation, [written(answer)])
+                outcome = self.run_stage(writer, job)
+                self.assertEqual((outcome.state, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 1))
+                self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
+                [run] = self.note_runs(dictation)
+                [draft] = self.drafts(dictation)
+                self.assertEqual((outcome.draft_id, draft.run_id), (draft.pk, run.pk))
+                self.assertEqual([(section['section'], [len(item['sentences']) for item in section['items']])
+                                  for section in draft.answer['sections']
+                                  if any(item['sentences'] for item in section['items'])], where)
+                self.assertEqual((self.queued(dictation), self.retry_rows(dictation)), ([], []))
+
+    def test_set_aside_entries_beside_a_transcript_the_checks_cannot_read_are_stored_as_today(self):
+        # round 2: a set-aside entry is read against the transcript as the review reads it; segments the checks cannot
+        # read (bare texts: the request takes them, dictation.note.checks.Transcript does not - the doctor's own
+        # confirm never stores such) cannot say an entry names nothing, so the answer is stored as today: one send, no
+        # write again (its review could not be read either)
+        text = 'Synthetic words here.'
+        self.assertEqual(note_request.segment_texts([text]), [text])  # the shape: the request reads it...
+        with self.assertRaises(checks.Unreadable):  # ...and the checks do not
+            checks.Transcript.read([text])
+        dictation, job = self.with_segments([text])
+        writer = FakeWriter(dictation, [written(holding(set_aside=[aside_entry('S404', '')]))])
+        outcome = self.run_stage(writer, job)
+        self.assertEqual(outcome.state, dm.DictationJob.SUCCEEDED)
+        self.assertIsNotNone(outcome.draft_id, 'stored as today')
+        self.assertEqual((self.state(dictation), self.queued(dictation), self.retry_rows(dictation), len(writer.sends)),
+                         ((dm.Dictation.REVIEW, ''), [], [], 1))
 
 
 class Dropping(FakeWriter):
@@ -640,6 +851,39 @@ class TheHouseRuleNamesItsOneExceptionTests(SimpleTestCase):
         self.assertIn("the one automatic write again, of an EMPTY answer, is the stage's own job, D700",
                       guides['dictation.note.request'])
         self.assertIn('the house rule, ARCHITECTURE.md section 2, Truth rule 2', guides['dictation.note.stage'])
+
+    def test_the_owner_directive_amends_ds_d_12_in_an_entry_appended_below_its_kept_words(self):
+        """Round 2 (the identity-claims lens): the Owner directive README.md links stated DS-D-12's premise - "no
+        automatic resend of a paid request, ever", the one house rule kept in v1 - quoting ARCHITECTURE.md lines that no
+        longer say it, and no ruling recorded D700: a session grepping the rulings met a canon the code contradicts.
+        DS-D-12 sits among the spec's decisions copied there verbatim, whose correction is a dated entry appended
+        below, never an edit; so DS-D-12 keeps its words, an entry after it amends it, naming D700 and D705, and
+        RULINGS.md indexes that entry. Read in the repository's tree only: the image holds cpt-studio alone."""
+        repository = settings.BASE_DIR.parent
+        if not (repository / 'docs' / 'foundation').is_dir():
+            self.skipTest("not the repository's tree (the image holds cpt-studio alone): no rulings to read")
+        directive = (repository / 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md').read_text(encoding='utf-8')
+        kept = directive.index('**DS-D-12. ')
+        self.assertEqual(' '.join(directive[kept:directive.index('**DS-D-13. ', kept)].split()), (
+            '**DS-D-12. An unknown outcome waits for an operator.** *Why:* "no automatic resend of a paid request, '
+            'ever" (`cpt-studio/ARCHITECTURE.md:36-38`) is a house rule; speech is cheap, but changing the rule for '
+            'one sender makes two rules (D2 §11 item 5 asked; the house rule is kept in v1).'))  # its words, kept
+        headings = [line for line in directive.splitlines() if line.startswith('## DS-D-12 amended')]
+        self.assertEqual(len(headings), 1, 'one entry amends DS-D-12')
+        heading = headings[0]
+        start = directive.index(heading + '\n')
+        self.assertGreater(start, kept, 'appended below DS-D-12')
+        end = directive.find('\n#', start + len(heading))
+        amendment = ' '.join(directive[start:end if end != -1 else len(directive)].split())
+        for said in ("(the lead's D700; its edges D705)",
+                     "now read \"No automatic resend of a paid request, with one exception: Dictation's (D700)\"",
+                     "DS-D-12's own rule stands: an unknown outcome waits for an operator"):
+            self.assertIn(said, amendment)
+        rows = [line for line in (repository / 'docs/foundation/RULINGS.md').read_text(encoding='utf-8').splitlines()
+                if line.startswith("| 2026-12-06 | CPT Studio: DS-D-12 amended (the lead's D700")]
+        self.assertEqual(len(rows), 1, 'one RULINGS.md row indexes the amendment')
+        self.assertIn('| RECORDED |', rows[0])
+        self.assertIn('[rulings/2026-10-23-cpt-studio-gi.md](rulings/2026-10-23-cpt-studio-gi.md)', rows[0])
 
 
 @override_settings(DICTATION='on', NOTE_MODE='live', NOTE_AUTHORIZATION_REF=GO, DICTATION_CEILING_USD='3')
