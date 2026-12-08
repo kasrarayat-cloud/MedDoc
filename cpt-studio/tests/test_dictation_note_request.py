@@ -253,6 +253,137 @@ class TheRequestIsPinnedTests(SimpleTestCase):
             note_request.build(template, (template,), ['One.'], schema)  # the chosen template among the others
 
 
+def offered_pairs():
+    """(category, template) of every template a practice is offered, category by category (the general set in each)."""
+    for category in library.OFFERED:
+        for template_id, version in library.offered(category):
+            yield category, library.load(template_id, version)
+
+
+# The sha256 of the request of the fixed synthetic dictation (FIXED_SEGMENTS) under every offered template, in each
+# category it is offered, with lane N's own answer schema (as for_draft builds it): measured on release 4.2's code
+# (44653d9de's cpt-studio/dictation, the branch base a9ccfd92b), before any table code. The system text, the template
+# text, the schema and the transcript document of every template without a table section are 4.2's, byte for byte
+# (BUILD-PLAN 3.3: NOTE_SYSTEM unchanged, the table text in a table template's own text only).
+REQUEST_PINS = {
+    ('bariatrics-weight-loss', 'bariatric.endoscopic_sleeve@2'):
+        'b9874780998c68c458b4e673771373d4aa93e7991f7159c297cba7c061a86b07',
+    ('bariatrics-weight-loss', 'bariatric.follow_up@2'):
+        'bb4d68c1a2e99b3c281654d2828ed2cdb7dff9a01ccc366558b3a6f692800dea',
+    ('bariatrics-weight-loss', 'bariatric.gastric_bypass@2'):
+        'b427994ae93d330435514fa59ad1fa5d38a95fbeafbefb6f2b99f9b658a45947',
+    ('bariatrics-weight-loss', 'bariatric.sleeve_gastrectomy@2'):
+        '9887b3639547f5b4a0821614817fc9fc6d45ea9f069ac9af4014f2d9c4944a54',
+    ('bariatrics-weight-loss', 'bariatric.weight_management@2'):
+        '18f461a6019a358193e3a99578546e8900ae9e230f9ea75cfe78d01c140ddcc2',
+    ('bariatrics-weight-loss', 'general.consultation@2'):
+        '3aaa1c1a3f546d3c733f5bad6cfb4288602ff92a6b4354bf6e9ccbf4c7671371',
+    ('bariatrics-weight-loss', 'general.follow_up@2'):
+        '4da2e87ca64a80c95c7c9bb011b3912b353b633a267c9cf77b2a2bfc9b293978',
+    ('bariatrics-weight-loss', 'general.letter@2'):
+        '037b4bfe66a4b81116766e873b052a0d7b3b03500b3beb0f460272ef91d6a50c',
+    ('bariatrics-weight-loss', 'general.postoperative@2'):
+        'fa3257c48dfa1cb27b18d1c5d250203a80af65ce9623840512587baa7a9b340d',
+    ('bariatrics-weight-loss', 'general.procedure@2'):
+        'a14350ddc9e9d87d1c80e1c49825ba250162cfa9b6f12385983f6b2378557182',
+    ('gastroenterology', 'general.consultation@2'):
+        '2d87ed165f2b515fc3524093dedeb1333713d6538b23af7e5e456889e4c42565',
+    ('gastroenterology', 'general.follow_up@2'):
+        'b6379f3f666c6f082f94cf3d9e5211b3ddb7efbf3f211a65a54658eb2be4d61f',
+    ('gastroenterology', 'general.letter@2'):
+        '6a276231657d91c61dbc213c9e67a6e2ae1ea5718881e2129cbd976b734b3210',
+    ('gastroenterology', 'general.postoperative@2'):
+        '4042f88e434eb1cf8e0e63e893b99edf5ab4695ffa291e2e9edbe11cb156c620',
+    ('gastroenterology', 'general.procedure@2'):
+        'c21f069f5c1500801b05ac43adf97d3e7c68b562308ea747fd5723eac522988b',
+    ('gastroenterology', 'gi.colonoscopy@2'):
+        '67e49228446ca496d388c750cc8d9c01545c7d40936908cc73ec7241699811a9',
+    ('gastroenterology', 'gi.egd@2'):
+        '21821d69ad29ed27c6983a62bead3ce777140adff88c0c2ade8c6e0fdf0bb08e',
+    ('neurosurgery', 'general.consultation@2'):
+        'f8e7237d53d5076bdfecf24cf9a7c9927c7a4b0249dab80ae4ec381b7b1d0b99',
+    ('neurosurgery', 'general.follow_up@2'):
+        '2f6ee634ec794e26afc5077628e6d37813f87f4c48dfad9b29641b9c739a8749',
+    ('neurosurgery', 'general.letter@2'):
+        'cd906f909101104b2fb445ad0d8d09a558230a5c543615fad24a60cbd6130d5d',
+    ('neurosurgery', 'general.postoperative@2'):
+        '1be340b366395963f40307b922d40c0b25b7226f38b3ec1b2e74f6aa5714f712',
+    ('neurosurgery', 'general.procedure@2'):
+        '2ffa818cb9798b00ab08b492dd3f7eb2ae6cc5a26bd91bb53081fe8f7ff53d7e',
+    ('neurosurgery', 'neuro.acdf@2'):
+        '832359a0d4fbbed4e91ac3c5d0928375c06507a90ae0da4d4731946137b26e59',
+    ('neurosurgery', 'neuro.cranial@2'):
+        '6cb0df549db2349a662cd5aff02482e0137716841c9452a49dbc0d792ed2aa43',
+    ('neurosurgery', 'neuro.lumbar_spine@2'):
+        'eeb24aacf3af075f2d08439fd73cb830c9e8aadd10ccc0db05a78a6e597ed99a',
+    ('neurosurgery', 'neuro.office_visit@2'):
+        '9d0f32deb519bad9a57828b919bcf5bbfe6f7200db4f23e437f1fde5b2d4a8e9',
+    ('orthopedic-surgery', 'general.consultation@2'):
+        '4148b0fd51968b1ce108ad3c153bc71e565daa4d6545547c0db4f6994faf0afa',
+    ('orthopedic-surgery', 'general.follow_up@2'):
+        '23dd4ed3aeec8068705c7d4fd0191fad651b8108d258f6ba7d578815b8758e72',
+    ('orthopedic-surgery', 'general.letter@2'):
+        '7bb6454febdb942d6636fbdd2738602336fc20f9ca5ff714d586748e51713eea',
+    ('orthopedic-surgery', 'general.postoperative@2'):
+        'a2eb6abbb7de22f15c86f1b95bf31a415afeca7362bbb07066c9228a1a32da03',
+    ('orthopedic-surgery', 'general.procedure@2'):
+        '9e587db116ed9656455d5839f39d8840f86683c1ab4815f285604f001b70d030',
+    ('orthopedic-surgery', 'ortho.arthroplasty@2'):
+        'c1f7d4e9d69dc468f7b6c8538eb7a67d0cfda5f450d52ac0662138170180eaab',
+    ('orthopedic-surgery', 'ortho.arthroscopy@2'):
+        '996004b0534535190b1e209acc25397d74dad5d70ca28d62de0dbb782363ff6c',
+    ('orthopedic-surgery', 'ortho.fracture_fixation@2'):
+        '6db5e8e8a0bbab38dd7fe76b161fcb3238dce86660ab9741496156bc1984d426',
+    ('orthopedic-surgery', 'ortho.joint_injection@2'):
+        '6b00d2cbd730a9a2ef626923e673403ff7877dcba42c93b32f4c16882d5b2605',
+    ('orthopedic-surgery', 'ortho.office_visit@2'):
+        'bd8735fdaaf4288f7bd50a1793c13b450e4317bbf357d3f6ca3a2df481c0f96a',
+    ('vascular-surgery-vein', 'general.consultation@2'):
+        'f7956c4b3718d0d5a26cb1f397064a583ac49e845aaa7be9830cfeda5791a662',
+    ('vascular-surgery-vein', 'general.follow_up@2'):
+        '0241a331b9b5a1ee0baf3e16c8c111572fe9bbaa0b5e27598183b1853e890793',
+    ('vascular-surgery-vein', 'general.letter@2'):
+        '9209536241300dc02ba2bb731af10a35ac07c2cc2376ecde098b8956e2df9486',
+    ('vascular-surgery-vein', 'general.postoperative@2'):
+        'fb90dcf750daf29767547da0097d9e2a145639e22fd36d0476207844486ff620',
+    ('vascular-surgery-vein', 'general.procedure@2'):
+        '1d58dc41255dc4a2b0251b48ca180b5403ee27ecce35e71a4d139c5c4ae163c0',
+    ('vascular-surgery-vein', 'vein.consultation@2'):
+        '87b3495f447a2e2fdc1a1a9fb7ad74e8ba37556ff88de29414e7fe0cb62569c6',
+    ('vascular-surgery-vein', 'vein.duplex@2'):
+        'fddd7b5c1443aca56f62a1900c1a1f4efc50091c523b45c9dde85a90d23479e1',
+    ('vascular-surgery-vein', 'vein.nonthermal_ablation@2'):
+        'b7562c0102e8878d577a678c4b862de673a19bffaa3e3b5f669ebf47a11afe4d',
+    ('vascular-surgery-vein', 'vein.phlebectomy@2'):
+        '39165bb4ff1c403bba1b81a1fa885d852b6d8f0d1d52c758f2dec8b7a81592ab',
+    ('vascular-surgery-vein', 'vein.sclerotherapy@2'):
+        '078616a611823137b0ffd96604c72432bae0ead928fad7b5ddd80286cef5c3aa',
+    ('vascular-surgery-vein', 'vein.thermal_ablation@2'):
+        '98a1402e76e60fef63825fcd67794f3415852948f811749d9b3e204b20ad5093',
+}
+
+
+class EveryOfferedRequestIsFourTwosTests(SimpleTestCase):
+    maxDiff = None
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_every_offered_template_without_a_table_is_asked_as_at_4_2(self):
+        from dictation.note import schema as note_schema
+        measured = {}
+        for category, template in offered_pairs():
+            if any(section.shape == 'table' for section in template.sections):
+                continue  # a table template's request is new: tested on its own
+            others = library.other_templates(template, category)
+            answer_schema = note_schema.answer_schema(template, tuple(other.id for other in others))
+            request = note_request.build(template, others, list(FIXED_SEGMENTS), answer_schema)
+            self.assertEqual(request.params['system'], prompt.NOTE_SYSTEM)
+            measured[(category, template.ref)] = request.sha256
+        self.assertEqual(measured, REQUEST_PINS)
+
+
 class TheSystemTextTests(SimpleTestCase):
     def test_the_system_text_is_d3s_draft_as_revision_5_rewrites_it(self):
         text = prompt.NOTE_SYSTEM

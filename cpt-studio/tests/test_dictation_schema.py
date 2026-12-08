@@ -5,12 +5,15 @@ Each test names the bad shape it fails on: the chosen template nameable in `bett
 prose reaching the schema; an answer read with a repeated key, NaN, an unstorable character or a property the schema
 does not have; a finding fact keyed by its position instead of its item's stable id.
 """
+import hashlib
 import json
 
 from django.test import SimpleTestCase
 
-from dictation.note import schema
+from dictation import library
+from dictation.note import replay_answers, schema
 from tests import dictation_note_support as ns
+from tests import dictation_template_fixtures as fixtures
 
 
 def walk(node, path=()):
@@ -167,3 +170,215 @@ class ReadAnswerTests(SimpleTestCase):
         changed = json.loads(json.dumps(read))
         changed['set_aside'][0]['words'] = 'uh'
         self.assertNotEqual(schema.answer_sha256(read), schema.answer_sha256(changed))
+
+
+# --- every path without a table stays release 4.2's, byte for byte (BUILD-PLAN 5.1's identity pins) -----------------
+
+def offered_pairs():
+    """(category, template) of every template a practice is offered, category by category (the general set in each),
+    as the request builds it for that category (dictation.note.request.for_draft)."""
+    for category in library.OFFERED:
+        for template_id, version in library.offered(category):
+            yield category, library.load(template_id, version)
+
+
+def has_table(template) -> bool:
+    return any(section.shape == 'table' for section in template.sections)
+
+
+def fixed_answers():
+    """(name, FixedDictation) of every hand-written answer the suite replays: the walk's three (replay_answers.FIXED)
+    and one per D562 template (tests/dictation_template_fixtures.py)."""
+    yield from replay_answers.FIXED.items()
+    yield from fixtures.FIXTURES.items()
+
+
+# The sha256 of the canonical JSON of each offered template's answer schema, in each category it is offered, and of
+# each replayed answer as read_answer stores it - read alone (the stage's first send, stage.py step 10) and read with
+# its template (the text form's reading and the review's): all measured on release 4.2's code (44653d9de's
+# cpt-studio/dictation, the branch base a9ccfd92b), before any table code. A template without a table section is
+# asked, and its answer stored, exactly as at 4.2; a failure here is the alarm working, never a reason to re-pin.
+SCHEMA_PINS = {
+    ('bariatrics-weight-loss', 'bariatric.endoscopic_sleeve@2'):
+        '26577b75f262f6cc895cc96a64dc762dda3383823b39bec83635feeb7215a55a',
+    ('bariatrics-weight-loss', 'bariatric.follow_up@2'):
+        '7b24874dcb6816dcbc1178090e33f67d21f38c909800f6463816238700c339ae',
+    ('bariatrics-weight-loss', 'bariatric.gastric_bypass@2'):
+        '7e971fdf4c89fbbf3a4dd459f56b2be1588eefaf3aa4146f83a266d58054bac9',
+    ('bariatrics-weight-loss', 'bariatric.sleeve_gastrectomy@2'):
+        '9b6f86592595d79fb4ee4f8666b563430c8eda89d29e4bb4fc3bd5e1c1ec9738',
+    ('bariatrics-weight-loss', 'bariatric.weight_management@2'):
+        'bf456b975d03f020c48d9ccaf61c410217a2804b49d268439fadfb41256ee173',
+    ('bariatrics-weight-loss', 'general.consultation@2'):
+        '5fa40ae786f8be808b2c1383c80eb49df79bf4d64f9b2211324494e96577b7db',
+    ('bariatrics-weight-loss', 'general.follow_up@2'):
+        'd1831a27ef8ae581494cd98050837bd6c845264f017941e84ea024aec42c0256',
+    ('bariatrics-weight-loss', 'general.letter@2'):
+        '4fb52da4b229532df40768b0afb485bab258b700ec6b52c4b32557bea343ef87',
+    ('bariatrics-weight-loss', 'general.postoperative@2'):
+        '0348f663685bd80e8e2ea56f016e74a70b2b6c10720255db77a71f818fef3802',
+    ('bariatrics-weight-loss', 'general.procedure@2'):
+        'a14bf82eaff52320afeefdafa422c51fab0202da4cdba771b29e257905bd6c7c',
+    ('gastroenterology', 'general.consultation@2'):
+        'bcaac74cc0b8cd8cdefc038ce1cde79eb46340bafb8e061947d313fca48a4ffa',
+    ('gastroenterology', 'general.follow_up@2'):
+        'f8eda1982e3657127c8630703c007cb20b88e868e500fd8fadb57c07e8622868',
+    ('gastroenterology', 'general.letter@2'):
+        'd45502bca94575ef787e9521f461cb11b83df9edebead3c9ee1358ffd71e9cbe',
+    ('gastroenterology', 'general.postoperative@2'):
+        '33f89fb11bd0a3568f057b8910fa3afba9237177bfe18901e556f57bf455e6c8',
+    ('gastroenterology', 'general.procedure@2'):
+        '8454cb3c2263864b2ca7170fe50b1bfb5cf968996c798502c61430c1a0e1188c',
+    ('gastroenterology', 'gi.colonoscopy@2'):
+        '27317cf11099a924da84e455f3f87403f52c94e286424e17989f1921a76ce77d',
+    ('gastroenterology', 'gi.egd@2'):
+        '99b52a90326e99bef5853bdb643846b340e0b2b48416163e7fc549549c44389c',
+    ('neurosurgery', 'general.consultation@2'):
+        '3953558eab3c8f265cd462f2f1b628642fbadef1b0bc390a064ad919e75b5e27',
+    ('neurosurgery', 'general.follow_up@2'):
+        '4c89ab7b71e74f33ea520bb1fc6d48f1f728aa4eb18acc3257ef40eee2a4ade9',
+    ('neurosurgery', 'general.letter@2'):
+        'd8309602ccbbbbf4a8bcddd8f89af31d3d5e74d7da6da476d422d50a962c5d88',
+    ('neurosurgery', 'general.postoperative@2'):
+        'f6d51e7ac15505576ee8f01461ada701b936bbc04d259a3e416bfd7434cd1f76',
+    ('neurosurgery', 'general.procedure@2'):
+        '2f4caa4d9b58ad42207d3294e69c91d7b796c35cd567b3f5bae3b8ea76551b8e',
+    ('neurosurgery', 'neuro.acdf@2'):
+        '894b29cc7656e5495050585607cd1c6ce5122809d31d4c0743266c5e74f78553',
+    ('neurosurgery', 'neuro.cranial@2'):
+        '712f711d76e5d4ce99f4e7a4680705c02a0ba71039a8afcf74bea023103370d1',
+    ('neurosurgery', 'neuro.lumbar_spine@2'):
+        '24ef0a09a192f0195f99bdd73e1921282a6af7ec85ff480b2df370fa8041712a',
+    ('neurosurgery', 'neuro.office_visit@2'):
+        'ef84e53b2598acf7617bcf2527930b995d7f3c7b611347cfe546a93b23bb2aa5',
+    ('orthopedic-surgery', 'general.consultation@2'):
+        'afce734040faeeaafaa22860fb36bf40447023138a7ac6b9a73ef388734f428a',
+    ('orthopedic-surgery', 'general.follow_up@2'):
+        'd99d7c26dd9272c6398f54d4fe8822e6da4ce5e82d3262fa7aab4e3cc99a895d',
+    ('orthopedic-surgery', 'general.letter@2'):
+        'cb307ea6c31f7d808b837fcdb7bca214d25e6d62ea7d7bb5a48ad8f2ebf527e8',
+    ('orthopedic-surgery', 'general.postoperative@2'):
+        '52d672d027fde39f4134c68ba765ed06850b297c93a5176639394daaec100844',
+    ('orthopedic-surgery', 'general.procedure@2'):
+        '41d7d631b3ed57c2817829f093bfcba7e332d4287fc4cc8eb290f5fac28bba56',
+    ('orthopedic-surgery', 'ortho.arthroplasty@2'):
+        '8d4c08d657b1879f61db92893c44a430ec7b363f566c87c4c0b565037be90005',
+    ('orthopedic-surgery', 'ortho.arthroscopy@2'):
+        '164aff344dd82d49e512498f2816b02b518c9deb6f3cb8bcaac538df10d66494',
+    ('orthopedic-surgery', 'ortho.fracture_fixation@2'):
+        'bffd26cdbcfd2728e46b6cfdb47e3aae8a9080c9cc70d96b0eb6f18ad883e11f',
+    ('orthopedic-surgery', 'ortho.joint_injection@2'):
+        '889d9dad303269024a2dd421389ca34e15c9fb657187e3c066a2faedb8c156a0',
+    ('orthopedic-surgery', 'ortho.office_visit@2'):
+        '0ab5443295edb24698f3588b3b58bc3fe047fd6baa97e1e93946b16cacb3bbd9',
+    ('vascular-surgery-vein', 'general.consultation@2'):
+        '169b0e7e1f920128ecc62281cd08ad7ad75d51ccf2145080eedee0ffe3da0097',
+    ('vascular-surgery-vein', 'general.follow_up@2'):
+        '1350bfdf95f4905173b5f30ba5255c809acbe8e7ccfe828865386c4042fb24cb',
+    ('vascular-surgery-vein', 'general.letter@2'):
+        '88ca0562d34349d3aa51551b022fef5cbe6a0a5e479270031638cc7a798d35fd',
+    ('vascular-surgery-vein', 'general.postoperative@2'):
+        '93b0f78814d901b27e6f3d3781bbd9fdd5fd8b42324a9bf72c73c17bb8ca5105',
+    ('vascular-surgery-vein', 'general.procedure@2'):
+        'ea9954ed214288edb32e54f786fbb615868cef82c55763177e708c5e05147123',
+    ('vascular-surgery-vein', 'vein.consultation@2'):
+        'e0864bc9914789321c8771899bf065309b79da49f517047b2129055be88cc38c',
+    ('vascular-surgery-vein', 'vein.duplex@2'):
+        '64ffae8d22b47209f1fc384cc36b89d3beea2630fcbbefa6a9b96f8212c66dc8',
+    ('vascular-surgery-vein', 'vein.nonthermal_ablation@2'):
+        '7bf65c4437f072f4fcc564da0addee28236b9a474da32bc5a674dced16dfcd1e',
+    ('vascular-surgery-vein', 'vein.phlebectomy@2'):
+        '3d4d60afe61935391f83ab6fee3a49564b0c2f2a80c07285e2b2b502563a3e96',
+    ('vascular-surgery-vein', 'vein.sclerotherapy@2'):
+        '1d5d6d81d95afec29c6d4250800ade2fdf18ed1e896c9064ba71d8a4d1c94d5e',
+    ('vascular-surgery-vein', 'vein.thermal_ablation@2'):
+        '0fba6e4ad90bdcc472ba156583bb1caea387da5ec7a6c11809dc6d2213d241a7',
+}
+STORED_PINS = {
+    'bariatric.endoscopic_sleeve': ('fb7f8c2dd51391c8a63b38e1167d9ff0ffac927fb6c10867b9152508d909c740',
+                                    'ac81a68ca50367629d6f18b10b0fef51bd7622a6af6427b1a38e23e4613a01a5'),
+    'bariatric.follow_up': ('4b71a82d00199218596a4ea883b0f39e2849bd3dd3cde7d7aedc2043232a71a6',
+                            'fbe12587b914fb53d2881bbd9a4686fd54787a1e396053b8684ec3ef22c6328e'),
+    'bariatric.gastric_bypass': ('de97b5804071d503f9834ab10fd737a9a9a589cea546ff0044b2657d5666d2de',
+                                 'b729050918c3623638674bd69224ae4efc7376c1a5839eb5e6af453f6ba4b618'),
+    'bariatric.sleeve_gastrectomy': ('d56d7dc8f2ddec1f638a8c80712b5dca1e1c5e2dfa420a81e13e0ce9847205b0',
+                                     '40437ccb19b47119c842418206578966e5d3f6159c0fc313c43bab49c4706a79'),
+    'bariatric.weight_management': ('ef900c4610c2edb9203ddf2ae754db50f77f960f8cf86eae299d02fb72ab8fca',
+                                    'b1deb206a59f751cf40853731c64783dcf0ee943a6c9e5fac065d85e0deb5ff6'),
+    'colonoscopy': ('f8c48ae15c646c9f0294f722408f1bffcd699bd544e985935bb5524238357ea4',
+                    'f864fd700064f2db01fff8bce34678d51406dc824e14c3a85c78baa25b9dc9cd'),
+    'general.consultation': ('14992f6bb3508b171927d3316c39f93c3b58bf77238d036e9dada3578bc2fc19',
+                             '8aa861d519fc55152e861edaf51f016ee0f69af7534aeff0848dca84db6fe436'),
+    'general.follow_up': ('15524f0967714038a3df51a9cebde0f992aedac3524f86b4a0a7194d0e566053',
+                          '8e24d52b0b7cf6882c8b9ad8d9fc3662d5e5e109617e1205f94d78decbd8ceed'),
+    'general.letter': ('b68e69fc9c23c1e905e543c2e7a78e8d22fd5b40a7e2085653cd6edeabb0049f',
+                       '0b9b47ec0c83dfbc06b2519cf375f66d9f51977d7f1f064282ab2c5df24b1233'),
+    'general.postoperative': ('bc6c1391dac5927b8fec1720f9010723d9982d84763bc70d45a92ab37d62c944',
+                              'd1e78095a9a5eae2399799569a0d57d2b8f6819a10db5a2b3590c1dedd629c04'),
+    'general.procedure': ('589097ba2d7fcfe950c5109495b5222d27293509d84e7a54f5374e44d4a389ea',
+                          '30f8ea6cd5408b434342442d403f4e45d49f7ea494d3ce114d965edc8c1de588'),
+    'misfit': ('f829b842243545bf7e2217bcddccb564c706a2c0fffa5edb8e865ecb7bd12658',
+               'f99b2d2083049004046dae15e70d818c6c34b5bab79236a27b49d064d9b66102'),
+    'neuro.acdf': ('26b2ed20614b9f113a61ff3cfed66368109ab098bfdf558f912c1263e44909d7',
+                   '26ac58e8ed0ef9fc1897ed56533e2ae5ff4256dda7b31ffd06576aa2be292861'),
+    'neuro.cranial': ('57468d99c270b68dd40f435168e520574625c9db691426b04787564f4851f74d',
+                      '73c8c3cc3699bc80e7fb4810c45f14965e9bdb1c2cf676958f0f31b26430d548'),
+    'neuro.lumbar_spine': ('d53a4c1c9491068c1594bcaf142939a50ff2cc88e4ec0b6a64111c4a9c0130c9',
+                           'dd627eb01cfed9c772dbbe0f8f09650de5bb0bf3b1aeba90ddb01b935f4fd955'),
+    'neuro.office_visit': ('2c60781978c2d1215261db7e76711c1a622cfc768d703a5d99d3ea922a58d65a',
+                           '7e91b7bb36458764ac6c0431cee45db27f116c377e84b8e59e9bd7df9cff3cbf'),
+    'ortho.arthroplasty': ('78ed28cbb9f2c0ac6589d48e0f0c676794c894c2fcad6ac4491695c12f2b30d4',
+                           'b60e7fdb6a17d7fa0deed809c3fb2288d9d719294cef9f0f3c487bad499cce6b'),
+    'ortho.arthroscopy': ('3bfd3a54c9ea995f3ce404d9506e696d3bc4195f764d829f52c1f1c3fef960f2',
+                          '2e85f9257bb63831100b46913428f725922d5d205b6d0f60fb2190026b96b4eb'),
+    'ortho.fracture_fixation': ('c6e805449302107524399f59651bbe1f7e0ed590fd86b78e9f909678d0839494',
+                                '2dbac8c97866e4fb869e8e49bc6ad951d4ce622df90c801fb494e1dd9214e184'),
+    'ortho.joint_injection': ('98c3193c9fb26086af972b103200673e9fbf25b0a43e74fd2534ddac7622e6ff',
+                              'a5ba1ea544ba9decfd68e35173b026ce42be2ce94feeef6a34272819f79f9ab0'),
+    'ortho.office_visit': ('142307cf4e51f615ce923ac16c36b579d0720f9ba7864feb118225d90911a739',
+                           'b6233395fcd3d5c90f9b4a9908917659501bbe1657994fb91d6f350d90744d30'),
+    'upper_endoscopy': ('2c1e93ab433ba9f24df2328e71bd3b48597d9360ac8694203624063e12667b38',
+                        'bfbd3893c7cd7ce5e04e1baf41079b5687b5d9373e5cf1b6f02f543803e6e971'),
+    'vein.consultation': ('755a51cee979ad101999a1d71b1035d492241a18994fc8cd26905fa52d27ab35',
+                          '53cb37a426782f8074fa71f92d1c0b6d38f05d169aae6f4b1a3206f13f1d54cb'),
+    'vein.duplex': ('ebaf83fdea12bdca4d2b8eb71e484aadc5196e1bdb6035df9920853d39d016dd',
+                    'ae00e07f14d92f44812083a31d8db56b12756fe13732d974147879a618a69eb8'),
+    'vein.nonthermal_ablation': ('71503620c590b5294bfcf3dc0c8b6ddb2a8b8e39a42a7d789f3cc6f1de99d43d',
+                                 'a58bdd806fbeb65b16fee38cefb6ab895d8d833040e6a5745c25734fe8c670f1'),
+    'vein.phlebectomy': ('35a5b6771ee8793017eb3015aa78827c0a3ea518bf8ad7ea4648bc73983f713e',
+                         'af1b1245a8a4b73efd0335f2026ef4e897e7a19710ab00811a58fad344c92a0c'),
+    'vein.sclerotherapy': ('173eefb92eef6740a8c50342576dc3045df76489433dcd902bded7d50144760a',
+                           'a70574590697c252d8f6a19b4afaead1d30c61322135e8609676440166566bf2'),
+    'vein.thermal_ablation': ('fb247359acde845058f8fb1b1899daedfe42979078cd9f5317df38b9a2564264',
+                              'c67cca81c92f649a5ae9c775ed0974e97371db593f07d74cb8ca474041a5aac7'),
+}
+
+
+class TheNonTablePathIsFourTwosTests(SimpleTestCase):
+    maxDiff = None
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_every_offered_templates_answer_schema_is_4_2s_byte_for_byte(self):
+        measured = {}
+        for category, template in offered_pairs():
+            if has_table(template):
+                continue  # a table template's schema is new: tested on its own
+            others = [other.id for other in library.other_templates(template, category)]
+            built = schema.answer_schema(template, others)
+            measured[(category, template.ref)] = hashlib.sha256(schema.canonical_json(built)).hexdigest()
+        self.assertEqual(measured, SCHEMA_PINS)
+
+    def test_every_replayed_answer_is_stored_as_at_4_2_byte_for_byte(self):
+        measured = {}
+        for name, fixed in fixed_answers():
+            template = library.load(*fixed.template)
+            others = [other.id for other in library.other_templates(template, fixed.category)]
+            text = json.dumps(fixed.answer)
+            bare = schema.read_answer(text)
+            held = schema.read_answer(text, template=template, other_template_ids=others)
+            self.assertEqual((bare['schema'], held['schema']), ('note-answer@1', 'note-answer@1'), name)
+            measured[name] = (schema.answer_sha256(bare), schema.answer_sha256(held))
+        self.assertEqual(measured, STORED_PINS)
