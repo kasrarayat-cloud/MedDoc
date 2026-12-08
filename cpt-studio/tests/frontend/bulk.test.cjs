@@ -2869,20 +2869,16 @@ test('R9-PAGE-7: a file whose answer never came is found by its document\'s name
   assert.equal(doc.slot.querySelector('[data-bulk="stopfile"][data-index="1"]').disabled, false, 'its own Stop is not in use');
 });
 
-test('R9-CARD-2: the document page\'s own Stop ends its card\'s keeping - the card is drawn as the document then stands', () => {
+test('R9-CARD-2, restated for the lead\'s D652 (1): no Stop, Resume or Retry of the document page is beside the card, so none ends its keeping - drawn as the document stands once that changed (R10A-3), kept while it shows the document drawn', () => {
   const held = cardDoc({}, { reason: 'hold', again: false });
   const { page, doc, card } = cardView(() => ({ status: 200, body: { results: [] } }), held);
   assert.ok(card().text.includes(bulk.REASONS.hold), 'control: the held card');
-  // app.js's own Stop of the document's progress panel (data-action="stop"), then the document read again: stopped
-  page.onClick({ target: { closest: selector => (selector === '[data-action]' ? { getAttribute: name => (name === 'data-action' ? 'stop' : null) } : null) } });
-  doc.slot.innerHTML = page.cardPart(held);  // a poll's draw before the Stop's own read: the document as it stood
-  doc.slot.innerHTML = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
-  assert.ok(card().text.includes(bulk.REASONS.stopped), 'after the page\'s own Stop the card still says the held file is read by itself');
+  doc.slot.innerHTML = page.cardPart(held);  // a draw of the document as it stood: kept
+  doc.slot.innerHTML = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));  // stopped elsewhere, then drawn
+  assert.ok(card().text.includes(bulk.REASONS.stopped), 'the card still says the held file is read by itself');
   assert.ok(card().querySelector('#needAgain'), 'Read again is not offered');
-  // R9A-1 (my own attack): after the page's own Stop, the person in the card - not typing yet. A poll that finds the file
-  // being read never reaches the card (D643: the page holds itself while it is shown - app.js's test, the browser's
-  // CARDSTILL); a draw by the person's own act keeps it as drawn while it shows the document drawn (R10A-3)
-  page.onClick({ target: { closest: selector => (selector === '[data-action]' ? { getAttribute: name => (name === 'data-action' ? 'stop' : null) } : null) } });
+  // the person in the card - not typing yet: a draw by their own act keeps it as drawn while it shows the document drawn
+  // (R10A-3); no read that is not theirs reaches it (D643: app.js's test, the browser's CARDSTILL)
   doc.active = card().querySelector('#needDate');
   const under = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
   doc.slot.innerHTML = under;
@@ -3069,8 +3065,7 @@ test('R10-CARD-4: what a person typed is never carried into a later visit - a pa
   const box = card().querySelector('#needDate');
   box.value = '2026-11-14';
   page.onChange({ target: box });
-  // the page's own Stop, then the person leaves (the card not on the page) and opens the document again
-  page.onClick({ target: { closest: selector => (selector === '[data-action]' ? { getAttribute: name => (name === 'data-action' ? 'stop' : null) } : null) } });
+  // the person leaves (the card not on the page) and opens the document again
   doc.slot.innerHTML = '';
   const again = cardDoc({}, { reason: 'unsure', suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } });
   doc.slot.innerHTML = page.cardPart(again);
@@ -3159,4 +3154,45 @@ test('R10-PAGE-3: an act that takes away its own control leads the focus past a 
   assert.equal(input.disabled, true, 'control: the chooser drawn out of use');
   assert.notEqual(doc.active?.attrs?.id, 'bulkFiles', 'the focus taken by a control out of use');
   assert.equal(doc.active?.attrs?.id, 'bulkChooseTitle', 'the focus left on the page\'s body');
+});
+
+
+// --- refutation 11 (the multi-lens workflow on 6a9d97326) and the lead's D652: three rules, each swept by a test -------
+// (1) while a "Needs your date" card is shown the document page offers no other act (app.js draws no Stop, Resume or
+// Retry beside it: tests/frontend/app.test.cjs), and a card's act in flight keeps the card out of use wherever the page
+// draws it anew; (2) is the server's (tests/test_bulk_refute11.py); (3) a card drawn anew carries only what the person
+// typed. Each test fails on 6a9d97326 (or on the files before its repair); real Chromium sweeps each rule
+// (tests/test_bulk_layout_browser.py).
+
+test('R11-CARD-1 (D652 (1)): a card\'s act in flight keeps the card out of use wherever the page draws it anew - a route away and back - its words with it; its answer is said there, and no second act is sent beside it', async () => {
+  for (const [outcome, words, ends] of [['refused', 'Enter the date of service as a date (YYYY-MM-DD).', false],
+    ['started', 'Confirmed: coding has started.', true]]) {
+    const gate = later();
+    const view = cardView(async () => { await gate.promise; return { status: 200, body: { results: [{ id: ID(60), outcome, ...(outcome === 'refused' ? { error: words } : {}) }] } }; });
+    const box = view.card().querySelector('#needDate');
+    box.value = '2026-11-14';
+    view.page.onChange({ target: box });
+    view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });  // its answer slow
+    await pause();
+    // the person leaves the document's page and comes back while it is in flight: the page draws the document anew
+    view.doc.slot.innerHTML = '';
+    view.doc.slot.innerHTML = view.page.cardPart(cardDoc({}, { again: true }));
+    const controls = () => ['button', 'input'].flatMap(selector => view.card().querySelectorAll(selector));
+    assert.ok(controls().every(el => el.disabled), `${outcome}: the card drawn anew had a control in use while its act went`);
+    assert.equal(view.card().querySelector('#needStatus').text, bulk.ACTS.code.sending, `${outcome}: the act's words were lost`);
+    view.page.onClick({ target: view.card().querySelector('[data-card="skip"]') });  // a press anyway: a control out of use
+    assert.equal(await view.page.cardAct(view.card(), 'skip'), undefined, 'a second act was taken while the first went');
+    gate.resolve();
+    await pause();
+    await pause();
+    assert.equal(view.reg.calls.filter(call => call.path === bulk.DATES_URL).length, 1, `${outcome}: a second act was sent beside the first`);
+    assert.equal(view.card().querySelector('#needStatus').text, words, `${outcome}: its answer was not said in the card drawn anew`);
+    assert.ok(controls().every(el => !el.disabled), `${outcome}: the card drawn anew stayed out of use after its answer`);
+    assert.deepEqual(view.refreshed, ends ? [ID(60)] : [], `${outcome}: the page did not draw the document as it now stands`);
+    if (ends) {  // the page draws the document as it now stands: a card drawn anew from it starts afresh
+      view.doc.slot.innerHTML = view.page.cardPart(cardDoc({}, { again: true }));
+      assert.ok(controls().every(el => !el.disabled));
+      assert.equal(view.card().querySelector('#needStatus').text, words);
+    }
+  }
 });

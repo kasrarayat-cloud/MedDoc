@@ -165,7 +165,7 @@ NAMED_TESTS = (
     'R9-PAGE-5: the batch this tab kept, stopped from the going card, is offered no more - its files chosen again start a new batch',
     'R9-PAGE-6: a file the person stopped is said stopped in its row, never as if it waited for the date that codes it',
     "R9-PAGE-7: a file whose answer never came is found by its document's name once a read lists it - its words and its Stop its document's - and the files never sent after it say they were not sent",
-    "R9-CARD-2: the document page's own Stop ends its card's keeping - the card is drawn as the document then stands",
+    "R9-CARD-2, restated for the lead's D652 (1): no Stop, Resume or Retry of the document page is beside the card, so none ends its keeping - drawn as the document stands once that changed (R10A-3), kept while it shows the document drawn",
     "R9-CARD-3: a closed practice's waiting document offers Don't code it alone - no date to give, no Code it, no Read again",
     "R9-CARD-4: a card's act whose answer did not come in time reads the document again, as its words say - drawn anew, the card keeps what was typed and said",
     'R9-CARD-5: an automated account is drawn no card - a person confirms these dates',
@@ -181,6 +181,8 @@ NAMED_TESTS = (
     # my own attack on repair 10
     "R10A-2: a press sends what its card was drawn from, never what a read found since; refused as changed, the card is drawn as the document stands, with the date typed and the server's sentence",
     'R10A-3: a card is kept through a draw only while it shows the document drawn, so a press sends what it shows; a press refused as changed asks a read that draws whatever it reads',
+    # refutation 11 (the lead's D652): the card's rules (1) and (3), the held words, the page's LOWs
+    "R11-CARD-1 (D652 (1)): a card's act in flight keeps the card out of use wherever the page draws it anew - a route away and back - its words with it; its answer is said there, and no second act is sent beside it",
 )
 
 

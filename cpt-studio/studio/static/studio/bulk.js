@@ -1396,9 +1396,8 @@
       const id = text(doc?.id);
       const memo = state.cards.get(id);
       const shown = view.find?.(`[data-date-card="${id}"]`);
-      // kept as drawn - after the page's own act too while the person is in it (R9A-1)
       // R10A-3: kept only while it shows the document drawn - else drawn anew, what was typed carried (R10-CARD-4: shown)
-      const kept = !memo?.ended && (state.fresh !== id || Boolean(shown?.contains?.(active()))) && cardShape(doc) === cardShape(memo?.drawn);
+      const kept = !memo?.ended && cardShape(doc) === cardShape(memo?.drawn);
       const carry = Boolean(shown);
       if (memo?.drawn && kept && UUID.test(id) && shown) return cardMarkup(memo.drawn, memo);
       state.cards.delete(id);
@@ -1408,7 +1407,9 @@
       state.keeps += 1;
       // R9-CARD-2, R9-CARD-4: drawn anew after the person's act, what they typed comes with it - and what the card said,
       // after its own act
-      const fresh = { drawn: doc, keep: state.keeps, ...(carry ? { date: memo?.date, status: memo?.ended ? memo.status : '' } : {}) };
+      const fresh = { drawn: doc, keep: state.keeps, ...(carry ? { date: memo?.date, status: memo?.ended ? memo.status : '' } : {}),
+        // D652 (1): its act in flight keeps it out of use, drawn anew after a route too (R11-CARD-1)
+        ...(memo?.busy ? { busy: true, status: memo.status } : {}) };
       state.cards.set(id, fresh);
       return cardMarkup(doc, fresh);
     }
@@ -1422,9 +1423,11 @@
       if (memo.busy || !UUID.test(text(id))) return undefined;
       // the card as the page shows it now: the document page may draw its column again while the act goes (a held
       // file's poll), the card drawn anew from its memory
-      const now = () => (card.isConnected === false ? card.ownerDocument?.querySelector?.(`[data-date-card="${id}"]`) || card : card);
+      const now = () => (card.isConnected === false ? view.find?.(`[data-date-card="${id}"]`) || card : card);
       const controls = () => ['button', 'input'].flatMap(selector => [...now().querySelectorAll(selector)]);
-      const tell = words => { memo.status = words; const status = now().querySelector('#needStatus'); if (status) status.textContent = words; };
+      // its memory, and that of the card drawn anew meanwhile (R11-CARD-1)
+      const memos = () => new Set([memo, state.cards.get(id) || memo]);
+      const tell = words => { for (const each of memos()) each.status = words; const status = now().querySelector('#needStatus'); if (status) status.textContent = words; };
       const box = card.querySelector('#needDate');
       memo.date = text(box?.value);
       state.cards.set(id, memo);
@@ -1439,12 +1442,12 @@
       for (const el of controls()) el.disabled = true;
       tell(ACTS[kind].sending);
       const answer = await within(state.registry.api(DATES_URL, { method: 'POST', json: { items } }), ACT_MS);
-      memo.busy = false;
+      for (const each of memos()) each.busy = false;
       const result = answer.status === 200 ? readResults(answer.body).get(id) : null;
       tell(answer.status === 200 ? (result ? result.text : UNKNOWN_TEXT) : failureText(kind, answer));
       for (const el of controls()) el.disabled = false;
       if (result && (result.outcome !== 'refused' || result.changed) && typeof state.registry.refresh === 'function') {
-        memo.ended = true;  // the person's own act: the page draws the document as it now stands
+        for (const each of memos()) each.ended = true;  // the person's own act: the page draws the document as it now stands
         await state.registry.refresh(result.changed ? { force: true } : undefined);  // R10A-3: drawn, whatever was before
         // the card gone with the state it was for: the focus never left on the page's body (D612's first principle)
         const gone = now().isConnected === false;
@@ -1477,7 +1480,6 @@
       const button = UUID.test(id) ? event.target.closest('[data-card]') : null;
       const action = text(button?.getAttribute?.('data-card'));
       if (!button || !['pick', 'code', 'skip', 'again'].includes(action)) return false;
-      state.fresh = '';
       if (button.disabled) return true;
       if (action === 'pick') {
         const box = card.querySelector('#needDate');
@@ -1491,11 +1493,6 @@
     }
 
     function onClick(event) {
-      // R9-CARD-2: after the document page's own Stop, Resume or Retry its card is drawn as the document stands, until
-      // the person uses it again
-      if (['stop', 'resume', 'retry'].includes(event.target?.closest?.('[data-action]')?.getAttribute?.('data-action'))) {
-        state.fresh = text(view.find?.('[data-date-card]')?.getAttribute?.('data-date-card'));
-      }
       if (onCard(event)) return;
       if (!shown() || !state.slot.contains?.(event.target)) return;
       const button = event.target.closest?.('[data-bulk]');
@@ -1529,7 +1526,6 @@
     function onChange(event) {
       const target = event.target;
       if (target?.id === 'needDate') {  // a card's date box: the card's memory follows it, so a redraw keeps it
-        state.fresh = '';
         const card = target.closest?.('[data-date-card]');
         if (card) state.cards.set(card.getAttribute('data-date-card'), { ...(state.cards.get(card.getAttribute('data-date-card')) || {}), date: text(target.value) });
         return;

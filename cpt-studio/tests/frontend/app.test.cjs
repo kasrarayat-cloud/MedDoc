@@ -11162,3 +11162,57 @@ test('R4 (INT, CB-r5-1-0): once the page leaves, the billing line\'s place is go
     });
   }
 });
+
+// --- refutation 11 (the multi-lens workflow on 6a9d97326) and the lead's D652 (1): while a "Needs your date" card is
+// shown the document page offers no other act (REFUTE-11's R11-CARD-1: the page's own Stop, answered while a date was
+// typed in the card, drew the card anew under the typing, and the next key wrote another date - coded as the person's).
+// Each fails on 6a9d97326; real Chromium sweeps it (tests/test_bulk_layout_browser.py).
+test('D652 (1) (R11-CARD-1): beside a part\'s kept element - the "Needs your date" card - the review column draws no Stop, Resume or Retry; with none there it draws them as the server offers them', () => {
+  const saved = { parts: app.state.parts };
+  try {
+    const held = { ...fixture('encounter-reading.json'), state: 'needs_date' };  // a held file: busy, its Stop offered
+    Object.assign(held.progress, { phase: 'queued', can_stop: true, can_resume: true, can_retry: true });
+    const actions = html => dom(html).all('[data-action]').map(el => el.attr('data-action')).filter(action => ['stop', 'resume', 'retry'].includes(action));
+    app.state.parts = [doc => `<section class="bulk-card" data-date-card="${doc.id}" data-keep="date-card-${doc.id}-1"><h2>Needs your date</h2></section>`];
+    assert.deepEqual(actions(app.reviewColumn(held, {})), [], 'an act drawn beside the card');
+    assert.match(app.reviewColumn(held, {}), /class="progress-panel/, 'control: the progress is drawn, its words with it');
+    app.state.parts = [() => ''];  // no card: the page offers what the server offers
+    assert.deepEqual(actions(app.reviewColumn(held, {})), ['stop']);
+    for (const done of [{ ...held, progress: { ...held.progress, busy: false, phase: 'stopped' } }]) {
+      app.state.parts = [doc => `<section data-date-card="${doc.id}" data-keep="date-card-${doc.id}-2"></section>`];
+      assert.deepEqual(actions(app.reviewColumn(done, {})), [], 'Resume or Retry drawn beside the card');
+      app.state.parts = [() => '<p data-date-card="x">a settled date, no card kept</p>'];
+      assert.deepEqual(actions(app.reviewColumn(done, {})), ['resume', 'retry']);
+    }
+  } finally {
+    Object.assign(app.state, saved);
+  }
+});
+
+test('D652 (1) (R11-CARD-1): an answer of the page\'s Stop, Resume or Retry that finds a card shown - drawn since the press - is a late answer: its read is a poll\'s, told to the parts, drawing nothing; with no card the page draws as before', async () => {
+  for (const shown of [true, false]) {
+    const drawn = { ...fixture('encounter-reading.json'), title: 'Drawn (synthetic)' };
+    const stopped = { ...clone(drawn), title: 'Stopped since (synthetic)', progress: { ...drawn.progress, busy: false, phase: 'stopped', can_stop: false } };
+    const told = [];
+    const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (shown && selector === '[data-keep]' ? fakeElement() : null) });
+    const reads = (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`;
+    await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+      answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${drawn.id}/stop`, status: 200, body: { stopped: 1 } },
+        { match: reads, status: 200, body: stopped }] }, async ({ element }) => {
+      app.state.partNews.push((doc, kind) => told.push([doc ? doc.title : null, kind]));
+      try {
+        Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 95, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+        await app.progressAction('stop', fakeElement());
+        assert.match(element('#toast').textContent, /^Stopping\./, `${shown}: the act's outcome was not said`);
+        if (shown) {
+          assert.equal(column.innerHTML, 'THE CARD', 'the Stop\'s answer drew the page under the card');
+          assert.deepEqual(told, [[stopped.title, '']], 'the card was not told what the read found');
+        } else {
+          assert.notEqual(column.innerHTML, 'THE CARD', 'control: with no card the answer draws the page');
+        }
+      } finally {
+        app.state.partNews.pop();
+      }
+    });
+  }
+});

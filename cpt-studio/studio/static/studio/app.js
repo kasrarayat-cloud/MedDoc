@@ -1705,7 +1705,7 @@ function progressPanel(doc, ui = {}) {
   const headIcon = lookup({ failed: 'close', stopped: 'stop', earlier: 'info' }, phase, 'clock');
   const showAck = ui.ack && ui.ack.id === doc?.id && busy;
   const said = message && message !== failure ? message : '';
-  const buttons = progressButtons(doc, busy, phase);
+  const buttons = ui.still ? '' : progressButtons(doc, busy, phase);
   return `<section class="progress-panel${busy ? ' progress-card' : ''}" data-phase="${phase}" aria-labelledby="progressTitle">`
     + `<div class="progress-head"><span class="progress-icon${animate ? ' is-animated' : ''}">${icon(headIcon)}</span><div class="progress-status" aria-live="polite"><h2 id="progressTitle">${escapeHtml(PHASE_TITLES[phase])}</h2>${said ? `<p class="progress-message">${escapeHtml(said)}</p>` : ''}</div></div>`
     + (showAck ? uploadAck(ui.ack) : '')
@@ -1997,9 +1997,11 @@ function activityLog(doc, ui = {}) {
   }).join('')}</ol></details>`;
 }
 
+// D652 (1): no Stop, Resume or Retry beside a part's kept element, the date card (R11-CARD-1)
 function reviewColumn(doc, ui = {}) {
   const bar = codesOf(doc).length || exportOffered(doc) ? reviewBar(doc) : '';
-  return `${state.parts.map(part => { try { return String(part(doc)); } catch { return ''; } }).join('')}${progressPanel(doc, ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
+  const parts = state.parts.map(part => { try { return String(part(doc)); } catch { return ''; } }).join('');
+  return `${parts}${progressPanel(doc, /\sdata-keep="/.test(parts) ? { ...ui, still: true } : ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
 }
 
 // The whole review page. The right column, the heading and the quoted passages are redrawn on their own after a read
@@ -4628,10 +4630,10 @@ function postDecision(encounter, body) {
   return api(`/api/encounters/${encodeURIComponent(encounter)}/decisions`, { method: 'POST', json: body });
 }
 
-async function afterChange(message) {
+async function afterChange(message, poll = false) {
   toast(message);
   loadSession();
-  await refreshDocument();
+  await refreshDocument({ poll });
 }
 
 // A decision refused because the coding review changed under the page: nothing was recorded, so the page says so and
@@ -5043,7 +5045,7 @@ function progressAction(action, button) {
     setBusy(button, true);
     try {
       await api(`/api/encounters/${encodeURIComponent(state.doc.id)}/${address}`, { method: 'POST', json: {} });
-      await afterChange(done);
+      await afterChange(done, held());  // a card drawn since: a late answer (D643)
     } catch (error) {
       toast(error.message);
       setBusy(button, false);
