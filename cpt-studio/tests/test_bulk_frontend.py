@@ -189,6 +189,13 @@ NAMED_TESTS = (
     'R11-CARD-2 and R11-PAGE-4 (static): every room a read writes in is counted in lines, never in em, so it grows with the text; the drop zone out of use keeps its look at rest under the pointer and a drag',
     # my own attack on repair 11
     "R11A-1 (my own attack, R11-CARD-1's class): a card's answer that lands while the person is on another document's page reads nothing - that page is not its to draw - and the card is drawn as its document stands when they come back",
+    # refutation 12 (repair 12)
+    "R12-CARD-2 (D652 (3)): a card drawn anew while its Code it goes - a route away and back - shows the date being sent, the person's own; a failed answer leaves it in the box, and the next press sends it",
+    "R12-CARD-2: a card drawn anew while its act goes, from a document changed meanwhile, shows the date being sent while it goes - and once it failed, nothing the person typed being there, the card's own suggestion; refused as changed, the date typed is carried into the card drawn anew",
+    "R12-CARD-3 (D643): a card drawn anew while its act goes keeps the room its late words take - given at the press - so the late answer writes words into a room that does not grow",
+    "R12-PAGE-1 and R12-PAGE-4: a held file's words, in its row and on its card, are true of every held file - read again in its turn once reading resumes, coded if its date is settled - and its row's words are no longer than they were before repair 11 (3 lines at the Large font size)",
+    "R12-PAGE-3: the page's own batch with nothing of it left to go on - every file uploaded, stopped by its person, full, its practice closed - is \"the next batch\" while another batch of the person's runs; only a batch that can go on is told it goes on",
+    "R12S-3 and R12-PAGE-2: a batch's Stop that did not reach every file still read or coded says so beside what it stopped - the server's own sentence, never \"nothing is running\"",
 )
 
 
