@@ -2922,8 +2922,9 @@ function setReconnecting(on) {
 
 // Reads can answer out of order (a poll, the read after an act, the read after a download): one that answers after a
 // read asked later than it was shown is older than what the page shows, and changes nothing - nor does its failure.
-// Each read shown draws an open export dialog again (redrawExportDialog).
-async function loadDocument(id, serial, silent, poll = false) {
+// Each read shown draws an open export dialog again (redrawExportDialog). Beside a card, a route's or its own act's alone
+// (R12-CARD-1).
+async function loadDocument(id, serial, silent, poll = false, own = false) {
   clearTimeout(state.poll.timer);
   const read = ++state.reads.asked;
   const older = () => read < state.reads.applied;
@@ -2967,7 +2968,7 @@ async function loadDocument(id, serial, silent, poll = false) {
     if (state.route?.id !== doc?.id) dropRefused(doc);  // I1-16: left before its answers; the route's abort kept it
     return;
   }
-  if (poll && held()) {  // D643: nothing drawn
+  if (silent && !own && held()) {  // D643: nothing drawn
     state.reads.applied = read;
     state.poll.errors = 0;
     state.doc = doc;
@@ -3003,11 +3004,11 @@ function schedulePoll(serial) {
   state.poll.timer = setTimeout(() => loadDocument(id, serial, true, true), delay);
 }
 
-async function refreshDocument({ poll = false } = {}) {
+async function refreshDocument({ poll = false, own = false } = {}) {
   if (state.route?.name !== 'doc') return;
   state.poll.count = 0;
   state.poll.errors = 0;
-  await loadDocument(state.route.id, state.routeSerial, true, poll);
+  await loadDocument(state.route.id, state.routeSerial, true, poll, own);
 }
 
 // the refresh on return to the tab or on reconnecting is a poll: it never counts as the member's activity (B5)
@@ -4658,7 +4659,7 @@ function postDecision(encounter, body) {
 async function afterChange(message) {
   toast(message);
   loadSession();
-  await refreshDocument({ poll: held() });
+  await refreshDocument();
 }
 
 // A decision refused because the coding review changed under the page: nothing was recorded, so the page says so and
@@ -4666,7 +4667,7 @@ async function afterChange(message) {
 async function afterConflict() {
   toast(CHANGED_TEXT);
   loadSession();
-  await refreshDocument({ poll: held() });
+  await refreshDocument();
 }
 
 function submitReview(event) {
@@ -5056,7 +5057,7 @@ function registry() {
     part: (part, news) => {
       if (typeof part === 'function') state.parts.push(part);
       if (typeof news === 'function') state.partNews.push(news);  // D643
-    }, refresh: options => { if (options?.force) state.docKey = ''; return refreshDocument(options); },  // R10A-3
+    }, refresh: options => { if (options?.force) state.docKey = ''; return refreshDocument({ ...options, own: !options?.poll }); },  // R10A-3
   });
 }
 

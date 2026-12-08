@@ -3233,11 +3233,11 @@ test('R11S-2 (D652 (3)): a card drawn anew carries only what the person typed or
   assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '', 'a stopped reading\'s card filled with the old suggestion');
 });
 
-test('R10-CARD-5, restated for one batch at a time: a file held for a paused reading is said held in its row and its card - read again once reading resumes and no other batch of its uploader\'s runs, coded if its date is settled', () => {
+test('R10-CARD-5, restated for the held file\'s turn (R12-PAGE-1, R12-PAGE-4): a file held for a paused reading is said held in its row and its card - read again in its turn once reading resumes, coded if its date is settled', () => {
   const words = date => bulk.entryWords({ id: ID(1), status: 'uploaded' }, new Map([[ID(1), bulk.readRow(row(1, { date }))]]));
-  assert.equal(words({ reason: 'hold' }), 'Held: read again once reading resumes and no other batch of yours runs, coded if its date is settled');
+  assert.equal(words({ reason: 'hold' }), 'Held: read again in its turn once reading resumes, coded if settled');
   const { card } = cardView(() => ({ status: 200, body: { results: [] } }), cardDoc({}, { reason: 'hold', again: false }));
-  assert.ok(card().text.includes('This date is read again by itself once reading dates resumes and no other batch of its uploader\'s is being read or coded, and coding starts if the readings settle it; you can give it now, or choose not to code the file.'), card().text);
+  assert.ok(card().text.includes('This date is read again by itself in its turn once reading dates resumes, and coding starts if the readings settle it; you can give it now, or choose not to code the file.'), card().text);
 });
 
 test('R11-PAGE-2: files chosen while another batch of the person\'s runs, the focus on the chooser - drawn again out of use - lead it on to the part\'s heading, never the page\'s body', async () => {
@@ -3341,4 +3341,145 @@ test('R11A-1 (my own attack, R11-CARD-1\'s class): a card\'s answer that lands w
     view.doc.slot.innerHTML = view.page.cardPart(cardDoc({}, { again: true }));
     if (!late) assert.equal(view.card().querySelector('#needStatus').text, '', 'A\'s card kept from before');
   }
+});
+
+// --- refutation 12 (the multi-lens workflow on 170cbfaf8, main's release 4.2 merged in): the card's act across a route,
+// its late words' room, the held words, and the page's own batch told "the next batch" when nothing of it can go on.
+// Each fails on 170cbfaf8 (bulk.js's blob 29aa14533c1d).
+
+test('R12-CARD-2 (D652 (3)): a card drawn anew while its Code it goes - a route away and back - shows the date being sent, the person\'s own; a failed answer leaves it in the box, and the next press sends it', async () => {
+  for (const end of ['offline', 'refused', 'failed503', 'late']) {
+    const gate = later();
+    let n = 0;
+    const view = cardView(async () => {
+      n += 1;
+      if (n === 1) {
+        await gate.promise;
+        if (end === 'offline') throw new TypeError('Failed to fetch');
+        if (end === 'refused') return { status: 200, body: { results: [{ id: ID(60), outcome: 'refused', error: 'Uploads, and retries of documents not yet charged, are paused.', billing: 'bill_overdue' }] } };
+        return { status: 503, body: { error: 'The service is not available just now.' } };
+      }
+      return { status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } };
+    }, cardDoc());
+    const box = () => view.card().querySelector('#needDate');
+    assert.equal(box().getAttribute('value'), '2026-09-12', 'control: filled with the reading\'s date');
+    box().value = '2026-11-14';  // the person's own date over the suggestion
+    view.page.onChange({ target: box() });
+    view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+    await pause();
+    view.doc.slot.innerHTML = '';  // the person leaves the document's page and comes back while it is sent
+    view.doc.slot.innerHTML = view.page.cardPart(cardDoc());
+    assert.equal(box().getAttribute('value'), '2026-11-14', `${end}: the card drawn anew showed another date than the one being sent`);
+    assert.ok(['button', 'input'].flatMap(selector => view.card().querySelectorAll(selector)).every(el => el.disabled), 'control: out of use while it goes');
+    if (end === 'late') view.timers.at(-1)(); else gate.resolve();
+    await pause();
+    await pause();
+    assert.equal(box().value, '2026-11-14', `${end}: the person's date was dropped once the press failed`);
+    assert.ok(['button', 'input'].flatMap(selector => view.card().querySelectorAll(selector)).every(el => !el.disabled), 'control: in use again');
+    view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });  // the press the page invites
+    await pause();
+    assert.equal(lastSent(view.reg)[0].service_date, '2026-11-14', `${end}: the next press sent the suggestion as the person's choice`);
+  }
+});
+
+test('R12-CARD-2: a card drawn anew while its act goes, from a document changed meanwhile, shows the date being sent while it goes - and once it failed, nothing the person typed being there, the card\'s own suggestion; refused as changed, the date typed is carried into the card drawn anew', async () => {
+  const now = cardDoc({}, { suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } });
+  // nothing typed: the suggestion sent; the document's suggestion changed meanwhile
+  const gate = later();
+  const view = cardView(async () => { await gate.promise; throw new TypeError('Failed to fetch'); }, cardDoc());
+  const box = () => view.card().querySelector('#needDate');
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.deepEqual(lastSent(view.reg), [{ id: ID(60), service_date: '2026-09-12', seen: cardDoc().date_read }]);
+  view.doc.slot.innerHTML = '';
+  view.doc.slot.innerHTML = view.page.cardPart(now);
+  assert.equal(box().getAttribute('value'), '2026-09-12', 'the card drawn anew showed another date than the one being sent');
+  gate.resolve();
+  await pause();
+  await pause();
+  assert.equal(box().value, '2026-09-16', 'a suggestion the person never typed was carried into the card drawn anew');
+  // typed, then refused as changed after a route: the date typed carried into the card the page draws as it now stands
+  const changed = 'It changed since this card was drawn, so nothing was done. Check it again before you act.';
+  const held = later();
+  const typed = cardView(async () => { await held.promise; return { status: 200, body: { results: [{ id: ID(60), outcome: 'refused', reason: 'changed', error: changed }] } }; }, cardDoc());
+  const typedBox = () => typed.card().querySelector('#needDate');
+  typedBox().value = '2026-11-14';
+  typed.page.onChange({ target: typedBox() });
+  typed.page.onClick({ target: typed.card().querySelector('[data-card="code"]') });
+  await pause();
+  typed.doc.slot.innerHTML = '';
+  typed.doc.slot.innerHTML = typed.page.cardPart(cardDoc());
+  held.resolve();
+  await pause();
+  await pause();
+  typed.doc.slot.innerHTML = typed.page.cardPart(now);  // the page draws the document as it now stands (the person's act)
+  assert.equal(typedBox().getAttribute('value'), '2026-11-14', 'the date typed was dropped from the card drawn anew');
+  assert.equal(typed.card().querySelector('#needStatus').text, changed);
+});
+
+test('R12-CARD-3 (D643): a card drawn anew while its act goes keeps the room its late words take - given at the press - so the late answer writes words into a room that does not grow', async () => {
+  const gate = later();
+  const view = cardView(async () => { await gate.promise; return { status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }; }, cardDoc());
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.notEqual(view.card().querySelector('#needStatus').getAttribute('data-wait'), null, 'control: the pressed card has the room');
+  view.doc.slot.innerHTML = '';
+  view.doc.slot.innerHTML = view.page.cardPart(cardDoc());
+  assert.notEqual(view.card().querySelector('#needStatus').getAttribute('data-wait'), null, 'the card drawn anew lost the room its late words take');
+  view.timers.at(-1)();  // no answer within 45 s
+  await pause();
+  assert.match(view.card().querySelector('#needStatus').text, /within 45 seconds/);
+  // a card at rest (no act going) is drawn with no such room
+  const rest = cardView(() => ({ status: 200, body: { results: [] } }), cardDoc());
+  assert.equal(rest.card().querySelector('#needStatus').getAttribute('data-wait'), null);
+});
+
+test('R12-PAGE-1 and R12-PAGE-4: a held file\'s words, in its row and on its card, are true of every held file - read again in its turn once reading resumes, coded if its date is settled - and its row\'s words are no longer than they were before repair 11 (3 lines at the Large font size)', () => {
+  const words = date => bulk.entryWords({ id: ID(1), status: 'uploaded' }, new Map([[ID(1), bulk.readRow(row(1, { date }))]]));
+  const ROW = 'Held: read again in its turn once reading resumes, coded if settled';  // written out
+  assert.equal(words({ reason: 'hold' }), ROW);
+  assert.ok(ROW.length <= 'Held: read again when reading resumes, coded if its date is settled'.length, 'longer than 6a9d97326\'s words, which fit everywhere');
+  assert.ok(!/no other batch/.test(ROW), 'a wait that a file taken over from its card does not have');
+  const { card } = cardView(() => ({ status: 200, body: { results: [] } }), cardDoc({}, { reason: 'hold', again: false }));
+  assert.ok(card().text.includes('This date is read again by itself in its turn once reading dates resumes, and coding starts if the readings settle it; you can give it now, or choose not to code the file.'), card().text);
+  assert.ok(!/no other batch/.test(card().text));
+});
+
+test('R12-PAGE-3: the page\'s own batch with nothing of it left to go on - every file uploaded, stopped by its person, full, its practice closed - is "the next batch" while another batch of the person\'s runs; only a batch that can go on is told it goes on', async () => {
+  const other = { batch: BATCH(94), since: '2026-12-08T01:00:00Z', files: 1, reading: 1, coding: 0, held: 0, total: 1, workspace: WORKSPACE, practice: '' };
+  const cases = { done: [201, 201, 201], stopped: [201, 201, 201], full: [201, 201, 'batch_full'], closed: [201, 201, 'closed'], rest: [201, 201, 429] };
+  for (const [name, answers] of Object.entries(cases)) {
+    let n = 0;
+    let running = null;
+    const { doc, page } = liveView(path => {
+      if (path === bulk.UPLOAD_URL) {
+        const answer = answers[n++];
+        if (answer === 'batch_full') return { status: 409, body: { error: 'A batch takes at most 2 files. Upload the rest as the next batch, once this one has finished.', details: { bulk: 'batch_full' } } };
+        if (answer === 'closed') return { status: 400, body: { error: 'This practice is closed, so no new document can be added. Its documents can still be read.', details: { bulk: 'closed' } } };
+        return answer === 429 ? { status: 429, body: null } : { status: 201, body: { id: ID(n) } };
+      }
+      if (path === bulk.DATES_URL) return { status: 200, body: { results: [{ batch: page.state.ui.batch, outcome: 'refused', reason: 'nothing_to_stop', error: 'Nothing of this batch was being read or coded, and it takes no more files.' }] } };
+      if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([processing(1), processing(2)]);
+      return { status: 200, body: { ...listOf([]).body, running } };
+    });
+    await page.renderView(doc.slot);
+    page.chooseFiles([file('1.pdf'), file('2.pdf'), file('3.pdf')]);
+    page.state.ui.attested = true;
+    await page.upload();
+    if (name === 'stopped') await page.stopReads();
+    running = other;  // another tab starts another batch of the person's
+    await page.refresh(true);
+    const expected = name === 'rest' ? bulk.OWN_WAIT_TEXT : bulk.RUNNING_TEXT;
+    assert.equal(doc.slot.querySelector('#bulkNews').text, expected, `${name}: told the batch goes on`);
+  }
+});
+
+test('R12S-3 and R12-PAGE-2: a batch\'s Stop that did not reach every file still read or coded says so beside what it stopped - the server\'s own sentence, never "nothing is running"', async () => {
+  const more = 'One more of its files is still being read or coded, at a person\'s request on its own page: stop it there.';
+  const fresh = new Map([[ID(1), { outcome: 'stopped', text: 'Stopped.' }]]);
+  const body = { results: [{ id: ID(1), outcome: 'stopped' }, { batch: BATCH(1), outcome: 'refused', reason: 'own_work', error: more }] };
+  assert.equal(bulk.outcomeText('stop', fresh, body), `1 stopped. ${more}`);
+  // reaching none: the server's sentence alone
+  const none = 'Nothing of this batch was stopped, and it takes no more files. 2 of its files are still being read or coded, at a person\'s request on their own pages: stop each there.';
+  assert.equal(bulk.outcomeText('stop', new Map(), { results: [{ batch: BATCH(1), outcome: 'refused', reason: 'own_work', error: none }] }), none);
 });

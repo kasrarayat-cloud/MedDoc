@@ -89,7 +89,9 @@
   const RUNNING_TEXT = 'The next batch can be uploaded once yours is read and coded.';  // R10-PAGE-4: as short as the others
   // the page's own batch, or the one it keeps, a file of it uploaded, waiting for another batch of the person's (R11-PAGE-3)
   const OWN_WAIT_TEXT = 'This batch goes on once your other batch is read and coded.';
-  const waitText = m => ([...m.entries, ...(m.restored?.files.values() || [])].some(item => item.status === 'uploaded') ? OWN_WAIT_TEXT : RUNNING_TEXT);
+  // (R12-PAGE-3: while some of it can go on)
+  const waitText = m => ([...m.entries, ...(m.restored?.files.values() || [])].some(item => item.status === 'uploaded')
+    && (m.busy || m.restored || ['retry', 'again'].some(action => batchUse({ ...m, running: null }, action))) ? OWN_WAIT_TEXT : RUNNING_TEXT);
   const NOT_ATTESTED = 'Confirm that the documents are synthetic first.';
   const NONE_CHOSEN = 'Choose the PDF files to upload first.';
   const ALREADY_TEXT = 'Already uploaded in this batch.';
@@ -136,8 +138,8 @@
     billing: 'The date was read, but coding could not start for billing. Code it once billing allows it.',
     not_started: 'The date was read, but coding could not start. Code it to start coding.',
     // a held date is read again by itself once reading resumes, and coding then starts with no one's word if the
-    // readings settle it: said so (REFUTE-4's R4-MONEY-1) - one batch of a person's at a time (repair 11's release)
-    hold: 'This date is read again by itself once reading dates resumes and no other batch of its uploader\'s is being read or coded, and coding starts if the readings settle it; you can give it now, or choose not to code the file.',
+    // readings settle it: said so (REFUTE-4's R4-MONEY-1) - in its turn (R12-PAGE-4)
+    hold: 'This date is read again by itself in its turn once reading dates resumes, and coding starts if the readings settle it; you can give it now, or choose not to code the file.',
     // a closed practice's: nothing reads it again there (REFUTE-8's R8-READS-4)
     closed: 'This practice is closed, so no coding can be started. Its documents can still be read.',
     unknown: 'A reading of this date was sent, but whether it was answered is not known.',
@@ -339,6 +341,9 @@
   // A file's name as the server titles its document: without its last extension, 160 characters at most (api.py)
   const stem = name => text(name).replace(/\.[^.]*$/, '').slice(0, 160);
 
+  // a card's box filled with: not a stopped reading's (R7-MONEY-1)
+  const filledDate = read => (!['stopped', 'closed'].includes(text(read?.reason)) && isObject(read?.suggested) && dayText(read.suggested.date) ? read.suggested.date : '');
+
   // what of a waiting document its card is drawn from (D643)
   const cardShape = doc => JSON.stringify([doc?.state, doc?.permissions?.can_review, doc?.date_read]);  // the server's seen too
 
@@ -413,8 +418,8 @@
     not_uploaded: 'Not uploaded' };
   // R9-PAGE-6: a file the person stopped is said stopped, never as if it waited for the date that codes it
   const WAITING_WORDS = { stopped: 'Stopped: open it to read it again or give its date', closed: 'Not coded: this practice is closed',
-    // R10-CARD-5 (R4-MONEY-1); one batch of a person's at a time (repair 11's release)
-    hold: 'Held: read again once reading resumes and no other batch of yours runs, coded if its date is settled' };
+    // R10-CARD-5 (R4-MONEY-1); in its turn (R12-PAGE-4), short (R12-PAGE-1)
+    hold: 'Held: read again in its turn once reading resumes, coded if settled' };
 
   // A file's state in a few words, shown whole in a place whose size never changes (D626 (A), D629 (10), (11)): its
   // document's state and date - one whose date waits for a person is given it on its own page - or why it was not
@@ -717,7 +722,7 @@
     const offer = reason === 'stopped' && pick ? [pick] : [];
     const chips = [...offer, ...found].map(item => ({ date: item.date,
       words: `${READS[item.read] ? `${READS[item.read]}: ` : ''}${dayText(item.date)}, “${text(item.quote)}”${text(item.event) ? ` (the pages say: ${text(item.event)}${item.this_encounter === false ? ', not the visit of this note' : ''})` : ''}` }));
-    const filled = typeof memo.date === 'string' ? memo.date : (pick && reason !== 'stopped' ? pick.date : '');
+    const filled = memo.busy && typeof memo.sent === 'string' ? memo.sent : typeof memo.date === 'string' ? memo.date : filledDate(read);  // (R12-CARD-2)
     const off = memo.busy ? ' disabled' : '';
     const again = open && read.again === true;
     const keep = Number.isInteger(memo.keep) ? ` data-keep="date-card-${escapeHtml(doc.id)}-${memo.keep}"` : '';
@@ -729,7 +734,7 @@
       + (open ? `<label class="bulk-card-date"><span>Date of service</span><input type="date" id="needDate" value="${escapeHtml(filled)}"${off}></label>` : '')
       + `<div class="bulk-actions">${open ? `<button type="button" class="button primary" id="needCode" data-card="code"${off}>Code it</button>` : ''}<button type="button" class="button secondary" id="needSkip" data-card="skip"${off}>Don't code it</button>`
       + (again ? `<button type="button" class="button secondary" id="needAgain" data-card="again"${off}>Read again</button>` : '') + '</div>'
-      + `<p class="bulk-card-status" id="needStatus" role="status" tabindex="-1">${escapeHtml(text(memo.status))}</p>`
+      + `<p class="bulk-card-status" id="needStatus" role="status" tabindex="-1"${memo.busy ? ' data-wait' : ''}>${escapeHtml(text(memo.status))}</p>`
       + `<p class="bulk-card-news" id="needNews" role="status">${escapeHtml(text(memo.news))}</p></section>`;
   }
 
@@ -1412,8 +1417,8 @@
       // R9-CARD-2, R9-CARD-4: drawn anew after the person's act, what they typed comes with it - and what the card said,
       // after its own act
       const fresh = { drawn: doc, keep: state.keeps, ...(carry ? { date: memo?.date, status: memo?.ended ? memo.status : '' } : {}),
-        // D652 (1): its act in flight keeps it out of use, drawn anew after a route too (R11-CARD-1)
-        ...(memo?.busy ? { busy: true, status: memo.status } : {}) };
+        // D652 (1): its act in flight keeps it out of use, drawn anew after a route too (R11-CARD-1), its date (R12-CARD-2)
+        ...(memo?.busy ? { busy: true, status: memo.status, sent: memo.sent, date: memo.date } : {}) };
       state.cards.set(id, fresh);
       return cardMarkup(doc, fresh);
     }
@@ -1443,14 +1448,18 @@
       if (controls().includes(active())) card.querySelector('#needStatus')?.focus?.({ preventScroll: true });
       // D643: the room its late words take, given at the press
       card.querySelector('#needStatus')?.setAttribute?.('data-wait', '');
+      memo.sent = kind === 'code' ? date : undefined;
       memo.busy = true;
       for (const el of controls()) el.disabled = true;
       tell(ACTS[kind].sending);
       const answer = await within(state.registry.api(DATES_URL, { method: 'POST', json: { items } }), ACT_MS);
-      for (const each of memos()) each.busy = false;
+      for (const each of memos()) Object.assign(each, { busy: false, sent: undefined });
       const result = answer.status === 200 ? readResults(answer.body).get(id) : null;
       tell(answer.status === 200 ? (result ? result.text : UNKNOWN_TEXT) : failureText(kind, answer));
       for (const el of controls()) el.disabled = false;
+      // (R12-CARD-2)
+      const rest = state.cards.get(id), restBox = now().querySelector?.('#needDate');
+      if (now() !== card && restBox && typeof rest?.date !== 'string') restBox.value = filledDate(rest?.drawn?.date_read);
       // its document read again only while the page shows the card: another document's page is not its to draw (R11A-1)
       const here = Boolean(view.find?.(`[data-date-card="${id}"]`)) && typeof state.registry.refresh === 'function';
       if (result && (result.outcome !== 'refused' || result.changed)) for (const each of memos()) each.ended = true;

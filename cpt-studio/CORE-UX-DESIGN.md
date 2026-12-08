@@ -141,8 +141,10 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   one it keeps, goes on (R10-PAGE-6) - files chosen or dropped then are each named with why, and a press then is said
   (R10-PAGE-1, R10-PAGE-2); the status place's news line says one fixed sentence ("The next batch can be uploaded once
   yours is read and coded." - as short as the line's other sentences, so it fits its two lines at every font size:
-  R10-PAGE-4 - or, for the page's own batch or the one it keeps, a file of it uploaded, "This batch goes on once your
-  other batch is read and coded.", said too at a press on its files, and a kept batch is offered to go on "once no other
+  R10-PAGE-4 - or, for the page's own batch or the one it keeps, a file of it uploaded and some of it left to go on (kept,
+  or its Try again or Upload these again held back by that alone), "This batch goes on once your other batch is read and
+  coded.", said too at a press on its files - one finished, stopped, full or of a closed practice is the next batch's
+  sentence: REFUTE-12's R12-PAGE-3 - and a kept batch is offered to go on "once no other
   batch of yours is being read or coded": REFUTE-11's R11-PAGE-3; the drop zone out of use keeps its look at rest under
   the pointer and a drag, R11-PAGE-4, and a choice that draws the chooser out of use leads the focus to its heading,
   R11-PAGE-2); the page reads every 5 s meanwhile, and once it has finished they are in use again and the sentence goes -
@@ -173,7 +175,13 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   only while it can act, then its rows - and `#bulkGoing`): Stop after this file (`[data-bulk=stop]`) is in use while
   the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being read,
   coded, or held for a paused reading as its batch's own work (never what a person asked of one file since: that file's
-  own Stop reaches it), and says how many it stopped and what it could not. The status place's foot holds
+  own Stop reaches it), and says how many it stopped and what it could not - and how many of its files are read or coded
+  at a person's request on their own pages, each stopped there (REFUTE-12's R12S-3, R12-PAGE-2: "Nothing of this batch was
+  being read or coded" was said of them). A file held for a paused reading says so in its row and its card - read again
+  by itself in its turn once reading resumes (its batch's own once no other batch of its person's runs and no newer one
+  may still be sent; one a person took over from its card at once - REFUTE-12's R12-PAGE-4, R12S-1), coded if its date
+  is settled - its row's words no longer than they were before repair 11, so its three lines hold them at Chrome's Large
+  font size (R12-PAGE-1). The status place's foot holds
   the last act's outcome whole (`#bulkStatus`: only an act writes it), a read's news in a line of its own (`#bulkNews`:
   one short sentence, written only when it changed), how many of the practice's files wait for a person's date
   (`#bulkNeed`: the way to the documents list showing just those, at its Need your date status) and Show the new list
@@ -225,8 +233,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   meets the server's own answer; a page drawn anew draws the document as it stands. While the card is shown the page
   offers no other act (the lead's D652 (1); REFUTE-11's R11-CARD-1): no Stop, Resume or Retry is drawn beside it - Don't
   code it is a held file's stop - and an answer of one pressed before the card was drawn is read as a poll's, drawing
-  nothing; a card's act in flight keeps the card out of use, with its words, wherever the page draws it anew (a route
-  away and back). A card drawn anew carries only what the person typed or picked - never the reading's date its box was
+  nothing; no read draws the page beside a card but a route's and the card's own act's, whoever asks it (REFUTE-12's
+  R12-CARD-1: a file made on another document, its read no poll, drew the page under the typing); a card's act in flight
+  keeps the card out of use, with its words, wherever the page draws it anew (a route away and back) - its box showing
+  the date being sent and the person's own date kept, and the room its late words take (REFUTE-12's R12-CARD-2,
+  R12-CARD-3). A card drawn anew carries only what the person typed or picked - never the reading's date its box was
   filled with (D652 (3); R11S-2). Every place a read or a late answer writes in keeps its room in lines (lh), so the room
   grows with the text at any minimum font size (R11-CARD-2). One document at a time, never a
   list: the documents list filters to them (Need your date). These hooks are drawn
