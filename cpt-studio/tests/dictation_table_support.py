@@ -1,0 +1,117 @@
+"""Table sections' test support (lane B's B1; BUILD-PLAN 3.1-3.4; the lead's D777). Not a test module: the suite tool
+runs tests/test_*.py only. Synthetic only: template words and a made-up dictation, no patient.
+
+- table_data(): a made-up template of format `dictation-template@4`, vein.duplex@2's released data made over - never
+  a released or offered template (the build's own table content is vein.duplex@3, T9): its id `vein.duplex_tables` at
+  version 1, every section given `table_columns` ([] unless a table), Superficial veins and Perforator veins tables of
+  three columns each (BUILD-PLAN 3.2's columns), their cues naming the columns in the order to say them.
+- table_template(): that data validated and built as the library builds a released template's record.
+- TABLE_SEGMENTS and table_answer(): a made-up confirmed transcript and a note writer's answer for it holding `tables` -
+  two superficial rows, one perforator row, the superficial section's own sentence after its table (BP-6), a filler
+  set aside; every word of a row in one of its cells (D777's partition rule), each cell's sources its own words.
+"""
+from __future__ import annotations
+
+import copy
+
+from dictation import library
+
+FORMAT_4 = 'dictation-template@4'  # written out: the format's tests read its name, never only the module's constant
+CATEGORY = 'vascular-surgery-vein'
+TABLE_ID = 'vein.duplex_tables'
+# each table's columns (key, title), in order; the tables in the template's print order
+SUPERFICIAL = [('vein', 'Vein and segment'), ('diameter', 'Diameter'), ('reflux', 'Reflux')]
+PERFORATORS = [('perforator', 'Perforator and site'), ('diameter', 'Diameter'), ('reflux', 'Reflux')]
+TABLES = {'superficial': SUPERFICIAL, 'perforators': PERFORATORS}
+CUES = {'superficial': 'By leg: each vein and segment, then its diameter, then its reflux.',
+        'perforators': 'Each refluxing perforator: its site, then its diameter, then its reflux.'}
+
+
+def table_data() -> dict:
+    """The @4 fixture's data, fresh each call (see the module)."""
+    data = copy.deepcopy(library.load('vein.duplex', 2).as_data())
+    data.update(schema=FORMAT_4, id=TABLE_ID, version=1, title='Venous duplex tables',
+                print_title='Venous Duplex Tables Report')
+    for section in data['sections']:
+        columns = TABLES.get(section['key'], ())
+        section['table_columns'] = [{'key': key, 'title': title} for key, title in columns]
+        if columns:
+            section['shape'] = 'table'
+            section['speak'] = CUES[section['key']]
+    return data
+
+
+def table_template(data=None):
+    """``data`` (table_data() by default) validated and built into its record, as the loader builds a released one."""
+    data = table_data() if data is None else data
+    library.validate(data)
+    return library.build(data, library.sha256_hex(library.canonical(data)))
+
+
+def other_ids(template) -> list:
+    """The ids the note writer is told of for ``template`` in CATEGORY (its better_template's enum less '')."""
+    return [other.id for other in library.other_templates(template, CATEGORY)]
+
+
+# A made-up confirmed transcript under the fixture (S1..S7): the study, the deep veins (a filler first), two superficial
+# rows, a superficial sentence that is no row's values, a perforator row, an impression.
+TABLE_SEGMENTS = (
+    'Venous duplex of the right leg for reflux.',
+    'Um, the common femoral and femoral veins are compressible with no reflux.',
+    'Great saphenous vein at the junction six millimeters with reflux of two seconds.',
+    'Mid thigh five millimeters no reflux.',
+    'The small saphenous vein is not dilated.',
+    'Perforator at the mid calf three millimeters with reflux.',
+    'Reflux in the great saphenous vein.',
+)
+
+
+def source(segment, words=''):
+    return {'segment': segment, 'words': words}
+
+
+def sentence(segment, words=''):
+    return {'text': words or 'writer text', 'sources': [source(segment, words)]}
+
+
+def cell(column, segment, words):
+    return {'column': column, 'text': words, 'sources': [source(segment, words)]}
+
+
+def fact(key, status, *sources):
+    return {'fact': key, 'item': 0, 'status': status, 'sources': [source(*pair) for pair in sources],
+            'missing': '' if status == 'dictated' else 'Not said in this dictation.'}
+
+
+def table_answer(**changes) -> dict:
+    """The writer's raw answer for TABLE_SEGMENTS under table_template(): a fresh copy, ``changes`` replacing its keys."""
+    answer = {
+        'template_fit': {'fits': True, 'better_template': '', 'why': ''},
+        'sections': [
+            {'section': 'study', 'items': [{'sentences': [sentence('S1')]}]},
+            {'section': 'deep', 'items': [{'sentences': [
+                sentence('S2', 'the common femoral and femoral veins are compressible with no reflux.')]}]},
+            {'section': 'superficial', 'items': [{'sentences': [sentence('S5')]}]},
+            {'section': 'impression', 'items': [{'sentences': [sentence('S7')]}]},
+        ],
+        'facts': [fact('legs', 'dictated', ('S1', 'right leg')), fact('extent', 'not_dictated'),
+                  fact('reflux_position', 'not_dictated'),
+                  fact('reflux_times', 'dictated', ('S3', 'reflux of two seconds.')),
+                  fact('diameters', 'dictated', ('S3', 'six millimeters')), fact('clot_notified', 'not_dictated')],
+        'set_aside': [{'segment': 'S2', 'words': 'Um,', 'why': 'filler', 'kept_as': []}],
+        'tables': {
+            'superficial': {'rows': [
+                {'cells': [cell('vein', 'S3', 'Great saphenous vein at the junction'),
+                           cell('diameter', 'S3', 'six millimeters'),
+                           cell('reflux', 'S3', 'with reflux of two seconds.')]},
+                {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
+                           cell('reflux', 'S4', 'no reflux.')]},
+            ]},
+            'perforators': {'rows': [
+                {'cells': [cell('perforator', 'S6', 'Perforator at the mid calf'),
+                           cell('diameter', 'S6', 'three millimeters'), cell('reflux', 'S6', 'with reflux.')]},
+            ]},
+        },
+    }
+    answer.update(copy.deepcopy(changes))
+    return copy.deepcopy(answer)

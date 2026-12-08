@@ -5,6 +5,10 @@ a v1.1 feature (tidy, by_organ, alt_titles, fixed_text, a part field, a letter),
 screen's six, a released file edited in place, a ledger row changed, and anything Dictation's library loads or checks at
 import (D-DB-18: no Django system check; a broken file fails here, in CI, and inside Dictation at first use).
 
+Format @4's table sections (the lead's D777; lane B's BUILD-PLAN 3.1), tested with a made-up @4 fixture
+(tests/dictation_table_support.py): it loads with its columns; each rule of a table broken once is refused with its own
+reason; and @1, @2 and @3 still refuse a table and its columns with DS-D-17's words.
+
 The pinned rows (RELEASED) are the released files' identities. A failure there is the alarm working: a released file is
 never edited (SPEC 3.7, D4 R9), so a changed template is a new version with its own row, never a re-pin of these.
 """
@@ -28,6 +32,7 @@ from django.test import SimpleTestCase
 
 from dictation import library
 from tests import dictation_support as ds
+from tests import dictation_table_support as tables
 
 # The released templates (LEDGER.json): the sha256 of each one's canonical JSON, of its file's bytes, and its date.
 RELEASED = {
@@ -494,7 +499,7 @@ class TheValidatorRefusesTests(LibraryCase):
             'mode': (lambda d: d['sections'][0].update(mode='loose'), 'mode is'),
             'fact kind': (lambda d: d['facts'][0].update(kind='billing'), 'kind is'),
             'fact scope': (lambda d: d['facts'][0].update(scope='specimen'), 'scope is'),
-            'schema': (lambda d: d.update(schema='dictation-template@4'), 'schema is not'),
+            'schema': (lambda d: d.update(schema='dictation-template@5'), 'schema is not'),
             'id': (lambda d: d.update(id='Colonoscopy'), 'id is not of the form'),
             'version zero': (lambda d: d.update(version=0), 'version is not a whole number'),
             'version true': (lambda d: d.update(version=True), 'version is not a whole number'),
@@ -690,3 +695,153 @@ class InsideDictationOnlyTests(LibraryCase):
         data = first.as_data()
         data['sections'].clear()
         self.assertEqual(len(library.load('gi.colonoscopy', 1).as_data()['sections']), 14)
+
+
+class TheTableFormatTests(LibraryCase):
+    """Format @4 (BUILD-PLAN 3.1; the lead's D777: DS-D-17 superseded for @4 only, a cell being a sentence): a template
+    with table sections loads with its columns; each rule of a table broken once, from a valid @4 fixture, is refused
+    with its own reason; and @1, @2 and @3 still refuse a table and its columns with DS-D-17's words."""
+
+    def accepted(self, data):
+        try:
+            library.validate(data)
+        except library.TemplateRefused as refused:
+            self.fail(f'refused: {refused.reason}')
+
+    def test_the_table_fixture_base_is_valid(self):
+        self.accepted(tables.table_data())  # the control: every case below breaks exactly one rule of it
+
+    def test_a_format_4_template_with_two_tables_loads_with_its_columns(self):
+        data = tables.table_data()
+        self.accepted(data)
+        raw = (json.dumps(data, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
+        template = library.parse(raw, specialty='vascular-surgery-vein', file_name=f'{tables.TABLE_ID}@1.json')
+        self.assertEqual((template.format, template.ref), (tables.FORMAT_4, f'{tables.TABLE_ID}@1'))
+        self.assertEqual(template.sha256, library.sha256_hex(library.canonical(data)))
+        self.assertEqual(template.as_data(), data)
+        for key, columns in tables.TABLES.items():
+            section = template.section(key)
+            self.assertEqual(section.shape, 'table')
+            self.assertIsInstance(section.table_columns, tuple)
+            self.assertEqual([(column.key, column.title) for column in section.table_columns], columns)
+        self.assertEqual(template.section('superficial').table_columns[0],
+                         library.Column(key='vein', title='Vein and segment'))
+        for key in ('study', 'deep', 'impression', 'additional'):  # paragraphs and numbered sections have none
+            self.assertEqual(template.section(key).table_columns, ())
+        # @4 is @3 and its tables: each fact keeps its one-click answers, the template its clinician label
+        self.assertEqual([fact.answers for fact in template.facts], [tuple(fact['answers']) for fact in data['facts']])
+        self.assertEqual(template.clinician_label, data['clinician_label'])
+        library.validate(template.as_data())
+
+    def test_no_released_template_has_a_table_or_a_column(self):
+        for ref in RELEASED:
+            template = library.load(ref.split('@')[0], int(ref.split('@')[1]))
+            with self.subTest(template=ref):
+                self.assertNotEqual(template.format, tables.FORMAT_4)
+                for section in template.sections:
+                    self.assertEqual(section.table_columns, ())
+                    self.assertIn(section.shape, ('paragraphs', 'numbered'))
+
+    def test_each_rule_of_a_table_broken_once_is_refused_with_its_own_reason(self):
+        def section(data, key):
+            return next(entry for entry in data['sections'] if entry['key'] == key)
+
+        def columns(data, key='superficial'):
+            return section(data, key)['table_columns']
+
+        def title(data, text, key='superficial'):
+            columns(data, key)[1]['title'] = text
+
+        def fact(data, key):
+            return next(entry for entry in data['facts'] if entry['key'] == key)
+
+        def rename(data, old, new):  # a section's key, and every fact naming it
+            section(data, old)['key'] = new
+            for fact in data['facts']:
+                if fact['section'] == old:
+                    fact['section'] = new
+
+        cases = {
+            'a table of no column': (lambda d: columns(d).clear(),
+                                     'table_columns holds 0: a table has 2 to 5 columns'),
+            'a table of one column': (lambda d: columns(d).__delitem__(slice(1, None)),
+                                      'table_columns holds 1: a table has 2 to 5 columns'),
+            'a table of six columns': (lambda d: columns(d).extend(
+                {'key': key, 'title': key.capitalize()} for key in ('site', 'depth', 'flow')),
+                'table_columns holds 6: a table has 2 to 5 columns'),
+            'columns on a paragraphs section': (lambda d: section(d, 'deep').update(
+                table_columns=[{'key': 'vein', 'title': 'Vein'}, {'key': 'clot', 'title': 'Clot'}]),
+                'and its shape is paragraphs: only a table section has columns'),
+            'columns on a numbered section': (lambda d: section(d, 'impression').update(
+                table_columns=[{'key': 'vein', 'title': 'Vein'}, {'key': 'clot', 'title': 'Clot'}]),
+                'and its shape is numbered: only a table section has columns'),
+            'a repeated column key': (lambda d: columns(d)[2].update(key='diameter'),
+                                      "two columns of sections[4] have the key 'diameter'"),
+            'a repeated column title': (lambda d: columns(d)[2].update(title='Diameter'),
+                                        'two columns of sections[4] have one title'),
+            'a column title with a digit': (lambda d: title(d, 'Diameter 2'),
+                                            'holds a digit: a fixed line names, it never counts or measures'),
+            'a column title with a colon': (lambda d: title(d, 'Diameter: mm'), 'holds a colon: a fixed line names'),
+            'a column title ending as a sentence': (lambda d: title(d, 'Diameter.'), 'ends as a sentence'),
+            'a column title over its limit': (lambda d: title(d, 'D' + 'i' * 30), 'longer than 30 characters'),
+            'a column title holding the field separator': (lambda d: title(d, 'Diameter | Reflux'),
+                                                           "the character '|'"),
+            'an empty column title': (lambda d: title(d, ''), 'title is empty'),
+            'a column key in capitals': (lambda d: columns(d)[1].update(key='Diameter'),
+                                         'is not a key of lowercase letters and underscores'),
+            'an empty column key': (lambda d: columns(d)[1].update(key=''), 'key is empty'),
+            'a column with an unknown key': (lambda d: columns(d)[1].update(width='wide'), "unknown key 'width'"),
+            'a column without its title': (lambda d: columns(d)[1].pop('title'), "lacks the key 'title'"),
+            'a column that is a name alone': (lambda d: columns(d).__setitem__(1, 'Diameter'), 'is not an object'),
+            'columns that are not a list': (lambda d: section(d, 'superficial').update(table_columns='Vein, Diameter'),
+                                            'table_columns is not a list of columns'),
+            'a table section without its columns key': (lambda d: section(d, 'superficial').pop('table_columns'),
+                                                        "lacks the key 'table_columns'"),
+            'a paragraphs section without its columns key': (lambda d: section(d, 'deep').pop('table_columns'),
+                                                             "lacks the key 'table_columns'"),
+            'a shape outside the set': (lambda d: section(d, 'superficial').update(shape='grid'),
+                                        'outside paragraphs, numbered, table'),
+            'a finding fact in a table section': (lambda d: fact(d, 'diameters').update(scope='finding'),
+                                                  'a finding fact outside a numbered section'),
+            'a table key the request never carries': (lambda d: rename(d, 'superficial', 'tools'),
+                                                       "key 'tools' is a key the note writer's request never carries"),
+        }
+        for name, (change, fragment) in cases.items():
+            with self.subTest(case=name):
+                data = tables.table_data()
+                change(data)
+                self.refused(data, fragment)
+
+    def test_the_bounds_and_the_limit_are_accepted_at_their_edge(self):
+        data = tables.table_data()
+        columns = next(s for s in data['sections'] if s['key'] == 'superficial')['table_columns']
+        columns.pop()
+        self.accepted(data)  # two columns
+        columns.extend({'key': key, 'title': title} for key, title in (('reflux', 'Reflux'), ('site', 'Site'),
+                                                                        ('flow', 'Flow')))
+        self.accepted(data)  # five columns
+        columns[1]['title'] = 'D' + 'i' * 29
+        self.accepted(data)  # a title of thirty characters
+        data = tables.table_data()
+        renamed = next(s for s in data['sections'] if s['key'] == 'deep')
+        renamed['key'] = 'tools'
+        self.accepted(data)  # a forbidden key names no table in a paragraphs section: it is only an enum value there
+
+    def test_formats_1_to_3_still_refuse_a_table_and_its_columns_with_ds_d_17s_words(self):
+        for ref, schema in (('gi.colonoscopy@1', 'dictation-template@1'), ('general.consultation@1',
+                                                                          'dictation-template@2'),
+                            ('vein.duplex@2', 'dictation-template@3')):
+            base = library.load(ref.split('@')[0], int(ref.split('@')[1])).as_data()
+            self.assertEqual(base['schema'], schema)
+            with self.subTest(template=ref):
+                library.validate(copy.deepcopy(base))  # the control
+                data = copy.deepcopy(base)
+                data['sections'][1]['shape'] = 'table'
+                self.refused(data, 'shape table: no table sections in v1 (DS-D-17)')
+                data = copy.deepcopy(base)
+                data['sections'][1]['table_columns'] = [{'key': 'vein', 'title': 'Vein'}, {'key': 'size',
+                                                                                            'title': 'Size'}]
+                self.refused(data, 'table sections are not in v1 (DS-D-17)')
+                data = copy.deepcopy(base)
+                data['sections'][1]['table_columns'] = []  # @4's key, even empty, is no @1-@3 key
+                self.refused(data, 'table sections are not in v1 (DS-D-17)')
