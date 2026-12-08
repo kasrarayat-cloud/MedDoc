@@ -266,29 +266,23 @@ class ARowIsNeverComposedWithTwoCellsAColumnTests(SimpleTestCase):
         self.assertEqual(refused.exception.reason, 'composition')
 
 
-class TheWalkHoldsOneCellAColumnTests(sign_path.TableSignPathTests):
-    """CELL-1 through every real lane (lane T's stage over the replayed answer, lane A's detail, the shipped page under
-    node, lane N's checks and sign, lane R's files and the hand-off): the "no" given to row 2's Reflux as a cell of its
-    own is drawn as ONE cell with one Edit and one Delete, listed as joined, and nothing signs while it stands - a Sign
-    made by hand is refused; once he types both rows' reflux as dictated, the note signs as he typed them. On B1 the
-    walk signed "Reflux: reflux." and "Reflux: no reflux of two seconds." with nothing to act on."""
+class ReplayedTableWalk(sign_path.TableSignPathTests):
+    """TableSignPathTests' walk (every lane real) over this class's own replayed answer RAW for TEXTS in vein.duplex@3,
+    written by lane T's stage; its inherited walks are not run again here."""
     test_a_replayed_table_note_is_signed_shown_coded_and_printed_byte_for_byte = None
     test_t8_a_value_drawn_under_another_column_is_never_signed = None
-    RAW = answer([copy.deepcopy(OneCellAColumnTests.ROW_1),
-                  {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
-                             cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of two seconds.')]}])
+    RAW, TEXTS = None, TEXTS
 
     def replayed(self, name):
-        """The dictation in review: RAW replayed for TEXTS in vein.duplex@3, written by lane T's stage."""
         template = library.load(*self.TEMPLATE)
         dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING, template_id=template.id,
                                  template_version=template.version, now=sign_path.NOW)
         dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
         dictation.refresh_from_db()
-        text = ' '.join(TEXTS)
+        text = ' '.join(self.TEXTS)
         transcript = dm.TranscriptVersion.objects.create(
             dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=self.user,
-            segments=[{'label': f'S{index}', 'text': each} for index, each in enumerate(TEXTS, 1)])
+            segments=[{'label': f'S{index}', 'text': each} for index, each in enumerate(self.TEXTS, 1)])
         request = note_request.for_draft(dictation, transcript, template)
         message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
                    'model': note_request.NOTE_MODEL,
@@ -301,6 +295,37 @@ class TheWalkHoldsOneCellAColumnTests(sign_path.TableSignPathTests):
         dictation.refresh_from_db()
         self.assertEqual(dictation.state, dm.Dictation.REVIEW)
         return dictation, template
+
+    def row_lines_of(self, review, section='superficial'):
+        return [line for line in review['lines'] if line['kind'] == 'row' and line['section'] == section]
+
+    def sent(self, dictation, request):
+        response = self.send(request)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return self.detail(dictation)
+
+    def signed_rows(self, dictation, detail, page, contradicted=None):
+        """Every other open part resolved by the page's own clicks, the rows checked, the page's own Sign: the signed
+        text's row lines and the Word file's first table read back from the download."""
+        detail, page, _acts = self.resolve(dictation)
+        detail, page = self.checked(dictation, detail, page, contradicted)
+        self.assertTrue(page['count']['signable'])
+        response = self.send(self.click(detail, {'action': 'sign-go'}))
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        signed = dm.NoteSignature.objects.get(dictation=dictation).text
+        word = [part for part in self.word_paragraphs(self.downloaded(dictation, 'docx')) if isinstance(part, list)]
+        return [line for line in signed.split('\n') if line.startswith('Vein and segment')], word[0]
+
+
+class TheWalkHoldsOneCellAColumnTests(ReplayedTableWalk):
+    """CELL-1 through every real lane (lane T's stage over the replayed answer, lane A's detail, the shipped page under
+    node, lane N's checks and sign, lane R's files and the hand-off): the "no" given to row 2's Reflux as a cell of its
+    own is drawn as ONE cell with one Edit, one Delete and one Move, listed as joined, and nothing signs while it stands - a Sign
+    made by hand is refused; once he types both rows' reflux as dictated, the note signs as he typed them. On B1 the
+    walk signed "Reflux: reflux." and "Reflux: no reflux of two seconds." with nothing to act on."""
+    RAW = answer([copy.deepcopy(OneCellAColumnTests.ROW_1),
+                  {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
+                             cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of two seconds.')]}])
 
     def reflux_cell(self, review, row_number):
         rows = [line for line in review['lines'] if line['kind'] == 'row' and line['section'] == 'superficial']
@@ -318,7 +343,8 @@ class TheWalkHoldsOneCellAColumnTests(sign_path.TableSignPathTests):
         sentence_id = reflux['sentences'][0]['id']
         self.assertEqual(items[f'n15:{sentence_id}']['label'], 'Joined from two places in your dictation')
         acts = [button['dataset'] for button in page['buttons'] if button['dataset'].get('sentence') == sentence_id]
-        self.assertEqual(sorted(each['action'] for each in acts), ['delete-sentence', 'edit-sentence'])
+        self.assertEqual(sorted(each['action'] for each in acts), ['delete-sentence', 'edit-sentence', 'move-words'],
+                         'one cell: one Edit, one Delete, one Move')
         self.assertFalse(page['count']['signable'])
         by_hand = {'url': f'/api/dictations/{dictation.pk}/sign', 'method': 'POST',
                    'headers': {'Accept': 'application/json', sign_path.client_contract.HEADER:
@@ -342,3 +368,280 @@ class TheWalkHoldsOneCellAColumnTests(sign_path.TableSignPathTests):
                       'reflux.\n', signed)
         self.assertIn('\nVein and segment: Mid thigh; Diameter: five millimeters; Reflux: reflux of two seconds.\n',
                       signed)
+
+
+# --- LOSS-1 and CELL-2 (MEDIUM, one class): every table value can be put into its own cell ---------------------------
+
+def table_session(superficial=None, perforators=None, *, sections=None):
+    """The made-up table draft (tests/dictation_table_support.py: TABLE_SEGMENTS, vein.duplex@3's tables) with the rows
+    given (each a list of cells); the fixture's own rows where None."""
+    fixture = tables.table_answer()
+    raw = tables.table_answer(tables={
+        'superficial': {'rows': [{'cells': cells} for cells in superficial]} if superficial is not None
+        else fixture['tables']['superficial'],
+        'perforators': {'rows': [{'cells': cells} for cells in perforators]} if perforators is not None
+        else fixture['tables']['perforators']})
+    if sections is not None:
+        raw['sections'] = sections
+    return tables.TableSession(raw)
+
+
+ROW_1_CELLS = [cell('vein', 'S3', 'Great saphenous vein at the junction'), cell('diameter', 'S3', 'six millimeters'),
+               cell('reflux', 'S3', 'with reflux of two seconds.')]
+ROW_1_LINE = ('Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of '
+              'two seconds.')
+ROW_2_LINE = 'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.'
+
+
+def offers_of(evaluation, start, end):
+    """The Put it back offers the review gives the list's entry [start, end), as the page reads them."""
+    entry = next(shown for shown in evaluation.review()['not_in_note'] if (shown['start'], shown['end']) == (start, end))
+    return entry['offers']
+
+
+def place_of(offers, place):
+    return next((offer for offer in offers if offer['sentence'] == place), None)
+
+
+class EveryTableValueGoesIntoItsOwnCellTests(SimpleTestCase):
+    """LOSS-1 and CELL-2 (MEDIUM, one class): every must-act item about a table value can be answered by putting the
+    dictated words into their own cell. Put it back names an empty cell of the row beside the words ("Superficial
+    veins, row 2, Diameter", BUILD-PLAN 2.1), and a new row where the words stand between rows; a move takes a cell's
+    words to another column of its row. Only dictated words are placed or moved - none invented - and the row check
+    reads the row as it then prints. On B1 the only places were neighbouring sentences: another column, another row or
+    table, or the value lost."""
+    maxDiff = None
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def assertDictatedOnly(self, evaluation):
+        """Every cell prints only transcript words, at the positions it holds (nothing invented), and every word prints
+        or is on the list exactly once."""
+        self.assertTrue(evaluation.readable, evaluation.reason)
+        for item in rows(evaluation) + rows(evaluation, 'perforators'):
+            for each in item.sentences:
+                if each.kind == checks.DICTATED:
+                    self.assertEqual(evaluation.sentence_text(each),
+                                     ' '.join(evaluation.transcript.words[p].text for p in sorted(each.positions)))
+        listed = [p for each in evaluation.list_entries for p in each['positions']]
+        self.assertEqual(sorted(set(evaluation.printed) | set(listed)), list(range(len(evaluation.transcript.words))))
+        self.assertFalse(set(evaluation.printed) & set(listed))
+
+    def test_loss_1_a_diameter_left_out_of_its_row_is_put_back_into_the_rows_empty_diameter_cell(self):
+        work = table_session([ROW_1_CELLS, [cell('vein', 'S4', 'Mid thigh'), cell('reflux', 'S4', 'no reflux.')]])
+        evaluation = work.evaluation()
+        row_2 = rows(evaluation)[1]
+        offers = offers_of(evaluation, 35, 37)  # "five millimeters"
+        place = f'cell:{row_2.id}:diameter'
+        self.assertEqual(place_of(offers, place), {'sentence': place, 'section': 'superficial',
+                                                   'section_title': 'Superficial veins', 'item': row_2.id,
+                                                   'item_number': None, 'text': ''})
+        after = work.do({'op': 'decide', 'start': 35, 'end': 37, 'choice': 'put_back', 'sentence': place})
+        self.assertEqual(row_lines(after)[1], ROW_2_LINE)
+        self.assertEqual([each.kind for each in cells_of(after, 2, 'diameter')], [checks.DICTATED])
+        self.assertDictatedOnly(after)
+        self.assertEqual(after.line_check['state'], 'needed', 'the row check reads the row as it now prints')
+
+    def test_loss_1_variant_a_a_row_left_out_whole_is_put_back_as_a_new_row_and_its_words_moved_to_their_columns(self):
+        work = table_session([ROW_1_CELLS])  # the writer made no row 2: S4 "Mid thigh five millimeters no reflux."
+        evaluation = work.evaluation()
+        row_1 = rows(evaluation)[0]
+        offers = offers_of(evaluation, 33, 39)
+        self.assertIn(f'after:{row_1.id}', [offer['sentence'] for offer in offers])
+        work.do({'op': 'decide', 'start': 33, 'end': 39, 'choice': 'put_back', 'sentence': f'after:{row_1.id}'})
+        made = cells_of(work.evaluation(), 2, 'vein')[0]
+        self.assertEqual(row_lines(work.evaluation())[:2],
+                         [ROW_1_LINE, 'Vein and segment: Mid thigh five millimeters no reflux.'])
+        work.do({'op': 'move_words', 'sentence': made.id, 'start': 35, 'end': 37, 'column': 'diameter'})
+        after = work.do({'op': 'move_words', 'sentence': made.id, 'start': 37, 'end': 39, 'column': 'reflux'})
+        self.assertEqual(row_lines(after)[:2], [ROW_1_LINE, ROW_2_LINE])
+        self.assertDictatedOnly(after)
+        self.assertNotIn(made.id, {item.get('sentence') for item in after.open})
+
+    def test_loss_1_variant_b_a_row_left_out_before_the_next_table_is_put_back_into_its_own_table(self):
+        sections = [section for section in tables.table_answer()['sections'] if section['section'] != 'superficial']
+        work = table_session([ROW_1_CELLS], sections=sections)  # S5, the section's own sentence, is not in the note
+        evaluation = work.evaluation()
+        row_1, perforator = rows(evaluation)[0], rows(evaluation, 'perforators')[0]
+        placed = [offer['sentence'] for offer in offers_of(evaluation, 33, 39)]  # S4, between the two tables now
+        self.assertIn(f'after:{row_1.id}', placed)
+        self.assertIn(f'before:{perforator.id}', placed)
+        after = work.do({'op': 'decide', 'start': 33, 'end': 39, 'choice': 'put_back', 'sentence': f'after:{row_1.id}'})
+        self.assertEqual(len(rows(after)), 2, 'a superficial vein goes into its own table, never the perforators\'')
+        self.assertEqual(row_lines(after)[1], 'Vein and segment: Mid thigh five millimeters no reflux.')
+        self.assertDictatedOnly(after)
+
+    def test_loss_1_b_a_perforator_diameter_left_out_is_put_back_into_its_empty_diameter_cell(self):
+        work = table_session(perforators=[[cell('perforator', 'S6', 'Perforator at the mid calf'),
+                                           cell('reflux', 'S6', 'with reflux.')]])
+        evaluation = work.evaluation()
+        perforator = rows(evaluation, 'perforators')[0]
+        place = f'cell:{perforator.id}:diameter'
+        self.assertIsNotNone(place_of(offers_of(evaluation, 51, 53), place))
+        after = work.do({'op': 'decide', 'start': 51, 'end': 53, 'choice': 'put_back', 'sentence': place})
+        self.assertIn('Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with '
+                      'reflux.', row_lines(after))
+        self.assertDictatedOnly(after)
+
+    def test_cell_2_p6_a_reflux_left_out_is_put_back_into_its_rows_empty_reflux_cell(self):
+        work = table_session([ROW_1_CELLS, [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters')]])
+        evaluation = work.evaluation()
+        place = f'cell:{rows(evaluation)[1].id}:reflux'
+        self.assertIsNotNone(place_of(offers_of(evaluation, 37, 39), place))
+        after = work.do({'op': 'decide', 'start': 37, 'end': 39, 'choice': 'put_back', 'sentence': place})
+        self.assertEqual(row_lines(after)[1], ROW_2_LINE)
+        self.assertDictatedOnly(after)
+
+    def test_cell_2_p2_a_diameter_written_under_reflux_is_moved_to_its_own_column_and_the_row_checked_again(self):
+        work = table_session([[cell('vein', 'S3', 'Great saphenous vein at the junction'),
+                               cell('reflux', 'S3', 'six millimeters with reflux of two seconds.')],
+                              [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
+                               cell('reflux', 'S4', 'no reflux.')]])
+        answered(work)
+        row_1 = rows(work.evaluation())[0]
+        doubted = rows_checked(work, {row_1.id: 'six millimeters with reflux of two seconds.'})
+        self.assertIn(f'row:{row_1.id}', {item['id'] for item in doubted.open})
+        reflux = cells_of(doubted, 1, 'reflux')[0]
+        after = work.do({'op': 'move_words', 'sentence': reflux.id, 'start': 26, 'end': 28, 'column': 'diameter'})
+        self.assertEqual(row_lines(after)[0], ROW_1_LINE)
+        self.assertNotIn(f'row:{row_1.id}', {item['id'] for item in after.open}, 'the finding was of the row as it read')
+        self.assertEqual(after.line_check['state'], 'needed', 'the row as it now reads is checked before Sign')
+        self.assertDictatedOnly(after)
+        checked = rows_checked(work)
+        self.assertEqual((checked.line_check['state'], checked.can_sign()), ('done', True))
+
+    def test_a_move_into_a_cell_holding_words_prints_them_as_dictated_and_the_guards_hold_the_result(self):
+        work = table_session()
+        reflux = cells_of(work.evaluation(), 1, 'reflux')[0]  # "with reflux of two seconds."
+        after = work.do({'op': 'move_words', 'sentence': reflux.id, 'start': 28, 'end': 29, 'column': 'diameter'})
+        diameter = cells_of(after, 1, 'diameter')[0]
+        self.assertEqual(after.sentence_text(diameter), 'six millimeters with')  # one run, in transcript order
+        self.assertFalse(joined(after, diameter.id))
+        apart = work.do({'op': 'move_words', 'sentence': reflux.id, 'start': 31, 'end': 33, 'column': 'vein'})
+        vein = cells_of(apart, 1, 'vein')[0]
+        self.assertEqual(apart.sentence_text(vein), 'Great saphenous vein at the junction two seconds.')
+        self.assertTrue(joined(apart, vein.id), 'words moved from apart are joined: a must-act item')
+        self.assertDictatedOnly(apart)
+
+    def test_a_place_or_a_move_carries_his_dictated_words_only_and_is_refused_otherwise(self):
+        work = table_session([ROW_1_CELLS, [cell('vein', 'S4', 'Mid thigh'), cell('reflux', 'S4', 'no reflux.')]])
+        evaluation = work.evaluation()
+        row_1, row_2 = rows(evaluation)
+        vein, reflux = cells_of(evaluation, 1, 'vein')[0], cells_of(evaluation, 1, 'reflux')[0]
+        for place in (f'cell:{row_1.id}:diameter', f'cell:{row_2.id}:nope', f'cell:{row_2.id}:vein',
+                      f'after:{row_2.id}', 'first:superficial', 'cell:i999:diameter'):
+            with self.subTest(place=place):  # a filled cell, no column, a place not beside the words, none at all
+                self.assertEqual(work.refused({'op': 'decide', 'start': 35, 'end': 37, 'choice': 'put_back',
+                                               'sentence': place}), 'choice')
+        move = {'op': 'move_words', 'sentence': reflux.id, 'start': 28, 'end': 29, 'column': 'diameter'}
+        refusals = {
+            'to its own column': (dict(move, column='reflux'), 'choice'),
+            'to a column of no table of its row': (dict(move, column='perforator'), 'choice'),
+            'a column not text': (dict(move, column=['diameter']), 'choice'),
+            'a span not from its words': (dict(move, start=27), 'choice'),
+            'a span not to its words': (dict(move, end=34), 'choice'),
+            'a sentence that is no cell': (dict(move, sentence=evaluation.sections['impression'][0].sentences[0].id),
+                                           'choice'),
+            'a cell held by the words beside it': (dict(move, sentence=cells_of(evaluation, 2, 'vein')[0].id,
+                                                        start=33, end=34, column='diameter'), 'held'),
+            'a key more': (dict(move, text='six'), 'shape'),
+        }
+        for why, (op, code) in refusals.items():
+            with self.subTest(why):
+                self.assertEqual(work.refused(op), code)
+        typed = work.do({'op': 'edit', 'sentence': vein.id, 'text': 'Typed vein.'})
+        self.assertEqual(work.refused(dict(move, sentence=cells_of(typed, 1, 'vein')[0].id, start=20, end=21)),
+                         'choice', 'a typed cell holds no dictated word to move')
+        self.assertEqual(work.refused(dict(move, column='vein')), 'choice', 'nor takes one')
+
+
+class TheWalkPutsEachTableValueIntoItsOwnCellTests(ReplayedTableWalk):
+    """LOSS-1 and CELL-2 through every real lane (lane T's stage over the replayed answer, lane A's detail, the shipped
+    page under node building each request his clicks send, lane N's checks, the check over each row on lane W's loop,
+    Sign, lane R's files): the page's Put it back names the row's empty Diameter cell and puts the words there; the
+    page's Move takes a diameter the writer put under Reflux to Diameter, and the row is checked again before Sign. On
+    B1 neither act existed: the value signed under another column, or was lost."""
+    TEXTS = tables.TABLE_SEGMENTS
+
+    def test_loss_1_the_pages_put_it_back_into_the_rows_empty_diameter_cell_signs_the_value_there(self):
+        fixture = tables.table_answer()
+        fixture['tables']['superficial']['rows'][1] = {'cells': [cell('vein', 'S4', 'Mid thigh'),
+                                                                 cell('reflux', 'S4', 'no reflux.')]}
+        self.RAW = fixture
+        dictation, _template = self.replayed('loss-1')
+        detail = self.detail(dictation)
+        page = self.drawn(detail)
+        row_2 = self.row_lines_of(detail['review'])[1]
+        place = f"cell:{row_2['item']}:diameter"
+        button = next(each for each in page['buttons'] if each['dataset'].get('sentence') == place)
+        self.assertEqual(button['label'], 'Put it back into Superficial veins, row 2, Diameter')
+        detail = self.sent(dictation, self.click(detail, button['dataset']))
+        self.assertEqual(self.row_lines_of(detail['review'])[1]['text'], ROW_2_LINE)
+        signed, word = self.signed_rows(dictation, detail, self.drawn(detail))
+        self.assertEqual(signed[1], ROW_2_LINE)
+        self.assertEqual(word[2], ['Mid thigh', 'five millimeters', 'no reflux.'])
+
+    def test_cell_2_the_pages_move_takes_a_diameter_from_under_reflux_to_its_column_checked_again_then_signed(self):
+        fixture = tables.table_answer()
+        fixture['tables']['superficial']['rows'][0] = {'cells': [
+            cell('vein', 'S3', 'Great saphenous vein at the junction'),
+            cell('reflux', 'S3', 'six millimeters with reflux of two seconds.')]}
+        self.RAW = fixture
+        dictation, _template = self.replayed('cell-2')
+        detail, page, _acts = self.resolve(dictation)
+        row_1 = self.row_lines_of(detail['review'])[0]
+        detail, page = self.checked(dictation, detail, page, {row_1['item']: 'six millimeters with reflux of two seconds.'})
+        self.assertIn(f"row:{row_1['item']}", {item['id'] for item in detail['review']['items']})
+        self.assertFalse(page['count']['signable'])
+        reflux = next(each for each in row_1['cells'] if each['column'] == 'reflux')['sentences'][0]['id']
+        made = self.page(detail, {'kind': 'clicks', 'datasets': [
+            {'action': 'move-words', 'sentence': reflux}, {'action': 'move-first', 'position': '26'},
+            {'action': 'move-last', 'position': '27'}, {'action': 'move-to', 'column': 'diameter'}]})
+        self.assertEqual(len(made['requests']), 1)
+        self.assertEqual(json.loads(made['requests'][0]['body'])['op'],
+                         {'op': 'move_words', 'sentence': reflux, 'start': 26, 'end': 28, 'column': 'diameter'})
+        detail = self.sent(dictation, made['requests'][0])
+        self.assertEqual(self.row_lines_of(detail['review'])[0]['text'], ROW_1_LINE)
+        self.assertEqual(detail['review']['line_check']['state'], 'needed', 'the row as it now reads is checked again')
+        self.assertNotIn(f"row:{row_1['item']}", {item['id'] for item in detail['review']['items']})
+        signed, word = self.signed_rows(dictation, detail, self.drawn(detail))
+        self.assertEqual(signed[0], ROW_1_LINE)
+        self.assertEqual(word[1], ['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'])
+
+
+class TheContractAndTheFindingsHoldThePlacesAndTheMoveTests(SimpleTestCase):
+    """Lane A's contract names the move and the places Put it back takes, and a review offering them is the contract's
+    review shape; and the move is an edit of the row like any other - a finding of a fixed line stays open through it
+    (D619 (1)), while the row's own finding is answered by it and the row is checked again (BP-10)."""
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_the_note_route_names_the_move_and_the_places_and_a_review_offering_them_holds_to_the_contract(self):
+        from tests.test_dictation_api import contract_route, shape_problems
+        named = contract_route('note')['request']['keys']['op']
+        self.assertIn('{op: move_words, sentence, start, end, column}', named)
+        for place in ("'cell:<row>:<column>'", "'after:<row>'", "'before:<row>'", "'first:<section>'"):
+            self.assertIn(place, named)
+        work = table_session([ROW_1_CELLS])  # S4 left out whole: a new row, and the row's neighbours, offered
+        payload = work.evaluation().review()
+        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'signed': False})
+        self.assertTrue(any(offer['sentence'].startswith('after:') for entry in payload['not_in_note']
+                            for offer in entry['offers']))
+        self.assertEqual(shape_problems(payload, {'ref': 'review'}), [])
+
+    def test_a_found_contradiction_of_a_fixed_line_stays_open_through_a_move(self):
+        work = table_session()
+        work.do({'op': 'fact', 'fact': 'reflux_times', 'item': '', 'answer': 'not_applicable'})
+        answered(work)
+        line = next(each for each in work.evaluation().fixed_lines if each['text'] == 'Reflux times: not applicable.')
+        found = rows_checked(work, contradicted={line['id']: 'with reflux of two seconds.'})
+        self.assertIn(f"line:{line['id']}", {item['id'] for item in found.open})
+        reflux = cells_of(found, 1, 'reflux')[0]
+        moved = work.do({'op': 'move_words', 'sentence': reflux.id, 'start': 28, 'end': 29, 'column': 'diameter'})
+        self.assertIn(f"line:{line['id']}", {item['id'] for item in moved.open}, 'no edit answers a line\'s finding')
+        self.assertEqual(rows_checked(work).line_check['state'], 'done')
+        self.assertIn(f"line:{line['id']}", {item['id'] for item in work.evaluation().open})

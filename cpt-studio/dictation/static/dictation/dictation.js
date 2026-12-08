@@ -86,6 +86,8 @@ const CHECK_LOST_LIMIT_TEXT = 'If the check has not ended within 15 minutes, you
 const SERVICE_WAIT_TEXT = 'Waiting for the dictation service.';
 const CHECK_ENDED_TEXT = 'The lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.';
 const CHOSEN_TEXT = 'Your one-click line';
+const MOVE_FIRST_TEXT = 'Move words to another column of this row. The first word to move:';
+const MOVE_LAST_TEXT = 'The last word to move:';
 // SIGN3-1: a note whose Sign is answering is drawn read only wherever it is opened, and an act on it says why
 const SIGNING_TEXT = 'This note is being signed. Wait for the signature to finish.';
 // R3PG-1: a Discard the server refused, after what was recorded and not yet stored had been let go with it
@@ -1596,14 +1598,22 @@ function lineSentences(line) {
 
 // Where a cell stands, for the words of Put it back (BUILD-PLAN 3.5: "Superficial veins, row 2, Diameter", as lane N's
 // own _where names it): the row's place among its table's rows and its column's title; null for a sentence that is no
-// cell.
+// cell. A table's place Put it back offers (lane N's _places, B1's repair) is named so too: 'cell:<row>:<column>', an
+// empty cell; 'after:<row>' / 'before:<row>' / 'first:<section>', a new row there (fresh), its words in its first column.
 function cellPlace(review, sentenceId) {
   const lines = noteLines(review);
+  const [kind, item, column] = String(sentenceId).split(':');
+  if (kind === 'first') return { row: 1, title: '', fresh: true };
   let row = 0;
   for (let at = 0; at < lines.length; at += 1) {
     if (lines[at].kind !== 'row') continue;
     row = sameTable(lines[at - 1], lines[at]) ? row + 1 : 1;
-    const cell = items(lines[at].cells).find(each => items(each.sentences).some(sentence => sentence.id === sentenceId));
+    const cells = items(lines[at].cells);
+    if (lines[at].item === item && ['cell', 'after', 'before'].includes(kind)) {
+      const place = kind === 'cell' ? cells.find(each => each.column === column) : cells[0];
+      if (place) return { row: kind === 'after' ? row + 1 : row, title: text(place.title), fresh: kind !== 'cell' };
+    }
+    const cell = cells.find(each => items(each.sentences).some(sentence => sentence.id === sentenceId));
     if (cell) return { row, title: text(cell.title) };
   }
   return null;
@@ -1704,10 +1714,12 @@ function entryChoiceLabel(choice, reason) {
 }
 
 function targetWords(target) {
-  const where = [text(target.section), target.cell ? `row ${target.cell.row}`
-    : Number.isSafeInteger(target.item) && target.item > 0 ? `item ${target.item}` : '', target.cell ? target.cell.title : '']
+  const fresh = Boolean(target.cell?.fresh);  // a new row (its words go into its first column)
+  const where = [text(target.section), target.cell ? `${fresh ? 'new row' : 'row'} ${target.cell.row}`
+    : Number.isSafeInteger(target.item) && target.item > 0 ? `item ${target.item}` : '', target.cell && !fresh ? target.cell.title : '']
     .filter(Boolean).join(', ');
-  return `${where}${where ? ': ' : ''}“${text(target.words)}”`;
+  // an empty cell or a new row (a table's place) holds no words to quote
+  return text(target.words) ? `${where}${where ? ': ' : ''}“${text(target.words)}”` : where;
 }
 
 // An entry's choices as buttons. Put it back names the sentence the words go into (V1-D-20: one of the sentences
@@ -1913,6 +1925,42 @@ function editBox(what, editing) {
     + '<button type="button" class="button" data-action="cancel-line">Cancel</button>';
 }
 
+// A cell's dictated words, each with its place in the transcript, from lane N's review sections (a sentence's kind,
+// positions and text: a cell prints its words joined by one space, BP-4); [] for a typed cell - only dictated words move
+function cellWords(review, sentenceId) {
+  for (const section of items(review?.sections)) {
+    for (const item of items(section.items)) {
+      const sentence = items(item.sentences).find(each => each.id === sentenceId);
+      if (!sentence) continue;
+      const words = text(sentence.text).split(' ');
+      const positions = Array.isArray(sentence.positions) ? sentence.positions.filter(Number.isSafeInteger) : [];
+      return sentence.kind === 'dictated' && text(sentence.text) && positions.length === words.length
+        ? positions.map((position, at) => ({ position, text: words[at] })) : [];
+    }
+  }
+  return [];
+}
+
+// B1's repair (CELL-2; lane N's move_words): the box a cell's Move opens in its cell - the first word to move, then the
+// last, then the column of the row they go to, each a button; the cell is not drawn under it, so nothing signs meanwhile
+function moveBox(line, target, review) {
+  const words = cellWords(review, target.sentence);
+  const own = items(line.cells).find(cell => items(cell.sentences).some(sentence => sentence.id === target.sentence));
+  const button = (data, label) => `<button type="button" class="button" ${data}>${escapeHtml(label)}</button>`;
+  const at = word => `data-position="${word.position}"`;
+  let ask = MOVE_FIRST_TEXT;
+  let choices = words.map(word => button(`data-action="move-first" ${at(word)}`, word.text));
+  if (Number.isSafeInteger(target.last)) {
+    ask = `Move “${words.filter(word => word.position >= target.first && word.position <= target.last).map(word => word.text).join(' ')}” to:`;
+    choices = items(line.cells).filter(cell => cell !== own)
+      .map(cell => button(`data-action="move-to" data-column="${escapeHtml(text(cell.column))}"`, text(cell.title)));
+  } else if (Number.isSafeInteger(target.first)) {
+    ask = MOVE_LAST_TEXT;
+    choices = words.filter(word => word.position >= target.first).map(word => button(`data-action="move-last" ${at(word)}`, word.text));
+  }
+  return `<p>${escapeHtml(ask)}</p><div class="choices">${choices.join('')}<button type="button" class="button" data-action="cancel-line">Cancel</button></div>`;
+}
+
 // A table section's row lines, lines[start] to lines[end - 1] (BP-11; BUILD-PLAN 2.1 and 3.7): one table - its column
 // titles, those of its first row's cells, as its header (<th scope="col">), then a table row a row line: each cell's
 // words in their own .line-text span (a piece of the note's text the Sign reads back: drawnLines) with the cell's Edit
@@ -1925,11 +1973,12 @@ function tableView(lines, start, end, review, editing) {
     const cells = items(lines[index].cells).map(cell => {
       const sentences = items(cell.sentences).filter(sentence => typeof sentence.id === 'string');
       if (editing && editing.line === index && sentences.some(sentence => sentence.id === editing.target?.sentence)) {
-        return `<td>${editBox('cell', editing)}</td>`;
+        return `<td>${editing.target.kind === 'move' ? moveBox(lines[index], editing.target, review) : editBox('cell', editing)}</td>`;
       }
       const which = at => (sentences.length > 1 ? ` sentence ${at + 1}` : '');
       const acts = sentences.map((sentence, at) => `<button type="button" class="link" data-action="edit-sentence" data-sentence="${escapeHtml(sentence.id)}">Edit${which(at)}</button>`
-        + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${escapeHtml(sentence.id)}">Delete${which(at)}</button>`).join('')
+        + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${escapeHtml(sentence.id)}">Delete${which(at)}</button>`
+        + (cellWords(review, sentence.id).length ? `<button type="button" class="link" data-action="move-words" data-sentence="${escapeHtml(sentence.id)}">Move${which(at)}</button>` : '')).join('')
         + (sentences.some(sentence => holders(review, sentence.id).length) ? '<span class="held">Held until you decide the words beside it</span>' : '');
       return `<td><span class="line-text cell-text">${escapeHtml(text(cell.text))}</span>${acts ? ` <span class="line-actions">${acts}</span>` : ''}</td>`;
     });
@@ -3400,8 +3449,8 @@ function offerHolders(sentence) {
 // one whose sentence, typed field, item or fact the note no longer holds is closed - never left open where nothing is drawn
 function editingStill(editing, review) {
   const target = editing.target || {};
-  if (target.kind === 'sentence' || target.kind === 'typed') {
-    const line = lineIndexOf(review, entry => (target.kind === 'sentence'
+  if (target.kind === 'sentence' || target.kind === 'typed' || target.kind === 'move') {
+    const line = lineIndexOf(review, entry => (target.kind !== 'typed'
       ? lineSentences(entry).some(sentence => sentence.id === target.sentence) : text(entry.field) && entry.field === target.field));
     return line >= 0 ? Object.assign(editing, { line }) : null;
   }
@@ -3808,6 +3857,23 @@ function onClick(event) {
     if (action === 'delete-sentence') noteAct({ op: 'delete', sentence });
     // the box starts from the sentence's own words, never its line's (a number, or the line's other sentences)
     else if (index >= 0) startLineEdit(index, text(lineSentence(review, sentence)?.text), { kind: 'sentence', sentence });
+  } else if (action === 'move-words') {
+    // B1's repair (CELL-2): a held cell's Move first offers the entries holding it, as its Edit and Delete do
+    const sentence = data.sentence;
+    if (offerHolders(sentence)) return;
+    const index = lineIndexOf(review, line => lineSentences(line).some(entry => entry.id === sentence));
+    if (index >= 0) startLineEdit(index, '', { kind: 'move', sentence, first: null, last: null });
+  } else if (action === 'move-first' || action === 'move-last') {
+    const target = page.editing?.target;
+    if (target?.kind !== 'move') return;
+    target[action === 'move-first' ? 'first' : 'last'] = Number(data.position);
+    showNote(page.dictation);
+  } else if (action === 'move-to') {
+    const target = page.editing?.target;
+    if (target?.kind === 'move' && Number.isSafeInteger(target.first) && Number.isSafeInteger(target.last)) {
+      noteAct({ op: 'move_words', sentence: target.sentence, start: target.first, end: target.last + 1, column: String(data.column || '') },
+        { fromBox: true });
+    }
   } else if (action === 'delete-row') {
     if (!rowHeld(review, data.item) && noteLines(review).some(line => line.kind === 'row' && line.item === data.item)) {
       noteAct({ op: 'delete_item', item: data.item });
