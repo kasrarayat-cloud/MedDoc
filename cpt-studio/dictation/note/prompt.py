@@ -28,6 +28,8 @@ said in a table section that is no row's values is written as that section's sen
 """
 from __future__ import annotations
 
+from .schema import table_sections
+
 NOTE_SYSTEM_VERSION = 'note-system@1'
 
 # Revision 5's sentences, kept word for word (V1-D-21; V1-D-26 point 2; V1-D-8 without its "(N15)" reference).
@@ -99,19 +101,47 @@ FACTS_HEADER = ('Its facts. Each line: key | scope | section | the question | ap
                 'with `item` 0; a `finding` fact once for each numbered item of its section, with `item` that item\'s '
                 'number from 1. Only a fact with an applies text (not "-") may be answered `not_applicable`.')
 NO_APPLIES = '-'
+# A table template's own text only (D777; BUILD-PLAN 3.3): its columns, then the table rules, after its sections. Its
+# rules are BUILD-PLAN 3.3's six, in this order: a table section's rows; a cell one run, in its column; D777's partition
+# rule; a cell only from its own row and column; the words naming what the next rows share (BP-7); what is no row's
+# values (BP-6). Each absolute is scoped with its reason, as NOTE_SYSTEM's are. A changed word is a new request of every
+# table template, and the clinical generation path's refutation pass runs on it (see the module).
+COLUMNS_HEADER = 'Its table columns. Each line: section key | column key | column title.'
+TABLE_RULES = (
+    'A section whose shape is `table` is written in `tables`, under its key: one row for each thing the physician gave '
+    'values for, in the order he said them. A cell is one run of the dictation, word for word, in the order spoken, '
+    'with its sources, as a sentence is; its `column` is the key of the column whose title names what its words are. '
+    'Every word of a row goes into one of its cells, the words that name a value (such as "diameter") and the words '
+    'that join two values included: set aside from a row only what you would set aside from a sentence, because the '
+    'physician must decide on each word you set aside before he signs. Give a cell only for what the physician said '
+    'for that column in that row, never from another row, a column title or what is usual: a column he said nothing '
+    'for has no cell in that row. Words said once for several rows belong to the first row they open and to no other '
+    'row, because a word he said once prints once. Words that name what the next rows share, such as a leg, said on '
+    'their own, open the first cell of the row after them, as one run, and are not set aside as a spoken heading. '
+    'What the physician said in a table section that is no row\'s values is written as that section\'s sentences in '
+    '`sections` and prints after its table; so is a stretch that gives several rows\' values together, so that no '
+    'row\'s values are one run of their own, because splitting it would print a word twice or out of order.')
 
 
 def template_text(template, others) -> str:
     """The template as the plain text the note writer is given (SPEC 3.6 input 2; D3 5.3), generated from the
-    template's record: its title, id, version and printed title; each section; each fact; then the other enabled
-    templates (id, title, printed title). The record's text cannot hold the field separator, a line break or a control
-    character (dictation.library's validator), so no field can forge another. Nothing typed, no speaking cue, no label,
-    no reason line and no Dictate-screen line is sent: the writer needs none of them."""
+    template's record: its title, id, version and printed title; each section; for a template with a table section
+    only, its columns (COLUMNS_HEADER, one line per column: section key | column key | column title, the tables in
+    print order) and TABLE_RULES; each fact; then the other enabled templates (id, title, printed title). The record's
+    text cannot hold the field separator, a line break or a control character (dictation.library's validator), so no
+    field can forge another. Nothing typed, no speaking cue, no label, no reason line and no Dictate-screen line is
+    sent: the writer needs none of them. A template without a table is given exactly the text it always was."""
     lines = [f'The chosen template: {template.title} (id {template.id}, version {template.version}), printed as '
              f'"{template.print_title}".', '', SECTIONS_HEADER]
     for section in template.sections:
         lines.append(' | '.join((section.key, section.title, section.mode,
                                  'required' if section.required else 'optional', section.shape, section.instruct)))
+    tables = table_sections(template)
+    if tables:
+        lines += ['', COLUMNS_HEADER]
+        lines += [' | '.join((section.key, column.key, column.title)) for section in tables
+                  for column in section.table_columns]
+        lines += ['', TABLE_RULES]
     lines += ['', FACTS_HEADER]
     for fact in template.facts:
         lines.append(' | '.join((fact.key, fact.scope, fact.section, fact.ask, fact.applies or NO_APPLIES)))

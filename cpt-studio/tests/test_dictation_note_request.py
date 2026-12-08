@@ -13,6 +13,11 @@ As tests/test_request_identity.py pins the coder's requests, this module pins th
 
 A failure in the pins is the alarm working: what the note writer is sent changes only through the clinical generation
 path's refutation pass (AGENTS.md), never by re-pinning to make a test pass.
+
+Table sections (the lead's D777; lane B's BUILD-PLAN 3.3), with the made-up @4 fixture of
+tests/dictation_table_support.py: a table template's own text carries its columns block and the table rules, after its
+sections, and its request keeps NOTE_SYSTEM; the rules' words are pinned by their sha256; every offered template
+without a table is asked exactly as at release 4.2 (REQUEST_PINS, measured on 4.2's code).
 """
 from __future__ import annotations
 
@@ -38,8 +43,10 @@ from dictation import library
 from dictation import models as dm
 from dictation.note import prompt
 from dictation.note import request as note_request
+from dictation.note import schema as note_schema
 from studio.fable import client as fable_client
 from tests import dictation_support as ds
+from tests import dictation_table_support as tables
 
 # The fixed synthetic dictation the pins are taken over (made up; no patient, no number that could be one).
 FIXED_SEGMENTS = (
@@ -371,7 +378,6 @@ class EveryOfferedRequestIsFourTwosTests(SimpleTestCase):
         self.addCleanup(library._loaded.clear)
 
     def test_every_offered_template_without_a_table_is_asked_as_at_4_2(self):
-        from dictation.note import schema as note_schema
         measured = {}
         for category, template in offered_pairs():
             if any(section.shape == 'table' for section in template.sections):
@@ -441,6 +447,88 @@ class TheSystemTextTests(SimpleTestCase):
                         self.assertNotIn(field, text)
                 self.assertEqual(len(text.split('\n')),
                                  3 + len(template.sections) + 2 + len(template.facts) + 2 + len(others))
+
+
+# --- a table template's text (BUILD-PLAN 3.3; the lead's D777: the partition rule) ----------------------------------
+
+# The table rules' sha256, measured when they were worded (S1, T3): a word changed in them is a new request of every
+# table template, and the clinical generation path's refutation pass runs on it (AGENTS.md) - never a re-pin alone.
+TABLE_RULES_SHA256 = '8062fde7c8549b15351a6d115459c91c509c59cce957d00fe1dcf4dd4defe72e'
+# The columns block's first line, as the plan writes it (BUILD-PLAN 3.3), held here as a literal
+COLUMNS_LEAD = 'Its table columns. Each line: section key | column key | column title.'
+
+
+class TheTableTemplateTextTests(SimpleTestCase):
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+        self.template = tables.table_template()
+        self.others = library.other_templates(self.template, tables.CATEGORY)
+
+    def test_a_table_templates_text_holds_its_columns_and_the_table_rules_after_its_sections(self):
+        template = self.template
+        lines = prompt.template_text(template, self.others).split('\n')
+        start = lines.index(prompt.SECTIONS_HEADER) + 1
+        self.assertEqual(lines[start:start + len(template.sections)], [
+            ' | '.join((section.key, section.title, section.mode, 'required' if section.required else 'optional',
+                        section.shape, section.instruct)) for section in template.sections])
+        self.assertIn('superficial | Superficial veins | exact | required | table | ', lines[start + 4])
+        columns = [f'{key} | {column} | {title}' for key, named in tables.TABLES.items() for column, title in named]
+        after = lines[start + len(template.sections):]
+        self.assertEqual(after[:len(columns) + 6], ['', COLUMNS_LEAD] + columns + ['', prompt.TABLE_RULES, '',
+                                                                                  prompt.FACTS_HEADER])
+        # the facts and the other templates follow as for any template: only the two blocks are added
+        self.assertEqual(len(lines), 3 + len(template.sections) + (2 + len(columns)) + 2 + 2 + len(template.facts)
+                         + 2 + len(self.others))
+
+    def test_the_table_rules_say_the_six_rules_in_one_paragraph_and_are_pinned(self):
+        rules = prompt.TABLE_RULES
+        self.assertEqual(sha(rules), TABLE_RULES_SHA256)
+        for said in (
+                'A section whose shape is `table` is written in `tables`, under its key: one row for each thing the '
+                'physician gave values for, in the order he said them.',  # 1
+                'A cell is one run of the dictation, word for word, in the order spoken, with its sources, as a '
+                'sentence is; its `column` is the key of the column whose title names what its words are.',  # 2
+                'Every word of a row goes into one of its cells',  # 3, the partition rule (D777)
+                'never from another row, a column title or what is usual',  # 4
+                'Words said once for several rows belong to the first row they open',  # 4
+                'said on their own, open the first cell of the row after them, as one run',  # 5 (BP-7)
+                'is written as that section\'s sentences in `sections` and prints after its table',  # 6 (BP-6)
+        ):
+            self.assertIn(said, rules)
+        self.assertNotIn('\n', rules)  # one paragraph: one line of the template text
+        self.assertNotIn('|', rules)  # never a field of the line format
+        self.assertFalse(any(character.isdigit() for character in rules))
+
+    def test_a_table_templates_request_keeps_the_system_text_and_carries_its_text_and_its_tables(self):
+        template, others = self.template, self.others
+        answer_schema = note_schema.answer_schema(template, tuple(other.id for other in others))
+        request = note_request.build(template, others, list(FIXED_SEGMENTS), answer_schema)
+        self.assertEqual(request.params['system'], prompt.NOTE_SYSTEM)  # NOTE_SYSTEM unchanged (BP-8)
+        self.assertEqual(sha(prompt.NOTE_SYSTEM), SYSTEM_SHA256)
+        text = request.params['messages'][0]['content'][0]['text']
+        self.assertEqual(text, prompt.template_text(template, others))
+        self.assertIn(f'\n{COLUMNS_LEAD}\n', text)
+        self.assertIn(f'\n{prompt.TABLE_RULES}\n', text)
+        self.assertEqual(request.params['output_config']['format']['schema'], answer_schema)
+        self.assertIn('tables', answer_schema['properties'])
+        self.assertEqual(note_request.forbidden_keys_in(request.params), [])
+        # what the writer does not need is still not sent: the cues, the reasons, the Dictate lines
+        for unsent in ([section.speak for section in template.sections] + [fact.why for fact in template.facts]
+                       + list(template.dictate_lines)):
+            self.assertNotIn(unsent, text)
+        sent_words = (prompt.NOTE_SYSTEM + '\n' + text).lower()
+        for name in ('anthropic', 'claude', 'fable', 'elevenlabs', 'eleven labs', 'scribe', 'quillmd', 'openai', 'gpt',
+                     'artificial intelligence system'):
+            self.assertIsNone(re.search(rf'\b{re.escape(name)}\b', sent_words), name)
+
+    def test_a_template_without_a_table_is_given_neither_block(self):
+        for ref in ('gi.colonoscopy@1', 'gi.egd@1', 'vein.duplex@2'):
+            template = library.load(*_split(ref))
+            text = prompt.template_text(template, library.other_templates(template, tables.CATEGORY))
+            with self.subTest(template=ref):
+                self.assertNotIn(COLUMNS_LEAD, text)
+                self.assertNotIn(prompt.TABLE_RULES, text)
 
 
 # --- 2. the wire ---------------------------------------------------------------------------------------------------
