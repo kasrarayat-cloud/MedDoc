@@ -542,7 +542,9 @@ byte-identical copies of the report's vendored fonts):
 - Spending (`/ops/spending`): sent coding runs priced by `jobs.run_cost` (the console's own figures) by UTC day,
   workspace and document; an unpriced run is counted apart with its reserved worst case, never as zero.
 - Activity (`/ops/activity`): every audit event in plain words, newest first, filtered by workspace and kind; every
-  sign-in attempt under Sign-ins.
+  sign-in attempt under Sign-ins. The bulk upload's under Upload many (REFUTE-14's R14-MERGE-1: shown by their raw
+  names): each file of a batch sent - written as it arrives, before it is read, stored or refused alike, the record the
+  hold's release reads - its Stop, a date to be read, settled, needed from a person and read again, a file left out.
 Every act is audited in the workspace it concerns (`operator.member_added`, `operator.role_changed`,
 `operator.password_reset`, `operator.access_off`, `operator.access_on`, `operator.workspace_created`); those rows name
 no encounter, so the customer's activity never shows them.

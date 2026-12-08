@@ -368,8 +368,11 @@ again by itself once reading resumes: REFUTE-13's R13S-2) - "Nothing of this bat
 files. 2 of its files are still being read or coded, at a person's request on their own pages: stop each there."
 (`own_work`, REFUTE-12's R12S-3: the first sentence was said of them; where the person's role in their practice no
 longer stops them, "...; your role in <practice> no longer lets you stop them." - REFUTE-13's R13S-3: "stop each
-there" was refused there), or - its files running in a practice where the person is no
-longer a member - that sentence (`batch_access`); beside the files it stopped, a result for the batch naming how many
+there" was refused there), a held one said held - "One of its files is held for a paused reading, at a person's
+request on its own page: choose Don't code it there to end it." (its role's: "...; your role in <practice> no longer
+lets you end it.") - its page drawing no Stop beside its card (REFUTE-14's R14-PAGE-4), or - its files running in a
+practice where the person is no longer a member, the batch's own work or a person's request on a file's own page alike
+(REFUTE-14's R14S-2) - that sentence (`batch_access`); beside the files it stopped, a result for the batch naming how many
 it did not reach (`own_work`, "One more of its files is ..."; R12-PAGE-2); my own attack on repair 5, R5A-4: it
 answered nothing, and the page said nothing of the Stop pressed) and the document's own
 `POST /api/encounters/<id>/stop` - each decided under the document's row lock, so a hold's release or a read's end

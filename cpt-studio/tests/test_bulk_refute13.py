@@ -56,9 +56,14 @@ STOPPED_WORDS = ('Reading the date of service of this note was stopped. A person
                  'again, or gives its date, under Needs your date; coding starts once a date is given.')
 OWN_ONE = ('Nothing of this batch was stopped, and it takes no more files. One of its files is still being read or coded, '
            'at a person\'s request on its own page: stop it there.')
-MORE_ONE = 'One more of its files is still being read or coded, at a person\'s request on its own page: stop it there.'
 ROLE_ONE = ('Nothing of this batch was stopped, and it takes no more files. One of its files is still being read or coded, '
             'at a person\'s request on its own page; your role in Gastroenterology no longer lets you stop it.')
+# a held file a person took over from its card: said held, its card's Don't code it the way to end it (restated for
+# REFUTE-14's R14-PAGE-4: it was said "still being read or coded ... stop it there", where no Stop is drawn)
+HELD_ONE = ('Nothing of this batch was stopped, and it takes no more files. One of its files is held for a paused '
+            'reading, at a person\'s request on its own page: choose Don\'t code it there to end it.')
+HELD_MORE = ('One more of its files is held for a paused reading, at a person\'s request on its own page: choose Don\'t '
+             'code it there to end it.')
 ROLE_MORE = ('One more of its files is still being read or coded, at a person\'s request on its own page; your role in '
              'Gastroenterology no longer lets you stop it.')
 NOT_WAITING = 'This document is not waiting for its date of service any more. Reload the page.'
@@ -240,7 +245,7 @@ class BatchStopTests(Case):
         first = self.name(uuid.uuid4(), 'FIRST')
         own = self.held_from_its_card(first, 'FIRST OWN')
         self.assertEqual(self.stop(first), [{'batch': str(first), 'outcome': 'refused', 'reason': 'own_work',
-                                             'error': OWN_ONE}], 'the Stop said nothing of the batch was read or coded')
+                                             'error': HELD_ONE}], 'the Stop said nothing of the batch was read or coded')
         jobs.release_holds(user=self.reviewer, note='synthetic: the spend limit was raised')
         self.use(agreeing_coder())
         maintenance.bulk_sweep()
@@ -256,7 +261,7 @@ class BatchStopTests(Case):
         self.run_queued()
         self.assertEqual(self.stop(first), [{'id': str(theirs.pk), 'outcome': 'stopped'},
                                             {'batch': str(first), 'outcome': 'refused', 'reason': 'own_work',
-                                             'error': MORE_ONE}], 'the file the Stop did not reach was left unsaid')
+                                             'error': HELD_MORE}], 'the file the Stop did not reach was left unsaid')
 
     def viewer_now(self):
         """The person's role in the batch's practice turned to viewer (the console's set_role, at the practice's

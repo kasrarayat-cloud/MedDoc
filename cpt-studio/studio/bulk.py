@@ -221,6 +221,12 @@ NOT_WAITING_ANSWER = {'outcome': 'refused', 'reason': 'not_waiting', 'error': ER
 OWN_WORK_TEXT = '{files} still being read or coded, at a person\'s request on {pages}: stop {each} there.'
 OWN_WORK_ROLE = ('{files} still being read or coded, at a person\'s request on {pages}; your role in {practice} no '
                  'longer lets you stop {them}.')  # (REFUTE-13's R13S-3: "stop it there" was refused 403 there)
+# ... and those held for a paused reading once a person took them over from their cards: neither read nor coded, their
+# pages drawing no Stop beside the card - its Don't code it ends them (the lead's D652 (1); REFUTE-14's R14-PAGE-4: they
+# were said "still being read or coded ... stop it there")
+OWN_HELD_TEXT = '{files} held for a paused reading, at a person\'s request on {pages}: choose Don\'t code it there to end {it}.'
+OWN_HELD_ROLE = ('{files} held for a paused reading, at a person\'s request on {pages}; your role in {practice} no longer '
+                 'lets you end {it}.')
 # REFUTE-2's A1: the dates the reads could not settle are a person's to give - an automated account's confirm is refused
 PERSON_CONFIRMS_TEXT = ('A person confirms these dates: they are the ones the readings could not settle. Sign in as '
                         'yourself to confirm them.')
@@ -792,22 +798,27 @@ def stop_batch(batch, user, practices) -> list:
     # where the person's role no longer lets them stop such a file, said so - never "stop it there" (R13S-3)
     held_own = Q(user_values__has_key=CARD_KEY, state=NEEDS_DATE, stopped_at__isnull=True, reason='hold',
                  workspace__closed_at__isnull=True)
-    own_files = list(mine.annotate(reason=KT(f'user_values__{DATE_READ_KEY}__reason')).filter(
-        Q(Exists(Job.objects.filter(encounter_id=OuterRef('pk'), state__in=(Job.QUEUED, Job.RUNNING)))) | held_own)
-        .exclude(pk__in=[encounter.pk for encounter in files]).select_related('workspace'))
-    own = len(own_files)
+    own_work = Q(Exists(Job.objects.filter(encounter_id=OuterRef('pk'), state__in=(Job.QUEUED, Job.RUNNING)))) | held_own
+    own_files = list(mine.annotate(reason=KT(f'user_values__{DATE_READ_KEY}__reason')).filter(own_work)
+                     .exclude(pk__in=[encounter.pk for encounter in files]).select_related('workspace'))
+    # those of them held, neither read nor coded: said held (REFUTE-14's R14-PAGE-4)
+    held = sum(encounter.state == NEEDS_DATE and encounter.reason == 'hold' for encounter in own_files)
+    own = len(own_files) - held
     barred = next((encounter.workspace.name for encounter in own_files if (member_of(encounter.workspace_id) is None or
                    member_of(encounter.workspace_id).role not in (models.Membership.OWNER, models.Membership.REVIEWER))),
                   None)
-    if not files and own:
+    if not files and (own or held):
         return [{'batch': str(batch), 'outcome': 'refused', 'reason': 'own_work',
-                 'error': own_work_text(own, role=barred)}]
+                 'error': own_work_text(own, role=barred, held=held)}]
     if not files:
         # a Stop that reaches no file is answered for the batch, in the one Stop's words (my own attack on repair 5,
-        # R5A-4): nothing of it runs - or what runs of it is in a practice where the person is no longer a member
-        elsewhere = _reachable(Encounter.objects.filter(
-            created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True,
-            **{f'user_values__{BATCH_KEY}': str(batch)}).exclude(workspace_id__in=practices)).exists()
+        # R5A-4): nothing of it runs - or what runs of it is in a practice where the person is no longer a member: its
+        # batch's own work or a person's request on a file's own page alike (REFUTE-14's R14S-2: a colleague's round
+        # there was "Nothing of this batch was being read or coded")
+        away = Encounter.objects.filter(created_by_id=getattr(user, 'pk', None), destroyed_at__isnull=True,
+                                        **{f'user_values__{BATCH_KEY}': str(batch)}).exclude(workspace_id__in=practices)
+        elsewhere = (_reachable(away).exists()
+                     or away.annotate(reason=KT(f'user_values__{DATE_READ_KEY}__reason')).filter(own_work).exists())
         theirs = not elsewhere and not mine.exists() and Encounter.objects.filter(
             workspace_id__in=practices, **{f'user_values__{BATCH_KEY}': str(batch)}).exists()
         reason = 'batch_access' if elsewhere else 'batch_person' if theirs else 'nothing_to_stop'
@@ -821,23 +832,36 @@ def stop_batch(batch, user, practices) -> list:
         if result.get('error') == ERRORS['access']:  # the practice named: the session's may be another
             result = {**result, 'error': ERRORS['batch_role'].format(practice=encounter.workspace.name)}
         out.append({'id': str(encounter.pk), **result})
-    if own:  # beside what it stopped, what it did not reach
+    if own or held:  # beside what it stopped, what it did not reach
         out.append({'batch': str(batch), 'outcome': 'refused', 'reason': 'own_work',
-                    'error': own_work_text(own, more=True, role=barred)})
+                    'error': own_work_text(own, more=True, role=barred, held=held)})
     return out
 
 
-def own_work_text(count, more=False, role=None) -> str:
-    """OWN_WORK_TEXT of ``count`` files of a batch whose Stop did not reach them: the whole answer when it reached none
-    of the batch, else - ``more`` - the sentence beside the ones it stopped; OWN_WORK_ROLE where the person's role in
-    their practice (``role``: its name) no longer lets them stop them there (REFUTE-13's R13S-3)."""
-    one = count == 1
-    files = (('One more of its files is' if more else 'One of its files is') if one
-             else f'{count} more of its files are' if more else f'{count} of its files are')
-    words = (OWN_WORK_ROLE.format(files=files, pages='its own page' if one else 'their own pages', practice=role,
-                                  them='it' if one else 'them') if role else
-             OWN_WORK_TEXT.format(files=files, pages='its own page' if one else 'their own pages',
-                                  each='it' if one else 'each'))
+def own_work_text(count, more=False, role=None, held=0) -> str:
+    """OWN_WORK_TEXT of ``count`` files of a batch whose Stop did not reach them, still read or coded, and OWN_HELD_TEXT of
+    ``held`` more, held for a paused reading (REFUTE-14's R14-PAGE-4): the whole answer when it reached none of the
+    batch, else - ``more`` - the sentences beside the ones it stopped; OWN_WORK_ROLE and OWN_HELD_ROLE where the
+    person's role in their practice (``role``: its name) no longer lets them stop or end them there (REFUTE-13's
+    R13S-3)."""
+    def files(number, after):
+        return (('One more of its files is' if after else 'One of its files is') if number == 1
+                else f'{number} more of its files are' if after else f'{number} of its files are')
+
+    def pages(number):
+        return 'its own page' if number == 1 else 'their own pages'
+
+    said = []
+    if count:
+        one = count == 1
+        said.append(OWN_WORK_ROLE.format(files=files(count, more), pages=pages(count), practice=role,
+                                         them='it' if one else 'them') if role else
+                    OWN_WORK_TEXT.format(files=files(count, more), pages=pages(count), each='it' if one else 'each'))
+    if held:
+        it = 'it' if held == 1 else 'them'
+        said.append(OWN_HELD_ROLE.format(files=files(held, more or bool(count)), pages=pages(held), practice=role, it=it)
+                    if role else OWN_HELD_TEXT.format(files=files(held, more or bool(count)), pages=pages(held), it=it))
+    words = ' '.join(said)
     return words if more else f'{ERRORS["batch_own_work"]} {words}'
 
 
@@ -1109,20 +1133,29 @@ def read_held_again(limit: int = 500) -> int:
     files skipped it, and a batch the person started between two of them ran beside it), under the uploader's account
     lock, the lock intake reads the rule under, so a batch they start at that moment is refused for this one, or found
     running here (my own attack on repair 11's release). A file a person took over from its card is its own work, read
-    again at once. How many."""
+    again at once. Every held file is looked at, every tick: ``limit`` counts the files read again, never the ones that
+    wait for their uploader's other batch - each such batch skipped whole once found waiting - so a held file is read
+    again in its turn however many newer ones wait, another practice's or another person's (REFUTE-14's R14S-1: the 500
+    newest held files of the installation were the only ones looked at, and while their uploaders' newer batches went
+    on - a refused file every few minutes was enough - an older one was never read again). How many."""
     from . import session_store  # here: the lock intake takes first (its lock order)
 
     if jobs.standing_holds().exists():
         return 0
     found = (Encounter.objects.filter(state=NEEDS_DATE, destroyed_at__isnull=True, workspace__closed_at__isnull=True,
                                       stopped_at__isnull=True, **{f'user_values__{DATE_READ_KEY}__reason': 'hold'})
-             .select_related('created_by').order_by('-created_at', '-pk'))
+             .annotate(batch=KT(f'user_values__{BATCH_KEY}'),
+                       card=ExpressionWrapper(Q(user_values__has_key=CARD_KEY), output_field=BooleanField()))
+             .order_by('-created_at', '-pk').values_list('pk', 'created_by_id', 'batch', 'card'))
     queued, behind = 0, set()
-    for encounter in found[:limit]:
-        values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
-        mark = ((encounter.created_by_id, str(values.get(BATCH_KEY)))
-                if CARD_KEY not in values and encounter.created_by_id is not None else None)
+    for pk, by, batch, card in list(found):  # four values a file: every held file, never a window of them
+        if queued >= limit:
+            break
+        mark = (by, str(batch)) if not card and by is not None else None
         if mark in behind:
+            continue
+        encounter = Encounter.objects.select_related('created_by').filter(pk=pk).first()
+        if encounter is None:
             continue
         with transaction.atomic():
             if mark is not None:

@@ -137,6 +137,9 @@ KINDS = {
     'team': ("Owners' team changes", 'member.'),
     # release 4 (lane S0; the events are lanes BC's and BS's, CONTRACT section A): every billing.* event
     'billing': ('Billing', 'billing.'),
+    # the bulk upload (REFUTE-14's R14-MERGE-1): each event its files and dates write, the files of a batch sent with them
+    'bulk': ('Upload many', ('bulk.file_sent', 'bulk.batch_stopped', 'bulk.date_queued', 'encounter.service_date_read',
+                             'encounter.service_date_needed', 'bulk.date_read_again', 'encounter.left_out')),
 }
 EVENT_LABELS = {
     'encounter.created': 'Document added',
@@ -230,6 +233,16 @@ EVENT_LABELS = {
     'dictation.audio_deleted': 'Dictation recording deleted after its window',
     'dictation.vendor_copy_deleted': "Transcription service's copy deleted",
     'dictation.print_name_set': 'Name to print set (Dictation Studio)',
+    # the bulk upload (studio.bulk; REFUTE-14's R14-MERGE-1: shown by their raw names). Kept on this page, which shows
+    # every audit event: a file of a batch sent is the record the hold's release reads (bulk.sending), each written as
+    # the file arrives, before it is read - stored or refused alike, so its words say both
+    'bulk.file_sent': 'A file of a batch sent (stored or refused)',
+    'bulk.batch_stopped': 'Batch stopped by its person',
+    'bulk.date_queued': 'Date of service to be read',
+    'encounter.service_date_read': 'Date of service settled',
+    'encounter.service_date_needed': 'Date of service needed from a person',
+    'bulk.date_read_again': 'Date of service read again',
+    'encounter.left_out': 'Left out: not coded',
 }
 DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.REJECT: 'Rejected',
                    models.CodeDecision.REVOKE: 'Decision undone'}
