@@ -12,6 +12,9 @@ runs tests/test_*.py only. Synthetic only: template words and a made-up dictatio
 - stored(raw, template) and TableSession: a table draft through the pure checks (dictation.note.checks) exactly as lane
   N's Session drives one (tests/dictation_note_support.py) - the answer stored as the review reads it, strictly and with
   its template, every act validated on the state it would change.
+- review_dictation(membership, ...): a dictation in review whose live draft is a table draft stored so, its confirmed
+  transcript and its note run in the database - lane N's review_dictation for a library record (BUILD-PLAN T6, T7: the
+  check over each row and its acts through lane N's routes).
 """
 from __future__ import annotations
 
@@ -123,11 +126,13 @@ def table_answer(**changes) -> dict:
     return copy.deepcopy(answer)
 
 
-def stored(raw, template=None) -> dict:
+def stored(raw, template=None, others=None) -> dict:
     """``raw`` stored as the review reads a draft's answer: strictly, with ``template`` (table_template() by default)
-    and the ids of the other templates it is told of (other_ids)."""
+    and the ids of the other templates it is told of (``others``; other_ids by default - lane N's route cases fake the
+    library's list, tests/dictation_note_support.FakeLanes, and name its ids)."""
     template = table_template() if template is None else template
-    return schema.read_answer(json.dumps(raw), template=template, other_template_ids=other_ids(template))
+    return schema.read_answer(json.dumps(raw), template=template,
+                              other_template_ids=other_ids(template) if others is None else list(others))
 
 
 class TableSession(note_support.Session):
@@ -144,3 +149,32 @@ class TableSession(note_support.Session):
         self.name, self.username, self.practice = name, username, practice
         self.others = {other.id: other.print_title for other in library.other_templates(self.template, CATEGORY)}
         self.acts, self.edits, self.decisions = [], 0, 0
+
+
+def review_dictation(membership, raw=None, texts=TABLE_SEGMENTS, *, template=None, typed=None, others=None):
+    """(dictation, draft): a dictation of ``membership``'s doctor in review whose live draft is ``raw`` (table_answer() by
+    default) of ``template`` (table_template() by default) stored as stored() stores it (``others`` the other templates'
+    ids), written from ``texts`` - as tests/dictation_note_support.review_dictation makes one of a template written as a
+    mapping."""
+    import uuid
+
+    from dictation import models as dm
+    from tests import dictation_support as ds
+    template = table_template() if template is None else template
+    made = ds.dictation(membership, state=dm.Dictation.REVIEW, template_id=template.id,
+                        template_version=template.version, typed=typed)
+    dm.Dictation.objects.filter(pk=made.pk).update(template_sha256=template.sha256)
+    made.refresh_from_db()
+    confirmed = dm.TranscriptVersion.objects.create(
+        dictation=made, kind=dm.TranscriptVersion.DOCTOR, text=' '.join(texts), sha256=ds.sha(' '.join(texts)),
+        segments=[{'label': f'S{number}', 'text': text} for number, text in enumerate(texts, start=1)],
+        created_by=membership.user)
+    run = dm.DictationRun.objects.create(
+        dictation=made, purpose=dm.DictationRun.WRITE_NOTE, account=dm.DictationRun.ANTHROPIC,
+        state=dm.DictationRun.SUCCEEDED, sent=True, request_sha256=ds.sha(uuid.uuid4().hex),
+        requested_by=membership.user, worst_case_units=134_000_000)
+    answer = stored(table_answer() if raw is None else raw, template, others)
+    draft = dm.NoteDraft.objects.create(dictation=made, run=run, transcript=confirmed, template_id=template.id,
+                                        template_version=template.version, template_sha256=template.sha256,
+                                        answer=answer, answer_sha256=schema.answer_sha256(answer))
+    return made, draft

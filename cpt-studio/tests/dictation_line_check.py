@@ -1,6 +1,7 @@
-"""Test support for D609's line check (dictation.note.linecheck): the answer to the check the dictation loop would send
-now, written where lane T's ReplayNoteWriter reads it (NOTE_REPLAY_DIR, by the request's sha256), and the queued
-check_lines job run on lane W's own loop. Replay only: nothing is sent anywhere. Synthetic data only."""
+"""Test support for D609's line check (dictation.note.linecheck) and, since lane B's B1 (BUILD-PLAN 3.6), its check
+over each table row: the answer to the check the dictation loop would send now, written where lane T's ReplayNoteWriter
+reads it (NOTE_REPLAY_DIR, by the request's sha256), and the queued check_lines job run on lane W's own loop. Replay only:
+nothing is sent anywhere. Synthetic data only."""
 import json
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from dictation.note import stage
 
 
 def request_now(dictation):
-    """(request, lines, context) of the check the loop would send for ``dictation``'s live draft as it stands now."""
+    """(request, lines, rows, context) of the check the loop would send for ``dictation``'s live draft as it stands now."""
     return linecheck.for_check(compose.load(dictation), stage.confirmed_transcript(dictation))
 
 
@@ -28,20 +29,27 @@ def message(answer) -> dict:
             'usage': {'input_tokens': 0, 'output_tokens': 0}}
 
 
-def answer_for(lines, contradicted=None) -> dict:
-    """Every line agrees, but those ``contradicted`` names ({line id or line text: the quote})."""
+def answer_for(lines, contradicted=None, rows=()) -> dict:
+    """Every line and every table row agrees, but those ``contradicted`` names ({line or row id, or its text: the
+    quote}): `lines` when lines are asked, `rows` when rows are (a check of a note with no row asks for `lines` alone)."""
     contradicted = contradicted or {}
-    out = []
-    for at, line in enumerate(lines, 1):
-        quote = contradicted.get(line['id'], contradicted.get(line['text']))
-        out.append({'id': f'L{at}', 'contradicted': quote is not None, 'quote': quote or ''})
-    return {'lines': out}
+
+    def quoted(asked):
+        return contradicted.get(asked['id'], contradicted.get(asked['text']))
+    answer = {}
+    if lines:
+        answer['lines'] = [{'id': f'L{at}', 'contradicted': quoted(line) is not None, 'quote': quoted(line) or ''}
+                           for at, line in enumerate(lines, 1)]
+    if rows:
+        answer['rows'] = [{'id': f'R{at}', 'wrong': quoted(row) is not None, 'quote': quoted(row) or ''}
+                          for at, row in enumerate(rows, 1)]
+    return answer
 
 
 def store_answer(dictation, contradicted=None, *, answer=None, directory=None):
     """The answer to the check the loop will send now, stored for the replay writer; (request, lines)."""
-    request, lines, _ = request_now(dictation)
-    body = message(answer_for(lines, contradicted) if answer is None else answer)
+    request, lines, rows, _ = request_now(dictation)
+    body = message(answer_for(lines, contradicted, rows) if answer is None else answer)
     folder = Path(directory or settings.NOTE_REPLAY_DIR)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f'{request.sha256}.json').write_text(json.dumps(body, ensure_ascii=False), encoding='utf-8')

@@ -641,3 +641,338 @@ class NoRowCheckIsFourTwosTests(SimpleTestCase):
                               hashlib.sha256(schema.canonical_json([asked, context])).hexdigest())
         self.assertEqual(lines, 84)
         self.assertEqual(measured, CHECK_REQUEST_PINS)
+
+
+# --- the check over each row (lane B's B1, step T6; BUILD-PLAN 3.6; the lead's D777, BP-10) ---------------------------
+# D609's check, widened: before Sign the same Fable read also reads every table row as it prints (its one line,
+# note_document.printed_row), under its column titles and in its place in its table, against the dictation; a row it
+# doubts with a quote found, or could not check, is a must-act item. A row is current for Sign by its id and its exact
+# text, so its finding belongs to that text: an edit of the row makes Sign ask for the check again. On the made-up @4
+# fixture (tests/dictation_table_support.py): Superficial veins' rows i3, i4 and its sentence, Perforator veins' row.
+
+def quiet(session):
+    """Every open part of a table draft answered without one fixed line - each list entry Leave it out, each gap and each
+    question typed - so the check is all that stands before Sign."""
+    evaluation = session.evaluation()
+    for _ in range(50):
+        review = evaluation.review()
+        op = next(({'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': 'leave_out'}
+                   for entry in review['not_in_note'] + review['used_and_set_aside']
+                   if any(choice['choice'] == 'leave_out' for choice in entry['choices'])), None)
+        if op is None:
+            item = next((item for item in review['items'] if item['kind'] in ('gap', 'flag')), None)
+            choice = next(choice for choice in item['choices'] if choice['text']) if item is not None else None
+            op = dict(choice['op'], **{choice['text']: 'Typed words.'}) if choice is not None else None
+        if op is None:
+            return evaluation
+        evaluation = session.do(op)
+    raise AssertionError('the answers do not end')
+
+
+def asked_now(session):
+    """(request, lines, rows, context): the check the dictation loop would send for the session's draft now, built by
+    linecheck.for_check over the draft as compose.load gives it."""
+    template = session.template
+    loaded = types.SimpleNamespace(evaluation=session.evaluation(), draft=types.SimpleNamespace(
+        template_id=template.id, template_version=template.version, template_sha256=template.sha256))
+    return linecheck.for_check(loaded, types.SimpleNamespace(segments=ns.segs(*session.texts)))
+
+
+def record(session, op_lines, op_rows, *, context=None, state='checked'):
+    """One check's result appended to the session's act log, as the dictation loop appends it (linecheck.result_op)."""
+    session.edits += 1
+    context = session.evaluation().line_context if context is None else context
+    session.acts.append(('edit', session.edits, linecheck.result_op(context=context, lines=op_lines, rows=op_rows,
+                                                                    state=state, job=session.edits)))
+    return session.evaluation()
+
+
+def rows_checked(session, doubted=None, contradicted=None, *, answer=None):
+    """The check the dictation loop would append now, its answer read by the check's own reader
+    (linecheck.read_answer): every line and row agrees but those ``contradicted`` ({line id: quote}) and ``doubted``
+    ({row id: quote}) name, unless ``answer`` is given."""
+    doubted, contradicted = doubted or {}, contradicted or {}
+    evaluation = session.evaluation()
+    _request, lines, rows, context = asked_now(session)
+    if answer is None:
+        answer = {}
+        if lines:
+            answer['lines'] = [{'id': f'L{at}', 'contradicted': line['id'] in contradicted,
+                                'quote': contradicted.get(line['id'], '')} for at, line in enumerate(lines, 1)]
+        if rows:
+            answer['rows'] = [{'id': f'R{at}', 'wrong': row['id'] in doubted, 'quote': doubted.get(row['id'], '')}
+                              for at, row in enumerate(rows, 1)]
+    line_verdicts, row_verdicts = linecheck.read_answer(json.dumps(answer), lines, rows, ns.segs(*session.texts),
+                                                        evaluation)
+    return record(session, line_verdicts, row_verdicts, context=context)
+
+
+def row_items(evaluation) -> dict:
+    return {item['row']: item for item in evaluation.open if item['kind'] == 'row'}
+
+
+def shown_rows(evaluation) -> dict:
+    return {item['id']: item for item in evaluation.review()['items'] if item['kind'] == 'row'}
+
+
+class TheCheckReadsEachRowTests(SimpleTestCase):
+    maxDiff = None
+    QUOTE = 'Mid thigh five millimeters no reflux.'  # S4, as dictated
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def session(self, *one_click):
+        from tests import dictation_table_support as tables
+        session = tables.TableSession()
+        for op in one_click:
+            session.do(op)
+        quiet(session)
+        return session
+
+    def cell(self, evaluation, item_id, column):
+        return next(s for s in evaluation.find_item(item_id)[2].sentences if s.column == column)
+
+    def test_a_note_with_rows_and_no_fixed_line_is_checked_each_row_listed_as_it_prints(self):
+        from tests.test_dictation_tables import PERFORATOR_ROW, ROW_1, ROW_2
+        session = self.session()
+        evaluation = session.evaluation()
+        self.assertEqual((evaluation.fixed_lines, evaluation.open), ([], []), 'only the check stands before Sign')
+        self.assertEqual(evaluation.line_check['state'], 'needed', 'a note with rows is checked before Sign')
+        self.assertEqual(evaluation.review()['line_check'], {'state': 'needed', 'lines': 3, 'checked': 0})
+        request, lines, rows, context = asked_now(session)
+        self.assertEqual((lines, context), ([], evaluation.line_context))
+        perforator = next(item.id for item in evaluation.sections['perforators'] if item.row)
+        self.assertEqual(rows, [{'id': 'i3', 'text': ROW_1}, {'id': 'i4', 'text': ROW_2},
+                                {'id': perforator, 'text': PERFORATOR_ROW}])
+        params = request.params
+        self.assertEqual(set(params), set(note_request_keys()))
+        self.assertEqual(params['system'], linecheck.SYSTEM + '\n\n' + linecheck.ROWS_PARAGRAPH)
+        content = params['messages'][0]['content']
+        self.assertEqual([part['type'] for part in content], ['text', 'document', 'document', 'text'])
+        self.assertEqual(content[0]['text'],
+                         f'{linecheck.ROWS_TITLE}\nR1 | {ROW_1}\nR2 | {ROW_2}\nR3 | {PERFORATOR_ROW}')
+        self.assertEqual(content[1]['title'], 'Dictation')
+        note = content[2]['source']['data'].split('\n')
+        self.assertEqual(content[2]['title'], 'Note')
+        at = note.index('SUPERFICIAL VEINS')
+        self.assertEqual(note[at:at + 4], ['SUPERFICIAL VEINS', f'[R1] {ROW_1}', f'[R2] {ROW_2}',
+                                           'The small saphenous vein is not dilated.'])
+        self.assertEqual(note[note.index('PERFORATOR VEINS') + 1], f'[R3] {PERFORATOR_ROW}')
+        self.assertEqual(content[3]['text'], linecheck.ROWS_INSTRUCTION)
+        schema_ = params['output_config']['format']['schema']
+        self.assertEqual((schema_['required'], set(schema_['properties'])), (['rows'], {'rows'}))
+        entry = schema_['properties']['rows']['items']
+        self.assertEqual((entry['required'], entry['additionalProperties']), (['id', 'wrong', 'quote'], False))
+        self.assertEqual(entry['properties'], {'id': {'type': 'string', 'enum': ['R1', 'R2', 'R3']},
+                                               'wrong': {'type': 'boolean'}, 'quote': {'type': 'string'}})
+        sent = json.dumps(params)
+        for never in ('ZZPATIENTZZ', '1970', ns.NAME, ns.PRACTICE, 'Synthetic Endoscopy Center', 'Dr Referring'):
+            with self.subTest(never=never):
+                self.assertNotIn(never, sent)
+
+    def test_a_note_with_a_fixed_line_and_rows_lists_both_and_asks_both_in_one_answer(self):
+        from tests.test_dictation_tables import ROW_1
+        session = self.session({'op': 'fact', 'fact': 'clot_notified', 'item': '', 'answer': 'not_done'})
+        evaluation = session.evaluation()
+        self.assertEqual([line['text'] for line in evaluation.fixed_lines], ['Clot notification: not done.'])
+        self.assertEqual(evaluation.review()['line_check'], {'state': 'needed', 'lines': 4, 'checked': 0})
+        request, lines, rows, _ = asked_now(session)
+        self.assertEqual(([line['id'] for line in lines], len(rows)), (['fact:clot_notified:'], 3))
+        content = request.params['messages'][0]['content']
+        self.assertEqual([part['type'] for part in content], ['text', 'text', 'document', 'document', 'text'])
+        self.assertEqual(content[0]['text'], f'{linecheck.LINES_TITLE}\nL1 | Clot notification: not done.')
+        self.assertTrue(content[1]['text'].startswith(f'{linecheck.ROWS_TITLE}\nR1 | {ROW_1}\n'))
+        note = content[3]['source']['data'].split('\n')
+        self.assertIn('[L1] Clot notification: not done.', note)
+        self.assertIn(f'[R1] {ROW_1}', note)
+        schema_ = request.params['output_config']['format']['schema']
+        self.assertEqual((schema_['required'], set(schema_['properties'])), (['lines', 'rows'], {'lines', 'rows'}))
+        self.assertEqual(content[4]['text'], linecheck.ROWS_INSTRUCTION)
+        evaluation = rows_checked(session)
+        self.assertEqual((evaluation.line_check['state'], evaluation.open), ('done', []))
+        self.assertEqual(evaluation.review()['line_check'], {'state': 'done', 'lines': 4, 'checked': 4})
+
+    def test_a_check_that_read_the_lines_alone_never_covers_the_rows(self):
+        session = self.session({'op': 'fact', 'fact': 'clot_notified', 'item': '', 'answer': 'not_done'})
+        _request, lines, _rows, context = asked_now(session)
+        verdicts = linecheck.read_answer(json.dumps({'lines': [{'id': 'L1', 'contradicted': False, 'quote': ''}]}),
+                                         lines, [], ns.segs(*session.texts), session.evaluation())[0]
+        evaluation = record(session, verdicts, [], context=context)
+        self.assertEqual(evaluation.review()['line_check'], {'state': 'needed', 'lines': 4, 'checked': 1})
+
+    def test_a_doubted_row_whose_quote_is_found_is_a_must_act_row_item_quoting_the_dictated_words(self):
+        from tests.test_dictation_tables import ROW_2
+        session = self.session()
+        evaluation = rows_checked(session, {'i4': self.QUOTE})
+        self.assertEqual(evaluation.review()['line_check'], {'state': 'done', 'lines': 3, 'checked': 3})
+        item = row_items(evaluation)['i4']
+        self.assertEqual({key: item[key] for key in ('id', 'kind', 'row', 'text', 'verdict', 'quote', 'source')},
+                         {'id': 'row:i4', 'kind': 'row', 'row': 'i4', 'text': ROW_2, 'verdict': checks.DOUBTED,
+                          'quote': self.QUOTE, 'source': 'dictation'})
+        self.assertEqual(list(row_items(evaluation)), ['i4'], 'the rows that agree are not asked')
+        shown = shown_rows(evaluation)['row:i4']
+        self.assertEqual((shown['label'], shown['detail']),
+                         (f"You dictated: '{self.QUOTE}'. This row says: '{ROW_2}'.", 'Superficial veins, row 2'))
+        self.assertFalse(evaluation.can_sign(), 'a doubted row is must-act (DS-D-38)')
+        delete = next(choice for choice in shown['choices'] if choice['choice'] == 'delete_item')
+        self.assertEqual((delete['label'], delete['op']), ('Delete the row', {'op': 'delete_item', 'item': 'i4'}))
+        for choice in shown['choices']:
+            checks.validate_op(evaluation, choice['op'])  # each choice an act the note route takes
+
+    def test_a_quote_not_found_and_a_check_that_could_not_be_made_leave_each_row_his_to_confirm(self):
+        from tests.test_dictation_tables import PERFORATOR_ROW, ROW_1, ROW_2
+        session = self.session()
+        evaluation = rows_checked(session, {'i3': 'words nobody dictated'})
+        self.assertEqual(evaluation.line_check['state'], 'done')
+        self.assertEqual((row_items(evaluation)['i3']['verdict'], list(row_items(evaluation))), (checks.UNCHECKED, ['i3']))
+        self.assertEqual(shown_rows(evaluation)['row:i3']['label'],
+                         f"This row could not be checked against your dictation. This row says: '{ROW_1}'.")
+        session = self.session()
+        _request, lines, rows, context = asked_now(session)
+        evaluation = record(session, [], linecheck._rows_not_checked(rows), context=context, state='not_checked')
+        self.assertEqual(evaluation.line_check['state'], 'done')
+        self.assertEqual([(item['label'], item['detail']) for item in shown_rows(evaluation).values()], [
+            (checks.ROW_NOT_CHECKED.format(row=ROW_1), 'Superficial veins, row 1'),
+            (checks.ROW_NOT_CHECKED.format(row=ROW_2), 'Superficial veins, row 2'),
+            (checks.ROW_NOT_CHECKED.format(row=PERFORATOR_ROW), 'Perforator veins, row 1')])
+        self.assertFalse(evaluation.can_sign())
+
+    def test_the_reader_holds_a_rows_answer_to_exactly_the_rows_asked_and_finds_its_quote_as_a_lines(self):
+        session = self.session()
+        evaluation = session.evaluation()
+        _request, lines, rows, _ = asked_now(session)
+        texts = ns.segs(*session.texts)
+
+        def entry(at, wrong=False, quote=''):
+            return {'id': f'R{at}', 'wrong': wrong, 'quote': quote}
+        every = [entry(1), entry(2), entry(3)]
+        refused = {'a row not answered': {'rows': every[:2]}, 'a row twice': {'rows': every + [entry(3)]},
+                   'a row not asked': {'rows': every + [entry(4)]}, 'another key': {'rows': every[:2] + [
+                       dict(entry(3), why='')]}, 'wrong not a boolean': {'rows': every[:2] + [entry(3, 'yes')]},
+                   'a quote not text': {'rows': every[:2] + [entry(3, True, None)]},
+                   'lines never asked': {'lines': [], 'rows': every}, 'no rows': {'lines': []},
+                   'rows not a list': {'rows': {}}, 'not an object': [every]}
+        for why, answer in refused.items():
+            with self.subTest(why):
+                with self.assertRaises(ValueError):
+                    linecheck.read_answer(json.dumps(answer), lines, rows, texts, evaluation)
+        typed = next(text for text in checks.printed_lines(evaluation.composition) if text == 'Typed words.')
+        found = {'from the dictation': (self.QUOTE, (checks.DOUBTED, self.QUOTE, 'dictation')),
+                 'from a printed line of the note': (typed, (checks.DOUBTED, typed, 'note')),
+                 "a printed line's own number left out": ('1. Typed words.', (checks.DOUBTED, typed, 'note')),
+                 'found nowhere': ('Mid thigh six millimeters', (checks.UNCHECKED, '', ''))}
+        for why, (quote, verdict) in found.items():
+            with self.subTest(why):
+                answer = {'rows': [entry(1), entry(2, True, quote), entry(3)]}
+                _, made = linecheck.read_answer(json.dumps(answer), lines, rows, texts, evaluation)
+                self.assertEqual([(each['verdict'], each['quote'], each['source']) for each in made],
+                                 [(checks.AGREES, '', ''), verdict, (checks.AGREES, '', '')])
+                self.assertEqual([(each['id'], each['text']) for each in made],
+                                 [(row['id'], row['text']) for row in rows])
+
+    def test_a_rows_finding_belongs_to_its_id_and_exact_text_an_edit_of_the_row_asks_for_the_check_again(self):
+        from tests.test_dictation_tables import ROW_2
+        session = self.session()
+        evaluation = rows_checked(session, {'i4': self.QUOTE})
+        diameter = self.cell(evaluation, 'i4', 'diameter').id
+        # his edit of a cell: the row's text is another, so the finding of the old text no longer stands for it - and the
+        # row as it now reads is not checked: Sign asks for the check again
+        evaluation = session.do({'op': 'edit', 'sentence': diameter, 'text': 'six millimeters'})
+        self.assertEqual((row_items(evaluation), evaluation.line_check['state']), ({}, 'needed'))
+        # the same words again: the row reads as the finding found it, and the finding stands until his answer
+        evaluation = session.do({'op': 'edit', 'sentence': diameter, 'text': 'five millimeters'})
+        self.assertEqual(row_items(evaluation)['i4']['text'], ROW_2)
+        self.assertEqual(evaluation.line_check['state'], 'done', 'no word changed: the earlier check is current')
+        # an edit anywhere else, then a check that agrees: the finding stays with the row (D619 (1), for rows)
+        deep = evaluation.sections['deep'][0].sentences[0].id
+        evaluation = session.do({'op': 'edit', 'sentence': deep, 'text': 'The common femoral vein is compressible.'})
+        self.assertEqual((list(row_items(evaluation)), evaluation.line_check['state']), (['i4'], 'needed'))
+        evaluation = rows_checked(session)
+        self.assertEqual((list(row_items(evaluation)), evaluation.line_check['state']), (['i4'], 'done'))
+        self.assertEqual(row_items(evaluation)['i4']['quote'], self.QUOTE)
+        # Delete the row: the row and its finding go; the note as it now stands is checked again
+        evaluation = session.do(shown_rows(evaluation)['row:i4']['choices'][-1]['op'])
+        self.assertIsNone(evaluation.find_item('i4'))
+        self.assertEqual((row_items(evaluation), evaluation.line_check['state']), ({}, 'needed'))
+        self.assertEqual(evaluation.review()['line_check']['lines'], 2)
+        self.assertEqual((rows_checked(session).line_check['state'], session.evaluation().open), ('done', []))
+
+    def test_a_check_is_current_only_when_it_covers_every_line_and_every_row_and_only_then_asks_his_confirmation(self):
+        """A check record that covers the lines but no row, or the rows but no line, is not current for Sign: the note
+        is checked again, and nothing that record could not judge is asked of him meanwhile."""
+        session = self.session({'op': 'fact', 'fact': 'clot_notified', 'item': '', 'answer': 'not_done'})
+        _request, lines, rows, context = asked_now(session)
+        evaluation = record(session, linecheck._not_checked(lines), [], context=context, state='not_checked')
+        self.assertEqual((evaluation.review()['line_check'], evaluation.open),
+                         ({'state': 'needed', 'lines': 4, 'checked': 1}, []))
+        evaluation = record(session, [], linecheck._rows_not_checked(rows), context=context, state='not_checked')
+        self.assertEqual((evaluation.review()['line_check'], evaluation.open),
+                         ({'state': 'needed', 'lines': 4, 'checked': 3}, []))
+        evaluation = record(session, linecheck._not_checked(lines), linecheck._rows_not_checked(rows), context=context,
+                            state='not_checked')
+        self.assertEqual(evaluation.line_check['state'], 'done')
+        self.assertEqual(sorted(item['kind'] for item in evaluation.open), ['line', 'row', 'row', 'row'])
+
+    def test_a_check_record_whose_rows_are_not_of_the_shape_is_passed_over(self):
+        from tests.test_dictation_tables import ROW_1, ROW_2, PERFORATOR_ROW
+        session = self.session()
+        _request, _lines, rows, context = asked_now(session)
+
+        def verdicts(**changes):
+            made = [{'id': row['id'], 'text': row['text'], 'verdict': checks.AGREES, 'quote': '', 'source': ''}
+                    for row in rows]
+            made[1].update(changes)
+            return made
+        for why, made in {'a doubt with no quote': verdicts(verdict=checks.DOUBTED),
+                          'a verdict of no kind': verdicts(verdict='maybe'),
+                          'a source of no kind': verdicts(verdict=checks.DOUBTED, quote='Mid thigh', source='memory'),
+                          'a row of no text': verdicts(text=None)}.items():
+            with self.subTest(why):
+                passed = self.session()
+                evaluation = record(passed, [], made, context=context)
+                self.assertEqual((evaluation.line_check['state'], row_items(evaluation)), ('needed', {}))
+        self.assertEqual([row['text'] for row in rows], [ROW_1, ROW_2, PERFORATOR_ROW])
+
+    def test_a_rows_doubt_quoted_from_the_note_says_whether_the_note_still_says_it(self):
+        from tests.test_dictation_tables import ROW_2
+        session = self.session()
+        evaluation = rows_checked(session, {'i4': 'Typed words.'})  # a sentence he typed: words of the note only
+        item = row_items(evaluation)['i4']
+        self.assertEqual((item['verdict'], item['source'], item['quote_in_note']), (checks.DOUBTED, 'note', True))
+        self.assertEqual(shown_rows(evaluation)['row:i4']['label'],
+                         f"Your note says: 'Typed words.'. This row says: '{ROW_2}'.")
+        for sentence in [s for key in evaluation.template.section_keys for item_ in evaluation.sections[key]
+                         for s in item_.sentences if s.kind == checks.TYPED]:
+            evaluation = session.do({'op': 'edit', 'sentence': sentence.id, 'text': 'Other typed words.'})
+        self.assertEqual(shown_rows(evaluation)['row:i4']['label'],
+                         f"Your note said: 'Typed words.'. It no longer does. This row says: '{ROW_2}'.")
+
+    def test_a_row_is_current_only_with_its_exact_text_even_when_the_notes_words_are_the_same(self):
+        """The check's context is the note's words, not which column holds them: a row whose cells' words are the same
+        list under another column reads otherwise, and is checked again (mutant m16 of stage S4 survived every other
+        test). Two cells print one dictated run (used twice); kept in the first, the row is checked; the first cell
+        deleted and the second typed with the same words, the note's words are the checked ones again - its row is not."""
+        from tests import dictation_table_support as tables
+        cells = [tables.cell('vein', 'S1', 'six millimeters.'), tables.cell('diameter', 'S1', 'six millimeters.')]
+        raw = tables.table_answer(sections=[], facts=[], set_aside=[],
+                                  tables={'superficial': {'rows': [{'cells': cells}]}, 'perforators': {'rows': []}})
+        session = tables.TableSession(raw, ['six millimeters.'])
+        evaluation = session.evaluation()
+        vein, diameter = (s.id for s in evaluation.sections['superficial'][0].sentences)
+        used = next(item for item in evaluation.review()['items'] if item['kind'] == 'used_twice')
+        evaluation = session.do(next(c['op'] for c in used['choices'] if c['op']['sentence'] == vein))
+        checked = rows_checked(session)
+        self.assertEqual((checked.table_rows[0]['text'], checked.line_check['state']),
+                         ('Vein and segment: six millimeters.', 'done'))
+        session.do({'op': 'delete', 'sentence': vein})
+        evaluation = session.do({'op': 'edit', 'sentence': diameter, 'text': 'six millimeters.'})
+        self.assertEqual(evaluation.line_context, checked.line_context, 'the note\'s words are the checked ones')
+        self.assertEqual(evaluation.table_rows[0]['text'], 'Diameter: six millimeters.')
+        self.assertEqual(evaluation.line_check['state'], 'needed', 'a row reading otherwise is checked again')
+
+
+def note_request_keys():
+    from dictation.note import request as note_request
+    return note_request.REQUEST_KEYS

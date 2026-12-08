@@ -29,7 +29,10 @@ differs: a cell prints its located words joined by one space and nothing else - 
 print_cell). A table section composes as lane R reads one (dictation.render.note_document: its columns, its rows, then
 what was said there that is no row's values and its fixed lines, BP-6), each row printed as one line (BP-11:
 note_document.printed_row, the ONE row line - printed_sentences prints it, the review's row lines carry it with their
-cells). A required table with nothing in it is a gap as any required section is; an optional one is left out.
+cells). A required table with nothing in it is a gap as any required section is; an optional one is left out. Before
+Sign, D609's check reads each row as it prints too (BP-10: dictation.note.linecheck): a row it doubts, or could not
+check, is a must-act item - answered Delete the row, or an edit of a cell, after which the row as it then reads is
+checked again (a row is current for Sign by its id and exact text, and so is a finding of it).
 
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
@@ -149,6 +152,16 @@ LINE_IN_NOTE = "Your note says: '{quote}'. This line says: '{line}'."
 LINE_WAS_IN_NOTE = "Your note said: '{quote}'. It no longer does. This line says: '{line}'."
 LINE_NOT_CHECKED = "This line could not be checked against your dictation. This line says: '{line}'."
 LINE_CHOICE_LABELS = {KEEP_LINE: 'Keep the line', REMOVE_LINE: 'Remove it'}
+# BP-10 (the lead's D777; BUILD-PLAN 3.6): the same check reads each table row as it prints (its one line, BP-11); a
+# row it doubts with a quote found, or could not check, is a must-act item quoting both, named by its place in its
+# table, as a line's is; the row is current for Sign by its id and exact text, so its finding is of that text
+DOUBTED = 'doubted'
+ROW_DOUBTED = "You dictated: '{quote}'. This row says: '{row}'."
+ROW_IN_NOTE = "Your note says: '{quote}'. This row says: '{row}'."
+ROW_WAS_IN_NOTE = "Your note said: '{quote}'. It no longer does. This row says: '{row}'."
+ROW_NOT_CHECKED = "This row could not be checked against your dictation. This row says: '{row}'."
+DELETE_ROW = 'delete_item'  # Delete the row: the item's own act (validate_op's delete_item)
+ROW_CHOICE_LABELS = {DELETE_ROW: 'Delete the row'}
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
                 'not_checked': 'Not checked', 'answered_twice': 'Answered twice by the writer',
                 'fact_not_found': 'Not found in your dictation', 'fact_not_in_note': 'Its words are not in the note',
@@ -646,6 +659,7 @@ class Evaluation:
         self.line_checks, self.kept_lines, self.checking = [], {}, False
         self.fixed_lines, self.fixed_line_of, self.line_context, self.line_check = [], {}, '', {}
         self.row_number = {}  # each printed row's place in its table, by its item's id (_where: "row 2")
+        self.table_rows = []  # BP-10: each printed table row ({id: its item's, text: its one line, section}), as checked
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1095,6 +1109,7 @@ class Evaluation:
                 lines_of_section[slot['fact']['section']].append((slot['slot'], line))
         sections, self.section_printed, self.row_number = [], {}, {}
         self.fixed_lines, self.fixed_line_of, context = [], {}, []
+        self.table_rows = []
         for section in template.sections:
             key, blocks, columns = section['key'], [], section['columns']
             for item in self.sections[key]:
@@ -1111,6 +1126,8 @@ class Evaluation:
                         block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell}
                                                       for (column, title), cell in zip(columns, texts)])
                         self.row_number[item.id] = 1 + sum(1 for each in blocks if each.get('row'))
+                        # BP-10: the row as the check reads it and the note prints it - its one line
+                        self.table_rows.append({'id': item.id, 'text': printed_sentences(block), 'section': key})
                     blocks.append(block)
             for slot, line in lines_of_section.get(key, ()):
                 blocks.append({'item': '', 'parts': [{'kind': 'fixed', 'id': f'{slot[0]}:', 'text': line}]})
@@ -1301,9 +1318,16 @@ class Evaluation:
         of them is his answer to the finding. And, once covered, each line that latest check could not judge.
 
         D619 (2) (SIGN4-2, SIGN4-3, LC4-2): each open entry names the finding its line stands under (`item`), and a
-        contradiction quoted from the note says whether that quote is still in the note as it stands (`quote_in_note`)."""
-        lines = self.fixed_lines
-        if not lines:
+        contradiction quoted from the note says whether that quote is still in the note as it stands (`quote_in_note`).
+
+        BP-10 (the lead's D777; BUILD-PLAN 3.6): the check reads each table row too, and is `done` only when that latest
+        check covers every line and every row the note prints now - a row known for that by its id and its exact text
+        (its one line), so an edit of the row asks for the check again. A finding of a row (`doubted`) belongs to that id
+        and exact text: a must-act item whenever the row reads so - an edit of the row is an answer to it, a return to
+        that text asks it again - and, once covered, each row that latest check could not judge. `lines` counts every
+        line the check reads: each fixed line and each table row."""
+        lines, rows = self.fixed_lines, self.table_rows
+        if not lines and not rows:
             return {'state': 'none', 'lines': 0, 'checked': 0, 'open': []}
 
         def current(line):  # what makes a check CURRENT for Sign: the line's id, its exact text and where it stands
@@ -1313,12 +1337,18 @@ class Evaluation:
             return line['id'], line['text']
         result = next((check for check in reversed(self.line_checks) if check['context'] == self.line_context), None)
         verdicts = {current(verdict): verdict for verdict in result['lines']} if result else {}
-        found = {}
+        row_verdicts = {own(verdict): verdict for verdict in result['rows']} if result else {}  # a row: its id and text
+        found, found_rows = {}, {}
         for check in self.line_checks:  # in the order appended: a later finding of a line replaces an earlier one
             for verdict in check['lines']:
                 if verdict['verdict'] == CONTRADICTED:
                     found[own(verdict)] = (check, verdict)
-        checked = sum(1 for line in lines if current(line) in verdicts)
+            for verdict in check['rows']:
+                if verdict['verdict'] == DOUBTED:
+                    found_rows[own(verdict)] = (check, verdict)
+        checked = sum(1 for line in lines if current(line) in verdicts) + sum(1 for row in rows
+                                                                               if own(row) in row_verdicts)
+        total = len(lines) + len(rows)
         # each item's line as the note prints it - the one reader of "in the note" (printed_lines; LCA-3, R5-LC-2)
         printed = printed_lines(self.composition)
         opened = []
@@ -1327,7 +1357,7 @@ class Evaluation:
             # Keep has not answered is the item (LCA-1 of repair 4's attack: a Keep of an older finding never answers a
             # later check that could not judge the line - D609: every line such a check leaves is his to confirm)
             asked = [found[own(line)]] if own(line) in found else []
-            if current(line) in verdicts and verdicts[current(line)]['verdict'] == UNCHECKED and checked == len(lines):
+            if current(line) in verdicts and verdicts[current(line)]['verdict'] == UNCHECKED and checked == total:
                 asked.append((result, verdicts[current(line)]))
             check, verdict = next(((check, verdict) for check, verdict in asked
                                    if (line['id'], line['text'], check['edit']) not in self.kept_lines), (None, None))
@@ -1338,8 +1368,19 @@ class Evaluation:
                            'section': line['section'], 'item': line['item'], 'verdict': verdict['verdict'],
                            'quote': verdict['quote'], 'source': verdict['source'], 'quote_in_note': in_note,
                            'check': check['edit']})
-        state = 'done' if checked == len(lines) else 'checking' if self.checking else 'needed'
-        return {'state': state, 'lines': len(lines), 'checked': checked, 'open': opened}
+        for row in rows:  # BP-10: the latest finding of the row as it reads, then the latest check's "could not check"
+            asked = [found_rows[own(row)]] if own(row) in found_rows else []
+            if own(row) in row_verdicts and row_verdicts[own(row)]['verdict'] == UNCHECKED and checked == total:
+                asked.append((result, row_verdicts[own(row)]))
+            if not asked:
+                continue
+            check, verdict = asked[0]
+            in_note = verdict['source'] != 'note' or any(verdict['quote'] in text for text in printed)
+            opened.append({'id': f"row:{row['id']}", 'kind': 'row', 'row': row['id'], 'text': row['text'],
+                           'section': row['section'], 'verdict': verdict['verdict'], 'quote': verdict['quote'],
+                           'source': verdict['source'], 'quote_in_note': in_note, 'check': check['edit']})
+        state = 'done' if checked == total else 'checking' if self.checking else 'needed'
+        return {'state': state, 'lines': total, 'checked': checked, 'open': opened}
 
     def _joined(self, sentence) -> bool:
         """N15: the sentence's printed words, in transcript order, are one run, skipping only words on the list; and its
@@ -1627,6 +1668,20 @@ class Evaluation:
                     choice(KEEP_LINE, LINE_CHOICE_LABELS[KEEP_LINE], {'op': KEEP_LINE, 'line': opened['line'],
                                                                       'text': opened['text'], 'check': opened['check']}),
                     choice(REMOVE_LINE, LINE_CHOICE_LABELS[REMOVE_LINE], {'op': REMOVE_LINE, 'line': opened['line']})]
+            elif kind == 'row':
+                # BP-10: the check's finding on a table row, quoting the dictated words (or saying it could not check the
+                # row), the row named by its place in its table ("Superficial veins, row 2"); answered Delete the row,
+                # or an edit of a cell on the row's line, after which the row as it then reads is checked again
+                if opened['verdict'] == DOUBTED and opened['source'] == 'note':
+                    words = ROW_IN_NOTE if opened['quote_in_note'] else ROW_WAS_IN_NOTE
+                    shown['label'] = words.format(quote=opened['quote'], row=opened['text'])
+                elif opened['verdict'] == DOUBTED:
+                    shown['label'] = ROW_DOUBTED.format(quote=opened['quote'], row=opened['text'])
+                else:
+                    shown['label'] = ROW_NOT_CHECKED.format(row=opened['text'])
+                shown['detail'] = self._where(opened['section'], opened['row'], numbering)
+                shown['choices'] = [choice(DELETE_ROW, ROW_CHOICE_LABELS[DELETE_ROW],
+                                           {'op': 'delete_item', 'item': opened['row']})]
             elif kind == 'typed_field':
                 shown['label'] = f"{FIELD_LABELS.get(opened['field'], opened['field'])}: " \
                                  f"{FIELD_REASONS.get(opened['reason'], 'cannot be used')}"
@@ -1731,9 +1786,10 @@ def _stored_answer(answer, template: TemplateView) -> dict:
 
 def _line_result(op):
     """One line check's result as the dictation loop appends it ({op, state, kind, context, run, job, lines: [{id, text,
-    verdict, quote, source}]}), or None when it is not of that shape."""
+    anchor, verdict, quote, source}], and `rows`: [{id, text, verdict, quote, source}] when it read table rows - BP-10; a
+    record without `rows` read none), or None when it is not of that shape."""
     if not isinstance(op.get('context'), str) or not isinstance(op.get('lines'), list) \
-            or op.get('state') not in ('checked', 'not_checked'):
+            or op.get('state') not in ('checked', 'not_checked') or not isinstance(op.get('rows', []), list):
         return None
     lines = []
     for line in op['lines']:
@@ -1744,7 +1800,16 @@ def _line_result(op):
         if line['verdict'] == CONTRADICTED and not line['quote']:
             return None
         lines.append({key: line[key] for key in ('id', 'text', 'anchor', 'verdict', 'quote', 'source')})
-    return {'state': op['state'], 'kind': op.get('kind') or '', 'context': op['context'], 'lines': lines}
+    rows = []
+    for row in op.get('rows', []):
+        if not isinstance(row, Mapping) or not isinstance(row.get('id'), str) or not isinstance(row.get('text'), str) \
+                or row.get('verdict') not in (AGREES, DOUBTED, UNCHECKED) or not isinstance(row.get('quote'), str) \
+                or row.get('source') not in LINE_SOURCES:
+            return None
+        if row['verdict'] == DOUBTED and not row['quote']:
+            return None
+        rows.append({key: row[key] for key in ('id', 'text', 'verdict', 'quote', 'source')})
+    return {'state': op['state'], 'kind': op.get('kind') or '', 'context': op['context'], 'lines': lines, 'rows': rows}
 
 
 def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='', username='', other_templates=None,
@@ -1918,10 +1983,10 @@ def printed_block(block) -> str:
 
 def printed_lines(composition) -> list:
     """Every item's sentences as printed, without its number (printed_sentences; R5R-REG-1 of the re-check, D635: a
-    number is not words of the note - a renumbering changes it - so a quote never carries it; linecheck.read_verdicts
+    number is not words of the note - a renumbering changes it - so a quote never carries it; linecheck.read_answer
     takes a quote that began with it without it): the ONE reader of "in the note" - the line check's acceptance of a
-    quote (linecheck.read_verdicts) and its item's label (quote_in_note) both read the note through it, as the Note
-    document the reader is sent prints it (LCA-3 of repair 4's attack; R5-LC-2 of round 5, D627: a quote copied
-    exactly from one printed line is a contradiction from the note, never "could not be checked"). A table's row is one
-    printed line, its row line (printed_sentences)."""
+    quote (linecheck.read_answer, a line's and a row's) and its item's label (quote_in_note) both read the note through
+    it, as the Note document the reader is sent prints it (LCA-3 of repair 4's attack; R5-LC-2 of round 5, D627: a
+    quote copied exactly from one printed line is a contradiction from the note, never "could not be checked"). A
+    table's row is one printed line, its row line (printed_sentences)."""
     return [line for section in composition['sections'] for block in section['blocks'] if (line := printed_sentences(block))]

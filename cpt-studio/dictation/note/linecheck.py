@@ -33,6 +33,17 @@ created by nobody (the dictation loop), under the dictation's lock, while the dr
 lane N reads it as the check of the note whose text without its fixed lines hashes to `context`. A job sends once; a
 crash between claim and settle leaves its run for the stale sweep.
 
+**The check over each row** (BP-10: the lead's D777; BUILD-PLAN 3.6). The same read also reads every table row as it
+prints - its one line, `Title: words; Title: words` (note_document.printed_row, BP-11) - under its column titles and in
+its place in its table: it runs when the note holds a fixed line or a table row. Only when rows are listed does the
+request change: a second text after the lines, `R1 | <the row as it prints>`; each row in the Note document after its
+id, `[R1] ...`; one paragraph more of the system text (ROWS_PARAGRAPH) and ROWS_INSTRUCTION; and `rows`, one {id, wrong,
+quote} per row, beside `lines` in the answer, read by the same discipline (exactly the ids asked; a wrong row's quote
+found as it stands in a transcript segment or one printed line of the note, else `unchecked`). A check of a note without
+a table row is release 4.2's byte for byte (tests/test_dictation_line_check_principles.py CHECK_REQUEST_PINS). The
+result records the rows' verdicts beside the lines' ({id, text, verdict: agrees, doubted or unchecked, quote, source});
+lane N makes each doubted or unchecked row a must-act item, the row current for Sign by its id and exact text.
+
 check_lines(job, *, now) returns lane T's NoteOutcome, which lane W's loop settles the job with. Every record this
 writes beyond the result itself - DictationJob.error, audit rows, log lines - holds ids, kinds, states, counts and
 hashes only.
@@ -73,6 +84,12 @@ LINES_TITLE = 'The fixed lines to check, each with its id:'
 NOTE_TITLE = 'Note'
 LINE_ID = 'L{}'
 INSTRUCTION = 'Check each listed fixed line against the dictation and the note.'
+# BP-10 (the lead's D777; BUILD-PLAN 3.6): what a check that lists table rows adds - its rows' list, their ids, the
+# instruction naming them and one paragraph after SYSTEM. Every word reaches Fable (the clinical path: refuted before
+# merge, AGENTS.md); none of it is sent for a note without a table row
+ROWS_TITLE = 'The table rows to check, each with its id:'
+ROW_ID = 'R{}'
+ROWS_INSTRUCTION = 'Check each listed fixed line and table row against the dictation and the note.'
 SYSTEM = (
     "You check a draft medical note before its doctor signs it. The note was written from the doctor's dictation. Besides "
     "sentences made of his own dictated words, the note holds fixed lines he added himself with one click, each a short "
@@ -89,6 +106,15 @@ SYSTEM = (
     "not a fixed line. Keep the quote as short as shows the contradiction. For a line that is not contradicted give an "
     "empty quote.\n\n"
     "Answer only in the given format: one entry for every listed line, by its id.")
+ROWS_PARAGRAPH = (
+    "The note may also hold tables. Each listed row prints as one line: for each column the doctor gave words for, the "
+    "column's title, a colon, then those words. For each listed row decide one thing: does the row, read under its "
+    "column titles and in its place in its table, say something that the doctor's dictated words do not say, or say "
+    "otherwise - for example a value under a column that does not name it, a value of another row or of the other side, "
+    "or a value whose meaning depends on a word the row leaves out, such as a \"no\" or a unit? If it does, the row is "
+    "wrong: quote the dictated words that show it, copied exactly - the same characters in the same order - from one "
+    "line of the Dictation document (without its S label). For a row that is not wrong give an empty quote. Give one "
+    "entry for every listed row, by its id.")
 
 # DictationJob.error: fixed words only, one sentence per way a check ends.
 ERRORS = {
@@ -141,17 +167,24 @@ def lines_text(lines) -> str:
     return LINES_TITLE + '\n' + '\n'.join(f'{LINE_ID.format(at)} | {line["text"]}' for at, line in enumerate(lines, 1))
 
 
-def note_text(evaluation, lines) -> str:
+def rows_text(rows) -> str:
+    """The table rows to check as the reader sees them: `R1 | <the row as it prints>`, in the note's order."""
+    return ROWS_TITLE + '\n' + '\n'.join(f'{ROW_ID.format(at)} | {row["text"]}' for at, row in enumerate(rows, 1))
+
+
+def note_text(evaluation, lines, rows=()) -> str:
     """The note's body as it reads (no identity or header line): each section's heading; each item's sentences on one
-    line (`1. ` before a numbered item's); each fixed line on its own line after its id, `[L1] ...`."""
+    line (`1. ` before a numbered item's; a table's row as its one line, after its id, `[R1] ...`); each fixed line on
+    its own line after its id, `[L1] ...`."""
     label = {line['id']: LINE_ID.format(at) for at, line in enumerate(lines, 1)}
+    row_label = {row['id']: ROW_ID.format(at) for at, row in enumerate(rows, 1)}
     out = []
     for section in evaluation.composition['sections']:
         out.append(section['heading'])
         for block in section['blocks']:
             printed = checks.printed_block(block)
             if printed:
-                out.append(printed)
+                out.append(f'[{row_label[block["item"]]}] {printed}' if block.get('row') else printed)
             for part in block['parts']:
                 line_id = evaluation.fixed_line_of.get(part['id']) if part['kind'] in ('fixed', 'not_documented') else None
                 if line_id in label:
@@ -159,36 +192,47 @@ def note_text(evaluation, lines) -> str:
     return '\n'.join(out)
 
 
-def answer_schema(count: int) -> dict:
-    """The structured answer: one {id, contradicted, quote} per line, the ids L1..Ln."""
-    return {'type': 'object', 'additionalProperties': False, 'required': ['lines'],
-            'properties': {'lines': {'type': 'array', 'items': {
-                'type': 'object', 'additionalProperties': False, 'required': ['id', 'contradicted', 'quote'],
-                'properties': {'id': {'type': 'string', 'enum': [LINE_ID.format(at) for at in range(1, count + 1)]},
-                               'contradicted': {'type': 'boolean'}, 'quote': {'type': 'string'}}}}}}
+def _entries(label, count, verdict) -> dict:
+    """The answer's list: one {id, ``verdict`` (a boolean), quote} per item asked, the ids ``label`` 1..``count``."""
+    return {'type': 'array', 'items': {
+        'type': 'object', 'additionalProperties': False, 'required': ['id', verdict, 'quote'],
+        'properties': {'id': {'type': 'string', 'enum': [label.format(at) for at in range(1, count + 1)]},
+                       verdict: {'type': 'boolean'}, 'quote': {'type': 'string'}}}}
 
 
-def build(template_ref, template_sha256, segments, note, lines) -> note_request.NoteRequest:
+def answer_schema(count: int, rows: int = 0) -> dict:
+    """The structured answer: `lines`, one {id, contradicted, quote} per line, the ids L1..Ln, when lines are asked;
+    `rows`, one {id, wrong, quote} per table row, the ids R1..Rn, when rows are (a check of a note without a table row
+    asks for `lines` alone, as it always did)."""
+    asked = ([('lines', _entries(LINE_ID, count, 'contradicted'))] if count else []) \
+        + ([('rows', _entries(ROW_ID, rows, 'wrong'))] if rows else [])
+    return {'type': 'object', 'additionalProperties': False, 'required': [key for key, _ in asked],
+            'properties': dict(asked)}
+
+
+def build(template_ref, template_sha256, segments, note, lines, rows=()) -> note_request.NoteRequest:
     """The check's request (see the module), pure: the confirmed transcript's ``segments``, the note's body ``note``
-    (note_text) and its fixed ``lines`` ({id, text}); RequestRefused as the writer's build refuses a transcript."""
-    if not lines:
-        raise note_request.RequestRefused('there is no fixed line to check')
+    (note_text), its fixed ``lines`` ({id, text}) and its table ``rows`` ({id, text}: listed after the lines, the system
+    text then one paragraph longer); RequestRefused as the writer's build refuses a transcript."""
+    if not lines and not rows:
+        raise note_request.RequestRefused('there is no fixed line or table row to check')
     texts = note_request.segment_texts(segments)
     document = note_request.transcript_document(texts)
+    listed = ([{'type': 'text', 'text': lines_text(lines)}] if lines else []) \
+        + ([{'type': 'text', 'text': rows_text(rows)}] if rows else [])
     params = {
         'model': note_request.NOTE_MODEL,
         'max_tokens': CHECK_MAX_TOKENS,
-        'system': SYSTEM,
-        'messages': [{'role': 'user', 'content': [
-            {'type': 'text', 'text': lines_text(lines)},
+        'system': SYSTEM + '\n\n' + ROWS_PARAGRAPH if rows else SYSTEM,
+        'messages': [{'role': 'user', 'content': listed + [
             {'type': 'document', 'title': note_request.DOCUMENT_TITLE,
              'source': {'type': 'text', 'media_type': note_request.TEXT_MEDIA_TYPE, 'data': document}},
             {'type': 'document', 'title': NOTE_TITLE,
              'source': {'type': 'text', 'media_type': note_request.TEXT_MEDIA_TYPE, 'data': note}},
-            {'type': 'text', 'text': INSTRUCTION},
+            {'type': 'text', 'text': ROWS_INSTRUCTION if rows else INSTRUCTION},
         ]}],
-        'output_config': {'effort': CHECK_EFFORT,
-                          'format': {'type': 'json_schema', 'schema': copy.deepcopy(answer_schema(len(lines)))}},
+        'output_config': {'effort': CHECK_EFFORT, 'format': {
+            'type': 'json_schema', 'schema': copy.deepcopy(answer_schema(len(lines), len(rows)))}},
     }
     body = note_request.canonical(params)
     return note_request.NoteRequest(params=json.loads(body), sha256=hashlib.sha256(body).hexdigest(),
@@ -197,54 +241,87 @@ def build(template_ref, template_sha256, segments, note, lines) -> note_request.
                                     other_template_ids=(), segment_count=len(texts))
 
 
+def asked(evaluation) -> tuple:
+    """(lines, rows): what a check of the note ``evaluation`` holds now reads - each fixed line he chose ({id, text,
+    anchor}) and each table row as it prints ({id: its item's, text: its one line}), in the note's order."""
+    return ([{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines],
+            [{'id': row['id'], 'text': row['text']} for row in evaluation.table_rows])
+
+
 def for_check(loaded, transcript):
-    """(request, lines, context) for the loaded draft as it stands now (compose.load's), or RequestRefused."""
+    """(request, lines, rows, context) for the loaded draft as it stands now (compose.load's), or RequestRefused."""
     evaluation = loaded.evaluation
     if not evaluation.readable:
         raise note_request.RequestRefused('the note cannot be read')
-    lines = [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines]
+    lines, rows = asked(evaluation)
     request = build(f'{loaded.draft.template_id}@{loaded.draft.template_version}', loaded.draft.template_sha256,
-                    transcript.segments, note_text(evaluation, lines), lines)
-    return request, lines, evaluation.line_context
+                    transcript.segments, note_text(evaluation, lines, rows), lines, rows)
+    return request, lines, rows, evaluation.line_context
 
 
-def read_verdicts(raw, lines, segments, evaluation) -> list:
-    """The answer's verdicts, one per line in the note's order ({id, text, verdict, quote, source}); ValueError when the
-    answer is not exactly one entry per id asked. A contradicted line whose quote is not found as it stands in a
-    transcript segment or in one line of the note as it prints (checks.printed_lines - the reader its item's label
-    reads too: R5-LC-2 of round 5, D627) is recorded `unchecked`."""
-    data = json.loads(raw)
-    if not isinstance(data, dict) or set(data) != {'lines'} or not isinstance(data['lines'], list):
-        raise ValueError('not the answer shape')
-    asked = {LINE_ID.format(at): line for at, line in enumerate(lines, 1)}
+def _answered(entries, asked_items, label, verdict) -> dict:
+    """{id: entry}: exactly one entry for each item asked (its id ``label`` 1..n), each exactly {id, ``verdict`` (a
+    boolean), quote (a string)}; ValueError otherwise."""
+    wanted = {label.format(at) for at in range(1, len(asked_items) + 1)}
     found = {}
-    for entry in data['lines']:
-        if not isinstance(entry, dict) or set(entry) != {'id', 'contradicted', 'quote'} \
-                or entry['id'] not in asked or entry['id'] in found or type(entry['contradicted']) is not bool \
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {'id', verdict, 'quote'} \
+                or entry['id'] not in wanted or entry['id'] in found or type(entry[verdict]) is not bool \
                 or not isinstance(entry['quote'], str):
             raise ValueError('an entry is not of the answer shape')
         found[entry['id']] = entry
-    if set(found) != set(asked):
-        raise ValueError('a line was not answered')
+    if set(found) != wanted:
+        raise ValueError('an item asked was not answered')
+    return found
+
+
+def _quoted(quote, spoken, written):
+    """(quote, source) when ``quote`` is found as it stands in a transcript segment (`dictation`) or in one line of the
+    note as it prints (`note`), else None. R5R-REG-1 (D635): the Note document prints an item's number before its
+    sentences; a quote copied with it is taken without it, so what is recorded is words of the note, whatever renumbers
+    the item later."""
+    quote = ITEM_NUMBER.sub('', quote.strip(), count=1)
+    if quote and any(quote in text for text in spoken):
+        return quote, 'dictation'
+    if quote and any(quote in text for text in written):
+        return quote, 'note'
+    return None
+
+
+def read_answer(raw, lines, rows, segments, evaluation) -> tuple:
+    """(line verdicts, row verdicts) of the answer, each list in the note's order - a line's {id, text, anchor, verdict,
+    quote, source}, a row's {id, text, verdict, quote, source}; ValueError when the answer is not exactly the lists asked
+    (`lines` when lines are, `rows` when rows are), each exactly one entry per id asked. A contradicted line or a wrong
+    row whose quote is not found as it stands in a transcript segment or in one line of the note as it prints
+    (checks.printed_lines - the reader its item's label reads too: R5-LC-2 of round 5, D627) is recorded `unchecked`;
+    found, the line is `contradicted` and the row `doubted`."""
+    data = json.loads(raw)
+    keys = {key for key, items in (('lines', lines), ('rows', rows)) if items}
+    if not isinstance(data, dict) or set(data) != keys or any(not isinstance(data[key], list) for key in keys):
+        raise ValueError('not the answer shape')
+    line_entries = _answered(data.get('lines', []), lines, LINE_ID, 'contradicted')
+    row_entries = _answered(data.get('rows', []), rows, ROW_ID, 'wrong')
     spoken = [text for text in note_request.segment_texts(segments)]
     written = checks.printed_lines(evaluation.composition)
-    verdicts = []
-    for label, line in asked.items():
-        entry = found[label]
-        verdict = {'id': line['id'], 'text': line['text'], 'anchor': line['anchor'], 'verdict': checks.AGREES, 'quote': '',
-                   'source': ''}
-        if entry['contradicted']:
-            # R5R-REG-1 (D635): the Note document prints an item's number before its sentences; a quote copied with it is
-            # taken without it, so what is recorded is words of the note, whatever renumbers the item later
-            quote = ITEM_NUMBER.sub('', entry['quote'].strip(), count=1)
-            if quote and any(quote in text for text in spoken):
-                verdict.update(verdict=checks.CONTRADICTED, quote=quote, source='dictation')
-            elif quote and any(quote in text for text in written):
-                verdict.update(verdict=checks.CONTRADICTED, quote=quote, source='note')
+
+    def verdict(item, keys, entry, said, found_as):
+        made = {key: item[key] for key in keys} | {'verdict': checks.AGREES, 'quote': '', 'source': ''}
+        if entry[said]:
+            found = _quoted(entry['quote'], spoken, written)
+            if found is None:
+                made['verdict'] = checks.UNCHECKED
             else:
-                verdict['verdict'] = checks.UNCHECKED
-        verdicts.append(verdict)
-    return verdicts
+                made.update(verdict=found_as, quote=found[0], source=found[1])
+        return made
+    return ([verdict(line, ('id', 'text', 'anchor'), line_entries[LINE_ID.format(at)], 'contradicted',
+                     checks.CONTRADICTED) for at, line in enumerate(lines, 1)],
+            [verdict(row, ('id', 'text'), row_entries[ROW_ID.format(at)], 'wrong', checks.DOUBTED)
+             for at, row in enumerate(rows, 1)])
+
+
+def read_verdicts(raw, lines, segments, evaluation) -> list:
+    """The line verdicts of an answer to a check that asked about ``lines`` alone (read_answer's)."""
+    return read_answer(raw, lines, (), segments, evaluation)[0]
 
 
 def _not_checked(lines) -> list:
@@ -252,7 +329,22 @@ def _not_checked(lines) -> list:
              'source': ''} for line in lines]
 
 
-def _record(dictation, draft, job, *, context, lines, state, kind='', run=None) -> bool:
+def _rows_not_checked(rows) -> list:
+    return [{'id': row['id'], 'text': row['text'], 'verdict': checks.UNCHECKED, 'quote': '', 'source': ''}
+            for row in rows]
+
+
+def result_op(*, context, lines, rows=(), state, kind='', run='', job=None) -> dict:
+    """The check's result as the draft's act log holds it (NoteEdit.op): {op: line_check, state, kind, context, run,
+    job, lines}, and `rows` when the check read table rows - a check of a note without one records what it always did."""
+    op = {'op': checks.LINE_CHECK, 'state': state, 'kind': kind, 'context': context, 'run': run, 'job': job,
+          'lines': lines}
+    if rows:
+        op['rows'] = list(rows)
+    return op
+
+
+def _record(dictation, draft, job, *, context, lines, rows=(), state, kind='', run=None) -> bool:
     """The result appended to the draft's act log, under the dictation's lock, while the dictation is in review and
     ``draft`` its live draft; False (nothing written) otherwise."""
     with transaction.atomic():
@@ -260,15 +352,17 @@ def _record(dictation, draft, job, *, context, lines, state, kind='', run=None) 
         live = compose.live_draft(locked) if locked is not None else None
         if locked is None or locked.state != Dictation.REVIEW or live is None or live.pk != draft.pk:
             return False
-        NoteEdit.objects.create(draft=draft, created_by=None, op={
-            'op': checks.LINE_CHECK, 'state': state, 'kind': kind, 'context': context,
-            'run': str(run.pk) if run is not None else '', 'job': job.pk, 'lines': lines})
+        NoteEdit.objects.create(draft=draft, created_by=None, op=result_op(
+            context=context, lines=lines, rows=rows, state=state, kind=kind,
+            run=str(run.pk) if run is not None else '', job=job.pk))
     return True
 
 
-def _ended(dictation, draft, job, kind, *, context, lines, run=None, job_state=DictationJob.FAILED, error=''):
-    """A check that could not be made or read: every line recorded not checked (the doctor confirms each)."""
-    _record(dictation, draft, job, context=context, lines=_not_checked(lines), state='not_checked', kind=kind, run=run)
+def _ended(dictation, draft, job, kind, *, context, lines, rows=(), run=None, job_state=DictationJob.FAILED, error=''):
+    """A check that could not be made or read: every line and every row recorded not checked (the doctor confirms
+    each)."""
+    _record(dictation, draft, job, context=context, lines=_not_checked(lines), rows=_rows_not_checked(rows),
+            state='not_checked', kind=kind, run=run)
     return note_stage.NoteOutcome(state=job_state, failure_kind=kind, run_id=str(run.pk) if run is not None else None,
                                   error=error or ERRORS.get(kind, ERRORS[FAILED]))
 
@@ -320,12 +414,12 @@ def end_unclaimed(dictation, *, now=None) -> int:
             params = job.params if isinstance(job.params, dict) else {}
             loaded = compose.load(locked) if locked.state == Dictation.REVIEW else None
             recorded = loaded is not None and loaded.draft.pk == params.get('draft') and loaded.evaluation.readable \
-                and bool(loaded.evaluation.fixed_lines)
+                and bool(loaded.evaluation.fixed_lines or loaded.evaluation.table_rows)
             if recorded:
-                lines = [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']}
-                         for line in loaded.evaluation.fixed_lines]
+                lines, rows = asked(loaded.evaluation)
                 recorded = _record(locked, loaded.draft, job, context=loaded.evaluation.line_context,
-                                   lines=_not_checked(lines), state='not_checked', kind=WAITED_KIND)
+                                   lines=_not_checked(lines), rows=_rows_not_checked(rows), state='not_checked',
+                                   kind=WAITED_KIND)
             audit.record(locked.workspace, 'dictation.lines_check_waited', dictation=str(locked.pk), job=job.pk,
                          waited_s=int((now - job.created_at).total_seconds()), recorded=bool(recorded), state_was=job.state)
     return ended
@@ -351,16 +445,16 @@ def check_lines(job, *, now):
     if loaded is None or loaded.draft.pk != params.get('draft'):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOT_IN_REVIEW)
     draft, evaluation = loaded.draft, loaded.evaluation
-    if not evaluation.readable or not evaluation.fixed_lines:
+    if not evaluation.readable or not (evaluation.fixed_lines or evaluation.table_rows):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOTHING_TO_CHECK)
-    lines = [{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines]
+    lines, rows = asked(evaluation)
     context = evaluation.line_context
     workspace = dictation.workspace
     # 1. the doctor's own job, and Dictation on for him now
     membership = note_stage._author_membership(dictation)
     if job.requested_by_id is None or job.requested_by_id != dictation.author_id or membership is None \
             or not access.on_for(membership):
-        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines)
+        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines, rows=rows)
     # 2. a job sends once
     earlier = list(DictationRun.objects.filter(job_id=job.pk).values_list('state', flat=True))
     if earlier:
@@ -368,29 +462,29 @@ def check_lines(job, *, now):
         if any(state in (DictationRun.RESERVED, DictationRun.SENDING) for state in earlier):
             return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=ALREADY_RAN)
         kind = UNKNOWN if DictationRun.UNKNOWN in earlier else FAILED
-        return _ended(dictation, draft, job, kind, context=context, lines=lines, error=ALREADY_RAN)
+        return _ended(dictation, draft, job, kind, context=context, lines=lines, rows=rows, error=ALREADY_RAN)
     # 3. the confirmed transcript the draft was written from, and the writer
     transcript = note_stage.confirmed_transcript(dictation)
     writer = note_request.writer()
     if transcript is None or transcript.pk != draft.transcript_id or writer is None:
-        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines)
+        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines, rows=rows)
     # 4. holds; 5. an unknown send of this dictation; a send in flight
     if note_stage.note_hold_stands():
-        return _ended(dictation, draft, job, HOLD, context=context, lines=lines)
+        return _ended(dictation, draft, job, HOLD, context=context, lines=lines, rows=rows)
     if note_stage.unknown_run_stands(dictation):
-        return _ended(dictation, draft, job, UNKNOWN, context=context, lines=lines)
+        return _ended(dictation, draft, job, UNKNOWN, context=context, lines=lines, rows=rows)
     if note_stage.send_in_flight(dictation):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=IN_FLIGHT)
     # 6. the live gate
     if writer.mode == note_request.LIVE and note_request.live_gate_problem(dictation, job.requested_by):
         log.warning('dictation %s: the lines were not checked (the live gate refused)', dictation.pk)
-        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines)
+        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines, rows=rows)
     # 7. the request and its count
     try:
-        request, lines, context = for_check(loaded, transcript)
+        request, lines, rows, context = for_check(loaded, transcript)
     except note_request.RequestRefused as exc:
         log.warning('dictation %s: no line check request could be built (%s)', dictation.pk, exc.reason)
-        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines)
+        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines, rows=rows)
     counted, worst = None, Decimal(0)
     if writer.endpoint:
         audit.record(workspace, 'dictation.lines_counting', dictation=str(dictation.pk), job=str(job.pk),
@@ -398,7 +492,7 @@ def check_lines(job, *, now):
         counted = writer.count_input_tokens(request)
         if type(counted) is not int or counted < 1:
             audit.record(workspace, 'dictation.lines_count_failed', dictation=str(dictation.pk), job=str(job.pk))
-            return _ended(dictation, draft, job, BUSY, context=context, lines=lines)
+            return _ended(dictation, draft, job, BUSY, context=context, lines=lines, rows=rows)
         worst = pricing.worst_case_usd(counted, CHECK_MAX_TOKENS, attempts=1)
     units = note_request.usd_units(worst)
     ceiling = Decimal(settings.DICTATION_CEILING_USD)
@@ -410,14 +504,14 @@ def check_lines(job, *, now):
         if locked is None or locked.state != Dictation.REVIEW or live is None or live.pk != draft.pk:
             return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOT_IN_REVIEW)
         if note_stage.unknown_run_stands(locked):
-            return _ended(locked, draft, job, UNKNOWN, context=context, lines=lines)
+            return _ended(locked, draft, job, UNKNOWN, context=context, lines=lines, rows=rows)
         if note_stage.send_in_flight(locked):
             return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=IN_FLIGHT)
         spent = dictation_jobs.spent_usd(locked)
         if spent + worst > ceiling:
             log.info('dictation %s: the line check was refused at the ceiling (spent %s, worst case %s)', locked.pk,
                      spent, worst)
-            return _ended(locked, draft, job, CEILING, context=context, lines=lines)
+            return _ended(locked, draft, job, CEILING, context=context, lines=lines, rows=rows)
         try:
             with transaction.atomic():
                 run = dictation_jobs.reserve_run(locked, DictationRun.CHECK_LINES, units)
@@ -438,22 +532,22 @@ def check_lines(job, *, now):
                 UNKNOWN if isinstance(refused, dictation_jobs.ReconcileFirst) else None
             if kind is None:
                 return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=IN_FLIGHT)
-            return _ended(locked, draft, job, kind, context=context, lines=lines)
+            return _ended(locked, draft, job, kind, context=context, lines=lines, rows=rows)
         except Exception as exc:  # noqa: BLE001 - nothing was sent; the type alone is logged
             log.error('dictation %s: the check run could not be reserved (%s); nothing was sent', locked.pk,
                       type(exc).__name__)
             reserve_failed = True
     if reserve_failed:
-        return _ended(dictation, draft, job, FAILED, context=context, lines=lines, error=NOT_RESERVED)
+        return _ended(dictation, draft, job, FAILED, context=context, lines=lines, rows=rows, error=NOT_RESERVED)
     # 9. marked sending under the lock, sent once, settled once
     try:
         dictation_jobs.mark_sending(run)
     except Exception as exc:  # noqa: BLE001 - nothing was sent
         log.error('dictation run %s could not be marked sending (%s); nothing was sent', run.pk, type(exc).__name__)
         note_stage._settle_reservation(run)
-        return _ended(dictation, draft, job, FAILED, context=context, lines=lines, run=run, error=NOT_STARTED)
+        return _ended(dictation, draft, job, FAILED, context=context, lines=lines, rows=rows, run=run, error=NOT_STARTED)
     audit.record(workspace, 'dictation.lines_sending', dictation=str(dictation.pk), run=str(run.pk), mode=writer.mode,
-                 request_sha256=request.sha256, lines=len(lines))
+                 request_sha256=request.sha256, lines=len(lines), **({'rows': len(rows)} if rows else {}))
     try:
         outcome = writer.send(request)
     except Exception as exc:  # noqa: BLE001 - a writer that raised may have sent: its outcome is unknown
@@ -466,11 +560,11 @@ def check_lines(job, *, now):
     except Exception as exc:  # noqa: BLE001 - the run must not stay `sending`
         log.error('the outcome of check run %s could not be recorded (%s)', run.pk, type(exc).__name__)
         note_stage._settle_unrecorded(run, outcome)
-        return _ended(dictation, draft, job, UNKNOWN, context=context, lines=lines, run=run,
+        return _ended(dictation, draft, job, UNKNOWN, context=context, lines=lines, rows=rows, run=run,
                       job_state=DictationJob.UNKNOWN if outcome.sent else DictationJob.FAILED)
     if getattr(settled, 'state', None) != outcome.state:
         log.error('the outcome of check run %s was not recorded as it came back', run.pk)
-        return _ended(dictation, draft, job, UNKNOWN, context=context, lines=lines, run=run,
+        return _ended(dictation, draft, job, UNKNOWN, context=context, lines=lines, rows=rows, run=run,
                       job_state=DictationJob.UNKNOWN if outcome.sent else DictationJob.FAILED)
     audit.record(workspace, 'dictation.lines_finished', dictation=str(dictation.pk), run=str(run.pk),
                  state=outcome.state, http_status=outcome.http_status, failure_kind=outcome.failure_kind,
@@ -479,24 +573,30 @@ def check_lines(job, *, now):
     if outcome.state == 'succeeded':
         raw = note_request.answer_text(outcome.message)
         try:
-            verdicts = read_verdicts(raw, lines, transcript.segments, evaluation) if raw is not None else None
+            read = read_answer(raw, lines, rows, transcript.segments, evaluation) if raw is not None else None
         except (ValueError, TypeError) as exc:
             log.info('dictation %s: the line check answer was not readable (%s)', dictation.pk, type(exc).__name__)
-            verdicts = None
-        if verdicts is None:
-            return _ended(dictation, draft, job, UNREADABLE, context=context, lines=lines, run=run)
-        written = _record(dictation, draft, job, context=context, lines=verdicts, state='checked', run=run)
+            read = None
+        if read is None:
+            return _ended(dictation, draft, job, UNREADABLE, context=context, lines=lines, rows=rows, run=run)
+        verdicts, row_verdicts = read
+        written = _record(dictation, draft, job, context=context, lines=verdicts, rows=row_verdicts, state='checked',
+                          run=run)
         if not written:
             return note_stage.NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=ANSWERED_LATE)
         audit.record(workspace, 'dictation.lines_checked', dictation=str(dictation.pk), run=str(run.pk),
                      lines=len(verdicts),
                      contradicted=sum(1 for verdict in verdicts if verdict['verdict'] == checks.CONTRADICTED),
-                     unchecked=sum(1 for verdict in verdicts if verdict['verdict'] == checks.UNCHECKED))
+                     unchecked=sum(1 for verdict in verdicts if verdict['verdict'] == checks.UNCHECKED),
+                     **({'rows': len(row_verdicts),
+                         'doubted': sum(1 for verdict in row_verdicts if verdict['verdict'] == checks.DOUBTED),
+                         'rows_unchecked': sum(1 for verdict in row_verdicts if verdict['verdict'] == checks.UNCHECKED)}
+                        if row_verdicts else {}))
         return note_stage.NoteOutcome(state=DictationJob.SUCCEEDED, run_id=str(run.pk))
     if outcome.state == 'unknown':
-        return _ended(dictation, draft, job, UNKNOWN, context=context, lines=lines, run=run,
+        return _ended(dictation, draft, job, UNKNOWN, context=context, lines=lines, rows=rows, run=run,
                       job_state=DictationJob.UNKNOWN)
     if outcome.state == 'not_sent':
-        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines, run=run)
+        return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines, rows=rows, run=run)
     kind = outcome.failure_kind if outcome.failure_kind in OUTCOME_KINDS else FAILED
-    return _ended(dictation, draft, job, kind, context=context, lines=lines, run=run)
+    return _ended(dictation, draft, job, kind, context=context, lines=lines, rows=rows, run=run)
