@@ -154,6 +154,9 @@ const NOTE_FAILURES = {
   hold: 'Writing the note is paused on this installation. Try again later, or discard it.',
   busy: 'Writing the note is busy. Try again in a few minutes, or discard it.',
   unavailable: 'Writing the note is not available right now. Try again later, or discard it.',
+  // IDEN-4 of B1's refutation: a write in a version of its note type the library has retired - Try again writes it in
+  // the current version at once
+  retired: 'This note type was updated after this dictation started. Press Try again to write the note in the new version now, or discard it.',
   unknown: 'Writing the note was interrupted, and whether it finished is not known. It can be tried again once it has been checked.',
   reconcile: 'Writing the note was interrupted, and whether it finished is not known. It can be tried again once it has been checked.',
   too_long: 'The note could not be finished. Try again.',

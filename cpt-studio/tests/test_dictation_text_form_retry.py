@@ -592,11 +592,17 @@ class TheTableTextFormIsReadWithItsTemplateTests(TableAnswerCase):
                 self.assertEqual(draft.answer, note_schema.read_answer(json.dumps(answer)))
 
 
+def job_error(job) -> str:
+    job.refresh_from_db()
+    return job.error
+
+
 class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
     """Lane B's T9 offers vein.duplex at 3: a write still waiting in version 2 - the dictation's own job, or D700's
-    write again of an EMPTY answer queued before the switch - fails `unavailable` and sends nothing (the stage writes
-    only in the current version), until Try again (Write it again in its own type, the page's button) moves the
-    dictation to version 3, where it is written with its tables."""
+    write again of an EMPTY answer queued before the switch - fails `retired` (IDEN-4 of B1's refutation: never
+    `unavailable`, whose page sentence says "try again later") and sends nothing (the stage writes only in the current
+    version), until Try again (Write it again in its own type, the page's button) moves the dictation to version 3,
+    where it is written with its tables."""
 
     def try_again(self, dictation, writer):
         """The doctor's Try again, as the page sends it, and its job run by lane W's loop: the request it sent."""
@@ -619,7 +625,8 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
         writer = FakeWriter(dictation, [written(tables.table_answer())])
         self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
-        self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.UNAVAILABLE))
+        self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.RETIRED))
+        self.assertEqual(job_error(job), stage.ERRORS[stage.RETIRED])
         self.assertEqual((writer.counts, writer.sends, self.note_runs(dictation), self.drafts(dictation)),
                          ([], [], [], []))
         request = self.try_again(dictation, writer)
@@ -637,7 +644,7 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         self.assertEqual((again.params['template_version'], len(writer.sends)), (2, 1))
         self.assertEqual(self.loop(writer, again), dm.DictationJob.FAILED)  # the switch made: nothing sent in 2
         self.assertEqual((self.state(dictation), len(writer.sends), self.drafts(dictation)),
-                         ((dm.Dictation.FAILED, stage.UNAVAILABLE), 1, []))
+                         ((dm.Dictation.FAILED, stage.RETIRED), 1, []))
         request = self.try_again(dictation, writer)
         self.assertEqual((request.template_ref, form(request)), ('vein.duplex@3', 'json_schema'))  # his: a first form
 

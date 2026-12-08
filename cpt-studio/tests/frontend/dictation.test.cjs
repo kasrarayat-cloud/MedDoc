@@ -6037,3 +6037,13 @@ test('D784 (B1 repair): the check\'s sentences name the table rows for a note wh
   assert.match(screen.main.innerHTML, /<p class="checking" id="lineCheck" role="status">Checking the table rows and any lines you chose against your dictation…<\/p>/);
   D.endAll('test');
 });
+
+test('IDEN-4 (B1 repair): a write in a retired version of its note type says Try again writes it in the new version at once, never "try again later"', () => {
+  const detail = { id: DICTATION_ID, state: 'failed', failure_kind: 'retired', transcript: { doctor: { sha256: 'x' } },
+    template: { id: 'vein.duplex', version: 2 } };
+  const html = D.refusalView(detail);
+  assert.match(html, /<p class="refusal" role="status">This note type was updated after this dictation started\. Press Try again to write the note in the new version now, or discard it\.<\/p>/);
+  assert.match(html, /data-action="try-again">Try again</);
+  assert.doesNotMatch(html, /later/);
+  assert.equal(D.NOTE_FAILURES.unavailable, 'Writing the note is not available right now. Try again later, or discard it.', 'the other way it is unavailable: as before');
+});

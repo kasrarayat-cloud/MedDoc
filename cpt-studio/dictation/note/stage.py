@@ -121,6 +121,12 @@ ERRORS = {
     UNKNOWN: 'The outcome of a send of this dictation is not known; it waits for an operator.',
     FAILED: 'The note send failed.',
 }
+# IDEN-4 of B1's refutation: a write waiting in a version of its note type the library has since retired fails in its
+# own words - never `unavailable`, whose page sentence says "try again later" - because Try again (Write it again in its
+# own type) writes it in the current version at once
+RETIRED = 'retired'
+ERRORS[RETIRED] = ('The note was not written: its note type has a newer version, which Try again writes it in; nothing '
+                   'was sent.')
 NOT_WAITING = 'The dictation is not waiting for its note; nothing was written or sent.'
 IN_FLIGHT = 'Another send of this dictation is in flight; nothing was sent.'
 ALREADY_RAN = 'This job already made a send; it is never sent again.'
@@ -227,6 +233,16 @@ def _template_for(job, dictation):
         log.warning('dictation %s: its note template is not the one recorded at its start', dictation.pk)
         return None
     return template
+
+
+def _retired(job, dictation) -> bool:
+    """Whether this job writes in a version of its note type the library has retired - a newer version of the same
+    type is current - so Try again writes it there (IDEN-4; _template_for refuses a version that is not current)."""
+    params = job.params if isinstance(job.params, dict) else {}
+    template_id = params.get('template_id', dictation.template_id)
+    version = params.get('template_version', dictation.template_version)
+    current = library.current(template_id)
+    return current is not None and current != (template_id, version)
 
 
 def _settle_reservation(run):
@@ -434,6 +450,8 @@ def write_note(job, *, now):
     template = _template_for(job, dictation)
     transcript = confirmed_transcript(dictation)
     writer = note_request.writer()
+    if template is None and transcript is not None and writer is not None and _retired(job, dictation):
+        return _failed(dictation, RETIRED)
     if template is None or transcript is None or writer is None:
         return _failed(dictation, UNAVAILABLE)
     # 4. holds; 5. an unknown send of this dictation
