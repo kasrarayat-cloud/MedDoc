@@ -1072,17 +1072,23 @@ class Evaluation:
         """The places of a table Put it back names besides its offers (the repair of B1's LOSS-1 and CELL-2; BUILD-PLAN
         2.1, "Put it back names a cell"), beside the sentences printing the words just before (``before_ids``) and just
         after (``after_ids``) the listed ones: each empty cell of a row one of them is a cell of, 'cell:<row>:<column>';
-        where the listed words stand between rows, a new row there - 'after:<row>' (the row printed before it), or
-        'before:<row>' when no row of its table prints before that one; and, when one of them is a sentence of a table
-        section no row of which prints, a first row of that table, 'first:<section>'. The listed words go in as
-        dictated and nothing else - a new row's into its first column, which a move takes to another (MOVE_WORDS): no
-        act invents a word. The row check reads the row then as it prints (Sign asks for it again)."""
+        and, unless the words stand inside one row, a new row - where they stand between rows, 'after:<row>' (the row
+        printed before it) or 'before:<row>' when no row of its table prints before that one; and for each other table
+        standing, in the template's order, between the sections of the sentences beside the words (both included; the
+        template's first or last section when the words open or close the dictation), a row after its last printed row,
+        or its first, 'first:<section>', when none of its rows prints. Positions and orders only, never a word's
+        meaning. The listed words go in as dictated and nothing else - a new row's into its first column, which a move
+        takes to another (MOVE_WORDS): no act invents a word. The row check reads the row then as it prints."""
         def row_of(sentence_id):
             found = self.find_sentence(sentence_id)
             return found[0] if found is not None and found[0].row else None
 
         def printing_rows(key):
             return [item for item in self.sections[key] if item.row and self._live(item)]
+
+        def table_of(place):
+            kind, _, rest = place.partition(':')
+            return rest if kind == 'first' else self.find_item(rest)[0]
         before_rows = [row for row in map(row_of, before_ids) if row is not None]
         after_rows = [row for row in map(row_of, after_ids) if row is not None]
         places = []
@@ -1090,17 +1096,24 @@ class Evaluation:
             filled = {sentence.column for sentence in row.sentences if self.sentence_text(sentence)}
             places += [f'cell:{row.id}:{column}' for column, _ in self.template.section[row.section]['columns']
                        if column not in filled]
-        places += [f'after:{row.id}' for row in before_rows if all(other is not row for other in after_rows)]
+        if any(row is other for row in before_rows for other in after_rows):
+            return list(dict.fromkeys(places))  # the words stand inside one row: its empty cells alone
+        places += [f'after:{row.id}' for row in before_rows]
         for row in after_rows:
-            if all(other is not row for other in before_rows):
-                rows = printing_rows(row.section)
-                at = next(index for index, each in enumerate(rows) if each is row)
-                places.append(f'after:{rows[at - 1].id}' if at else f'before:{row.id}')
-        for sentence_id in list(before_ids) + list(after_ids):
-            found = self.find_sentence(sentence_id)
-            if found is not None and not found[0].row and self.template.section[found[0].section]['columns'] \
-                    and not printing_rows(found[0].section):
-                places.append(f'first:{found[0].section}')
+            rows = printing_rows(row.section)
+            at = next(index for index, each in enumerate(rows) if each is row)
+            places.append(f'after:{rows[at - 1].id}' if at else f'before:{row.id}')
+        keys = self.template.section_keys
+        beside = [keys.index(found[0].section) for found in map(self.find_sentence, list(before_ids) + list(after_ids))
+                  if found is not None]
+        low = min(beside) if before_ids and beside else 0
+        high = max(beside) if after_ids and beside else len(keys) - 1
+        for key in keys[min(low, high):max(low, high) + 1]:
+            if not self.template.section[key]['columns'] or any(table_of(place) == key for place in places
+                                                                  if not place.startswith('cell:')):
+                continue
+            rows = printing_rows(key)
+            places.append(f'after:{rows[-1].id}' if rows else f'first:{key}')
         return list(dict.fromkeys(places))
 
     def _place_words(self, decision_id, place, positions):

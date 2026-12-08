@@ -473,6 +473,21 @@ class EveryTableValueGoesIntoItsOwnCellTests(SimpleTestCase):
         self.assertEqual(row_lines(after)[1], 'Vein and segment: Mid thigh five millimeters no reflux.')
         self.assertDictatedOnly(after)
 
+    def test_loss_1_a_tables_only_row_left_out_between_sections_goes_back_as_its_first_row(self):
+        """The repair's own attack (REPAIR-B1.md, A1): the perforator table's one row left out whole stands, in the
+        transcript, between the superficial section's own sentence and the impression - no row is beside it, yet its
+        table stands between those sections in the template's order: a first row of it is offered there."""
+        work = table_session(perforators=[])
+        evaluation = work.evaluation()
+        self.assertIn('first:perforators', [offer['sentence'] for offer in offers_of(evaluation, 46, 55)])
+        work.do({'op': 'decide', 'start': 46, 'end': 55, 'choice': 'put_back', 'sentence': 'first:perforators'})
+        made = cells_of(work.evaluation(), 1, 'perforator', section='perforators')[0]
+        work.do({'op': 'move_words', 'sentence': made.id, 'start': 51, 'end': 53, 'column': 'diameter'})
+        after = work.do({'op': 'move_words', 'sentence': made.id, 'start': 53, 'end': 55, 'column': 'reflux'})
+        self.assertIn('Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with '
+                      'reflux.', row_lines(after))
+        self.assertDictatedOnly(after)
+
     def test_loss_1_b_a_perforator_diameter_left_out_is_put_back_into_its_empty_diameter_cell(self):
         work = table_session(perforators=[[cell('perforator', 'S6', 'Perforator at the mid calf'),
                                            cell('reflux', 'S6', 'with reflux.')]])
