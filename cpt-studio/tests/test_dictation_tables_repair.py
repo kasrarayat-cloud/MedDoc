@@ -645,3 +645,159 @@ class TheContractAndTheFindingsHoldThePlacesAndTheMoveTests(SimpleTestCase):
         self.assertIn(f"line:{line['id']}", {item['id'] for item in moved.open}, 'no edit answers a line\'s finding')
         self.assertEqual(rows_checked(work).line_check['state'], 'done')
         self.assertIn(f"line:{line['id']}", {item['id'] for item in work.evaluation().open})
+
+
+# --- the LOWs of the row check and the cell's items (CELL-3, CELL-4, CELL-5, B1-FALSE-2) ------------------------------
+
+class ACellsItemNamesItsRowAndColumnTests(SimpleTestCase):
+    """CELL-3: a cell's "Not found", "Joined" or "A character the note cannot print" item names the cell's row and
+    column ("Superficial veins, row 1, Reflux"), so he knows where the words print before he keeps or types them; a
+    sentence that is no cell is named as before (its detail unchanged)."""
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def items_of(self, evaluation, kind):
+        return [item for item in evaluation.review()['items'] if item['kind'] == kind]
+
+    def test_a_not_found_joined_or_unprintable_cell_is_named_by_its_row_and_column(self):
+        texts = list(tables.TABLE_SEGMENTS)
+        texts[3] = 'Mid​ thigh five millimeters no reflux.'  # a character no rendering prints exactly
+        raw = tables.table_answer()
+        rows_ = raw['tables']['superficial']['rows']
+        rows_[0]['cells'][2] = {'column': 'reflux', 'text': 'with reflux of 2 seconds.',
+                                'sources': [src('S3', 'with reflux of 2 seconds.')]}  # not found as dictated
+        rows_[1]['cells'][0] = cell('vein', 'S4', 'Mid​ thigh')
+        rows_[1]['cells'][2] = multi('reflux', ('S4', 'reflux.'), ('S4', 'no'))  # out of the order spoken: joined
+        evaluation = tables.TableSession(raw, texts).evaluation()
+        [missing] = self.items_of(evaluation, 'not_found')
+        self.assertEqual(missing['detail'], 'Superficial veins, row 1, Reflux - The writer wrote: with reflux of 2 seconds.')
+        [spliced] = self.items_of(evaluation, 'joined')
+        self.assertEqual(spliced['detail'], 'Superficial veins, row 2, Reflux')
+        [character] = self.items_of(evaluation, 'unprintable')
+        self.assertEqual(character['detail'], 'Superficial veins, row 2, Vein and segment')
+
+    def test_a_cell_of_a_row_that_prints_nothing_is_named_by_its_column(self):
+        raw = tables.table_answer()
+        raw['tables']['perforators']['rows'][0]['cells'] = [{'column': 'diameter', 'text': 'four millimeters',
+                                                             'sources': [src('S6', 'four millimeters')]}]
+        evaluation = tables.TableSession(raw).evaluation()
+        [missing] = self.items_of(evaluation, 'not_found')
+        self.assertEqual(missing['detail'], 'Perforator veins, Diameter - The writer wrote: four millimeters')
+
+    def test_a_sentence_that_is_no_cell_keeps_its_detail(self):
+        raw = tables.table_answer()
+        raw['sections'][1]['items'][0]['sentences'][0] = {'text': 'the deep veins', 'sources': [src('S2', 'deep veins')]}
+        evaluation = tables.TableSession(raw).evaluation()
+        [missing] = self.items_of(evaluation, 'not_found')
+        self.assertEqual(missing['detail'], 'The writer wrote: the deep veins')
+
+
+class TheRowCheckReadsEachRowCellByCellTests(SimpleTestCase):
+    """CELL-4: the check over each row reads each row cell by cell, as its table holds it - one line a column, the
+    row's id, the column's title and the cell's words (nothing for an empty cell) - so words of his holding '; ' or
+    ': ' never make a row whose values all sit in one cell read as a correctly parted row. On B1 the check was sent one
+    line a row, and the misplaced row's request was byte for byte the request of the row parted right."""
+    TEXT = 'Great saphenous vein at the junction; Diameter: six millimeters; Reflux: none.'
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def requested(self, cells):
+        from tests.test_dictation_line_check_principles import asked_now
+        texts = list(tables.TABLE_SEGMENTS)
+        texts[2] = self.TEXT
+        raw = tables.table_answer()
+        raw['tables']['superficial']['rows'][0]['cells'] = cells
+        request, _lines, rows, _context = asked_now(tables.TableSession(raw, texts))
+        return request, rows
+
+    def test_each_row_is_sent_cell_by_cell_and_a_row_held_in_one_cell_is_never_sent_as_a_parted_one(self):
+        lumped, rows = self.requested([cell('vein', 'S3', self.TEXT)])
+        listed = lumped.params['messages'][0]['content'][0]['text'].split('\n')
+        self.assertEqual(listed[1:4], [f'R1 | Vein and segment | {self.TEXT}', 'R1 | Diameter |', 'R1 | Reflux |'])
+        self.assertEqual(rows[0]['cells'], [('Vein and segment', self.TEXT), ('Diameter', ''), ('Reflux', '')])
+        parted, _ = self.requested([cell('vein', 'S3', 'Great saphenous vein at the junction;'),
+                                    cell('diameter', 'S3', 'Diameter: six millimeters;'),
+                                    cell('reflux', 'S3', 'Reflux: none.')])
+        self.assertEqual(parted.params['messages'][0]['content'][0]['text'].split('\n')[1:4],
+                         ['R1 | Vein and segment | Great saphenous vein at the junction;',
+                          'R1 | Diameter | Diameter: six millimeters;', 'R1 | Reflux | Reflux: none.'])
+        self.assertNotEqual(lumped.sha256, parted.sha256)
+
+
+class ARowsDoubtQuotesHisDictationTests(SimpleTestCase):
+    """CELL-5: a row the check doubts quotes what he dictated - a transcript segment's words - never the row's own
+    printed line, nor any other line of the note: such a quote shows him nothing he said, so the row is "could not be
+    checked against your dictation", his to confirm, as for any quote found nowhere. A quote of his dictation is shown
+    as dictated (the control)."""
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_a_rows_quote_of_its_own_line_or_another_line_of_the_note_is_no_dictated_quote(self):
+        from tests.test_dictation_line_check_principles import row_items, row_session, rows_checked, shown_rows
+        from tests.test_dictation_tables import ROW_1, ROW_2
+        for quote in (ROW_2, 'Reflux: no reflux.', ROW_1):  # its own line, a part of it, another row's line
+            with self.subTest(quote=quote):
+                work = row_session()
+                evaluation = rows_checked(work, {'i4': quote})
+                item = row_items(evaluation)['i4']
+                self.assertEqual((item['verdict'], item['quote'], item['source']), (checks.UNCHECKED, '', ''))
+                self.assertEqual(shown_rows(evaluation)['row:i4']['label'],
+                                 f"This row could not be checked against your dictation. This row says: '{ROW_2}'.")
+        dictated = rows_checked(row_session(), {'i4': 'Mid thigh five millimeters no reflux.'})
+        self.assertEqual(shown_rows(dictated)['row:i4']['label'],
+                         f"You dictated: 'Mid thigh five millimeters no reflux.'. This row says: '{ROW_2}'.")
+
+    def test_a_recorded_rows_doubt_quoted_from_the_note_is_not_read(self):
+        from tests.test_dictation_line_check_principles import asked_now, record, row_items, row_session
+        work = row_session()
+        _request, _lines, rows, context = asked_now(work)
+        made = [{'id': row['id'], 'text': row['text'], 'verdict': checks.AGREES, 'quote': '', 'source': ''} for row in rows]
+        made[1].update(verdict=checks.DOUBTED, quote=rows[1]['text'], source='note')
+        evaluation = record(work, [], made, context=context)
+        self.assertEqual((evaluation.line_check['state'], row_items(evaluation)), ('needed', {}))
+
+
+# B1-FALSE-2: the words the check over each row sends Fable, and the whole request of the made-up table draft's check
+# (rows only; and with a fixed line), measured on this repair's words - a word changed in them, or the rows' form, is a
+# new request on the clinical path and its own refutation: never a re-pin alone.
+ROW_TEXT_PINS = {'ROWS_TITLE': '2e0254914c9395ca2c08ee47ef179ce13861225d3ff89d4288ac50e2c6c178a4',
+                 'ROWS_INSTRUCTION': 'a74337e12076dafc57e6886c7aa6bcb00f5f0ee4bf2d6f0264a4700b9d5072ce',
+                 'ROWS_PARAGRAPH': '31315289e41e78f380deec665efac37c1ca2f5896b98e78850f5cc876f9f0f00'}
+TABLE_CHECK_REQUEST_PINS = {'rows': '6114f3f3af3d507eb2d66ce7975bce3896fec2623c215e759d59c50482ffcaf4',
+                            'lines and rows': '6219bef01e4dcd88ada9717d2f89d6795963f8609640792c4f853ad479fc59dc'}
+
+
+class TheRowCheckWordsArePinnedTests(SimpleTestCase):
+    """B1-FALSE-2: ROWS_TITLE, ROWS_INSTRUCTION and ROWS_PARAGRAPH - the only text sent to Fable B1 left unpinned - and
+    the table check's whole request are pinned by sha256, as the writer's TABLE_RULES are."""
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_the_row_checks_words_and_a_table_checks_request_are_pinned(self):
+        import hashlib
+
+        from dictation.note import linecheck
+        from tests.test_dictation_line_check_principles import asked_now, row_session
+        measured = {name: hashlib.sha256(getattr(linecheck, name).encode('utf-8')).hexdigest()
+                    for name in ('ROWS_TITLE', 'ROWS_INSTRUCTION', 'ROWS_PARAGRAPH')}
+        requests = {'rows': asked_now(row_session())[0],
+                    'lines and rows': asked_now(row_session({'op': 'fact', 'fact': 'clot_notified', 'item': '',
+                                                             'answer': 'not_done'}))[0]}
+        sent = {name: request.sha256 for name, request in requests.items()}
+        self.assertEqual(measured, ROW_TEXT_PINS)
+        self.assertEqual(sent, TABLE_CHECK_REQUEST_PINS)
+        for request in requests.values():  # what the pins hold is what is sent
+            self.assertEqual(request.params['system'], linecheck.SYSTEM + '\n\n' + linecheck.ROWS_PARAGRAPH)
+            self.assertEqual(request.params['messages'][0]['content'][-1]['text'], linecheck.ROWS_INSTRUCTION)
+            listed = [part['text'] for part in request.params['messages'][0]['content']
+                      if part['type'] == 'text' and part['text'].startswith(linecheck.ROWS_TITLE + '\n')]
+            self.assertEqual(len(listed), 1)
+            self.assertTrue(listed[0].startswith(linecheck.ROWS_TITLE + '\nR1 | Vein and segment | Great saphenous'))

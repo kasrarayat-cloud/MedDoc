@@ -36,10 +36,11 @@ crash between claim and settle leaves its run for the stale sweep.
 **The check over each row** (BP-10: the lead's D777; BUILD-PLAN 3.6). The same read also reads every table row as it
 prints - its one line, `Title: words; Title: words` (note_document.printed_row, BP-11) - under its column titles and in
 its place in its table: it runs when the note holds a fixed line or a table row. Only when rows are listed does the
-request change: a second text after the lines, `R1 | <the row as it prints>`; each row in the Note document after its
-id, `[R1] ...`; one paragraph more of the system text (ROWS_PARAGRAPH) and ROWS_INSTRUCTION; and `rows`, one {id, wrong,
-quote} per row, beside `lines` in the answer, read by the same discipline (exactly the ids asked; a wrong row's quote
-found as it stands in a transcript segment or one printed line of the note, else `unchecked`). A check of a note without
+request change: a second text after the lines, each row cell by cell as its table holds it, `R1 | <column title> | <the
+words in its cell>` (CELL-4 of B1's refutation); each row in the Note document after its id, `[R1] ...`; one paragraph
+more of the system text (ROWS_PARAGRAPH) and ROWS_INSTRUCTION; and `rows`, one {id, wrong, quote} per row, beside
+`lines` in the answer, read by the same discipline (exactly the ids asked; a wrong row's quote found as it stands in a
+transcript segment - his dictation alone, CELL-5 - else `unchecked`). A check of a note without
 a table row is release 4.2's byte for byte (tests/test_dictation_line_check_principles.py CHECK_REQUEST_PINS). The
 result records the rows' verdicts beside the lines' ({id, text, verdict: agrees, doubted or unchecked, quote, source});
 lane N makes each doubted or unchecked row a must-act item, the row current for Sign by its id and exact text.
@@ -87,7 +88,7 @@ INSTRUCTION = 'Check each listed fixed line against the dictation and the note.'
 # BP-10 (the lead's D777; BUILD-PLAN 3.6): what a check that lists table rows adds - its rows' list, their ids, the
 # instruction naming them and one paragraph after SYSTEM. Every word reaches Fable (the clinical path: refuted before
 # merge, AGENTS.md); none of it is sent for a note without a table row
-ROWS_TITLE = 'The table rows to check, each with its id:'
+ROWS_TITLE = "The table rows to check, cell by cell - each line a row's id, a column's title and the words in its cell:"
 ROW_ID = 'R{}'
 ROWS_INSTRUCTION = 'Check each listed fixed line and table row against the dictation and the note.'
 SYSTEM = (
@@ -107,14 +108,15 @@ SYSTEM = (
     "empty quote.\n\n"
     "Answer only in the given format: one entry for every listed line, by its id.")
 ROWS_PARAGRAPH = (
-    "The note may also hold tables. Each listed row prints as one line: for each column the doctor gave words for, the "
-    "column's title, a colon, then those words. For each listed row decide one thing: does the row, read under its "
-    "column titles and in its place in its table, say something that the doctor's dictated words do not say, or say "
-    "otherwise - for example a value under a column that does not name it, a value of another row or of the other side, "
-    "or a value whose meaning depends on a word the row leaves out, such as a \"no\" or a unit? If it does, the row is "
-    "wrong: quote the dictated words that show it, copied exactly - the same characters in the same order - from one "
-    "line of the Dictation document (without its S label). For a row that is not wrong give an empty quote. Give one "
-    "entry for every listed row, by its id.")
+    "The note may also hold tables. Each listed row is given cell by cell, as its table holds it: one line for each of "
+    "its table's columns - the row's id, the column's title, then the words in that cell, or nothing when the cell is "
+    "empty. In the Note document each row prints as one line after its id. For each listed row decide one thing: does "
+    "the row, each cell read under its own column's title and the row in its place in its table, say something that the "
+    "doctor's dictated words do not say, or say otherwise - for example a value in a cell whose column does not name it, "
+    "a value of another row or of the other side, or a value whose meaning depends on a word the row leaves out, such as "
+    "a \"no\" or a unit? If it does, the row is wrong: quote the dictated words that show it, copied exactly - the same "
+    "characters in the same order - from one line of the Dictation document (without its S label). For a row that is "
+    "not wrong give an empty quote. Give one entry for every listed row, by its id.")
 
 # DictationJob.error: fixed words only, one sentence per way a check ends.
 ERRORS = {
@@ -168,8 +170,12 @@ def lines_text(lines) -> str:
 
 
 def rows_text(rows) -> str:
-    """The table rows to check as the reader sees them: `R1 | <the row as it prints>`, in the note's order."""
-    return ROWS_TITLE + '\n' + '\n'.join(f'{ROW_ID.format(at)} | {row["text"]}' for at, row in enumerate(rows, 1))
+    """The table rows to check as the reader sees them, in the note's order: each row cell by cell, as its table holds
+    it - one line a column, `R1 | <the column's title> | <the words in its cell>`, nothing after the title for an empty
+    cell (CELL-4 of B1's refutation: the row line cannot show where a cell's own '; ' or ': ' ends, so words he said
+    with them never make a row whose values sit in one cell read as a row parted right)."""
+    return ROWS_TITLE + '\n' + '\n'.join(f'{ROW_ID.format(at)} | {title} |' + (f' {words}' if words else '')
+                                          for at, row in enumerate(rows, 1) for title, words in row['cells'])
 
 
 def note_text(evaluation, lines, rows=()) -> str:
@@ -245,7 +251,7 @@ def asked(evaluation) -> tuple:
     """(lines, rows): what a check of the note ``evaluation`` holds now reads - each fixed line he chose ({id, text,
     anchor}) and each table row as it prints ({id: its item's, text: its one line}), in the note's order."""
     return ([{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines],
-            [{'id': row['id'], 'text': row['text']} for row in evaluation.table_rows])
+            [{'id': row['id'], 'text': row['text'], 'cells': row['cells']} for row in evaluation.table_rows])
 
 
 def for_check(loaded, transcript):
@@ -291,10 +297,11 @@ def _quoted(quote, spoken, written):
 def read_answer(raw, lines, rows, segments, evaluation) -> tuple:
     """(line verdicts, row verdicts) of the answer, each list in the note's order - a line's {id, text, anchor, verdict,
     quote, source}, a row's {id, text, verdict, quote, source}; ValueError when the answer is not exactly the lists asked
-    (`lines` when lines are, `rows` when rows are), each exactly one entry per id asked. A contradicted line or a wrong
-    row whose quote is not found as it stands in a transcript segment or in one line of the note as it prints
-    (checks.printed_lines - the reader its item's label reads too: R5-LC-2 of round 5, D627) is recorded `unchecked`;
-    found, the line is `contradicted` and the row `doubted`."""
+    (`lines` when lines are, `rows` when rows are), each exactly one entry per id asked. A contradicted line whose quote
+    is not found as it stands in a transcript segment or in one line of the note as it prints (checks.printed_lines -
+    the reader its item's label reads too: R5-LC-2 of round 5, D627), or a wrong row whose quote is not found as it
+    stands in a transcript segment (his dictation alone: CELL-5), is recorded `unchecked`; found, the line is
+    `contradicted` and the row `doubted`."""
     data = json.loads(raw)
     keys = {key for key, items in (('lines', lines), ('rows', rows)) if items}
     if not isinstance(data, dict) or set(data) != keys or any(not isinstance(data[key], list) for key in keys):
@@ -304,18 +311,20 @@ def read_answer(raw, lines, rows, segments, evaluation) -> tuple:
     spoken = [text for text in note_request.segment_texts(segments)]
     written = checks.printed_lines(evaluation.composition)
 
-    def verdict(item, keys, entry, said, found_as):
+    def verdict(item, keys, entry, said, found_as, note_lines):
         made = {key: item[key] for key in keys} | {'verdict': checks.AGREES, 'quote': '', 'source': ''}
         if entry[said]:
-            found = _quoted(entry['quote'], spoken, written)
+            found = _quoted(entry['quote'], spoken, note_lines)
             if found is None:
                 made['verdict'] = checks.UNCHECKED
             else:
                 made.update(verdict=found_as, quote=found[0], source=found[1])
         return made
+    # a row's quote is his dictation's alone (CELL-5 of B1's refutation; checks.ROW_SOURCES): one found only in the note
+    # - the row's own line, or any other - shows him nothing he said, so the row is not checked
     return ([verdict(line, ('id', 'text', 'anchor'), line_entries[LINE_ID.format(at)], 'contradicted',
-                     checks.CONTRADICTED) for at, line in enumerate(lines, 1)],
-            [verdict(row, ('id', 'text'), row_entries[ROW_ID.format(at)], 'wrong', checks.DOUBTED)
+                     checks.CONTRADICTED, written) for at, line in enumerate(lines, 1)],
+            [verdict(row, ('id', 'text'), row_entries[ROW_ID.format(at)], 'wrong', checks.DOUBTED, ())
              for at, row in enumerate(rows, 1)])
 
 

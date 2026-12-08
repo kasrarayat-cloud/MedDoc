@@ -163,9 +163,10 @@ LINE_CHOICE_LABELS = {KEEP_LINE: 'Keep the line', REMOVE_LINE: 'Remove it'}
 # table, as a line's is; the row is current for Sign by its id and exact text, so its finding is of that text
 DOUBTED = 'doubted'
 ROW_DOUBTED = "You dictated: '{quote}'. This row says: '{row}'."
-ROW_IN_NOTE = "Your note says: '{quote}'. This row says: '{row}'."
-ROW_WAS_IN_NOTE = "Your note said: '{quote}'. It no longer does. This row says: '{row}'."
 ROW_NOT_CHECKED = "This row could not be checked against your dictation. This row says: '{row}'."
+# CELL-5 of B1's refutation: a doubted row quotes what he dictated, a transcript segment's words - never a line of the
+# note, its own line least of all (that shows him nothing he said): a row's quote comes from the dictation alone
+ROW_SOURCES = ('dictation', '')
 KEEP_ROW = 'keep_row'  # Keep the row: his answer to that check's finding of that row's exact text (as KEEP_LINE)
 # The repair of B1's LOSS-1 and CELL-2 (BUILD-PLAN 2.1: Put it back names a cell): the places of a table Put it back may
 # name besides the sentences it offers (Evaluation._places), and his move of a cell's words to another column of its row
@@ -1235,8 +1236,10 @@ class Evaluation:
                         block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell}
                                                       for (column, title), cell in zip(columns, texts)])
                         self.row_number[item.id] = 1 + sum(1 for each in blocks if each.get('row'))
-                        # BP-10: the row as the check reads it and the note prints it - its one line
-                        self.table_rows.append({'id': item.id, 'text': printed_sentences(block), 'section': key})
+                        # BP-10: the row as the check reads it and the note prints it - its one line; and its cells,
+                        # (title, words) in column order as its table holds them, which the check is sent (CELL-4)
+                        self.table_rows.append({'id': item.id, 'text': printed_sentences(block), 'section': key,
+                                                'cells': [(cell['title'], cell['text']) for cell in block['cells']]})
                     blocks.append(block)
             for slot, line in lines_of_section.get(key, ()):
                 blocks.append({'item': '', 'parts': [{'kind': 'fixed', 'id': f'{slot[0]}:', 'text': line}]})
@@ -1684,6 +1687,15 @@ class Evaluation:
             lines.append(shown)
         return lines
 
+    def _cell_where(self, item, sentence, numbering) -> str:
+        """Where a cell prints (CELL-3): its row's place and its column's title, as _where names a cell; its section's and
+        its column's titles when its row prints nothing."""
+        if item.id in self.row_number:
+            return self._where(item.section, item.id, numbering, sentence.column)
+        section = self.template.section.get(item.section) or {}
+        return ', '.join(part for part in (section.get('title', ''), dict(section.get('columns', ())).get(sentence.column, ''))
+                         if part)
+
     def _where(self, section_key, item_id, numbering, column='') -> str:
         """"Findings, item 2" (or the section's title alone) for the page's labels; a table's cell "Superficial veins,
         row 2, Diameter" - its row's place among the rows its table prints, and ``column``'s title (none: its row
@@ -1740,8 +1752,11 @@ class Evaluation:
             elif kind in ('not_found', 'joined', 'unprintable'):
                 shown['sentence'] = opened['sentence']
                 shown['label'] = SENTENCE_MARKS[kind].format(name=opened.get('character', ''))
+                found = self.find_sentence(opened['sentence'])
+                # CELL-3 of B1's refutation: a cell's item names where it prints - its row and column ("Superficial
+                # veins, row 1, Reflux"; its column alone when its row prints nothing); a sentence's is as before
+                place = self._cell_where(found[0], found[2], numbering) if found is not None and found[0].row else ''
                 if kind == 'not_found':
-                    found = self.find_sentence(opened['sentence'])
                     if found is not None:
                         shown['detail'] = 'The writer wrote: ' + ' '.join(canonical_text(found[2].writer_text).split())
                     # FID-1 (the review repair): every must-act item resolvable with its own buttons - a sentence
@@ -1752,6 +1767,7 @@ class Evaluation:
                                         choice('edit', 'Type it as it should read',
                                                {'op': 'edit', 'sentence': opened['sentence']}, 'text'),
                                         choice('delete', 'Delete it', {'op': 'delete', 'sentence': opened['sentence']})]
+                shown['detail'] = ' - '.join(part for part in (place, shown['detail']) if part)
             elif kind == 'used_twice':
                 shown['label'] = f"Used twice: {self.words_of(range(opened['start'], opened['end']))}"
                 shown['sentences'] = list(opened['sentences'])
@@ -1784,10 +1800,7 @@ class Evaluation:
                 # row), the row named by its place in its table ("Superficial veins, row 2"); answered Keep the row (that
                 # check's finding of that exact text), Delete the row, or an edit of a cell on the row's line, after
                 # which the row as it then reads is checked again
-                if opened['verdict'] == DOUBTED and opened['source'] == 'note':
-                    words = ROW_IN_NOTE if opened['quote_in_note'] else ROW_WAS_IN_NOTE
-                    shown['label'] = words.format(quote=opened['quote'], row=opened['text'])
-                elif opened['verdict'] == DOUBTED:
+                if opened['verdict'] == DOUBTED:  # its quote is his dictation's (ROW_SOURCES)
                     shown['label'] = ROW_DOUBTED.format(quote=opened['quote'], row=opened['text'])
                 else:
                     shown['label'] = ROW_NOT_CHECKED.format(row=opened['text'])
@@ -1928,7 +1941,7 @@ def _line_result(op):
     for row in op.get('rows', []):
         if not isinstance(row, Mapping) or not isinstance(row.get('id'), str) or not isinstance(row.get('text'), str) \
                 or row.get('verdict') not in (AGREES, DOUBTED, UNCHECKED) or not isinstance(row.get('quote'), str) \
-                or row.get('source') not in LINE_SOURCES:
+                or row.get('source') not in ROW_SOURCES:
             return None
         if row['verdict'] == DOUBTED and not row['quote']:
             return None
@@ -2138,7 +2151,8 @@ def printed_lines(composition) -> list:
     """Every item's sentences as printed, without its number (printed_sentences; R5R-REG-1 of the re-check, D635: a
     number is not words of the note - a renumbering changes it - so a quote never carries it; linecheck.read_answer
     takes a quote that began with it without it): the ONE reader of "in the note" - the line check's acceptance of a
-    quote (linecheck.read_answer, a line's and a row's) and its item's label (quote_in_note) both read the note through
+    quote (linecheck.read_answer, a line's; a row's quote is his dictation's alone, ROW_SOURCES) and its item's label
+    (quote_in_note) both read the note through
     it, as the Note document the reader is sent prints it (LCA-3 of repair 4's attack; R5-LC-2 of round 5, D627: a
     quote copied exactly from one printed line is a contradiction from the note, never "could not be checked"). A
     table's row is one printed line, its row line (printed_sentences)."""
