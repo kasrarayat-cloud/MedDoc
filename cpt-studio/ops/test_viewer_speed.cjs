@@ -139,6 +139,9 @@ async function openRow(page, id) {
   await drawn(page);
 }
 async function back(page) {
+  // the lead's D794 (app.js): a press on the document page counts only on a control drawn, and still, 500 ms before it -
+  // the member sees the back link before pressing it
+  await page.waitForTimeout(700);
   await page.click('a.back-link');
   await listed(page);
 }

@@ -264,6 +264,22 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   list: the documents list filters to them (Need your date). These hooks are drawn
   by `bulk.js` at run time (its markup is run by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not
   part of section 8's contract, which `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
+- A press is the person's choice only on a control they could see where it is (the lead's D794; REFUTE-14's
+  R14-CARD-1, R14-CARD-2, R14-CARD-3: the second click of a double click on a list row coded the referee's unsure pick
+  as the person's date on the card it drew; Code it pressed twice stopped the coding its first press started; a press
+  aimed at Stop coded the file on the Code it a poll drew there). Decided at one place, `app.js`'s press guard, for every
+  control of the document page - its own, the card's, the dialogs it opens: the second or later click of one gesture
+  (`event.detail` > 1), or a held key's repeat, is never a choice; nor is a press whose gesture began - its pointerdown,
+  touchstart or keydown, a held key's first - before its control was drawn or moved where it is, or within 500 ms of
+  that (`SETTLE_MS`: the double-click time systems keep, so a second press of one gesture falls within it whatever
+  count it is given; and less than a person takes to see a control appear, read it and choose it). "Where it is": what
+  it is (its name, its act, its words) and its box on the screen as laid out - a control drawn again the same is the
+  one that was there, a scroll the person makes moves none, a scroll the page makes, a resize or the tab shown again
+  moves all; a press no gesture was seen to begin (an assistive technology's) begins at itself. A press dropped does
+  nothing and says nothing. The page's own tests and walks press as a member does: seen first, still
+  (`ops/walk.cjs` `steady`). `tests/test_press_guard_browser.py` meets every path that draws under a press - a route
+  from the list, the card's own read, a poll, a hold released, online again, another tab, an export ending, a failure -
+  with a double click, two quick taps and a held key, at 16 and 18 px minimum fonts too.
 - Processing: the page polls the encounter; the member may leave and come back. Stop, Resume and Retry appear only when
   the server offers them (`progress.can_stop`, `can_resume`, `can_retry`).
 - Questions: answering sends every answer at once and starts a new round, which reads the document again with every

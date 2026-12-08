@@ -81,6 +81,21 @@ const MINFONT = { 16: [[320, 568, true, 1], [390, 844, true, 1], [1090, 800, fal
   18: [[390, 844, true, 1], [1090, 800, false, 1], [1280, 800, false, 1]] };
 const MINLAYOUT = { 16: [[390, 844, true, 1], [1280, 800, false, 1]], 18: [[1280, 800, false, 1]] };
 const PROGRESS_ACTS = '[data-action="stop"], [data-action="resume"], [data-action="retry"]';
+// the lead's D794 (app.js's press guard): a press on the document page counts only on a control drawn, and still where it
+// is, SETTLE_MS (500 ms) before it began (the tab shown again, too) - so the driver, as a person, looks at a control
+// before pressing it: scrolled into view first (a scroll moves it), then still for SEEN_MS
+const SEEN_MS = 700;
+async function look(page, selector) {
+  await page.locator(selector).first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(SEEN_MS);
+}
+// ... then pressed at its centre (Playwright's own click scrolls again before it presses where the visual viewport is
+// panned - a minimum font at 320 px - which moves the control under the press)
+async function press(page, selector) {
+  await look(page, selector);
+  const box = await page.locator(selector).first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
 // a busy server's answer to a Stop (the finding's own)
 const BUSY = 'The server is busy just now. Try again in a moment.';
 const ID = n => `9d2c1f0e-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -437,8 +452,8 @@ async function card(browser, viewport, doc) {
     const before = await boxes(page, sel, true);
     // a reading's date picked, then Code it pressed: refused, the card's own words alone change (its status place grows;
     // what is below it on the page - the activity - moves with it, by the person's own act)
-    await page.click('[data-date-card] [data-card="pick"]');
-    await page.click('[data-date-card] [data-card="code"]');
+    await press(page, '[data-date-card] [data-card="pick"]');
+    await press(page, '[data-date-card] [data-card="code"]');
     await page.waitForFunction(() => document.querySelector('#needStatus')?.textContent.length > 20, null, { timeout: 20000 });
     await page.waitForTimeout(150);
     const moved = (await changes(page, before, sel)).filter(words => !/#needStatus|bulk-card|SECTION|activity-log|DETAILS/.test(words));
@@ -499,7 +514,7 @@ async function held(ctx, errors) {
       state: document.querySelector('.bulk-card')?.isConnected === true })));
     await page.keyboard.type('2012026');  // 12/01/2026, the rest of it: typed after the poll, never page.fill
     out.value = await page.evaluate(() => document.querySelector('#needDate').value);
-    await page.click('#needCode');
+    await press(page, '#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.not_waiting, { timeout: 20000 });
     out.said = true;
   } catch (error) {
@@ -565,7 +580,7 @@ async function cardStill(browser, viewport, minimum = 0) {
     // the rest of the date typed after every read, then Code it - the person's act; its answer never comes
     await page.keyboard.type('2012026');
     result.typed = await page.evaluate(() => document.querySelector('#needDate')?.value ?? null);
-    await page.click('#needCode');
+    await press(page, '#needCode');  // the tab came back just now: the person sees the card again first
     await page.waitForTimeout(200);
     const pressed = await boxes(page, sel, true);
     const count = gets;
@@ -616,7 +631,7 @@ async function cardRoute(browser, viewport) {
     await page.focus('#needDate');
     await page.keyboard.type('12012026');
     await page.evaluate(() => { document.querySelector('[data-date-card]').dataset.route = 'before'; });
-    await page.click('#needCode');
+    await press(page, '#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, bulk.ACTS.code.sending, { timeout: 20000 });
     result.pressed = await card();
     await page.evaluate(() => { window.location.hash = '#documents'; });
@@ -673,7 +688,7 @@ async function cardAway(browser, viewport) {
     await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
     await page.focus('#needDate');
     await page.keyboard.type('12012026');
-    await page.click('#needCode');
+    await press(page, '#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, bulk.ACTS.code.sending, { timeout: 20000 });
     await page.evaluate(innerId => { window.location.hash = `#doc/${innerId}`; }, other);
     await page.waitForSelector(`[data-date-card="${other}"] #needDate`, { timeout: 20000 });
@@ -719,11 +734,11 @@ async function carry(browser, viewport) {
     await page.goto(`${BASE}/#doc/${id}`);
     await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
     result.first = await page.evaluate(() => document.querySelector('#needDate').value);
-    await page.click('#needCode');
+    await press(page, '#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.changed, { timeout: 20000 });
     await page.waitForFunction(() => document.querySelector('[data-date-card]')?.textContent.includes('Sep 16, 2026'), null, { timeout: 20000 });
     result.anew = await page.evaluate(() => document.querySelector('#needDate').value);
-    await page.click('#needCode');
+    await press(page, '#needCode');  // the card drawn anew
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.not_waiting, { timeout: 20000 });
     result.sent = sent;
   } catch (error) {

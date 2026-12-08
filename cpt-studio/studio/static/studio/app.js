@@ -5905,7 +5905,113 @@ function bindDragAndDrop() {
   });
 }
 
+// --- D794 (REFUTE-14's R14-CARD-1..3): a press is a choice only on a control the person could see where it is ---------
+// At one place, every control of the document page (its own, the card's, the dialogs it opens): the second click of a
+// gesture, or a held key's repeat, is never a choice; nor a press begun before its control was drawn or moved where it
+// is, or within SETTLE_MS of that (a press with no gesture seen begins at itself). Drawn again the same, a control is the
+// one that was there; the person's own scroll moves none. Dropped, a press does nothing and says nothing. 500 ms: the
+// double-click time systems keep (a second press of one gesture falls within it, whatever count it is given), and less
+// than a person takes to see a control appear and choose it.
+const SETTLE_MS = 500;
+const PRESSED = 'a[href],button,input,select,textarea,summary,label,[role="button"],[data-action],[data-card],[data-decision],[data-quote],[data-jump],[data-zoom]';
+const press = { seen: new WeakMap(), sigs: new Map(), pointer: null, key: null, repeat: false, own: -Infinity, scrolled: null, shown: -Infinity };
+const clock = () => globalThis.performance?.now?.() ?? Date.now();
+// the controls watched: the document page's, and its open dialogs', while it is the page shown
+const pressControls = () => (state.route?.name === 'doc' ? $$(`#main :is(${PRESSED}), dialog[open] :is(${PRESSED})`) : []);
+
+// What a control is and where the person sees it: its name, its act, its words, and its box on the screen as laid out
+function controlSig(el) {
+  let x = 0;
+  let y = 0;
+  let root = el;
+  for (let node = el; node; node = node.offsetParent) {
+    x += node.offsetLeft + node.clientLeft;
+    y += node.offsetTop + node.clientTop;
+    root = node;
+  }
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    x -= node.scrollLeft;
+    y -= node.scrollTop;
+  }
+  if (root === document.body || root === document.documentElement) {  // in the page's flow: the window's scroll moves it
+    x -= window.scrollX;
+    y -= window.scrollY;
+  }
+  const acts = [...el.attributes].filter(({ name }) => name.startsWith('data-')).map(({ name, value }) => `${name}=${value}`);
+  return `${el.tagName} ${el.id} ${el.getAttribute('href') || ''} ${acts.join(' ')} ${x},${y},${el.offsetWidth},${el.offsetHeight} ${(el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160)}`;
+}
+
+// Each control's place and the time since it has been there: a control drawn again the same keeps its time; one drawn,
+// moved or changed takes the time now - but for the person's own scroll (``person``), which moves no control of theirs
+function notePlaces(person = false) {
+  const at = clock();
+  const sigs = new Map();
+  for (const el of pressControls()) {
+    const sig = controlSig(el);
+    const was = press.seen.get(el);
+    const since = was && (person || was.sig === sig) ? was.since : press.sigs.get(sig) ?? at;
+    press.seen.set(el, { sig, since });
+    sigs.set(sig, since);
+  }
+  press.sigs = sigs;
+}
+
+function pressBegins(event) {
+  if (event.type === 'keydown') {
+    press.repeat = event.repeat;
+    if (SCROLL_KEYS.has(event.key) || event.key === 'Tab') press.own = clock();  // the person's own scroll (the viewer's keys)
+    if (event.repeat) return;
+  } else if (event.type === 'pointerdown' && (event.button === 1 || event.target === document.documentElement)) press.own = clock();
+  notePlaces();
+  const at = clock();
+  if (event.type === 'keydown') press.key = { start: at, end: null };
+  else if (event.type === 'pointerdown' || !press.pointer || press.pointer.end !== null) press.pointer = { start: at, end: null };
+}
+
+function pressEnds(event) {
+  const gesture = event.type === 'keyup' ? press.key : press.pointer;
+  if (gesture && gesture.end === null) gesture.end = clock();
+}
+
+// Whether a click is the person's choice (above): a page's own click (untrusted), and a press outside the document page,
+// are not this guard's
+function pressIsChoice(event) {
+  if (event.isTrusted !== true || state.route?.name !== 'doc') return true;
+  const control = event.target?.closest?.(PRESSED);
+  if (!control?.closest?.('#main, dialog[open]')) return true;
+  if (event.detail > 1 || (event.detail === 0 && press.key?.end === null && press.repeat)) return false;
+  notePlaces();
+  const at = clock();
+  const near = gesture => gesture && (gesture.end === null || at - gesture.end < 1000);
+  const start = event.detail === 0 && near(press.key) ? press.key.start
+    : near(press.pointer) ? press.pointer.start : near(press.key) ? press.key.start : at;
+  return start - Math.max(press.seen.get(control)?.since ?? at, press.shown) >= SETTLE_MS;
+}
+
+function startPressGuard() {
+  for (const type of ['pointerdown', 'touchstart', 'keydown']) window.addEventListener(type, pressBegins, true);
+  for (const type of ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'keyup']) window.addEventListener(type, pressEnds, true);
+  for (const type of ['wheel', 'touchmove']) window.addEventListener(type, () => { press.own = clock(); }, { capture: true, passive: true });
+  window.addEventListener('scroll', () => {
+    const at = clock();
+    const person = at - press.own < 400 || (press.scrolled?.person === true && at - press.scrolled.at < 250);
+    press.scrolled = { person, at };
+    notePlaces(person);
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', () => notePlaces(), true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) press.shown = clock(); });
+  window.addEventListener('click', event => {
+    if (pressIsChoice(event)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(() => notePlaces()).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  }
+}
+
 function boot() {
+  startPressGuard();  // D794: before any other listener of the page's
   // release 4: the registry, before billing.js (deferred after this script) runs
   Object.defineProperty(window, 'CPTStudio', { value: registry(), enumerable: true });
   startTheme();
@@ -5987,6 +6093,8 @@ if (typeof module === 'object' && module.exports) {
     REASON_LABEL, NO_DIAGNOSES, DX_ORDER, DATE_NOTICE, NARROW, LIST_HEADER,
     // D572
     progressButtons, specialtyNotice, CODE_IT, NOT_CODED_ASK,
+    // D794
+    SETTLE_MS, PRESSED, press, controlSig, notePlaces, pressBegins, pressEnds, pressIsChoice, startPressGuard,
   };
 }
 if (typeof document !== 'undefined') boot();
