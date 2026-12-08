@@ -1,0 +1,245 @@
+{
+  "schema": "dictation-template@4",
+  "id": "vein.duplex",
+  "version": 3,
+  "specialty": "vascular-surgery-vein",
+  "kind": "procedure",
+  "form": "report",
+  "title": "Venous duplex result",
+  "print_title": "Venous Duplex Ultrasound Report",
+  "goes_to_coding": true,
+  "standards": [
+    "IAC-VASCULAR",
+    "SVS-AVF-AVLS-2022",
+    "SVS-AVF-2011"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One study per dictation: both legs of one study are one note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "study",
+      "title": "Study",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The study done, which legs, and whether complete or limited.",
+      "instruct": "Name the study, the legs examined and whether it was complete or limited, as dictated.",
+      "table_columns": []
+    },
+    {
+      "key": "indication",
+      "title": "Indication",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Why the study was done.",
+      "instruct": "Write the reason for the study as dictated.",
+      "table_columns": []
+    },
+    {
+      "key": "technique",
+      "title": "Technique",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Position, the reflux tests used, and any limits of the study.",
+      "instruct": "Write how the study was done as dictated: the patient's position, the reflux maneuvers, and any limit of the study.",
+      "table_columns": []
+    },
+    {
+      "key": "deep",
+      "title": "Deep veins",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "By leg: patency, compressibility, any clot, and reflux with its time.",
+      "instruct": "Write the deep vein findings by leg as dictated, keeping each vein named, each reflux time with its unit and each clot's site exactly as said.",
+      "table_columns": []
+    },
+    {
+      "key": "superficial",
+      "title": "Superficial veins",
+      "required": true,
+      "movable": true,
+      "shape": "table",
+      "mode": "exact",
+      "speak": "By leg: each vein and segment, then its diameter, then its reflux.",
+      "instruct": "Write the superficial vein findings by leg as dictated, keeping each vein, each diameter with its unit and where it was measured, each reflux time with its unit, and the junctions exactly as said.",
+      "table_columns": [
+        {
+          "key": "vein",
+          "title": "Vein and segment"
+        },
+        {
+          "key": "diameter",
+          "title": "Diameter"
+        },
+        {
+          "key": "reflux",
+          "title": "Reflux"
+        }
+      ]
+    },
+    {
+      "key": "perforators",
+      "title": "Perforator veins",
+      "required": false,
+      "movable": true,
+      "shape": "table",
+      "mode": "exact",
+      "speak": "Each refluxing perforator: its site, then its diameter, then its reflux.",
+      "instruct": "Write each perforator with its site, diameter and reflux time exactly as said.",
+      "table_columns": [
+        {
+          "key": "perforator",
+          "title": "Perforator and site"
+        },
+        {
+          "key": "diameter",
+          "title": "Diameter"
+        },
+        {
+          "key": "reflux",
+          "title": "Reflux"
+        }
+      ]
+    },
+    {
+      "key": "other",
+      "title": "Other findings",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Other findings, for example a cyst or swelling.",
+      "instruct": "Write other findings only as dictated.",
+      "table_columns": []
+    },
+    {
+      "key": "impression",
+      "title": "Impression",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Your conclusions, one at a time, and who was told of an urgent finding.",
+      "instruct": "Write one numbered item per conclusion, in the doctor's words. Add no conclusion the doctor did not say.",
+      "table_columns": []
+    },
+    {
+      "key": "comparison",
+      "title": "Comparison",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "A prior study compared, if any.",
+      "instruct": "Write the comparison only as dictated, with the prior study's date as said.",
+      "table_columns": []
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words.",
+      "table_columns": []
+    }
+  ],
+  "facts": [
+    {
+      "key": "legs",
+      "kind": "coding",
+      "scope": "note",
+      "section": "study",
+      "applies": "",
+      "ask": "Both legs or one?",
+      "label": "Legs studied",
+      "why": "A study of both legs and a study of one are reported differently.",
+      "answers": []
+    },
+    {
+      "key": "extent",
+      "kind": "coding",
+      "scope": "note",
+      "section": "study",
+      "applies": "",
+      "ask": "A complete study or a limited one?",
+      "label": "Study extent",
+      "why": "A complete study and a limited one are reported differently.",
+      "answers": []
+    },
+    {
+      "key": "reflux_position",
+      "kind": "quality",
+      "scope": "note",
+      "section": "technique",
+      "applies": "only for a reflux study",
+      "ask": "In which position was reflux tested: standing, tilted or lying flat?",
+      "label": "Position for reflux testing",
+      "why": "Reflux is tested standing or tilted for the result to be valid.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "reflux_times",
+      "kind": "quality",
+      "scope": "note",
+      "section": "superficial",
+      "applies": "only for a reflux study",
+      "ask": "The reflux time of each refluxing superficial vein, with its unit?",
+      "label": "Reflux times",
+      "why": "Reflux is graded by its duration, so each time is recorded with its unit.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "diameters",
+      "kind": "quality",
+      "scope": "note",
+      "section": "superficial",
+      "applies": "only for a reflux study",
+      "ask": "The diameter of each superficial vein measured, at its site?",
+      "label": "Vein diameters",
+      "why": "Vein diameters and where they were measured guide which veins are treated.",
+      "answers": [
+        "not_applicable"
+      ]
+    },
+    {
+      "key": "clot_notified",
+      "kind": "quality",
+      "scope": "note",
+      "section": "impression",
+      "applies": "only when a clot was found",
+      "ask": "Who was told of the clot?",
+      "label": "Clot notification",
+      "why": "A clot found on a venous study changes the plan, and who was told is documented.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    }
+  ],
+  "clinician_label": "Interpreting physician"
+}

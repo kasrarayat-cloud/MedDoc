@@ -821,3 +821,41 @@ class TheReplayToolTests(SimpleTestCase):
             with self.assertRaises(replay_answers.ReplayAnswerRefused):
                 replay_answers.store('colonoscopy', folder)
             self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_an_answer_its_templates_review_could_not_read_is_never_stored(self):
+        # lane B's T9: the stage reads a first send's answer without its template (the json_schema format holds it to the
+        # template), and the review reads the stored draft with it. For a table template (vein.duplex@3) an answer the
+        # format could never give - today's four keys, a table the template lacks, a cell under another table's column -
+        # is read without the template, and the review could not read it (note-answer@2 exactly, each table and column
+        # its own: dictation.note.checks). So the tool reads each answer with its template too, and stores none such.
+        from dictation.note import schema as note_schema
+        from tests import dictation_template_fixtures as fixtures
+        fixed = fixtures.FIXTURES['vein.duplex']
+        self.assertEqual(fixed.template, ('vein.duplex', 3))
+        moved = json.loads(json.dumps(fixed.answer))
+        moved['tables']['superficial']['rows'][0]['cells'][0]['column'] = 'perforator'  # Perforator veins' column
+        cases = {
+            'four keys, no tables': {key: value for key, value in fixed.answer.items() if key != 'tables'},
+            'a table the template lacks': dict(fixed.answer, tables={**fixed.answer['tables'], 'deep': {'rows': []}}),
+            'a cell under another table\'s column': moved,
+        }
+        for case, answer in cases.items():
+            changed = replay_answers.FixedDictation(template=fixed.template, segments=fixed.segments, answer=answer,
+                                                    category=fixed.category)
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder, \
+                    mock.patch.dict(replay_answers.FIXED, {'table': changed}):
+                note_schema.read_answer(replay_answers.answer_json('table'))  # without its template: read
+                with self.assertRaises(replay_answers.ReplayAnswerRefused):
+                    replay_answers.store('table', folder)
+                self.assertEqual(list(Path(folder).iterdir()), [])
+        # the controls: the fixture as written is stored, under the request lane T's stage builds for it; and a misfit
+        # naming a template the practice is not offered is stored too - the review reads it and never offers that
+        # template (N10; tests/test_dictation_template_doors.py replays exactly such answers)
+        misfit = replay_answers.FixedDictation(template=fixed.template, segments=fixed.segments, category=fixed.category,
+                                               answer=dict(fixed.answer, template_fit={
+                                                   'fits': False, 'better_template': 'gi.egd', 'why': 'Synthetic.'}))
+        for case, given in (('as written', fixed), ('a misfit naming a template not offered', misfit)):
+            with self.subTest(control=case), tempfile.TemporaryDirectory() as folder, \
+                    mock.patch.dict(replay_answers.FIXED, {'table': given}):
+                self.assertEqual(replay_answers.store('table', folder), replay_answers.request_for('table').sha256)
+                self.assertEqual(replay_answers.checked('table')['schema'], 'note-answer@2')

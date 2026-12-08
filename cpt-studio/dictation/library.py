@@ -9,7 +9,8 @@ offered.
 - offered(category): the (id, version) pairs a practice of the category ``category`` (its Category slug, the one
   `manage.py dictation_access` reads) is offered, in picker order: its specialty's own templates, then the general set
   every category is offered (D562: "Dictation should be for all medical categories"). Gastroenterology's own two are
-  revision 5's (gi.colonoscopy, gi.egd); every template is offered at its version 2 (OFFERED: repair 2's review).
+  revision 5's (gi.colonoscopy, gi.egd); every template is offered at its version 2 (OFFERED: repair 2's review) but
+  vein.duplex, offered at its version 3 (its tables: the lead's D777, lane B's T9).
 - enabled_templates(category): those templates, each validated; is_enabled(template_id, version, category).
 - other_templates(template, category): the templates the category is offered other than ``template`` (what the note
   writer is told of, and what better_template may name).
@@ -119,13 +120,16 @@ GENERAL = 'general'
 # empty (V1-D-21), so this order is only the order the choices are drawn in. Every template is offered at its version
 # 2 (format @3: the questions and one-click answers of the offline Fable review, FID2R-1 and FID2R-2 of round 2;
 # laneINT2/REVIEW-REPAIR-2.md); version 1 stays released, so a note made in it still loads, and is offered no more.
-# Gastroenterology's row is revision 5's ENABLED (V1-D-1), at version 2.
+# Gastroenterology's row is revision 5's ENABLED (V1-D-1), at version 2. vein.duplex is offered at version 3 (format
+# @4: Superficial veins and Perforator veins as tables, every other word of version 2 kept - the lead's D777; lane B's
+# BUILD-PLAN 3.2, T9); its version 2 stays released, so a draft or note made in it still loads, and is offered no more
+# (a write still waiting in it fails until Try again moves the dictation to version 3: dictation.note.stage).
 OFFERED = {
     'gastroenterology': (('gi.colonoscopy', 2), ('gi.egd', 2)),
     'neurosurgery': (('neuro.lumbar_spine', 2), ('neuro.acdf', 2), ('neuro.cranial', 2), ('neuro.office_visit', 2)),
     'orthopedic-surgery': (('ortho.arthroscopy', 2), ('ortho.arthroplasty', 2), ('ortho.fracture_fixation', 2),
                            ('ortho.joint_injection', 2), ('ortho.office_visit', 2)),
-    'vascular-surgery-vein': (('vein.consultation', 2), ('vein.duplex', 2), ('vein.thermal_ablation', 2),
+    'vascular-surgery-vein': (('vein.consultation', 2), ('vein.duplex', 3), ('vein.thermal_ablation', 2),
                               ('vein.nonthermal_ablation', 2), ('vein.sclerotherapy', 2), ('vein.phlebectomy', 2)),
     'bariatrics-weight-loss': (('bariatric.weight_management', 2), ('bariatric.endoscopic_sleeve', 2),
                                ('bariatric.sleeve_gastrectomy', 2), ('bariatric.gastric_bypass', 2),

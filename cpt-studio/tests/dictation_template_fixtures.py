@@ -12,6 +12,16 @@ filler), so each sentence is one run of the dictation (N15) and every word is cl
 A fixture names the practice category it is dictated in: a specialty's template in its own category, each general one in
 a different category (the general set is offered to every category). Synthetic only: no patient, no real name, no real
 record number.
+
+A template with table sections (format @4: vein.duplex@3, lane B's B1) is answered as the writer answers one
+(BUILD-PLAN 3.3, the lead's D777): a segment placed in a table section with its cells - (column, words) pairs that
+partition its words in order, every word in one cell (BP-5) - is one row of that table, each cell citing its own words;
+a segment placed there without cells is a sentence of the section that is no row's values (BP-6); and the answer holds
+`tables`, one entry for every table of the template, a table nobody dictated holding no row.
+
+RETIRED holds the fixture of each template version a later version replaced, exactly as it stood while it was offered
+(vein.duplex@2, release 4.2's, which vein.duplex@3's tables replaced): a draft written in it before the change is still
+read, composed, checked and signed in it, and the identity pins measure it there (without_tables).
 """
 from __future__ import annotations
 
@@ -21,20 +31,30 @@ from dictation.note.replay_answers import FixedDictation
 FILLERS = ('Um,', 'Uh,')
 IDENTITY = None  # the section of a segment set aside as the patient's identity
 NOT_SAID = 'Not said in this dictation.'
+TABLE = 'table'
 
 
 def _source(segment, words):
     return {'segment': segment, 'words': words}
 
 
+def _row(template_id, label, words, cells):
+    """A table row of the segment labelled ``label``: one cell a (column, words) pair, each citing its own words; the
+    cells' words, joined by one space in order, are exactly the segment's ``words`` (every word in one cell, BP-5)."""
+    if not cells or ' '.join(part for _, part in cells) != words:
+        raise ValueError(f'{template_id}: the cells of {label} are not its words, each once, in order')
+    return {'cells': [{'column': column, 'text': part, 'sources': [_source(label, part)]} for column, part in cells]}
+
+
 def build(template_id, category, segments, facts, *, version=1, fits=True):
     """A FixedDictation of ``template_id`` dictated in ``category``. ``segments``: (tag, section key or IDENTITY,
-    text), in dictation order. ``facts``: {fact key: (status, tag)} for a note fact, {fact key: {item number: (status,
-    tag)}} for a finding fact; a fact not named is answered not_dictated."""
+    text), in dictation order - or (tag, table section key, text, cells) for a row of a table (see the module).
+    ``facts``: {fact key: (status, tag)} for a note fact, {fact key: {item number: (status, tag)}} for a finding fact; a
+    fact not named is answered not_dictated."""
     template = library.load(template_id, version)
     texts, labels, words_of, section_of = [], {}, {}, {}
-    sections, set_aside = {}, []
-    for index, (tag, section, text) in enumerate(segments, 1):
+    sections, set_aside, rows = {}, [], {}
+    for index, (tag, section, text, *cells) in enumerate(segments, 1):
         label = f'S{index}'
         texts.append(text)
         labels[tag] = label
@@ -42,6 +62,8 @@ def build(template_id, category, segments, facts, *, version=1, fits=True):
             set_aside.append({'segment': label, 'words': text, 'why': 'identifier', 'kept_as': []})
             continue
         shape = template.section(section).shape  # KeyError: a fixture placing words in a section the template lacks
+        if cells and shape != TABLE:
+            raise ValueError(f'{template_id}: {tag} gives cells in {section}, which is no table')
         first, _, rest = text.partition(' ')
         if first in FILLERS:
             set_aside.append({'segment': label, 'words': first, 'why': 'filler', 'kept_as': []})
@@ -49,6 +71,10 @@ def build(template_id, category, segments, facts, *, version=1, fits=True):
         else:
             words, source = text, _source(label, '')
         words_of[tag] = source['words']
+        if cells:  # a row of its table: its cells partition its words
+            rows.setdefault(section, []).append(_row(template_id, label, words, cells[0]))
+            section_of[tag] = (section, 0)
+            continue
         sentence = {'text': words, 'sources': [source]}
         if shape == 'numbered':
             sections.setdefault(section, []).append({'sentences': [sentence]})
@@ -81,6 +107,9 @@ def build(template_id, category, segments, facts, *, version=1, fits=True):
               'sections': [{'section': section.key, 'items': sections[section.key]}
                            for section in template.sections if section.key in sections],
               'facts': answers, 'set_aside': set_aside}
+    tables = [section.key for section in template.sections if section.shape == TABLE]
+    if tables:  # a table template's answer holds every one of its tables, in print order (dictation.note.schema)
+        answer['tables'] = {key: {'rows': rows.get(key, [])} for key in tables}
     return FixedDictation(template=(template_id, version), segments=tuple(texts), answer=answer, category=category)
 
 
@@ -92,14 +121,39 @@ def NA(tag):
     return ('not_applicable', tag)
 
 
+def has_table(fixed) -> bool:
+    """Whether the fixture's template has a table section (its answer is stored as note-answer@2)."""
+    return any(section.shape == TABLE for section in library.load(*fixed.template).sections)
+
+
 FIXTURES = {}
+RETIRED = {}  # template id: the fixture of the version a table version replaced, as it stood while offered
 
 
-VERSION = 2  # every template is offered at its version 2 (format @3: the offline review's questions; repair 2)
+VERSION = 2  # every template is offered at its version 2 (format @3: the offline review's questions; repair 2) ...
+VERSIONS = {'vein.duplex': 3}  # ... but vein.duplex at 3, its tables (format @4; lane B's B1, BUILD-PLAN 3.2, T9)
 
 
 def fixture(template_id, category, segments, facts):
-    FIXTURES[template_id] = build(template_id, category, segments, facts, version=VERSION)
+    FIXTURES[template_id] = build(template_id, category, segments, facts,
+                                  version=VERSIONS.get(template_id, VERSION))
+
+
+def retired(template_id, category, segments, facts, version):
+    RETIRED[template_id] = build(template_id, category, segments, facts, version=version)
+
+
+def without_tables():
+    """(name, FixedDictation) of every hand-written answer the identity pins measure as at release 4.2: the walk's
+    three (replay_answers.FIXED), each D562 fixture of a template without a table, and in place of a table template's
+    fixture (whose request, answer and note are new) the retired version's it replaced, as 4.2 offered it (RETIRED)."""
+    from dictation.note import replay_answers
+    yield from replay_answers.FIXED.items()
+    for name, fixed in FIXTURES.items():
+        if not has_table(fixed):
+            yield name, fixed
+        elif name in RETIRED:
+            yield name, RETIRED[name]
 
 
 # --- the general set, each in another category -----------------------------------------------------------------------
@@ -314,7 +368,29 @@ fixture('vein.consultation', 'vascular-surgery-vein', [
     'compression_trial': D('conservative'), 'duplex_reviewed': D('duplex'), 'problems': D('assessment'),
     'risk': D('plan')})
 
+# vein.duplex at 3 (format @4): Superficial veins and Perforator veins are tables, each row said in the order its cue
+# asks - the vein and segment, its diameter, its reflux - and every word of a row in one of its cells (BP-5); Deep
+# veins stays paragraphs (BP-12)
 fixture('vein.duplex', 'vascular-surgery-vein', [
+    ('study', 'study', 'Complete venous duplex of both legs for reflux.'),
+    ('indication', 'indication', 'Indication is leg aching and varicose veins.'),
+    ('technique', 'technique', 'Um, the patient was standing and reflux was tested with manual compression.'),
+    ('deep', 'deep', 'The deep veins are patent and compressible with no clot and no reflux.'),
+    ('junction', 'superficial', 'Right great saphenous vein at the junction six millimeters with reflux of two '
+                                'seconds.',
+     [('vein', 'Right great saphenous vein at the junction'), ('diameter', 'six millimeters'),
+      ('reflux', 'with reflux of two seconds.')]),
+    ('thigh', 'superficial', 'Mid thigh five millimeters with no reflux.',
+     [('vein', 'Mid thigh'), ('diameter', 'five millimeters'), ('reflux', 'with no reflux.')]),
+    ('perforator', 'perforators', 'Perforator at the right mid calf three millimeters with reflux of one second.',
+     [('perforator', 'Perforator at the right mid calf'), ('diameter', 'three millimeters'),
+      ('reflux', 'with reflux of one second.')]),
+    ('impression', 'impression', 'Right great saphenous vein reflux.'),
+], {'legs': D('study'), 'extent': D('study'), 'reflux_position': D('technique'), 'reflux_times': D('junction'),
+    'diameters': D('junction')})  # who was told of a clot left open: the doctor answers it at review
+
+# vein.duplex@2, release 4.2's fixture byte for byte: the version its tables replaced (RETIRED; see the module)
+retired('vein.duplex', 'vascular-surgery-vein', [
     ('study', 'study', 'Complete venous duplex of both legs for reflux.'),
     ('indication', 'indication', 'Indication is leg aching and varicose veins.'),
     ('technique', 'technique', 'Um, the patient was standing and reflux was tested with manual compression.'),
@@ -323,7 +399,7 @@ fixture('vein.duplex', 'vascular-surgery-vein', [
                                    'seconds.'),
     ('impression', 'impression', 'Right great saphenous vein reflux.'),
 ], {'legs': D('study'), 'extent': D('study'), 'reflux_position': D('technique'), 'reflux_times': D('superficial'),
-    'diameters': D('superficial')})  # who was told of a clot left open: the doctor answers it at review
+    'diameters': D('superficial')}, version=2)  # who was told of a clot left open: the doctor answers it at review
 
 fixture('vein.thermal_ablation', 'vascular-surgery-vein', [
     ('procedure', 'procedure', 'Procedure was radiofrequency ablation of the right great saphenous vein, the only '

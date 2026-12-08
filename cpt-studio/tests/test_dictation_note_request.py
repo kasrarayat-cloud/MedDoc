@@ -271,7 +271,10 @@ def offered_pairs():
 # category it is offered, with lane N's own answer schema (as for_draft builds it): measured on release 4.2's code
 # (44653d9de's cpt-studio/dictation, the branch base a9ccfd92b), before any table code. The system text, the template
 # text, the schema and the transcript document of every template without a table section are 4.2's, byte for byte
-# (BUILD-PLAN 3.3: NOTE_SYSTEM unchanged, the table text in a table template's own text only).
+# (BUILD-PLAN 3.3: NOTE_SYSTEM unchanged, the table text in a table template's own text only). Lane B's T9 offers
+# vein.duplex at 3, whose request is new (pinned on its own below), so vein.duplex@2's row left: no request is built in
+# it again. Every other row stands as measured, the other vein templates' too: their text names vein.duplex by its id,
+# title and printed title, which version 3 keeps word for word.
 REQUEST_PINS = {
     ('bariatrics-weight-loss', 'bariatric.endoscopic_sleeve@2'):
         'b9874780998c68c458b4e673771373d4aa93e7991f7159c297cba7c061a86b07',
@@ -357,8 +360,6 @@ REQUEST_PINS = {
         '1d58dc41255dc4a2b0251b48ca180b5403ee27ecce35e71a4d139c5c4ae163c0',
     ('vascular-surgery-vein', 'vein.consultation@2'):
         '87b3495f447a2e2fdc1a1a9fb7ad74e8ba37556ff88de29414e7fe0cb62569c6',
-    ('vascular-surgery-vein', 'vein.duplex@2'):
-        'fddd7b5c1443aca56f62a1900c1a1f4efc50091c523b45c9dde85a90d23479e1',
     ('vascular-surgery-vein', 'vein.nonthermal_ablation@2'):
         'b7562c0102e8878d577a678c4b862de673a19bffaa3e3b5f669ebf47a11afe4d',
     ('vascular-surgery-vein', 'vein.phlebectomy@2'):
@@ -388,6 +389,41 @@ class EveryOfferedRequestIsFourTwosTests(SimpleTestCase):
             self.assertEqual(request.params['system'], prompt.NOTE_SYSTEM)
             measured[(category, template.ref)] = request.sha256
         self.assertEqual(measured, REQUEST_PINS)
+
+
+# The request of the same fixed synthetic dictation under each offered table template, in each category it is offered,
+# as for_draft builds it - lane B's T9: vein.duplex@3, the first, measured at this build (it has no 4.2 value). Its
+# template text holds the columns block and TABLE_RULES (pinned on their own above) and its answer schema the tables, so
+# any change to what the writer is sent for it - a changed word is a new request, refuted again (prompt.py) - shows here.
+TABLE_REQUEST_PINS = {
+    ('vascular-surgery-vein', 'vein.duplex@3'):
+        'ddeaca59ecd6ead1cd80e07b05e9fffcf2b99532a8c0c38411f3f09583318fd4',
+}
+
+
+class TheTableTemplatesRequestTests(SimpleTestCase):
+    maxDiff = None
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_every_offered_table_templates_request_is_the_one_this_build_measured(self):
+        measured = {}
+        for category, template in offered_pairs():
+            if not any(section.shape == 'table' for section in template.sections):
+                continue
+            others = library.other_templates(template, category)
+            answer_schema = note_schema.answer_schema(template, tuple(other.id for other in others))
+            request = note_request.build(template, others, list(FIXED_SEGMENTS), answer_schema)
+            self.assertEqual(request.params['system'], prompt.NOTE_SYSTEM)  # NOTE_SYSTEM unchanged (BP-8)
+            text = request.params['messages'][0]['content'][0]['text']
+            self.assertIn(f'\n{COLUMNS_LEAD}\n', text)
+            self.assertIn(f'\n{prompt.TABLE_RULES}\n', text)
+            self.assertIn('tables', request.params['output_config']['format']['schema']['properties'])
+            measured[(category, template.ref)] = request.sha256
+        self.assertEqual(sorted(measured), [('vascular-surgery-vein', 'vein.duplex@3')])
+        self.assertEqual(measured, TABLE_REQUEST_PINS)
 
 
 class TheSystemTextTests(SimpleTestCase):

@@ -13,7 +13,9 @@ the format dictation-template@3 - every question carries `answers`, the fixed an
 questions it had kept as one overruled and split (round 2's finding), and the verdicts pinned here
 (tests/dictation_template_review.json): a question offered to a practice is exactly a reviewed one, judged to ask one
 thing named by its label, and offers exactly the fixed answers judged able to read true. A template edited after the
-review fails here until it is reviewed again. Synthetic data only; no AI call (NOTE_MODE replay)."""
+review fails here until it is reviewed again. vein.duplex@3 (lane B's T9: format @4, its tables) asks version 2's
+questions word for word, so their reviewed rows carry over to it unchanged (its pin's rows are version 2's), and version
+2, offered no more, leaves the pin. Synthetic data only; no AI call (NOTE_MODE replay)."""
 from __future__ import annotations
 
 import copy
@@ -71,9 +73,22 @@ class ReviewPinTests(LibraryCase):
         for template_id, version in pairs:
             template = library.load(template_id, version)
             with self.subTest(template=template.ref):
-                self.assertEqual(template.format, library.FORMAT_3, 'every question offered carries its answers')
+                # every question offered carries its answers: format @3, or @4 - @3 and its tables (lane B's T9)
+                self.assertIn(template.format, (library.FORMAT_3, library.FORMAT_4))
                 rows = [row for row in PIN['templates'][template.ref] if not row.get('dropped')]
                 self.assertEqual(asked(template), [{name: row[name] for name in FIELDS} for row in rows])
+
+    def test_vein_duplex_3_asks_version_2s_reviewed_questions_word_for_word_and_version_2_leaves_the_pin(self):
+        # lane B's T9 (BUILD-PLAN 3.2): version 3 changes two sections' shape and cues and no question, so the
+        # review's verdicts on version 2's questions are its verdicts; any question of it edited fails here
+        two, three = library.load('vein.duplex', 2), library.load('vein.duplex', 3)
+        self.assertEqual(three.format, library.FORMAT_4)
+        self.assertEqual(asked(three), asked(two))
+        rows = [row for row in PIN['templates']['vein.duplex@3'] if not row.get('dropped')]
+        self.assertEqual(asked(three), [{name: row[name] for name in FIELDS} for row in rows])
+        self.assertNotIn('vein.duplex@2', PIN['templates'])  # offered no more; it still loads for a draft written in it
+        self.assertIn(('vein.duplex', 3), offered_pairs())
+        self.assertNotIn(('vein.duplex', 2), offered_pairs())
 
     def test_every_offered_question_asks_one_thing_named_by_its_label_and_offers_only_fixed_answers_that_read_true(self):
         for ref, rows in PIN['templates'].items():

@@ -377,23 +377,16 @@ class PageBrowserTests(walk.DictationWalkTests):
 
     # --- lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): a table note drawn and signed in Chromium -----------------
     def table_signable(self):
-        """(user, dictation): the made-up @4 table note (tests/dictation_table_support.py) of a vein practice's doctor,
-        written by lane T's stage from its replayed answer, every open part answered through lane N's route and its rows
-        checked (replay: they agree) - a table note the page can sign. Until T9 offers vein.duplex@3, the fixture is put
-        in lane T's library for this test only (its process cache and the vein row of OFFERED, as TableSignPathTests
-        puts it; the live server is this process)."""
-        from unittest import mock
+        """(user, dictation): a vein practice's doctor's table note in vein.duplex@3 - the table template lane T offers
+        the vein practice (lane B's T9: nothing of the library patched) - written by lane T's stage from the made-up
+        replayed answer (tests/dictation_table_support.py's table_answer, whose tables are vein.duplex@3's), every open
+        part answered through lane N's route and its rows checked (replay: they agree): a table note the page can
+        sign."""
         from dictation.note import request as note_request
         from tests import dictation_line_check as lc
         from tests import dictation_table_support as tables
-        template = tables.table_template()
-        key = (template.id, template.version)
-        with library._loaded_lock:
-            library._loaded[key] = template
-        self.addCleanup(library._loaded.pop, key, None)
-        offered = mock.patch.dict(library.OFFERED, {tables.CATEGORY: library.OFFERED[tables.CATEGORY] + (key,)})
-        offered.start()
-        self.addCleanup(offered.stop)
+        self.assertIn(('vein.duplex', 3), library.offered(tables.CATEGORY))
+        template = library.load('vein.duplex', 3)
         user, membership = ds.reviewer(ds.practice(slug=tables.CATEGORY), name_to_print=walk.NAME)
         dictation = ds.dictation(membership, state=dm.Dictation.WRITING, template_id=template.id,
                                  template_version=template.version)

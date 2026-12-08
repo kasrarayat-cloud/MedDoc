@@ -24,7 +24,7 @@ from collections import Counter
 from django.test import SimpleTestCase
 
 from dictation import library
-from dictation.note import checks, replay_answers, schema
+from dictation.note import checks, schema
 from tests import dictation_note_support as ns
 from tests import dictation_table_support as tables
 from tests import dictation_template_fixtures as fixtures
@@ -1024,10 +1024,11 @@ class OneTextTests(SimpleTestCase):
 # --- every replayed draft without a table composes and reviews as at release 4.2, byte for byte (BUILD-PLAN 5.1) ------
 
 def fixed_answers():
-    """(name, FixedDictation) of every hand-written answer the suite replays: the walk's three (replay_answers.FIXED)
-    and one per D562 template (tests/dictation_template_fixtures.py)."""
-    yield from replay_answers.FIXED.items()
-    yield from fixtures.FIXTURES.items()
+    """(name, FixedDictation) of every hand-written answer the identity pins measure (tests/dictation_template_fixtures.py
+    without_tables): the walk's three (replay_answers.FIXED), one per D562 template without a table, and in place of
+    vein.duplex@3's (a table template: its answer and note are new) vein.duplex@2's, the version it replaced, as 4.2
+    offered it - a draft written in it before the change reads, composes and is checked as at 4.2."""
+    yield from fixtures.without_tables()
 
 
 class FixedSession(ns.Session):

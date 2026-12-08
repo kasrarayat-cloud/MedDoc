@@ -46,7 +46,6 @@ import zipfile
 from datetime import datetime, timezone as dt_timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from unittest import mock
 
 from django.conf import settings
 from django.test import TestCase, override_settings
@@ -517,11 +516,13 @@ class SignPathTests(TestCase):
 class TableSignPathTests(SignPathTests):
     """The same path for a note holding tables (lane B's B1; BUILD-PLAN 3.8, T5): drawn = signed = coded = printed, each
     row the page drew its one line in the signed and the coded text, and both files drawing it as a row of a real table
-    whose cells are the review's (the module). Until T9 offers vein.duplex@3, the walk's template is the made-up @4
-    fixture (tests/dictation_table_support.py), put in lane T's library for this class only - its process cache, and the
-    vein practice's row of OFFERED, so lane T's stage takes it as the current version - and its replayed answer
-    (table_answer) stored under the request lane T's stage builds for it (request.for_draft). Every lane is real."""
+    whose cells are the review's (the module). The walk's template is vein.duplex@3, the table template lane T offers
+    the vein practice (T9: nothing of the library is patched - until then this class put the made-up @4 fixture in it,
+    whose tables vein.duplex@3's are word for word), and its replayed answer the made-up fixture's (table_answer, whose
+    tables and facts are vein.duplex@3's), stored under the request lane T's stage builds for it (request.for_draft).
+    Every lane is real."""
     SLUG = tables.CATEGORY
+    TEMPLATE = ('vein.duplex', 3)
     test_a_replayed_colonoscopy_is_signed_shown_coded_and_printed_byte_for_byte = None
     test_a_replayed_upper_endoscopy_signs_v1_d_26s_line_from_lane_ts_template = None
     ROWS = [  # the fixture's three rows as their lines (tests/test_dictation_tables.py's ROW_1, ROW_2, PERFORATOR_ROW)
@@ -530,21 +531,12 @@ class TableSignPathTests(SignPathTests):
         'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
         'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux.']
 
-    def setUp(self):
-        template = tables.table_template()
-        key = (template.id, template.version)
-        with library._loaded_lock:
-            library._loaded[key] = template
-        self.addCleanup(library._loaded.pop, key, None)
-        offered = mock.patch.dict(library.OFFERED, {self.SLUG: library.OFFERED[self.SLUG] + (key,)})
-        offered.start()
-        self.addCleanup(offered.stop)
-        super().setUp()
-
     def replayed(self, name):
-        """The fixture's dictation in review: table_answer() replayed for TABLE_SEGMENTS, written by lane T's stage."""
+        """The table dictation in review: table_answer() replayed for TABLE_SEGMENTS in vein.duplex@3, written by lane
+        T's stage."""
         self.assertEqual(name, 'table')
-        template = library.load(tables.TABLE_ID, 1)
+        self.assertIn(self.TEMPLATE, library.offered(self.SLUG))  # offered as released: no patch of the library
+        template = library.load(*self.TEMPLATE)
         dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING, template_id=template.id,
                                  template_version=template.version, now=NOW)
         dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)

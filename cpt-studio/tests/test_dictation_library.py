@@ -7,7 +7,8 @@ import (D-DB-18: no Django system check; a broken file fails here, in CI, and in
 
 Format @4's table sections (the lead's D777; lane B's BUILD-PLAN 3.1), tested with a made-up @4 fixture
 (tests/dictation_table_support.py): it loads with its columns; each rule of a table broken once is refused with its own
-reason; and @1, @2 and @3 still refuse a table and its columns with DS-D-17's words.
+reason; and @1, @2 and @3 still refuse a table and its columns with DS-D-17's words. vein.duplex@3 (lane B's T9) is the
+one released table template: its tables are BUILD-PLAN 3.2's, and it is offered in place of version 2.
 
 The pinned rows (RELEASED) are the released files' identities. A failure there is the alarm working: a released file is
 never edited (SPEC 3.7, D4 R9), so a changed template is a new version with its own row, never a re-pin of these.
@@ -201,6 +202,12 @@ RELEASED = {
     'bariatric.follow_up@2': ('bariatrics-weight-loss/bariatric.follow_up@2.json',
         'c0b41188f9f3105ae2a5cdea17880975c14ad3a966ec194ab362233cd8e17559',
         'c402610b008b38d6aeb4acb7290801646e90e2840b467d42ad13a0ad662a10bd', '2026-12-03'),
+    # lane B's B1, T9: vein.duplex's version 3, format @4 - Superficial veins and Perforator veins as tables (BUILD-PLAN
+    # 3.2; the lead's D777), every other word of version 2 kept; version 2's row above unchanged, released and offered
+    # no more
+    'vein.duplex@3': ('vascular-surgery-vein/vein.duplex@3.json',
+        '7e622fb0484c434ccdfe8e42ed63347848ef87cb044c85649162f272722d0cd5',
+        '92ef3032b6b4c75e7a3a95391b98cdf58f028c43a262731d5852f90f6cf01d00', '2026-12-08'),
 }
 GI_TWO = (('gi.colonoscopy', 1), ('gi.egd', 1))  # revision 5's two, as released (their words are held below)
 # Revision 5's words, verbatim: the Dictate screen's two lines (V1-D-21, V1-D-26 point 3), upper endoscopy's Findings
@@ -334,9 +341,15 @@ class TheLedgerTests(LibraryCase):
                          if path.name != library.LEDGER_NAME)
         self.assertEqual(on_disk, sorted(row[0] for row in RELEASED.values()))
         offered = {pair for category in library.OFFERED for pair in library.offered(category)}
-        # every version 2 is offered and no version 1 is: a released file is never edited, and a change is a version
-        self.assertEqual(sorted(offered), sorted((ref.split('@')[0], int(ref.split('@')[1])) for ref in RELEASED
-                                                 if ref.endswith('@2')))
+        # each template's newest released version is offered - its version 2, vein.duplex's 3 (lane B's T9) - and no
+        # older one: a released file is never edited, and a change is a version
+        newest = {}
+        for ref in RELEASED:
+            template_id, version = ref.split('@')[0], int(ref.split('@')[1])
+            newest[template_id] = max(version, newest.get(template_id, 0))
+        self.assertEqual(sorted(offered), sorted(newest.items()))
+        self.assertEqual({version for template_id, version in offered if template_id != 'vein.duplex'}, {2})
+        self.assertIn(('vein.duplex', 3), offered)
         for ref, (path, content_sha, file_sha, _) in RELEASED.items():
             raw = (library.LIBRARY / path).read_bytes()
             self.assertEqual(library.sha256_hex(raw), file_sha, ref)
@@ -733,14 +746,25 @@ class TheTableFormatTests(LibraryCase):
         self.assertEqual(template.clinician_label, data['clinician_label'])
         library.validate(template.as_data())
 
-    def test_no_released_template_has_a_table_or_a_column(self):
+    def test_vein_duplex_3_alone_of_the_released_templates_has_tables_and_they_are_build_plan_3_2s(self):
+        # lane B's T9: the first released table template (BUILD-PLAN 3.2: Superficial veins and Perforator veins, each
+        # three columns; Deep veins kept as paragraphs); every other released template holds no table and no column
         for ref in RELEASED:
             template = library.load(ref.split('@')[0], int(ref.split('@')[1]))
             with self.subTest(template=ref):
-                self.assertNotEqual(template.format, tables.FORMAT_4)
+                tabled = {section.key: [(column.key, column.title) for column in section.table_columns]
+                          for section in template.sections if section.shape == 'table'}
+                if ref == 'vein.duplex@3':
+                    self.assertEqual(template.format, tables.FORMAT_4)
+                    self.assertEqual(tabled, tables.TABLES)
+                    self.assertEqual(template.section('deep').shape, 'paragraphs')
+                else:
+                    self.assertNotEqual(template.format, tables.FORMAT_4)
+                    self.assertEqual(tabled, {})
                 for section in template.sections:
-                    self.assertEqual(section.table_columns, ())
-                    self.assertIn(section.shape, ('paragraphs', 'numbered'))
+                    if section.key not in tabled:
+                        self.assertEqual(section.table_columns, ())
+                        self.assertIn(section.shape, ('paragraphs', 'numbered'))
 
     def test_each_rule_of_a_table_broken_once_is_refused_with_its_own_reason(self):
         def section(data, key):

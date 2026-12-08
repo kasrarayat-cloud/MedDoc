@@ -18,7 +18,7 @@ import json
 from django.test import SimpleTestCase
 
 from dictation import library
-from dictation.note import replay_answers, schema
+from dictation.note import schema
 from dictation.note import request as note_request
 from tests import dictation_note_support as ns
 from tests import dictation_table_support as tables
@@ -196,10 +196,11 @@ def has_table(template) -> bool:
 
 
 def fixed_answers():
-    """(name, FixedDictation) of every hand-written answer the suite replays: the walk's three (replay_answers.FIXED)
-    and one per D562 template (tests/dictation_template_fixtures.py)."""
-    yield from replay_answers.FIXED.items()
-    yield from fixtures.FIXTURES.items()
+    """(name, FixedDictation) of every hand-written answer the identity pins measure (tests/dictation_template_fixtures.py
+    without_tables): the walk's three (replay_answers.FIXED), one per D562 template without a table, and in place of
+    vein.duplex@3's (a table template: its answer and note are new) vein.duplex@2's, the version it replaced, as 4.2
+    offered it - a draft written in it before the change reads, composes and is checked as at 4.2."""
+    yield from fixtures.without_tables()
 
 
 # The sha256 of the canonical JSON of each offered template's answer schema, in each category it is offered, and of
@@ -207,6 +208,11 @@ def fixed_answers():
 # its template (the text form's reading and the review's): all measured on release 4.2's code (44653d9de's
 # cpt-studio/dictation, the branch base a9ccfd92b), before any table code. A template without a table section is
 # asked, and its answer stored, exactly as at 4.2; a failure here is the alarm working, never a reason to re-pin.
+# Lane B's T9 offers vein.duplex at 3 (its tables: its schema is new, tested on its own), so vein.duplex@2's row left
+# SCHEMA_PINS - no request is built in it again (a write in a retired version is refused: tests/
+# test_dictation_text_form_retry.py) - and every other row stands as measured, the five other vein templates' too:
+# they name vein.duplex by its id alone. Its replayed answer is measured in vein.duplex@2, as 4.2 offered it (a draft
+# written there before the change is read as at 4.2: tests/dictation_template_fixtures.py, RETIRED).
 SCHEMA_PINS = {
     ('bariatrics-weight-loss', 'bariatric.endoscopic_sleeve@2'):
         '26577b75f262f6cc895cc96a64dc762dda3383823b39bec83635feeb7215a55a',
@@ -292,8 +298,6 @@ SCHEMA_PINS = {
         'ea9954ed214288edb32e54f786fbb615868cef82c55763177e708c5e05147123',
     ('vascular-surgery-vein', 'vein.consultation@2'):
         'e0864bc9914789321c8771899bf065309b79da49f517047b2129055be88cc38c',
-    ('vascular-surgery-vein', 'vein.duplex@2'):
-        '64ffae8d22b47209f1fc384cc36b89d3beea2630fcbbefa6a9b96f8212c66dc8',
     ('vascular-surgery-vein', 'vein.nonthermal_ablation@2'):
         '7bf65c4437f072f4fcc564da0addee28236b9a474da32bc5a674dced16dfcd1e',
     ('vascular-surgery-vein', 'vein.phlebectomy@2'):
