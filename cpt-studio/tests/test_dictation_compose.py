@@ -3,7 +3,9 @@
 Each test names the bad shape it fails on: identity or header lines read from the typed form as started after an
 [Edit], or from User.display_name; N12's text without the identity lines; a template version released since the draft
 used in its place; a payload key lane P draws missing; "Write it again" keeping the old draft or any of its decisions,
-queuing a second paid run, or running while a send is in flight or unknown.
+queuing a second paid run, or running while a send is in flight or unknown. Lane B's B2, step A5 (NoteTypeTests): the
+review's note_type and the Sign box's note type for an Auto note, the write again's audit of a Change of Auto's pick,
+and a review chosen by hand unchanged but those two keys.
 """
 import hashlib
 import json
@@ -105,7 +107,7 @@ class ComposeTests(NoteRouteCase):
             'header_lines', 'lines', 'items', 'sections', 'transcript', 'not_in_note', 'not_in_note_count',
             'used_and_set_aside', 'facts', 'fit', 'open', 'open_count', 'line_check', 'can_sign', 'shown_text',
             'shown_sha256',
-            'sign_box'})
+            'sign_box', 'note_type'})  # note_type: lane B's B2 (BUILD-PLAN 4.4)
         # DICT-R-4: the shown text line by line, every line every key; the page hashes the texts joined by LF. A table's
         # row line carries its `cells` (lane B's B1, BUILD-PLAN 3.7): every line carries the key, [] where it has none
         self.assertEqual('\n'.join(line['text'] for line in payload['lines']), payload['shown_text'])
@@ -120,7 +122,7 @@ class ComposeTests(NoteRouteCase):
         self.assertEqual(payload['items'], [])  # nothing open in a clean draft
         self.assertEqual(payload['draft'], self.draft.pk)
         self.assertEqual(payload['sign_box'], {'patient': 'ZZPATIENTZZ Synthetic', 'date_of_birth': '1 Jan 1970',
-                                               'name_to_print': ns.NAME})
+                                               'name_to_print': ns.NAME, 'note_type': ''})  # B2: chosen by hand
         self.assertEqual(payload['shown_sha256'], compose.compose(self.dictation)['sha256'])
         self.assertTrue(payload['can_sign'])
         self.assertEqual(payload['header_lines'][0], 'Colonoscopy Report')
@@ -231,3 +233,181 @@ class WriteAgainTests(NoteRouteCase):
             response = self.post(self.dictation, route, body)
             self.assertEqual(response.status_code, 404, route)
             self.assertNotIn(b'"error"', response.content)  # Django's own 404, not the API's JSON one
+
+
+# --- lane B's B2, step A5: the note type on the review and in the Sign box (the lead's D777; BUILD-PLAN 2.2, 4.4) ----
+
+# The sha256 of a review payload chosen by hand less its ids and B2's two keys (review_rest_sha256), computed on
+# 43ed061f9 (A4, before A5) - the payload every dictation started by hand drew before Auto - for ns.clean_answer() and
+# for WriteAgainTests' draft with one entry set aside
+BY_HAND_CLEAN_SHA256 = '778aa47090d3b8a0b9eb2d7bb9be19737baa5b2821c0175caa19b425ee074903'
+BY_HAND_ASIDE_SHA256 = '7647e713214882129f4ce1b66a94943f79644a8e6a7aae44f9a1157d32a7316f'
+
+
+def review_rest_sha256(payload) -> str:
+    """The sha256 of a review payload's canonical JSON less its ids (dictation, draft) and lane B's B2 keys (note_type,
+    and the Sign box's note_type): what a dictation chosen by hand draws, which B2 leaves exactly as it was."""
+    rest = {key: value for key, value in payload.items() if key not in ('dictation', 'draft', 'note_type')}
+    if isinstance(rest.get('sign_box'), dict):
+        rest['sign_box'] = {key: value for key, value in rest['sign_box'].items() if key != 'note_type'}
+    return hashlib.sha256(json.dumps(rest, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+                          .encode('utf-8')).hexdigest()
+
+
+class NoteTypeTests(NoteRouteCase):
+    """Lane B's B2, step A5 (BUILD-PLAN 2.2, 4.4, 4.5). The review payload names the note type it is written in and how it
+    was chosen - note_type {print_title, choose_mode, chosen_by} - chosen_by `auto` only while the type is the one Auto's
+    two reads agreed on (dictation.note.pick's PICKED record) and nobody has written the note in another type since, else
+    `doctor`; the Sign box names the type of an Auto note (its printed title; '' for a note whose type he chose), so
+    nothing is signed before he has seen it; the write again's audit row of an Auto dictation says whether the type
+    it replaces was Auto's pick (auto), so a Change of a pick is counted apart; a review chosen by hand is what it was but
+    those two keys, and its audit rows too. Each test names the bad shape it fails on: a type he chose read as Auto's; a
+    pick still named Auto's after his Change; a Sign box that does not name an Auto note's type, or names one he chose;
+    a review or audit row of a dictation chosen by hand changed. Fails first on 43ed061f9 (A4): no note_type."""
+
+    def auto(self, *, outcome='picked', template=ns.COLONOSCOPY, writes=None, raw=None):
+        """An Auto dictation in review in ``template``: its read's record ends ``outcome`` (picked: the two reads agreed
+        on it; choosing: he chose it at "Choose the note type"), each write_note job of it names ``writes`` (template
+        ids; its own by default), settled."""
+        from dictation.note import pick
+        dictation, draft = ns.review_dictation(self.membership, raw or ns.clean_answer(), ns.CLEAN_TEXTS,
+                                               template=template)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(choose_mode=dm.Dictation.AUTO)
+        named = template['id'] if outcome == pick.PICKED else ''
+        dm.DictationJob.objects.create(
+            dictation=dictation, kind=dm.DictationJob.PICK_TYPE, state=dm.DictationJob.SUCCEEDED, requested_by=self.user,
+            params={pick.READ: 2, pick.NAMED: template['id']} if named else {},
+            result={pick.READ: 2 if named else 1, pick.RUN: '', pick.FIRST: named, pick.SECOND: '',
+                    pick.QUOTE_FOUND: bool(named), pick.OUTCOME: outcome, pick.KIND: '' if named else pick.NONE,
+                    pick.OFFERED: []})
+        for template_id in (writes if writes is not None else [template['id']]):
+            dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                           state=dm.DictationJob.SUCCEEDED, requested_by=self.user,
+                                           params={'template_id': template_id, 'template_version': 1})
+        return dm.Dictation.objects.get(pk=dictation.pk), draft
+
+    def rewritten(self, dictation, template):
+        """The note written again in ``template`` as lane T's stage stores it (here by hand), the dictation in review."""
+        old = dm.NoteDraft.objects.filter(dictation=dictation).order_by('-id').first()
+        new = ns.stored(ns.clean_answer(), template)
+        dm.NoteDraft.objects.create(dictation=dictation, run=old.run, transcript=old.transcript,
+                                    template_id=template['id'], template_version=1, template_sha256=template['sha256'],
+                                    answer=new, answer_sha256=schema.answer_sha256(new))
+        dm.DictationJob.objects.filter(dictation=dictation, state=dm.DictationJob.QUEUED).update(
+            state=dm.DictationJob.SUCCEEDED)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.REVIEW)
+        return dm.Dictation.objects.get(pk=dictation.pk)
+
+    def test_a_note_in_the_type_autos_reads_agreed_on_names_it_and_its_sign_box_names_it(self):
+        dictation, _draft = self.auto()
+        payload = self.payload(dictation)
+        self.assertEqual(payload['note_type'], {'print_title': 'Colonoscopy Report', 'choose_mode': 'auto',
+                                                'chosen_by': 'auto'})
+        self.assertEqual(payload['sign_box'], {'patient': 'ZZPATIENTZZ Synthetic', 'date_of_birth': '1 Jan 1970',
+                                               'name_to_print': ns.NAME, 'note_type': 'Colonoscopy Report'})
+        # a write job that names no type writes in the dictation's own (dictation.note.stage): no Change
+        unnamed, _draft = self.auto()
+        dm.DictationJob.objects.create(dictation=unnamed, kind=dm.DictationJob.WRITE_NOTE,
+                                       state=dm.DictationJob.SUCCEEDED, requested_by=self.user, params={})
+        self.assertEqual(self.payload(unnamed)['note_type']['chosen_by'], 'auto')
+        egd, _draft = self.auto(template=ns.EGD)
+        self.assertEqual((self.payload(egd)['note_type']['print_title'], self.payload(egd)['sign_box']['note_type']),
+                         ('Upper Endoscopy (EGD) Report',) * 2)
+        # nothing prints that Auto chose it (BUILD-PLAN 2.2): the shown text is the note chosen by hand's
+        by_hand, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        self.assertEqual((payload['shown_text'], payload['shown_sha256']),
+                         (self.payload(by_hand)['shown_text'], self.payload(by_hand)['shown_sha256']))
+
+    def test_a_type_he_chose_is_his_whether_auto_asked_him_or_he_chose_it_at_the_start(self):
+        chosen, _draft = self.auto(outcome='choosing')
+        payload = self.payload(chosen)
+        self.assertEqual((payload['note_type'], payload['sign_box']['note_type']),
+                         ({'print_title': 'Colonoscopy Report', 'choose_mode': 'auto', 'chosen_by': 'doctor'}, ''))
+        # read 1 named this type, read 2 another: he chose it himself among the two - his, not Auto's
+        from dictation.note import pick
+        disagreed, _draft = self.auto(outcome='choosing')
+        dm.DictationJob.objects.filter(dictation=disagreed, kind=dm.DictationJob.PICK_TYPE).update(
+            result={pick.READ: 2, pick.RUN: '', pick.FIRST: ns.EGD['id'], pick.SECOND: '', pick.QUOTE_FOUND: True,
+                    pick.OUTCOME: pick.CHOOSING, pick.KIND: pick.DISAGREE,
+                    pick.OFFERED: [ns.COLONOSCOPY['id'], ns.EGD['id']]})
+        dm.DictationJob.objects.create(
+            dictation=disagreed, kind=dm.DictationJob.PICK_TYPE, state=dm.DictationJob.SUCCEEDED, requested_by=self.user,
+            params={}, result={pick.READ: 1, pick.RUN: '', pick.FIRST: ns.COLONOSCOPY['id'], pick.SECOND: '',
+                               pick.QUOTE_FOUND: True, pick.OUTCOME: pick.READ_AGAIN, pick.KIND: '', pick.OFFERED: []})
+        payload = self.payload(disagreed)
+        self.assertEqual((payload['note_type']['chosen_by'], payload['sign_box']['note_type']), ('doctor', ''))
+        # a record naming another type than the one written is no pick of it
+        other, _draft = self.auto(template=ns.EGD, writes=[ns.EGD['id']])
+        from dictation.note import pick
+        job = dm.DictationJob.objects.get(dictation=other, kind=dm.DictationJob.PICK_TYPE)
+        dm.DictationJob.objects.filter(pk=job.pk).update(result={**job.result, pick.FIRST: ns.COLONOSCOPY['id']})
+        self.assertEqual(self.payload(other)['note_type']['chosen_by'], 'doctor')
+        by_hand, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        payload = self.payload(by_hand)
+        self.assertEqual((payload['note_type'], payload['sign_box']['note_type']),
+                         ({'print_title': 'Colonoscopy Report', 'choose_mode': 'doctor', 'chosen_by': 'doctor'}, ''))
+        # a dictation started by hand is his whatever record it holds (never made so: a read of its type)
+        held, _draft = self.auto()
+        dm.Dictation.objects.filter(pk=held.pk).update(choose_mode=dm.Dictation.DOCTOR)
+        payload = self.payload(held)
+        self.assertEqual((payload['note_type']['chosen_by'], payload['sign_box']['note_type']), ('doctor', ''))
+
+    def test_his_change_to_another_type_makes_it_his_and_writing_it_again_in_its_own_type_does_not(self):
+        changed, _draft = self.auto()
+        response = self.post(changed, 'write-again', {'template': ns.EGD['id']})
+        self.assertEqual(response.status_code, 200, response.content)
+        event = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(changed.pk))
+        self.assertEqual((event.data['same_template'], event.data['auto']), (False, True), "a Change of Auto's pick")
+        changed = self.rewritten(changed, ns.EGD)
+        payload = self.payload(changed)
+        self.assertEqual((payload['note_type'], payload['sign_box']['note_type']),
+                         ({'print_title': 'Upper Endoscopy (EGD) Report', 'choose_mode': 'auto',
+                           'chosen_by': 'doctor'}, ''))
+        # and back to the type Auto picked: his now, for he chose it
+        self.assertEqual(self.post(changed, 'write-again', {'template': ns.COLONOSCOPY['id']}).status_code, 200)
+        back = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(changed.pk),
+                                                   data__template=ns.COLONOSCOPY['id'])
+        self.assertEqual((back.data['same_template'], back.data['auto']), (False, False))
+        self.assertEqual(self.payload(self.rewritten(changed, ns.COLONOSCOPY))['note_type']['chosen_by'], 'doctor')
+        # written again in its own type (Try again, Write it again): still the type Auto chose
+        again, _draft = self.auto()
+        self.assertEqual(self.post(again, 'write-again', {'template': ns.COLONOSCOPY['id']}).status_code, 200)
+        event = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(again.pk))
+        self.assertEqual((event.data['same_template'], event.data['auto']), (True, True))
+        payload = self.payload(self.rewritten(again, ns.COLONOSCOPY))
+        self.assertEqual((payload['note_type']['chosen_by'], payload['sign_box']['note_type']),
+                         ('auto', 'Colonoscopy Report'))
+
+    def test_the_write_again_audit_of_a_dictation_chosen_by_hand_is_as_it_was_and_a_choice_of_his_is_not_autos(self):
+        by_hand, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        self.assertEqual(self.post(by_hand, 'write-again', {'template': ns.EGD['id']}).status_code, 200)
+        event = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(by_hand.pk))
+        self.assertEqual(set(event.data), {'dictation', 'job', 'template', 'version', 'same_template', 'drafts_replaced'})
+        chosen, _draft = self.auto(outcome='choosing')
+        self.assertEqual(self.post(chosen, 'write-again', {'template': ns.EGD['id']}).status_code, 200)
+        event = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(chosen.pk))
+        self.assertEqual((event.data['same_template'], event.data['auto']), (False, False))
+
+    def test_a_review_chosen_by_hand_is_what_it_was_but_its_two_keys(self):
+        clean, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        aside = ns.clean_answer(sections={'procedure': [[S(src('S1'))]], 'indication': [[S(src('S2'))]],
+                                          'sedation': [[S(src('S3'))]],
+                                          'findings': [[S(src('S4', 'a 5 mm polyp was removed with a cold snare.'))]]},
+                                set_aside=[ns.aside('S4', 'In the sigmoid colon', why='other')])
+        held, _draft = ns.review_dictation(self.membership, aside, ns.CLEAN_TEXTS)
+        for name, dictation, pinned in (('clean', clean, BY_HAND_CLEAN_SHA256), ('an entry set aside', held,
+                                                                                  BY_HAND_ASIDE_SHA256)):
+            with self.subTest(review=name):
+                payload = self.payload(dictation)
+                self.assertEqual(review_rest_sha256(payload), pinned, 'the review drawn by hand before Auto')
+                self.assertEqual(payload['note_type'], {'print_title': 'Colonoscopy Report', 'choose_mode': 'doctor',
+                                                        'chosen_by': 'doctor'})
+                self.assertEqual(payload['sign_box']['note_type'], '')
+        # an unreadable draft's review and a signed note's are as they were: no key of B2's
+        broken = schema.read_answer(json.dumps(ns.clean_answer()))
+        broken['sections'][0]['section'] = 'organs'
+        dm.NoteDraft.objects.filter(dictation=clean).update(answer=broken)
+        self.assertEqual(set(self.payload(clean)), {'schema', 'dictation', 'draft', 'signed', 'readable', 'reason',
+                                                    'refusal', 'open_count', 'can_sign'})
+        signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
+        self.assertEqual(set(compose.review_payload(signed)), {'schema', 'dictation', 'signed', 'signature'})

@@ -10,7 +10,9 @@ signatures for one dictation; CRLF or NFD typed in a box changing the signed byt
 line; a finding's answers moving to another item; a typed finding answer placed outside its item. And on a note
 holding tables (lane B's B1, BUILD-PLAN 3.6, T7; RowSignTests): a Sign before its rows are checked, or while a row the
 check doubted or could not judge is unanswered (DS-D-38); a row signed other than as he kept it, deleted it or had his
-edit of it checked again.
+edit of it checked again. And Auto mode (lane B's B2, step A5; AutoSignTests): a note in the type Auto's reads agreed
+on signs exactly the text the same note chosen by hand signs - nothing prints that Auto chose it - its Sign box
+naming the type.
 """
 import hashlib
 import json
@@ -457,3 +459,47 @@ class RowSignTests(tables.RouteMixin, SignCase):
         for item in items:
             self.act(self.dictation, self.choice(item, 'keep_row'))
         self.assertEqual(self.sign().status_code, 200)
+
+
+class AutoSignTests(SignCase):
+    """Lane B's B2, step A5 (BUILD-PLAN 2.2, 4.4): a note written in the type Auto's two reads agreed on is signed exactly
+    as the same note chosen by hand - the same shown text, the same signed text but for the signature line's own time,
+    the same hand-off - nothing prints that Auto chose it (the record says so: Dictation.choose_mode and the read's
+    record); and the Sign box the doctor reads before he signs names its type, where a note chosen by hand names none.
+    Fails first on 43ed061f9 (A4): the Sign box names no type."""
+
+    def picked(self):
+        from dictation.note import pick
+        dictation, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(choose_mode=dm.Dictation.AUTO)
+        dm.DictationJob.objects.create(
+            dictation=dictation, kind=dm.DictationJob.PICK_TYPE, state=dm.DictationJob.SUCCEEDED, requested_by=self.user,
+            params={pick.READ: 2, pick.NAMED: 'gi.colonoscopy'},
+            result={pick.READ: 2, pick.RUN: '', pick.FIRST: 'gi.colonoscopy', pick.SECOND: '', pick.QUOTE_FOUND: True,
+                    pick.OUTCOME: pick.PICKED, pick.KIND: '', pick.OFFERED: []})
+        dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                       state=dm.DictationJob.SUCCEEDED, requested_by=self.user,
+                                       params={'template_id': 'gi.colonoscopy', 'template_version': 1})
+        return dm.Dictation.objects.get(pk=dictation.pk)
+
+    def test_an_auto_note_signs_the_text_the_note_chosen_by_hand_signs_and_its_sign_box_names_the_type(self):
+        by_hand, auto = self.draft(), self.picked()
+        hand_review, auto_review = self.payload(by_hand), self.payload(auto)
+        self.assertEqual((auto_review['sign_box']['note_type'], hand_review['sign_box']['note_type']),
+                         ('Colonoscopy Report', ''))
+        for key in ('lines', 'shown_text', 'shown_sha256', 'items', 'open_count', 'can_sign', 'header_lines'):
+            with self.subTest(key=key):
+                self.assertEqual(auto_review[key], hand_review[key])
+        signed = {}
+        for name, dictation, review in (('by hand', by_hand, hand_review), ('auto', auto, auto_review)):
+            response = self.post(dictation, 'sign', {'shown_sha256': review['shown_sha256']})
+            self.assertEqual(response.status_code, 200, (name, response.content))
+            signed[name] = dm.NoteSignature.objects.get(dictation=dictation)
+        hand_lines, auto_lines = signed['by hand'].text.split('\n'), signed['auto'].text.split('\n')
+        self.assertEqual(auto_lines[:-1], hand_lines[:-1], 'the same note, line for line')
+        self.assertEqual(auto_lines[0], 'Colonoscopy Report')
+        self.assertTrue(auto_lines[-1].startswith(f'Electronically signed by {ns.NAME} on '))
+        for name in signed:
+            self.assertEqual(dm.DictationLink.objects.get(dictation=signed[name].dictation).text_sha256,
+                             signed[name].text_sha256, f'{name}: coded as signed')
+        self.assertEqual(dm.Dictation.objects.get(pk=auto.pk).state, dm.Dictation.SIGNED)

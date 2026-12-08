@@ -18,7 +18,8 @@ counts and sha256 values only (DS-D-41).
   template, which lane T's stage sends once, inside the ceiling; nothing is ever sent again automatically but the one
   write again lane T's stage queues itself after an EMPTY answer (D700: dictation.note.stage, step 10). Refused while
   a job is queued or running, a run is reserved or sending, or a run's outcome is unknown and not reconciled. Audit
-  dictation.write_again.
+  dictation.write_again; an Auto dictation's (lane B's B2, BUILD-PLAN 4.5) also says whether the type it replaces
+  was the one Auto's reads agreed on (`auto`: so a Change of Auto's pick is counted apart, REP:76).
 - sign: POST /api/dictations/<id>/sign {shown_sha256} (DICT-R-5: the sha256 the page showed, under the name the review
   payload gives it and the signature row stores it by). One transaction under the dictation's lock: N16 recomputes
   every check from the stored draft, the edit log, the decisions and the draft's template version; refused (409,
@@ -214,6 +215,9 @@ def write_again(request, dictation_id):
         if dm.DictationRun.objects.filter(dictation_id=dictation.pk, state=dm.DictationRun.UNKNOWN,
                                           reconciled_at__isnull=True).exists():
             raise house_api.ApiError(409, OPERATOR, refusal='unknown_run')
+        # B2: whether the type this replaces was Auto's pick, read before anything of this act is written
+        auto = ({'auto': compose.chosen_by(dictation, dictation.template_id) == checks.CHOSEN_BY_AUTO}
+                if dictation.choose_mode == dm.Dictation.AUTO else {})
         now = timezone.now()
         replaced = dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).update(
             replaced_at=now)
@@ -227,7 +231,7 @@ def write_again(request, dictation_id):
             params={'template_id': data['template'], 'template_version': version})
         audit.record(membership.workspace, 'dictation.write_again', actor=request.user, dictation=str(dictation.pk),
                      job=job.pk, template=data['template'], version=version, same_template=same,
-                     drafts_replaced=replaced)
+                     drafts_replaced=replaced, **auto)
     return JsonResponse({'dictation': str(dictation.pk), 'job': job.pk, 'state': dm.Dictation.WRITING})
 
 

@@ -1084,7 +1084,9 @@ def digest(value) -> str:
 # answered()'s acts - measured on release 4.2's code (dictation/note/checks.py, dictation/render and
 # dictation/note/compose.py at this branch's base, byte for byte), before any table code reached them. A review payload
 # is pinned less the one key table sections add to every line, `cells`, itself held to [] on each line of a draft
-# without a table. A failure here is the alarm working, never a reason to re-pin.
+# without a table, and less the two keys lane B's B2 adds (BUILD-PLAN 4.4: `note_type` and the Sign box's
+# `note_type`), each held to its value for a note chosen by hand. A failure here is the alarm working, never a reason
+# to re-pin.
 COMPOSITION_PINS = {
     'bariatric.endoscopic_sleeve': ('2840e98182ba918c52f8e4687ce2ab7e7e3ce43f633a55d626e54364a67b6b23',
                                     '463720bf92a81f156b041cf12f0bb7d864265b38554a6cc6f0127f6c43493030'),
@@ -1156,6 +1158,10 @@ class TheNonTableDraftIsFourTwosTests(SimpleTestCase):
         review = copy.deepcopy(evaluation.review())
         for line in review['lines']:
             self.assertEqual(line.pop('cells', []), [])
+        # lane B's B2: a note chosen by hand names its type and who chose it, and its Sign box names none
+        self.assertEqual(review.pop('note_type'), {'print_title': evaluation.composition['template']['print_title'],
+                                                   'choose_mode': 'doctor', 'chosen_by': 'doctor'})
+        self.assertEqual(review['sign_box'].pop('note_type'), '')
         return review
 
     def test_every_replayed_draft_without_a_table_composes_and_reviews_as_at_4_2_byte_for_byte(self):

@@ -162,6 +162,10 @@ ROW_IN_NOTE = "Your note says: '{quote}'. This row says: '{row}'."
 ROW_WAS_IN_NOTE = "Your note said: '{quote}'. It no longer does. This row says: '{row}'."
 ROW_NOT_CHECKED = "This row could not be checked against your dictation. This row says: '{row}'."
 KEEP_ROW = 'keep_row'  # Keep the row: his answer to that check's finding of that row's exact text (as KEEP_LINE)
+# Lane B's B2 (Auto mode, the lead's D777; BUILD-PLAN 4.4): who chose the note type a review is written in - the
+# doctor (at the Dictate screen, at "Choose the note type", or by a Change) or Auto's two reads that agreed. These
+# checks hold no record: dictation.note.compose reads it from the records and review() names it
+CHOSEN_BY_DOCTOR, CHOSEN_BY_AUTO = 'doctor', 'auto'
 DELETE_ROW = 'delete_item'  # Delete the row: the item's own act (validate_op's delete_item)
 ROW_CHOICE_LABELS = {KEEP_ROW: 'Keep the row', DELETE_ROW: 'Delete the row'}
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
@@ -1430,9 +1434,13 @@ class Evaluation:
     def can_sign(self) -> bool:
         return self.readable and not self.open
 
-    def review(self) -> dict:
+    def review(self, *, choose_mode=CHOSEN_BY_DOCTOR, chosen_by=CHOSEN_BY_DOCTOR) -> dict:
         """Everything the review screen draws (lane P), from this state alone; no database id but the sentence, item
-        and entry ids the acts name."""
+        and entry ids the acts name. Lane B's B2 (BUILD-PLAN 4.4): `note_type` names the type the note is written in
+        (its printed title) and how it was chosen - ``choose_mode``, the dictation's (doctor or auto), and
+        ``chosen_by``, auto only while it is the type Auto's two reads agreed on (dictation.note.compose.chosen_by) -
+        and the Sign box names the type of an Auto pick (its printed title; '' for a type he chose), so nothing is
+        signed before he has seen it. A pure evaluation's default is a note chosen by hand."""
         if not self.readable:
             return {'readable': False, 'reason': self.reason, 'refusal': REFUSALS['unreadable'], 'open_count': 1,
                     'can_sign': False}
@@ -1524,6 +1532,7 @@ class Evaluation:
                           'elsewhere_line': self.template.sedation_line
                           if ANSWER_ELSEWHERE in slot['choices'] else ''})
         identity = {line['key']: line['text'] for line in self.composition['identity_lines']}
+        printed = self.composition['template']['print_title']
         return {
             'readable': True, 'reason': '',
             'template': dict(self.composition['template']),
@@ -1537,7 +1546,11 @@ class Evaluation:
             'line_check': {key: self.line_check[key] for key in ('state', 'lines', 'checked')},
             'can_sign': self.can_sign(), 'shown_text': self.text, 'shown_sha256': self.sha256,
             'sign_box': {'patient': identity.get('patient', ''), 'date_of_birth': identity.get('date_of_birth', ''),
-                         'name_to_print': self.name_to_print},
+                         'name_to_print': self.name_to_print,
+                         'note_type': printed if chosen_by == CHOSEN_BY_AUTO else ''},
+            'note_type': {'print_title': printed,
+                          'choose_mode': CHOSEN_BY_AUTO if choose_mode == CHOSEN_BY_AUTO else CHOSEN_BY_DOCTOR,
+                          'chosen_by': CHOSEN_BY_AUTO if chosen_by == CHOSEN_BY_AUTO else CHOSEN_BY_DOCTOR},
         }
 
     def _review_lines(self) -> list:

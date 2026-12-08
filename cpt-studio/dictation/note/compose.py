@@ -19,7 +19,10 @@ V1-D-20, V1-D-21, V1-D-26).
   Sign request carries back as {shown_sha256}: DICT-R-5), with the ids the page's acts name; `items`, every must-act
   item but the list's entries and the fit, each choice with the exact act it sends; the list unfolded, each entry with
   its positions, reason, choices and the sentences its Put it back offers; the held sentences; every flag and gap; the
-  fit mark and its sentence; the identity and header lines as they print; the Sign box's three values.
+  fit mark and its sentence; the identity and header lines as they print; the Sign box's three values. Lane B's B2
+  (Auto mode, the lead's D777; BUILD-PLAN 4.4): the note type it is written in and how it was chosen (`note_type`:
+  print_title, choose_mode, chosen_by - chosen_by(), read from the records), and the Sign box's fourth, the type of
+  an Auto pick (its printed title; '' for a type the doctor chose).
 
 Nothing here writes a row, a log line with text, or a file; a log line names a fixed code only.
 """
@@ -30,7 +33,7 @@ from studio import models as house_models
 
 from .. import access, library
 from .. import models as dm
-from . import checks
+from . import checks, pick
 from .schema import field
 
 log = logging.getLogger(__name__)
@@ -145,6 +148,28 @@ def compose(dictation) -> dict:
     return dict(loaded.evaluation.composition, open=len(loaded.evaluation.open))
 
 
+def chosen_by(dictation, template_id) -> str:
+    """Who chose ``template_id`` as ``dictation``'s note type (lane B's B2: the lead's D777; BUILD-PLAN 4.4, 4.5):
+    checks.CHOSEN_BY_AUTO when it is an Auto dictation, a read of its type ended PICKED naming ``template_id``
+    (dictation.note.pick's record: the two reads agreed on it), and every write_note job of it names that type (a job
+    naming none writes in the dictation's own: dictation.note.stage) - his Change to another type queues one that
+    does not, so the type is his from then on, even back to the one Auto picked, while writing it again in its own
+    type keeps it Auto's; else checks.CHOSEN_BY_DOCTOR: chosen at the Dictate screen, at "Choose the note type" or by
+    a Change. Ids only, from the records."""
+    if dictation.choose_mode != dm.Dictation.AUTO or not template_id:
+        return checks.CHOSEN_BY_DOCTOR
+    records = dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.PICK_TYPE).values_list(
+        'result', flat=True)
+    if not any(isinstance(record, dict) and record.get(pick.OUTCOME) == pick.PICKED
+               and record.get(pick.FIRST) == template_id for record in records):
+        return checks.CHOSEN_BY_DOCTOR
+    for params in dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.WRITE_NOTE) \
+            .values_list('params', flat=True):
+        if (params.get(pick.TEMPLATE_ID, template_id) if isinstance(params, dict) else template_id) != template_id:
+            return checks.CHOSEN_BY_DOCTOR
+    return checks.CHOSEN_BY_AUTO
+
+
 def review_payload(dictation):
     """The detail read's review part (see the module): None before a draft exists; for a signed dictation its ids
     only (the files are lane A's reads)."""
@@ -155,7 +180,8 @@ def review_payload(dictation):
     loaded = load(dictation)
     if loaded is None:
         return None
-    payload = loaded.evaluation.review()
+    payload = loaded.evaluation.review(choose_mode=dictation.choose_mode,
+                                       chosen_by=chosen_by(dictation, loaded.draft.template_id))
     payload.update({'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'draft': loaded.draft.pk,
                     'signed': False})
     return payload
