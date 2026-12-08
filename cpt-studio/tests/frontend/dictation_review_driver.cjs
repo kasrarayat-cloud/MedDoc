@@ -14,10 +14,6 @@
 //                      -> the page's own click on a button with that dataset (and, when the click opens a box, the
 //                         typed words then its Save): {"requests": [{"url", "method", "headers", "body"} for every
 //                         request it sent but the detail read it then makes], "ask": [entry ids] or null}
-//   {"kind": "clicks", "datasets": [{...}, ...]}
-//                      -> the page's own clicks on buttons with those datasets, one after another on the drawing each
-//                         leaves (B1's repair: a cell's Move asks its first word, its last and its column, one button
-//                         each): {"requests": [...], "ask": [entry ids] or null, "buttons": [the buttons then drawn]}
 //   {"kind": "digest"} -> {"body": the sign request's body as the page builds it (signGo), sent or not}
 //   {"kind": "signed"} -> {"html": signedView(detail)}
 //   {"kind": "swap-cells", "line": n, "cells": [a, b]}
@@ -121,13 +117,6 @@ async function main() {
       await settle();
     }
     out = { requests: requests.filter(request => request.method !== 'GET'), ask: D.page.ask ? D.page.ask.entries.map(entry => entry.id) : null };
-  } else if (action.kind === 'clicks') {
-    for (const dataset of action.datasets || []) {
-      D.onClick({ target: { closest: () => ({ dataset }) } });
-      await settle();
-    }
-    out = { requests: requests.filter(request => request.method !== 'GET'), ask: D.page.ask ? D.page.ask.entries.map(entry => entry.id) : null,
-      buttons: buttonsOf(main.innerHTML) };
   } else if (action.kind === 'digest') {
     out = { body: JSON.stringify({ shown_sha256: D.textDigest(D.drawnNote(review) ?? D.shownText(review)) }) };
   } else if (action.kind === 'edit-then-sign') {

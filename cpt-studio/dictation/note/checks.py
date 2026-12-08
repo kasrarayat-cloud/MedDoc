@@ -34,11 +34,12 @@ Sign, D609's check reads each row as it prints too (BP-10: dictation.note.linech
 check, is a must-act item - answered Keep the row (`keep_row`, on that check's finding of that row's exact text, as
 `line_keep` answers a line's), Delete the row, or an edit of a cell, after which the row as it then reads is checked
 again (a row is current for Sign by its id and exact text, and so is a finding of it). The repair of B1's refutation:
-a row holds one cell a column (schema.one_cell_a_column: whatever prints as one cell is one sentence to every check);
-every table value can be put into its own cell (LOSS-1, CELL-2) - Put it back names, beside the sentences it offers,
-an empty cell of a row beside the words and a new row where they stand between rows (Evaluation._places), and a cell's
-dictated words move to another column of its row (MOVE_WORDS) - only dictated words, none invented, and the row as it
-then prints is checked again.
+a row holds one cell a column (schema.one_cell_a_column: whatever prints as one cell is one sentence to every check).
+The repair of its second refutation (the lead's D792): an empty cell of a row - one that prints nothing - takes his own
+typed words (TYPE_CELL), which print as an Edit's do, and the row as it then reads is checked again; so every value of
+a table can be put into its right cell by his typing it there. Put it back keeps release 4.2's meaning (the sentences
+printing the words just before and just after the listed ones), a cell among them named by its row and column; no act
+moves dictated words into another cell or makes a row.
 
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
@@ -168,10 +169,9 @@ ROW_NOT_CHECKED = "This row could not be checked against your dictation. This ro
 # note, its own line least of all (that shows him nothing he said): a row's quote comes from the dictation alone
 ROW_SOURCES = ('dictation', '')
 KEEP_ROW = 'keep_row'  # Keep the row: his answer to that check's finding of that row's exact text (as KEEP_LINE)
-# The repair of B1's LOSS-1 and CELL-2 (BUILD-PLAN 2.1: Put it back names a cell): the places of a table Put it back may
-# name besides the sentences it offers (Evaluation._places), and his move of a cell's words to another column of its row
-PLACE_KINDS = ('cell', 'after', 'before', 'first')
-MOVE_WORDS = 'move_words'
+# D792 (the lead's, after B1's second refutation, in place of the first repair's places and move_words): his own typed
+# words into an empty cell of a row - "Type it" - printed as an Edit's are
+TYPE_CELL = 'type_cell'
 DELETE_ROW = 'delete_item'  # Delete the row: the item's own act (validate_op's delete_item)
 ROW_CHOICE_LABELS = {KEEP_ROW: 'Keep the row', DELETE_ROW: 'Delete the row'}
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
@@ -640,7 +640,6 @@ class Entry:
     listed: list = dc_field(default_factory=list)
     used: list = dc_field(default_factory=list)
     offers: list = dc_field(default_factory=list)
-    places: list = dc_field(default_factory=list)  # a table's places Put it back may name besides its offers (_places)
     decision: tuple | None = None
 
     @property
@@ -934,22 +933,21 @@ class Evaluation:
             self.kept_lines[(op.get('line'), op.get('text'), op.get('check'))] = edit_id
         elif kind == KEEP_ROW:  # BP-10: his Keep of that check's finding of that row's exact text
             self.kept_rows[(op.get('row'), op.get('text'), op.get('check'))] = edit_id
-        elif kind == MOVE_WORDS:  # the repair of B1's CELL-2: a cell's dictated words to another column of its row
-            item, _, sentence = self._sentence_or_fail(op.get('sentence'))
-            span = set(range(op.get('start', 0), op.get('end', 0))) & sentence.positions
+        elif kind == TYPE_CELL:  # D792: his typed words into an empty cell of a row (validate_op's TYPE_CELL)
+            found = self.find_item(op.get('item'))
             column = op.get('column')
-            target = next((cell for cell in item.sentences if cell.column == column), None)
-            if not item.row or sentence.kind != DICTATED or not span or column == sentence.column \
-                    or column not in dict(self.template.section[item.section]['columns']) \
-                    or (target is not None and target.kind != DICTATED):
+            if found is None or not found[2].row or column not in dict(self.template.section[found[0]]['columns']):
                 raise Unreadable('replay')
-            if target is None:  # the column's one sentence (one cell a column), made when it has none
-                target = Sentence(id=f'm{edit_id}', kind=DICTATED, origin='placed', column=column)
-                item.sentences.append(target)
-            target.positions |= span
-            target.kept |= sentence.kept & span
-            sentence.positions -= span
-            sentence.kept -= span
+            cell = next((sentence for sentence in found[2].sentences if sentence.column == column), None)
+            if cell is not None and self.sentence_text(cell):
+                raise Unreadable('replay')  # a cell that prints words is changed by its own Edit
+            if cell is None:  # the column's one sentence (one cell a column), made his typed one
+                cell = Sentence(id=f't{edit_id}', kind=TYPED, column=column)
+                found[2].sentences.append(cell)
+            elif cell.kind == DICTATED:  # the writer's cell that prints nothing (N2): his typed words, as an Edit
+                self.removed[edit_id] = set(cell.positions)
+                cell.positions, cell.kept = set(), set()
+            cell.kind, cell.text, cell.origin = TYPED, op.get('text', ''), 'typed'
         elif kind == REMOVE_LINE:
             # Remove it: the one-click answer that made the line is taken back - its question is asked again, or its
             # section's gap is open again - and nothing else changes
@@ -974,11 +972,8 @@ class Evaluation:
         taken = set().union(*self.removed.values(), *self.not_kept.values())
         missing = [p for p in entry.positions if p not in printed and p not in taken]  # its listed words now
         if choice == PUT_BACK:
-            target = data.get('sentence')
-            if missing and isinstance(target, str) and target.partition(':')[0] in PLACE_KINDS:
-                self._place_words(decision_id, target, missing)  # a table's place (_places)
-            elif missing:
-                found = self.find_sentence(target)
+            if missing:
+                found = self.find_sentence(data.get('sentence'))
                 if found is None or found[2].kind != DICTATED:
                     raise Unreadable('replay')
                 found[2].positions.update(missing)
@@ -1031,7 +1026,7 @@ class Evaluation:
             entry.listed = owned.get(('entry', entry.key), [])
             entry.used = [p for p in entry.positions if p in printed] if entry.kind == SET_ASIDE else []
             entry.decision = self.decisions.get(entry.key)
-            entry.offers, entry.places = [], []
+            entry.offers = []
             if entry.listed:
                 low, high = entry.listed[0], entry.listed[-1]
                 at = bisect.bisect_left(ordered, low)
@@ -1043,8 +1038,6 @@ class Evaluation:
                         for sentence_id in printed[position]:
                             if sentence_id not in entry.offers:
                                 entry.offers.append(sentence_id)
-                entry.places = self._places(printed[before] if before is not None else [],
-                                            printed[after] if after is not None else [])
             if entry.decision is None and (entry.listed or entry.used):
                 for sentence_id in entry.offers + [s for p in entry.used for s in printed[p]]:
                     if entry.id not in holds[sentence_id]:
@@ -1067,87 +1060,6 @@ class Evaluation:
 
     def _live(self, item) -> bool:
         return any(self.sentence_text(sentence) for sentence in item.sentences)
-
-    def _places(self, before_ids, after_ids) -> list:
-        """The places of a table Put it back names besides its offers (the repair of B1's LOSS-1 and CELL-2; BUILD-PLAN
-        2.1, "Put it back names a cell"), beside the sentences printing the words just before (``before_ids``) and just
-        after (``after_ids``) the listed ones: each empty cell of a row one of them is a cell of, 'cell:<row>:<column>';
-        and, unless the words stand inside one row, a new row - where they stand between rows, 'after:<row>' (the row
-        printed before it) or 'before:<row>' when no row of its table prints before that one; and for each other table
-        standing, in the template's order, between the sections of the sentences beside the words (both included; the
-        template's first or last section when the words open or close the dictation), a row after its last printed row,
-        or its first, 'first:<section>', when none of its rows prints. Positions and orders only, never a word's
-        meaning. The listed words go in as dictated and nothing else - a new row's into its first column, which a move
-        takes to another (MOVE_WORDS): no act invents a word. The row check reads the row then as it prints."""
-        def row_of(sentence_id):
-            found = self.find_sentence(sentence_id)
-            return found[0] if found is not None and found[0].row else None
-
-        def printing_rows(key):
-            return [item for item in self.sections[key] if item.row and self._live(item)]
-
-        def table_of(place):
-            kind, _, rest = place.partition(':')
-            return rest if kind == 'first' else self.find_item(rest)[0]
-        before_rows = [row for row in map(row_of, before_ids) if row is not None]
-        after_rows = [row for row in map(row_of, after_ids) if row is not None]
-        places = []
-        for row in before_rows + after_rows:
-            filled = {sentence.column for sentence in row.sentences if self.sentence_text(sentence)}
-            places += [f'cell:{row.id}:{column}' for column, _ in self.template.section[row.section]['columns']
-                       if column not in filled]
-        if any(row is other for row in before_rows for other in after_rows):
-            return list(dict.fromkeys(places))  # the words stand inside one row: its empty cells alone
-        places += [f'after:{row.id}' for row in before_rows]
-        for row in after_rows:
-            rows = printing_rows(row.section)
-            at = next(index for index, each in enumerate(rows) if each is row)
-            places.append(f'after:{rows[at - 1].id}' if at else f'before:{row.id}')
-        keys = self.template.section_keys
-        beside = [keys.index(found[0].section) for found in map(self.find_sentence, list(before_ids) + list(after_ids))
-                  if found is not None]
-        low = min(beside) if before_ids and beside else 0
-        high = max(beside) if after_ids and beside else len(keys) - 1
-        for key in keys[min(low, high):max(low, high) + 1]:
-            if not self.template.section[key]['columns'] or any(table_of(place) == key for place in places
-                                                                  if not place.startswith('cell:')):
-                continue
-            rows = printing_rows(key)
-            places.append(f'after:{rows[-1].id}' if rows else f'first:{key}')
-        return list(dict.fromkeys(places))
-
-    def _place_words(self, decision_id, place, positions):
-        """Put it back into a table's ``place`` (_places): the listed ``positions`` into that row's one sentence of the
-        column, made when it has none ('cell'), or into the first cell of a new row there ('after', 'before', 'first');
-        Unreadable('replay') for a place this draft does not have."""
-        kind, _, rest = place.partition(':')
-        if kind == 'cell':
-            item_id, _, column = rest.partition(':')
-            found = self.find_item(item_id)
-            if found is None or not found[2].row or column not in dict(self.template.section[found[0]]['columns']):
-                raise Unreadable('replay')
-            target = next((sentence for sentence in found[2].sentences if sentence.column == column), None)
-            if target is None:
-                target = Sentence(id=f'c{decision_id}', kind=DICTATED, origin='placed', column=column)
-                found[2].sentences.append(target)
-            elif target.kind != DICTATED:
-                raise Unreadable('replay')
-        else:
-            found = self.find_item(rest) if kind != 'first' else None
-            if kind == 'first' and rest in self.sections:
-                key, index = rest, 0
-            elif found is not None and found[2].row:
-                key, index = found[0], found[1] + (kind == 'after')
-            else:
-                raise Unreadable('replay')
-            columns = self.template.section[key]['columns']
-            if not columns:
-                raise Unreadable('replay')
-            target = Sentence(id=f'c{decision_id}', kind=DICTATED, origin='placed', column=columns[0][0])
-            self.sections[key].insert(index, Item(id=f'r{decision_id}', section=key, sentences=[target],
-                                                  origin='placed', row=True))
-        target.positions.update(positions)
-        target.kept.update(positions)
 
     def _facts_and_slots(self):
         by_slot = defaultdict(list)
@@ -1544,7 +1456,7 @@ class Evaluation:
         if entry.decision is not None or not (entry.listed or entry.used):
             return []
         out = []
-        if entry.offers or entry.places or not entry.listed:
+        if entry.offers or not entry.listed:
             out.append(PUT_BACK)
         out.append(LEAVE_OUT)
         if self.valid_link(entry):
@@ -1867,12 +1779,6 @@ class Evaluation:
             offers.append({'sentence': sentence_id, 'section': section['key'] if section else '',
                            'section_title': section['title'] if section else '', 'item': item_id,
                            'item_number': number, 'text': text})
-        for place in entry.places:  # a table's place (_places): named by the page from its row lines ("row 2, Diameter")
-            kind, _, rest = place.partition(':')
-            item_id = '' if kind == 'first' else rest.partition(':')[0]
-            key = rest if kind == 'first' else self.find_item(item_id)[0]
-            offers.append({'sentence': place, 'section': key, 'section_title': self.template.section[key]['title'],
-                           'item': item_id, 'item_number': None, 'text': ''})
         decision = entry.decision
         return {'kind': entry.kind, 'reason': entry.reason, 'reason_label': REASON_LABELS.get(entry.reason, ''),
                 'decided': decision is not None, 'decision': decision[1] if decision else '',
@@ -2117,8 +2023,8 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('choice')
         stored = {'start': key[0], 'end': key[1], 'choice': raw['choice']}
         if raw['choice'] == PUT_BACK and entry.listed:
-            if raw.get('sentence') not in entry.offers + entry.places:
-                raise OpRefused('choice')  # one of the sentences (or a table's places) offered, none preselected
+            if raw.get('sentence') not in entry.offers:
+                raise OpRefused('choice')  # one of the sentences offered, neither preselected
             stored['sentence'] = raw['sentence']
         elif 'sentence' in raw:
             raise OpRefused('shape')
@@ -2134,25 +2040,22 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         if raw['text'] != opened['text'] or type(raw['check']) is not int or raw['check'] != opened['check']:
             raise OpRefused('choice')
         return 'edit', {'op': KEEP_LINE, 'line': opened['line'], 'text': opened['text'], 'check': opened['check']}
-    if kind == MOVE_WORDS:
-        # the repair of B1's CELL-2: his move of a cell's dictated words - from one of its words to one of its words - to
-        # another column of its row, into the column's one sentence (made when it has none); a typed cell's words, or a
-        # typed cell to take them, are no dictated words to move (nothing invented). The row is then checked again.
-        _exact(raw, ('op', 'sentence', 'start', 'end', 'column'))
-        item, _, sentence = _sentence(evaluation, raw['sentence'])
-        _not_held(evaluation, sentence.id)
-        start, end = _position_span(evaluation, raw)
+    if kind == TYPE_CELL:
+        # D792 (the lead's, after B1's second refutation): "Type it" in an empty cell of a row - one that prints nothing,
+        # because the writer gave that column no words, his Delete took them, or its words were not found (N2) - his own
+        # typed words, which print as an Edit's do (the column's one sentence, made his typed one); the row as it then
+        # reads is checked again. A cell that prints words is changed by its own Edit; nothing here moves a dictated word.
+        _exact(raw, ('op', 'item', 'column', 'text'))
+        found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None
+        if found is None:
+            raise OpRefused('missing')
+        key, _, item = found
         column = raw['column']
-        if not item.row or sentence.kind != DICTATED or start not in sentence.positions \
-                or end - 1 not in sentence.positions or not isinstance(column, str) or column == sentence.column \
-                or column not in dict(evaluation.template.section[item.section]['columns']):
+        if not item.row or not isinstance(column, str) or column not in dict(evaluation.template.section[key]['columns']):
             raise OpRefused('choice')
-        target = next((cell for cell in item.sentences if cell.column == column), None)
-        if target is not None and target.kind != DICTATED:
+        if any(cell.column == column and evaluation.sentence_text(cell) for cell in item.sentences):
             raise OpRefused('choice')
-        if target is not None:
-            _not_held(evaluation, target.id)
-        return 'edit', {'op': MOVE_WORDS, 'sentence': sentence.id, 'start': start, 'end': end, 'column': column}
+        return 'edit', {'op': TYPE_CELL, 'item': item.id, 'column': column, 'text': typed_text(raw['text'])}
     if kind == KEEP_ROW:
         # BP-10: a row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line);
         # Delete the row is delete_item, and his Edit and Delete of a cell are a sentence's

@@ -9,7 +9,8 @@ counts and sha256 values only (DS-D-41).
 - note_edit: POST /api/dictations/<id>/note {draft, op}. One act of the doctor's on the draft the page loaded: an edit
   (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
   keep_row, his Keep the row of the check's finding of that row's exact text - Delete the row is delete_item, and an Edit
-  or Delete of a table's cell is a sentence's) or a decision on an entry of the list (NoteDecision, by the entry's
+  or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty cell of a row) or a
+  decision on an entry of the list (NoteDecision, by the entry's
   positions: put_back, leave_out, keep_this_one), validated on the current state by dictation.note.checks.validate_op -
   an edit, a delete or a keep-as-own of a sentence an undecided entry holds is refused (409, nothing appended; V1-D-20
   point 4). Audit dictation.note_edited (counts).

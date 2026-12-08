@@ -5775,7 +5775,8 @@ test('T8 (BP-11): a table section\'s row lines are drawn as one table - its colu
     button.attr('data-sentence') ?? button.attr('data-item'), button.text]), [
     ['edit-sentence', 's6', 'Edit'], ['delete-sentence', 's6', 'Delete'], ['edit-sentence', 's7', 'Edit'], ['delete-sentence', 's7', 'Delete'],
     ['edit-sentence', 's8', 'Edit'], ['delete-sentence', 's8', 'Delete'], ['delete-row', 'i4', 'Delete the row']]);
-  assert.equal(perforators.all('tbody tr')[0].all('td')[2].all('button').length, 0, 'an empty cell offers no act');
+  assert.deepEqual(perforators.all('tbody tr')[0].all('td')[2].all('button').map(button => [button.attr('data-action'), button.text]),
+    [['type-cell', 'Type it']], 'an empty cell offers Type it alone (D792, B1\'s second repair)');
   // every piece of the note's text the page draws, in its order: a line's whole text; a table's titles, then its cells
   assert.deepEqual(root.all('#noteLines .line-text').map(span => span.text), [
     ...review.lines.slice(0, 6).map(line => line.text), ...SUPERFICIAL_TITLES,
@@ -5931,87 +5932,67 @@ test('T8 (BP-10): a row\'s Delete - the grid\'s, or the Delete the row of the ch
   D.endAll('test');
 });
 
-// --- B1's repair (REPAIR-B1.md; LOSS-1 and CELL-2): every table value can go into its own cell - Put it back names an
-// empty cell of a row and a new row (lane N's places), and a cell's dictated words move to another column of its row
-// (lane N's move_words), the move box a cell's Move opens asking the first word, the last and the column, each a button.
-// Made-up words only.
-const placesReview = () => {
+// --- B1's second repair (the lead's D792, after refute-b1r2): the first repair's Move box and table places are gone; a
+// cell that prints nothing offers Type it - his own words typed into that cell, sent as lane N's type_cell - and Put it
+// back names only the sentences beside the words, a cell by its row and column. Made-up words only.
+
+test('D792 (B1 second repair): no Move and no new row or empty cell to put words back into - Put it back names the sentences beside the words, a cell by its row and column', async () => {
   const review = TABLE_REVIEW();
-  review.not_in_note[0].offers = [
-    { sentence: 'cell:i4:diameter', section: 'superficial', section_title: 'Superficial veins', item: 'i4', item_number: null, text: '' },
-    { sentence: 'after:i4', section: 'superficial', section_title: 'Superficial veins', item: 'i4', item_number: null, text: '' },
-    { sentence: 'before:i7', section: 'perforators', section_title: 'Perforator veins', item: 'i7', item_number: null, text: '' },
-    { sentence: 'first:superficial', section: 'superficial', section_title: 'Superficial veins', item: '', item_number: null, text: '' }];
-  return review;
-};
-// lane N's review sections as the payload carries them: each sentence's kind, positions and printed words (a cell's
-// words joined by one space); s7 typed (an Edit), the rest dictated
-const withSentences = review => {
-  review.sections[0].items = [
+  const [entry] = D.reviewEntries(review);
+  const html = D.entryChoices(entry);
+  assert.deepEqual([...html.matchAll(/data-sentence="([^"]*)">([^<]*)</g)].map(match => [match[1], match[2]]), [
+    ['s7', 'Put it back into Superficial veins, row 2, Diameter: “five millimeters”'],
+    ['s9', 'Put it back into Superficial veins: “The small saphenous vein is not dilated.”']]);
+  // lane N's review sections as the payload carries them, each cell's kind, positions and words (what the first repair's
+  // Move read to offer its words): no cell offers a Move now
+  const drawn = resolvedTable(TABLE_REVIEW());
+  drawn.sections[0].items = [
     { id: 'i3', sentences: [{ id: 's5', kind: 'dictated', text: 'with reflux of two seconds.', positions: [28, 29, 30, 31, 32] }] },
     { id: 'i4', sentences: [{ id: 's6', kind: 'dictated', text: 'Mid thigh', positions: [38, 39] },
-      { id: 's7', kind: 'typed', text: 'five millimeters', positions: [] }] }];
-  return review;
-};
-
-test('B1 repair (LOSS-1, CELL-2): Put it back names an empty cell of the row and a new row, with no words to quote', () => {
-  const [entry] = D.reviewEntries(placesReview());
-  const html = D.entryChoices(entry);
-  assert.match(html, /data-sentence="cell:i4:diameter">Put it back into Superficial veins, row 2, Diameter</,
-    'an empty cell: its row and column, as BUILD-PLAN 2.1 names it');
-  assert.match(html, /data-sentence="after:i4">Put it back into Superficial veins, new row 3</, 'a new row after row 2');
-  assert.match(html, /data-sentence="before:i7">Put it back into Perforator veins, new row 1</, 'a new row before row 1');
-  assert.match(html, /data-sentence="first:superficial">Put it back into Superficial veins, new row 1</);
-  assert.doesNotMatch(html, /“”/, 'no empty quote');
-});
-
-test('B1 repair (CELL-2): a dictated cell\'s Move opens a box in its cell - the first word, the last, then the column - and sends lane N\'s move_words; a typed cell has none', async () => {
-  const review = withSentences(resolvedTable(TABLE_REVIEW()));
-  const { dialog, screen } = await drawnTable(review);
-  const moves = screen.find('#noteLines button[data-action="move-words"]').map(button => button.attr('data-sentence'));
-  assert.deepEqual(moves, ['s5', 's6'], 'a dictated cell moves; a typed cell (s7) and a cell of no known words do not');
-  requests.length = 0;
-  click({ action: 'move-words', sentence: 's5' });
-  await settle();
-  assert.deepEqual(D.page.editing?.target, { kind: 'move', sentence: 's5', first: null, last: null });
-  const row = () => screen.find('#noteLines tr[data-line="6"]')[0];
-  const asked = () => row().all('td')[2].all('button').map(button => [button.attr('data-action'), button.attr('data-position') ?? button.attr('data-column'), button.text]);
-  assert.deepEqual(asked(), [['move-first', '28', 'with'], ['move-first', '29', 'reflux'], ['move-first', '30', 'of'],
-    ['move-first', '31', 'two'], ['move-first', '32', 'seconds.'], ['cancel-line', null, 'Cancel']]);
-  assert.equal(screen.find('#noteLines .cell-text').length, 8, 'the cell under the box is not drawn');
-  assert.equal(D.drawnNote(review), null, 'nothing signs while the box is open');
-  await D.signNote();
-  await D.signGo();
-  assert.equal(dialog.open, false);
-  click({ action: 'move-first', position: '28' });
-  await settle();
-  assert.deepEqual(asked().map(each => each[1]), ['28', '29', '30', '31', '32', null], 'the last word: from the first on');
-  click({ action: 'move-last', position: '28' });
-  await settle();
-  assert.match(row().all('td')[2].text, /Move “with” to:/);
-  assert.deepEqual(asked(), [['move-to', 'vein', 'Vein and segment'], ['move-to', 'diameter', 'Diameter'], ['cancel-line', null, 'Cancel']],
-    'every other column of its row');
-  assert.deepEqual(posted(), [], 'nothing sent until a column is chosen');
-  click({ action: 'move-to', column: 'diameter' });
-  await settle();
-  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'move_words', sentence: 's5', start: 28, end: 29, column: 'diameter' } }]);
+      { id: 's7', kind: 'dictated', text: 'five millimeters', positions: [41, 42] }] }];
+  const { screen } = await drawnTable(drawn);
+  assert.equal(screen.find('#noteLines button[data-action="move-words"]').length, 0, 'no Move');
+  assert.doesNotMatch(screen.main.innerHTML, /new row|move-first|move-last|move-to|Move/);
   D.endAll('test');
 });
 
-test('B1 repair (CELL-2): a held cell\'s Move first offers the entries holding it, and Cancel closes the box', async () => {
-  const review = withSentences(TABLE_REVIEW());
-  review.sections[0].items[1].sentences[1] = { id: 's7', kind: 'dictated', text: 'five millimeters', positions: [41, 42] };
-  await drawnTable(review);
+test('D792 (B1 second repair): a cell that prints nothing offers Type it - a box in that cell takes the focus, nothing is signed while it is open, and Save sends lane N\'s type_cell; a cell that prints words offers none', async () => {
+  const review = resolvedTable(TABLE_REVIEW());  // the perforator row's Reflux cell is empty
+  const { dialog, screen } = await drawnTable(review);
+  const typeIts = screen.find('#noteLines button[data-action="type-cell"]');
+  assert.deepEqual(typeIts.map(button => [button.attr('data-item'), button.attr('data-column'), button.text]), [['i7', 'reflux', 'Type it']],
+    'the one empty cell, by its row and column; a cell that prints words is changed by its Edit');
+  const focused = [];
+  const lineEdit = { value: '', focus() { focused.push('lineEdit'); } };
+  const find = screen.doc.querySelector;
+  screen.doc.querySelector = selector => (selector === '#lineEdit' ? lineEdit : find(selector));
   requests.length = 0;
-  click({ action: 'move-words', sentence: 's7' });  // the entry 40:41 holds s7
+  click({ action: 'type-cell', item: 'i7', column: 'reflux' });
   await settle();
-  assert.equal(D.page.editing, null);
-  assert.deepEqual(D.page.ask?.entries.map(each => each.id), ['40:41']);
-  D.page.ask = null;
-  click({ action: 'move-words', sentence: 's6' });
+  screen.doc.querySelector = find;
+  assert.deepEqual(D.page.editing?.target, { kind: 'cell', item: 'i7', column: 'reflux' });
+  assert.deepEqual(focused, ['lineEdit'], 'the box drawn takes the focus its Type it had (PG2-12)');
+  const row = screen.find('#noteLines tr[data-line="11"]')[0];
+  assert.equal(row.all('td')[2].all('textarea').length, 1, 'the box stands in the cell it fills');
+  assert.match(row.all('td')[2].text, /Type this cell/);
+  assert.equal(D.drawnNote(review), null, 'a drawing with a cell under a box is not the note');
+  assert.equal(screen.find('#signButton')[0].attr('disabled') !== null, true, 'Sign is off while the box is open');
+  await D.signNote();
+  await D.signGo();
+  assert.equal(dialog.open, false);
+  assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, 'nothing is signed');
+  screen.find('#lineEdit')[0].attrs.value = 'with reflux.';  // what he typed (the box reads it as a browser does)
+  click({ action: 'save-line' });
   await settle();
-  assert.equal(D.page.editing?.target?.kind, 'move');
+  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'type_cell', item: 'i7', column: 'reflux', text: 'with reflux.' } }]);
+  requests.length = 0;
+  click({ action: 'type-cell', item: 'i7', column: 'reflux' });
+  await settle();
   click({ action: 'cancel-line' });
+  await settle();
+  assert.equal(D.page.editing, null, 'Cancel closes it');
+  assert.equal(D.drawnNote(review), review.shown_text, 'and the drawing is the note again');
+  click({ action: 'type-cell', item: 'i4', column: 'diameter' });  // a cell that prints words: no box
   await settle();
   assert.equal(D.page.editing, null);
   assert.deepEqual(posted(), []);
