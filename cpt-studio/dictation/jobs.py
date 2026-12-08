@@ -68,7 +68,10 @@ AUTH, QUOTA, PERMISSION, REFUSED = dm.DictationHold.AUTH, dm.DictationHold.QUOTA
     dm.DictationHold.REFUSED
 HOLD_REASONS = (AUTH, QUOTA, PERMISSION, REFUSED)
 
-ACCOUNT_OF = {Run.TRANSCRIBE: Run.ELEVENLABS, Run.WRITE_NOTE: Run.ANTHROPIC, Run.CHECK_LINES: Run.ANTHROPIC}
+# Auto's pick read (B2, the lead's D777: dictation.note.pick) is a note send of the note writer's account, so its holds
+# stop it as they stop every note send
+ACCOUNT_OF = {Run.TRANSCRIBE: Run.ELEVENLABS, Run.WRITE_NOTE: Run.ANTHROPIC, Run.CHECK_LINES: Run.ANTHROPIC,
+              Run.PICK_TYPE: Run.ANTHROPIC}
 UNITS_PER_USD = 10 ** 8  # money is whole units of $0.00000001 (DS-D-43)
 RECONCILE_NOTE_CHARS = 12  # as studio/jobs.py RECONCILE_NOTE_CHARS
 # A transcription id as the vendor's answer gives it and as the delete's path carries it (URL-quoted besides): ASCII
@@ -276,9 +279,9 @@ def _locked(dictation_id):
 def reserve_run(dictation, purpose, worst, *, job=None, requested_by=None, request_sha256='', request_body=None,
                 audio_sha256='', text_sha256='', requested_model='', adapter_version='', authorization_ref='',
                 worst_case_basis=''):
-    """A new DictationRun of ``purpose`` ('transcribe' or 'write_note') reserved at ``worst`` (whole units of
-    $0.00000001; 0 for a transport that bills nothing), before any network traffic, with the stored request; refused
-    (see the module) with nothing written."""
+    """A new DictationRun of ``purpose`` (ACCOUNT_OF's: 'transcribe', 'write_note', 'check_lines', 'pick_type')
+    reserved at ``worst`` (whole units of $0.00000001; 0 for a transport that bills nothing), before any network
+    traffic, with the stored request; refused (see the module) with nothing written."""
     if purpose not in ACCOUNT_OF:
         raise ValueError(f'{purpose!r} is not a run purpose.')
     if type(worst) is not int or worst < 0:

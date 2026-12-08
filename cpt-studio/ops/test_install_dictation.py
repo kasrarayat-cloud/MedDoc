@@ -44,7 +44,9 @@ WORKSPACE = '7a1c2e9b-4d3f-4b8a-9c6d-0e1f2a3b4c5d'
 DECLARED = {'CPT_STUDIO_DICTATION': 'on', 'CPT_STUDIO_DICTATION_PRINT_TIME_ZONE': 'America/Los_Angeles',
             'CPT_STUDIO_DICTATION_VENDOR_DELETE': 'hold'}
 CONVERTED = {'head': '%PDF-', 'bytes': 8123, 'sha256': 'e' * 64}
-CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link']
+# lane B's B2, A1 (the lead's D777; BUILD-PLAN 4.6): 0007, Dictation.choose_mode with a database default
+CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link',
+         '0007_choose_mode']
 RUN_PYTHON = b'''from django.db import migrations
 
 
@@ -151,6 +153,10 @@ class ImageGateTests(TemporaryDirectoryTest):
         # 0003 adds the second key to an existing table (studio_user) of each model that names one, nullable
         self.assertTrue(judged['after_baseline']['0003_dictation_author']['safe'])
         self.assertIn('dictation.author: nullable', judged['after_baseline']['0003_dictation_author']['why'])
+        # 0007 (Auto mode, D777) adds a NOT NULL column to an existing table, safe only by its database default: an
+        # older pair's insert names no mode and the database answers 'doctor'
+        self.assertEqual(judged['after_baseline']['0007_choose_mode'],
+                         {'safe': True, 'why': ['dictation.choose_mode: NOT NULL with a database default (db_default)']})
 
     def test_an_archive_with_no_dictation_folder_passes_with_the_receipt_unchanged(self):
         code, record, built = self.image_phase(committed('studio'))
