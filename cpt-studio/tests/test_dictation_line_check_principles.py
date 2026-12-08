@@ -17,13 +17,16 @@ only; nothing is sent anywhere.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
+import types
 
 from django.test import SimpleTestCase
 
 from dictation import library
 from dictation.note import checks
 from dictation.note import linecheck
+from dictation.note import schema
 from tests import dictation_note_support as ns
 
 S, src = ns.sentence, ns.src
@@ -541,3 +544,100 @@ class ItemNumberIsNotWordsOfTheNoteTests(SimpleTestCase):
                                       for block in section['blocks']], 'renumbered, word for word')
         item = next(item for item in evaluation.review()['items'] if item['id'] == f'line:{line}')
         self.assertEqual(item['label'], f"Your note says: '{typed}'. This line says: '{LINE_A_TEXT}'.")
+
+
+# --- a check of a note without a table row is release 4.2's, byte for byte (lane B's B1; BUILD-PLAN 3.6, T6) ----------
+# The line check's request (linecheck.for_check) for every replayed draft after its doctor's answers - answered() of
+# tests/test_dictation_checks.py: each list entry Leave it out, each word used twice kept in its first sentence, each
+# question its first one-click answer, each gap Not documented, 84 fixed lines over 27 drafts (the letter holds none):
+# the sha256 of the request, and of the canonical JSON of [the lines it asks about, the note's line context] - measured
+# on release 4.2's code (the branch base's dictation/ tree put in place, logs/s4/probe-pins-base.log; the head's equal,
+# logs/s4/probe-pins-head.log) before any row reached the check. A failure here is the alarm working, never a reason to
+# re-pin.
+CHECK_REQUEST_PINS = {
+    'bariatric.endoscopic_sleeve': ('6c4211e4c63f713b5d7451ec8bcdaf291ebdb3dbb7e7155b56d60f2e1f9a5d86',
+                                    '447f195c2a7211e64551a352b9c2ee25bdc4620021d19b34becab7a69c156d74'),
+    'bariatric.follow_up': ('6e9d2a2a9e1b43e0ee4de0cf7790ab7511102a7c7933bc19a64c328a1bbac156',
+                            'b170ed87fbc1061a29c0d7bc53bdb4da02996c0dbcf20aeaf575743465986535'),
+    'bariatric.gastric_bypass': ('6591aaf3db1c37f86c7fb46031b8bb0f7d7f000618b647c7893a8a751a97e213',
+                                 '81202b2789f3dbe1b19e0e837977370f7a75e6e8f6df07423deaf9fd004c8ee1'),
+    'bariatric.sleeve_gastrectomy': ('56f8831c7ad9d66da4e8c180fcc42340be269ce3b566fd9ae6704a82462266ad',
+                                     '1268a3bcca0cd4f6172cde6e798ea153081973a8e1c5f9e8d6575caa77acc7d7'),
+    'bariatric.weight_management': ('cd4471e75fb9cbbb8640d352ab68940e1c37e986f929c94eb488a1adb44bfbf9',
+                                    '2c17b06f55f134462b200fcc498c1c3a1b3c65f499eb066a4a697f117d42a091'),
+    'colonoscopy': ('7cce7ebd4438c7ca2e9d7f381ef6d35d58746e097fd70e84fb7c14528d3925f4',
+                    'd662d20bc3c693f8eb1cdbdc400e4f188b0842b7b93caf24ba51b298e8193799'),
+    'general.consultation': ('ae489d9d03b056a01e4e5f02ad14c5ceff6f9a56aad8eaf865da49fd0e677054',
+                             '6ee2a976112513e5e041980d23e8bb72205e6b2902d2ccf1f4edd044d1f56f40'),
+    'general.follow_up': ('937a157ac1fbefd71e825a813b7626b4c2023ae496c78de104280833486822fb',
+                          'b2bee1c2664a7a5a0205f69a92e191512897df7e81d0887a4fcb622b9850d9da'),
+    'general.letter': None,
+    'general.postoperative': ('42fcf85f80a544154e9af22bb5f67adac2074b71bf9c875cd570e86bcd0318d4',
+                              '055c2f92653c901749c844a9dc117e8c006e9ea87e2141e8d9aa9adf04c643cf'),
+    'general.procedure': ('0599e55dd86f1b7f9dcedba09e09bd4b6d8d19f009d8ae1170ffda85aefd1d7d',
+                          '64bb55065507ad1d24a7738f2337be55a35a96abb6e13be97917c5fded7c4e22'),
+    'misfit': ('d1a1fe55441ecb8a384ec6fafd088f88850862c6af5419c6f9d98b309a7f74fd',
+               'ca4c4d0e2dff8f5345a3ba2c5a175666feeff6f73a78d613df0816b2a136998d'),
+    'neuro.acdf': ('648d318b7ecbf0df78b6b81b239565a95840f4b4b353544f1b071d958d9e8239',
+                   '2a097c51d01c78d11daeaedb3d5fef86207854a3cd1fffdfb2ec04a4233aa7f0'),
+    'neuro.cranial': ('974dbfa8683f7c891de5d447e7b74ee49754ed1f9cbb1e7b93ce24508c36d225',
+                      '915a59da538cee87acb10bfb56ee6029e6807baa6e37dfff12588be861cbaedc'),
+    'neuro.lumbar_spine': ('18aaebd0480102e6af6c1e28bb8e20caf288fded4990c7dcdd91809395c2ff69',
+                           '2c4ac0c86c788edf184c02b11d5413f49fb6afb52adb494a6cde8a66c6193ebc'),
+    'neuro.office_visit': ('21b6c2573c4d4afca062694efe33186f58a948be1343a167be5696ea17962cc2',
+                           '93cff1378034a9ff60e582852d77780da628a15ce26bd5f0710e95de293b1e27'),
+    'ortho.arthroplasty': ('9fc5aff98966644f9739adf012fb358f1a7a8490467c68e54149ec9c41d813b4',
+                           '4c09cfc446b4b0b2e20e07d89b16534e7ed4cb96308d8b6220c4b92c3e08102c'),
+    'ortho.arthroscopy': ('34ca955bd4e54a7f353d92ada9392b9cc05dd2e09a46fbdec016967f1b8610de',
+                          '5c798d288979e47b63894230243ae0152fa13c5d1ebc458a101a024faad9ac67'),
+    'ortho.fracture_fixation': ('c19b23e67c565079138cf778f92921c98631e0d0ff1aadbe603db875d99c9600',
+                                'fb7d868d1314f245903be4857d75af51228cb40737df68c1b4a75da11a7448de'),
+    'ortho.joint_injection': ('f06400fca78ab09b08528ba81722fc23e2b681090e2d609268ad7a1f53b4aa37',
+                              '5b677f7e90177f38621c17a90e04e3b1f4f0ba19b9b9a409f633a5015788f693'),
+    'ortho.office_visit': ('7c9e2a05a0d3ac8c74b046275783c0b8a984701f2cd78d0d368e97fa8185ba88',
+                           '2da1e5c3e759066e0ae950751b6206de4b9fa8ccd82322363511147ae455275c'),
+    'upper_endoscopy': ('0924438022368894738ad7f3e86bf6c6fbcb1943fec0c97307e9e7c96c124d9b',
+                        '5bf461762655164da4b5b6d35ec9a17fe5ec0a0e1cb13d9c5a2caf61f8c665ff'),
+    'vein.consultation': ('14e035974b1cc781892b051958fea7f83bf21b40520c3df5b857df30629f5f2b',
+                          '2116354640462dc495413c57095e9dafdbaa68c85a553142dab32834749cf977'),
+    'vein.duplex': ('4d934ad296b7b592e30ad642a006fe125ee471c4d94f1edc0ecb4654937c1ddb',
+                    'e213b43afed4e4fda0d743002f70ce636840252e2f049e5168d920608453cd06'),
+    'vein.nonthermal_ablation': ('a4a1df79055d2490dad996e88e79cff144df88bfe09c6e218e47a29bdedc0719',
+                                 '1c4574e8ae895c7a9608d273fbfba2b3176f71ae9b04e2854b1054b4df19737e'),
+    'vein.phlebectomy': ('0067f0540ce34490595a24a6ef196478267f5fab93b74a12c4e6b96d60668a36',
+                         '1b31c1daa27cf58fa35613c7d79c946c9639e44cd846596ce0097f20fa96d974'),
+    'vein.sclerotherapy': ('bbd0ddcb03668d5f569e84a21b7817fde47db3ab23de9d6e5b438494970320a1',
+                           '26e985c922aee1112897fd39c50712516c885adee3f0cfab8084f7064285cbc1'),
+    'vein.thermal_ablation': ('984be7fcd3a8d1822771a932287119cb2b898d60f2496af49878b37dc4ae73a5',
+                              '325e252372c29fe50bdcd972d1fbd5057c8401a82dae6c08bf2d2ed00312e926'),
+}
+
+
+class NoRowCheckIsFourTwosTests(SimpleTestCase):
+    maxDiff = None
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_every_replayed_drafts_check_without_a_table_row_is_4_2s_byte_for_byte(self):
+        from tests.test_dictation_checks import FixedSession, answered, fixed_answers
+        measured, lines = {}, 0
+        for name, fixed in fixed_answers():
+            session = FixedSession(fixed)
+            evaluation = answered(session)
+            self.assertTrue(evaluation.readable, (name, evaluation.reason))
+            if not evaluation.fixed_lines:
+                self.assertEqual(evaluation.line_check['state'], 'none', name)
+                measured[name] = None
+                continue
+            loaded = types.SimpleNamespace(evaluation=evaluation, draft=types.SimpleNamespace(
+                template_id=session.template.id, template_version=session.template.version,
+                template_sha256=session.template.sha256))
+            made = linecheck.for_check(loaded, types.SimpleNamespace(segments=ns.segs(*session.texts)))
+            request, asked, context = made[0], made[1], made[-1]
+            lines += len(asked)
+            measured[name] = (request.sha256,
+                              hashlib.sha256(schema.canonical_json([asked, context])).hexdigest())
+        self.assertEqual(lines, 84)
+        self.assertEqual(measured, CHECK_REQUEST_PINS)
