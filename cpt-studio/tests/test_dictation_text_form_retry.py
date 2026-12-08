@@ -648,6 +648,60 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         request = self.try_again(dictation, writer)
         self.assertEqual((request.template_ref, form(request)), ('vein.duplex@3', 'json_schema'))  # his: a first form
 
+    def test_retired_is_said_only_where_its_words_are_true_else_the_write_fails_as_before(self):
+        """The repair's own suite run on c1e964359 found `retired` said where its words are false (tests.test_dictation_
+        stage, tests.test_dictation_template_doors: a job naming an old version of ANOTHER type). Its page sentence says
+        the dictation's own note type was updated and Try again (which writes the dictation's own type at the library's
+        current version) writes the note in the new version now. Where any part of that is not so, the write fails
+        `unavailable`, as B1's stage did, and sends nothing."""
+        two = library.load('vein.duplex', 2)
+        back = {slug: tuple((template_id, 2 if template_id == 'vein.duplex' else version)
+                            for template_id, version in pairs) for slug, pairs in library.OFFERED.items()}
+        real_load = library.load
+
+        def three_unreadable(template_id, version):
+            if (template_id, version) == ('vein.duplex', 3):
+                raise library.TemplateUnavailable('synthetic: the current version cannot be read')
+            return real_load(template_id, version)
+
+        def another_type(dictation, job):  # vein.consultation@1: an old version of a type the practice is offered
+            dm.DictationJob.objects.filter(pk=job.pk).update(
+                params={'template_id': 'vein.consultation', 'template_version': 1})
+            job.refresh_from_db()
+
+        def unknown_send(dictation, job):
+            ds.speech_run(dictation, state=dm.DictationRun.UNKNOWN, now=NOW)
+
+        def send_in_flight(dictation, job):
+            dm.DictationRun.objects.create(dictation=dictation, purpose=dm.DictationRun.WRITE_NOTE,
+                                           account=dm.DictationRun.ANTHROPIC, state=dm.DictationRun.SENDING)
+
+        def hold(dictation, job):
+            dm.DictationHold.objects.create(account=dm.DictationRun.ANTHROPIC, reason='auth',
+                                            run=ds.speech_run(dictation, now=NOW))
+
+        self.assertEqual(library.current('vein.consultation'), ('vein.consultation', 2))
+        cases = (  # (what is so, the version the dictation and its job wait in, the library then, what stands)
+            ('the job names another type than the dictation: Try again writes its own', two, None, another_type),
+            ('the library went back from the version: no newer one', self.template,
+             lambda: mock.patch.dict(library.OFFERED, back), None),
+            ('the current version cannot be read: Try again is refused', two,
+             lambda: mock.patch.object(library, 'load', side_effect=three_unreadable), None),
+            ('an unknown send of the dictation stands: Try again is refused', two, None, unknown_send),
+            ('another send of the dictation is in flight: Try again is refused', two, None, send_in_flight),
+            ('a hold stands: the new version would not be written now', two, None, hold))  # global: the last case
+        for name, template, library_then, stands in cases:
+            with self.subTest(name):
+                dictation, _transcript, job = self.table_dictation(template=template)
+                if stands is not None:
+                    stands(dictation, job)
+                writer = FakeWriter(dictation, [written(tables.table_answer())])
+                with library_then() if library_then is not None else mock.patch.dict({}):
+                    self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
+                self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.UNAVAILABLE))
+                self.assertEqual(job_error(job), stage.ERRORS[stage.UNAVAILABLE])
+                self.assertEqual((writer.counts, writer.sends, self.drafts(dictation)), ([], [], []))
+
 
 class TheGuidesSayTheFormTests(SimpleTestCase):
     def test_the_guides_say_the_write_again_goes_in_the_text_form_and_why(self):

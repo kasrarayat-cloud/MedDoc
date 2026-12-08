@@ -123,7 +123,7 @@ ERRORS = {
 }
 # IDEN-4 of B1's refutation: a write waiting in a version of its note type the library has since retired fails in its
 # own words - never `unavailable`, whose page sentence says "try again later" - because Try again (Write it again in its
-# own type) writes it in the current version at once
+# own type) writes it in the current version at once; said only where all of that is so (_retired)
 RETIRED = 'retired'
 ERRORS[RETIRED] = ('The note was not written: its note type has a newer version, which Try again writes it in; nothing '
                    'was sent.')
@@ -236,13 +236,21 @@ def _template_for(job, dictation):
 
 
 def _retired(job, dictation) -> bool:
-    """Whether this job writes in a version of its note type the library has retired - a newer version of the same
-    type is current - so Try again writes it there (IDEN-4; _template_for refuses a version that is not current)."""
+    """IDEN-4 of B1's refutation: whether this job, which _template_for refused, stops only because it waits in a
+    version of the dictation's OWN note type that a newer version has replaced - the one case RETIRED's words are true
+    of: the page's Try again writes the dictation's own type again at the library's current version
+    (views_note.write_again), so that version must be newer and load, and nothing Try again meets at once may stand (a
+    hold, an unknown send, another send of the dictation). Any other job fails `unavailable`, as before: a job in
+    another type than the dictation's own (no Try again writes that type; the repair's own suite run found `retired`
+    said for one: tests.test_dictation_stage, tests.test_dictation_template_doors), a version the library went back
+    from (no newer one), or one of those standing."""
     params = job.params if isinstance(job.params, dict) else {}
     template_id = params.get('template_id', dictation.template_id)
     version = params.get('template_version', dictation.template_version)
     current = library.current(template_id)
-    return current is not None and current != (template_id, version)
+    return (template_id == dictation.template_id and current is not None and type(version) is int
+            and current[1] > version and library.current_record(template_id) is not None
+            and not note_hold_stands() and not unknown_run_stands(dictation) and not send_in_flight(dictation))
 
 
 def _settle_reservation(run):
