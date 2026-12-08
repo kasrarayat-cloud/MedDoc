@@ -84,6 +84,23 @@ IDENTITY_LINE = ('A line of the note reads exactly like its patient or date of b
 CHECK_FIRST = 'The lines you chose are checked against your dictation before you sign. Press Sign to check them.'
 CHECKING = 'The lines you chose are being checked against your dictation. Wait a moment, then sign.'
 NOTHING_TO_CHECK = 'This note holds no line to check.'
+# D784 (the lead's, in B1's repair): the check reads a table note's rows too (BP-10), and its sentences say so - for a
+# note whose template has a table (compose.table_note), worded as the page's and the contract's; every other note's as
+# before
+CHECK_ROWS = {
+    CHECK_FIRST: 'The table rows and any lines you chose are checked against your dictation before you sign. Press Sign '
+                 'to check them.',
+    CHECKING: 'The table rows and any lines you chose are being checked against your dictation. Wait a moment, then '
+              'sign.',
+    NOTHING_TO_CHECK: 'This note holds no table row or line to check.',
+    CHECK_SENDS: 'The check of your table rows and lines ended, but its send has not finished. Try again when that send '
+                 'ends.',
+}
+
+
+def _check_words(words, rows) -> str:
+    """D784: ``words``, or their table note's wording when ``rows`` (the note's template has a table)."""
+    return CHECK_ROWS.get(words, words) if rows else words
 
 
 class _SignFailed(Exception):
@@ -202,13 +219,15 @@ def write_again(request, dictation_id):
             raise house_api.ApiError(409, NO_TRANSCRIPT, refusal='transcript')
         if dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_LINES,
                                           state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists():
-            raise house_api.ApiError(409, CHECKING, refusal='checking')  # D609: a check of the lines is out
+            # D609: a check of the lines is out
+            raise house_api.ApiError(409, _check_words(CHECKING, compose.table_note(dictation)), refusal='checking')
         jobs_out = dm.DictationJob.objects.filter(dictation_id=dictation.pk,
                                                   state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
         sends_out = set(dm.DictationRun.objects.filter(dictation_id=dictation.pk, state__in=(
             dm.DictationRun.RESERVED, dm.DictationRun.SENDING)).values_list('purpose', flat=True))
         if not jobs_out and sends_out == {dm.DictationRun.CHECK_LINES}:  # no check job out: its send outlived it
-            raise house_api.ApiError(409, CHECK_SENDS, refusal='check_sending')
+            raise house_api.ApiError(409, _check_words(CHECK_SENDS, compose.table_note(dictation)),
+                                     refusal='check_sending')
         if jobs_out or sends_out:
             raise house_api.ApiError(409, WRITING, refusal='writing')
         if dm.DictationRun.objects.filter(dictation_id=dictation.pk, state=dm.DictationRun.UNKNOWN,
@@ -255,7 +274,8 @@ def check_lines(request, dictation_id):
             raise house_api.ApiError(409, NOTE_NOT_WRITTEN, refusal='unreadable')
         state = loaded.evaluation.line_check['state']
         if state == 'none':
-            raise house_api.ApiError(409, NOTHING_TO_CHECK, refusal='nothing_to_check')
+            raise house_api.ApiError(409, _check_words(NOTHING_TO_CHECK, compose.table_note(dictation)),
+                                     refusal='nothing_to_check')
         job = None
         if state == 'needed':
             job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.CHECK_LINES,
@@ -378,9 +398,9 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     if evaluation.open:
         raise house_api.ApiError(409, OPEN_ITEMS, refusal='open', open=len(evaluation.open))
     if evaluation.line_check['state'] == 'checking':
-        raise house_api.ApiError(409, CHECKING, refusal='checking')
+        raise house_api.ApiError(409, _check_words(CHECKING, compose.table_note(dictation)), refusal='checking')
     if evaluation.line_check['state'] == 'needed':  # D609: every fixed line is checked first (the page's Sign asks)
-        raise house_api.ApiError(409, CHECK_FIRST, refusal='check_lines')
+        raise house_api.ApiError(409, _check_words(CHECK_FIRST, compose.table_note(dictation)), refusal='check_lines')
     if evaluation.sha256 != shown:
         raise house_api.ApiError(409, CHANGED, refusal='changed')
     signed_at = timezone.now()

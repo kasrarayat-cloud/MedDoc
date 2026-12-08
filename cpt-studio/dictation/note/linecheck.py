@@ -130,11 +130,25 @@ ERRORS = {
     UNKNOWN: 'The outcome of a send of this dictation is not known; it waits for an operator.',
     FAILED: 'The check failed; the doctor confirms each line.',
 }
+# D784 (the lead's, in B1's repair): a check that reads table rows says so in its job's words too
+ROW_ERRORS = {
+    UNAVAILABLE: 'The lines and table rows were not checked: checking is unavailable for this dictation; nothing was '
+                 'sent.',
+    HOLD: 'The lines and table rows were not checked: a hold on note sends stands; nothing was sent.',
+    CEILING: 'The lines and table rows were not checked: this dictation has reached its limit; nothing was sent.',
+    BUSY: 'The lines and table rows were not checked: the request could not be counted; nothing was sent.',
+    UNREADABLE: 'The check\'s answer could not be read; the doctor confirms each line and row.',
+    DECLINED: 'The check was declined; the doctor confirms each line and row.',
+    TOO_LONG: 'The check could not be finished: the answer reached its length limit.',
+    UNKNOWN: 'The outcome of a send of this dictation is not known; it waits for an operator.',
+    FAILED: 'The check failed; the doctor confirms each line and row.',
+}
 NOT_IN_REVIEW = 'The note is not in review, or its draft was replaced; nothing was checked or sent.'
 ITEM_NUMBER = re.compile(r'^\d+\.\s+')  # an item's number as the Note document prints it before its sentences
 # D5FAIL-2 of round 5 (D627): the same end AFTER the send - never "nothing was sent"
 ANSWERED_LATE = 'The note left review, or its draft was replaced, before the check answered; its answer was not used.'
 NOTHING_TO_CHECK = 'The note holds no fixed line; nothing was checked or sent.'
+NOTHING_TO_CHECK_ROWS = 'The note holds no fixed line or table row; nothing was checked or sent.'  # D784
 IN_FLIGHT = 'Another send of this dictation is in flight; nothing was sent.'
 ALREADY_RAN = 'This job already made a send; it is never sent again.'
 NOT_RESERVED = 'The check run could not be reserved; nothing was sent.'
@@ -161,6 +175,11 @@ CHECK_WAIT_SILENT_SECONDS = 120
 WAITED = 'The lines were not checked: the check waited too long for the dictation service; nothing was sent.'
 WAITED_KIND = 'waited'
 LOST = 'The lines were not checked: the dictation service stopped while it checked them; the doctor confirms each line.'
+# D784: the same two for a table note's check
+WAITED_ROWS = ('The lines and table rows were not checked: the check waited too long for the dictation service; nothing '
+               'was sent.')
+LOST_ROWS = ('The lines and table rows were not checked: the dictation service stopped while it checked them; the doctor '
+             'confirms each line and row.')
 OUTCOME_KINDS = frozenset({DECLINED, TOO_LONG, BUSY, HOLD, FAILED, UNKNOWN, UNAVAILABLE})
 
 
@@ -372,8 +391,9 @@ def _ended(dictation, draft, job, kind, *, context, lines, rows=(), run=None, jo
     each)."""
     _record(dictation, draft, job, context=context, lines=_not_checked(lines), rows=_rows_not_checked(rows),
             state='not_checked', kind=kind, run=run)
+    said = ROW_ERRORS if rows else ERRORS  # D784: a check of table rows says so
     return note_stage.NoteOutcome(state=job_state, failure_kind=kind, run_id=str(run.pk) if run is not None else None,
-                                  error=error or ERRORS.get(kind, ERRORS[FAILED]))
+                                  error=error or said.get(kind, said[FAILED]))
 
 
 def end_unclaimed(dictation, *, now=None) -> int:
@@ -415,9 +435,10 @@ def end_unclaimed(dictation, *, now=None) -> int:
             return 0
         silent = house_jobs.worker_responding(name=worker.LOOP_BEAT) is not True  # read again under the lock
         for job in checks_of.filter(due(silent)).order_by('id'):
+            rows = compose.table_note(locked)  # D784: a table note's check says so in its words
             if not DictationJob.objects.filter(pk=job.pk, state=job.state).update(
-                    state=DictationJob.FAILED, error=WAITED if job.state == DictationJob.QUEUED else LOST,
-                    finished_at=now):
+                    state=DictationJob.FAILED, error=(WAITED_ROWS if rows else WAITED) if job.state == DictationJob.QUEUED
+                    else (LOST_ROWS if rows else LOST), finished_at=now):
                 continue  # a dictation thread took it up, or finished it, meanwhile: it is its thread's
             ended += 1
             params = job.params if isinstance(job.params, dict) else {}
@@ -455,7 +476,8 @@ def check_lines(job, *, now):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOT_IN_REVIEW)
     draft, evaluation = loaded.draft, loaded.evaluation
     if not evaluation.readable or not (evaluation.fixed_lines or evaluation.table_rows):
-        return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOTHING_TO_CHECK)
+        return note_stage.NoteOutcome(state=DictationJob.CANCELLED,
+                                      error=NOTHING_TO_CHECK_ROWS if compose.table_note(dictation) else NOTHING_TO_CHECK)
     lines, rows = asked(evaluation)
     context = evaluation.line_context
     workspace = dictation.workspace

@@ -801,3 +801,99 @@ class TheRowCheckWordsArePinnedTests(SimpleTestCase):
                       if part['type'] == 'text' and part['text'].startswith(linecheck.ROWS_TITLE + '\n')]
             self.assertEqual(len(listed), 1)
             self.assertTrue(listed[0].startswith(linecheck.ROWS_TITLE + '\nR1 | Vein and segment | Great saphenous'))
+
+
+# --- D784 (the lead's): the check's sentences name a table note's rows, on the page, the server and the contract -------
+
+D784RouteCase = ns.make_route_case()
+
+
+class TheChecksWordsNameATableNotesRowsTests(tables.RouteMixin, D784RouteCase):
+    """D784: the check reads a table note's rows too (BP-10), so every sentence that spoke only of "the lines you chose"
+    says so for a note whose template has a table - Sign's refusals, the check route's, Write it again's and Discard's,
+    and the loop's job words - in the words the page and the contract use; a note without a table keeps its words
+    (the house's own tests of them pass unchanged)."""
+    CHECK_FIRST = ('The table rows and any lines you chose are checked against your dictation before you sign. Press Sign '
+                   'to check them.')
+    CHECKING = 'The table rows and any lines you chose are being checked against your dictation. Wait a moment, then sign.'
+    CHECK_SENDS = ('The check of your table rows and lines ended, but its send has not finished. Try again when that send '
+                   'ends.')
+
+    def setUp(self):
+        import tempfile
+
+        from django.test import override_settings
+        super().setUp()
+        replay = tempfile.TemporaryDirectory()
+        self.addCleanup(replay.cleanup)
+        settings_override = override_settings(NOTE_MODE='replay', NOTE_REPLAY_DIR=replay.name)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
+    def said(self, response):
+        return response.status_code, response.json().get('details', {}).get('refusal'), response.json()['error']
+
+    def test_sign_the_check_route_write_again_and_discard_say_a_table_notes_rows_are_checked(self):
+        import hashlib
+
+        from dictation import views
+        dictation = self.table()
+        payload = self.payload(dictation)
+        self.assertEqual(self.said(self.post(dictation, 'sign', {'shown_sha256': payload['shown_sha256']})),
+                         (409, 'check_lines', self.CHECK_FIRST))
+        self.assertEqual(self.post(dictation, 'check-lines', {'draft': payload['draft']}).json()['state'], 'checking')
+        self.assertEqual(self.said(self.post(dictation, 'sign', {'shown_sha256': payload['shown_sha256']})),
+                         (409, 'checking', self.CHECKING))
+        self.assertEqual(self.said(self.post(dictation, 'write-again', {'template': 'gi.colonoscopy'})),
+                         (409, 'checking', self.CHECKING))
+        job = dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES)
+        dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.RUNNING)
+        dm.DictationRun.objects.create(  # the check taken up, its send in flight: Discard waits for it
+            dictation=dictation, job=job, purpose=dm.DictationRun.CHECK_LINES, account=dm.DictationRun.ANTHROPIC,
+            state=dm.DictationRun.SENDING, sent=True, request_sha256=hashlib.sha256(b'synthetic').hexdigest(),
+            requested_by=self.user, worst_case_units=1)
+        refused = self.post(dictation, 'discard', {})
+        self.assertEqual((refused.status_code, refused.json()['error']),
+                         (409, views.SENTENCES['discard_while_checking_rows']))
+        dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.FAILED)  # ended; its send still out
+        self.assertEqual(self.said(self.post(dictation, 'write-again', {'template': 'gi.colonoscopy'})),
+                         (409, 'check_sending', self.CHECK_SENDS))
+        refused = self.post(dictation, 'discard', {})
+        self.assertEqual((refused.status_code, refused.json()['error']),
+                         (409, views.SENTENCES['discard_while_check_sends_rows']))
+        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+
+    def test_the_check_route_says_a_table_note_holds_no_row_or_line_to_check(self):
+        dictation = self.table()
+        for line in [line for line in self.payload(dictation)['lines'] if line['kind'] == 'row']:
+            self.act(dictation, {'op': 'delete_item', 'item': line['item']})
+        payload = self.payload(dictation)
+        self.assertEqual(self.said(self.post(dictation, 'check-lines', {'draft': payload['draft']})),
+                         (409, 'nothing_to_check', 'This note holds no table row or line to check.'))
+
+    def test_the_loops_words_for_a_table_notes_check_name_its_rows(self):
+        from django.test import override_settings
+
+        from tests import dictation_line_check as lc
+        with override_settings(NOTE_MODE='disabled'):
+            dictation = self.table()
+            payload = self.payload(dictation)
+            self.post(dictation, 'check-lines', {'draft': payload['draft']})
+            self.assertEqual(lc.run_queued(dictation, store=False), dm.DictationJob.FAILED)
+        self.assertEqual(dm.DictationJob.objects.get(kind=dm.DictationJob.CHECK_LINES).error,
+                         'The lines and table rows were not checked: checking is unavailable for this dictation; nothing '
+                         'was sent.')
+
+
+class TheContractSaysTheTableNotesCheckWordsTests(SimpleTestCase):
+    """D784: the two Discard sentences of a table note's check are the contract's, beside 4.2's."""
+
+    def test_the_contracts_sentences_are_the_servers(self):
+        from dictation import views
+        from tests.test_dictation_api import CONTRACT, contract_route
+        for name in ('discard_while_checking_rows', 'discard_while_check_sends_rows'):
+            with self.subTest(name=name):
+                self.assertEqual(CONTRACT['sentences'][name], views.SENTENCES[name])
+                self.assertIn([409, name], contract_route('discard')['refusals'])
+        self.assertEqual(views.SENTENCES['discard_while_checking'],
+                         'The lines you chose are being checked. You can discard it when this ends.', '4.2\'s, kept')

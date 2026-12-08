@@ -85,6 +85,20 @@ const CHECK_LOST_LIMIT_TEXT = 'If the check has not ended within 15 minutes, you
 // it stands (a restart's sweep, a check that could not run, the note changed elsewhere meanwhile) is told so
 const SERVICE_WAIT_TEXT = 'Waiting for the dictation service.';
 const CHECK_ENDED_TEXT = 'The lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.';
+// D784 (the lead's, in B1's repair): the check reads a table note's rows too (BP-10), so each sentence above says so for
+// a note whose template has a table - worded as the server's and the contract's; a note without one reads as before
+const CHECK_ROWS = {
+  [CHECKING_TEXT]: 'Checking the table rows and any lines you chose against your dictation…',
+  [CHECK_NOTE_TEXT]: 'Sign first checks the table rows and any lines you chose against your dictation.',
+  [CHECK_QUEUED_TEXT]: 'Waiting for the dictation service to check the table rows and any lines you chose.',
+  [CHECK_LIMIT_TEXT]: 'If they are not checked within 22 minutes, you confirm each row and line yourself.',
+  [CHECK_SILENT_LIMIT_TEXT]: 'If they are not checked within 2 minutes, you confirm each row and line yourself.',
+  [CHECK_LOST_LIMIT_TEXT]: 'If the check has not ended within 15 minutes, you confirm each row and line yourself.',
+  [CHECK_ENDED_TEXT]: 'The table rows and any lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.',
+};
+function checkWords(review, words) {
+  return items(review?.sections).some(section => section.shape === 'table') ? CHECK_ROWS[words] || words : words;
+}
 const CHOSEN_TEXT = 'Your one-click line';
 const MOVE_FIRST_TEXT = 'Move words to another column of this row. The first word to move:';
 const MOVE_LAST_TEXT = 'The last word to move:';
@@ -2044,7 +2058,8 @@ function checkWaitView(detail) {
   const waits = checkWaits(detail);
   const silent = serviceSilent(detail);
   const limit = waits ? (silent ? CHECK_SILENT_LIMIT_TEXT : CHECK_LIMIT_TEXT) : silent ? CHECK_LOST_LIMIT_TEXT : '';
-  const words = [silent ? (waits ? PAUSED_TEXT : SERVICE_WAIT_TEXT) : waits ? CHECK_QUEUED_TEXT : '', limit].filter(Boolean);
+  const words = [silent ? (waits ? PAUSED_TEXT : SERVICE_WAIT_TEXT) : waits ? CHECK_QUEUED_TEXT : '', limit].filter(Boolean)
+    .map(each => checkWords(detail?.review, each));
   return words.length ? `<p class="note" id="checkWaits">${escapeHtml(words.join(' '))}</p>` : '';
 }
 
@@ -2086,8 +2101,8 @@ function noteView(shell, detail, page_) {
       + `<ul>${items(review.items).map(item => itemView(item, page_.editing, writeAgainButtons(shell, detail))).join('')}</ul></section>` : '')
     + factsView(review, page_.editing)
     + beforeSignView(review, count)
-    + (check === 'checking' ? `<p class="checking" id="lineCheck" role="status">${escapeHtml(CHECKING_TEXT)}</p>` + checkWaitView(detail)
-      : check === 'needed' && count.signable ? `<p class="note" id="lineCheck">${escapeHtml(CHECK_NOTE_TEXT)}</p>` : '')
+    + (check === 'checking' ? `<p class="checking" id="lineCheck" role="status">${escapeHtml(checkWords(review, CHECKING_TEXT))}</p>` + checkWaitView(detail)
+      : check === 'needed' && count.signable ? `<p class="note" id="lineCheck">${escapeHtml(checkWords(review, CHECK_NOTE_TEXT))}</p>` : '')
     + '<p class="form-error" id="noteError" role="alert" hidden></p>'
     // D619 (5): while the check is out he may go to his dictations (as the status screens offer it), and nothing waits on him
     + `<div class="actions">${check === 'checking' ? '<button type="button" class="button" data-action="list">Your dictations</button>' : ''}`
@@ -3352,7 +3367,7 @@ function showNote(detail) {
   page.checkSaid = null;
   const asked = page.lineCheck;
   page.lineCheck = null;
-  if (asked && asked.nav === page.nav && asked.id === detail.id && check === 'needed') showError('noteError', CHECK_ENDED_TEXT);
+  if (asked && asked.nav === page.nav && asked.id === detail.id && check === 'needed') showError('noteError', checkWords(detail.review, CHECK_ENDED_TEXT));
   // D619 (3): the Sign box opens only as the result of his own Sign press - still pending (no act of his since: onClick
   // cancels it), over the very drawing it was pressed on, with nothing else open or pending: no box open (Discard's, the
   // Sign box itself, the idle warning: each read from the box itself, which Escape closes without a click - the attack's
@@ -3375,7 +3390,7 @@ async function noteAct(op, { fromBox = false } = {}) {
     return;
   }
   if (lineCheckOf(page.dictation?.review) === 'checking') {  // D609: read only while the check is out, and said
-    showError('noteError', CHECKING_TEXT);
+    showError('noteError', checkWords(page.dictation?.review, CHECKING_TEXT));
     return;
   }
   // an act in flight: Sign waits for its answer AND its redraw (ID-1, PAGE-2; SG-1: a box still drawn meanwhile - its
@@ -3568,7 +3583,7 @@ async function signNote() {
   // D609: Sign's first step - the lines he chose by one click are checked against his dictation; its end opens the box
   const check = lineCheckOf(review);
   if (check === 'checking') {
-    showError('noteError', CHECKING_TEXT);
+    showError('noteError', checkWords(page.dictation?.review, CHECKING_TEXT));
     return;
   }
   if (check === 'needed') {
@@ -4048,6 +4063,8 @@ if (typeof module === 'object' && module.exports) {
     finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, ownType,
     // lane B's B1, step T8 (BUILD-PLAN 3.7): a table section's rows drawn as one table, and read back from it
     rowText, drawnLines, tableView, noteLinesView, cellPlace, lineSentences, rowHeld,
+    // B1's repair (REPAIR-B1.md): D784's words for a table note
+    checkWords, CHECK_ROWS,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

@@ -31,7 +31,7 @@ from studio import models as house_models
 from .. import access, library
 from .. import models as dm
 from . import checks
-from .schema import field
+from .schema import STORED_SCHEMA_TABLES, field
 
 log = logging.getLogger(__name__)
 REVIEW_SCHEMA = 'dictation-review@1'
@@ -56,6 +56,14 @@ class Loaded:
 def live_draft(dictation):
     """The dictation's live draft: the newest not replaced by "Write it again", or None."""
     return dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id').first()
+
+
+def table_note(dictation) -> bool:
+    """Whether the dictation's live draft is a table template's (note-answer@2), whose check reads its rows too: the
+    check's sentences say so (D784, the lead's, in B1's repair); every other note's read as before."""
+    stored_as = (dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id')
+                 .values_list('answer__schema', flat=True).first())
+    return stored_as == STORED_SCHEMA_TABLES
 
 
 def template_record(template_id, version):
