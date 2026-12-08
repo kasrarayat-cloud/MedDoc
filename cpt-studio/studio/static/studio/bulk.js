@@ -87,6 +87,9 @@
   // one batch at a time a person until it finishes (the owner's D636): the one fixed sentence, in the status place's
   // line of its own, while the person's batch is still read or coded - choosing and uploading out of use meanwhile
   const RUNNING_TEXT = 'The next batch can be uploaded once yours is read and coded.';  // R10-PAGE-4: as short as the others
+  // the page's own batch, or the one it keeps, a file of it uploaded, waiting for another batch of the person's (R11-PAGE-3)
+  const OWN_WAIT_TEXT = 'This batch goes on once your other batch is read and coded.';
+  const waitText = m => ([...m.entries, ...(m.restored?.files.values() || [])].some(item => item.status === 'uploaded') ? OWN_WAIT_TEXT : RUNNING_TEXT);
   const NOT_ATTESTED = 'Confirm that the documents are synthetic first.';
   const NONE_CHOSEN = 'Choose the PDF files to upload first.';
   const ALREADY_TEXT = 'Already uploaded in this batch.';
@@ -536,7 +539,7 @@
     const all = [...record.files.values()];
     const uploaded = all.filter(item => item.status === 'uploaded').length;
     return `An upload of ${all.length} file${all.length === 1 ? '' : 's'} stopped before every file was sent: ${uploaded} `
-      + `${uploaded === 1 ? 'was' : 'were'} uploaded. Choose the same files again to go on with it: the files already uploaded are not sent again.`;
+      + `${uploaded === 1 ? 'was' : 'were'} uploaded. Choose the same files again to go on with it once no other batch of yours is being read or coded: the files already uploaded are not sent again.`;
   }
 
   function chooserMarkup(ui) {
@@ -838,7 +841,8 @@
       const again = key && typeof el.querySelector === 'function' ? el.querySelector(key) : null;
       // put back where it was, the page never scrolled to it (D612's first principle: every focus() of the page's own)
       if (again && typeof again.focus === 'function') again.focus({ preventScroll: true });
-      else state.lost = { part: text(el.id), key };
+      // a control drawn out of use takes no focus: led on (R11-PAGE-2)
+      if (!again || active() !== again) state.lost = { part: text(el.id), key };
     }
 
     // The focus led on after the person's own act took away the control that had it (REFUTE-4's R4-PAGE-6): the control
@@ -1005,7 +1009,7 @@
       const card = find('#bulkGoing');
       const unseen = goingShown(m).some(item => !card?.querySelector?.(`[data-going="${item.batch}"]`));
       return (m.otherPractice ? (m.entries.length ? OTHER_PRACTICE_BUSY : OTHER_PRACTICE) : '') || m.listError || (unseen ? GOING_NEW : '')
-        || (m.running ? RUNNING_TEXT : '');
+        || (m.running ? (gated(m) ? waitText(m) : RUNNING_TEXT) : '');
     }
 
     // A read's words, in places whose size never changes (D626 (A), D629 (11)): each file's state in its row (its words
@@ -1165,7 +1169,7 @@
       if (gated(m)) {  // R10-PAGE-1, R10-PAGE-2: each named with why, and said
         m.refused = Array.from(list || [], file => ({ name: text(file?.name) || 'file', why: STOP_WHY.batch_running }));
         draw('top');
-        say(m, m.refused.length ? notTakenText(m.refused.length) : RUNNING_TEXT);
+        say(m, m.refused.length ? notTakenText(m.refused.length) : waitText(m));
         return;
       }
       const picked = pickFiles(list, m.insurance, random);
@@ -1211,7 +1215,7 @@
     function upload() {
       const m = ui();
       if (state.act || m.busy) return undefined;
-      if (gated(m)) { say(m, RUNNING_TEXT); return undefined; }  // R10-PAGE-2: said, never lost
+      if (gated(m)) { say(m, waitText(m)); return undefined; }  // R10-PAGE-2: said, never lost
       // its refusals said in the status place, as every act's are (D626 (B); REFUTE-7's R7-PAGE-6)
       if (!m.entries.length) { say(m, NONE_CHOSEN); return undefined; }
       if (!m.attested) { say(m, NOT_ATTESTED); return undefined; }
@@ -1302,7 +1306,7 @@
     function retry() {
       const m = ui();
       if (m.busy || state.act) return undefined;
-      if (!batchUse(m, 'retry')) { if (gated(m)) say(m, RUNNING_TEXT); return undefined; }  // R10-PAGE-2
+      if (!batchUse(m, 'retry')) { if (gated(m)) say(m, waitText(m)); return undefined; }  // R10-PAGE-2
       m.stopReason = '';
       for (const entry of m.entries) if (entry.status === 'not_uploaded') { entry.status = 'waiting'; entry.why = ''; }
       return upload();
@@ -1312,7 +1316,7 @@
     function uploadAgain() {
       const m = ui();
       if (m.busy || state.act) return undefined;
-      if (!batchUse(m, 'again')) { if (gated(m)) say(m, RUNNING_TEXT); return undefined; }  // R10-PAGE-2
+      if (!batchUse(m, 'again')) { if (gated(m)) say(m, waitText(m)); return undefined; }  // R10-PAGE-2
       for (const entry of m.entries) {
         if (entry.status === 'refused' && entry.earlier) Object.assign(entry, { status: 'waiting', why: '', earlier: '', again: true });
       }
@@ -1598,7 +1602,7 @@
       actionsMarkup, batchUse, BATCH_BUTTONS, restoredText, chooserMarkup, missingMarkup, settingsMarkup, viewMarkup, readResults,
       confirmedText, billingText, controlKey, createBulk, isRegistry, freshUi, cardMarkup, sourceMarkup, fileStops,
       VIEW, VIEW_TITLE, UPLOAD_URL, LIST_URL, DATES_URL, KEPT_FILES, MAX_BYTES, POLL_MS, PACE_MS, STORE_KEY, STORE_MS,
-      REASONS, NOT_READ_TEXT, PDF_ONLY, TOO_LARGE, tooManyText, LIMIT_UNKNOWN, RUNNING_TEXT, introText, INTRO, EMPTY, STOP_WHY, EARLIER_WHY, STOPPING_TEXT, ALREADY_TEXT,
+      REASONS, NOT_READ_TEXT, PDF_ONLY, TOO_LARGE, tooManyText, LIMIT_UNKNOWN, RUNNING_TEXT, OWN_WAIT_TEXT, introText, INTRO, EMPTY, STOP_WHY, EARLIER_WHY, STOPPING_TEXT, ALREADY_TEXT,
       READ_ONLY, NOT_ATTESTED, NONE_CHOSEN, FORGET_TEXT, SHOW_TEXT, AGAIN_TEXT, STOP_READS_TEXT, LIST_OFFLINE,
       LIST_FAILED, NEWS_OUTDATED, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT, NOT_MATCHED_TEXT, AGAIN_NOTE,
       CHECK_NOTE, SOURCES, READS, topMarkup, topParts, toSend, goingMarkup, goingName, goingCounts, RESULT_WORDS, ACT_MS,

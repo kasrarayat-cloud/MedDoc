@@ -3239,3 +3239,78 @@ test('R10-CARD-5, restated for one batch at a time: a file held for a paused rea
   const { card } = cardView(() => ({ status: 200, body: { results: [] } }), cardDoc({}, { reason: 'hold', again: false }));
   assert.ok(card().text.includes('This date is read again by itself once reading dates resumes and no other batch of its uploader\'s is being read or coded, and coding starts if the readings settle it; you can give it now, or choose not to code the file.'), card().text);
 });
+
+test('R11-PAGE-2: files chosen while another batch of the person\'s runs, the focus on the chooser - drawn again out of use - lead it on to the part\'s heading, never the page\'s body', async () => {
+  let running = null;
+  const { doc, page } = liveView(path => (path === bulk.UPLOAD_URL ? { status: 201, body: { id: ID(1) } }
+    : { status: 200, body: { ...listOf([]).body, running } }));
+  await page.renderView(doc.slot);
+  const input = doc.slot.querySelector('#bulkFiles');
+  doc.active = input;  // the keyboard on the chooser, or its dialog open
+  running = { batch: BATCH(95), since: '2026-12-08T01:00:00Z', files: 1, reading: 1, coding: 0, held: 0, total: 1, workspace: WORKSPACE, practice: '' };
+  await page.refresh(true);  // another batch of the person's runs: the chooser kept in use under the focus (R7-PAGE-8)
+  assert.equal(input.disabled, false, 'control: kept in use under the focus');
+  // a browser gives no focus to a control out of use: its focus() leaves the focus where it was
+  const proto = Object.getPrototypeOf(input);
+  const real = proto.focus;
+  proto.focus = function focusInUse(options) { return this.disabled ? undefined : real.call(this, options); };
+  try {
+    page.chooseFiles([file('visit-1.pdf'), file('visit-2.pdf')]);
+  } finally {
+    proto.focus = real;
+  }
+  assert.equal(doc.slot.querySelector('#bulkFiles').disabled, true, 'control: the chooser drawn again out of use');
+  assert.deepEqual(doc.slot.querySelectorAll('#bulkMissing li').map(li => li.text).length, 2, 'control: the files named with why');
+  assert.equal(doc.active?.isConnected, true, 'the focus left on an element no longer on the page (the page\'s body)');
+  assert.equal(doc.active?.attrs?.id, 'bulkChooseTitle');
+});
+
+test('R11-PAGE-3: a kept batch, or the page\'s own batch\'s rest, waiting while another batch of the person\'s runs is said so - never "the next batch", never told to choose files it cannot - and a new batch is still "the next batch"', async () => {
+  const OWN_WAIT = 'This batch goes on once your other batch is read and coded.';  // written out: a tree without it fails on what it says
+  assert.ok(OWN_WAIT.length <= bulk.RUNNING_TEXT.length, 'a sentence longer than the news line\'s others (R10-PAGE-4)');
+  const record = { files: new Map([['h1', { status: 'uploaded' }], ['h2', { status: 'pending' }], ['h3', { status: 'pending' }]]) };
+  assert.equal(bulk.restoredText(record), 'An upload of 3 files stopped before every file was sent: 1 was uploaded. Choose the same files again to go on with it once no other batch of yours is being read or coded: the files already uploaded are not sent again.');
+  // the page's own batch: its rest not uploaded (nginx's 429), then another batch of the person's runs
+  let n = 0;
+  let running = null;
+  const other = { batch: BATCH(94), since: '2026-12-08T01:00:00Z', files: 1, reading: 1, coding: 0, held: 0, total: 1, workspace: WORKSPACE, practice: '' };
+  const { doc, reg, page } = liveView(path => {
+    if (path === bulk.UPLOAD_URL) { n += 1; return n === 2 ? { status: 429, body: null } : { status: 201, body: { id: ID(n) } }; }
+    if (path.startsWith(`${bulk.LIST_URL}?batch=`)) return listOf([reading(1)]);
+    return { status: 200, body: { ...listOf([]).body, running } };
+  });
+  await page.renderView(doc.slot);
+  page.chooseFiles([file('1.pdf'), file('2.pdf')]);
+  page.state.ui.attested = true;
+  await page.upload();
+  running = other;
+  await page.refresh(true);
+  assert.equal(doc.slot.querySelector('#bulkNews').text, OWN_WAIT);
+  await page.retry();  // Try again kept in use under the focus, pressed
+  assert.equal(said(doc), OWN_WAIT, 'the page\'s own files were named the next batch');
+  assert.equal(reg.calls.filter(call => call.path === bulk.UPLOAD_URL).length, 2);
+  // a batch this tab kept: the same, from its first draw
+  const store = tabStore();
+  const session = () => ({ can_review: true, workspace: { id: WORKSPACE }, user: { id: PERSON_A1 } });
+  store.set(keyOf(PERSON_A1), JSON.stringify({ v: 1, user: PERSON_A1, practice: WORKSPACE, batch: BATCH(93), at: Date.now(),
+    files: [{ h: '00000000000001', key: ID(91), status: 'uploaded', id: ID(1), insurance: 'unknown' },
+      { h: '00000000000002', key: ID(92), status: 'pending', id: '', insurance: 'unknown' }] }));
+  const kept = liveView(() => ({ status: 200, body: { ...listOf([]).body, running: other } }), { store, session });
+  await kept.page.renderView(kept.doc.slot);
+  assert.ok(kept.doc.slot.querySelector('.bulk-restored'), 'control: the kept batch offered');
+  assert.equal(kept.doc.slot.querySelector('#bulkFiles').disabled, true, 'control: the chooser out of use');
+  assert.equal(kept.doc.slot.querySelector('#bulkNews').text, OWN_WAIT);
+  // a new batch's files chosen while another runs: the next batch
+  const fresh = liveView(() => ({ status: 200, body: { ...listOf([]).body, running: other } }));
+  await fresh.page.renderView(fresh.doc.slot);
+  assert.equal(fresh.doc.slot.querySelector('#bulkNews').text, bulk.RUNNING_TEXT);
+});
+
+test('R11-CARD-2 and R11-PAGE-4 (static): every room a read writes in is counted in lines, never in em, so it grows with the text; the drop zone out of use keeps its look at rest under the pointer and a drag', () => {
+  const css = fs.readFileSync(require.resolve('../../studio/static/studio/bulk.css'), 'utf8');
+  assert.deepEqual(css.match(/min-height:\s*[\d.]+em\b/g) || [], [], 'a room counted in em: Chrome\'s minimum font size outgrows it');
+  assert.ok((css.match(/min-height:\s*\d+lh\b/g) || []).length >= 18, 'control: the rooms are there, in lines');
+  const rule = /\.bulk-drop:has\(input:disabled\)\s*\{([^}]*)\}/.exec(css)?.[1] || '';
+  assert.match(rule, /border-color:\s*var\(--edge, #b8c0b3\)/, 'out of use, it lights up under the pointer (styles.css .drop-zone:hover)');
+  assert.match(rule, /background:\s*var\(--paper, #fff\)/, 'out of use, it takes the drop-here look (styles.css .drop-zone.dragover)');
+});

@@ -184,6 +184,9 @@ NAMED_TESTS = (
     # refutation 11 (the lead's D652): the card's rules (1) and (3), the held words, the page's LOWs
     "R11-CARD-1 (D652 (1)): a card's act in flight keeps the card out of use wherever the page draws it anew - a route away and back - its words with it; its answer is said there, and no second act is sent beside it",
     "R11S-2 (D652 (3)): a card drawn anew carries only what the person typed or picked - never the reading's date its box was filled with - so the next press sends what the card shows",
+    "R11-PAGE-2: files chosen while another batch of the person's runs, the focus on the chooser - drawn again out of use - lead it on to the part's heading, never the page's body",
+    'R11-PAGE-3: a kept batch, or the page\'s own batch\'s rest, waiting while another batch of the person\'s runs is said so - never "the next batch", never told to choose files it cannot - and a new batch is still "the next batch"',
+    'R11-CARD-2 and R11-PAGE-4 (static): every room a read writes in is counted in lines, never in em, so it grows with the text; the drop zone out of use keeps its look at rest under the pointer and a drag',
 )
 
 
