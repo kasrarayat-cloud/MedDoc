@@ -345,6 +345,94 @@ class WhatIsRecordedTests(DriverCase):
         self.assertEqual(driver.segments_of('A 6.5 mm polyp.'), ['A 6.5 mm polyp.'])
 
 
+# lane B's B1, T12: a table template's answer (vein.duplex@3, format @4) - its rows in `tables`, each cell one run of a
+# segment with its sources, every word of a row in one of its cells (BP-5) - on a synthetic text of four segments
+TABLE_TEXT = ('Venous duplex of the right leg. Great saphenous vein at the junction six millimeters with reflux. '
+              'Um, mid thigh five millimeters no reflux. Perforator at the mid calf three millimeters.')
+
+
+def cell(column, segment, words):
+    return {'column': column, 'text': words, 'sources': [{'segment': segment, 'words': words}]}
+
+
+def table_answer_for(**changes):
+    """The synthetic table answer for TABLE_TEXT: S1 a sentence of Study, S2 and S3 two Superficial veins rows (S3's
+    filler set aside), S4 a Perforator veins row of two cells; ``changes`` replacing its keys."""
+    answer = {'template_fit': {'fits': True, 'better_template': '', 'why': ''},
+              'sections': [{'section': 'study', 'items': [{'sentences': [
+                  {'text': 'Venous duplex of the right leg.', 'sources': [{'segment': 'S1', 'words': ''}]}]}]}],
+              'facts': [{'fact': 'legs', 'item': 0, 'status': 'dictated',
+                         'sources': [{'segment': 'S1', 'words': 'right leg.'}], 'missing': ''},
+                        {'fact': 'extent', 'item': 0, 'status': 'not_dictated', 'sources': [], 'missing': 'not said'}],
+              'set_aside': [{'segment': 'S3', 'words': 'Um,', 'why': 'filler', 'kept_as': []}],
+              'tables': {
+                  'superficial': {'rows': [
+                      {'cells': [cell('vein', 'S2', 'Great saphenous vein at the junction'),
+                                 cell('diameter', 'S2', 'six millimeters'), cell('reflux', 'S2', 'with reflux.')]},
+                      {'cells': [cell('vein', 'S3', 'mid thigh'), cell('diameter', 'S3', 'five millimeters'),
+                                 cell('reflux', 'S3', 'no reflux.')]}]},
+                  'perforators': {'rows': [
+                      {'cells': [cell('perforator', 'S4', 'Perforator at the mid calf'),
+                                 cell('diameter', 'S4', 'three millimeters.')]}]}}}
+    answer.update(changes)
+    return answer
+
+
+class TheCellsAreCountedTests(unittest.TestCase):
+    """Lane B's B1, T12 (BUILD-PLAN 5.1): a table template's answer is measured with its cells - each cell's sources
+    claimed as a sentence's are (so a word in a cell is neither unclaimed nor, once, claimed twice), a table holding a
+    row fills its section (no gap), and its rows and cells counted - counts only, never a word."""
+
+    def setUp(self):
+        library, _, _, _ = driver._product()
+        self.template = library.load('vein.duplex', 3)
+        self.segments = driver.segments_of(TABLE_TEXT)
+        self.script = {'length': 'short', 'fit': {'fits': True, 'better_template': ''}}
+
+    def measured(self, answer):
+        return driver.measures(answer, self.segments, self.template, self.script, {'short': 4, 'realistic': 12})
+
+    def test_a_table_answers_cells_are_claimed_counted_and_fill_their_sections(self):
+        self.assertEqual(len(self.segments), 4)
+        row = self.measured(table_answer_for())
+        self.assertEqual(row['accounting'], {'unlocated_sources': 0, 'unclaimed_words': 0, 'claimed_twice': 0})
+        self.assertEqual(row['tables'], {'rows': 3, 'cells': 8})
+        # of the six required sections, Study (a sentence) and Superficial veins (two rows) are filled
+        self.assertEqual(row['gaps'], 4)
+        self.assertEqual(row['words'], 30)
+        self.assertEqual(row['must_act']['total'], 1)  # the filler
+        for text in ('saphenous', 'millimeters', 'junction'):
+            self.assertNotIn(text, json.dumps(row))  # counts and ids only
+
+    def test_each_rule_reads_the_cells(self):
+        # a cell whose words its segment does not hold is unlocated; a word in no cell is unclaimed; a word in two
+        # cells is claimed twice; a table with no row fills nothing
+        unlocated = table_answer_for()
+        unlocated['tables']['superficial']['rows'][0]['cells'][1] = cell('diameter', 'S2', 'seven millimeters')
+        self.assertEqual(self.measured(unlocated)['accounting'], {'unlocated_sources': 1, 'unclaimed_words': 2,
+                                                                   'claimed_twice': 0})
+        dropped = table_answer_for()
+        del dropped['tables']['perforators']['rows'][0]['cells'][1]  # "three millimeters." in no cell
+        self.assertEqual(self.measured(dropped)['accounting']['unclaimed_words'], 2)
+        self.assertEqual(self.measured(dropped)['tables'], {'rows': 3, 'cells': 7})
+        twice = table_answer_for()  # "six millimeters" in a second cell too, of another row
+        twice['tables']['perforators']['rows'][0]['cells'].append(cell('reflux', 'S2', 'six millimeters'))
+        self.assertEqual(self.measured(twice)['accounting']['claimed_twice'], 2)
+        empty = table_answer_for(tables={'superficial': {'rows': []}, 'perforators': {'rows': []}})
+        measured = self.measured(empty)
+        self.assertEqual((measured['gaps'], measured['tables']), (5, {'rows': 0, 'cells': 0}))
+
+    def test_an_answer_without_tables_is_measured_as_before(self):
+        # the control: a four-key answer's measures name no `tables` (every ledger row of a note without a table keeps
+        # its keys), and its table sections' words are simply unclaimed
+        plain = table_answer_for()
+        del plain['tables']
+        measured = self.measured(plain)
+        self.assertNotIn('tables', measured)
+        self.assertEqual(measured['accounting']['unclaimed_words'], 23)  # S2 and S4 whole, S3 but its filler
+        self.assertEqual(measured['gaps'], 5)
+
+
 class NothingImportsTheHarnessTests(unittest.TestCase):
     def test_no_module_under_dictation_or_studio_imports_it(self):
         found = []

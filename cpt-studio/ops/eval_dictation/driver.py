@@ -22,10 +22,11 @@ worst case within the note reserve, or nothing is sent, so the reserve stays a t
 note whose send was made is a ledger row, whatever its outcome, and a step with any ledger row is not run again.
 
 **What is recorded**, in the run folder: `ledger.jsonl`, one row per send (ids, counts, money, times, the fit answer and
-its expectation, the must-act entries by reason, the flags, the gaps, the accounting failures; never a transcript word,
-an answer's text or a key), `answers/<request sha256>.json` (each answer as its final message, which
-dictation.note.request.ReplayNoteWriter reads, so every regression replays free), and `reads.json` (each step's read:
-passed or not, by whom, when, and the sha256 of the reader's note file).
+its expectation, the must-act entries by reason, the flags, the gaps, the accounting failures, a table template's rows
+and cells (lane B's B1: each cell read as the sentence it is); never a transcript word, an answer's text or a key),
+`answers/<request sha256>.json` (each answer as its final message, which dictation.note.request.ReplayNoteWriter
+reads, so every regression replays free), and `reads.json` (each step's read: passed or not, by whom, when, and the
+sha256 of the reader's note file).
 
 The money is priced by the product's own studio.fable.pricing (cost_usd of the reported usage; a send whose cost cannot
 be priced counts at its reserve). The key file is read by the coder's own loader only when a note is counted or sent,
@@ -286,9 +287,13 @@ def _key(word: str) -> str:
 def measures(answer, segments, template, script: dict, pass_line: dict) -> dict:
     """What one answer shows, as counts (REV5 5.4's measures): the fit answer and whether it is the expected one; the
     must-act entries (V1-D-20: each set-aside entry) by reason and against the pass line; the flags (facts answered
-    partly or not dictated); the gaps (required sections with no sentence); the accounting failures (sources not found
-    as one run in their segment, words claimed by nothing or twice: SPEC 3.6's N2 and N6, read on their own here).
-    A person still reads the note against its script; nothing here passes or fails a pair."""
+    partly or not dictated); the gaps (required sections with no sentence, or for a table no row); the accounting
+    failures (sources not found as one run in their segment, words claimed by nothing or twice: SPEC 3.6's N2 and N6,
+    read on their own here). A table template's answer (lane B's B1, T12: its `tables`, BUILD-PLAN 3.3) is read with
+    its cells - a cell is a sentence (BP-2): its sources claimed as a sentence's are, a table holding a row fills its
+    section - and its rows and cells are counted (`tables`, only for an answer that holds `tables`, so every other
+    answer's measures keep their keys). A person still reads the note against its script; nothing here passes or
+    fails a pair."""
     keys = {f'S{number}': [_key(word) for word in text.split()] for number, text in enumerate(segments, 1)}
     claims, unlocated = {}, 0
 
@@ -322,6 +327,17 @@ def measures(answer, segments, template, script: dict, pass_line: dict) -> dict:
                 for source in sentence.get('sources', []) if isinstance(sentence, dict) else []:
                     place(source, True)
                 filled.add(section.get('section'))
+    tables = answer.get('tables') if isinstance(answer.get('tables'), dict) else None
+    rows = cells = 0
+    for key, table in (tables or {}).items():
+        for row in table.get('rows', []) if isinstance(table, dict) and isinstance(table.get('rows'), list) else []:
+            rows += 1
+            for each in row.get('cells', []) if isinstance(row, dict) and isinstance(row.get('cells'), list) else []:
+                cells += 1
+                sources = each.get('sources') if isinstance(each, dict) else None
+                for source in sources if isinstance(sources, list) else []:
+                    place(source, True)
+            filled.add(key)
     by_reason = {reason: 0 for reason in SET_ASIDE_REASONS}
     for entry in answer.get('set_aside', []) if isinstance(answer.get('set_aside'), list) else []:
         if isinstance(entry, dict):
@@ -339,6 +355,7 @@ def measures(answer, segments, template, script: dict, pass_line: dict) -> dict:
     expected = script['fit']
     must_act = sum(by_reason.values())
     line = pass_line[script['length']]
+    counted = {} if tables is None else {'tables': {'rows': rows, 'cells': cells}}
     return {
         'fit': {'fits': fit.get('fits'), 'better_template': fit.get('better_template')},
         'fit_expected': dict(expected),
@@ -351,6 +368,7 @@ def measures(answer, segments, template, script: dict, pass_line: dict) -> dict:
                        'unclaimed_words': sum(1 for position in every if position not in claims),
                        'claimed_twice': sum(1 for count in claims.values() if count > 1)},
         'words': len(every),
+        **counted,
     }
 
 
