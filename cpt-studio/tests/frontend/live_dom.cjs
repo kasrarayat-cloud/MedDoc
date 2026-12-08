@@ -2,7 +2,7 @@
 // A small live DOM for the bulk page's tests (tests/frontend/bulk.test.cjs): markup parsed by mini_dom.cjs into elements
 // that can be drawn again (innerHTML), queried (querySelector and querySelectorAll, with mini_dom's selectors), changed
 // as a person changes them (value, checked, disabled), focused, and asked where they stand - the parts of the browser
-// bulk.js uses. Not a browser: no events of its own and no layout; a test fires the page's handlers as the browser
+// bulk.js uses - and app.js's own draws of the document page beside it (repair 13). Not a browser: no events of its own and no layout; a test fires the page's handlers as the browser
 // would, and gives an element's place on the screen itself (``layout``) where it measures one. Every innerHTML written
 // is recorded (``doc.writes``: the element's id, or its tag), so a test reads which parts of the view were drawn again.
 const { dom, El, selectorSteps, matchSteps, VOID } = require('./mini_dom.cjs');
@@ -42,6 +42,10 @@ class LiveEl extends El {
   hasAttribute(name) { return Object.hasOwn(this.attrs, name); }
 
   setAttribute(name, value) { this.attrs[name] = String(value); }
+
+  removeAttribute(name) { delete this.attrs[name]; }
+
+  toggleAttribute(name, on) { if (on ?? !this.hasAttribute(name)) this.attrs[name] = ''; else delete this.attrs[name]; }
 
   get id() { return this.attrs.id || ''; }
 

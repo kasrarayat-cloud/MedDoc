@@ -12173,3 +12173,73 @@ test('REPAIR-1 (STATES-6): a viewer reads that documents were stopped, never an 
     }
   });
 });
+
+// --- refutation 13 (the multi-lens workflow on f07b41dc8): R13-CARD-1 - D637 enforced where reads are applied
+// (loadDocument): beside a part's kept element any of whose controls is in use, no read draws the page, the card's own
+// act's neither (its act keeps them out of use until its read has drawn: bulk.js); and R13-PAGE-2 - the card's own read,
+// overtaken by a newer read told to the part (a poll on the tab's return), was dropped as older and the page never drew
+// the document as it stood: it draws what that newer read found. Every path that draws the card, typed across, is
+// tests/frontend/bulk.test.cjs's R13-CARD-1 test (the real app.js and bulk.js on one live page).
+test('R13-CARD-1 (D637) and R13-PAGE-2: beside a kept element whose controls are in use no read draws, the card\'s own act\'s neither, forced or not - told to the parts; out of use its own act\'s read draws, and one overtaken by a newer read told to the parts draws what that read found', async () => {
+  const keptWith = () => fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (selector === '[data-keep]' ? fakeElement() : null) });
+  // the kept element's controls, as the page finds them (app.js's $$): one in use, or every one out of use
+  const controls = disabled => {
+    global.document.querySelectorAll = selector => (/^#reviewColumn \[data-keep\] (input|button)$/.test(selector) ? [fakeElement({ disabled })] : []);
+  };
+  for (const [how, disabled, draws] of [['registry', false, false], ['registry-forced', false, false], ['registry', true, true],
+    ['registry-forced', true, true]]) {
+    const drawn = { ...fixture('encounter-reading.json'), title: 'Drawn (synthetic)' };
+    const told = [];
+    const column = keptWith();
+    await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+      answers: [{ match: (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`, status: 200, body: { ...drawn, title: 'Read again (synthetic)' } }] }, async () => {
+      app.state.partNews.push((doc, said) => told.push([doc ? doc.title : null, said]));
+      try {
+        controls(disabled);
+        Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 141, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+        await app.registry().refresh(how === 'registry' ? undefined : { force: true });
+        const what = `${how}, controls ${disabled ? 'out of use' : 'in use'}`;
+        if (draws) {
+          assert.notEqual(column.innerHTML, 'THE CARD', `${what}: the card's own act's read drew nothing`);
+        } else {
+          assert.equal(column.innerHTML, 'THE CARD', `${what}: a read drew the page under the typing (D637)`);
+          assert.deepEqual(told, [['Read again (synthetic)', '']], `${what}: the card was not told`);
+        }
+      } finally {
+        app.state.partNews.pop();
+      }
+    });
+  }
+  // R13-PAGE-2: the own read asked, then a poll (the tab shown again) - which answers first, told to the part; the own
+  // read, answering later, draws what the poll found
+  const drawn = { ...fixture('encounter-reading.json'), title: 'Drawn (synthetic)' };
+  const column = keptWith();
+  await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() } }, async () => {
+    let n = 0;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    global.fetch = async url => {
+      n += 1;
+      const mine = n;
+      if (mine === 1) await gate;  // the own read: slow
+      const body = { ...drawn, title: mine === 1 ? 'The own read (synthetic)' : 'The newer read (synthetic)' };
+      return { status: 200, ok: true, redirected: false, url: `http://studio.test${url}`, headers: { get: () => 'application/json' }, json: async () => body };
+    };
+    const told = [];
+    app.state.partNews.push((doc, said) => told.push([doc ? doc.title : null, said]));
+    try {
+      controls(true);
+      Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 142, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+      const own = app.registry().refresh({ force: true });
+      await app.refreshDocument({ poll: true });
+      assert.deepEqual(told, [['The newer read (synthetic)', '']], 'control: the poll is told to the part, drawing nothing');
+      assert.equal(column.innerHTML, 'THE CARD');
+      release();
+      await own;
+      assert.notEqual(column.innerHTML, 'THE CARD', 'the own read, overtaken, drew nothing: the page never shows the document as it stands');
+      assert.equal(app.state.doc.title, 'The newer read (synthetic)', 'the own read drew an older read than the page had');
+    } finally {
+      app.state.partNews.pop();
+    }
+  });
+});

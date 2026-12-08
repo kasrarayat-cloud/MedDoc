@@ -200,6 +200,11 @@ NAMED_TESTS = (
     "R12-PAGE-1 and R12-PAGE-4: a held file's words, in its row and on its card, are true of every held file - read again in its turn once reading resumes, coded if its date is settled - and its row's words are no longer than they were before repair 11 (3 lines at the Large font size)",
     "R12-PAGE-3: the page's own batch with nothing of it left to go on - every file uploaded, stopped by its person, full, its practice closed - is \"the next batch\" while another batch of the person's runs; only a batch that can go on is told it goes on",
     "R12S-3 and R12-PAGE-2: a batch's Stop that did not reach every file still read or coded says so beside what it stopped - the server's own sentence, never \"nothing is running\"",
+    # refutation 13 (repair 13)
+    "R13-CARD-1 (D637, every path that draws the card): typed in the box as each read or draw lands - polls, the own read, the route back, online again, the update notice, another tab, a hold released, a read's end, an export finishing, another document's act, a failure, refused as changed, the own read past its bound - the box, its date and the focus stay as the person left them, and the press sends what was typed",
+    "R13-PAGE-1: a card's act whose answer lands while its card is not shown - the person on another page - is said where they are, its document named: never written into a card no longer on the page alone",
+    "R13-CARD-3: a press on a card whose document waits no more - a held file's reading resumed - reads it again and draws it as it stands: its reading, and that reading's Stop; never the card left in use over a file being read",
+    "R13-PAGE-3 and R13-PAGE-4 (static): a place a read writes keeps the room its longest words need at an 18 or 20 px minimum font - the going batch's counts two lines at every width; the card's news three lines in a card under 380 px wide, and the room the late words take at the press six lines there",
 )
 
 

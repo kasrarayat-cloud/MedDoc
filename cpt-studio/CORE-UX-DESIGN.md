@@ -232,7 +232,10 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   again, Read again (`[data-card=again]`) - each the server's own confirm, leave out or read again (POST
   /api/bulk/dates, its locks, rules, sentences and access), every control of the card out of use until it is answered,
   its outcome said whole in the card's status place (`#needStatus`), the page reading the document again once it moved
-  on. No read of the document takes the card away or changes it (a held file's poll that finds its reading resumed, say):
+  on - a refusal because it waits for no date any more (`not_waiting`: its reading resumed, say) too, so the page shows
+  it as it stands, its reading and that reading's Stop (REFUTE-13's R13-CARD-3); an end landing while the person is on
+  another page is said where they are, its document named (the page's toast: R13-PAGE-1). No read of
+  the document takes the card away or changes it (a held file's poll that finds its reading resumed, say):
   a card in sight is drawn again as it was until the person's own act - the page keeps its element as it is
   (`[data-keep]`), with what is typed in part and the focus (every control of the card has an id) - and a press then
   meets the server's own answer; a page drawn anew draws the document as it stands. While the card is shown the page
@@ -242,9 +245,16 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   R12-CARD-1: a file made on another document, its read no poll, drew the page under the typing); a card's act in flight
   keeps the card out of use, with its words, wherever the page draws it anew (a route away and back) - its box showing
   the date being sent and the person's own date kept, and the room its late words take (REFUTE-12's R12-CARD-2,
-  R12-CARD-3). A card drawn anew carries only what the person typed or picked - never the reading's date its box was
+  R12-CARD-3). While any control of the card is in use - the person may be typing - no read draws the page at all, the
+  card's own act's neither (the lead's D637, enforced where `app.js` applies its reads: REFUTE-13's R13-CARD-1 - the
+  act's own read drew the card anew under a correction's keys); so the card's act keeps its controls out of use until
+  its own read has drawn the document as it stands, or 45 seconds have passed - in use again then, its news saying to
+  reload; a read that lands later is told to it, drawing nothing - and one overtaken by a newer read told to the card
+  draws what that read found (R13-PAGE-2). A card drawn anew carries only what the person typed or picked - never the reading's date its box was
   filled with (D652 (3); R11S-2). Every place a read or a late answer writes in keeps its room in lines (lh), so the room
-  grows with the text at any minimum font size (R11-CARD-2). One document at a time, never a
+  grows with the text at any minimum font size (R11-CARD-2) - each holding its longest words at an 18 or 20 px minimum
+  font where the page's own sweeps reach: a going batch's counts two lines at every width (R13-PAGE-3), a card under
+  380 px wide its news three lines and its late words six (R13-PAGE-4). One document at a time, never a
   list: the documents list filters to them (Need your date). These hooks are drawn
   by `bulk.js` at run time (its markup is run by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not
   part of section 8's contract, which `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.

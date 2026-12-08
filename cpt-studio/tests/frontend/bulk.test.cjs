@@ -3483,3 +3483,471 @@ test('R12S-3 and R12-PAGE-2: a batch\'s Stop that did not reach every file still
   const none = 'Nothing of this batch was stopped, and it takes no more files. 2 of its files are still being read or coded, at a person\'s request on their own pages: stop each there.';
   assert.equal(bulk.outcomeText('stop', new Map(), { results: [{ batch: BATCH(1), outcome: 'refused', reason: 'own_work', error: none }] }), none);
 });
+
+// --- refutation 13 (the multi-lens workflow on f07b41dc8, repair 12's head) and the lead's direction for repair 13 -----
+// R13-CARD-1, the fourth round in a row to find the card changed under the person's typing (R10, R11-CARD-1, R12-CARD-1,
+// and now the card's own act: its controls back in use when its POST was answered, then its own read drew the card anew
+// under the keys - 11/14/2026 typed, a correction's '2' and '4' landing across that read, 2026-04-02 sent as the
+// person's). D637 enforced at one place, where the page applies its reads (app.js loadDocument): while a card is shown
+// and any of its controls is in use, no read draws the page - the card's own act's neither - and the card is told what
+// changed (its news line); the card's act keeps its controls out of use until its own read has drawn it anew, or ACT_MS
+// has passed (in use then, its news saying to reload). ONE test enumerates every path that can draw the card and types in
+// its box as each lands: the real app.js and the real bulk.js on one live page (tests/frontend/live_dom.cjs).
+
+const A = ID(70);
+const C = ID(71);
+const TYPED = '2026-11-14';  // the person's own date over the suggestion
+const MID = '2026-11-02';  // then a correction of the day begun: its first key ('2'), as Chromium's date box holds it
+const DONE = '2026-11-24';  // ... and its second ('4'): the date the person means
+const CHANGED_WORDS = 'It changed since this card was drawn, so nothing was done. Check it again before you act.';
+const NOT_WAITING_WORDS = 'This document is not waiting for its date of service any more. Reload the page.';
+const SUGGESTED = { date: '2026-09-12', quote: 'Seen in clinic 09/12/2026', page: 1, read: 'c', why: 'The visit line names it.' };
+
+// a document as GET /api/encounters/<id> serves it (customer.encounter_json): waiting for its date unless said
+function served(id, { state = 'needs_date', read = {}, progress = {}, ...rest } = {}) {
+  return { id, title: `Synthetic note ${id.slice(-2)}`, created_at: '2026-12-08T07:39:47Z', updated_at: '2026-12-08T07:39:47Z',
+    state, state_label: state === 'needs_date' ? 'Date of service needed' : state === 'reading_date' ? 'Reading the date of service' : 'Processing',
+    permissions: { can_review: true },
+    document: { name: 'note.pdf', media_type: 'application/pdf', size: 1391, kind: 'upload', original_url: `/api/encounters/${id}/original`,
+      view_url: `/api/encounters/${id}/original?view=1`, view_media_type: 'application/pdf', converted: false, view_conversion: null },
+    context: { service_date: null, insurance: 'medicare' },
+    progress: { phase: 'earlier', busy: false, started_at: null, finished_at: null, server_time: '2026-12-08T07:39:47Z',
+      message: 'The date of service could not be read from this note for certain.', can_stop: false, can_resume: false,
+      can_retry: false, error: null, ...progress },
+    round: null, codes: [], diagnoses: [], questions: [], answers: [], notes: [],
+    readiness: { draft: false, approved: false, blockers: ['The date of service must be confirmed first.'] }, reports: [],
+    activity: [{ at: '2026-12-08T07:39:47Z', text: 'Uploaded by Coder1.' }], service_date_corrected: null,
+    date_read: { source: null, quote: null, page: null, reads: [], reason: 'unsure', again: false, checking: false,
+      found: [{ date: '2026-07-11', quote: 'Visit 07/11/2026', read: 'a' }], suggested: SUGGESTED, ...read },
+    can_correct_date: false, ...rest };
+}
+const HELD = { reason: 'hold', suggested: null, found: [] };
+const BUSY = { phase: 'queued', busy: true, can_stop: true, message: 'Held for a paused reading.' };
+const heldDoc = () => served(A, { read: HELD, progress: BUSY });  // the page polls it (busy)
+const readingDoc = () => served(A, { state: 'reading_date', read: { ...HELD, reason: null }, progress: BUSY });
+const codingDoc = date => served(A, { state: 'processing', context: { service_date: date, insurance: 'medicare' },
+  read: { source: 'person', reason: null, found: [], suggested: null }, progress: { ...BUSY, message: 'Coding.' } });
+
+// The page: the real app.js (its reads, its draws, its registry) and the real bulk.js (the card) on one live page;
+// every request answered by ``h.answer`` - or held while a gate the test opened matches it
+async function withCardPage(t, doc, fn) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const saved = { document: global.document, fetch: global.fetch, location: global.location, window: global.window };
+  const kept = ['doc', 'session', 'sessionReadAt', 'route', 'routeSerial', 'docKey', 'viewerKey', 'reads', 'poll', 'outdated',
+    'leaving', 'ack', 'reconnecting', 'exporting', 'making', 'made', 'madeRead', 'saving', 'rereading', 'early'];
+  const before = Object.fromEntries(kept.map(key => [key, app.state[key]]));
+  const lists = { parts: [...app.state.parts], partNews: [...app.state.partNews], views: new Map(app.state.views) };
+  const page = live.page();
+  page.root.innerHTML = '<main id="main"></main>';
+  const fakes = new Map();
+  const fake = () => ({ textContent: '', hidden: false, value: '', open: false, dataset: {}, style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, removeAttribute() {},
+    toggleAttribute() {}, addEventListener() {}, removeEventListener() {}, focus() {}, showModal() { this.open = true; },
+    close() { this.open = false; }, click() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [], contains: () => false });
+  const q = selector => page.root.querySelector(selector);
+  global.document = { cookie: 'cptstudio_csrf=token123', title: '', hidden: false, readyState: 'complete',
+    body: { dataset: {}, appendChild() {} }, documentElement: { dataset: {} },
+    querySelector: selector => q(selector) || (/^#[\w-]+$/.test(selector) ? (fakes.get(selector) || fakes.set(selector, fake()).get(selector)) : null),
+    querySelectorAll: selector => { try { return page.root.querySelectorAll(selector); } catch { return []; } },
+    getElementById: id => q(`#${id}`), get activeElement() { return page.active; }, createElement: () => fake(), addEventListener() {} };
+  global.window = { scrollY: 0, scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {} };
+  global.location = { hash: `#doc/${doc.id}`, assign() {}, reload() {} };
+  const h = { page, q, fakes, docs: new Map([[doc.id, doc]]), calls: [], gates: [], timers: [], dates: [], outdated: false };
+  // a request the test holds: the next one ``match`` accepts waits until the gate is opened (offline: it then fails)
+  h.hold = match => {
+    let open;
+    const gate = { match, promise: new Promise(resolve => { open = resolve; }) };
+    gate.open = (offline = false) => { gate.offline = offline; open(); };
+    h.gates.push(gate);
+    return gate;
+  };
+  h.answer = call => {
+    const read = /^\/api\/encounters\/([0-9a-f-]{36})$/.exec(call.url);
+    if (call.method === 'GET' && read) {
+      if (h.outdated) return { status: 409, body: { error: 'This page is out of date.', error_code: 'client_outdated' } };
+      return h.docs.has(read[1]) ? { status: 200, body: h.docs.get(read[1]) } : { status: 404, body: { error: 'Not found.' } };
+    }
+    if (call.url === '/api/session') return { status: 200, body: app.state.session };
+    if (call.method === 'GET' && call.url.startsWith('/api/encounters?')) return { status: 200, body: { encounters: [], next: null, total: 0 } };
+    if (call.url === bulk.DATES_URL) {
+      const next = h.dates.shift();
+      return { status: 200, body: { results: [typeof next === 'function' ? next(call.items) : next] } };
+    }
+    if (call.method === 'POST' && call.url === `/api/encounters/${C}/reports`) {
+      return { status: 201, body: { id: ID(72), kind: 'draft', fmt: 'pdf', filename: 'CPT-Studio-draft-r1.pdf', generated_at: '2026-12-08T09:00:00Z',
+        download_url: `/api/reports/${ID(72)}/download`, current: true } };
+    }
+    if (call.method === 'POST' && call.url === `/api/encounters/${C}/stop`) return { status: 200, body: { stopped: 1 } };
+    return { status: 404, body: { error: 'Not found.' } };
+  };
+  global.fetch = async (url, init = {}) => {
+    const call = { url, method: init.method || 'GET', poll: Boolean(init.headers?.[app.POLL_HEADER]),
+      items: typeof init.body === 'string' ? JSON.parse(init.body).items : undefined };
+    h.calls.push(call);
+    const gate = h.gates.find(item => item.match(call));
+    if (gate) {
+      h.gates.splice(h.gates.indexOf(gate), 1);
+      await gate.promise;
+      if (gate.offline) throw new TypeError('Failed to fetch');
+    }
+    const { status, body } = h.answer(call);
+    return { status, ok: status >= 200 && status < 300, redirected: false, url: `http://studio.test${url}`,
+      headers: { get: name => (name.toLowerCase() === 'content-type' ? 'application/json' : null) }, json: async () => body,
+      blob: async () => new Blob([JSON.stringify(body)]) };
+  };
+  Object.assign(app.state, { session: { can_review: true, role: 'reviewer', workspace: { id: WORKSPACE }, user: { id: ID(1), actor_kind: 'human' } },
+    sessionReadAt: Date.now(), route: null, routeSerial: 0, doc: null, docKey: '', viewerKey: '', reads: { asked: 0, applied: 0 },
+    poll: { timer: 0, count: 0, errors: 0 }, outdated: false, leaving: false, ack: null, reconnecting: false, exporting: null,
+    making: null, made: null, madeRead: null, saving: null, rereading: null, early: null });
+  h.made = bulk.createBulk({ registry: app.registry(), location: global.location, random: RANDOM, Form: FakeForm,
+    setTimer: run => { h.timers.push(run); return h.timers.length; }, clearTimer: () => {},
+    screen: { active: () => page.active, body: () => null, main: () => q('#main'), find: q } });
+  h.made.start(null);
+  h.box = () => q('[data-date-card] #needDate');
+  h.card = () => q('[data-date-card]');
+  h.controls = () => (h.card() ? ['button', 'input'].flatMap(tag => h.card().querySelectorAll(tag)) : []);
+  h.inUse = () => h.controls().some(el => !el.disabled);
+  h.news = () => q('#needNews')?.text ?? null;
+  h.status = () => q('#needStatus')?.text ?? null;
+  h.sent = () => h.calls.filter(call => call.url === bulk.DATES_URL).map(call => call.items);
+  h.route = async hash => { global.location.hash = hash; app.route(); await settle(); await settle(); };
+  // the person: the caret put in the box (a click or Tab: a box out of use takes none), a key typed where the focus is -
+  // what Chromium's date box then holds - dropped where it is no box in use; a press of one of the card's controls
+  h.focusBox = () => { const box = h.box(); if (box && !box.disabled) box.focus(); };
+  h.key = value => {
+    const box = page.active;
+    if (box?.id !== 'needDate' || box.disabled || !box.isConnected) return false;
+    box.value = value;
+    h.made.onChange({ target: box });
+    return true;
+  };
+  h.press = async id => { const button = q(`#${id}`); if (button) h.made.onClick({ target: button }); await settle(); await settle(); };
+  h.tick = async ms => { t.mock.timers.tick(ms); await settle(); await settle(); };
+  try {
+    await h.route(`#doc/${doc.id}`);
+    await fn(h);
+  } finally {
+    await settle();
+    t.mock.timers.reset();
+    clearTimeout(app.state.poll.timer);
+    app.state.parts.splice(0, Infinity, ...lists.parts);
+    app.state.partNews.splice(0, Infinity, ...lists.partNews);
+    app.state.views = lists.views;
+    Object.assign(app.state, before);
+    Object.assign(global, saved);
+  }
+}
+
+// A draw landing under the person's typing (D637): while any of the card's controls is in use, the box, its value and
+// the focus stay as the person left them; out of use, nothing could be typed (the keys reach no box) and the page draws
+// what its read found. What it was: in use or not
+// (the page's elements are compared by identity in an assert.ok: a failure's report never prints the whole page)
+async function lands(h, what, land) {
+  const box = h.box();
+  const value = box?.value;
+  const focused = h.page.active;
+  const inUse = h.inUse();
+  await land();
+  await settle();
+  await settle();
+  if (inUse && box) {
+    assert.ok(h.box() === box, `${what}: the box the person was typing in was drawn anew under the keys`);
+    assert.equal(h.box().value, value, `${what}: the box's date changed under the typing`);
+    assert.ok(h.page.active === focused, `${what}: the focus moved under the typing`);
+  }
+  return inUse;
+}
+
+// The person's correction finished where they can type - the day's second key in the box they were typing in, or, in a
+// card drawn anew while nothing could be typed, the caret put back in its box and the date typed whole - then Code it:
+// the date sent is the one typed (with what the card shown was drawn from)
+async function finishes(h, what) {
+  if (!h.key(DONE)) {
+    h.focusBox();
+    assert.ok(h.key(DONE), `${what}: the card's box takes no key once the draw has landed`);
+  }
+  assert.equal(h.box().value, DONE, `${what}: the box does not hold the date typed`);
+  const before = h.sent().length;
+  await h.press('needCode');
+  assert.equal(h.sent().length, before + 1, `${what}: the press sent nothing`);
+  assert.equal(h.sent().at(-1)[0].service_date, DONE, `${what}: the press sent another date than the one typed`);
+}
+
+const types = (h, what) => {
+  h.focusBox();
+  assert.ok(h.key(TYPED) && h.key(MID), `${what}: control - the card's box takes the person's keys`);
+};
+
+test('R13-CARD-1 (D637, every path that draws the card): typed in the box as each read or draw lands - polls, the own read, the route back, online again, the update notice, another tab, a hold released, a read\'s end, an export finishing, another document\'s act, a failure, refused as changed, the own read past its bound - the box, its date and the focus stay as the person left them, and the press sends what was typed', async t => {
+  const started = { id: A, outcome: 'started' };
+  const changed = { id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS };
+  const billing = { id: A, outcome: 'refused', error: 'Uploads, and retries of documents not yet charged, are paused.', billing: 'bill_overdue' };
+  const now = served(A, { read: { suggested: { ...SUGGESTED, date: '2026-09-16' } } });  // the document as it stands after another reading
+  const paths = {
+    // polls: a held file's card, polled every few seconds - its poll reads it as it was, and with its server clock moved
+    'a poll': [heldDoc(), async h => {
+      types(h, 'a poll');
+      h.docs.set(A, { ...heldDoc(), progress: { ...BUSY, server_time: '2026-12-08T07:40:47Z' } });
+      await lands(h, 'a poll', () => h.tick(60000));
+      assert.equal(h.news(), '');
+      await finishes(h, 'a poll');
+    }],
+    // a hold released: the poll finds its reading resumed (R8A-1)
+    'a hold released': [heldDoc(), async h => {
+      types(h, 'a hold released');
+      h.docs.set(A, readingDoc());
+      await lands(h, 'a hold released', () => h.tick(60000));
+      assert.equal(h.news(), bulk.CARD_CHANGED);
+      h.dates.push({ id: A, outcome: 'refused', reason: 'not_waiting', error: NOT_WAITING_WORDS });
+      await finishes(h, 'a hold released');
+    }],
+    // a read's end: the held file's readings ended (unsure, a suggestion now) - read by its poll
+    'a read\'s end': [heldDoc(), async h => {
+      types(h, 'a read\'s end');
+      h.docs.set(A, served(A, { progress: BUSY }));
+      await lands(h, 'a read\'s end', () => h.tick(60000));
+      assert.equal(h.news(), bulk.CARD_CHANGED);
+      await finishes(h, 'a read\'s end');
+    }],
+    // online again, and the tab shown again: refreshIfWaiting's read (a poll) - the document changed by another reading
+    'online again': [served(A), async h => {
+      types(h, 'online again');
+      h.docs.set(A, now);
+      await lands(h, 'online again', () => app.refreshIfWaiting());
+      assert.equal(h.news(), bulk.CARD_CHANGED);
+      await finishes(h, 'online again');
+    }],
+    // another tab: its date given there (being coded now), this tab shown again
+    'another tab': [served(A), async h => {
+      types(h, 'another tab');
+      h.docs.set(A, codingDoc('2026-09-12'));
+      await lands(h, 'another tab', () => app.refreshIfWaiting());
+      assert.equal(h.news(), bulk.CARD_CHANGED);
+      h.dates.push({ id: A, outcome: 'refused', reason: 'not_waiting', error: NOT_WAITING_WORDS });
+      await finishes(h, 'another tab');
+    }],
+    // the update notice: a read answered with a new build - said in the card's place, nothing drawn
+    'the update notice': [served(A), async h => {
+      types(h, 'the update notice');
+      h.outdated = true;
+      await lands(h, 'the update notice', () => app.refreshIfWaiting());
+      assert.equal(h.news(), bulk.NEWS_OUTDATED);
+      h.outdated = false;
+      await finishes(h, 'the update notice');
+    }],
+    // an export finishing: a PDF made on document C, its answer landing once the person types in A's card (holdMade)
+    'an export finishing': [served(C, { state: 'processing', progress: BUSY }), async h => {
+      app.state.exporting = { encounter: C, round: 1, doc: h.docs.get(C), loading: false, ready: false };
+      const report = h.hold(call => call.method === 'POST' && call.url === `/api/encounters/${C}/reports`);
+      const made = app.generateReport('draft', 'pdf');
+      await settle();
+      h.docs.set(A, served(A));
+      await h.route(`#doc/${A}`);
+      types(h, 'an export finishing');
+      h.docs.set(A, now);
+      await lands(h, 'an export finishing', async () => { report.open(); await made; });
+      assert.equal(h.news(), bulk.CARD_CHANGED);
+      await finishes(h, 'an export finishing');
+    }],
+    // another document's act: Stop pressed on C, answered once the person types in A's card (afterChange: R11A-2)
+    'another document\'s act': [served(C, { state: 'processing', progress: BUSY }), async h => {
+      const stop = h.hold(call => call.url === `/api/encounters/${C}/stop`);
+      const pressed = app.progressAction('stop', { disabled: false, setAttribute() {}, removeAttribute() {}, toggleAttribute() {},
+        classList: { add() {}, remove() {}, toggle() {} } });
+      await settle();
+      h.docs.set(A, served(A));
+      await h.route(`#doc/${A}`);
+      types(h, 'another document\'s act');
+      h.docs.set(A, now);
+      await lands(h, 'another document\'s act', async () => { stop.open(); await pressed; });
+      assert.equal(h.news(), bulk.CARD_CHANGED);
+      await finishes(h, 'another document\'s act');
+    }],
+    // a failure: a read that fails (the server not reached) - said, nothing drawn
+    'a failure of a read': [heldDoc(), async h => {
+      types(h, 'a failure of a read');
+      const read = h.hold(call => call.method === 'GET' && call.url === `/api/encounters/${A}`);
+      await h.tick(60000);
+      await lands(h, 'a failure of a read', () => read.open(true));
+      assert.equal(h.news(), bulk.CARD_OFFLINE);
+      await finishes(h, 'a failure of a read');
+    }],
+    // a failure: the card's own Code it not taken (billing's refusal, then the server not reached) - in use again at once,
+    // nothing read; the correction typed meanwhile is the one the next press sends
+    'a failure of the act': [served(A), async h => {
+      h.focusBox();
+      h.key(TYPED);
+      const post = h.hold(call => call.url === bulk.DATES_URL);
+      h.dates.push(billing);
+      await h.press('needCode');
+      assert.equal(h.inUse(), false, 'a failure of the act: control - out of use while it is sent');
+      await lands(h, 'a failure of the act', () => post.open());
+      assert.equal(h.status(), billing.error);
+      assert.equal(h.box().value, TYPED, 'a failure of the act: the date typed is not in the box');
+      h.focusBox();
+      h.key(MID);
+      h.dates.push(started);
+      await finishes(h, 'a failure of the act');
+    }],
+    // refused as changed: the card's own forced read draws it anew, carrying the date typed - out of use until it has
+    // (the finding: in use meanwhile, the correction's '2' and '4' landing across that read)
+    'refused as changed': [served(A), async h => {
+      h.focusBox();
+      h.key(TYPED);
+      h.dates.push(changed);
+      const own = h.hold(call => call.method === 'GET' && call.url === `/api/encounters/${A}` && !call.poll);
+      h.docs.set(A, now);
+      await h.press('needCode');
+      assert.equal(h.status(), CHANGED_WORDS);
+      h.focusBox();
+      h.key(MID);  // told to check it again: the person corrects the day while its own read goes
+      const inUse = await lands(h, 'refused as changed', () => own.open());
+      assert.equal(inUse, false, 'refused as changed: the card was in use while its own read was due');
+      assert.equal(h.box().value, TYPED, 'refused as changed: the card drawn anew lost the date typed');
+      assert.equal(h.card().querySelector('.bulk-read strong').text, 'Sep 16, 2026', 'refused as changed: the card is not drawn as the document stands');
+      h.dates.push(started);
+      await finishes(h, 'refused as changed');
+      assert.deepEqual(h.sent().at(-1)[0].seen, now.date_read, 'refused as changed: the press did not send what the card shown was drawn from');
+    }],
+    // the own read: Code it started - out of use until its read has drawn the document as it stands (no card then)
+    'the own read': [served(A), async h => {
+      h.focusBox();
+      h.key(TYPED);
+      h.dates.push(started);
+      const own = h.hold(call => call.method === 'GET' && call.url === `/api/encounters/${A}` && !call.poll);
+      h.docs.set(A, codingDoc(TYPED));
+      await h.press('needCode');
+      h.focusBox();
+      h.key(MID);
+      const inUse = await lands(h, 'the own read', () => own.open());
+      assert.equal(inUse, false, 'the own read: the card was in use while its own read was due');
+      assert.ok(h.card() === null, 'the own read: the document being coded is still drawn with its card');
+      assert.deepEqual(h.sent().map(items => items[0].service_date), [TYPED]);
+    }],
+    // the own read overtaken (R13-PAGE-2): a poll asked while the act's own read goes answers first - told, not drawn -
+    // and the own read, older, draws the newest the page read: never a card left in use over a document being coded
+    'the own read overtaken': [served(A), async h => {
+      h.focusBox();
+      h.key(TYPED);
+      h.dates.push(started);
+      const own = h.hold(call => call.method === 'GET' && call.url === `/api/encounters/${A}` && !call.poll);
+      h.docs.set(A, codingDoc(TYPED));
+      await h.press('needCode');
+      app.refreshIfWaiting();  // the tab shown again, online again: a poll
+      await settle();
+      const inUse = await lands(h, 'the own read overtaken', () => own.open());
+      assert.equal(inUse, false, 'the own read overtaken: the card was in use while its own read was due');
+      assert.ok(h.card() === null, 'the own read overtaken: the card stayed over a document being coded (R13-PAGE-2)');
+    }],
+    // the own read past its bound: in use again after ACT_MS, said to reload - and once it lands, it draws nothing under
+    // the typing (the one guard's own case)
+    'the own read past its bound': [served(A), async h => {
+      h.focusBox();
+      h.key(TYPED);
+      h.dates.push(changed);
+      const own = h.hold(call => call.method === 'GET' && call.url === `/api/encounters/${A}` && !call.poll);
+      h.docs.set(A, now);
+      await h.press('needCode');
+      assert.equal(h.inUse(), false, 'the own read past its bound: control - out of use while its own read is due');
+      h.timers.at(-1)();  // no read in ACT_MS
+      await settle();
+      await settle();
+      assert.equal(h.inUse(), true, 'the own read past its bound: still out of use after its bound');
+      assert.equal(h.news(), bulk.CARD_CHANGED, 'the own read past its bound: not told to reload');
+      types(h, 'the own read past its bound');
+      await lands(h, 'the own read past its bound', () => own.open());
+      h.dates.push(started);
+      await finishes(h, 'the own read past its bound');
+    }],
+    // the route back: Code it pressed, the person away to the documents list and back while it goes - the card drawn
+    // anew out of use (R11-CARD-1, R12-CARD-2); refused, in use again with the date sent, and the correction typed is sent
+    'the route back': [served(A), async h => {
+      h.focusBox();
+      h.key(TYPED);
+      const post = h.hold(call => call.url === bulk.DATES_URL);
+      h.dates.push(billing);
+      await h.press('needCode');
+      await h.route('#documents');
+      await h.route(`#doc/${A}`);
+      assert.equal(h.inUse(), false, 'the route back: control - the card drawn anew is out of use while its act goes');
+      await lands(h, 'the route back', () => post.open());
+      assert.equal(h.box().value, TYPED, 'the route back: the date sent is not in the box');
+      h.focusBox();
+      h.key(MID);
+      h.dates.push(started);
+      await finishes(h, 'the route back');
+    }],
+  };
+  for (const [name, [first, run]] of Object.entries(paths)) {
+    await t.test(name, async st => { await withCardPage(st, first, run); });
+  }
+});
+
+test('R13-PAGE-1: a card\'s act whose answer lands while its card is not shown - the person on another page - is said where they are, its document named: never written into a card no longer on the page alone', async t => {
+  for (const [end, words] of [['offline', 'The server could not be reached, so it was not coded. Check the connection, then try again.'],
+    ['billing', 'Uploads, and retries of documents not yet charged, are paused.'], ['started', 'Confirmed: coding has started.']]) {
+    await t.test(end, async st => {
+      await withCardPage(st, served(A), async h => {
+        h.focusBox();
+        h.key(TYPED);
+        const post = h.hold(call => call.url === bulk.DATES_URL);
+        h.dates.push(end === 'billing' ? { id: A, outcome: 'refused', error: 'Uploads, and retries of documents not yet charged, are paused.', billing: 'bill_overdue' }
+          : { id: A, outcome: 'started' });
+        await h.press('needCode');
+        await h.route('#documents');  // the person moves on while it is sent
+        post.open(end === 'offline');
+        await settle();
+        await settle();
+        assert.equal(h.fakes.get('#toast')?.textContent, `Synthetic note 70: ${words}`, `${end}: the act's end was not said where the person is`);
+        assert.equal(h.calls.filter(call => call.method === 'GET' && call.url === `/api/encounters/${A}`).length, 1, `${end}: a read of a page not shown (R11A-1)`);
+      });
+    });
+  }
+  // control: an end on the card's own page is said in the card, as before - nothing more
+  await withCardPage(t, served(A), async h => {
+    h.focusBox();
+    h.key(TYPED);
+    h.dates.push({ id: A, outcome: 'refused', error: 'Uploads, and retries of documents not yet charged, are paused.', billing: 'bill_overdue' });
+    await h.press('needCode');
+    assert.equal(h.status(), 'Uploads, and retries of documents not yet charged, are paused.');
+    assert.equal(h.fakes.get('#toast')?.textContent ?? '', '');
+  });
+});
+
+test('R13-CARD-3: a press on a card whose document waits no more - a held file\'s reading resumed - reads it again and draws it as it stands: its reading, and that reading\'s Stop; never the card left in use over a file being read', async t => {
+  for (const [kind, id] of [['skip', 'needSkip'], ['code', 'needCode']]) {
+    await t.test(kind, async st => {
+      await withCardPage(st, heldDoc(), async h => {
+        h.focusBox();
+        h.key(TYPED);
+        h.docs.set(A, readingDoc());  // the hold released: read again
+        await h.tick(60000);  // its poll: told to the card, nothing drawn (D643)
+        assert.equal(h.news(), bulk.CARD_CHANGED);
+        h.dates.push({ id: A, outcome: 'refused', reason: 'not_waiting', error: NOT_WAITING_WORDS });
+        await h.press(id);
+        assert.ok(h.card() === null, `${kind}: the card stayed over a file being read again`);
+        assert.ok(h.q('[data-action="stop"]'), `${kind}: the reading's Stop is not drawn`);
+      });
+    });
+  }
+  // control: a plain refusal (not 'not_waiting') keeps the card and reads nothing, as before
+  await withCardPage(t, served(A), async h => {
+    h.focusBox();
+    h.key(TYPED);
+    h.dates.push({ id: A, outcome: 'refused', error: 'Enter the date of service as a date (YYYY-MM-DD).' });
+    const reads = h.calls.length;
+    await h.press('needCode');
+    assert.ok(h.card() !== null, 'control: the card is kept');
+    assert.equal(h.calls.slice(reads).filter(call => call.method === 'GET').length, 0);
+  });
+});
+
+test('R13-PAGE-3 and R13-PAGE-4 (static): a place a read writes keeps the room its longest words need at an 18 or 20 px minimum font - the going batch\'s counts two lines at every width; the card\'s news three lines in a card under 380 px wide, and the room the late words take at the press six lines there', () => {
+  const css = fs.readFileSync(require.resolve('../../studio/static/studio/bulk.css'), 'utf8');
+  const rule = selector => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, sel]) => sel.split(',').map(s => s.trim()).includes(selector)).map(([, , body]) => body.trim());
+  assert.deepEqual(rule('.bulk-going-now').filter(body => /min-height/.test(body)).map(body => /min-height:\s*([^;]+)/.exec(body)[1]), ['2lh'],
+    'the going counts\' room is one line somewhere (R13-PAGE-3: two at an 18 or 20 px minimum font, 862-952 px)');
+  assert.match(css, /\.bulk-card-status\[data-wait\]\s*\{\s*min-height:\s*6lh;\s*\}/, 'the late words\' room under 380 px (R13-PAGE-4: six lines at 20 px, 1002-1064 px)');
+  assert.match(css, /\.bulk-card-news\s*\{\s*min-height:\s*3lh;/, 'the card\'s news room under 380 px (R13-PAGE-4: three lines at 20 px)');
+  assert.match(css, /@container \(min-width: 380px\) \{[^@]*\.bulk-card-news \{ min-height: 2lh; \}/, 'the card\'s news room from 380 px');
+});

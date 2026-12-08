@@ -35,7 +35,7 @@
 .bulk-going-list { margin: 12px 0 0; padding: 0; list-style: none; line-height: 1.5; }
 .bulk-going-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 12px; padding: 10px 0;
   border-bottom: 1px solid var(--line, #dfe3d8); }
-.bulk-going-now { display: block; grid-column: 1 / -1; min-height: 1lh; color: var(--muted, #5b665f); }
+.bulk-going-now { display: block; grid-column: 1 / -1; min-height: 2lh; color: var(--muted, #5b665f); }
 .bulk-going-list .button { grid-row: 1; grid-column: 2; align-self: start; }
 .bulk-restored { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft, #f2f4ee); }
 .bulk-restored p { margin: 0 0 8px; font-size: .9375rem; }
@@ -59,11 +59,11 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
 .bulk-card-date input { min-height: 36px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--edge, #b8c0b3);
   border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
 .bulk-card-status { min-height: 1lh; }
-.bulk-card-status[data-wait] { min-height: 5lh; }
-@container (min-width: 380px) { .bulk-card-status[data-wait] { min-height: 4lh; } }
+.bulk-card-news { min-height: 3lh; color: var(--muted, #5b665f); }
+.bulk-card-status[data-wait] { min-height: 6lh; }
+@container (min-width: 380px) { .bulk-card-status[data-wait] { min-height: 4lh; } .bulk-card-news { min-height: 2lh; } }
 @container (min-width: 560px) { .bulk-card-status[data-wait] { min-height: 3lh; } }
 @container (min-width: 760px) { .bulk-card-status[data-wait] { min-height: 2lh; } }
-.bulk-card-news { min-height: 2lh; color: var(--muted, #5b665f); }
 .bulk-read { font-size: .875rem; }
 .bulk-read small { display: block; color: var(--muted, #5b665f); }
 .bulk-card q { font-style: italic; }
@@ -90,7 +90,6 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
 }
 @media (max-width: 640px) {
   .bulk-state { min-height: 3lh; }
-  .bulk-going-now { min-height: 2lh; }
   .bulk-status { min-height: 2lh; }
   /* the running batch's sentence (D636) whole: three lines, four on a phone */
   .bulk-news { min-height: 3lh; }

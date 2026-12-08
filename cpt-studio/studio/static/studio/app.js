@@ -2907,6 +2907,8 @@ function showDocument(id, serial, fromList = false) {
 
 // D643: while a part's data-keep element is shown, only the person's acts draw the page; reads are told to the parts
 const held = () => Boolean($('#reviewColumn')?.querySelector?.('[data-keep]'));
+// D637 (R13-CARD-1): while any of its controls is in use - the person may be typing - no read draws, its own act's neither
+const inUse = () => ['input', 'button'].some(tag => $$(`#reviewColumn [data-keep] ${tag}`).some(el => !el.disabled));
 function tellParts(doc, kind = '') {
   for (const news of state.partNews) {
     try { news(doc, kind); } catch { /* a part's own, never the page's */ }
@@ -2966,9 +2968,11 @@ async function loadDocument(id, serial, silent, poll = false, own = false) {
   }
   if (serial !== state.routeSerial || older()) {
     if (state.route?.id !== doc?.id) dropRefused(doc);  // I1-16: left before its answers; the route's abort kept it
+    // R13-PAGE-2: its own act's read, overtaken by a newer one told to the parts, draws what that one found
+    else if (own && serial === state.routeSerial && held() && !inUse()) renderDocument(state.doc, false, true);
     return;
   }
-  if (silent && !own && held()) {  // D643: nothing drawn
+  if (held() && (inUse() || (silent && !own))) {  // D643, D637: nothing drawn
     state.reads.applied = read;
     state.poll.errors = 0;
     state.doc = doc;
