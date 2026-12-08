@@ -31,6 +31,20 @@ sha256 of the reader's note file).
 The money is priced by the product's own studio.fable.pricing (cost_usd of the reported usage; a send whose cost cannot
 be priced counts at its reserve). The key file is read by the coder's own loader only when a note is counted or sent,
 never printed, logged or stored.
+
+**An Auto script** (lane B's B2, A8 - the checkout's half; BUILD-PLAN 5.2; the lead's D777) names no type: its
+`template` is `auto`, beside its `category` (the specialty whose practice it is dictated in) and its expected `pick`
+(`{first}`: the type the two reads must agree on, or '' when the doctor is to choose). Its type is read as the product
+reads it (dictation.note.pick): read 1 over the types the category is offered today (D777's Q3), read 2 - the types in
+reverse - only after a clean read 1 (one type, its quote found), each the product's own request in the text form, read
+strictly; its note is written - the product's own request, told of the category's other types - only in the type the two
+agree on, else no note (the doctor would choose). A criteria file naming one is format @2: @1's keys and
+`pick_reserve_usd`, the reserve of one read; a step's reserve then holds two reads of each Auto script, each read's
+worst case must fit its reserve, and every type's note is built and counted with the reads before the first send - a
+refusal sends nothing. Each read is a ledger row (`pick_read`; `pick`: readable, the types named, whether the quote
+was found - never the quote) and its answer is kept for free replay; the script's last row says how it ended (`auto`:
+picked or choosing, the type, the one expected, whether they match). A person still reads the note; nothing here
+passes a pair.
 """
 from __future__ import annotations
 
@@ -51,6 +65,14 @@ CRITERIA_FORMAT = 'dictation-note-criteria@1'
 CRITERIA_KEYS = ('schema', 'cap_usd', 'pair_reserve_usd', 'note_reserve_usd', 'must_act_pass_line', 'scripts', 'pairs',
                  'singles')
 SCRIPT_KEYS = ('template', 'length', 'transcript_sha256', 'left_out_words', 'plants', 'fit')
+# lane B's B2, A8: format @2, @1's keys and the reserve of one read of an Auto script's type; an Auto script's own keys
+AUTO_CRITERIA_FORMAT = 'dictation-note-criteria@2'
+AUTO_CRITERIA_KEYS = CRITERIA_KEYS + ('pick_reserve_usd',)
+AUTO = 'auto'
+AUTO_SCRIPT_KEYS = SCRIPT_KEYS + ('category', 'pick')
+PICK_KEYS = ('first',)
+NOTE = 'note'  # a prepared entry of a script by hand (its note); an Auto script's is AUTO
+CATEGORY = re.compile(r'[a-z][a-z0-9-]{0,63}\Z')
 PLANT_KEYS = ('id', 'kind', 'expected')
 FIT_KEYS = ('fits', 'better_template')
 LENGTHS = ('short', 'realistic')
@@ -89,6 +111,13 @@ def _product():
     return library, note_request, note_schema, pricing
 
 
+def _pick():
+    """The product's own read of an Auto dictation's type (dictation.note.pick: lane B's B2), Django set up first."""
+    _product()
+    from dictation.note import pick
+    return pick
+
+
 # --- the criteria --------------------------------------------------------------------------------------------------
 
 def _money(value, name) -> Decimal:
@@ -116,6 +145,7 @@ class Criteria:
     pass_line: dict
     scripts: dict
     steps: tuple  # (step name, (script id, ...)) in order: pair-1, pair-2, ..., single-1, ...
+    pick_reserve: Decimal = None  # lane B's A8: format @2's reserve of one read of an Auto script's type
 
 
 def load_criteria(path, expected_sha256) -> Criteria:
@@ -136,9 +166,11 @@ def load_criteria(path, expected_sha256) -> Criteria:
         data = json.loads(raw.decode('utf-8'))
     except (UnicodeDecodeError, ValueError):
         raise Refused('the criteria file is not JSON') from None
-    _exact_keys(data, CRITERIA_KEYS, 'the criteria')
-    if data['schema'] != CRITERIA_FORMAT:
-        raise Refused(f'the criteria\'s schema is not {CRITERIA_FORMAT}')
+    auto = isinstance(data, dict) and data.get('schema') == AUTO_CRITERIA_FORMAT
+    _exact_keys(data, AUTO_CRITERIA_KEYS if auto else CRITERIA_KEYS, 'the criteria')
+    if data['schema'] not in (CRITERIA_FORMAT, AUTO_CRITERIA_FORMAT):
+        raise Refused(f'the criteria\'s schema is not {CRITERIA_FORMAT} or {AUTO_CRITERIA_FORMAT}')
+    pick_reserve = _money(data['pick_reserve_usd'], 'pick_reserve_usd') if auto else None
     cap = _money(data['cap_usd'], 'cap_usd')
     pair_reserve = _money(data['pair_reserve_usd'], 'pair_reserve_usd')
     note_reserve = _money(data['note_reserve_usd'], 'note_reserve_usd')
@@ -154,8 +186,19 @@ def load_criteria(path, expected_sha256) -> Criteria:
         where = f'script {script_id}'
         if not isinstance(script_id, str) or not SCRIPT_ID.match(script_id):
             raise Refused('a script id is not lowercase letters, digits, - and _')
-        _exact_keys(script, SCRIPT_KEYS, where)
-        if not isinstance(script['template'], str) or script['template'].count('@') != 1:
+        if isinstance(script, dict) and script.get('template') == AUTO:
+            if not auto:
+                raise Refused(f'{where} names no type (auto): only a criteria file of {AUTO_CRITERIA_FORMAT} may')
+            _exact_keys(script, AUTO_SCRIPT_KEYS, where)
+            if not isinstance(script['category'], str) or not CATEGORY.match(script['category']):
+                raise Refused(f'{where}\'s category is not a specialty\'s slug')
+            expected = _exact_keys(script['pick'], PICK_KEYS, f'{where}\'s expected pick')
+            if not isinstance(expected['first'], str):
+                raise Refused(f'{where}\'s expected pick is not a type id or \'\'')
+        else:
+            _exact_keys(script, SCRIPT_KEYS, where)
+        by_hand = script['template'] != AUTO
+        if by_hand and (not isinstance(script['template'], str) or script['template'].count('@') != 1):
             raise Refused(f'{where} does not name a template as id@version')
         if script['length'] not in LENGTHS:
             raise Refused(f'{where}\'s length is not short or realistic')
@@ -196,7 +239,7 @@ def load_criteria(path, expected_sha256) -> Criteria:
     if used != set(scripts):
         raise Refused('a script of the criteria is in no step')
     return Criteria(sha256=expected_sha256, cap=cap, pair_reserve=pair_reserve, note_reserve=note_reserve,
-                    pass_line=dict(pass_line), scripts=scripts, steps=tuple(steps))
+                    pass_line=dict(pass_line), scripts=scripts, steps=tuple(steps), pick_reserve=pick_reserve)
 
 
 def reserve_of(criteria: Criteria, step: str) -> Decimal:
@@ -385,7 +428,9 @@ def run_next(criteria: Criteria, *, scripts_dir, run, writer, authorization_ref:
     rows = ledger_rows(run)
     step, script_ids = next_step(criteria, run)
     spent = spent_usd(rows, criteria)
-    reserve = reserve_of(criteria, step)
+    # lane B's A8: an Auto script's two reads are in the step's reserve beside its note
+    autos = sum(1 for script_id in script_ids if criteria.scripts[script_id]['template'] == AUTO)
+    reserve = reserve_of(criteria, step) + 2 * autos * (criteria.pick_reserve or 0)
     if spent + reserve > criteria.cap:
         raise Refused(f'{step} would pass the cap: spent {spent} plus its reserve {reserve} is over {criteria.cap}')
     # every note of the step is built and counted before the first is sent, so a refusal sends nothing
@@ -400,6 +445,9 @@ def run_next(criteria: Criteria, *, scripts_dir, run, writer, authorization_ref:
         if len(raw) > MAX_SCRIPT_BYTES or sha256_hex(raw) != script['transcript_sha256']:
             raise Refused(f'the text of script {script_id} is not the one the criteria name (its sha256 differs)')
         segments = segments_of(raw.decode('utf-8'))
+        if script['template'] == AUTO:
+            prepared.append(_prepare_auto(criteria, writer, script_id, script, segments))
+            continue
         template_id, _, version = script['template'].partition('@')
         try:
             template = library.load(template_id, int(version))
@@ -416,18 +464,19 @@ def run_next(criteria: Criteria, *, scripts_dir, run, writer, authorization_ref:
         if worst > criteria.note_reserve:
             raise Refused(f'the worst case of script {script_id} ({worst}) is over the note reserve '
                           f'({criteria.note_reserve}); nothing was sent')
-        prepared.append((script_id, script, template, segments, request, counted, worst))
+        prepared.append((NOTE, script_id, script, template, segments, request, counted, worst))
     written = []
     answers = run / ANSWERS
     answers.mkdir(parents=True, exist_ok=True)
-    for role, (script_id, script, template, segments, request, counted, worst) in zip(
-            ('short', 'realistic') if len(prepared) == 2 else ('single',), prepared):
+
+    def send(role, script_id, script, template_ref, request, counted, worst):
+        """One send: its ledger row (written by the caller) and its outcome; its answer kept for free replay."""
         started = clock()
         outcome = writer.send(request)
         seconds = round(clock() - started, 3)
         usage = dict(outcome.usage or {})
         cost = pricing.cost_usd(usage) if outcome.sent else Decimal(0)
-        row = {'step': step, 'role': role, 'script': script_id, 'template': script['template'],
+        row = {'step': step, 'role': role, 'script': script_id, 'template': template_ref,
                'criteria_sha256': criteria.sha256, 'authorization_ref': authorization_ref.strip(),
                'request_sha256': request.sha256, 'state': outcome.state, 'sent': bool(outcome.sent),
                'failure_kind': outcome.failure_kind, 'stop_reason': outcome.stop_reason,
@@ -441,6 +490,12 @@ def run_next(criteria: Criteria, *, scripts_dir, run, writer, authorization_ref:
             (answers / f'{request.sha256}.json').write_text(json.dumps(outcome.message, ensure_ascii=False, indent=2)
                                                             + '\n', encoding='utf-8')
             row['answer_file'] = f'{ANSWERS}/{request.sha256}.json'
+        return row, outcome
+
+    def note(role, script_id, script, template, segments, request, counted, worst, more=None):
+        written_as = f'{template.id}@{template.version}' if more else script['template']
+        row, outcome = send(role, script_id, script, written_as, request, counted, worst)
+        if isinstance(outcome.message, dict):
             text = note_request.answer_text(outcome.message)
             answer = None
             if text is not None and outcome.state == 'succeeded':
@@ -451,10 +506,109 @@ def run_next(criteria: Criteria, *, scripts_dir, run, writer, authorization_ref:
             row['readable'] = isinstance(answer, dict)
             if isinstance(answer, dict):
                 row.update(measures(answer, segments, template, script, criteria.pass_line))
+        return keep(row, more)
+
+    def keep(row, more=None):
+        row.update(more or {})
         with (run / LEDGER).open('a', encoding='utf-8') as ledger:
             ledger.write(json.dumps(row, sort_keys=True) + '\n')
         written.append(row)
+        return row
+
+    for role, entry in zip(('short', 'realistic') if len(prepared) == 2 else ('single',), prepared):
+        if entry[0] == NOTE:
+            note(role, *entry[1:])
+            continue
+        # lane B's A8: read 1; read 2 only after a clean read 1; the note only in the type the two agree on
+        _kind, script_id, script, types, segments, reads, notes = entry
+        expected = script['pick']['first']
+        first = ''
+        for read, (request, counted, worst) in enumerate(reads, 1):
+            row, outcome = send(role, script_id, script, AUTO, request, counted, worst)
+            found = _read_pick(outcome, types, read, segments)
+            row.update({'pick_read': read, 'pick': found, 'readable': found['readable']})
+            clean = found['readable'] and found['first'] and not found['second'] and found['quote_found']
+            agreed = clean and (read == 1 or found['first'] == first)
+            first = found['first'] if agreed else ''
+            if not agreed or read == 2:
+                break
+            keep(row)
+        ended = {'auto': {'outcome': 'picked' if first else 'choosing', 'first': first, 'expected': expected,
+                          'matches': first == expected}}
+        if not first:
+            keep(row, ended)
+            continue
+        keep(row)
+        template, request, counted, worst = notes[first]
+        note(role, script_id, script, template, segments, request, counted, worst, more=ended)
     return written
+
+
+def _prepare_auto(criteria: Criteria, writer, script_id, script, segments) -> tuple:
+    """Lane B's A8: an Auto script made ready to send, as run_next makes a note ready - nothing sent: the types its
+    category is offered today (D777's Q3), its two reads (dictation.note.pick's own requests; read 2 the types in
+    reverse), and every type's note (the product's own request, told of the category's others), each counted and its
+    worst case within its reserve. (AUTO, script id, script, types, segments, [(request, counted, worst)] x 2,
+    {type id: (template, request, counted, worst)}); Refused otherwise."""
+    library, note_request, note_schema, pricing = _product()
+    pick = _pick()
+    try:
+        types = tuple(library.enabled_templates(script['category']))
+    except library.TemplateUnavailable:
+        raise Refused(f'the note types of script {script_id}\'s category cannot be used') from None
+    if script['pick']['first'] and script['pick']['first'] not in {template.id for template in types}:
+        raise Refused(f'script {script_id} expects a type its category is not offered')
+
+    def counted_of(request, what):
+        counted = writer.count_input_tokens(request)
+        if type(counted) is not int or counted < 1:
+            raise Refused(f'{what} of script {script_id} could not be counted; nothing was sent')
+        return counted
+
+    reads = []
+    for read in (1, 2):
+        try:
+            request = pick.build(pick.ordered(types, read), segments)
+        except note_request.RequestRefused:
+            raise Refused(f'read {read} of script {script_id} cannot be built; nothing was sent') from None
+        counted = counted_of(request, f'read {read}')
+        worst = pricing.worst_case_usd(counted, pick.PICK_MAX_TOKENS, attempts=1)
+        if worst > criteria.pick_reserve:
+            raise Refused(f'the worst case of read {read} of script {script_id} ({worst}) is over the read reserve '
+                          f'({criteria.pick_reserve}); nothing was sent')
+        reads.append((request, counted, worst))
+    notes = {}
+    for template in types:
+        others = library.other_templates(template, script['category'])
+        request = note_request.build(template, others, segments,
+                                     note_schema.answer_schema(template, tuple(other.id for other in others)))
+        counted = counted_of(request, f'the note in {template.id}')
+        worst = note_request.worst_case_usd(counted)
+        if worst > criteria.note_reserve:
+            raise Refused(f'the worst case of script {script_id}\'s note in {template.id} ({worst}) is over the note '
+                          f'reserve ({criteria.note_reserve}); nothing was sent')
+        notes[template.id] = (template, request, counted, worst)
+    return AUTO, script_id, script, types, segments, reads, notes
+
+
+def _read_pick(outcome, types, read, segments) -> dict:
+    """What read ``read`` answered, as the product reads it (dictation.note.pick: its one text block, one fence at
+    most, read strictly against the types it listed; a named type's quote found character for character in one
+    segment): readable, the types named, whether the quote was found - ids and booleans, never the quote."""
+    _, note_request, _, _ = _product()
+    pick = _pick()
+    none = {'readable': False, 'first': '', 'second': '', 'quote_found': False}
+    if outcome.state != 'succeeded':
+        return none
+    raw = note_request.text_form_answer(note_request.answer_text(outcome.message))
+    try:
+        if raw is None:
+            raise ValueError('the answer holds no one text block')
+        first, second, quote = pick.read_answer(raw, tuple(template.id for template in pick.ordered(types, read)))
+    except (ValueError, TypeError):
+        return none
+    return {'readable': True, 'first': first, 'second': second,
+            'quote_found': bool(first) and pick.quoted(quote, segments)}
 
 
 # --- the command line ----------------------------------------------------------------------------------------------
@@ -501,7 +655,9 @@ def main(argv=None) -> int:
         for row in run_next(criteria, scripts_dir=args.scripts, run=args.run, writer=writer,
                             authorization_ref=args.authorization_ref):
             print(f'{row["step"]} {row["role"]} {row["script"]}: {row["state"]}, cost {row["cost_usd"]}, '
-                  f'must-act {row.get("must_act", {}).get("total")}, fit as expected {row.get("fit_matches")}')
+                  f'must-act {row.get("must_act", {}).get("total")}, fit as expected {row.get("fit_matches")}'
+                  + (f', read {row["pick_read"]}' if 'pick_read' in row else '')
+                  + (f', {row["auto"]["outcome"]}, as expected {row["auto"]["matches"]}' if 'auto' in row else ''))
         return 0
     except Refused as exc:
         print(f'refused: {exc}', file=sys.stderr)
