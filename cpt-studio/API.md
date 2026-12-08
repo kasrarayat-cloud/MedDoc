@@ -242,7 +242,9 @@ never both join it (R3-ACCESS-6). Another practice's documents are never read: a
 A closed practice answers a batch file `400 {"error", "details": {"bulk": "closed"}}` (a single upload's answer is
 unchanged). A file the batch already holds in that practice (the same bytes: sent again after a sign-in) answers `200
 {"id", "already_uploaded": true}` - its document; nothing is made, held, coded or charged again. A file whose bytes the
-practice already holds in a document not left out - an earlier batch's, or a single upload's - answers `409 {"error",
+practice already holds in a document not left out and not one the practice chose not to code (release 4.1's Don't
+code it, `not_coded`: each was never coded and is told "upload it again" to code it - REFUTE-12's R12-MERGE-2) - an
+earlier batch's, or a single upload's - answers `409 {"error",
 "details": {"bulk": "uploaded_earlier", "document": <its id>}}`: nothing is made, held, read, coded or charged
 (REFUTE-3's MONEY-1), unless the file is sent with `again=yes` - the person chose to upload it again anyway. Batch files have their own limits in place of the member's upload
 limit, which single uploads keep (30 in 10 minutes, D8) - the owner's D636 (2026-12-04, superseding the default told under

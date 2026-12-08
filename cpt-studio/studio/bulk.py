@@ -67,7 +67,7 @@ from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, Min
 from django.db.models.fields.json import KT
 from django.utils import timezone
 
-from . import audit, billing, dates, jobs, models
+from . import audit, billing, dates, jobs, models, state
 from .fable import BUSY, DECLINED, DOCUMENT, FAILED, HOLD, STORAGE, TOO_LONG, UNAVAILABLE, UNKNOWN
 from .storage import OriginalCorrupted, read_own_original
 
@@ -1194,12 +1194,15 @@ def lock_bytes(workspace_id, digest) -> None:
 
 
 def practice_duplicate(workspace_id, digest):
-    """A document of the practice - not destroyed, not left out - whose first file has the sha256 ``digest``: the same
-    bytes the practice already holds, uploaded in an earlier batch or on their own (REFUTE-3's MONEY-1: a file already
-    coded was made, coded and charged again when it came back in another batch), or None."""
+    """A document of the practice - not destroyed, not left out, not one the practice chose not to code - whose first
+    file has the sha256 ``digest``: the same bytes the practice already holds, uploaded in an earlier batch or on their
+    own (REFUTE-3's MONEY-1: a file already coded was made, coded and charged again when it came back in another
+    batch), or None. A file left out (LEFT_OUT) or not coded by the practice's choice (release 4.1's Don't code it,
+    state.NOT_CODED) was never coded, and each is told "upload it again" to code it: taken again, as a new document
+    (REFUTE-12's R12-MERGE-2: the not-coded one was answered "uploaded earlier")."""
     return (Encounter.objects.filter(workspace_id=workspace_id, destroyed_at__isnull=True, revisions__number=1,
                                      revisions__source_file__sha256=digest)
-            .exclude(state=LEFT_OUT).order_by('created_at').first())
+            .exclude(state__in=(LEFT_OUT, state.NOT_CODED)).order_by('created_at').first())
 
 
 def batch_duplicate(workspace_id, batch, digest):
