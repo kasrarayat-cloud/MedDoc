@@ -14,7 +14,11 @@ the coding text rendered, the NoteSignature and the two NoteFile rows written), 
   encounter; outside a transaction the hand-off refuses and writes nothing;
 - the text must be the signed text (canonical, printable, the signature's own), the parties the signing ones (the
   dictating doctor, a person, his practice), the date and insurance well formed; a second hand-off of one signature
-  makes no second encounter; nothing it writes or logs holds the patient, the name to print or a typed value.
+  makes no second encounter; nothing it writes or logs holds the patient, the name to print or a typed value;
+- lane B's B1, T11 (BUILD-PLAN 3.9, 5.1): a signed table note - lane N's composition of a vein.duplex@3 draft -
+  hands off with no change of the hand-off's: each row its one line, every line printable by its rule, the paste the
+  signed text byte for byte, recorded as its practice's own note type; and its coding requests are a paste's of the
+  same text.
 
 Synthetic data only; no network: the fake coder answers in memory (tests.support.coding.FakeCoder).
 """
@@ -33,7 +37,7 @@ from django.db import transaction
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from dictation import handoff
+from dictation import handoff, library
 from dictation import models as dm
 from dictation.render import note_document, note_docx, note_pdf, note_text
 from studio import audit, features, jobs, models
@@ -41,6 +45,7 @@ from studio.fable import client as fable_client
 from studio.fable import document as fable_document
 from studio.fable import prompts
 from tests import dictation_support as ds
+from tests import dictation_table_support as tables
 from tests.support import coding as f
 from tests.support import rounds as r
 
@@ -354,6 +359,125 @@ class RollbackTests(HandOffCase):
                 self.hand_off(signature, text)
         self.assertEqual(refused.exception.reason, 'not_in_transaction')
         self.assertEqual(self.counts(), before)
+
+
+# --- lane B's B1, T11: a signed table note hands off (BUILD-PLAN 3.9, 5.1; no hand-off change expected) ---------------
+
+# The made-up table draft's rows (tests/dictation_table_support.py's table_answer, written in vein.duplex@3's tables) as
+# the signed text prints them (BP-11), written out here
+TABLE_ROWS = [
+    'Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two '
+    'seconds.',
+    'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
+    'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux.',
+]
+
+
+class TableNoteCase(HandOffCase):
+    """A vein practice (vein.duplex@3, lane B's T9, is its own note type) and its doctor's table note: lane N's own
+    composition of the made-up table draft over vein.duplex@3 (tests.dictation_table_support.TableSession, every open
+    part answered as tests.test_dictation_checks.answered answers it), signed as the signing transaction signs it."""
+
+    def setUp(self):
+        super().setUp()
+        self.workspace = ds.practice('Synthetic vein hand-off practice', slug=tables.CATEGORY)
+        self.user, self.membership = ds.reviewer(self.workspace)
+        self.name = dm.PrintName.objects.filter(membership=self.membership).latest('id')
+        self.template = library.load('vein.duplex', 3)
+        self.dictation = self.table_dictation()
+
+    def table_dictation(self):
+        dictation = ds.dictation(self.membership, state=dm.Dictation.REVIEW, typed=STARTED, template_id=self.template.id,
+                                 template_version=self.template.version)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=self.template.sha256)
+        dictation.refresh_from_db()
+        return dictation
+
+    def signed(self, *, values=EDITED, dictation=None, user=None, print_name=None, signed_at=WINTER):
+        """HandOffCase.signed's rows, for the table note: lane N's composition of the answered table draft (its typed
+        form tests.dictation_support's, whose date of service and insurance are EDITED's)."""
+        from tests.test_dictation_checks import answered
+        dictation, user, print_name = dictation or self.dictation, user or self.user, print_name or self.name
+        composition = answered(tables.TableSession(template=self.template, name=print_name.name)).composition
+        self.assertEqual((composition['service_date'], composition['insurance']),
+                         (values['service_date'], values['insurance']))
+        signature = dm.NoteSignature(dictation=dictation, draft=self.draft(dictation), print_name=print_name,
+                                     signed_by=user, signed_at=signed_at, shown_sha256='0' * 64)
+        document = note_document.build(composition, signature)
+        text = note_text.render(document)
+        signature.text, signature.text_sha256 = text, sha(text)
+        signature.save()
+        for fmt, data in (('pdf', note_pdf.render(document)), ('docx', note_docx.render(document))):
+            dm.NoteFile.objects.create(signature=signature, fmt=fmt, stored_name=uuid.uuid4().hex + '0' * 16 + f'.{fmt}',
+                                       download_name=note_document.download_name(document, fmt),
+                                       sha256=hashlib.sha256(data).hexdigest(), size=len(data),
+                                       renderer_version=(note_pdf if fmt == 'pdf' else note_docx).VERSION)
+        return signature, text
+
+
+class TheTableNoteHandsOffTests(TableNoteCase):
+    def test_a_signed_table_note_hands_off_and_its_paste_is_the_signed_text_its_row_lines_included(self):
+        with transaction.atomic():
+            signature, text = self.signed()
+            revision = self.hand_off(signature, text)
+        lines = text.split('\n')
+        self.assertEqual([line for line in lines if line in TABLE_ROWS], TABLE_ROWS)  # each row its one line, in order
+        # every line printable by the hand-off's own rule (N11, after the indent of an item's later line)
+        self.assertEqual([line for line in lines if line and note_document.printable_problem(line.lstrip(' '))], [])
+        self.assertEqual(fable_document.canonical_text(text), text)
+        # the paste is the signed text, byte for byte, and so is what the coder reads of it (N13)
+        self.assertEqual((revision.number, revision.kind, revision.source_file_id, revision.pasted_text),
+                         (1, models.SourceRevision.PASTE, None, text))
+        self.assertEqual(fable_document.prepare(revision).sha256, signature.text_sha256)
+        link = dm.DictationLink.objects.get(dictation=self.dictation)
+        self.assertEqual((link.signature_id, link.revision_id, link.text_sha256),
+                         (signature.pk, revision.pk, signature.text_sha256))
+        self.assertEqual(revision.encounter.title, 'Venous Duplex Ultrasound Report, signed 14 Jan 2027')
+        self.assertEqual(revision.encounter.user_values, {'service_date': '2027-01-14', 'insurance': 'commercial'})
+        # its own note type in a vein practice: recorded as that specialty on its first round, never checked (D572)
+        first = models.CodingRound.objects.get(encounter=revision.encounter, number=1)
+        self.assertEqual(first.specialty_check.get('specialty'), tables.CATEGORY)
+
+    def test_a_table_line_the_hand_off_could_not_print_is_refused_and_writes_nothing(self):
+        # the control that the rule above reads the row lines: a row line holding a tab, as no signed text can
+        signature, text = self.signed()
+        changed = text.replace(TABLE_ROWS[0], TABLE_ROWS[0].replace('; Diameter', ';\tDiameter'))
+        self.assertNotEqual(changed, text)
+        holder = dm.NoteSignature.objects.create(
+            dictation=self.table_dictation(), draft=self.draft(), print_name=self.name, signed_by=self.user,
+            signed_at=WINTER, text=changed, text_sha256=sha(changed), shown_sha256='0' * 64)
+        self.assert_refused('not_printable', lambda: self.hand_off(holder, changed, dictation=holder.dictation))
+
+
+class TheTableNotesCodingRequestTests(TableNoteCase, TheCodingRequestTests):
+    """D-DB-15 for a table note (BUILD-PLAN 3.9): the coder reads its row lines as a paste of the same text, release
+    3's flags off (the defaults; SPECIALTY_CHECK off): the dictated table note's coding requests equal the paste's."""
+    test_a_dictated_notes_coding_request_equals_a_pastes_of_the_same_text = None  # gastroenterology's, run above
+
+    def test_a_dictated_table_notes_coding_request_equals_a_pastes_of_the_same_text(self):
+        answers = self.ARMS['flags off'][2]
+        with transaction.atomic():
+            signature, text = self.signed()
+            revision = self.hand_off(signature, text)
+        client = Client()
+        client.force_login(self.user)
+        pasted = self.pasted(client, text, EDITED['service_date'])
+        self.assertEqual(pasted.current_revision.pasted_text, revision.pasted_text)
+        control = self.pasted(client, text.replace('six millimeters', 'seven millimeters'), EDITED['service_date'])
+        sent = {}
+        for _ in range(3):
+            job = jobs.claim_next()
+            self.assertIsNotNone(job)
+            sent[job.encounter_id] = self.coded(job, answers)
+        self.assertIsNone(jobs.claim_next())
+        dictated_requests, dictated_round = sent[revision.encounter_id]
+        pasted_requests, pasted_round = sent[pasted.pk]
+        self.assertEqual({round_.state for _, round_ in sent.values()}, {models.CodingRound.DONE})
+        self.assertEqual([role for role, *_ in dictated_requests][:2], ['reader', 'checker'])
+        self.assertEqual(dictated_requests, pasted_requests)
+        self.assertEqual(dictated_round.context, pasted_round.context)
+        control_requests, _ = sent[control.pk]  # the control, which must differ: one value of a row changed
+        self.assertNotEqual([each[1] for each in control_requests], [each[1] for each in dictated_requests])
 
 
 class OutsideATransactionTests(TransactionTestCase):
