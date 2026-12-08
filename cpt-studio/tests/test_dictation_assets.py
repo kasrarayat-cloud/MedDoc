@@ -49,8 +49,10 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # 5's page LOWs - 171 run; 171 since the merge step's five, laneINT2/MERGE-MAIN-2.md (D635): the re-check's BOX5R-1 to
 # BOX5R-5 - 176 run; 173 since D640's two, the merge check's rule (1) page half and MERGE-LENS-3 - 178 run; 181 since
 # lane B's T8's six, BUILD-PLAN 3.7 - a table section's rows drawn as one table and each row line read back from it -
-# on the 175 the file declared at the build's base - 186 run)
-MIN_DECLARED = 181
+# on the 175 the file declared at the build's base - 186 run; 189 since lane B's A7's eight, BUILD-PLAN 2.2 and 4.4 -
+# Auto on the page: the Dictate screen opening in Auto, its start, "Choose the note type", the review's "Written as",
+# the Sign box naming the type, the Try again of a failed Auto dictation - 194 run)
+MIN_DECLARED = 189
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing
@@ -84,7 +86,8 @@ NAMED_TESTS = (
     # D562's templates (templates/TEMPLATES.md)
     'with more than two templates offered, the fit mark offers the one the writer named, or each other one',
     'a letter is signed and printed and its Sign box and signed screen say it is not sent for coding',
-    "the Dictate screen shows the chosen template's own two lines, and before a choice only the lines all share",
+    "the Dictate screen shows the chosen template's own two lines, Auto's two from the shell while Auto is chosen (lane "
+    "B's A7), and with no choice only the lines all share",
     # the templates merge (laneINT2/MERGE-TEMPLATES.md): the page hunks both branches changed
     "MERGE: a signed letter never reads as waiting for coding, and a coded note keeps both FAIL-1's lines",
     "MERGE: an item whose sentence says Write it again offers the note's template and each other one the practice is "
@@ -100,6 +103,13 @@ NAMED_TESTS = (
     'signs the digest of exactly that text',
     'N12 (T8): a cell drawn under another title, a column title moved, a cell missing or one too many - what is drawn '
     'is not the note, so Sign says so and signs nothing',
+    # lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4; D777): Auto on the page
+    "A7: the Auto choice arms the microphone (canArm) with no type chosen by hand, and its start sends lane A's Auto "
+    'body - auto true, no template - locked once sent; a type chosen by hand sends the start it always sent',
+    'A7: with nothing chosen - neither Auto nor a type - no press is taken and no start leaves, so no dictation is ever '
+    'made in a mode he did not choose',
+    "A7 (BUILD-PLAN 2.2, 4.4): an Auto note's review says \"Written as <printed title> - Change\"; Change opens his other "
+    "types, each today's Write it again, saying his changes are lost; a note chosen by hand draws exactly what it drew",
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

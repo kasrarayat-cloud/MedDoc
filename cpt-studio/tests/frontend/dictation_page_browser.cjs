@@ -1,7 +1,7 @@
 'use strict';
 /*
- * Round 3's page findings in Chromium (laneINT2/REVIEW-REPAIR-3.md: SIGN3-1, R3PG-1 to R3PG-4; later rounds' and lane
- * B's T8 table note beside them), driven by
+ * Round 3's page findings in Chromium (laneINT2/REVIEW-REPAIR-3.md: SIGN3-1, R3PG-1 to R3PG-4; later rounds', lane
+ * B's T8 table note and lane B's A7 Auto screens beside them), driven by
  * tests/test_dictation_page_browser.py against the live application - its own page, static files, lane A's routes and
  * the real Sign - with Chromium's fake microphone playing the test's synthetic WAV. A failure the scenario needs (a store
  * that answers 503, a slow Sign, a refused start) is made only at Playwright's route layer; nothing else is changed.
@@ -398,6 +398,47 @@ const scenarios = {
     const body = (await sent).postData();
     await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
     return { tables, pieces, body, signed: await tab.$eval('#signedTitle', title => title.innerText), posts: postsSeen(log) };
+  },
+
+  // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4; the lead's D777): the list's label of a dictation waiting at "Choose the
+  // note type", its screen (the named types, then Another type) and his choice; an Auto note's banner, its Sign box
+  // (opened and cancelled), and its Change: his other types, one of them written again
+  async auto(tab, log) {
+    const acts = selector => tab.$$eval(selector, buttons => buttons.map(button => [button.dataset.action || '',
+      button.dataset.template || null, button.textContent]));
+    await tab.goto(`${base}/dictation/`);
+    await tab.waitForSelector('#listTitle', { timeout: WAIT_MS });
+    const rows = await tab.$$eval('.row', elements => elements.map(row => [row.dataset.id,
+      ...[...row.querySelectorAll('span')].map(span => span.textContent)]));
+    await tab.click(`[data-action="open"][data-id="${INPUT.waiting}"]`);
+    await tab.waitForSelector('#chooseTitle', { timeout: WAIT_MS });
+    const choose = { title: await tab.innerText('#chooseTitle'), sentence: await tab.innerText('#chooseText'),
+      buttons: await acts('#main button') };
+    await tab.click('[data-action="other-types"]');
+    choose.all = await acts('#main button');
+    const chose = tab.waitForResponse(response => response.url().endsWith('/choose-type'), { timeout: WAIT_MS });
+    await tab.click(`[data-action="choose-type"][data-template="${INPUT.chosen}"]`);
+    choose.answer = `choose-type ${(await chose).status()}`;
+    await tab.waitForFunction(() => document.querySelector('#statusWords')?.textContent === 'Writing the note', null,
+      { timeout: WAIT_MS });
+    choose.after = await tab.innerText('#statusWords');
+    await tab.goto(`${base}/dictation/#d/${INPUT.note}`);
+    await tab.waitForSelector('#noteTitle', { timeout: WAIT_MS });
+    const note = { banner: await tab.$eval('#noteType > p', p => p.textContent) };
+    await tab.click('#signButton');
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    note.sign_box = await tab.innerText('#signText');
+    await tab.click('[data-action="sign-cancel"]');
+    await tab.click('#noteType [data-action="change-type"]');
+    await tab.waitForSelector('#noteType [data-action="cancel-change"]', { timeout: WAIT_MS });
+    note.change = await acts('#noteType button');
+    note.again = await tab.$eval('#noteType p.note', p => p.textContent);
+    const again = tab.waitForResponse(response => response.url().endsWith('/write-again'), { timeout: WAIT_MS });
+    await tab.click(`#noteType [data-action="write-again"][data-template="${INPUT.chosen}"]`);
+    note.changed = `write-again ${(await again).status()}`;
+    await tab.waitForFunction(() => document.querySelector('#statusWords')?.textContent === 'Writing the note', null,
+      { timeout: WAIT_MS });
+    return { rows, choose, note, posts: postsSeen(log) };
   },
 };
 

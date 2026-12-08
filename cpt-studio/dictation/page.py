@@ -8,10 +8,11 @@ middleware sets its value with setdefault (studio/access.py SecurityHeadersMiddl
 another practice's and a signed-out visitor's answers included, and CPT Studio's own shell.
 
 The shell holds no PHI: the page timer's seconds and the session's tag (request.cpt_page, studio/sessions.py), the
-enabled templates as the Dictate screen shows them (id, version, title, the speaking cues, the two Dictate lines), the
-doctor's own name to print, the two rolls' lengths and the worklet's address. Everything about a dictation reaches the
-page through Dictation's recorded API reads. The page keeps the site's Content-Security-Policy: playback decodes the
-fetched recording with the Web Audio API, so no media source is needed (SPEC:708).
+enabled templates as the Dictate screen shows them (id, version, title, the speaking cues, the two Dictate lines), Auto's
+two lines (lane B's B2, A7: AUTO_LINES), the doctor's own name to print, the two rolls' lengths and the worklet's
+address. Everything about a dictation reaches the page through Dictation's recorded API reads. The page keeps the
+site's Content-Security-Policy: playback decodes the fetched recording with the Web Audio API, so no media source is
+needed (SPEC:708).
 """
 import json
 
@@ -23,6 +24,14 @@ from . import access, library
 from .models import PrintName
 
 PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=()'
+# Lane B's B2, A7 (BUILD-PLAN 2.2; the lead's D777): the Dictate screen's two lines while Auto is chosen - the screen
+# opens in it (D777's Q1), and a dictation with no note type yet has no template's lines (the lines every offered type
+# shares are none): begin with the kind of note, one note per dictation; never say the patient's name or date of birth.
+# The page's own words, never sent to Fable; the second is the templates' own sentence for it
+AUTO_LINES = (
+    'Begin by saying what kind of note this is. One note per dictation: a second procedure or visit is dictated as its '
+    'own note.',
+    "Never say the patient's name or date of birth: they are typed above.")
 
 
 def _value(record, name, default=None):
@@ -52,7 +61,7 @@ def template_summary(record):
 
 def page(request):
     """The page shell: the page timer's seconds, the enabled templates (ids, titles, speaking cues, the two Dictate
-    lines), the doctor's own name to print; no PHI. Only the gate's admitted doctor reaches it
+    lines), Auto's two lines, the doctor's own name to print; no PHI. Only the gate's admitted doctor reaches it
     (request.dictation_membership); a request without one is refused as an unknown URL, never served."""
     membership = getattr(request, 'dictation_membership', None)
     if membership is None:
@@ -68,6 +77,7 @@ def page(request):
     context = {
         **getattr(request, 'cpt_page', {}),
         'templates_json': json.dumps(templates, ensure_ascii=False, separators=(',', ':')),
+        'auto_lines_json': json.dumps(list(AUTO_LINES), ensure_ascii=False, separators=(',', ':')),
         'print_name': name or '',
         'preroll_ms': settings.DICTATION_PREROLL_MS,
         'postroll_ms': settings.DICTATION_POSTROLL_MS,

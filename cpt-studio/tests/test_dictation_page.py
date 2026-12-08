@@ -14,6 +14,7 @@ Until lane A's dictation/urls.py routes the page, this module routes it the way 
 (``dictation_view(page.page)`` at ``dictation/``), ahead of the site's own URLconf; tests/test_route_coverage.py (lane A)
 holds the real route.
 """
+import json
 import re
 from pathlib import Path
 from unittest import mock
@@ -139,6 +140,25 @@ class PageTests(TestCase):
         self.assertIn('Each finding: the organ and where, what, size, grade, what you did.', shown)
         self.assertNotIn('WRITER-ONLY', shown, 'what the writer is told never reaches the page')
         self.assertNotIn('Colonoscopy Report', shown)
+        for typed in ds.TYPED.values():
+            self.assertNotIn(typed, html, 'no typed field of any dictation is in the shell')
+
+    def test_the_shell_carries_autos_two_fixed_lines(self):
+        """Lane B's B2, A7 (BUILD-PLAN 2.2; the lead's D777): the Dictate screen in Auto - a dictation with no note type
+        yet - shows two fixed lines, the page's own and no template's: begin with the kind of note, one note per
+        dictation; never say the patient's name or date of birth (today that warning is template data only, and the lines
+        every offered type shares are none). The shell carries them (data-auto-lines-json), and nothing else is added
+        to it: no typed field, no PHI."""
+        self.assertEqual(dictation_page.AUTO_LINES, (
+            'Begin by saying what kind of note this is. One note per dictation: a second procedure or visit is dictated '
+            'as its own note.',
+            "Never say the patient's name or date of birth: they are typed above."))
+        ds.dictation(self.membership, state='review')
+        response = self.signed_in(self.doctor).get('/dictation/')
+        html = response.content.decode('utf-8')
+        self.assertEqual(json.loads(response.context['auto_lines_json']), list(dictation_page.AUTO_LINES))
+        self.assertIn('data-auto-lines-json="[&quot;Begin by saying what kind of note this is.', html)
+        self.assertEqual(html.count('data-auto-lines-json='), 1)
         for typed in ds.TYPED.values():
             self.assertNotIn(typed, html, 'no typed field of any dictation is in the shell')
 

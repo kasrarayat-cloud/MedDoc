@@ -101,7 +101,14 @@
         "typed": "object: the six keys of types.typed, each a string (empty allowed; dates '' or YYYY-MM-DD; insurance one of types.insurance or '' for unknown; at most 200 characters; no NUL or lone surrogate); no other key",
         "synthetic_attestation": "true (the ticked box); anything else is refused",
         "mic_settings": "optional object of getUserMedia's applied settings: echoCancellation, noiseSuppression, autoGainControl (booleans), sampleRate, channelCount, sampleSize (whole numbers), latency (a number); no other key",
-        "auto": "optional: true for an Auto start (lane B's B2, the lead's D777; BUILD-PLAN 4.1), which sends no template_id and no template_version - the note type is read from the confirmed words or chosen by the doctor; any other value is a start by hand; a repeat of an Auto start is the same key, author, mode and typed fields, whatever type it holds since"
+        "auto": "optional: true for an Auto start (lane B's B2, the lead's D777; BUILD-PLAN 4.1), which sends no template_id and no template_version - its body is request_auto; the note type is read from the confirmed words or chosen by the doctor; any other value is a start by hand; a repeat of an Auto start is the same key, author, mode and typed fields, whatever type it holds since"
+      }},
+      "request_auto": {"content_type": "application/json", "keys": {
+        "client_key": "string (as request's: a UUID made by the page per start; a repeat answers the stored dictation, 200)",
+        "auto": "true: an Auto start (lane B's B2; the page's picker's first choice, chosen when the Dictate screen opens: D777's Q1) - it names no template_id and no template_version (a body naming either is refused, auto_and_template); the note type is read from the confirmed words by two reads that must agree, or chosen by the doctor at \"Choose the note type\" (choose_type)",
+        "typed": "object: as request's (the six keys of types.typed)",
+        "synthetic_attestation": "true (the ticked box), as request's",
+        "mic_settings": "optional object: as request's"
       }},
       "answer": {"status": [201, 200], "keys": {"id": "string", "state": {"ref": "state"}}},
       "refusals": [
@@ -335,6 +342,8 @@
     "dictation.coding_waits": {"writer": "N"}, "dictation.coding_no_owner": {"writer": "R", "data": ["dictation", "signature"]},
     "dictation.lines_check_requested": {"writer": "N", "data": ["dictation", "draft", "job", "lines"]},
     "dictation.lines_counting": {"writer": "T"}, "dictation.lines_count_failed": {"writer": "T"}, "dictation.lines_sending": {"writer": "T"}, "dictation.lines_finished": {"writer": "T"}, "dictation.lines_checked": {"writer": "T"},
+    "dictation.type_counting": {"writer": "T"}, "dictation.type_count_failed": {"writer": "T"}, "dictation.type_sending": {"writer": "T"}, "dictation.type_finished": {"writer": "T"},
+    "dictation.type_read_again": {"writer": "T"}, "dictation.type_picked": {"writer": "T"}, "dictation.type_asked": {"writer": "T"}, "dictation.type_waits": {"writer": "T"},
     "dictation.expired": {"writer": "F2"}, "dictation.audio_deleted": {"writer": "F2"}, "dictation.vendor_copy_deleted": {"writer": "W"}
   },
   "kept_log_lines": {

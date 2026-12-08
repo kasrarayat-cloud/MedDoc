@@ -28,6 +28,10 @@ const POSTROLL = 300 * 16;  // DICTATION_POSTROLL_MS's default
 const DICTATION_ID = '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f';
 const TAG = '5b2d8f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
 const OTHER_TAG = '9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+// lane B's B2, A7 (BUILD-PLAN 2.2): Auto's two fixed lines as the page shell carries them (dictation/page.py AUTO_LINES, in
+// data-auto-lines-json): begin with the kind of note, one note per dictation; never the patient's name or date of birth
+const AUTO_LINES = ['Begin by saying what kind of note this is. One note per dictation: a second procedure or visit is dictated as its own note.',
+  'Never say the patient\'s name or date of birth: they are typed above.'];
 const SHELL = {
   templates: [
     { id: 'gi.colonoscopy', version: 1, title: 'Colonoscopy', cues: [{ title: 'Procedure', cue: 'Say the procedure.' }],
@@ -38,6 +42,7 @@ const SHELL = {
         'Two procedures in one session? Give the sedation times in one note only, and say so in the other.'] },
   ],
   printName: 'Dr Synthetic Signer', prerollMs: 400, postrollMs: 300, workletUrl: '/static/dictation/dictation-worklet.js',
+  autoLines: AUTO_LINES,
 };
 
 // --- fakes ---------------------------------------------------------------------------------------------------------------
@@ -245,7 +250,7 @@ function reset() {
     acting: 0, late: [], discarding: null, drawnNav: 0, signing: null, signingNow: false, notice: '', refused: new Map(),
     // repair 4's own fields, clean for every test (its attack's lens B: a press left over could open a box in the next one)
     lineCheck: null, editingDrawn: null, checkSaid: null, discardsOut: 0, reads: 0, drawnRead: 0, givenBack: new Set(),
-    finishingKeys: new Set() });
+    finishingKeys: new Set(), more: null });  // lane B's A7: what is open of a screen (a page before it ignores the key)
   timers.list = [];
   requests.length = 0;
   held.length = 0;
@@ -1332,7 +1337,7 @@ test('with more than two templates offered, the fit mark offers the one the writ
   assert.ok(!again(unknown).some(pair => pair[0] === 'gi.egd'));
 });
 
-test('the Dictate screen shows the chosen template\'s own two lines, and before a choice only the lines all share', () => {
+test('the Dictate screen shows the chosen template\'s own two lines, Auto\'s two from the shell while Auto is chosen (lane B\'s A7), and with no choice only the lines all share', () => {
   // D562: a practice is offered more than one kind of note, and an operation's lines would contradict a procedure's
   const operation = ['Everything done in this operation goes in one note.', 'Never say the patient\'s name.'];
   const procedure = ['One procedure per dictation.', 'Never say the patient\'s name.'];
@@ -1340,8 +1345,10 @@ test('the Dictate screen shows the chosen template\'s own two lines, and before 
     { id: 'neuro.acdf', version: 1, title: 'ACDF', cues: [], lines: operation },
     { id: 'general.procedure', version: 1, title: 'Procedure note', cues: [], lines: procedure }] };
   const lines = html => [...html.matchAll(/<p class="dictate-line">([^<]*)<\/p>/g)].map(match => match[1]);
-  assert.deepEqual(lines(D.dictateView(shell, { name: '' })), [D.escapeHtml('Never say the patient\'s name.')],
-    'before a choice: only what every offered template says');
+  assert.deepEqual(lines(D.dictateView(shell, { name: '' })), AUTO_LINES.map(D.escapeHtml),
+    'the screen opens in Auto (D777 Q1): its two lines, from the shell');
+  assert.deepEqual(lines(D.dictateView(shell, { name: '', chosen: '' })), [D.escapeHtml('Never say the patient\'s name.')],
+    'no choice: only what every offered template says');
   assert.deepEqual(lines(D.dictateView(shell, { name: '', chosen: 'neuro.acdf' })), operation.map(D.escapeHtml));
   assert.deepEqual(lines(D.dictateView(shell, { name: '', chosen: 'general.procedure' })), procedure.map(D.escapeHtml));
   assert.match(D.dictateView(shell, { name: '' }), /<div id="dictateLines">/, 'the lines sit where a choice redraws them');
@@ -1396,13 +1403,13 @@ test('the sedation question offers the other note as a third answer, and the ref
   assert.match(speech, /data-action="discard">Discard</);
 });
 
-test('the Dictate screen: the name to print, no template chosen, the two lines, the typed fields, the box and the browser line', () => {
+test('the Dictate screen: the name to print, Auto chosen (lane B\'s A7), its two lines, the typed fields, the box and the browser line', () => {
   const unset = D.dictateView(SHELL, { name: '' });
   assert.match(unset, /<label for="printName">Your name as it prints on your notes<\/label>/);
-  assert.match(unset, /<select id="template"><option value="" selected>Choose a template<\/option><option value="gi\.colonoscopy">Colonoscopy<\/option><option value="gi\.egd">Upper endoscopy<\/option><\/select>/);
-  assert.equal((unset.match(/ selected/g) || []).length, 2, 'only the empty choice and "Not sure" are preselected');
-  assert.match(unset, /One procedure per dictation\. Both in one session\? Dictate each as its own note\./);
-  assert.match(unset, /Two procedures in one session\? Give the sedation times in one note only, and say so in the other\./);
+  assert.match(unset, /<select id="template"><option value="auto" selected>Auto: chosen from what you say<\/option><option value="gi\.colonoscopy">Colonoscopy<\/option><option value="gi\.egd">Upper endoscopy<\/option><\/select>/);
+  assert.equal((unset.match(/ selected/g) || []).length, 2, 'only Auto (D777 Q1) and "Not sure" are preselected');
+  for (const line of AUTO_LINES) assert.ok(unset.includes(`<p class="dictate-line">${D.escapeHtml(line)}</p>`), line);
+  assert.doesNotMatch(unset, /One procedure per dictation/, 'no template\'s own lines before one is chosen by hand');
   for (const [key, , kind] of D.TYPED_FIELDS.filter(([, , kind]) => kind !== 'select')) {
     const limit = kind === 'text' ? ` maxlength="${D.TYPED_CHARS}"` : '';  // lane A's limits.typed_field_chars
     assert.match(unset, new RegExp(`<input id="typed-${key}" data-typed="${key}" type="${kind}"${limit} autocomplete="off" spellcheck="false">`));
@@ -1695,7 +1702,8 @@ const THIRD_ID = '1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b';
 const route = name => CONTRACT.routes.find(item => item.name === name);
 // the body a route takes, by lane A's contract: no key it does not list, every key it lists that is not optional
 function bodyProblems(name, body) {
-  const listed = route(name).request.keys;
+  // lane B's B2 (A7): an Auto start's body is lane A's request_auto (it names no template); every other body its request
+  const listed = (body.auto === true && route(name).request_auto || route(name).request).keys;
   const sent = Object.keys(body);
   return [...sent.filter(key => !(key in listed)).map(key => `${name}: ${key} is not lane A's`),
     ...Object.entries(listed).filter(([key, about]) => !/^optional/.test(about) && !sent.includes(key))
@@ -5929,4 +5937,316 @@ test('T8 (BP-10): a row\'s Delete - the grid\'s, or the Delete the row of the ch
     assert.deepEqual(posted(), [{ draft: 9, op: { op: 'delete_item', item: 'i4' } }], dataset.action);
   }
   D.endAll('test');
+});
+
+// --- lane B's B2, step A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): Auto mode on the page ------------------------------
+// An Auto dictation as lane A's detail answers it (types: choose_mode auto, no type stored - id '', version 0 - until its
+// reads agree or he chooses; offered_types, the ids its reads named for him while it waits at "Choose the note type")
+const autoDetail = (state, more = {}) => ({ id: DICTATION_ID, state, failure_kind: '', client_key: START_KEY,
+  template: { id: '', version: 0 }, choose_mode: 'auto', offered_types: [],
+  times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' },
+  transcript: { machine: null, doctor: { text: 'Colonoscopy for screening.', words: [], segments: [], sha256: 'd'.repeat(64) },
+    machine_sha256: null }, review: null, ...more });
+const AUTO_TITLE = 'Auto: chosen from what you say';
+const CHOOSE_TEXT = 'The note type could not be chosen for certain from what you said. Choose the type to write the note in.';
+const AGAIN_TEXT = 'Writing it again is a new note: your changes to this one are lost.';
+const actsOf = (root, scope = '') => root.all(`${scope} button`.trim()).map(button => [button.attr('data-action'),
+  button.attr('data-template'), button.text]);
+
+test('A7 (D777 Q1): the Dictate screen opens with Auto chosen - first in the picker and selected, the note types one tap after it - with no section cue and Auto\'s two lines from the shell; a type chosen by hand draws its own cues and lines as before', async () => {
+  reset();
+  const els = { '#main': element({ tagName: 'MAIN' }), '#cues': element({ tagName: 'DIV' }), '#dictateLines': element({ tagName: 'DIV' }),
+    '#template': element({ id: 'template', tagName: 'SELECT', value: 'auto' }) };
+  doc = documentWith(els);
+  hash.value = '#new';
+  await D.route();
+  assert.equal(D.page.chosen, D.AUTO, 'Auto is the choice when the screen opens');
+  const html = els['#main'].innerHTML;
+  assert.match(html, /<select id="template"><option value="auto" selected>Auto: chosen from what you say<\/option><option value="gi\.colonoscopy">Colonoscopy<\/option><option value="gi\.egd">Upper endoscopy<\/option><\/select>/);
+  const lines = source => [...source.matchAll(/<p class="dictate-line">([^<]*)<\/p>/g)].map(match => unescapeHtml(match[1]));
+  assert.deepEqual(lines(html), AUTO_LINES, 'Auto\'s two fixed lines, from the shell');
+  assert.match(html, /<div id="cues"><\/div>/, 'no section cue: there is no type yet');
+  // one tap: a type chosen by hand draws its own cues and lines, as before
+  els['#template'].value = 'gi.egd';
+  D.onChange({ target: els['#template'] });
+  assert.equal(D.page.chosen, 'gi.egd');
+  assert.equal(els['#cues'].innerHTML, D.cuesView(SHELL.templates[1]));
+  assert.match(els['#cues'].innerHTML, /Each finding: the organ and where/);
+  assert.deepEqual(lines(els['#dictateLines'].innerHTML), SHELL.templates[1].lines);
+  els['#template'].value = 'auto';
+  D.onChange({ target: els['#template'] });
+  assert.equal(D.page.chosen, D.AUTO);
+  assert.equal(els['#cues'].innerHTML, '', 'back in Auto: no cue');
+  assert.deepEqual(lines(els['#dictateLines'].innerHTML), AUTO_LINES);
+  // the shell's lines (data-auto-lines-json, dictation/page.py's AUTO_LINES word for word), read as strings only
+  // (its Python literals joined where a long line is written as two)
+  const PAGE_PY = fs.readFileSync(path.join(ROOT, 'dictation', 'page.py'), 'utf8').replace(/'\n\s*'/g, '');
+  for (const line of AUTO_LINES) assert.ok(PAGE_PY.includes(line), `dictation/page.py holds: ${line}`);
+  assert.deepEqual(D.readShell({ templatesJson: '[]', autoLinesJson: JSON.stringify(AUTO_LINES) }).autoLines, AUTO_LINES);
+  assert.deepEqual(D.readShell({ templatesJson: '[]', autoLinesJson: '{not json' }).autoLines, []);
+  assert.deepEqual(D.readShell({ templatesJson: '[]', autoLinesJson: '["one", 2, null]' }).autoLines, ['one']);
+  assert.deepEqual(D.readShell({ templatesJson: '[]' }).autoLines, []);
+  D.endAll('test');
+});
+
+test('A7: the Auto choice arms the microphone (canArm) with no type chosen by hand, and its start sends lane A\'s Auto body - auto true, no template - locked once sent; a type chosen by hand sends the start it always sent', async () => {
+  for (const choice of ['auto', 'gi.colonoscopy']) {
+    reset();
+    respond = (url, init) => (url === '/api/dictations' && init.method === 'POST'
+      ? { status: 201, body: { id: DICTATION_ID, state: 'recording' } } : { status: 200, body: {} });
+    const screen = formDocument('ZZPATIENTZZ Alpha');
+    doc = screen.doc;
+    hash.value = '#new';
+    await D.route();
+    if (choice !== 'auto') {
+      screen.els['#template'].value = choice;
+      D.onChange({ target: screen.els['#template'] });
+    }
+    screen.els['#attest'].checked = true;
+    D.onChange({ target: screen.els['#attest'] });
+    await settle(12);
+    assert.equal(D.canArm(), true, `${choice}: the box, a name and a choice`);
+    assert.ok(D.page.recorder?.armed, `${choice}: the microphone is armed`);
+    await heldTake(FakeNode.made.at(-1), 1);
+    const starts = requests.filter(request => request.url === '/api/dictations' && request.method === 'POST');
+    assert.equal(starts.length, 1, `${choice}: one start`);
+    const body = JSON.parse(starts[0].body);
+    assert.deepEqual(bodyProblems('start', body), [], `${choice}: lane A's body`);
+    if (choice === 'auto') {
+      assert.deepEqual(Object.keys(body), ['client_key', 'auto', 'typed', 'synthetic_attestation', 'mic_settings']);
+      assert.equal(body.auto, true);
+    } else {
+      assert.deepEqual(Object.keys(body), ['client_key', 'template_id', 'template_version', 'typed', 'synthetic_attestation',
+        'mic_settings'], 'by hand: the start it always sent, nothing added');
+      assert.deepEqual([body.template_id, body.template_version], ['gi.colonoscopy', 1]);
+    }
+    assert.equal(body.typed.patient, 'ZZPATIENTZZ Alpha');
+    assert.equal(screen.els['#template'].disabled, true, `${choice}: what it names is locked once its start is sent`);
+    D.endAll('test');
+  }
+  // lane A's contract still asks a start by hand for its type, and refuses a body that names both (auto_and_template)
+  const byHand = { client_key: START_KEY, typed: {}, synthetic_attestation: true };
+  assert.deepEqual(bodyProblems('start', byHand), ['start: template_id is missing', 'start: template_version is missing']);
+  assert.deepEqual(bodyProblems('start', { ...byHand, auto: true, template_id: 'gi.egd' }), ['start: template_id is not lane A\'s']);
+  assert.ok(route('start').refusals.some(([status, name]) => status === 400 && name === 'auto_and_template'));
+});
+
+test('A7: with nothing chosen - neither Auto nor a type - no press is taken and no start leaves, so no dictation is ever made in a mode he did not choose', async () => {
+  reset();
+  respond = (url, init) => (url === '/api/dictations' && init.method === 'POST'
+    ? { status: 201, body: { id: DICTATION_ID, state: 'recording' } } : { status: 200, body: {} });
+  doc = documentWith({ '#attest': element({ id: 'attest', type: 'checkbox', checked: true }) });
+  const { recorder, node } = await armed({ dictationId: '' });
+  dictateScreen({ recorder });
+  D.page.chosen = '';
+  assert.equal(D.canArm(), false);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  assert.equal(recorder.held, false, 'no press');
+  let refused = null;
+  try {
+    await D.ensureStarted(recorder);
+  } catch (error) {
+    refused = error;
+  }
+  assert.ok(refused, 'asked to start all the same, it refuses');
+  assert.equal(requests.filter(request => request.url === '/api/dictations' && request.method === 'POST').length, 0, 'no start sent');
+  // the control: Auto chosen, the same press starts an Auto dictation
+  D.page.chosen = D.AUTO;
+  await heldTake(node, 1);
+  const starts = requests.filter(request => request.url === '/api/dictations' && request.method === 'POST');
+  assert.deepEqual(starts.map(request => JSON.parse(request.body).auto), [true]);
+  D.endAll('test');
+});
+
+test('A7: a dictation waiting at "Choose the note type" is listed under that label, and its screen draws one fixed sentence, a button a type the reads named (its picker title, in their order), Another type for the rest of his list, Your dictations and Discard', async () => {
+  reset();
+  // every state lane A answers has its list label (the contract's types.state); choosing's is "Choose the note type"
+  assert.deepEqual(Object.keys(D.STATE_LABELS).sort(), [...CONTRACT.types.state.enum].sort());
+  const listed = D.listView({ dictations: [{ id: DICTATION_ID, state: 'choosing', failure_kind: '', template: { id: '', version: 0 },
+    times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' } }] }, SHELL);
+  assert.match(listed, /<span class="row-title">Dictation<\/span><span class="row-time">14 Jan 2027, 9:02 PM PST<\/span><span class="row-state">Choose the note type<\/span>/);
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const main = element({ tagName: 'MAIN' });
+  doc = documentWith({ '#main': main });
+  // the reads named an upper endoscopy and a type his list does not hold (his practice's types changed since): one button
+  const detail = autoDetail('choosing', { offered_types: ['gi.egd', 'ortho.not_offered_here'] });
+  respond = () => ({ status: 200, body: detail });
+  await D.openDictation(DICTATION_ID);
+  assert.equal(D.page.screen, 'choose');
+  let root = dom(main.innerHTML);
+  assert.equal(root.one('h1').text, 'Choose the note type');
+  assert.equal(root.one('.subtitle').text, 'Dictation - 14 Jan 2027, 9:02 PM PST');
+  assert.equal(root.one('#chooseText').text, CHOOSE_TEXT);
+  assert.deepEqual(actsOf(root), [['choose-type', 'gi.egd', 'Upper endoscopy'], ['other-types', null, 'Another type'],
+    ['list', null, 'Your dictations'], ['discard', null, 'Discard']]);
+  assert.equal(root.all('#chooseError').length, 1, 'the screen\'s own box for a refusal');
+  assert.equal(D.ERROR_BOXES.choose, 'chooseError');
+  // Another type: the rest of his list, in its order
+  click({ action: 'other-types' });
+  root = dom(main.innerHTML);
+  assert.deepEqual(actsOf(root), [['choose-type', 'gi.egd', 'Upper endoscopy'], ['choose-type', 'gi.colonoscopy', 'Colonoscopy'],
+    ['list', null, 'Your dictations'], ['discard', null, 'Discard']]);
+  // none named (two reads that disagreed on nothing his list holds, none fitting, a read that could not be made): his
+  // whole list at once
+  detail.offered_types = [];
+  await D.openDictation(DICTATION_ID);
+  root = dom(main.innerHTML);
+  assert.deepEqual(actsOf(root), [['choose-type', 'gi.colonoscopy', 'Colonoscopy'], ['choose-type', 'gi.egd', 'Upper endoscopy'],
+    ['list', null, 'Your dictations'], ['discard', null, 'Discard']]);
+  assert.equal(root.one('#chooseText').text, CHOOSE_TEXT, 'one fixed sentence, whatever the reads did');
+  D.endAll('test');
+});
+
+test('A7: his choice sends lane A\'s choose-type body - one at a time, every button off while it is out - and the dictation is read again; a refusal is said on the screen and its buttons given back; a type his list does not hold is never sent', async () => {
+  reset();
+  const detail = autoDetail('choosing', { offered_types: ['gi.egd'] });
+  let answer = { status: 409, body: { error: CONTRACT.sentences.type_not_now } };
+  respond = (url, init) => (init.method === 'POST' ? answer : { status: 200, body: detail });
+  const screen = liveDocument();
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'choose-type', template: 'gi.egd' });
+  await settle();
+  const posts = requests.filter(request => request.method === 'POST');
+  assert.deepEqual(posts.map(request => request.url), [`/api/dictations/${DICTATION_ID}/choose-type`]);
+  const body = JSON.parse(posts[0].body);
+  assert.deepEqual(body, { template: 'gi.egd' });
+  assert.deepEqual(bodyProblems('choose_type', body), [], 'lane A\'s body');
+  assert.equal(screen.state.error.chooseError, CONTRACT.sentences.type_not_now, 'the refusal said in the screen\'s own box');
+  assert.ok(screen.find('#main button').every(button => button.attr('disabled') === null), 'its buttons given back');
+  requests.length = 0;
+  click({ action: 'choose-type', template: 'ortho.not_offered_here' });
+  await settle();
+  assert.equal(requests.length, 0, 'a type his list does not hold is never sent');
+  // taken: one choice at a time while it is out, then the dictation read again (Writing the note)
+  answer = { hold: true };
+  click({ action: 'choose-type', template: 'gi.egd' });
+  await settle();
+  assert.equal(held.length, 1);
+  assert.ok(screen.find('#main button').every(button => button.attr('disabled') !== null), 'every button off while it is out');
+  click({ action: 'choose-type', template: 'gi.colonoscopy' });
+  await settle();
+  assert.equal(held.length, 1, 'no second choice while one is out');
+  Object.assign(detail, { state: 'writing', template: { id: 'gi.egd', version: 1 }, offered_types: [] });
+  held.shift().release({ status: 200, body: { id: DICTATION_ID, state: 'writing', job: 41 } });
+  await settle();
+  assert.equal(D.page.screen, 'status');
+  assert.equal(screen.find('#statusWords')[0].text, 'Writing the note');
+  D.endAll('test');
+});
+
+test('A7 (BUILD-PLAN 2.2, 4.4): an Auto note\'s review says "Written as <printed title> - Change"; Change opens his other types, each today\'s Write it again, saying his changes are lost; a note chosen by hand draws exactly what it drew', async () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const review = REVIEW();
+  review.note_type = { print_title: 'Colonoscopy Report', choose_mode: 'auto', chosen_by: 'auto' };
+  review.sign_box.note_type = 'Colonoscopy Report';
+  const detail = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, choose_mode: 'auto', review };
+  respond = (url, init) => (init.method === 'POST' ? { status: 200, body: { dictation: DICTATION_ID, job: 9, state: 'writing' } }
+    : { status: 200, body: detail });
+  const screen = liveDocument();
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  const banner = () => dom(screen.main.innerHTML).one('#noteType');
+  assert.equal(banner().text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy Report - Change');
+  assert.deepEqual(actsOf(banner()), [['change-type', null, 'Change']], 'his list opens only on Change');
+  // a type he chose himself (at "Choose the note type", or by a Change) is written in it too: the banner says so
+  const his = D.noteView(SHELL, { ...detail, review: { ...review, note_type: { ...review.note_type, chosen_by: 'doctor' } } }, D.page);
+  assert.equal(dom(his).one('#noteType').text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy Report - Change');
+  click({ action: 'change-type' });
+  assert.equal(banner().all('p.note')[0]?.text, AGAIN_TEXT, 'Change says his changes are lost');
+  assert.deepEqual(actsOf(banner()), [['change-type', null, 'Change'], ['write-again', 'gi.egd', 'Write it again as Upper endoscopy'],
+    ['cancel-change', null, 'Cancel']], 'his other types, each today\'s Write it again');
+  click({ action: 'cancel-change' });
+  assert.deepEqual(actsOf(banner()), [['change-type', null, 'Change']]);
+  click({ action: 'change-type' });
+  requests.length = 0;
+  click({ action: 'write-again', template: 'gi.egd' });
+  await settle();
+  const sent = requests.filter(request => request.method === 'POST');
+  assert.deepEqual(sent.map(request => [request.url, JSON.parse(request.body)]),
+    [[`/api/dictations/${DICTATION_ID}/write-again`, { template: 'gi.egd' }]], 'Change is lane N\'s write-again');
+  D.endAll('test');
+  // a note chosen by hand: no banner, and the review drawn exactly as without B2's two keys
+  reset();
+  const plain = REVIEW();
+  const before = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: plain }, D.page);
+  const byHand = REVIEW();
+  byHand.note_type = { print_title: 'Colonoscopy Report', choose_mode: 'doctor', chosen_by: 'doctor' };
+  byHand.sign_box.note_type = '';
+  assert.equal(D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    choose_mode: 'doctor', review: byHand }, D.page), before);
+  assert.doesNotMatch(before, /Written as|change-type|noteType/);
+});
+
+test('A7: the Sign box names the note type of an Auto pick beside the patient, the birth date and the name to print; one he chose himself (note_type \'\') says what it always said', async () => {
+  const review = REVIEW();
+  const plain = 'Sign this note for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and '
+    + 'Word and sent for coding.';
+  assert.equal(D.signBoxText(review), plain, 'the payload before B2');
+  review.sign_box.note_type = '';
+  assert.equal(D.signBoxText(review), plain, 'a type he chose: as it always said');
+  // the box names what the server's Sign box names - never the type the note is written in, which every review carries
+  for (const [mode, by] of [['doctor', 'doctor'], ['auto', 'doctor']]) {
+    review.note_type = { print_title: 'Colonoscopy Report', choose_mode: mode, chosen_by: by };
+    assert.equal(D.signBoxText(review), plain, `${mode}, chosen by ${by}: as it always said`);
+  }
+  review.sign_box.note_type = 'Colonoscopy Report';
+  assert.equal(D.signBoxText(review), 'Sign this note, written as Colonoscopy Report, for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as '
+    + 'Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.');
+  review.sign_box.note_type = 'Letter';
+  assert.equal(D.signBoxText(review, false), 'Sign this note, written as Letter, for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as '
+    + 'Dr Synthetic Signer? It will be printed as PDF and Word. A letter is not sent for coding.');
+  // the page's own Sign opens its box with it
+  reset();
+  const signable = resolved(REVIEW());
+  signable.can_sign = true;
+  signable.note_type = { print_title: 'Colonoscopy Report', choose_mode: 'auto', chosen_by: 'auto' };
+  signable.sign_box.note_type = 'Colonoscopy Report';
+  const detail = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, choose_mode: 'auto', review: signable };
+  respond = () => ({ status: 200, body: detail });
+  const dialog = dialogElement();
+  const words = element({ tagName: 'P' });
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': words });
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  await D.signNote();
+  assert.equal(dialog.open, true);
+  assert.match(words.textContent, /^Sign this note, written as Colonoscopy Report, for ZZPATIENTZZ Synthetic, born 1 Jan 1970,/);
+  D.endAll('test');
+});
+
+test('A7: a failed Auto dictation with no type yet (its read interrupted, or its job ended) offers Try again in each of his types - write-again in the one he picks - never a Try again that sends nothing; a failed dictation with its type offers Try again as before', async () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const failed = autoDetail('failed', { failure_kind: 'failed' });
+  const root = dom(D.refusalView(failed, SHELL));
+  assert.equal(root.one('.refusal').text, D.REFUSAL_TEXT);
+  assert.deepEqual(actsOf(root), [['write-again', 'gi.colonoscopy', 'Try again as Colonoscopy'],
+    ['write-again', 'gi.egd', 'Try again as Upper endoscopy'], ['discard', null, 'Discard']]);
+  const unknown = dom(D.refusalView({ ...failed, failure_kind: 'unknown' }, SHELL));
+  assert.equal(unknown.one('.refusal').text, D.NOTE_FAILURES.unknown, 'an unknown read waits for its check, as a note does');
+  assert.deepEqual(actsOf(unknown).map(([action]) => action), ['write-again', 'write-again', 'discard']);
+  // his pick: lane N's write-again in it
+  respond = (url, init) => (init.method === 'POST' ? { status: 200, body: { dictation: DICTATION_ID, job: 9, state: 'writing' } }
+    : { status: 200, body: failed });
+  const screen = liveDocument();
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  assert.equal(D.page.screen, 'failed');
+  requests.length = 0;
+  click({ action: 'write-again', template: 'gi.egd' });
+  await settle();
+  assert.deepEqual(requests.filter(request => request.method === 'POST').map(request => [request.url, JSON.parse(request.body)]),
+    [[`/api/dictations/${DICTATION_ID}/write-again`, { template: 'gi.egd' }]]);
+  D.endAll('test');
+  // a failed dictation that holds its type - chosen by hand, or by Auto before the write failed - as before
+  const byHand = { id: DICTATION_ID, state: 'failed', failure_kind: '', template: { id: 'gi.colonoscopy', version: 1 },
+    transcript: { doctor: { text: 'w' } } };
+  const before = D.refusalView(byHand, SHELL);
+  assert.match(before, /data-action="try-again">Try again</);
+  assert.doesNotMatch(before, /write-again/);
+  assert.equal(D.refusalView({ ...byHand, choose_mode: 'doctor' }, SHELL), before);
+  assert.equal(D.refusalView({ ...byHand, choose_mode: 'auto' }, SHELL), before);
 });

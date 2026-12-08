@@ -23,7 +23,10 @@ What the walk holds, each step's request answered 200 or 201 by the real server:
   the PDF's text the signed lines (DICT-R-6);
 - the refusals a doctor can meet on the way, each answered with its sentence shown on the page and nothing written: a
   name to print that is his sign-in name (400), words confirmed empty (400), a typed answer saved with nothing typed
-  (409), and a Sign made after another tab of his changed the note (409 changed).
+  (409), and a Sign made after another tab of his changed the note (409 changed);
+- lane B's B2, A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): every walk's Dictate screen opens in Auto, the picker's
+  first choice, with Auto's two lines and no section cue; a walk by hand chooses its type there (its start the one it
+  always sent, and no banner on its note), and AutoWalkTests never chooses one (its start lane A's Auto body).
 It is skipped where node or Playwright is not installed, the reason beginning 'no Playwright at' (as
 tests/test_session_news.py's). CPT_STUDIO_LIVE_PORTS ('first-last') keeps the live server to a range of ports. Synthetic
 data only; nothing beyond 127.0.0.1.
@@ -123,6 +126,15 @@ class DictationWalkTests(LiveServerTestCase):
     KEPT = 'the record number is nine nine one.'  # the identifier the doctor puts back, or None
     confirmed = CONFIRMED
     machine = MACHINE
+    # lane B's B2, A7: what a walk chooses at the Dictate screen (by hand its template; AutoWalkTests 'auto'), the
+    # page's name for the dictation until its note is written (a walk by hand: its type's title from the start), the
+    # Sign box's first words, the review's note-type banner (none by hand), the start's keys and the runs it makes
+    CHOICE = None
+    TITLE_BEFORE = None
+    SIGN_BOX = 'Sign this note for ZZPATIENTZZ Synthetic'
+    BANNER = None
+    START_KEYS = ['client_key', 'template_id', 'template_version', 'typed', 'synthetic_attestation', 'mic_settings']
+    RUNS = (dm.DictationRun.TRANSCRIBE, dm.DictationRun.WRITE_NOTE, dm.DictationRun.CHECK_LINES)
 
     @classmethod
     def store_answers(cls, directory):
@@ -229,9 +241,9 @@ class DictationWalkTests(LiveServerTestCase):
     def run_walk(self, user):
         wav = self.root / 'audio' / 'walk.wav'
         synthetic_wav(wav)
-        given = {'username': user.get_username(), 'name': NAME, 'wav': str(wav), 'template': self.FIXTURE.template[0],
-                 'typed': TYPED, 'holds': HOLDS_MS, 'tap': TAP, 'confirmed': self.confirmed, 'answer': ANSWER,
-                 'place': PLACE}
+        given = {'username': user.get_username(), 'name': NAME, 'wav': str(wav),
+                 'template': self.CHOICE or self.FIXTURE.template[0], 'typed': TYPED, 'holds': HOLDS_MS, 'tap': TAP,
+                 'confirmed': self.confirmed, 'answer': ANSWER, 'place': PLACE}
         env = {**os.environ, 'DICTATION_WALK_INPUT': json.dumps(given), 'DICTATION_WALK_PASSWORD': PASSWORD}
         steps, snapshots = {}, {}
         with tempfile.TemporaryFile(mode='w+', dir=self.root) as errors:
@@ -272,6 +284,7 @@ class DictationWalkTests(LiveServerTestCase):
         log = steps['log']
         dictation = dm.Dictation.objects.get(pk=steps['recorded']['id'])
         self.assertEqual(log['errors'], [], 'the page raised no error')
+        self.assertTheDictateScreenOpenedInAuto(steps, log['requests'])
 
         self.assertEveryRequestAnsweredAsDesigned(log['requests'], dictation)
         self.assertTheRefusalsWroteNothing(steps, snapshots)
@@ -291,6 +304,24 @@ class DictationWalkTests(LiveServerTestCase):
             'shown_sha256': signature.shown_sha256, 'text_sha256': signature.text_sha256,
             'files': {row.fmt: row.sha256 for row in dm.NoteFile.objects.filter(signature=signature)},
             'requests': len(log['requests'])}, sort_keys=True), flush=True)
+
+    def assertTheDictateScreenOpenedInAuto(self, steps, requests):
+        """Lane B's B2, A7 (BUILD-PLAN 2.2; the lead's D777 Q1): the Dictate screen opened in Auto - the picker's first
+        choice, selected, the note types after it - with Auto's two lines (dictation/page.py's) and no section cue; and
+        each start carried what was chosen there: a walk by hand its type, as it always did; an Auto walk none."""
+        from dictation import page as dictation_page
+        opened = steps['dictate']
+        self.assertEqual(opened['chosen'], 'auto')
+        self.assertEqual(opened['options'][0], ['auto', 'Auto: chosen from what you say'])
+        self.assertEqual([value for value, _ in opened['options'][1:]],
+                         [record.id for record in library.enabled_templates(self.FIXTURE.category)])
+        self.assertEqual(opened['lines'], list(dictation_page.AUTO_LINES))
+        self.assertEqual(opened['cues'], [])
+        starts = [entry['json'] for entry in requests
+                  if entry['method'] == 'POST' and entry['path'] == '/api/dictations']
+        self.assertEqual(len(starts), 2, 'the walk\'s dictation and the one it discards')
+        for start in starts:
+            self.assertEqual(list(start), self.START_KEYS)
 
     def assertEveryRequestAnsweredAsDesigned(self, requests, dictation):
         """Every request answered 200 or 201, but exactly the four refusals the walk makes, each where it is made."""
@@ -372,7 +403,8 @@ class DictationWalkTests(LiveServerTestCase):
     def assertTheWordsWerePlayedAndConfirmed(self, steps, dictation):
         words = steps['words']
         machine = dm.TranscriptVersion.objects.get(dictation=dictation, kind=dm.TranscriptVersion.MACHINE)
-        self.assertEqual(words['subtitle'], f'{self.TITLE} - {steps["log"]["answers"]["detail"]["transcribed"]["times"]["started"]}')
+        started = steps['log']['answers']['detail']['transcribed']['times']['started']
+        self.assertEqual(words['subtitle'], f'{self.TITLE_BEFORE or self.TITLE} - {started}')
         self.assertEqual(words['buttons'], self.machine.split(' '))
         self.assertPlayedWhole(words['play_all'], dictation)
         tapped = [word for word in machine.words if word['kind'] == 'word'][TAP]
@@ -384,10 +416,11 @@ class DictationWalkTests(LiveServerTestCase):
         confirmed = house.AuditEvent.objects.get(event='dictation.transcript_confirmed')
         self.assertEqual((confirmed.data['words_changed'], confirmed.data['plays']), (1, 1),
                          'one word fixed; the one tap, as the page counted it')
-        self.assertEqual(steps['writing'], {'progress': 'Writing the note', 'title': self.TITLE})
+        self.assertEqual(steps['writing'], {'progress': 'Writing the note', 'title': self.TITLE_BEFORE or self.TITLE})
 
     def assertTheNoteWasActedOnAndShownByteForByte(self, steps, dictation):
         first = steps['note']
+        self.assertEqual(first['type'], self.BANNER, 'the note-type banner: an Auto dictation\'s alone (lane B\'s A7)')
         self.assertGreater(first['open_count'], 0)
         self.assertEqual(first['open'], str(first['open_count']))
         self.assertPlayedWhole(first['play_all'], dictation)
@@ -418,7 +451,7 @@ class DictationWalkTests(LiveServerTestCase):
         self.assertEqual(checked['ran'], {'state': dm.DictationJob.SUCCEEDED,
                                           'line_check': {'state': 'done', 'lines': checked['chosen'],
                                                          'checked': checked['chosen']}})
-        self.assertTrue(checked['box'].startswith('Sign this note for ZZPATIENTZZ Synthetic'), checked['box'])
+        self.assertTrue(checked['box'].startswith(self.SIGN_BOX), checked['box'])
         # what the browser rendered is the payload's lines, the shown text and its sha256 (DICT-R-3, DICT-R-4)
         final = steps['drawn']
         note = final['review']
@@ -430,7 +463,7 @@ class DictationWalkTests(LiveServerTestCase):
         self.assertIn(f'Place of service: {PLACE}', final['lines'], 'the other tab\'s change, read again after the refusal')
         self.assertNotIn(f'Place of service: {PLACE}', steps['sign-refused']['stale_lines'])
         self.assertEqual(steps['sign-refused']['sign_box'],
-                         f'Sign this note for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as {NAME}? It will be printed as PDF '
+                         f'{self.SIGN_BOX}, born 1 Jan 1970, as {NAME}? It will be printed as PDF '
                          'and Word and sent for coding.')
 
     def assertShownSignedCodedPrintedAndDownloaded(self, steps, dictation, practice):
@@ -512,7 +545,8 @@ class DictationWalkTests(LiveServerTestCase):
         ready = next(answer for answer in lists if any(row['state'] == 'transcribed' for row in answer['dictations']))
         row = next(item for item in ready['dictations'] if item['id'] == str(dictation.pk))
         self.assertEqual(steps['list-transcribed']['rows'],
-                         [[self.TITLE, row['times']['started'], 'Words ready to check', row['times']['deletion']]])
+                         [[self.TITLE_BEFORE or self.TITLE, row['times']['started'], 'Words ready to check',
+                           row['times']['deletion']]])
         signed = lists[-1]
         row = next(item for item in signed['dictations'] if item['id'] == str(dictation.pk))
         self.assertEqual(steps['list-signed']['rows'],
@@ -527,10 +561,8 @@ class DictationWalkTests(LiveServerTestCase):
 
     def assertNothingWasSentToAVendor(self):
         runs = list(dm.DictationRun.objects.order_by('created_at').values_list('purpose', 'state', 'sent'))
-        self.assertEqual(runs, [(dm.DictationRun.TRANSCRIBE, dm.DictationRun.SUCCEEDED, False),
-                                (dm.DictationRun.WRITE_NOTE, dm.DictationRun.SUCCEEDED, False),
-                                # D609: the check of the chosen lines, replayed like the note
-                                (dm.DictationRun.CHECK_LINES, dm.DictationRun.SUCCEEDED, False)])
+        # D609: the check of the chosen lines, replayed like the note; lane B's B2: an Auto walk's two reads of its type
+        self.assertEqual(runs, [(purpose, dm.DictationRun.SUCCEEDED, False) for purpose in self.RUNS])
 
 
 class OrthopedicWalkTests(DictationWalkTests):
@@ -557,3 +589,53 @@ class OrthopedicWalkTests(DictationWalkTests):
     @classmethod
     def make_practice(cls):
         return ds.practice(slug=cls.FIXTURE.category)
+
+
+def pick_answer(directory, dictation, read, first, second='', quote=''):
+    """Auto's read ``read`` (1 or 2) of ``dictation``'s note type answered from ``directory`` (NOTE_MODE replay: the
+    answer stored under the sha256 of the request dictation.note.pick builds for that read - nothing sent, nothing
+    billed), {first, second, quote} as the pick's text form reads it."""
+    from dictation.note import pick, stage
+    from dictation.note import request as note_request
+    request, _types = pick.for_pick(dictation, stage.confirmed_transcript(dictation), read)
+    message = {'id': 'msg_synthetic_pick', 'type': 'message', 'role': 'assistant', 'model': note_request.NOTE_MODEL,
+               'content': [{'type': 'text', 'text': json.dumps({'first': first, 'second': second, 'quote': quote})}],
+               'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
+    (Path(directory) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+
+
+class AutoWalkTests(DictationWalkTests):
+    """Lane B's B2, A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): the GI walk in Auto - the doctor never chooses a
+    type. The Dictate screen opens in Auto, and its microphone arms with no type chosen by hand (canArm); its start is
+    lane A's Auto body. Once he confirms his words, Auto's two reads (dictation.note.pick on lane W's loop; replayed:
+    both name the colonoscopy, quoting his first words) agree, the type is stored and the note written in it - the page
+    names the dictation 'Dictation' until then. The review says "Written as Colonoscopy Report - Change", the Sign box
+    names the type, and what is signed, coded, printed and downloaded is held to every claim the walk by hand is held
+    to: the note of the type written, its printed title, its clinician line - nothing prints that Auto chose it."""
+
+    CHOICE = 'auto'
+    TITLE_BEFORE = 'Dictation'
+    SIGN_BOX = 'Sign this note, written as Colonoscopy Report, for ZZPATIENTZZ Synthetic'
+    BANNER = 'Written as Colonoscopy Report - Change'
+    START_KEYS = ['client_key', 'auto', 'typed', 'synthetic_attestation', 'mic_settings']
+    RUNS = (dm.DictationRun.TRANSCRIBE, dm.DictationRun.PICK_TYPE, dm.DictationRun.PICK_TYPE,
+            dm.DictationRun.WRITE_NOTE, dm.DictationRun.CHECK_LINES)
+    QUOTE = 'Procedure was a colonoscopy'  # his first words, as the fixture's first segment holds them
+
+    def write(self, dictation_id):
+        """Auto's two reads of the type on lane W's loop (replay: both name the colonoscopy), then lane T's write of the
+        note in the type they agreed on, as a walk by hand's."""
+        dictation = dm.Dictation.objects.get(pk=dictation_id)
+        self.assertEqual((dictation.choose_mode, dictation.template_id, dictation.state),
+                         (dm.Dictation.AUTO, '', dm.Dictation.WRITING))
+        for read in (1, 2):
+            pick_answer(self.root / 'note', dictation, read, self.FIXTURE.template[0], quote=self.QUOTE)
+            job = worker.claim_next()
+            self.assertEqual((str(job.dictation_id), job.kind), (dictation_id, dm.DictationJob.PICK_TYPE))
+            self.assertEqual(worker.run_job(job), dm.DictationJob.SUCCEEDED)
+        dictation.refresh_from_db()
+        template = library.load(*self.FIXTURE.template)
+        self.assertEqual(
+            (dictation.template_id, dictation.template_version, dictation.template_sha256, dictation.state),
+            (template.id, template.version, template.sha256, dm.Dictation.WRITING))
+        return super().write(dictation_id)

@@ -307,6 +307,41 @@ class ContractTests(DictationCase):
         for name in CONTRACT['audit_events']:
             self.assertIn(name, console.EVENT_LABELS, name)
 
+    def test_an_auto_starts_body_is_the_contracts_and_the_server_takes_it(self):
+        """Lane B's B2, A7: the Auto start's body (the start's request_auto) is exactly what the page sends - the start's
+        own keys less the type, and auto - and the server takes exactly it; the start by hand keeps its request."""
+        route = contract_route('start')
+        self.assertEqual(list(route['request_auto']['keys']),
+                         ['client_key', 'auto', 'typed', 'synthetic_attestation', 'mic_settings'])
+        self.assertEqual(route['request_auto']['content_type'], 'application/json')
+        self.assertTrue(route['request_auto']['keys']['mic_settings'].startswith('optional'))
+        for key in ('client_key', 'auto', 'typed', 'synthetic_attestation'):
+            self.assertFalse(route['request_auto']['keys'][key].startswith('optional'), key)
+        self.assertEqual({'template_id', 'template_version'} - set(route['request']['keys']), set())
+        body = {'client_key': str(uuid.uuid4()), 'auto': True, 'typed': typed(), 'synthetic_attestation': True,
+                'mic_settings': {'sampleRate': 48000, 'channelCount': 1}}
+        self.assertEqual(set(body), set(route['request_auto']['keys']))
+        response = self.post_json('/api/dictations', body)
+        self.assertEqual(response.status_code, 201, response.content[:300])
+        self.assertEqual(answer_problems(response.json(), 'start'), [])
+        made = dm.Dictation.objects.get(pk=response.json()['id'])
+        self.assertEqual((made.choose_mode, made.template_id, made.template_version), (dm.Dictation.AUTO, '', 0))
+
+    def test_the_audit_events_of_autos_reads_are_the_contracts_each_labelled(self):
+        """Lane B's B2, A7: every audit event Auto's pick read writes (dictation.note.pick: the line check's discipline,
+        so its rows are lane T's as the check's are) is listed, and the operator console names each."""
+        import re
+        source = (ROOT / 'dictation' / 'note' / 'pick.py').read_text(encoding='utf-8')
+        written = set(re.findall(r"'(dictation\.type_[a-z_]+)'", source))
+        self.assertEqual(written, {'dictation.type_counting', 'dictation.type_count_failed', 'dictation.type_sending',
+                                   'dictation.type_finished', 'dictation.type_read_again', 'dictation.type_picked',
+                                   'dictation.type_asked', 'dictation.type_waits'})
+        from studio import console
+        for name in written:
+            with self.subTest(event=name):
+                self.assertEqual(CONTRACT['audit_events'].get(name), {'writer': 'T'})
+                self.assertIn(name, console.EVENT_LABELS)
+
 
 class ScopeTests(DictationCase):
     """DS-D-36: every route that names a dictation answers only the doctor who started it."""

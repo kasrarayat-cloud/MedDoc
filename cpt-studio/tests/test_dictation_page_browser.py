@@ -4,8 +4,10 @@ driven by tests/frontend/dictation_page_browser.cjs; the trouble each needs (a s
 store, a refused start) is made only at Playwright's route layer. Each test fails on 838421128 on its behaviour
 assertion (laneINT2/repair3/ff3). The node tests of tests/frontend/dictation.test.cjs hold the same behaviours over the
 page's own harness. Lane B's B1, step T8 (BUILD-PLAN 3.7): a table note drawn in Chromium as one table a table section
-and signed by the page's own Sign, the digest that of the text it read back from its grid (N12). Synthetic data only; no
-AI or speech call."""
+and signed by the page's own Sign, the digest that of the text it read back from its grid (N12). Lane B's B2, step A7
+(BUILD-PLAN 2.2, 4.4; the lead's D777): a dictation waiting at "Choose the note type" listed so, its screen and his
+choice; an Auto note's "Written as", its Sign box naming the type, and its Change. Synthetic data only; no AI or speech
+call (every read and note replayed)."""
 import json
 import os
 import subprocess
@@ -409,6 +411,90 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.answer_open_parts(dictation, user)
         self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
         return user, dm.Dictation.objects.get(pk=dictation.pk)
+
+    # --- lane B's B2, step A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): Auto in Chromium ---------------------------
+    def auto_read(self, user, membership, answers):
+        """An Auto dictation of the colonoscopy's confirmed words (no type stored; one pick_type job queued, as lane A's
+        Confirm queues it), its reads answered by ``answers`` - (first, second) per read, quoting his first words -
+        replayed, and run on lane W's loop as the reads run: what dictation.note.pick's ends leave."""
+        from dictation import worker
+        dictation = ds.dictation(membership, state=dm.Dictation.WRITING, template_id='', template_version=0)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256='', choose_mode=dm.Dictation.AUTO)
+        text = replay_answers.confirmed_text('colonoscopy')
+        dm.TranscriptVersion.objects.create(dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text,
+                                            segments=replay_answers.segment_rows('colonoscopy'), sha256=ds.sha(text),
+                                            created_by=user)
+        dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.PICK_TYPE, requested_by=user)
+        for read, (first, second) in enumerate(answers, 1):
+            walk.pick_answer(Path(settings.NOTE_REPLAY_DIR), dictation, read, first, second,
+                             quote='Procedure was a colonoscopy')
+            job = worker.claim_next()
+            self.assertEqual((job.dictation_id, job.kind), (dictation.pk, dm.DictationJob.PICK_TYPE))
+            self.assertEqual(worker.run_job(job), dm.DictationJob.SUCCEEDED)
+        return dm.Dictation.objects.get(pk=dictation.pk)
+
+    def test_a7_chromium_lists_and_takes_his_choice_of_the_type_and_names_and_changes_an_auto_notes_type(self):
+        """A dictation waiting at "Choose the note type" (read 1 named two types) is listed under that label; its screen
+        draws one fixed sentence, the two named types by their picker titles, Another type (the rest of his list) and
+        Discard; his choice is lane A's choose-type and the note is written in it. An Auto note (two reads agreed on the
+        colonoscopy, written by lane T's stage, every part answered, its lines checked) says "Written as Colonoscopy
+        Report - Change"; its Sign box names the type; Change lists his other types, each Write it again, and writes it
+        again in the one he picks (lane N's write-again, its audit counting the Change of Auto's pick)."""
+        from dictation import worker
+        from studio import models as house_models
+        from tests import dictation_line_check as lc
+        user, membership = self.doctor()
+        waiting = self.auto_read(user, membership, [('gi.colonoscopy', 'gi.egd')])
+        self.assertEqual((waiting.state, waiting.template_id), (dm.Dictation.CHOOSING, ''))
+        note = self.auto_read(user, membership, [('gi.colonoscopy', ''), ('gi.colonoscopy', '')])
+        job = worker.claim_next()
+        self.assertEqual((job.dictation_id, job.kind), (note.pk, dm.DictationJob.WRITE_NOTE))
+        self.assertEqual(worker.run_job(job), dm.DictationJob.SUCCEEDED)
+        self.answer_open_parts(note, user)
+        self.assertEqual(lc.check_now(note, user), dm.DictationJob.SUCCEEDED)
+        review = compose.review_payload(dm.Dictation.objects.get(pk=note.pk))
+        self.assertEqual((review['open_count'], review['note_type']['chosen_by']), (0, 'auto'), review['open'])
+        result = self.scenario('auto', user, waiting=str(waiting.pk), note=str(note.pk), chosen='gi.egd')
+        # the list: the waiting dictation under its label, named as a dictation with no type yet
+        self.assertIn(['Dictation', 'Choose the note type'], [row[1:2] + row[3:4] for row in result['rows']
+                                                              if row[0] == str(waiting.pk)])
+        # its screen, and his choice
+        choose = result['choose']
+        self.assertEqual((choose['title'], choose['sentence']), (
+            'Choose the note type',
+            'The note type could not be chosen for certain from what you said. Choose the type to write the note in.'))
+        self.assertEqual(choose['buttons'], [
+            ['choose-type', 'gi.colonoscopy', 'Colonoscopy'], ['choose-type', 'gi.egd', 'Upper endoscopy'],
+            ['other-types', None, 'Another type'], ['list', None, 'Your dictations'], ['discard', None, 'Discard']])
+        from dictation import access
+        offered = [record.id for record in library.enabled_templates(access.specialties(membership.workspace))]
+        named = ['gi.colonoscopy', 'gi.egd']
+        self.assertEqual([button[1] for button in choose['all'] if button[0] == 'choose-type'],
+                         named + [each for each in offered if each not in named])
+        self.assertEqual((choose['answer'], choose['after']), ('choose-type 200', 'Writing the note'))
+        waiting.refresh_from_db()
+        egd = library.load('gi.egd', 2)
+        self.assertEqual((waiting.state, waiting.template_id, waiting.template_version, waiting.template_sha256),
+                         (dm.Dictation.WRITING, 'gi.egd', 2, egd.sha256))
+        self.assertEqual(list(dm.DictationJob.objects.filter(dictation=waiting, kind=dm.DictationJob.WRITE_NOTE)
+                              .values_list('state', 'params')),
+                         [(dm.DictationJob.QUEUED, {'template_id': 'gi.egd', 'template_version': 2})])
+        # the Auto note: its banner, its Sign box, its Change
+        self.assertEqual(result['note']['banner'], 'Written as Colonoscopy Report - Change')
+        self.assertTrue(result['note']['sign_box'].startswith('Sign this note, written as Colonoscopy Report, for '
+                                                              'ZZPATIENTZZ'), result['note']['sign_box'])
+        self.assertEqual(result['note']['again'], 'Writing it again is a new note: your changes to this one are lost.')
+        self.assertEqual(result['note']['change'][0], ['change-type', None, 'Change'])
+        self.assertEqual(result['note']['change'][-1], ['cancel-change', None, 'Cancel'])
+        self.assertEqual([button[1] for button in result['note']['change'][1:-1]],
+                         [each for each in offered if each != 'gi.colonoscopy'], 'his other types')
+        self.assertTrue(all(button[2].startswith('Write it again as ') for button in result['note']['change'][1:-1]))
+        self.assertEqual(result['note']['changed'], 'write-again 200')
+        note.refresh_from_db()
+        self.assertEqual((note.state, note.template_id), (dm.Dictation.WRITING, 'gi.egd'))
+        event = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(note.pk))
+        self.assertEqual((event.data['auto'], event.data['same_template']), (True, False), 'a Change of Auto\'s pick')
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation__in=(waiting, note)).exists())
 
     def test_t8_chromium_draws_a_table_note_as_its_grid_and_signs_exactly_what_it_drew(self):
         user, dictation = self.table_signable()

@@ -58,6 +58,12 @@ const BROWSER_TEXT = 'Dictation Studio works in desktop Chrome and Edge only.';
 const SYNTHETIC_TEXT = 'This dictation is synthetic. It contains no real patient information.';
 const REFUSAL_TEXT = 'The note could not be written from this dictation. Try again, or discard it.';
 const DRAFT_TEXT = 'Draft written by the AI assistant from your dictation. Check it before you sign.';
+// Lane B's B2, A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): Auto - the note type read from what he says - is the
+// picker's first choice and the Dictate screen's when it opens (Q1); its value is never a template id (each holds a dot)
+const AUTO = 'auto';
+const AUTO_TITLE = 'Auto: chosen from what you say';
+const CHOOSE_TEXT = 'The note type could not be chosen for certain from what you said. Choose the type to write the note in.';
+const AGAIN_TEXT = 'Writing it again is a new note: your changes to this one are lost.';
 const CAP_TEXT = 'Recording stopped at 15:00, the most one dictation can hold. Finish it, or discard it; the rest is a new dictation.';
 // PAGE-6 (the review repair): the pieces run out before 15:00 when pauses each sealed a short one (lane A takes 60)
 const FULL_TEXT = 'Recording stopped: this dictation holds the most pieces one dictation can. Finish it, or discard it; the rest is a new dictation.';
@@ -145,6 +151,7 @@ const NOTE_FAILURES = {
 const STATE_LABELS = {
   recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
   writing: 'Writing the note', review: 'Note ready to review', signed: 'Signed', failed: 'Needs your action',
+  choosing: 'Choose the note type',
 };
 const REASON_LABELS = {
   filler: 'Filler', spoken_command: 'Spoken command', not_for_the_note: 'Not for the note',
@@ -1482,30 +1489,32 @@ function cuesView(template) {
     + '</ol></div>';
 }
 
-// The Dictate screen's two lines (V1-D-21, V1-D-26) are the chosen template's own; before one is chosen, only the lines
-// every offered template shares: once a practice is offered more than one kind of note (D562), their lines differ, and
-// an operation's would contradict a procedure's.
-function dictateLines(shell, template = null) {
+// The Dictate screen's two lines (V1-D-21, V1-D-26) are the chosen template's own; in Auto (A7) the shell's own two;
+// with no choice, only the lines every offered template shares: once a practice is offered more than one kind of note
+// (D562), their lines differ, and an operation's would contradict a procedure's.
+function dictateLines(shell, template = null, auto = false) {
   if (template) return strings(template.lines);
+  if (auto) return strings(shell?.autoLines);
   const all = templatesOf(shell).map(each => strings(each.lines));
   return all.length ? all[0].filter(line => all.every(lines => lines.includes(line))) : [];
 }
 
-function dictateLinesView(shell, template = null) {
-  return dictateLines(shell, template).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('');
+function dictateLinesView(shell, template = null, auto = false) {
+  return dictateLines(shell, template, auto).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('');
 }
 
-function dictateView(shell, { resume = null, name = '', editingName = false, chosen = '' } = {}) {
+function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO } = {}) {
   const templates = templatesOf(shell);
   const chosenTemplate = templates.find(t => t.id === chosen) || null;
   const head = resume
     ? `<h1 id="dictateTitle">${escapeHtml(dictationTitle(shell, resume))}</h1><p class="note">The recording continues where it stopped.</p>`
     : '<h1 id="dictateTitle">New dictation</h1>';
   const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>`
-    + '<div class="field"><label for="template">Template</label><select id="template"><option value="" selected>Choose a template</option>'
+    + '<div class="field"><label for="template">Template</label><select id="template">'
+    + `<option value="${AUTO}"${chosen === AUTO ? ' selected' : ''}>${AUTO_TITLE}</option>`
     + templates.map(t => `<option value="${escapeHtml(t.id)}"${t.id === chosen ? ' selected' : ''}>${escapeHtml(text(t.title))}</option>`).join('')
     + '</select></div>'
-    + `<div id="dictateLines">${dictateLinesView(shell, chosenTemplate)}</div>`
+    + `<div id="dictateLines">${dictateLinesView(shell, chosenTemplate, chosen === AUTO)}</div>`
     + '<fieldset class="typed"><legend>Typed, never spoken</legend>'
     + TYPED_FIELDS.map(([key, label, kind]) => {
       if (kind === 'select') {
@@ -1812,9 +1821,42 @@ function fitView(shell, detail, fit) {
   const again = template => (template ? `<button type="button" class="button" data-action="write-again" data-template="${escapeHtml(template.id)}">`
     + `Write it again as ${escapeHtml(text(template.title))}</button>` : '');
   return `<div class="fit" role="status"><p>${escapeHtml(text(fit.sentence))}</p>`
-    + '<p class="note">Writing it again is a new note: your changes to this one are lost.</p>'
+    + `<p class="note">${AGAIN_TEXT}</p>`
     + `<div class="choices">${others.map(again).join('')}${again(same)}`
     + '<button type="button" class="button" data-action="discard">Discard</button></div></div>';
+}
+
+// A7 (BUILD-PLAN 2.2, 4.4): an Auto dictation's note names the type it is written in - "Written as <printed title> -
+// Change" (lane N's review.note_type) - and Change opens his other types, each today's Write it again
+function typeView(shell, detail, page_) {
+  const type = detail?.review?.note_type;
+  if (type?.choose_mode !== AUTO) return '';
+  const noteId = noteTemplateId(detail);
+  return `<div class="note-type" id="noteType"><p>Written as <strong>${escapeHtml(text(type.print_title))}</strong> - `
+    + '<button type="button" class="link" data-action="change-type">Change</button></p>'
+    + (page_.more === detail.review.draft ? `<p class="note">${AGAIN_TEXT}</p><div class="choices">`
+      + templatesOf(shell).filter(t => t.id !== noteId).map(t => '<button type="button" class="button" data-action="write-again" '
+        + `data-template="${escapeHtml(t.id)}">Write it again as ${escapeHtml(text(t.title))}</button>`).join('')
+      + '<button type="button" class="button" data-action="cancel-change">Cancel</button></div>' : '')
+    + '</div>';
+}
+
+// A7 (BUILD-PLAN 2.2): "Choose the note type" - Auto's two reads did not agree on one type (two, none, a read not made):
+// one fixed sentence, a button for each type they named that his list holds (lane A's offered_types, in their order),
+// Another type for the rest of his list (all of it at once when they named none), and Discard. It waits on his list.
+function chooseView(detail, shell = page.shell) {
+  const offered = templatesOf(shell);
+  const named = strings(detail?.offered_types).map(id => offered.find(t => t.id === id)).filter(Boolean);
+  const button = t => `<button type="button" class="button" data-action="choose-type" data-template="${escapeHtml(t.id)}">`
+    + `${escapeHtml(text(t.title))}</button>`;
+  return '<section class="screen" aria-labelledby="chooseTitle"><h1 id="chooseTitle">Choose the note type</h1>'
+    + `<p class="subtitle">${escapeHtml([dictationTitle(shell, detail), text(timesOf(detail).started)].filter(Boolean).join(' - '))}</p>`
+    + `<p id="chooseText">${CHOOSE_TEXT}</p><div class="choices">${named.map(button).join('')}`
+    + (named.length && page.more !== detail?.id ? '<button type="button" class="button" data-action="other-types">Another type</button>'
+      : offered.filter(t => !named.includes(t)).map(button).join(''))
+    + '</div><p class="form-error" id="chooseError" role="alert" hidden></p>'
+    + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button>'
+    + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
 }
 
 // Write it again in this note's template and in each other one the practice is offered (the fit mark's buttons when the
@@ -2029,6 +2071,7 @@ function noteView(shell, detail, page_) {
   return `<section class="screen note" aria-labelledby="noteTitle"><div class="screen-head"><h1 id="noteTitle">Review: the note</h1>`
     + '<button type="button" class="button" data-action="play-all">Play all</button></div>'
     + `<p class="draft-notice">${escapeHtml(DRAFT_TEXT)}</p>`
+    + typeView(shell, detail, page_)
     + fitView(shell, detail, reviewFit(review))
     + askView(page_)
     + `<div class="note-lines" id="noteLines">${noteLinesView(review, page_.editing)}</div>`
@@ -2047,11 +2090,12 @@ function noteView(shell, detail, page_) {
       && check !== 'checking' && !discardOut(detail.id) && (page_.drawnRead || 0) === (page_.reads || 0) ? '' : ' disabled'}>Sign</button></div></section>`;
 }
 
-// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them; a
-// note whose template is not coded (a letter: the shell's `coded` false, SPEC 3.7) is printed and never sent for coding.
+// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them, and the
+// note type Auto's reads agreed on (A7: its `note_type`, '' for a type he chose); a note whose template is not coded (a
+// letter: the shell's `coded` false, SPEC 3.7) is printed and never sent for coding.
 function signBoxText(review, coded = true) {
   const box = review?.sign_box && typeof review.sign_box === 'object' ? review.sign_box : {};
-  return `Sign this note for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
+  return `Sign this note${text(box.note_type) ? `, written as ${text(box.note_type)},` : ''} for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
     + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.');
 }
 
@@ -2066,8 +2110,10 @@ function noteCoded(shell, detail) {
 function refusalView(detail, shell = page.shell) {
   const noteFailed = Boolean(detail?.transcript && typeof detail.transcript === 'object' && detail.transcript.doctor);
   const kind = text(detail?.failure_kind);
+  // A7: a note never written in any type (an Auto dictation whose read failed) is tried again in the one he picks
+  const types = noteFailed && !noteTemplateId(detail) ? templatesOf(shell) : [];
   let sentence = REFUSAL_TEXT;
-  let again = noteFailed ? 'try-again' : '';
+  let again = noteFailed && !types.length ? 'try-again' : '';
   if (noteFailed) {
     sentence = NOTE_FAILURES[kind] || REFUSAL_TEXT;
   } else {
@@ -2080,6 +2126,8 @@ function refusalView(detail, shell = page.shell) {
     + '<p class="form-error" id="failedError" role="alert" hidden></p>'
     + '<div class="actions">'
     + (again ? `<button type="button" class="button primary" data-action="${again}">Try again</button>` : '')
+    + types.map(t => `<button type="button" class="button" data-action="write-again" data-template="${escapeHtml(t.id)}">`
+      + `Try again as ${escapeHtml(text(t.title))}</button>`).join('')
     + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
 }
 
@@ -2133,6 +2181,7 @@ const page = {
   // whose answer is out (D619 (3): no Sign box opens meanwhile)
   editingDrawn: null, checkSaid: null, discardsOut: 0,
   drawnRead: 0, givenBack: new Set(),  // the attack's S1: the read drawn; C-4: forms a refused Discard gave back
+  more: null,  // A7: the dictation whose other types are shown, or the draft whose Change is open
 };
 
 function newForm(detail = null) {
@@ -2142,17 +2191,19 @@ function newForm(detail = null) {
 
 function readShell(dataset) {
   const data = dataset || {};
-  let templates = [];
-  try {
-    templates = JSON.parse(data.templatesJson || '[]');
-  } catch {
-    templates = [];
-  }
+  const parsed = value => {
+    try {
+      return JSON.parse(value || '[]');
+    } catch {
+      return [];
+    }
+  };
   const ms = (value, fallback) => {
     const number = Number(value);
     return Number.isInteger(number) && number >= 300 && number <= 500 ? number : fallback;
   };
-  return { templates, printName: typeof data.printName === 'string' ? data.printName : '',
+  return { templates: parsed(data.templatesJson), autoLines: strings(parsed(data.autoLinesJson)),
+    printName: typeof data.printName === 'string' ? data.printName : '',
     prerollMs: ms(data.prerollMs, 400), postrollMs: ms(data.postrollMs, 300),
     workletUrl: typeof data.worklet === 'string' ? data.worklet : '' };
 }
@@ -2348,6 +2399,7 @@ function leaveScreen() {
   page.lineCheck = null;  // D609: a check asked on the screen left opens no Sign box elsewhere
   page.checkSaid = null;  // R4B-PG-5: said on the screen left, never on the next
   page.editingDrawn = null;
+  page.more = null;
   page.nav += 1;  // an act's answer from the screen being left draws nothing (PAGE-3), and the screen takes no act (PA-1)
   stopPolling();
   dropPlayer();
@@ -2454,6 +2506,11 @@ async function openDictation(id, { poll = false } = {}) {
     return;
   }
   if (state === 'transcribed') return showWords(detail);
+  if (state === 'choosing') {
+    page.screen = 'choose';
+    draw(chooseView(detail));
+    return;
+  }
   if (state === 'review') return showNote(detail);
   if (state === 'signed') {
     page.screen = 'signed';
@@ -2500,7 +2557,7 @@ function showDictate(detail) {
   page.dictationId = detail ? detail.id : '';
   page.form = newForm(detail);  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
   if (detail) adoptPaused(page.form);
-  page.chosen = detail ? text(detail.template?.id) : '';
+  page.chosen = detail ? text(detail.template?.id) : AUTO;
   draw(dictateView(page.shell, { resume: detail, name: page.printName, editingName: page.editingName, chosen: page.chosen }));
   lockForm(page.form, Boolean(detail));  // a new screen's boxes are its own, open until its own start (PG2-7)
   sayPauses(page.form);
@@ -2513,7 +2570,12 @@ function canArm() {
   // inside the session cap's warning the page sends what it has and lets the sign-out come; the cap never moves
   if (capFirst() && idle.capEnd - env.wall() <= idle.warningMs) return false;
   if (page.dictation) return true;
-  return Boolean($('#attest')?.checked) && Boolean(chosenTemplate()) && Boolean(page.printName);
+  return Boolean($('#attest')?.checked) && typeChosen() && Boolean(page.printName);
+}
+
+// A7: the Dictate screen names a type to start in - a template chosen by hand, or Auto (its type read from his words)
+function typeChosen() {
+  return page.chosen === AUTO || Boolean(chosenTemplate());
 }
 
 function setTalk(on) {
@@ -2674,8 +2736,11 @@ function ensureStarted(recorder) {
   }
   if (form.starting) return form.starting;
   const template = chosenTemplate();
-  form.startBody = { client_key: form.key, template_id: template.id, template_version: template.version, typed: typedValues(),
-    synthetic_attestation: true, mic_settings: recorder.settings };
+  // A7: nothing chosen starts nothing (never a mode he did not choose); Auto's start names no type (lane A's request_auto)
+  if (!template && page.chosen !== AUTO) return Promise.reject(new ApiError(NOT_KEPT_TEXT));
+  form.startBody = template ? { client_key: form.key, template_id: template.id, template_version: template.version,
+    typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings }
+    : { client_key: form.key, auto: true, typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings };
   form.refusal = null;
   lockForm(form, true);  // PG2-7: what the start names is locked once it is sent, never only when it answers
   form.starting = (async () => {
@@ -2830,7 +2895,7 @@ async function discardLate(form, known) {
 }
 
 function startable() {
-  return Boolean($('#attest')?.checked) && Boolean(chosenTemplate()) && Boolean(page.printName);
+  return Boolean($('#attest')?.checked) && typeChosen() && Boolean(page.printName);
 }
 
 function talkDown() {
@@ -2959,7 +3024,7 @@ function sendFinish(id, stored, capture, startKey = '') {
 
 // Each screen's own box for a refusal (a Discard is offered on every screen but the signed one).
 const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError',
-  signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError' };
+  signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError', choose: 'chooseError' };
 
 // Whether a Discard here would delete anything: any screen of a dictation, or a Dictate screen whose dictation was
 // started, is starting, or holds recorded audio.
@@ -3653,6 +3718,28 @@ async function writeAgain(templateId) {
   }
 }
 
+// A7: his choice at "Choose the note type" - lane A's choose-type, {template}, a type his list holds; one at a time (every
+// button off while it is out), then the dictation read again; refused, said in the screen's own box, its buttons back
+async function chooseType(templateId) {
+  const id = page.dictationId;
+  const nav = page.nav;
+  const chosen = templatesOf(page.shell).find(t => t.id === templateId);
+  if (!id || !chosen || page.acting) return;
+  page.acting += 1;
+  for (const control of $$('#main button')) control.disabled = true;
+  try {
+    await api(`${API}/${id}/choose-type`, { method: 'POST', json: { template: chosen.id } });
+    if (page.nav === nav) await openDictation(id);
+  } catch (error) {
+    if (page.nav === nav && error.status !== 401 && error.status !== 404) {
+      for (const control of $$('#main button')) control.disabled = false;
+      showError('chooseError', error.message);
+    }
+  } finally {
+    if (page.nav === nav) page.acting = Math.max(0, page.acting - 1);
+  }
+}
+
 // "Try again" of a transcription that failed (FAIL-5; SPEC 3.4: busy is offered as Try again, a new run): lane A's
 // transcribe-again act; the stored recording is sent again only when no answer of it was paid for (a paid answer is
 // reused, FAIL-6).
@@ -3833,6 +3920,14 @@ function onClick(event) {
     showNote(page.dictation);
   } else if (action === 'answer') answerItem(data.item, data.choice, data.text === '1');
   else if (action === 'write-again') writeAgain(data.template);
+  else if (action === 'choose-type') chooseType(data.template);
+  else if (action === 'other-types') {
+    page.more = page.dictationId;
+    draw(chooseView(page.dictation));
+  } else if (action === 'change-type' || action === 'cancel-change') {
+    page.more = action === 'change-type' ? review?.draft : null;
+    showNote(page.dictation);
+  }
   else if (action === 'try-again') writeAgain(noteTemplateId(page.dictation));
   else if (action === 'sign') signNote();
   else if (action === 'sign-go') signGo();
@@ -3858,7 +3953,7 @@ function onChange(event) {
     const holder = $('#cues');
     if (holder) holder.innerHTML = cuesView(chosenTemplate());
     const lines = $('#dictateLines');
-    if (lines) lines.innerHTML = dictateLinesView(page.shell, chosenTemplate());
+    if (lines) lines.innerHTML = dictateLinesView(page.shell, chosenTemplate(), page.chosen === AUTO);
   }
   if (target.id === 'template' || target.id === 'attest') {
     const recorder = page.recorder;
@@ -3982,6 +4077,8 @@ if (typeof module === 'object' && module.exports) {
     finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, ownType,
     // lane B's B1, step T8 (BUILD-PLAN 3.7): a table section's rows drawn as one table, and read back from it
     rowText, drawnLines, tableView, noteLinesView, cellPlace, lineSentences, rowHeld,
+    // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4): Auto on the page
+    AUTO, STATE_LABELS, typeChosen, typeView, chooseView, chooseType,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();
