@@ -84,6 +84,10 @@ IDENTITY_LINE = ('A line of the note reads exactly like its patient or date of b
 CHECK_FIRST = 'The lines you chose are checked against your dictation before you sign. Press Sign to check them.'
 CHECKING = 'The lines you chose are being checked against your dictation. Wait a moment, then sign.'
 NOTHING_TO_CHECK = 'This note holds no line to check.'
+# LOSS-2 of B1's refutation: lane R's 30-page cap met at Sign (a table note's is a must-act item before it: compose) is
+# said as what it is, never "Try again"
+TOO_LONG = ('This note would print on more than 30 pages, the most one note can print, so nothing was signed. Make it '
+            'shorter, or discard it and dictate it as two notes.')
 # D784 (the lead's, in B1's repair): the check reads a table note's rows too (BP-10), and its sentences say so - for a
 # note whose template has a table (compose.table_note), worded as the page's and the contract's; every other note's as
 # before
@@ -427,7 +431,11 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
                                  print_name=loaded.print_name, signed_by=request.user, signed_at=signed_at,
                                  shown_sha256=shown)
     document = note_document.build(evaluation.composition, signature)
-    rendered = {dm.NoteFile.PDF: note_pdf.render(document), dm.NoteFile.DOCX: note_docx.render(document)}
+    try:
+        pdf = note_pdf.render(document)
+    except note_pdf.TooManyPages:
+        raise house_api.ApiError(409, TOO_LONG, refusal='too_long') from None
+    rendered = {dm.NoteFile.PDF: pdf, dm.NoteFile.DOCX: note_docx.render(document)}
     text = note_text.render(document)
     problem = _signed_text_problem(text, evaluation, document, loaded.print_name.name)
     if problem:

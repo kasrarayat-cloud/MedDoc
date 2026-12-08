@@ -897,3 +897,111 @@ class TheContractSaysTheTableNotesCheckWordsTests(SimpleTestCase):
                 self.assertIn([409, name], contract_route('discard')['refusals'])
         self.assertEqual(views.SENTENCES['discard_while_checking'],
                          'The lines you chose are being checked. You can discard it when this ends.', '4.2\'s, kept')
+
+
+# --- LOSS-2: a table note past the 30-page cap is told before Sign; the cap met at Sign is said as what it is ----------
+
+def long_vein(k):
+    """Forty made-up words of one row's vein cell (rows of them print two to a page: 59 rows 30 pages, 61 rows 31)."""
+    return ' '.join(f'zorvel{k}x{w}' for w in range(40))
+
+
+class TheCountingPassStopsPastTheCapTests(SimpleTestCase):
+    """Lane R (note_pdf.over_cap): the counting pass alone, stopped at the page past the cap - a note far past it costs a
+    cap's worth of layout; render refuses as before (TooManyPages) and prints a note within the cap byte for byte."""
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def document(self, count):
+        import types
+        import uuid
+        import zoneinfo
+        from datetime import datetime
+
+        from dictation.render import note_document
+        texts = [f'{long_vein(k)} six millimeters no reflux.' for k in range(count)]
+        raw = tables.table_answer(sections=[], facts=[], set_aside=[], tables={'superficial': {'rows': [{'cells': [
+            cell('vein', f'S{k + 1}', long_vein(k)), cell('diameter', f'S{k + 1}', 'six millimeters'),
+            cell('reflux', f'S{k + 1}', 'no reflux.')]} for k in range(count)]}, 'perforators': {'rows': []}})
+        evaluation = tables.TableSession(raw, texts, template=duplex()).evaluation()
+        signature = types.SimpleNamespace(
+            pk=uuid.UUID('6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'), print_name=types.SimpleNamespace(name=ns.NAME),
+            signed_by=types.SimpleNamespace(username=ns.USERNAME),
+            signed_at=datetime(2027, 1, 14, 21, 30, tzinfo=zoneinfo.ZoneInfo('America/Los_Angeles')),
+            dictation=types.SimpleNamespace(workspace=types.SimpleNamespace(name=ns.PRACTICE, synthetic_only=True)))
+        return note_document.build(evaluation.composition, signature)
+
+    def test_over_cap_is_the_counting_pass_stopped_at_the_page_past_the_cap(self):
+        from unittest import mock
+
+        from dictation.render import note_pdf
+        self.assertFalse(note_pdf.over_cap(self.document(59)))
+        self.assertTrue(note_pdf.over_cap(self.document(61)))
+        with self.assertRaises(note_pdf.TooManyPages):
+            note_pdf.render(self.document(61))
+        pages, original = [], note_pdf._Pages.__call__
+
+        def counted(pages_, canv, doc):
+            pages.append(canv.getPageNumber())
+            return original(pages_, canv, doc)
+        with mock.patch.object(note_pdf._Pages, '__call__', counted):
+            self.assertTrue(note_pdf.over_cap(self.document(200)))  # about 100 pages
+        self.assertEqual(max(pages), note_pdf.MAX_PAGES + 1, 'laid out no further than the page past the cap')
+
+
+class ATableNotePastTheCapIsToldBeforeSignTests(ReplayedTableWalk):
+    """LOSS-2 through every real lane: a table note that would print on more than 30 pages is a must-act item before
+    Sign ("This note would print on more than 30 pages ..."), listed by the page, Sign refused while it stands; once he
+    deletes rows to fit, the item is gone. On B1 the page offered Sign and the Sign answered a bare 503 "Try again"."""
+    ROWS = 62
+    TEXTS = tuple(f'{long_vein(k)} six millimeters no reflux.' for k in range(ROWS))
+    RAW = tables.table_answer(sections=[], facts=[], set_aside=[], tables={'superficial': {'rows': [{'cells': [
+        cell('vein', f'S{k + 1}', long_vein(k)), cell('diameter', f'S{k + 1}', 'six millimeters'),
+        cell('reflux', f'S{k + 1}', 'no reflux.')]} for k in range(ROWS)]}, 'perforators': {'rows': []}})
+
+    def test_the_cap_is_a_must_act_item_before_sign_and_goes_when_the_note_fits(self):
+        dictation, _template = self.replayed('loss-2')
+        detail = self.detail(dictation)
+        page = self.drawn(detail)
+        [item] = [item for item in detail['review']['items'] if item['kind'] == 'too_long']
+        self.assertEqual(item['label'], checks.OTHER_MARKS['too_long'])
+        self.assertIn('30 pages', item['label'])
+        self.assertFalse(page['count']['signable'])
+        by_hand = self.post_sign(dictation, detail)
+        self.assertRefused(by_hand, 409, 'open')
+        self.assertNothingSigned(dictation)
+        for line in self.row_lines_of(detail['review'])[-6:]:  # 56 rows: 28 pages
+            self.sent(dictation, self.click(self.detail(dictation), {'action': 'delete-row', 'item': line['item']}))
+        detail = self.detail(dictation)
+        self.assertNotIn('too_long', {item['kind'] for item in detail['review']['items']})
+
+    def post_sign(self, dictation, detail):
+        from studio import client_contract
+        return self.client.post(f'/api/dictations/{dictation.pk}/sign',
+                                data=json.dumps({'shown_sha256': detail['review']['shown_sha256']}),
+                                content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
+
+
+SignRouteCase = ns.make_route_case()
+
+
+class TheCapMetAtSignIsSaidAsWhatItIsTests(SignRouteCase):
+    """LOSS-2's backstop: the cap met at Sign (a note without a table, or a table note grown past it since its review)
+    answers 409 too_long in its own sentence, nothing signed - never 503 "Try again", which cannot help."""
+
+    def test_too_many_pages_at_sign_is_refused_too_long_and_signs_nothing(self):
+        from unittest import mock
+
+        from dictation import views_note
+        from dictation.render import note_pdf
+        dictation, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        shown = self.payload(dictation)['shown_sha256']
+        with mock.patch.object(note_pdf, 'render', mock.Mock(side_effect=note_pdf.TooManyPages())):
+            response = self.post(dictation, 'sign', {'shown_sha256': shown})
+        self.assertEqual((response.status_code, self.refusal(response)), (409, 'too_long'))
+        self.assertEqual(response.json()['error'], views_note.TOO_LONG)
+        self.assertIn(f'{note_pdf.MAX_PAGES} pages', views_note.TOO_LONG)
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())
+        self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.REVIEW)

@@ -35,7 +35,8 @@ note_document, so markup's filters change nothing in it and the PDF prints exact
   SOURCE_DATE_EPOCH. Metadata: title "Clinical note", author, creator
   and producer "QuillMD Dictation Studio", no patient data.
 - At most 30 pages: the first of two passes counts them, and a note of 31 or more is refused (TooManyPages) before any
-  byte is returned, so nothing is stored. There is no preview mode.
+  byte is returned, so nothing is stored - the counting pass stops at page 31. There is no preview mode; over_cap is
+  the counting pass alone, which lane N reads before Sign for a table note (LOSS-2 of B1's refutation).
 """
 from __future__ import annotations
 
@@ -78,10 +79,11 @@ HEADING_AFTER = 2
 
 
 class TooManyPages(Exception):
-    """The note would print on more than MAX_PAGES pages: no bytes are returned (SPEC 3.8)."""
+    """The note would print on more than MAX_PAGES pages: no bytes are returned (SPEC 3.8). Raised inside ReportLab's
+    build by the counting pass (_Pages), which re-raises it with its own words added, so it takes them."""
 
-    def __init__(self):
-        super().__init__(f'The note would print on more than {MAX_PAGES} pages.')
+    def __init__(self, *words):
+        super().__init__(*(words or (f'The note would print on more than {MAX_PAGES} pages.',)))
 
 
 class _Rule(Flowable):
@@ -146,6 +148,10 @@ class _Pages:
         self.document, self.styles, self.total, self.running = document, styles, total, running
 
     def __call__(self, canv, doc):
+        if self.total is None and canv.getPageNumber() > MAX_PAGES:
+            # the counting pass stops at the page past the cap (LOSS-2 of B1's refutation: lane N counts a table note's
+            # pages before Sign, so a note far past the cap costs a cap's worth of layout, never its whole length)
+            raise TooManyPages()
         house.register_fonts()
         document = self.document
         right = PAGE_WIDTH - MARGIN
@@ -302,6 +308,17 @@ def _build(document, total) -> tuple:
                           PageTemplate(id='later', frames=[later], onPage=_Pages(document, styles, total, True))])
     doc.build(_story(document, styles), canvasmaker=_canvas_maker(_pdf_date(document.signed_at)))
     return buffer.getvalue(), doc.page
+
+
+def over_cap(document) -> bool:
+    """Whether ``document`` would print on more than MAX_PAGES pages: render's own counting pass, stopped at the page
+    past the cap; no bytes are made. Lane N reads it before Sign (LOSS-2 of B1's refutation: a table note too long to
+    print is a must-act item, never a refusal at Sign)."""
+    try:
+        _build(note_document.verified(document), None)
+    except TooManyPages:
+        return True
+    return False
 
 
 def render(document) -> bytes:

@@ -186,6 +186,10 @@ FIELD_REASONS = {'empty': 'not set', 'date': 'not a date (type it as year-month-
                  'unprintable': 'cannot print as typed',
                  'too_long': 'too long', 'text': 'cannot be used', 'insurance': 'not one of the choices'}
 OTHER_MARKS = {'empty_note': 'Nothing in this note would print, so it cannot be signed. Write it again, or discard it.',
+               # LOSS-2 of B1's refutation: lane R's 30-page cap (note_pdf.MAX_PAGES), told before Sign
+               'too_long': 'This note would print on more than 30 pages, the most one note can print, so it cannot be '
+                           'signed. Make it shorter by deleting rows or sentences, or discard it and dictate it as two '
+                           'notes.',
                'name_to_print': 'Set the name to print on your notes, then reload this page.',
                'practice_name': "This practice's name cannot print on a note. Ask CPT Studio to correct it.",
                'template_text': 'This note type holds a character the note cannot print ({name}). Ask CPT Studio to '
@@ -1536,6 +1540,13 @@ class Evaluation:
 
     def can_sign(self) -> bool:
         return self.readable and not self.open
+
+    def note_too_long(self):
+        """LOSS-2 of B1's refutation: the note would print on more than the PDF's 30 pages (lane R's cap, SPEC 3.8) - a
+        must-act item before Sign (OTHER_MARKS' sentence), never a refusal at Sign. Lane N's checks lay out no PDF:
+        compose.load counts a table note's pages through lane R (note_pdf.over_cap) and calls this."""
+        if self.readable and not any(item['id'] == 'too_long' for item in self.open):
+            self.open.append({'id': 'too_long', 'kind': 'too_long'})
 
     def review(self) -> dict:
         """Everything the review screen draws (lane P), from this state alone; no database id but the sentence, item
