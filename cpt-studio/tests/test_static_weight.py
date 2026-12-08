@@ -15,7 +15,10 @@ by node's gzip-9), and to 9,200 B by repair 9 (REFUTE-9's R9-CARD-1: the review 
 element, which never leaves the page, on every path that draws the column, and the focus is never given again to the
 element that has it - a date field taken out and put back began again at its month; R9-CARD-6: a bulk document's first
 date named in the date panel by where it came from: +266 B by WhiteNoise, +257 B by node's gzip-9 over the file at
-d461c7949, which sat 103 B under the early gate). The early warning
+d461c7949, which sat 103 B under the early gate), and to 9,400 B by repair 11 (REFUTE-11's R11-CARD-1, the lead's D652
+(1): no Stop, Resume or Retry drawn beside the "Needs your date" card, and an answer of one that lands once a card is
+shown read as a poll reads: +118 B by WhiteNoise, +120 B by node's gzip-9 over the file at b9a5c8c50, which sat 4 B
+under the early gate). The early warning
 is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
 two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
 own file has been measured (from its blob, never from a later tree).
@@ -37,9 +40,9 @@ RECORD = ROOT / 'tests' / 'frontend' / 'static-weight.json'
 WEIGHTS = json.loads(RECORD.read_text(encoding='utf-8'))
 BASE = '04cce3303c025dc825cf7d06dbf56389241164dd'  # release 3 as installed (PR #1542's merge): release 4's baseline
 BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c777211963b0526e684f7c355df30980e5ff6872'}
-BUDGETS = {'app.js': 9200, 'styles.css': 4000}  # release 4, lane CU's first commit; app.js's round 2 repair, the bulk
-# upload's registry change, its D630 redesign, repair 8's attack and repair 9 (D-X-71's method: each moved in the open,
-# before the change it pays for)
+BUDGETS = {'app.js': 9400, 'styles.css': 4000}  # release 4, lane CU's first commit; app.js's round 2 repair, the bulk
+# upload's registry change, its D630 redesign, repair 8's attack, repair 9 and repair 11 (D-X-71's method: each moved in
+# the open, before the change it pays for)
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)
