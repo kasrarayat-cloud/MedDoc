@@ -9,8 +9,9 @@ restoring more than the entry's own words; a held sentence changed; a correction
 both (N7); a splice accepted (N15); a fact's words taken from another item, or not printed (N8); a misfit signable, or a
 stored chosen id raised as one (N10, V1-D-21); V1-D-26's line without his choice; an invisible character printed (N11).
 
-Before lane B's table sections reach the checks (the lead's D777): every replayed draft without a table composed or
-reviewed otherwise than release 4.2 did (BUILD-PLAN 5.1's identity pins).
+Table sections (lane B's B1, step T4; the lead's D777; tests/test_dictation_tables.py holds the rest): a table's cell
+printed by N3 instead of BP-4's rule (its words joined by one space, nothing added); and every replayed draft without a
+table composed or reviewed otherwise than release 4.2 did (BUILD-PLAN 5.1's identity pins).
 """
 import copy
 import hashlib
@@ -25,6 +26,7 @@ from django.test import SimpleTestCase
 from dictation import library
 from dictation.note import checks, replay_answers, schema
 from tests import dictation_note_support as ns
+from tests import dictation_table_support as tables
 from tests import dictation_template_fixtures as fixtures
 
 S = ns.sentence
@@ -120,6 +122,40 @@ class WordsAndPrintingTests(SimpleTestCase):
         raw = ns.answer({'procedure': [[S(src('S1', 'a 50 mm polyp on the right?'))]]})
         evaluation = ns.Session(raw, ['There was a 50 mm polyp on the right?']).evaluation()
         self.assertEqual(ns.texts_of(evaluation, 'procedure'), ['A 50 mm polyp on the right?'])
+
+
+class CellPrintingTests(SimpleTestCase):
+    """BP-4 (the lead's D777), beside N3: a table's cell prints its located words joined by one space and nothing else -
+    no capital added, no period added - while every other dictated sentence keeps N3's two changes."""
+
+    def test_a_cell_prints_its_words_joined_by_one_space_and_nothing_else(self):
+        rng = random.Random(4)
+        alphabet = ['a', 'B', 'polyp', '15', 'mm', '?', '%', '#2', 'malignant?', '80%', 'no,', '\u00e9t\u00e9', '.',
+                    'ok.', 'why!', '(sigmoid)', 'stra\u00dfe', '\u01c6', 'pH']
+        for _ in range(3000):
+            words = [rng.choice(alphabet) for _ in range(rng.randint(1, 6))]
+            self.assertEqual(checks.print_cell(words), ' '.join(words))
+        self.assertEqual(checks.print_cell(['six', 'millimeters']), 'six millimeters')
+        self.assertEqual(checks.print_cell(['no', 'reflux.']), 'no reflux.')
+        self.assertEqual(checks.print_cell(['\u01c6']), '\u01c6')  # a lower-case letter whose capital is one character
+        self.assertEqual(checks.print_cell([]), '')
+
+    def test_in_one_draft_each_cell_prints_by_the_cell_rule_and_every_other_sentence_by_n3(self):
+        evaluation = tables.TableSession().evaluation()
+        self.assertTrue(evaluation.readable, evaluation.reason)
+        printed = {}
+        for key in evaluation.template.section_keys:
+            for item in evaluation.sections[key]:
+                for sentence in item.sentences:
+                    words = [evaluation.transcript.words[p].text for p in sorted(sentence.positions)]
+                    rule = checks.print_cell if sentence.column else checks.print_words
+                    self.assertEqual(evaluation.sentence_text(sentence), rule(words), sentence.id)
+                    printed[(key, sentence.column)] = printed.get((key, sentence.column), []) + [
+                        evaluation.sentence_text(sentence)]
+        self.assertEqual(printed[('superficial', 'diameter')], ['six millimeters', 'five millimeters'])
+        self.assertEqual(printed[('superficial', 'vein')], ['Great saphenous vein at the junction', 'Mid thigh'])
+        self.assertEqual(printed[('deep', '')],
+                         ['The common femoral and femoral veins are compressible with no reflux.'])
 
 
 class CensusTests(PartitionMixin, SimpleTestCase):
@@ -983,6 +1019,7 @@ class OneTextTests(SimpleTestCase):
                         op[choice['text']] = 'Synthetic Typed Words' if choice['text'] == 'value' else 'Typed words.'
                     kind, stored = checks.validate_op(evaluation, op)  # raises OpRefused when it is not an act
                     self.assertIn(kind, ('edit', 'decision'))
+
 
 # --- every replayed draft without a table composes and reviews as at release 4.2, byte for byte (BUILD-PLAN 5.1) ------
 

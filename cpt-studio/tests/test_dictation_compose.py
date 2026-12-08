@@ -106,13 +106,15 @@ class ComposeTests(NoteRouteCase):
             'used_and_set_aside', 'facts', 'fit', 'open', 'open_count', 'line_check', 'can_sign', 'shown_text',
             'shown_sha256',
             'sign_box'})
-        # DICT-R-4: the shown text line by line, every line every key; the page hashes the texts joined by LF
+        # DICT-R-4: the shown text line by line, every line every key; the page hashes the texts joined by LF. A table's
+        # row line carries its `cells` (lane B's B1, BUILD-PLAN 3.7): every line carries the key, [] where it has none
         self.assertEqual('\n'.join(line['text'] for line in payload['lines']), payload['shown_text'])
         self.assertEqual({tuple(sorted(line)) for line in payload['lines']},
-                         {('field', 'fixed', 'item', 'kind', 'section', 'sentences', 'text', 'value')})
+                         {('cells', 'field', 'fixed', 'item', 'kind', 'section', 'sentences', 'text', 'value')})
         self.assertEqual(payload['lines'][0], {'kind': 'identity', 'text': 'Patient: ZZPATIENTZZ Synthetic',
                                                'field': 'patient', 'value': 'ZZPATIENTZZ Synthetic', 'section': '',
-                                               'item': '', 'sentences': [], 'fixed': ''})
+                                               'item': '', 'sentences': [], 'fixed': '', 'cells': []})
+        self.assertEqual({str(line['cells']) for line in payload['lines']}, {'[]'})  # no table in this note
         self.assertEqual(payload['lines'][-2]['sentences'], [
             {'id': 's4', 'text': 'In the sigmoid colon a 5 mm polyp was removed with a cold snare.', 'held_by': []}])
         self.assertEqual(payload['items'], [])  # nothing open in a clean draft

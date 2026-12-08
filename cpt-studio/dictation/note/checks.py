@@ -20,6 +20,17 @@ capital is one character; one period added when the last character is not ".", "
 dictated "?", "%" or "#" prints. The writer's own `text` never prints, except through the doctor's "keep as my own" (N2),
 which makes the sentence his typed sentence, as an edit does.
 
+**Tables** (the lead's D777; BUILD-PLAN 3.5). A table template's answer is stored as note-answer@2
+(dictation.note.schema): each row an item of its section (`row`), each cell a sentence of its row with its `column` - so
+every rule here holds a cell exactly as it holds a sentence: located (N2), claimed in the one order (a table's rows are
+its section's first items, as stored), one run (N15), printed or on the list in exactly one entry (N17), used twice when
+two print one word (N6), printable (N11), edited, deleted, put back and kept as his own by its id. Only what prints
+differs: a cell prints its located words joined by one space and nothing else - no capital, no period added (BP-4:
+print_cell). A table section composes as lane R reads one (dictation.render.note_document: its columns, its rows, then
+what was said there that is no row's values and its fixed lines, BP-6), each row printed as one line (BP-11:
+note_document.printed_row, the ONE row line - printed_sentences prints it, the review's row lines carry it with their
+cells). A required table with nothing in it is a gap as any required section is; an optional one is left out.
+
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
 that edit); the copy "Keep this one" left out (decided by that act); else the first set-aside entry of the writer that
@@ -36,7 +47,8 @@ refuses an act on the state it would change, and the same function's state is wh
 What the checks cannot catch is SPEC 3.6's list as revision 5 section 9 amends it: a word the speech engine missed or one
 said outside a take (in neither the transcript nor the list); a whole run placed in the wrong section; a fact marked
 `dictated` with words that do not show it (shown beside the fact); a misfit the writer calls a fit and names no other
-template; the order of whole sentences.
+template; the order of whole sentences; and in a table, a value under the wrong column or in the wrong row - a judgment
+of meaning (D568), which BUILD-PLAN 3.6's check over each row and the doctor make.
 """
 import bisect
 import hashlib
@@ -52,7 +64,8 @@ from studio import physician_pdf
 from studio.fable.document import canonical_text
 
 from ..render import note_document, note_text
-from .schema import STATUS, UNSTORABLE, WHY, fact_item_id, field
+from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, STORED_SCHEMA_TABLES, TABLE, UNSTORABLE, WHY, column_keys,
+                     fact_item_id, field)
 
 DICTATED, TYPED = 'dictated', 'typed'
 PUT_BACK, LEAVE_OUT, KEEP_THIS_ONE = 'put_back', 'leave_out', 'keep_this_one'  # dictation.models.NoteDecision's
@@ -61,6 +74,7 @@ CORRECTIONS = ('self_correction', 'repetition')
 IDENTIFIER = 'identifier'
 SENTENCE_ENDS = '.?!'
 NOT_DOCUMENTED = 'Not documented.'
+SHAPES = ('paragraphs', 'numbered', TABLE)  # lane T's section shapes (dictation.library's @4); no other is read
 ANSWER_TYPED, ANSWER_NOT_DONE, ANSWER_NOT_APPLICABLE, ANSWER_ELSEWHERE = (
     'typed', 'not_done', 'not_applicable', 'sedation_elsewhere')
 # V1-D-26: the third answer is accepted on this one fact key (an id comparison, as N10's), and only on a not_dictated
@@ -200,6 +214,12 @@ def print_words(words) -> str:
     if text[-1] not in SENTENCE_ENDS:
         text += '.'
     return text
+
+
+def print_cell(words) -> str:
+    """BP-4 (the lead's D777), beside N3: a table's cell prints ``words`` (the transcript's own, in transcript order)
+    joined by one space and nothing else - no capital, no period added; N3's two changes stay for sentences."""
+    return ' '.join(words)
 
 
 def _xml_char(ch: str) -> bool:
@@ -403,7 +423,9 @@ class TemplateView:
     """What the checks read of lane T's template record (a mapping or an object): id, version, title, print_title;
     the clinician line's label (`clinician_label`: lane T's record gives "Endoscopist" for gastroenterology's @1 templates
     and the template's own label for a @2 one, D562; a record without one is read as ENDOSCOPIST); whether it is coded
-    (`goes_to_coding`: only a false value, a letter's, is not); sections (key, title, required, shape) in print order;
+    (`goes_to_coding`: only a false value, a letter's, is not); sections (key, title, required, shape - one of SHAPES,
+    never another read as paragraphs - and `columns`: a table's ((key, title), ...) in order, none for any other
+    section, as _columns reads them) in print order;
     facts (key, scope, section, label, ask, applies, and `answers`: lane T's @3 record names the one-click answers each
     question takes - FID2R-1 and FID2R-2 of round 2 - while a @1 or @2 record names none, read as None: both on a
     labelled question, as before); and V1-D-26's fixed line and its choice's words - lane T's
@@ -428,8 +450,11 @@ class TemplateView:
             key = field(entry, 'key')
             if not isinstance(key, str) or not key or key in self.section:
                 raise Unreadable('template')
+            shape = field(entry, 'shape')
+            if shape not in SHAPES:  # a shape these checks do not hold is unreadable, never read as paragraphs
+                raise Unreadable('template')
             section = {'key': key, 'title': field(entry, 'title') or '', 'required': bool(field(entry, 'required')),
-                       'shape': field(entry, 'shape') or 'paragraphs'}
+                       'shape': shape, 'columns': _columns(entry, shape)}
             if not isinstance(section['title'], str):
                 raise Unreadable('template')
             self.sections.append(section)
@@ -456,6 +481,18 @@ class TemplateView:
             line, choice = field(elsewhere, 'line') or '', field(elsewhere, 'choice') or ''
         self.sedation_line = line if isinstance(line, str) else ''
         self.sedation_choice = choice if isinstance(choice, str) and choice else self.sedation_line
+
+
+def _columns(entry, shape) -> tuple:
+    """A section's table columns as lane T's record names them, ((key, title), ...) in order, the keys
+    schema.column_keys's: a table's at least one, each key a non-empty string no other column has, each title a string;
+    none for a section that is no table (a @1-@3 record names none). Anything else is Unreadable('template')."""
+    columns = tuple(zip(column_keys(entry), (field(column, 'title') for column in field(entry, 'table_columns') or ())))
+    if (shape == TABLE) != bool(columns) or any(not isinstance(key, str) or not key or not isinstance(title, str)
+                                                for key, title in columns) \
+            or len({key for key, _ in columns}) != len(columns):
+        raise Unreadable('template')
+    return columns
 
 
 @dataclass(frozen=True)
@@ -543,6 +580,7 @@ class Sentence:
     positions: set = dc_field(default_factory=set)      # what it prints, as located dictated words
     kept: set = dc_field(default_factory=set)           # of those, the words "kept by you"
     origin: str = 'writer'                              # writer, typed (an edit or keep-as-own), answer, gap
+    column: str = NOT_A_CELL                            # a table's cell: its column's key (note-answer@2)
 
 
 @dataclass
@@ -551,6 +589,7 @@ class Item:
     section: str
     sentences: list
     origin: str = 'writer'                              # writer, answer (a fact's own item), gap
+    row: bool = False                                   # a table's row, its sentences its cells (note-answer@2)
 
 
 @dataclass
@@ -606,6 +645,7 @@ class Evaluation:
         # the fixed lines the note holds ({id, text, section}), the note's text without them (its sha256), the state
         self.line_checks, self.kept_lines, self.checking = [], {}, False
         self.fixed_lines, self.fixed_line_of, self.line_context, self.line_check = [], {}, '', {}
+        self.row_number = {}  # each printed row's place in its table, by its item's id (_where: "row 2")
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -640,7 +680,8 @@ class Evaluation:
     def sentence_text(self, sentence) -> str:
         if sentence.kind == TYPED:
             return sentence.text
-        return print_words(self.transcript.words[p].text for p in sorted(sentence.positions))
+        words = (self.transcript.words[p].text for p in sorted(sentence.positions))
+        return print_cell(words) if sentence.column else print_words(words)  # a cell by BP-4, a sentence by N3
 
     def words_of(self, positions) -> str:
         return ' '.join(self.transcript.words[p].text for p in sorted(positions))
@@ -677,13 +718,15 @@ class Evaluation:
         self._derive()
 
     def _build_note(self):
+        tabled = self.answer.get('schema') == STORED_SCHEMA_TABLES  # rows and cells: a note-answer@2's only
         by_key = {section['section']: section for section in self.answer['sections']}
         self.sections = {key: [] for key in self.template.section_keys}
         for key in self.template.section_keys:
             for item in (by_key.get(key) or {}).get('items', ()):
-                self.sections[key].append(Item(id=item['id'], section=key, sentences=[
+                self.sections[key].append(Item(id=item['id'], section=key, row=tabled and item['row'], sentences=[
                     Sentence(id=sentence['id'], kind=DICTATED, writer_text=sentence['text'],
-                             raw_sources=list(sentence['sources']), sources=[None] * len(sentence['sources']))
+                             raw_sources=list(sentence['sources']), sources=[None] * len(sentence['sources']),
+                             column=sentence['column'] if tabled else NOT_A_CELL)
                     for sentence in item['sentences']]))
         self.original_items = {key: [item.id for item in items] for key, items in self.sections.items()}
 
@@ -1050,18 +1093,25 @@ class Evaluation:
                 lines_of_item[slot['item']].append((slot['slot'], line))
             else:
                 lines_of_section[slot['fact']['section']].append((slot['slot'], line))
-        sections, self.section_printed = [], {}
+        sections, self.section_printed, self.row_number = [], {}, {}
         self.fixed_lines, self.fixed_line_of, context = [], {}, []
         for section in template.sections:
-            key, blocks = section['key'], []
+            key, blocks, columns = section['key'], [], section['columns']
             for item in self.sections[key]:
-                parts = [{'kind': sentence.kind, 'id': sentence.id, 'text': self.sentence_text(sentence)}
-                         for sentence in item.sentences]
+                # a row's cells name their column (lane R reads a row's cells by it, note_document.row_cells)
+                parts = [{'kind': sentence.kind, 'id': sentence.id, 'text': self.sentence_text(sentence),
+                          **({'column': sentence.column} if item.row else {})} for sentence in item.sentences]
                 parts = [part for part in parts if part['text']]
                 if parts:
                     parts += [{'kind': 'fixed', 'id': f'{slot[0]}:{slot[1]}', 'text': line}
                               for slot, line in lines_of_item.get(item.id, ())]
-                    blocks.append({'item': item.id, 'parts': parts})
+                    block = {'item': item.id, 'parts': parts}
+                    if item.row:  # BP-11: one line of its cells, each column's text in column order, with its title
+                        texts = note_document.row_cells([column for column, _ in columns], parts)
+                        block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell}
+                                                      for (column, title), cell in zip(columns, texts)])
+                        self.row_number[item.id] = 1 + sum(1 for each in blocks if each.get('row'))
+                    blocks.append(block)
             for slot, line in lines_of_section.get(key, ()):
                 blocks.append({'item': '', 'parts': [{'kind': 'fixed', 'id': f'{slot[0]}:', 'text': line}]})
             self.section_printed[key] = bool(blocks)
@@ -1101,17 +1151,22 @@ class Evaluation:
                 else:
                     block['number'] = None
             if blocks:
-                sections.append({
+                composed = {
                     'key': key, 'title': section['title'], 'heading': section['title'].upper(),
                     'shape': section['shape'], 'blocks': blocks,
                     # lane R's composition contract (note_document; DICT-R-1): each block above is one printed item,
                     # its parts that item's blocks - a sentence (dictated or typed) or a fixed line - with their ids,
-                    # which lane R never prints and the review's lines name
-                    'items': [{'item': block['item'], 'blocks': [
+                    # which lane R never prints and the review's lines name; a table's row says so, and each of its
+                    # blocks names its column
+                    'items': [{'item': block['item'], **({'row': True} if block.get('row') else {}), 'blocks': [
                         {'kind': note_document.SENTENCE if part['kind'] in (DICTATED, TYPED) else note_document.FIXED,
-                         'text': part['text'], 'id': part['id']} for part in block['parts']],
+                         'text': part['text'], 'id': part['id'],
+                         **({'column': part['column']} if 'column' in part else {})} for part in block['parts']],
                         **({'numbered': False} if section['shape'] == 'numbered' and block['number'] is None else {})}
-                        for block in blocks]})
+                        for block in blocks]}
+                if section['shape'] == TABLE:  # lane R's table: its columns (its rows are its first items, above)
+                    composed['columns'] = [{'key': column, 'title': title} for column, title in columns]
+                sections.append(composed)
         self.line_context = hashlib.sha256(json.dumps(context, separators=(',', ':'), ensure_ascii=False)
                                            .encode('utf-8')).hexdigest()
         # DICT-R-1: the lines as lane R reads them - `text` is the value a line prints after its label. Both identity
@@ -1184,6 +1239,9 @@ class Evaluation:
         template_texts = [template.print_title] + [s['heading'] for s in self.composition['sections']]
         template_texts += [p['text'] for s in self.composition['sections'] for b in s['blocks']
                            for p in b['parts'] if p['kind'] in ('fixed', 'not_documented')]
+        # each column title a table prints over its rows (its header)
+        template_texts += [column['title'] for s in self.composition['sections']
+                           if any(b.get('row') for b in s['blocks']) for column in s['columns']]
         bad = next((name for name in (unprintable(text) for text in template_texts) if name), '')
         if bad:
             opened.append({'id': 'template_text', 'kind': 'template_text', 'character': bad})
@@ -1439,12 +1497,14 @@ class Evaluation:
         being exactly `shown_text` (N12's text), with what the page's acts need - an identity or typed header line's
         `field` and the typed `value` its [Edit] box starts from; a heading's `section`; a body line's `section` and
         `item`, and on a line of sentences each sentence's `id`, its own `text` and the entries holding it (`held_by`,
-        V1-D-20 point 4). Nothing on a line is drawn but its text."""
+        V1-D-20 point 4); on a table's row line (kind `row`, BP-11) its `cells`, one per column in column order, each
+        {column, title, text ('' for a cell he said nothing in), sentences: [{id, text, held_by}]} - the grid the page
+        draws, whose cells' line note_document.printed_row prints. Nothing on a line is drawn but its text."""
         lines = []
         for line in self.shown_lines:
             # every line carries every key ('' or [] where it has none), so lane A's contract holds the shape strictly
             shown = {'kind': line.kind, 'text': line.text, 'field': '', 'value': '', 'section': '', 'item': '',
-                     'sentences': [], 'fixed': ''}
+                     'sentences': [], 'fixed': '', 'cells': []}
             if line.kind in (note_text.IDENTITY, note_text.HEADER) and line.key in FIELDS:
                 value = self.typed.get(line.key, '')
                 shown.update({'field': line.key, 'value': value if isinstance(value, str) else ''})
@@ -1461,12 +1521,27 @@ class Evaluation:
                 elif line.kind == note_document.FIXED and line.blocks:
                     # D609: a fixed line he chose is marked, by the id of the act that made it
                     shown['fixed'] = self.fixed_line_of.get(item['blocks'][line.blocks[0]]['id'], '')
+                elif line.kind == note_text.ROW:
+                    block = section['blocks'][line.item]  # the row's block: composition items are its blocks, in order
+                    shown['cells'] = [{'column': cell['column'], 'title': cell['title'], 'text': cell['text'],
+                                       'sentences': [{'id': part['id'], 'text': part['text'],
+                                                      'held_by': list(self.holds.get(part['id'], ()))}
+                                                     for part in block['parts']
+                                                     if part.get('column') == cell['column']]}
+                                      for cell in block['cells']]
             lines.append(shown)
         return lines
 
-    def _where(self, section_key, item_id, numbering) -> str:
-        """"Findings, item 2" (or the section's title alone) for the page's labels."""
-        title = (self.template.section.get(section_key) or {}).get('title', '')
+    def _where(self, section_key, item_id, numbering, column='') -> str:
+        """"Findings, item 2" (or the section's title alone) for the page's labels; a table's cell "Superficial veins,
+        row 2, Diameter" - its row's place among the rows its table prints, and ``column``'s title (none: its row
+        alone)."""
+        section = self.template.section.get(section_key) or {}
+        title = section.get('title', '')
+        row = self.row_number.get(item_id)
+        if row:
+            return ', '.join(part for part in (title, f'row {row}', dict(section.get('columns', ())).get(column, ''))
+                             if part)
         number = numbering.get(item_id)
         return f'{title}, item {number}' if number else title
 
@@ -1531,8 +1606,9 @@ class Evaluation:
                 for sentence_id in opened['sentences']:
                     found = self.find_sentence(sentence_id)
                     if found is not None:
+                        where = self._where(found[0].section, found[0].id, numbering, found[2].column)
                         shown['choices'].append(choice(
-                            'place', f"Keep it in {self._where(found[0].section, found[0].id, numbering)}",
+                            'place', f"Keep it in {where}",
                             {'op': 'place', 'start': opened['start'], 'end': opened['end'], 'sentence': sentence_id}))
             elif kind == 'line':
                 # D609: the check's finding quoting both, and the doctor's two answers. D619 (2): only what is true of
@@ -1588,13 +1664,22 @@ class Evaluation:
 
 
 def _stored_answer(answer, template: TemplateView) -> dict:
-    """The stored answer checked against its own shape and the draft's template; Unreadable('answer') otherwise."""
+    """The stored answer checked against its own shape and the draft's template; Unreadable('answer') otherwise. A
+    note-answer@1 (or a record naming no schema) is read as it always was. A note-answer@2 is a table template's answer
+    (dictation.note.schema; the lead's D777), and only a table template's, as the reader stores one: each item says
+    whether it is a row (`row`, true or false); a row stands only in a table section, before that section's other items,
+    and holds at least one cell; each sentence names its `column` - a row's one of its section's columns, every other
+    sentence's NOT_A_CELL. No other schema is read."""
     def need(condition):
         if not condition:
             raise Unreadable('answer')
     need(isinstance(answer, Mapping))
     for key in ('template_fit', 'sections', 'facts', 'set_aside'):
         need(key in answer)
+    stored_as = answer.get('schema', STORED_SCHEMA)
+    need(stored_as in (STORED_SCHEMA, STORED_SCHEMA_TABLES))
+    tabled = stored_as == STORED_SCHEMA_TABLES
+    need(tabled == any(section['columns'] for section in template.sections))  # as the reader: exactly a table's
     fit = answer['template_fit']
     need(isinstance(fit, Mapping) and type(fit.get('fits')) is bool and isinstance(fit.get('better_template'), str))
     seen_sections, seen_ids = set(), set()
@@ -1608,16 +1693,27 @@ def _stored_answer(answer, template: TemplateView) -> dict:
         need(section['section'] not in seen_sections)
         seen_sections.add(section['section'])
         need(isinstance(section.get('items'), list))
+        columns = {column for column, _ in template.section[section['section']]['columns']}
+        sentences_begun = False  # a table's rows come before its section's other items
         for item in section['items']:
             need(isinstance(item, Mapping) and isinstance(item.get('id'), str) and item['id'] not in seen_ids)
             seen_ids.add(item['id'])
             need(isinstance(item.get('sentences'), list))
+            row = False
+            if tabled:  # a row outside a table section fails its cells' check below: that section has no column
+                row = item.get('row')
+                need(type(row) is bool)
+                need(not row or (not sentences_begun and bool(item['sentences'])))
+                sentences_begun = sentences_begun or not row
             for sentence in item['sentences']:
                 need(isinstance(sentence, Mapping) and isinstance(sentence.get('id'), str))
                 need(sentence['id'] not in seen_ids and isinstance(sentence.get('text'), str))
                 seen_ids.add(sentence['id'])
                 need(isinstance(sentence.get('sources'), list) and sentence['sources'])
                 need(all(source_ok(source) for source in sentence['sources']))
+                if tabled:
+                    column = sentence.get('column')
+                    need(isinstance(column, str) and (column in columns if row else column == NOT_A_CELL))
     need(isinstance(answer['facts'], list))
     for fact in answer['facts']:
         need(isinstance(fact, Mapping) and fact.get('fact') in template.fact and fact.get('status') in STATUS)
@@ -1806,7 +1902,10 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
     raise OpRefused('shape')
 
 def printed_sentences(block) -> str:
-    """An item's sentences as the note prints them, on one line, without the item's number ('' for an item with none)."""
+    """An item's sentences as the note prints them, on one line, without the item's number ('' for an item with none);
+    a table's row, its one line (BP-11: note_document.printed_row over its cells, as every rendering prints it)."""
+    if block.get('row'):
+        return note_document.printed_row((cell['title'], cell['text']) for cell in block['cells'])
     return ' '.join(part['text'] for part in block['parts'] if part['kind'] in (DICTATED, TYPED))
 
 
@@ -1823,5 +1922,6 @@ def printed_lines(composition) -> list:
     takes a quote that began with it without it): the ONE reader of "in the note" - the line check's acceptance of a
     quote (linecheck.read_verdicts) and its item's label (quote_in_note) both read the note through it, as the Note
     document the reader is sent prints it (LCA-3 of repair 4's attack; R5-LC-2 of round 5, D627: a quote copied
-    exactly from one printed line is a contradiction from the note, never "could not be checked")."""
+    exactly from one printed line is a contradiction from the note, never "could not be checked"). A table's row is one
+    printed line, its row line (printed_sentences)."""
     return [line for section in composition['sections'] for block in section['blocks'] if (line := printed_sentences(block))]

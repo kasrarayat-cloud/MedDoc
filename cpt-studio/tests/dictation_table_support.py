@@ -9,12 +9,18 @@ runs tests/test_*.py only. Synthetic only: template words and a made-up dictatio
 - TABLE_SEGMENTS and table_answer(): a made-up confirmed transcript and a note writer's answer for it holding `tables` -
   two superficial rows, one perforator row, the superficial section's own sentence after its table (BP-6), a filler
   set aside; every word of a row in one of its cells (D777's partition rule), each cell's sources its own words.
+- stored(raw, template) and TableSession: a table draft through the pure checks (dictation.note.checks) exactly as lane
+  N's Session drives one (tests/dictation_note_support.py) - the answer stored as the review reads it, strictly and with
+  its template, every act validated on the state it would change.
 """
 from __future__ import annotations
 
 import copy
+import json
 
 from dictation import library
+from dictation.note import schema
+from tests import dictation_note_support as note_support
 
 FORMAT_4 = 'dictation-template@4'  # written out: the format's tests read its name, never only the module's constant
 CATEGORY = 'vascular-surgery-vein'
@@ -115,3 +121,26 @@ def table_answer(**changes) -> dict:
     }
     answer.update(copy.deepcopy(changes))
     return copy.deepcopy(answer)
+
+
+def stored(raw, template=None) -> dict:
+    """``raw`` stored as the review reads a draft's answer: strictly, with ``template`` (table_template() by default)
+    and the ids of the other templates it is told of (other_ids)."""
+    template = table_template() if template is None else template
+    return schema.read_answer(json.dumps(raw), template=template, other_template_ids=other_ids(template))
+
+
+class TableSession(note_support.Session):
+    """Lane N's Session for a draft of ``template`` (a library record; table_template() by default): ``raw``
+    (table_answer() by default) stored as stored() stores it, written from ``texts`` (TABLE_SEGMENTS by default), the
+    other templates CATEGORY is offered beside it named by their print titles; every act validated as the route does."""
+
+    def __init__(self, raw=None, texts=TABLE_SEGMENTS, *, template=None, typed=None, name=note_support.NAME,
+                 username=note_support.USERNAME, practice=note_support.PRACTICE):
+        self.template = table_template() if template is None else template
+        self.texts = list(texts)
+        self.answer = stored(table_answer() if raw is None else raw, self.template)
+        self.typed = dict(note_support.ds.TYPED if typed is None else typed)
+        self.name, self.username, self.practice = name, username, practice
+        self.others = {other.id: other.print_title for other in library.other_templates(self.template, CATEGORY)}
+        self.acts, self.edits, self.decisions = [], 0, 0

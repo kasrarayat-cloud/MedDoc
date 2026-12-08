@@ -23,7 +23,11 @@ What build reads, and from where:
                       sentences (dictated, put back or typed by the doctor); a 'fixed' block is a fixed line: "Not
                       documented.", a fixed answer line ("Sedation: not done.") or V1-D-26's "Moderate sedation:
                       documented in the <procedure> note of this session.". Every section and item holds at least one
-                      block; a section left out of the print is left out of the composition;
+                      block; a section left out of the print is left out of the composition. A section of shape
+                      'table' (a table template's: the lead's D777, BUILD-PLAN 3.8) also names its 'columns', [{'key',
+                      'title'}, ...] in order, and its rows come first among its items: each {'row': True, 'blocks':
+                      [...]}, every block a sentence under one of its columns ('column': that column's key); its other
+                      items - what was said there that is no row's values, and its fixed lines - follow (BP-6);
     'service_date', 'insurance'  read by the hand-off (dictation.handoff), never printed here.
 - ``signature``: the NoteSignature being signed (saved or not yet): its id (the note's reference and, in the hand-off,
   the encounter's client key), its PrintName row (the name to print: the endoscopist line must be it and the signature
@@ -36,6 +40,14 @@ the header lines; each section's heading in capitals, then its items - an item's
 fixed line as its own, a numbered section's items numbered from 1 as text; the signature line last ("Electronically
 signed by <name to print> on 14 Jan 2027 at 9:30 PM PST"). No logo, no letter form, no organ subheading, no tidy
 underline, no "your wording", no tag (V1-D-2, -3, -8). A printed line is "<label>: <text>" (printed_line).
+
+A table section (TableSection) prints its heading, then its table - its column titles, then each row - then its items.
+A row's cells are read by one rule (row_cells: each column's blocks, their texts joined by one space, '' for a column
+the row says nothing under), and a row prints as one line, BP-11's (printed_row: each non-empty cell "<title>: <its
+text>", in column order, joined by "; "): the ONE row line, which the coding text, the shown text, lane N's review lines
+and printed lines, the line check's note and the hand-off's paste all print and read, and the page rebuilds from the
+grid it draws (N12). The PDF and the Word file are to draw a real table (BUILD-PLAN T5); until they do, build refuses a
+composition holding a table (TABLE_NOT_FILED), so no rendering can print less than the signed text.
 
 Printable (printable_problem, N11's rule as printed): a non-blank string with no white space at its ends, which prints ink,
 equals its canonical text (CRLF, CR, NUL, NFC: studio.fable.document.canonical_text), passes the PDF's own filters
@@ -64,8 +76,12 @@ NOTE_VERSION = 1  # the signed note's own version: v1 has no addenda (SPEC 3.9)
 IDENTITY_KEYS = ('patient', 'date_of_birth')
 HEADER_KEYS = ('date_of_service', 'place_of_service', 'endoscopist', 'referring_clinician')
 REQUIRED_HEADER_KEYS = ('date_of_service', 'endoscopist')
-SHAPES = ('paragraphs', 'numbered')
+TABLE = 'table'  # a table template's section (dictation.library's @4; the lead's D777)
+SHAPES = ('paragraphs', 'numbered', TABLE)
 SENTENCE, FIXED = 'sentence', 'fixed'
+ROW_SEPARATOR = '; '  # between a row line's cells (BP-11: "Title: words; Title: words")
+# build's refusal of a table until the PDF and the Word file draw one (BUILD-PLAN T5; the module)
+TABLE_NOT_FILED = 'a table, which the note files do not print yet'
 NAME_TO_PRINT_MAX = 120  # V1-D-3
 TITLE_MAX = 60  # the template format's print_title (SPEC 3.7)
 # The fonts the PDF draws text in (note_pdf): every printed string must be drawable, as itself, in each.
@@ -123,6 +139,23 @@ class Section:
 
 
 @dataclass(frozen=True)
+class Row:
+    """A table's row: ``cells`` each column's text in column order ('' for a column the row says nothing under:
+    row_cells) and ``text`` the one line it prints as (printed_row)."""
+    cells: tuple
+    text: str
+
+
+@dataclass(frozen=True)
+class TableSection(Section):
+    """A table section (shape 'table'): its heading and its items as a Section's - what was said there that is no row's
+    values, printed after its table (BP-6) - and its table: ``columns`` its column titles in order, ``rows`` its
+    Rows."""
+    columns: tuple = ()
+    rows: tuple = ()
+
+
+@dataclass(frozen=True)
 class NoteDocument:
     """note-document@1: everything the renderings print, as text, and the signing moment the PDF is dated by."""
     version: str
@@ -143,6 +176,21 @@ class NoteDocument:
 def printed_line(label: str, text: str) -> str:
     """How every rendering prints a labelled line (and how the page shows it): "<label>: <text>"."""
     return f'{label}: {text}'
+
+
+def row_cells(columns, blocks) -> tuple:
+    """A table row's cells, one text per column key of ``columns``, in their order: the texts of the row's ``blocks``
+    ({'column', 'text', ...}, in their order) under that column, joined by one space - '' for a column the row says
+    nothing under. The one reading of a row's cells: lane R's document and lane N's composition both read a row by
+    it."""
+    return tuple(' '.join(block['text'] for block in blocks if block.get('column') == column) for column in columns)
+
+
+def printed_row(cells) -> str:
+    """BP-11's row line: each non-empty cell of ``cells`` ((title, text) pairs, in column order) printed as a labelled
+    line ("<title>: <text>", printed_line), joined by "; " - "Vein and segment: <his words>; Diameter: <his words>".
+    The ONE row line (the module): every reader of a row prints it by this function, never by a copy."""
+    return ROW_SEPARATOR.join(printed_line(title, text) for title, text in cells if text)
 
 
 def _xml_allowed(text: str) -> bool:
@@ -286,6 +334,34 @@ def _item(raw, number: str, strict: bool = True) -> Item:
     return Item(number=number, paragraphs=tuple(paragraphs))
 
 
+def _columns(raw, strict: bool = True) -> tuple:
+    """(keys, titles) of a table section's 'columns', in order: at least one, each {'key', 'title'} with a key no other
+    column has; each title as it prints (its header)."""
+    if isinstance(raw, (str, bytes)) or not isinstance(raw, Sequence) or not raw:
+        raise NotPrintable("a table's columns are not named, or one is named twice")
+    columns = [_mapping(column, 'a column') for column in raw]
+    keys = tuple(column.get('key') for column in columns)
+    if any(not isinstance(key, str) or not key for key in keys) or len(set(keys)) != len(keys):
+        raise NotPrintable("a table's columns are not named, or one is named twice")
+    return keys, tuple(_checked(column.get('title'), 'a column title', strict) for column in columns)
+
+
+def _row(raw, keys: tuple, titles: tuple, strict: bool = True) -> Row:
+    """A table's row: its blocks, each a sentence under one of its table's columns, read as its cells (row_cells) and
+    its one line (printed_row)."""
+    blocks = _sequence(_mapping(raw, 'a row').get('blocks'), "a row's blocks")
+    if not blocks:
+        raise NotPrintable('an item holds nothing')
+    read = []
+    for block in blocks:
+        block = _mapping(block, 'a block')
+        if block.get('kind') != SENTENCE or block.get('column') not in keys:
+            raise NotPrintable("a row's block is not a sentence under one of its table's columns")
+        read.append({'column': block['column'], 'text': _checked(block.get('text'), 'a cell', strict)})
+    cells = tuple(_checked(text, 'a cell', strict) if text else text for text in row_cells(keys, read))
+    return Row(cells=cells, text=_checked(printed_row(zip(titles, cells)), 'a row', strict))
+
+
 def _sections(raw, strict: bool = True) -> tuple:
     sections, keys = [], set()
     for entry in _sequence(raw, 'the sections'):
@@ -295,22 +371,32 @@ def _sections(raw, strict: bool = True) -> tuple:
             raise NotPrintable('a section has no key, or its key is given twice')
         keys.add(key)
         if shape not in SHAPES:
-            raise NotPrintable('a section is neither paragraphs nor numbered')
+            raise NotPrintable('a section is not paragraphs, numbered or a table')
         heading = _checked(_checked(title, 'a section title', strict).upper(), 'a section heading', strict)
         raw_items = _sequence(entry.get('items'), "a section's items")
         if not raw_items:
             raise NotPrintable('a section holds nothing')
         numbered = shape == 'numbered'
-        items, counted = [], 0
+        columns, titles = _columns(entry.get('columns'), strict) if shape == TABLE else ((), ())
+        items, rows, counted = [], [], 0
         for item in raw_items:
+            if isinstance(item, Mapping) and item.get('row') is True:
+                # a table's rows come first, then what was said there that is no row's values (BP-6)
+                if shape != TABLE or items:
+                    raise NotPrintable('a row outside a table, or after its paragraphs')
+                rows.append(_row(item, columns, titles, strict))
             # an item that says 'numbered': False (a fixed line alone) takes no number; the others count from 1
-            if numbered and not (isinstance(item, Mapping) and item.get('numbered') is False):
+            elif numbered and not (isinstance(item, Mapping) and item.get('numbered') is False):
                 counted += 1
                 items.append(_item(item, f'{counted}.', strict))
             else:
                 items.append(_item(item, '', strict))
         items = tuple(items)
-        sections.append(Section(key=key, heading=heading, numbered=numbered, items=items))
+        if shape == TABLE:
+            sections.append(TableSection(key=key, heading=heading, numbered=False, items=items, columns=titles,
+                                         rows=tuple(rows)))
+        else:
+            sections.append(Section(key=key, heading=heading, numbered=numbered, items=items))
     if not sections and strict:  # a draft with nothing printed yet is still shown (lane N's must-act empty_note)
         raise NotPrintable('the note has no section')
     return tuple(sections)
@@ -368,6 +454,8 @@ def parts(composition, *, strict: bool = True) -> tuple:
 def build(composition, signature) -> NoteDocument:
     """The note document of ``composition`` signed as ``signature`` (the module says what each holds)."""
     title, identity, header, sections = parts(composition)
+    if any(isinstance(section, TableSection) for section in sections):
+        raise NotPrintable(TABLE_NOT_FILED)  # until the PDF and the Word file draw a table (the module)
     dictation = getattr(signature, 'dictation', None)
     workspace = getattr(dictation, 'workspace', None)
     letterhead = _printable(getattr(workspace, 'name', None), 'the letterhead')
