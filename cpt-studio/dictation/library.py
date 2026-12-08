@@ -69,6 +69,14 @@ review, whose verdicts tests/test_dictation_template_review.py holds), never com
   look-alike and no sentence's end; the clinician label is words only (above); the sedation choice's words and line
   hold no number. Characters only: no word is read here; the test that no fixed line asserts a clinical fact is
   tests/test_dictation_templates.py's.
+
+**Table sections: the lead's D777 (lane B's BUILD-PLAN, BP-1 to BP-3, accepted).** DS-D-17 kept table sections out of
+v1 because "a table cell would need sources of its own" (SPEC:2677-2678). D777 supersedes DS-D-17 for the format
+`dictation-template@4` only, because that reason is met: a cell is a sentence - it has its sources, and it is located,
+claimed once, listed and must-act exactly as a sentence is (dictation.note.checks holds both alike). So @4 allows a
+section of shape `table` with its `table_columns`, and @1, @2 and @3 keep refusing both by name with DS-D-17's words: a
+released file is never edited, so every note made in them reads as it did. A table's columns are the template's; its
+rows never are - they come only from the dictation (BP-3: no default or "normal" block, SPEC:1394-1395).
 """
 from __future__ import annotations
 

@@ -16,6 +16,15 @@ reasoning. Field names and enum values are written in backticks, a physician's s
 
 A change to any word here is a new request (its sha256 changes) and a new NOTE_SYSTEM_VERSION; the clinical generation
 path's refutation pass runs on it before merge (AGENTS.md).
+
+**Table sections: the lead's D777 (BUILD-PLAN BP-5 to BP-8, accepted).** NOTE_SYSTEM does not change: a table
+template's own template text carries its columns and the table rules, so every other template's request stays
+byte-identical. The rules carry D777's partition rule: every word of a row's stretch of the dictation goes into one of
+the row's cells, the physician's own naming words (such as "diameter") and joining words included, and a row sets aside
+only what a sentence would - each word set aside is one the physician must decide on before he signs (V1-D-27). A cell
+is one run of the dictation, as a sentence is (N15); words that name what the next rows share (a leg), said on their
+own, open the first cell of the row after them, as the organ instruction says of a finding (BP-7, V1-D-8); and what was
+said in a table section that is no row's values is written as that section's sentences, printed after its table (BP-6).
 """
 from __future__ import annotations
 

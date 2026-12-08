@@ -16,6 +16,13 @@ revision 5 cuts it: no `wording`, `group`, `group_sources` or `turned_off_sectio
 - answer_sha256(stored): the sha256 of the stored answer's canonical JSON (NoteDraft.answer_sha256).
 
 Enums are compared case-insensitively (SPEC 3.6) and stored in lower case. Nothing here reads what a word means.
+
+**Table sections: the lead's D777 (BUILD-PLAN BP-2 and BP-8, accepted).** DS-D-17 is superseded for templates of the
+format `dictation-template@4` only, because a cell is a sentence: a table cell is answered as a sentence is, with its
+sources (at least one), and stored as one - inside its row, which is an item - so everything that holds a sentence
+holds a cell. Only a template with a table section is answered with one more property, `tables`, keyed by its table
+sections, each table's column an enum of its own columns (no union, every property required); every other template's
+schema, and the reading and the stored form of its writer's answer, stay byte for byte as they were.
 """
 import hashlib
 import json
