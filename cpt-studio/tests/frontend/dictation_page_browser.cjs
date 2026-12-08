@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Round 3's page findings in Chromium (laneINT2/REVIEW-REPAIR-3.md: SIGN3-1, R3PG-1 to R3PG-4; later rounds' and lane
- * B's T8 table note beside them), driven by
+ * B's T8 table note and its second repair's Type it beside them), driven by
  * tests/test_dictation_page_browser.py against the live application - its own page, static files, lane A's routes and
  * the real Sign - with Chromium's fake microphone playing the test's synthetic WAV. A failure the scenario needs (a store
  * that answers 503, a slow Sign, a refused start) is made only at Playwright's route layer; nothing else is changed.
@@ -398,6 +398,39 @@ const scenarios = {
     const body = (await sent).postData();
     await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
     return { tables, pieces, body, signed: await tab.$eval('#signedTitle', title => title.innerText), posts: postsSeen(log) };
+  },
+  // D792 (B1's second repair, in place of the first repair's Move box and places): Type it in a table's empty cell, by
+  // keyboard - the box drawn in that cell takes the focus, his words typed there are saved as lane N's type_cell, and the
+  // row then reads them; Sign asks the check of the row as it now reads, and the box it opens signs exactly what is drawn
+  async typeit(tab, log) {
+    await openNote(tab);
+    await tab.focus(`#noteLines [data-action="type-cell"][data-item="${INPUT.item}"][data-column="${INPUT.column}"]`);
+    await tab.keyboard.press('Enter');
+    await tab.waitForSelector('#lineEdit', { timeout: WAIT_MS });
+    const focus = await tab.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || '');
+    const label = await tab.$eval('label[for="lineEdit"]', element => element.textContent);
+    const inCell = await tab.$eval('#lineEdit', element => Boolean(element.closest('td')));
+    await tab.keyboard.type(INPUT.value);
+    const saved = tab.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await tab.click('[data-action="save-line"]');
+    const status = (await saved).status();
+    await tab.waitForFunction(() => !document.querySelector('#lineEdit'), null, { timeout: WAIT_MS });
+    await tab.waitForTimeout(500);
+    const tables = await tab.$$eval('#noteLines table', elements => elements.map(table => ({
+      titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+      rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
+    })));
+    await tab.click('#signButton');
+    await tab.waitForFunction(() => /Checking the table rows/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
+      { timeout: WAIT_MS });
+    await ask({ ask: 'run_check', id: INPUT.id });  // every row agrees
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    const sent = tab.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/sign'));
+    await tab.click('[data-action="sign-go"]');
+    const body = (await sent).postData();
+    await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
+    return { focus, label, in_cell: inCell, status, tables, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
+      posts: postsSeen(log) };
   },
 };
 
