@@ -1,4 +1,5 @@
-"""The coding text, note-text@1 (lane R; SPEC 3.8, DS-25; V1-D-19, V1-D-26): what CPT Studio codes, and the signed text.
+"""The coding text, note-text@2 (lane R; SPEC 3.8, DS-25; V1-D-19, V1-D-26; lane B's table sections, BUILD-PLAN 3.8 and
+T5): what CPT Studio codes, and the signed text.
 
 render(document) gives the text, drawn from the note document alone (note_document.verified first, so with the print
 zone unavailable it gives nothing):
@@ -21,6 +22,10 @@ as the printed body (SPEC 3.8). The signature line is appended last (SPEC:1470-1
 The text is canonical as made - render asserts canonical_text(text) == text - so the coded document's sha256 (the
 coder's own hash of a paste, studio.fable.document) equals the sha256 of the text signed (N13, the hand-off).
 
+Version 2 prints a table section's rows, each on its one line; a note without a table prints exactly as version 1 did.
+A row's line holds the same words the PDF and the Word file draw in its cells (note_document.verified: a row prints as
+its cells under its column titles), each value after its column's title.
+
 The ONE text (the sign repair's DICT-R-2 and DICT-R-3): the review page's lines (shown_lines, which lane N's review
 payload carries line by line) are the identity lines and then exactly these lines above the signature line, made by the
 same _layout render prints, so what the doctor saw, what is signed and coded, and what both files print cannot drift.
@@ -34,7 +39,7 @@ from studio.fable.document import canonical_text
 
 from . import note_document
 
-VERSION = 'note-text@1'
+VERSION = 'note-text@2'
 IDENTITY, TITLE, HEADER, BLANK, HEADING = 'identity', 'title', 'header', 'blank', 'heading'
 ROW = 'row'  # a table's row, one line (BUILD-PLAN 3.8; the lead's D777)
 

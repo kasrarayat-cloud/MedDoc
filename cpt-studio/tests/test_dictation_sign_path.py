@@ -23,6 +23,11 @@ What each walk holds, byte for byte:
   identity lines the page drew, then exactly the signed text's lines - an item's number followed by a tab, as the file
   lays a number out, and an item's later line its own paragraph (DICT-R-6) - the signature line last; the PDF's text
   holds the same lines in order, its line wrapping aside;
+- a note with tables (lane B's B1; BUILD-PLAN 3.8, T5; TableSignPathTests): each row the page drew is its one line
+  ("Title: words; Title: words") in the signed and the coded text, and both files draw it as a row of a real table whose
+  cells are the cells the review gave that line - the Word file's read back from its tables (python-docx), the header
+  row the column titles, an empty cell empty; the PDF's text the column titles, then each cell that is not empty, in
+  order;
 - what is refused writes nothing: a Sign while parts are open (a request made by hand: the page offers none), a Sign
   whose sha256 predates an [Edit] made since the page drew the note, and another doctor of the same practice.
 Synthetic data only.
@@ -38,6 +43,7 @@ import zipfile
 from datetime import datetime, timezone as dt_timezone
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.test import TestCase, override_settings
@@ -45,12 +51,14 @@ from django.test import TestCase, override_settings
 from dictation import library
 from dictation import models as dm
 from dictation.note import replay_answers, stage
+from dictation.note import request as note_request
 from dictation.render import note_document, note_docx, note_pdf
 from studio import client_contract
 from studio import models as house
 from studio.fable import document as fable_document
 from tests import dictation_line_check as lc
 from tests import dictation_support as ds
+from tests import dictation_table_support as tables
 from tests.support import rounds as r
 
 DRIVER = Path(settings.BASE_DIR) / 'tests' / 'frontend' / 'dictation_review_driver.cjs'
@@ -88,6 +96,7 @@ def squeeze(text) -> str:
                    STORAGES=PLAIN_STATIC)
 class SignPathTests(TestCase):
     maxDiff = None
+    SLUG = ds.GI  # the practice's specialty (its category's slug)
 
     def setUp(self):
         self.node = shutil.which('node')
@@ -100,7 +109,7 @@ class SignPathTests(TestCase):
         settings_override.enable()
         self.addCleanup(settings_override.disable)
         replay_answers.store_all(replay.name)
-        self.practice = ds.practice()
+        self.practice = ds.practice(slug=self.SLUG)
         self.user, self.membership = ds.reviewer(self.practice, name_to_print=NAME)
         self.client.force_login(self.user)
         page = self.client.get('/dictation/')
@@ -273,8 +282,12 @@ class SignPathTests(TestCase):
         return b''.join(response.streaming_content) if getattr(response, 'streaming', False) else response.content
 
     def word_paragraphs(self, data):
+        """The Word file's body in its order: each paragraph's text, and each table (lane B's B1) as a list of its rows,
+        each a list of its cells' texts - its header row the column titles, an empty cell ''."""
         import docx  # python-docx, a dev requirement: a reader of the file, never its writer
-        return [paragraph.text for paragraph in docx.Document(io.BytesIO(data)).paragraphs]
+        from docx.table import Table as WordTable
+        return [[[cell.text for cell in row.cells] for row in part.rows] if isinstance(part, WordTable) else part.text
+                for part in docx.Document(io.BytesIO(data)).iter_inner_content()]
 
     def pdf_text(self, data):
         from pypdf import PdfReader  # a dev requirement, as every test that reads a PDF
@@ -284,10 +297,18 @@ class SignPathTests(TestCase):
         """The signed body's lines - each heading and each line of its items - as the Word file lays them out
         (DICT-R-6), from the review's own structure: a numbered item's first line "1. text" is the paragraph "1.", a
         tab, "text"; its later lines are paragraphs of their own without the indent; every other line is its own
-        paragraph as it is."""
+        paragraph as it is; a table's row lines (lane B's B1) are one table - its header row the titles of the review's
+        cells of its first row, then each row line's cells' texts, in column order."""
         shapes = {section['key']: section['shape'] for section in review['sections']}
-        out = []
+        out, table = [], None
         for line in review['lines']:
+            if line['kind'] == 'row':
+                if table is None or table[0] != line['section']:
+                    table = (line['section'], [[cell['title'] for cell in line['cells']]])
+                    out.append(table[1])
+                table[1].append([cell['text'] for cell in line['cells']])
+                continue
+            table = None
             if line['kind'] not in ('heading', 'sentence', 'fixed'):
                 continue
             if line['kind'] == 'heading' or shapes[line['section']] != 'numbered':
@@ -410,14 +431,24 @@ class SignPathTests(TestCase):
                          + [line for line in self.as_word(detail['review'])] + [signature_line])
         self.assertEqual([line for line in signed.split('\n') if line][len(header):-1],
                          [line['text'] for line in detail['review']['lines']
-                          if line['kind'] in ('heading', 'sentence', 'fixed')])
+                          if line['kind'] in ('heading', 'sentence', 'fixed', 'row')])
         with zipfile.ZipFile(io.BytesIO(data['docx'])) as archive:
             footer = archive.read('word/footer2.xml').decode('utf-8')
         self.assertIn(f'Copy of note {reference} version 1', footer)  # the file names the signed note it came from
-        # the PDF's text holds every signed line in order (its wrapping aside), the identity lines once on page 1
+        # the PDF's text holds every signed line in order (its wrapping aside), the identity lines once on page 1; a
+        # table's row as the PDF draws it: its table's column titles before its first row, then each cell not empty
+        rows = {line['text']: line['cells'] for line in detail['review']['lines'] if line['kind'] == 'row'}
+        printed, previous = [], None
+        for line in [self.practice.name] + header[:1] + identity + [line for line in signed.split('\n')[1:] if line]:
+            if line in rows:
+                printed += [cell['title'] for cell in rows[line]] if previous not in rows else []
+                printed += [cell['text'] for cell in rows[line] if cell['text']]
+            else:
+                printed.append(line)
+            previous = line
         pdf = squeeze(self.pdf_text(data['pdf']))
         at = 0
-        for line in [self.practice.name] + header[:1] + identity + [line for line in signed.split('\n')[1:] if line]:
+        for line in printed:
             self.assertEqual(squeeze(line), line.strip(), 'squeezing changes no signed line')
             found = pdf.find(squeeze(line), at)
             self.assertNotEqual(found, -1, f'not in the PDF in order: {line!r}')
@@ -459,3 +490,78 @@ class SignPathTests(TestCase):
         self.assertEqual(line, 'Moderate sedation: documented in the colonoscopy note of this session.')
         self.assertIn(line, page['lines'])
         self.assertIn(f'\n{line}\n', dm.NoteSignature.objects.get(dictation=dictation).text)
+
+
+class TableSignPathTests(SignPathTests):
+    """The same path for a note holding tables (lane B's B1; BUILD-PLAN 3.8, T5): drawn = signed = coded = printed, each
+    row the page drew its one line in the signed and the coded text, and both files drawing it as a row of a real table
+    whose cells are the review's (the module). Until T9 offers vein.duplex@3, the walk's template is the made-up @4
+    fixture (tests/dictation_table_support.py), put in lane T's library for this class only - its process cache, and the
+    vein practice's row of OFFERED, so lane T's stage takes it as the current version - and its replayed answer
+    (table_answer) stored under the request lane T's stage builds for it (request.for_draft). Every lane is real."""
+    SLUG = tables.CATEGORY
+    test_a_replayed_colonoscopy_is_signed_shown_coded_and_printed_byte_for_byte = None
+    test_a_replayed_upper_endoscopy_signs_v1_d_26s_line_from_lane_ts_template = None
+    ROWS = [  # the fixture's three rows as their lines (tests/test_dictation_tables.py's ROW_1, ROW_2, PERFORATOR_ROW)
+        'Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two '
+        'seconds.',
+        'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
+        'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux.']
+
+    def setUp(self):
+        template = tables.table_template()
+        key = (template.id, template.version)
+        with library._loaded_lock:
+            library._loaded[key] = template
+        self.addCleanup(library._loaded.pop, key, None)
+        offered = mock.patch.dict(library.OFFERED, {self.SLUG: library.OFFERED[self.SLUG] + (key,)})
+        offered.start()
+        self.addCleanup(offered.stop)
+        super().setUp()
+
+    def replayed(self, name):
+        """The fixture's dictation in review: table_answer() replayed for TABLE_SEGMENTS, written by lane T's stage."""
+        self.assertEqual(name, 'table')
+        template = library.load(tables.TABLE_ID, 1)
+        dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING, template_id=template.id,
+                                 template_version=template.version, now=NOW)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
+        dictation.refresh_from_db()
+        text = ' '.join(tables.TABLE_SEGMENTS)
+        transcript = dm.TranscriptVersion.objects.create(
+            dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=self.user,
+            segments=[{'label': f'S{index}', 'text': each} for index, each in enumerate(tables.TABLE_SEGMENTS, 1)])
+        request = note_request.for_draft(dictation, transcript, template)
+        message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
+                   'model': note_request.NOTE_MODEL,
+                   'content': [{'type': 'text', 'text': json.dumps(tables.table_answer(), ensure_ascii=False,
+                                                                   separators=(',', ':'))}],
+                   'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
+        (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                             state=dm.DictationJob.RUNNING, params={}, requested_by=self.user)
+        outcome = stage.write_note(job, now=NOW)
+        self.assertEqual(outcome.state, dm.DictationJob.SUCCEEDED, outcome)
+        dictation.refresh_from_db()
+        self.assertEqual(dictation.state, dm.Dictation.REVIEW)
+        return dictation, template
+
+    def test_a_replayed_table_note_is_signed_shown_coded_and_printed_byte_for_byte(self):
+        dictation, template, detail, page, body, answer = self.walk('table')
+        self.assertShownSignedCodedPrinted(dictation, template, detail, page, body, answer)
+        rows = [line for line in detail['review']['lines'] if line['kind'] == 'row']
+        self.assertEqual([line['text'] for line in rows], self.ROWS)
+        self.assertEqual(rows, [line for line in detail['review']['lines'] if line['text'] in self.ROWS])
+        signed = dm.NoteSignature.objects.get(dictation=dictation).text
+        for line in self.ROWS:
+            self.assertIn(f'\n{line}\n', signed)
+        files = {row.fmt: row for row in dm.NoteFile.objects.filter(signature__dictation=dictation)}
+        self.assertEqual((files['pdf'].renderer_version, files['docx'].renderer_version),
+                         ('note-pdf@2', 'note-docx@2'))
+        tables_read = [part for part in self.word_paragraphs(self.downloaded(dictation, 'docx')) if isinstance(part, list)]
+        self.assertEqual(tables_read, [
+            [['Vein and segment', 'Diameter', 'Reflux'],
+             ['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
+             ['Mid thigh', 'five millimeters', 'no reflux.']],
+            [['Perforator and site', 'Diameter', 'Reflux'],
+             ['Perforator at the mid calf', 'three millimeters', 'with reflux.']]])

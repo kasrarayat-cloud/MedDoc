@@ -11,12 +11,17 @@ lines; a word used for two rows named without its row and column; a required tab
 optional one printed empty; a stored note-answer@2 of another shape read (a row outside a table or after its section's
 sentences, a column of another table, a cell outside a row), or a note-answer@1 read otherwise than before; a template
 section of an unknown shape read as paragraphs, or a table read without its columns; and lane R's note document reading
-a table otherwise than lane N composes it, or filing one before its files can print a table (BUILD-PLAN T5).
+a table otherwise than lane N composes it, or the note document of a table draft not made, or its coding text other
+than the lines lane N composed (BUILD-PLAN T5: the files draw a table).
 """
 import copy
 import itertools
 import json
+import types
+import uuid
+import zoneinfo
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from django.conf import settings
@@ -24,7 +29,7 @@ from django.test import SimpleTestCase
 
 from dictation import library
 from dictation.note import checks, schema
-from dictation.render import note_document, note_text
+from dictation.render import note_document, note_docx, note_pdf, note_text
 from tests import dictation_note_support as ns
 from tests import dictation_table_support as tables
 from tests.support import rounds as r
@@ -612,9 +617,23 @@ class TheNoteDocumentReadsATableTests(TableCase):
                         note_document.parts(composition, strict=strict)
                     self.assertEqual(caught.exception.reason, reason)
 
-    def test_no_note_file_is_made_of_a_table_until_the_files_print_one(self):
-        """BUILD-PLAN T5 draws a table in the PDF and the Word file; until then build refuses a composition that holds
-        one, so no rendering can print less than the signed text (risk 2: a value lost from one rendering)."""
-        with self.assertRaises(note_document.NotPrintable) as caught:
-            note_document.build(self.composition(), None)
-        self.assertEqual(caught.exception.reason, note_document.TABLE_NOT_FILED)
+    def test_a_table_note_is_filed_its_coding_text_the_lines_lane_n_composed(self):
+        """BUILD-PLAN T5: the PDF and the Word file draw a table (tests/test_dictation_render.py reads every cell back
+        from both), so build makes the note document of a table draft - it refused one until then, so that no rendering
+        could print less than the signed text - and its coding text is lane N's composed lines, each row its one line,
+        then the signature line."""
+        composition = self.composition()
+        signature = types.SimpleNamespace(  # the NoteSignature being signed, as build reads it (no database here)
+            pk=uuid.UUID('6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'), print_name=types.SimpleNamespace(name=ns.NAME),
+            signed_by=types.SimpleNamespace(username=ns.USERNAME),
+            signed_at=datetime(2027, 1, 14, 21, 30, tzinfo=zoneinfo.ZoneInfo('America/Los_Angeles')),
+            dictation=types.SimpleNamespace(workspace=types.SimpleNamespace(name=ns.PRACTICE, synthetic_only=True)))
+        document = note_document.build(composition, signature)
+        table = next(section for section in document.sections if section.key == 'superficial')
+        self.assertIsInstance(table, note_document.TableSection)
+        self.assertEqual([row_.text for row_ in table.rows], [ROW_1, ROW_2])
+        text = note_text.render(document)
+        self.assertEqual(text, '\n'.join(composition['lines'] + [document.signature_line]))
+        self.assertTrue({ROW_1, ROW_2, PERFORATOR_ROW} <= set(text.split('\n')))
+        for renderer in (note_pdf, note_docx):
+            self.assertIsInstance(renderer.render(document), bytes)

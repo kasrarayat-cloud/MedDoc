@@ -81,13 +81,22 @@ REFUSED_ITEMS = 596
 # Golden sha256 values of the GOLDEN note (golden_document below), by renderer version. Recorded on this tree with
 # reportlab 4.5.1 and the report fonts, only after test_the_golden_note_is_rendered_as_pinned's content checks passed on
 # the same bytes. A renderer change that moves a value takes a new version name (SPEC 3.8: old files are never made
-# again); a value that moves without one is the alarm.
+# again); a value that moves without one is the alarm. The @1 values are release 4.2's, kept as recorded. Version 2 (lane
+# B's table sections, BUILD-PLAN 3.8 and T5) prints a note without a table exactly as version 1 did: the same PDF, Word
+# file and coding text, byte for byte, and the same note document but for the version name its repr carries
+# (test_the_4_2_golden_note_is_4_2s_bytes_under_version_2 holds both).
 GOLDEN = {
-    note_document.VERSION: 'aba480e96e3446e9ca05ffb9dab0075710aaa20f52af2322241d7716f45b9a92',
-    note_pdf.VERSION: '5eb4eecf9b145ee562b141e0a73ca963a7d6e9d78ccab497245434fc614a049a',
-    note_docx.VERSION: '8302277a013edaff792be45f3cbd836589cfd19a785e9059b8ea384333b312b2',
-    note_text.VERSION: 'c303d46ebc951ddd81dc2147ffd82de905e7041d0a72af239f19fd5e61458125',
+    'note-document@1': 'aba480e96e3446e9ca05ffb9dab0075710aaa20f52af2322241d7716f45b9a92',
+    'note-pdf@1': '5eb4eecf9b145ee562b141e0a73ca963a7d6e9d78ccab497245434fc614a049a',
+    'note-docx@1': '8302277a013edaff792be45f3cbd836589cfd19a785e9059b8ea384333b312b2',
+    'note-text@1': 'c303d46ebc951ddd81dc2147ffd82de905e7041d0a72af239f19fd5e61458125',
+    'note-document@2': 'd1b4a061af3fcf74799b41a38fb7cd6d3479ae71a9b8a5f8d741c739c1fd3ad3',
+    'note-pdf@2': '5eb4eecf9b145ee562b141e0a73ca963a7d6e9d78ccab497245434fc614a049a',
+    'note-docx@2': '8302277a013edaff792be45f3cbd836589cfd19a785e9059b8ea384333b312b2',
+    'note-text@2': 'c303d46ebc951ddd81dc2147ffd82de905e7041d0a72af239f19fd5e61458125',
 }
+# The renderings whose bytes do not hold their own version name: version 2 moved none of them for a note without a table
+UNNAMED = ('note-pdf', 'note-docx', 'note-text')
 GOLDEN_TEXT = '\n'.join([
     'Colonoscopy Report',
     'Date of service: 14 Jan 2027',
@@ -168,6 +177,100 @@ def long_sections(count, key='findings', title='Findings'):
     return [section(key, title, *([sentence(LONG)] for _ in range(count)), shape='numbered')]
 
 
+# --- table sections (lane B's B1; BUILD-PLAN 3.8, T5; the lead's D777) ------------------------------------------------
+SUPERFICIAL = (('vein', 'Vein and segment'), ('diameter', 'Diameter'), ('reflux', 'Reflux'))
+PERFORATORS = (('perforator', 'Perforator and site'), ('diameter', 'Diameter'), ('reflux', 'Reflux'))
+TABLE_TITLE = 'Venous Duplex Report'
+TABLE_MARKUP = 'A perforator <b>not bold</b> & <img src="x"> at 5 < 6 > 4 centimeters'
+# The golden table note's tables as python-docx reads them back: the header row, then each row's cells ('' empty)
+GOLDEN_TABLES = [
+    [['Vein and segment', 'Diameter', 'Reflux'],
+     ['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
+     ['Mid thigh', '', 'no reflux.'],
+     ['Small saphenous vein at the knee', 'four millimeters', '']],
+    [['Perforator and site', 'Diameter', 'Reflux'], [TABLE_MARKUP, 'three millimeters', 'with reflux.']],
+]
+GOLDEN_TABLE_TEXT = '\n'.join([
+    TABLE_TITLE,
+    'Date of service: 14 Jan 2027',
+    'Place of service: Synthetic Endoscopy Center',
+    f'Endoscopist: {NAME}',
+    'Referring clinician: Dr Referring Example',
+    '',
+    'STUDY',
+    'Venous duplex of the right leg for reflux.',
+    '',
+    'SUPERFICIAL VEINS',
+    'Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two '
+    'seconds.',
+    'Vein and segment: Mid thigh; Reflux: no reflux.',
+    'Vein and segment: Small saphenous vein at the knee; Diameter: four millimeters',
+    'The small saphenous vein is not dilated.',
+    'Reflux times: not applicable.',
+    '',
+    'PERFORATOR VEINS',
+    f'Perforator and site: {TABLE_MARKUP}; Diameter: three millimeters; Reflux: with reflux.',
+    '',
+    'IMPRESSION',
+    '1. Reflux in the great saphenous vein.',
+    '',
+    f'Electronically signed by {NAME} on 14 Jan 2027 at 9:30 PM PST',
+])
+# Golden sha256 values of the golden table note (table_document below), by renderer version: recorded on this tree with
+# reportlab 4.5.1 and the report fonts, only after test_the_golden_table_note_is_rendered_as_pinned's content checks
+# passed on the same bytes (the module's rule for GOLDEN).
+GOLDEN_TABLE = {
+    'note-document@2': 'fbb40a8fe3a2a4eddf9740e5bac5983d86fafeeafbb486bb677aba8cd2c9d968',
+    'note-pdf@2': '5d2b4bff63900c1e566ee9f11bfe9443eb7e60a03f14a0e948fa458a2855cccc',
+    'note-docx@2': 'a0ec6821627677c3fbb5f16be6d9316b8f87652beb95e52e74753bc2e4842004',
+    'note-text@2': '4d72320154235b92a6dc84032af8bf44e62bb0797fda260f0d24868c357d5230',
+}
+# The least count of one-line rows (short_rows) that prints more than 30 pages (measured on this tree: 921 print 30 pages)
+REFUSED_ROWS = 922
+
+
+def cell(column, text):
+    """A row's block: a sentence under ``column`` (lane N's composition of a cell)."""
+    return {'kind': 'sentence', 'text': text, 'column': column}
+
+
+def table_section(key, title, columns, rows, *items):
+    """A table section as lane N composes one (note_document's contract; BUILD-PLAN 3.8): its columns in order, its rows
+    first - each a list of its blocks, every one a sentence under one of its columns - then its items (BP-6)."""
+    return {'key': key, 'title': title, 'shape': 'table',
+            'columns': [{'key': column, 'title': name} for column, name in columns],
+            'items': [{'row': True, 'blocks': list(row)} for row in rows] + [{'blocks': list(item)} for item in items]}
+
+
+def table_body(markup=TABLE_MARKUP):
+    """The golden table note's body: a paragraphs section; a table whose rows give their cells out of column order, one
+    cell in two blocks and empty cells, then a sentence and a fixed line said there (BP-6); a second table; a numbered
+    section."""
+    return [
+        section('study', 'Study', [sentence('Venous duplex of the right leg for reflux.')]),
+        table_section('superficial', 'Superficial veins', SUPERFICIAL, [
+            [cell('vein', 'Great saphenous vein at the junction'), cell('diameter', 'six millimeters'),
+             cell('reflux', 'with reflux of two seconds.')],
+            [cell('reflux', 'no reflux.'), cell('vein', 'Mid thigh')],
+            [cell('vein', 'Small saphenous vein'), cell('diameter', 'four'), cell('diameter', 'millimeters'),
+             cell('vein', 'at the knee')]],
+            [sentence('The small saphenous vein is not dilated.')], [fixed('Reflux times: not applicable.')]),
+        table_section('perforators', 'Perforator veins', PERFORATORS, [
+            [cell('perforator', markup), cell('diameter', 'three millimeters'), cell('reflux', 'with reflux.')]]),
+        section('impression', 'Impression', [sentence('Reflux in the great saphenous vein.')], shape='numbered'),
+    ]
+
+
+def short_rows(count):
+    """``count`` rows of three one-line cells."""
+    return [[cell('vein', f'Segment {k}'), cell('diameter', 'six millimeters'), cell('reflux', 'no reflux.')]
+            for k in range(1, count + 1)]
+
+
+def one_table(rows, *items, columns=SUPERFICIAL):
+    return [table_section('superficial', 'Superficial veins', columns, rows, *items)]
+
+
 def signature(*, practice=PRACTICE, username=None, display_name=None, name=NAME, typed=None, signed_at=WINTER,
               signature_id=SIGNATURE_ID):
     """A NoteSignature not yet saved, as lane N's sign view holds it before rendering: its dictation (in a synthetic
@@ -201,6 +304,91 @@ def squeeze(text) -> str:
 def docx_parts(data) -> dict:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return {info.filename: archive.read(info).decode('utf-8') for info in archive.infolist()}
+
+
+def docx_body(data) -> list:
+    """The Word file's body in its order, as python-docx reads it: each paragraph's text, and each table as a list of
+    its rows, each a list of its cells' texts (an empty cell '')."""
+    import docx  # python-docx, a dev requirement: the test's reader, never the writer (DS-D-24)
+    from docx.table import Table as WordTable
+    out = []
+    for part in docx.Document(io.BytesIO(data)).iter_inner_content():
+        if isinstance(part, WordTable):
+            out.append([[each.text for each in row.cells] for row in part.rows])
+        else:
+            out.append(part.text)
+    return out
+
+
+def table_strings(document) -> list:
+    """Every string the body of ``document`` prints, in order, a table as the files draw it: its column titles, then each
+    row's cells that are not empty."""
+    out = [document.letterhead, document.title] + [item.printed for item in document.identity + document.header]
+    for part in document.sections:
+        out.append(part.heading)
+        if isinstance(part, note_document.TableSection) and part.rows:
+            out += list(part.columns)
+            out += [text for row in part.rows for text in row.cells if text]
+        for item in part.items:
+            out += [paragraph.text for paragraph in item.paragraphs]
+    return out + [document.signature_line]
+
+
+def pdf_operations(data) -> list:
+    """Every operator the PDF's pages draw with, with its operands: [(operator, operands), ...]."""
+    from pypdf import PdfReader
+    from pypdf.generic import ContentStream
+    reader = PdfReader(io.BytesIO(data))
+    return [(operator.decode('latin-1'), operands) for page in reader.pages
+            for operands, operator in ContentStream(page.get_contents(), reader).operations]
+
+
+def pdf_rules(data) -> list:
+    """Each page's straight rules, as [(horizontal, vertical), ...]: the y of every line drawn across the whole column of
+    text, and the x of every vertical line - read from the page's drawing operators (m and l, under q, Q and cm),
+    rounded to a tenth of a point."""
+    from pypdf import PdfReader
+    from pypdf.generic import ContentStream
+    reader = PdfReader(io.BytesIO(data))
+    left, right = note_pdf.MARGIN, note_pdf.MARGIN + note_pdf.CONTENT_WIDTH
+
+    def place(matrix, x, y):
+        a, b, c, d, e, f = matrix
+        return round(a * x + c * y + e, 1), round(b * x + d * y + f, 1)
+    out = []
+    for page in reader.pages:
+        matrix, saved, start, horizontal, vertical = (1, 0, 0, 1, 0, 0), [], None, set(), set()
+        for operands, operator in ContentStream(page.get_contents(), reader).operations:
+            if operator == b'q':
+                saved.append(matrix)
+            elif operator == b'Q':
+                matrix = saved.pop()
+            elif operator == b'cm':
+                a, b, c, d, e, f = (float(value) for value in operands)
+                A, B, C, D, E, F = matrix
+                matrix = (a * A + b * C, a * B + b * D, c * A + d * C, c * B + d * D, e * A + f * C + E,
+                          e * B + f * D + F)
+            elif operator == b'm':
+                start = tuple(float(value) for value in operands)
+            elif operator == b'l' and start is not None:
+                end = tuple(float(value) for value in operands)
+                (x0, y0), (x1, y1) = place(matrix, *start), place(matrix, *end)
+                if y0 == y1 and min(x0, x1) <= left and max(x0, x1) >= right:
+                    horizontal.add(y0)
+                elif x0 == x1:
+                    vertical.add(x0)
+                start = end
+        out.append((horizontal, vertical))
+    return out
+
+
+def pdf_fonts(data) -> set:
+    from pypdf import PdfReader
+    found = set()
+    for page in PdfReader(io.BytesIO(data)).pages:
+        fonts = page['/Resources'].get('/Font') or {}
+        found |= {str(fonts[key].get_object()['/BaseFont']) for key in fonts}
+    return found
 
 
 def docx_read(data) -> dict:
@@ -772,4 +960,377 @@ class GoldenTests(RenderCase):
             note_docx.VERSION: hashlib.sha256(docx).hexdigest(),
             note_text.VERSION: hashlib.sha256(text.encode('utf-8')).hexdigest(),
         }
-        self.assertEqual(measured, GOLDEN)
+        self.assertEqual(measured, {version: GOLDEN[version] for version in measured})
+
+    def test_the_4_2_golden_note_is_4_2s_bytes_under_version_2(self):
+        """Lane B's table sections (BUILD-PLAN T5) name every rendering version 2; a note without a table prints as
+        release 4.2 printed it: each rendering whose bytes do not name its version gives 4.2's bytes, and the note
+        document's repr is 4.2's but for its version name."""
+        versions = (note_document.VERSION, note_pdf.VERSION, note_docx.VERSION, note_text.VERSION)
+        self.assertEqual(versions, ('note-document@2', 'note-pdf@2', 'note-docx@2', 'note-text@2'))
+        for name in UNNAMED:
+            with self.subTest(name):
+                self.assertEqual(GOLDEN[f'{name}@2'], GOLDEN[f'{name}@1'])  # nothing moved for a note without a table
+        document = self.golden_document()
+        pdf, docx, text = rendered(document)
+        self.assertEqual((hashlib.sha256(pdf).hexdigest(), hashlib.sha256(docx).hexdigest(),
+                          hashlib.sha256(text.encode('utf-8')).hexdigest()),
+                         (GOLDEN['note-pdf@1'], GOLDEN['note-docx@1'], GOLDEN['note-text@1']))
+        named = repr(document)
+        self.assertEqual(named.count("version='note-document@2'"), 1)
+        self.assertEqual(hashlib.sha256(named.replace("version='note-document@2'", "version='note-document@1'")
+                                        .encode('utf-8')).hexdigest(), GOLDEN['note-document@1'])
+        self.assertEqual(hashlib.sha256(named.encode('utf-8')).hexdigest(), GOLDEN['note-document@2'])
+
+
+# === table sections (lane B's B1; BUILD-PLAN 3.8 and T5; the lead's D777) ===========================================
+# A table section prints its heading, its table - the column titles, then each row - and then its items. The coding text
+# prints each row as its one line (note_document.printed_row); the PDF and the Word file draw a real table whose cells
+# are exactly that line's words: what each holds is read back here (python-docx's document.tables, the PDF's text).
+
+def row_marks(count):
+    """The first and the last mark letters of a row's cells, column by column (marked)."""
+    return [(first, last) for first, last in zip('abcde', 'zyxwv')][:count]
+
+
+def marked(count, columns):
+    """``count`` rows of one cell per column of ``columns``, each cell's first and last words its row's marks ('R0007a'
+    ... 'R0007z'), every cell wrapping onto two or more lines."""
+    return [[cell(key, f'R{k:04d}{first} segment of the vein measured standing at the proximal thigh R{k:04d}{last}')
+             for (key, _), (first, last) in zip(columns, row_marks(len(columns)))] for k in range(1, count + 1)]
+
+
+class TableCase(RenderCase):
+    maxDiff = None
+
+    def table_document(self, sections=None, **kwargs):
+        return note_document.build(composition(title=TABLE_TITLE, sections=table_body() if sections is None else sections),
+                                   signature(**kwargs))
+
+
+class TableNoteTests(TableCase):
+    def test_the_house_word_gate_gives_a_table_files_bytes_back_and_removes_nothing(self):
+        """Proved before a table is relied on (BUILD-PLAN 9, "not verified by reading"): a Word part holding a w:tbl
+        passes the house gate byte for byte with nothing removed, and the writer's own gate finds nothing."""
+        data = note_docx.render(self.table_document())
+        self.assertIn('<w:tbl>', docx_parts(data)['word/document.xml'])
+        self.assertEqual(docx_package.safe_package(data), data)
+        package, removed = docx_package._safe_package(data)
+        self.assertEqual(package, data)
+        self.assertEqual(removed, {'fields': 0, 'objects': 0, 'controls': 0, 'chunks': 0})
+        self.assertEqual(note_docx.problems(data), [])
+
+    def test_the_golden_table_note_is_rendered_as_pinned(self):
+        made, sig = composition(title=TABLE_TITLE, sections=table_body()), signature(username='drgolden',
+                                                                                    display_name='')
+        document = note_document.build(made, sig)
+        pdf, docx, text = rendered(document)
+        # content first, so a golden value can never be recorded from a wrong render
+        self.assertEqual(text, GOLDEN_TABLE_TEXT)
+        tables = [part for part in document.sections if isinstance(part, note_document.TableSection)]
+        self.assertEqual([[list(part.columns)] + [list(row.cells) for row in part.rows] for part in tables],
+                         GOLDEN_TABLES)
+        lines = GOLDEN_TABLE_TEXT.split('\n')
+        self.assertEqual([row.text for part in tables for row in part.rows], lines[10:13] + lines[17:18])
+        # the Word file: python-docx reads the body back in order - each table where its section prints it, its header
+        # row the column titles and every cell its row's text ('' an empty cell) - and its own gate finds nothing
+        self.assertEqual(docx_body(docx), [PRACTICE, TABLE_TITLE, f'Patient: {PATIENT}', f'Date of birth: {BIRTH}']
+                         + lines[1:5] + ['STUDY', 'Venous duplex of the right leg for reflux.', 'SUPERFICIAL VEINS',
+                                         GOLDEN_TABLES[0], 'The small saphenous vein is not dilated.',
+                                         'Reflux times: not applicable.', 'PERFORATOR VEINS', GOLDEN_TABLES[1],
+                                         'IMPRESSION', '1.\tReflux in the great saphenous vein.', lines[-1]])
+        self.assertEqual(note_docx.problems(docx), [])
+        self.assertIn('&lt;b&gt;not bold&lt;/b&gt; &amp; &lt;img src="x"&gt;', docx_parts(docx)['word/document.xml'])
+        # the PDF: one page, its text holding every string the body prints in order - each table's titles, then each
+        # row's cells - in the report's own fonts only (never ReportLab's default face)
+        pages = pdf_pages(pdf)
+        self.assertEqual(len(pages), 1)
+        self.assert_in_order(squeeze(pages[0]), [squeeze(each) for each in table_strings(document)])
+        self.assertIn(TABLE_MARKUP, squeeze(pages[0]))
+        self.assertFalse([font for font in pdf_fonts(pdf) if 'Helvetica' in font], pdf_fonts(pdf))
+        # thin rules, no fill: the pages stroke lines no wider than the PDF's own 0.6 point rules and fill nothing
+        operations = pdf_operations(pdf)
+        self.assertIn('S', [operator for operator, _ in operations])
+        self.assertFalse([operator for operator, _ in operations if operator in ('f', 'F', 'f*', 'B', 'B*', 'b', 'b*')])
+        self.assertLessEqual(max(float(operands[0]) for operator, operands in operations if operator == 'w'), 0.6)
+        # the same note gives the same bytes again
+        self.assertEqual(rendered(note_document.build(made, sig)), (pdf, docx, text))
+        measured = {
+            note_document.VERSION: hashlib.sha256(repr(document).encode('utf-8')).hexdigest(),
+            note_pdf.VERSION: hashlib.sha256(pdf).hexdigest(),
+            note_docx.VERSION: hashlib.sha256(docx).hexdigest(),
+            note_text.VERSION: hashlib.sha256(text.encode('utf-8')).hexdigest(),
+        }
+        self.assertEqual(measured, GOLDEN_TABLE)
+
+    def test_the_word_table_is_fixed_as_wide_as_the_text_its_titles_repeated_ruled_and_unfilled(self):
+        from xml.etree import ElementTree
+        parts = docx_parts(note_docx.render(self.table_document()))
+        w = f'{{{note_docx.W}}}'
+        names = {'w': note_docx.W}
+        tables = ElementTree.fromstring(parts['word/document.xml']).findall('.//w:tbl', names)
+        self.assertEqual(len(tables), 2)
+        page = 12240 - 2 * 1080  # the section's page width less its two margins (w:pgSz, w:pgMar), in twips
+        for table in tables:
+            props = table.find('w:tblPr', names)
+            # in the schema's order (CT_TblPr): its width, its rules, its layout, its cells' margins
+            self.assertEqual([child.tag[len(w):] for child in props], ['tblW', 'tblBorders', 'tblLayout', 'tblCellMar'])
+            width = props.find('w:tblW', names)
+            self.assertEqual((width.get(w + 'w'), width.get(w + 'type')), ('5000', 'pct'))  # all the text's width
+            self.assertEqual(props.find('w:tblLayout', names).get(w + 'type'), 'fixed')
+            rules = [(child.tag[len(w):], child.get(w + 'val'), child.get(w + 'sz'))
+                     for child in props.find('w:tblBorders', names)]
+            self.assertEqual(rules, [('top', 'single', '4'), ('left', 'nil', None), ('bottom', 'single', '4'),
+                                     ('right', 'nil', None), ('insideH', 'single', '4'), ('insideV', 'single', '4')])
+            grid = [int(column.get(w + 'w')) for column in table.findall('w:tblGrid/w:gridCol', names)]
+            self.assertEqual((grid, sum(grid)), ([page // 3] * 3, page))
+            rows = table.findall('w:tr', names)
+            # the header row alone repeats on each page; no row is kept from breaking across pages (risk 8)
+            self.assertEqual([row.find('w:trPr/w:tblHeader', names) is not None for row in rows],
+                             [True] + [False] * (len(rows) - 1))
+            self.assertIsNone(table.find('.//w:cantSplit', names))
+            for number, row in enumerate(rows):
+                cells = row.findall('w:tc', names)
+                self.assertEqual([int(each.find('w:tcPr/w:tcW', names).get(w + 'w')) for each in cells], grid)
+                for each in cells:
+                    paragraphs = each.findall('w:p', names)
+                    self.assertEqual(len(paragraphs), 1)  # one paragraph a cell, an empty cell an empty one
+                    style = paragraphs[0].find('w:pPr/w:pStyle', names).get(w + 'val')
+                    self.assertEqual(style, 'NoteColumn' if number == 0 else 'NoteCell')
+        superficial = tables[0].findall('w:tr', names)
+        empty = [superficial[2].findall('w:tc', names)[1], superficial[3].findall('w:tc', names)[2]]
+        self.assertEqual([each.findall('.//w:r', names) for each in empty], [[], []])
+        for name in ('word/document.xml', 'word/styles.xml'):
+            self.assertNotIn('w:shd', parts[name])  # no fill
+        self.assertIn('w:styleId="NoteColumn"', parts['word/styles.xml'])
+        self.assertIn('w:styleId="NoteCell"', parts['word/styles.xml'])
+
+    def test_a_table_section_holding_no_row_prints_its_items_alone_and_draws_no_table(self):
+        """A required table he answered by Type it holds his sentence and no row (BUILD-PLAN 3.5): every rendering
+        prints its heading and that sentence, as the coding text does; no file draws an empty table."""
+        document = self.table_document(one_table([], [sentence('Not examined.')]))
+        pdf, docx, text = rendered(document)
+        self.assertEqual(text.split('\n')[6:9], ['SUPERFICIAL VEINS', 'Not examined.', ''])
+        self.assertNotIn('Vein and segment', ' '.join(pdf_pages(pdf)))
+        self.assert_in_order(squeeze(pdf_pages(pdf)[0]), ['SUPERFICIAL VEINS', 'Not examined.'])
+        parts = docx_parts(docx)
+        self.assertNotIn('<w:tbl>', parts['word/document.xml'])
+        self.assertNotIn('NoteCell', parts['word/styles.xml'])
+        self.assertEqual(docx_body(docx)[8:10], ['SUPERFICIAL VEINS', 'Not examined.'])
+
+
+class TablePagesTests(TableCase):
+    def assert_titles_atop_each_page(self, pages, title):
+        """Each page prints the column titles once, before any row of it (the header row repeated, never drawn again
+        under rows on the same page)."""
+        import re
+        for index, page in enumerate(pages):
+            with self.subTest(page=index + 1):
+                self.assertEqual(page.count(title), 1)
+                first = re.search(r'\bR[0-9]{4}[a-e]\b|\bSegment [0-9]+\b|\bw[0-9]{4}\b', page)
+                self.assertIsNotNone(first)
+                self.assertLess(page.index(title), first.start())
+
+    def test_a_long_table_repeats_its_titles_atop_each_page_and_moves_a_row_that_fits_a_page_whole_to_the_next(self):
+        import re
+        extra = (('site', 'Site'), ('note', 'Note'))
+        for columns in (SUPERFICIAL[:2], SUPERFICIAL, SUPERFICIAL + extra[:1], SUPERFICIAL + extra):
+            with self.subTest(columns=len(columns)):
+                count = 80 // len(columns) + 20
+                pdf = note_pdf.render(self.table_document(one_table(marked(count, columns), columns=columns)))
+                pages = pdf_pages(pdf)
+                self.assertGreater(len(pages), 2)
+                self.assert_titles_atop_each_page(pages, columns[0][1])
+                where = {}
+                for index, page in enumerate(pages):
+                    for number, letter in re.findall(r'\bR([0-9]{4})([a-z])\b', page):
+                        where.setdefault((int(number), letter), []).append(index)
+                for k in range(1, count + 1):
+                    places = [where.get((k, letter), []) for pair in row_marks(len(columns)) for letter in pair]
+                    self.assertEqual([len(place) for place in places], [1] * len(places), k)  # each mark printed once
+                    self.assertEqual(len({place[0] for place in places}), 1, k)  # the row whole, on one page
+
+    def test_a_row_taller_than_a_page_prints_across_pages_every_word_once_in_order_and_never_raises(self):
+        """BUILD-PLAN 3.8 and risk 8: a row too tall for one page never makes Sign fail - the sign view makes exactly
+        build, note_pdf.render, note_docx.render and note_text.render (views_note._sign). Measured on ReportLab 4.5.1
+        (BUILD-LOG, S3): a table row taller than its frame raises LayoutError unless the table splits within the row, and
+        ReportLab's own splitInRow then draws the column titles a second time on a page where rows came before it. So
+        note_pdf's table moves a row that fits a page whole to the next page, and splits within a row only one that
+        cannot fit a page: here the tall row, after three that fit, starts on page 2 and runs on, the titles atop each
+        page."""
+        words = [f'w{n:04d}' for n in range(1, 1201)]
+        tall = ' '.join(words)
+        rows = short_rows(5)
+        rows.insert(3, [cell('vein', tall), cell('diameter', 'five millimeters'), cell('reflux', 'no reflux.')])
+        document = self.table_document(one_table(rows))
+        pdf, docx, text = rendered(document)  # never raises
+        pages = pdf_pages(pdf)
+        self.assertGreater(len(pages), 4)
+        joined = squeeze(' '.join(pages))
+        at = 0
+        for word in words:  # every word of the tall cell, once, in its order
+            found = joined.find(word, at)
+            self.assertNotEqual(found, -1, word)
+            at = found + len(word)
+        self.assertEqual({joined.count(word) for word in words}, {1})
+        self.assertEqual((joined.count('five millimeters'), joined.count('Segment 4')), (1, 1))
+        self.assert_titles_atop_each_page(pages, 'Vein and segment')
+        self.assertEqual([index for index, page in enumerate(pages) if 'w0001' in page], [1])  # a page of its own
+        self.assertIn('Segment 3', pages[0])
+        self.assertIn('Segment 5', pages[-1])
+        # the Word file holds the cell whole (Word breaks the row across pages itself); the text, the row's one line
+        self.assertEqual(note_docx.problems(docx), [])
+        self.assertIn(tall, [each for part in docx_body(docx) if isinstance(part, list) for row in part for each in row])
+        self.assertIn(f'Vein and segment: {tall}; Diameter: five millimeters; Reflux: no reflux.', text.split('\n'))
+
+    def test_a_long_tables_rules_close_it_on_each_page_and_never_box_its_sides(self):
+        """Thin rules, no fill (BUILD-PLAN 3.8), read from what each page draws: above and below the column titles,
+        between its rows and below the last row - or the last part of a row - on each page the table runs on (no page
+        ends on an open row), and between its columns, never at its sides; for a table split between rows, and for one
+        whose row taller than a page is split within it, where ReportLab adds no rule of its own (its _splitLineCmds
+        closes a split between rows only). The page's own rules beside it: page 1's two under the letterhead and the
+        header lines, a later page's under its running header, and every page's footer rule."""
+        import re
+        widths = note_document.column_widths(int(note_pdf.CONTENT_WIDTH), len(SUPERFICIAL))
+        inner = {round(note_pdf.MARGIN + sum(widths[:k]), 1) for k in range(1, len(widths))}
+        tall = short_rows(5)
+        tall.insert(3, [cell('vein', ' '.join(f'w{n:04d}' for n in range(1, 1201))), cell('diameter', 'five millimeters'),
+                        cell('reflux', 'no reflux.')])
+        for case, rows in (('between rows', marked(30, SUPERFICIAL)), ('within a row', tall)):
+            pdf = note_pdf.render(self.table_document(one_table(rows)))
+            pages, rules = pdf_pages(pdf), pdf_rules(pdf)
+            self.assertGreater(len(pages), 2)
+            for index, (page, (horizontal, vertical)) in enumerate(zip(pages, rules)):
+                with self.subTest(case, page=index + 1):
+                    # the rows, or parts of a row, the page holds
+                    parts = len(set(re.findall(r'\bR([0-9]{4})a\b|\b(Segment [0-9]+)\b', page))) + bool(
+                        re.search(r'\bw[0-9]{4}\b', page))
+                    self.assertGreater(parts, 0)
+                    self.assertEqual(len(horizontal), parts + 2 + (3 if index == 0 else 2))
+                    self.assertEqual(vertical, inner)
+
+    def test_a_table_near_the_foot_of_a_page_starts_on_the_next_its_heading_titles_and_first_row_together(self):
+        """A table whose heading, column titles and first row do not fit the rest of a page starts on the next (its
+        first row never split across pages when it fits one); one whose rows fit keeps them where they fall."""
+        import re
+        moved = 0
+        for filler in range(0, 14):
+            with self.subTest(filler=filler):
+                sections = (long_sections(filler) if filler else []) + one_table(marked(6, SUPERFICIAL))
+                pages = pdf_pages(note_pdf.render(self.table_document(sections)))
+                at = {needle: [index for index, page in enumerate(pages) if needle in page]
+                      for needle in ('SUPERFICIAL VEINS', 'Vein and segment', 'R0001a', 'R0001z')}
+                self.assertEqual(len(at['SUPERFICIAL VEINS']), 1)
+                self.assertEqual(at['Vein and segment'][0], at['SUPERFICIAL VEINS'][0])
+                self.assertEqual(at['R0001a'], at['SUPERFICIAL VEINS'])
+                self.assertEqual(at['R0001z'], at['SUPERFICIAL VEINS'])
+                self.assert_titles_atop_each_page([page for page in pages if re.search(r'\bR[0-9]{4}a\b', page)],
+                                                  'Vein and segment')
+                for k in range(1, 7):
+                    places = {index for index, page in enumerate(pages) for letter in 'abcxyz'
+                              if f'R{k:04d}{letter}' in page}
+                    self.assertEqual(len(places), 1, k)
+                fillers = [index for index, page in enumerate(pages) if 'retrieved for pathology.' in page]
+                moved += bool(fillers) and at['SUPERFICIAL VEINS'][0] > max(fillers)
+        self.assertGreater(moved, 0)  # the rule was met: some filler left too little room
+
+    def test_one_rule_shares_a_tables_width_among_its_columns_in_whole_units(self):
+        """note_document.column_widths, both files' one rule: whole units (a PDF point, a Word twip), an equal share each,
+        the last column taking what is left - never a fraction over the table's width."""
+        for total in (int(note_pdf.CONTENT_WIDTH), note_docx.TABLE_TWIPS):
+            for count in range(1, 8):
+                with self.subTest(total=total, count=count):
+                    widths = note_document.column_widths(total, count)
+                    self.assertEqual((len(widths), sum(widths)), (count, total))
+                    self.assertTrue(all(type(width) is int and width > 0 for width in widths))
+                    self.assertEqual(set(widths[:-1]) | {widths[0]}, {total // count})
+                    self.assertLess(widths[-1] - widths[0], count)
+        self.assertEqual(note_document.column_widths(504, 5), [100, 100, 100, 100, 104])
+        self.assertEqual((int(note_pdf.CONTENT_WIDTH), note_docx.TABLE_TWIPS), (504, 10080))
+
+    def test_a_table_note_of_31_pages_is_refused_and_one_of_30_renders(self):
+        sig = signature()
+        thirty = note_document.build(composition(title=TABLE_TITLE, sections=one_table(short_rows(REFUSED_ROWS - 1))),
+                                     sig)
+        self.assertEqual(len(pdf_pages(note_pdf.render(thirty))), note_pdf.MAX_PAGES)
+        refused = note_document.build(composition(title=TABLE_TITLE, sections=one_table(short_rows(REFUSED_ROWS))), sig)
+        with self.assertRaises(note_pdf.TooManyPages):
+            note_pdf.render(refused)
+
+
+class TableRefusalTests(TableCase):
+    def test_a_table_composed_so_it_cannot_print_as_signed_is_refused_at_build(self):
+        """Lane R's reading of a table (its strict rule, as build applies it): each refused with its own reason, nothing
+        made - and the control, the same body composed right, builds."""
+        sig = signature()
+
+        def changed(function):
+            sections = table_body()
+            function(sections[1])
+            return sections
+        cases = {
+            'a table without columns': (changed(lambda table: table.pop('columns')),
+                                        "a table's columns are not named, or one is named twice"),
+            'a row wider than its columns': (
+                changed(lambda table: table['items'][0]['blocks'].append(cell('site', 'at the groin'))),
+                "a row's block is not a sentence under one of its table's columns"),
+            'a cell with two spaces': (changed(lambda table: table['items'][0]['blocks'][1].update(
+                text='six  millimeters')), 'a cell: white space the PDF would print as one space'),
+            'a cell with a tab': (changed(lambda table: table['items'][0]['blocks'][1].update(text='six\tmillimeters')),
+                                  "a cell: changed by the PDF's filter"),
+            'a cell of no words': (changed(lambda table: table['items'][0]['blocks'][1].update(text='')),
+                                   'a cell: blank, or white space at an end'),
+            'a column title that cannot print': (changed(lambda table: table['columns'][1].update(title='Diameter ')),
+                                                 'a column title: blank, or white space at an end'),
+        }
+        for why, (sections, reason) in cases.items():
+            with self.subTest(why):
+                with self.assertRaises(note_document.NotPrintable) as caught:
+                    note_document.build(composition(title=TABLE_TITLE, sections=sections), sig)
+                self.assertEqual(caught.exception.reason, reason)
+        self.assertTrue(any(isinstance(part, note_document.TableSection) for part in note_document.build(
+            composition(title=TABLE_TITLE, sections=table_body()), sig).sections))
+
+    def test_a_table_document_made_otherwise_is_refused_by_every_renderer(self):
+        """Each renderer checks its document again (note_document.verified): a table's row is a Row of one cell per
+        column whose line is printed_row's of its titles and cells - so the files, which draw the cells under the
+        titles, can never print another row than the text prints - and every title, every cell that is not empty and
+        every row line passes the printable rule. Each case below breaks one of these and nothing else."""
+        made = self.table_document()
+        index = next(number for number, part in enumerate(made.sections)
+                     if isinstance(part, note_document.TableSection))
+        table = made.sections[index]
+        first = table.rows[0]
+
+        def with_table(**changes):
+            sections = list(made.sections)
+            sections[index] = dataclasses.replace(table, **changes)
+            return dataclasses.replace(made, sections=tuple(sections))
+
+        def with_first(row):
+            return with_table(rows=(row,) + table.rows[1:])
+
+        def consistent(cells, columns=table.columns):
+            return note_document.Row(cells=tuple(cells), text=note_document.printed_row(zip(columns, cells)))
+        retitled = ('Vein and segment', 'Diameter ', 'Reflux')
+        cases = {
+            'a row that is not a Row': with_first(tuple(first.cells)),
+            'a row whose cells are not a tuple': with_first(note_document.Row(cells=None, text=first.text)),
+            'a row wider than its columns': with_first(dataclasses.replace(first, cells=first.cells + ('at the groin',))),
+            'a row narrower than its columns': with_first(consistent(first.cells[:2])),
+            'a table without columns': with_table(columns=()),
+            'a row line other than its cells': with_first(dataclasses.replace(first, text=first.text.replace('six',
+                                                                                                            'seven'))),
+            'a row line by another rule': with_first(dataclasses.replace(first, text=' | '.join(first.cells))),
+            'a cell with white space at its end': with_first(consistent((first.cells[0] + ' ',) + first.cells[1:])),
+            'an empty cell that is not text': with_first(consistent((first.cells[0], None, first.cells[2]))),
+            'a column title with white space at its end': with_table(
+                columns=retitled, rows=tuple(consistent(row.cells, retitled) for row in table.rows)),
+            'a row of no cell': with_first(consistent(('', '', ''))),
+        }
+        for renderer in (note_pdf, note_docx, note_text):  # the control: the document as built renders
+            renderer.render(made)
+        for why, changed in cases.items():
+            for renderer in (note_pdf, note_docx, note_text):
+                with self.subTest(why, renderer=renderer.VERSION), self.assertRaises(note_document.NotPrintable):
+                    renderer.render(changed)

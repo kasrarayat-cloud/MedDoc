@@ -1,4 +1,5 @@
-"""The PDF of a signed note, note-pdf@1 (lane R; SPEC 3.8, DS-25 as revision 5 shrinks it; V1-D-3, V1-D-19, V1-D-26).
+"""The PDF of a signed note, note-pdf@2 (lane R; SPEC 3.8, DS-25 as revision 5 shrinks it; V1-D-3, V1-D-19, V1-D-26;
+lane B's table sections, BUILD-PLAN 3.8 and T5).
 
 render(document) gives the PDF's bytes, drawn from the note document alone (note_document.verified first: with the print
 zone unavailable no bytes are returned). ReportLab, pinned (requirements.txt), on the physician PDF's own fonts and
@@ -11,6 +12,20 @@ note_document, so markup's filters change nothing in it and the PDF prints exact
 - Page 1: the letterhead (Workspace.name), the title, the identity lines (patient, date of birth: V1-D-19's, with every
   [Edit] applied), the header lines, then the body: each section's heading in capitals, its items (a numbered section's
   numbers drawn as text), each paragraph as written; the signature line last.
+- A table section holding a row (version 2) is one ReportLab Table (_table): its heading, drawn as every heading is,
+  across the table's first row; the column titles as its header row in the semibold face, drawn again at the top of
+  each later page the table runs on (the heading is not); each row's cells in column order, each exactly the cell's
+  words as one wrapped paragraph of the body's size, an empty cell drawn empty; thin rules (TABLE_RULE) above and
+  below the header row, between the rows and the columns and below the last row on each page, no fill; its columns by
+  note_document.column_widths, the table exactly as wide as the column of text - then its items. A heading is kept with
+  what follows it (keepWithNext), which would carry a whole table that does not fit the rest of a page on to the next;
+  inside the table the heading is kept with the column titles and the first row alone, and the rows that fit stay. A
+  section holding no row prints its heading and items as any section. How a table splits across pages was measured on
+  ReportLab 4.5.1 (the build log's S3): a row taller than its frame raises LayoutError unless the table splits within
+  the row, and ReportLab's own splitInRow then draws the header row again under rows already on the page; so _Table
+  moves a row that fits a page whole to the next page and splits within a row only one that cannot fit a page, which
+  then prints across pages, every word in its order - a row too tall for a page never stops a Sign. A note without a
+  table prints exactly as version 1 printed it.
 - From page 2, a running header: the identity lines, then the title and the date of service. It is wrapped, never
   shortened: a long name prints whole.
 - The footer of every page: the note's reference, its version and the print zone's date of the signing; "Synthetic data
@@ -32,14 +47,15 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import TimeStamp
 from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import BaseDocTemplate, Flowable, Frame, NextPageTemplate, PageTemplate, Paragraph, Spacer
+from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, FrameBreak, NextPageTemplate, PageTemplate, Paragraph,
+                                Spacer, Table, TableStyle)
 
 from studio import physician_pdf as house
 
 from .. import printzone
 from . import note_document
 
-VERSION = 'note-pdf@1'
+VERSION = 'note-pdf@2'
 MAX_PAGES = 30
 PAGE_WIDTH, PAGE_HEIGHT = letter  # 612 x 792 points
 MARGIN = 54  # 0.75 inch
@@ -50,6 +66,15 @@ RUNNING_GAP = 12  # between the running header's rule and the body on pages 2 on
 NUMBER_INDENT = 26  # a numbered item's text, right of its number
 INK = colors.black
 METADATA_TITLE = 'Clinical note'
+# A table (BUILD-PLAN 3.8): its rules as thin as the column's other rules (points); a cell's text CELL_SIDE points from
+# its sides, CELL_TOP from the rule above it and CELL_BOTTOM from the rule below; its heading's row as far from what is
+# above and below it as a heading paragraph is (the heading style's spaceBefore and spaceAfter)
+TABLE_RULE = 0.6
+CELL_SIDE = 4
+CELL_TOP = 2
+CELL_BOTTOM = 3
+HEADING_BEFORE = 11
+HEADING_AFTER = 2
 
 
 class TooManyPages(Exception):
@@ -85,7 +110,8 @@ def _styles() -> dict:
         'letterhead': _style('letterhead', house.BODY_SEMI, 15, 19, spaceAfter=4),
         'title': _style('title', house.BODY_SEMI, 12.5, 16, spaceBefore=8, spaceAfter=4),
         'line': _style('line', house.BODY, 10, 13.5),
-        'heading': _style('heading', house.BODY_SEMI, 10, 13, spaceBefore=11, spaceAfter=2, keepWithNext=1),
+        'heading': _style('heading', house.BODY_SEMI, 10, 13, spaceBefore=HEADING_BEFORE, spaceAfter=HEADING_AFTER,
+                          keepWithNext=1),
         'body': _style('body', house.BODY, 10, 14, spaceAfter=2),
         # the hanging indent holds a number up to "999." (21.2 points in the body font) clear of its text
         'item': _style('item', house.BODY, 10, 14, spaceAfter=2, leftIndent=NUMBER_INDENT, bulletIndent=0,
@@ -93,6 +119,11 @@ def _styles() -> dict:
         'more': _style('more', house.BODY, 10, 14, spaceAfter=2, leftIndent=NUMBER_INDENT),
         'signature': _style('signature', house.BODY, 10, 14, spaceBefore=16),
         'running': _style('running', house.BODY, 8, 10.5),
+        # a table's heading, its column titles and its cells (version 2): the heading's face and size, its spacing the
+        # padding of its row; the body's size, no space between paragraphs in a cell
+        'table_heading': _style('table_heading', house.BODY_SEMI, 10, 13),
+        'column': _style('column', house.BODY_SEMI, 10, 14),
+        'cell': _style('cell', house.BODY, 10, 14),
     }
 
 
@@ -173,6 +204,61 @@ def _canvas_maker(stamp: TimeStamp):
     return NoteCanvas
 
 
+class _Table(Table):
+    """A table section's table, split across pages as a note's table is split (the module; measured on ReportLab 4.5.1,
+    the pinned version): between rows, the rows that fit staying on the page and the rest - the column titles first
+    (repeatRows) - starting the next page, never drawn under them on the same page (FrameBreak); within a row
+    (ReportLab's own _splitRows, the call its split makes) only when the rows above the first row (the heading's, the
+    column titles') and that row cannot fit a whole frame, where ReportLab would otherwise raise LayoutError."""
+
+    def split(self, availWidth, availHeight):
+        parts = super().split(availWidth, availHeight)  # between rows only: a table made with splitInRow 0
+        if len(parts) > 1:
+            return [parts[0], FrameBreak(), *parts[1:]]
+        # the rows ReportLab never splits a table before or in (its own reading of repeatRows), and the first row
+        above = self.repeatRows if isinstance(self.repeatRows, int) else max(self.repeatRows) + 1
+        frame = getattr(self, '_frame', None)  # the frame asking (platypus sets it for the split)
+        if parts or sum(self._rowHeights[:above + 1]) <= (availHeight if frame is None else frame._height):
+            return parts  # whole, or a first row that fits a page: the next page takes it whole
+        return self._splitRows(availHeight, doInRowSplit=1)
+
+
+def _table(section, styles) -> Table:
+    """A table section's table (the module): its heading's row, the column titles' row, then each Row's cells."""
+    width = len(section.columns)
+    heading = [_p(section.heading, styles['table_heading'])] + [[] for _ in range(width - 1)]
+    head = [_p(title, styles['column']) for title in section.columns]
+    rows = [[_p(text, styles['cell']) if text else [] for text in row.cells] for row in section.rows]
+    # repeatRows (1,): the column titles' row alone is drawn again on each page; ReportLab splits the table neither
+    # before nor in it, so the heading stays with the column titles and the first row
+    table = _Table([heading, head] + rows, colWidths=note_document.column_widths(int(CONTENT_WIDTH), width),
+                   repeatRows=(1,), spaceAfter=6)
+    table.setStyle(TableStyle([
+        # the cells' own face: without it ReportLab's table names its default face, Helvetica, in the PDF (measured on
+        # 4.5.1), though every cell is a paragraph in the report's faces or empty
+        ('FONTNAME', (0, 0), (-1, -1), house.BODY),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('SPAN', (0, 0), (-1, 0)),
+        ('LEFTPADDING', (0, 0), (-1, 0), 0),
+        ('RIGHTPADDING', (0, 0), (-1, 0), 0),
+        ('TOPPADDING', (0, 0), (-1, 0), HEADING_BEFORE),
+        ('BOTTOMPADDING', (0, 0), (-1, 0), HEADING_AFTER),
+        ('LEFTPADDING', (0, 1), (-1, -1), CELL_SIDE),
+        ('RIGHTPADDING', (0, 1), (-1, -1), CELL_SIDE),
+        ('TOPPADDING', (0, 1), (-1, -1), CELL_TOP),
+        ('BOTTOMPADDING', (0, 1), (-1, -1), CELL_BOTTOM),
+        ('LINEABOVE', (0, 1), (-1, 1), TABLE_RULE, INK),
+        ('LINEBELOW', (0, 1), (-1, 1), TABLE_RULE, INK),  # the column titles' own, drawn again with them on each page
+        ('INNERGRID', (0, 1), (-1, -1), TABLE_RULE, INK),
+        ('LINEBELOW', (0, -1), (-1, -1), TABLE_RULE, INK),
+        # below the part of a row split across pages, on each page that part ends: ReportLab rules a split between rows
+        # itself (INNERGRID across the split, its _splitLineCmds) but not a split within a row, and it carries only
+        # these 'inrow' rows' commands into every later part of the table ('splitlast' reaches the first part alone)
+        ('LINEBELOW', (0, 'inrowsplitstart'), (-1, 'inrowsplitstart'), TABLE_RULE, INK),
+    ]))
+    return table
+
+
 def _story(document, styles) -> list:
     story = [NextPageTemplate('later'),
              _p(document.letterhead, styles['letterhead']),
@@ -182,7 +268,10 @@ def _story(document, styles) -> list:
     story += [_p(line.printed, styles['line']) for line in document.header]
     story += [Spacer(1, 6), _Rule(space_before=2, space_after=4)]
     for section in document.sections:
-        story.append(_p(section.heading, styles['heading']))
+        if isinstance(section, note_document.TableSection) and section.rows:
+            story.append(_table(section, styles))  # its heading in its first row (the module)
+        else:
+            story.append(_p(section.heading, styles['heading']))
         for item in section.items:
             for index, paragraph in enumerate(item.paragraphs):
                 if not item.number:

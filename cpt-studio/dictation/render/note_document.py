@@ -1,4 +1,5 @@
-"""The note document, note-document@1 (lane R; SPEC 3.8 and DS-25 as revision 5 shrinks them; V1-D-3, V1-D-19, V1-D-26).
+"""The note document, note-document@2 (lane R; SPEC 3.8 and DS-25 as revision 5 shrinks them; V1-D-3, V1-D-19, V1-D-26;
+lane B's table sections, BUILD-PLAN 3.8 and T5).
 
 build(composition, signature) makes the one document the three renderings draw from - note_pdf, note_docx and note_text
 read a NoteDocument and nothing else - and refuses, making nothing, when a line it would print cannot be printed exactly
@@ -46,8 +47,11 @@ A row's cells are read by one rule (row_cells: each column's blocks, their texts
 the row says nothing under), and a row prints as one line, BP-11's (printed_row: each non-empty cell "<title>: <its
 text>", in column order, joined by "; "): the ONE row line, which the coding text, the shown text, lane N's review lines
 and printed lines, the line check's note and the hand-off's paste all print and read, and the page rebuilds from the
-grid it draws (N12). The PDF and the Word file are to draw a real table (BUILD-PLAN T5); until they do, build refuses a
-composition holding a table (TABLE_NOT_FILED), so no rendering can print less than the signed text.
+grid it draws (N12). The PDF and the Word file draw a real table (BUILD-PLAN T5): its column titles as a header row,
+then each row's cells, exactly the words of its line - what is drawn of a row is what its line prints, so every
+rendering holds the same values. verified holds a document's table to that: each row a Row of one cell per column,
+whose line is printed_row's of its column titles and its cells. The two files share one rule for a table's columns
+(column_widths). Version 2 prints a note without a table exactly as version 1 did.
 
 Printable (printable_problem, N11's rule as printed): a non-blank string with no white space at its ends, which prints ink,
 equals its canonical text (CRLF, CR, NUL, NFC: studio.fable.document.canonical_text), passes the PDF's own filters
@@ -71,7 +75,7 @@ from studio.fable.document import canonical_text
 
 from .. import printzone
 
-VERSION = 'note-document@1'
+VERSION = 'note-document@2'
 NOTE_VERSION = 1  # the signed note's own version: v1 has no addenda (SPEC 3.9)
 IDENTITY_KEYS = ('patient', 'date_of_birth')
 HEADER_KEYS = ('date_of_service', 'place_of_service', 'endoscopist', 'referring_clinician')
@@ -80,8 +84,6 @@ TABLE = 'table'  # a table template's section (dictation.library's @4; the lead'
 SHAPES = ('paragraphs', 'numbered', TABLE)
 SENTENCE, FIXED = 'sentence', 'fixed'
 ROW_SEPARATOR = '; '  # between a row line's cells (BP-11: "Title: words; Title: words")
-# build's refusal of a table until the PDF and the Word file draw one (BUILD-PLAN T5; the module)
-TABLE_NOT_FILED = 'a table, which the note files do not print yet'
 NAME_TO_PRINT_MAX = 120  # V1-D-3
 TITLE_MAX = 60  # the template format's print_title (SPEC 3.7)
 # The fonts the PDF draws text in (note_pdf): every printed string must be drawable, as itself, in each.
@@ -157,7 +159,8 @@ class TableSection(Section):
 
 @dataclass(frozen=True)
 class NoteDocument:
-    """note-document@1: everything the renderings print, as text, and the signing moment the PDF is dated by."""
+    """note-document@2: everything the renderings print, as text, and the signing moment the PDF is dated by (a table
+    section a TableSection: its column titles and its Rows, then its items)."""
     version: str
     letterhead: str  # Workspace.name
     title: str  # the template's print title
@@ -191,6 +194,15 @@ def printed_row(cells) -> str:
     line ("<title>: <text>", printed_line), joined by "; " - "Vein and segment: <his words>; Diameter: <his words>".
     The ONE row line (the module): every reader of a row prints it by this function, never by a copy."""
     return ROW_SEPARATOR.join(printed_line(title, text) for title, text in cells if text)
+
+
+def column_widths(total: int, count: int) -> list:
+    """The widths of a table's ``count`` columns in a table ``total`` wide (whole units: the PDF's points, the Word
+    file's twips): the one rule both files draw a table's columns by - an equal share each, in whole units, the last
+    column taking what is left, so the columns add up to ``total`` exactly and never to a fraction more (ReportLab will
+    not split a table wider than its frame across pages)."""
+    share = total // count
+    return [share] * (count - 1) + [total - share * (count - 1)]
 
 
 def _xml_allowed(text: str) -> bool:
@@ -454,8 +466,6 @@ def parts(composition, *, strict: bool = True) -> tuple:
 def build(composition, signature) -> NoteDocument:
     """The note document of ``composition`` signed as ``signature`` (the module says what each holds)."""
     title, identity, header, sections = parts(composition)
-    if any(isinstance(section, TableSection) for section in sections):
-        raise NotPrintable(TABLE_NOT_FILED)  # until the PDF and the Word file draw a table (the module)
     dictation = getattr(signature, 'dictation', None)
     workspace = getattr(dictation, 'workspace', None)
     letterhead = _printable(getattr(workspace, 'name', None), 'the letterhead')
@@ -487,6 +497,11 @@ def _strings(document: NoteDocument):
         yield line.printed
     for section in document.sections:
         yield section.heading
+        if isinstance(section, TableSection):  # its column titles, every cell that is not empty, every row's line
+            yield from section.columns
+            for row in section.rows:
+                yield from (text for text in row.cells if text != '')
+                yield row.text
         for item in section.items:
             for paragraph in item.paragraphs:
                 yield paragraph.text
@@ -495,14 +510,33 @@ def _strings(document: NoteDocument):
     yield from document.running_header
 
 
+def _tables_whole(document) -> None:
+    """Each table of ``document`` as build makes one: its column titles and its rows tuples, each row a Row of one cell
+    per column, whose line is printed_row's of the titles and the cells - so the PDF and the Word file, which draw the
+    cells under the titles, print exactly the line the coding text prints, and no cell is drawn under no title."""
+    for section in document.sections:
+        if not isinstance(section, TableSection):
+            continue
+        if not isinstance(section.columns, tuple) or not isinstance(section.rows, tuple) \
+                or not all(isinstance(row, Row) and isinstance(row.cells, tuple) for row in section.rows):
+            raise NotPrintable("a table's rows are not rows")
+        for row in section.rows:
+            if len(row.cells) != len(section.columns):
+                raise NotPrintable("a table's row has more or fewer cells than its table has columns")
+            if row.text != printed_row(zip(section.columns, row.cells)):
+                raise NotPrintable("a table's row does not print as its cells under its column titles")
+
+
 def verified(document) -> NoteDocument:
-    """``document`` checked again before a renderer draws it: build's own type, version and shape, every string still
-    printable, and its signature line and date given again by the print zone now (so with the zone unavailable no
-    renderer returns bytes, and a document whose times were made otherwise is refused)."""
+    """``document`` checked again before a renderer draws it: build's own type, version and shape (a table's rows its
+    cells under its column titles: _tables_whole), every string still printable (a table's column titles, cells and row
+    lines among them), and its signature line and date given again by the print zone now (so with the zone unavailable
+    no renderer returns bytes, and a document whose times were made otherwise is refused)."""
     if not isinstance(document, NoteDocument) or document.version != VERSION:
         raise NotPrintable('not a note document of this version')
     if tuple(line.key for line in document.identity) != IDENTITY_KEYS or not document.sections:
         raise NotPrintable('the note document is not whole')
+    _tables_whole(document)
     for text in _strings(document):
         _printable(text, 'a line of the note document')
     time_text, day = _signing(document.signed_at)
