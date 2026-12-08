@@ -68,8 +68,12 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # (REFUTE-11 and the lead's D652: a card's act in flight kept out of use where the page draws it anew, the date sent
 # never kept as typed, the held words for one batch at a time, the focus led on past a control drawn out of use, a kept
 # batch's words) - 32,159 B at its page's edit, from 31,951 B at b9a5c8c50 (107,928 B raw from 107,273 B); bulk.css
-# keeps its 2,000 B (1,993 B, from 1,987 B: every room counted in lines, the drop zone quiet out of use).
-BUDGETS = {'bulk.js': 32500, 'bulk.css': 2000}
+# keeps its 2,000 B (1,993 B, from 1,987 B: every room counted in lines, the drop zone quiet out of use). Repair 12 kept
+# both. 32,500 -> 33,000 B with repair 13 (REFUTE-13: the card's act out of use until its own read has drawn it - the
+# lead's D637 - a refusal because its document waits no more read again, an end said where the person is) - 32,629 B
+# at its page's edit, from 32,448 B at f07b41dc8 (109,421 B raw from 108,881 B); bulk.css keeps its 2,000 B (1,995 B,
+# from 1,993 B: two rooms grown in lines, one rule fewer).
+BUDGETS = {'bulk.js': 33000, 'bulk.css': 2000}
 # the tests of the page's findings and principles that must be declared and pass (repair 8, the lead's D630: those of
 # the former list of dates dropped or moved to the document's card - each named in REPAIR-8.md)
 NAMED_TESTS = (

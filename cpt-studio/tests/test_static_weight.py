@@ -4,7 +4,7 @@
 The instrument is WhiteNoise's own compression (whitenoise.compress.Compressor.compress_gzip: gzip at level 9 with no
 name and no time, the .gz collectstatic writes beside each hashed file), release 2's section 8 instrument. Release 2's
 bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this test carries the gate for release 4:
-app.js may grow by 10,066 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000
+app.js may grow by 10,400 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000
 B moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes. On main: to 9,100 B by D572's
 specialty check, before its page changes (a measured prototype: +568 B by node's gzip-9, rounded up to 600 B), and to
 9,200 B by that check's REPAIR-1, before its two page repairs (measured: +92 B by node's gzip-9, rounded up to 100 B).
@@ -27,7 +27,10 @@ app.js 93,818 B by WhiteNoise and 94,045 B by node's gzip-9, so 10,002 B (bindin
 smaller than release 3's file). The lead's D782 moved both again, in the open, before any CI run (CI's node is
 unpinned, and that zero headroom would fail the early gate on a node gzipping 1 B more than v22.22.0): app.js to
 10,066 B (binding 94,309 B, early 94,109 B: node's measure plus 64 B, the headroom each side kept before the merge,
-43-59 B, rounded up), and styles.css back to 4,000 B, the budget both sides kept. The early warning
+43-59 B, rounded up), and styles.css back to 4,000 B, the budget both sides kept. Repair 13 of the bulk upload moved
+app.js to 10,400 B in the open, before its page change (REFUTE-13's R13-CARD-1: the lead's D637 enforced where the page
+applies its reads; R13-PAGE-2): +228 B by WhiteNoise and +223 B by node's gzip-9 over f07b41dc8's file, which sat 16 B
+under the early gate (binding 94,643 B, early 94,443 B: node's measure plus D782's 64 B, rounded up). The early warning
 is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
 two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
 own file has been measured (from its blob, never from a later tree).
@@ -53,7 +56,7 @@ BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c7
 # upload's registry change, its D630 redesign, repair 8's attack, repair 9 and repair 11 (D-X-71's method: each moved in
 # the open, before the change it pays for); then the merge of main's release 4.2 into the bulk upload, both measured
 # there (the module's docstring)
-BUDGETS = {'app.js': 10066, 'styles.css': 4000}
+BUDGETS = {'app.js': 10400, 'styles.css': 4000}
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)
