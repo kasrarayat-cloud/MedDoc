@@ -43,6 +43,9 @@ Discard or Write it again that does not meet the write again as it meets any wri
 guide that still says no paid request is ever sent again or says EMPTY otherwise than the stage reads it, or an Owner
 directive whose DS-D-12 is rewritten or not amended, or whose amendment is indexed by no row, or by more than one, in
 RULINGS.md and its archives.
+Lane B's B1, T10 (BUILD-PLAN 3.4, 5.1): a table template's answer (vein.duplex@3) needs no change of D700's - its
+rows are stored as items whose cells are sentences, so an answer of rows alone (even one row) is stored after one
+send, and an answer whose tables hold no row, and nothing else, is EMPTY and written again once.
 Synthetic data only; nothing leaves the process (the writer is tests.test_dictation_stage's FakeWriter).
 """
 from __future__ import annotations
@@ -70,6 +73,7 @@ from studio.fable import client as fable_client
 from studio.fable import pricing
 from studio.models import AuditEvent
 from tests import dictation_support as ds
+from tests import dictation_table_support as tables
 from tests.test_dictation_api import doctor_client, machine_transcript
 from tests.test_dictation_note_request import n_stand_ins
 from tests.test_dictation_stage import GO, NOW, UNITS, FakeWriter, StageCase, answered, message
@@ -944,6 +948,82 @@ class TheDoctorsActsMeetItAsAnyWriteNoteTests(EmptyRetryCase):
         response = self.write_again('gi.colonoscopy')
         self.assertEqual((response.status_code, response.json()['details']), (409, {'refusal': 'state'}))
         self.assertEqual(self.queued(), [mine])
+
+
+# --- lane B's B1, T10: a table template's answer at the stage (BUILD-PLAN 3.4, 5.1: D700 and D734 need no change) -----
+
+class TableAnswerCase(EmptyRetryCase):
+    """A vein practice's doctor and his dictations in vein.duplex@3 (lane B's T9: the table template the practice is
+    offered), each waiting for its note on the made-up table transcript (tests/dictation_table_support.py's
+    TABLE_SEGMENTS, whose answer table_answer() is written in vein.duplex@3's tables and facts)."""
+
+    def setUp(self):
+        super().setUp()
+        self.practice = ds.practice(slug=tables.CATEGORY)
+        self.user, self.membership = ds.reviewer(self.practice)
+        self.client = doctor_client(self.user)
+        self.template = library.load('vein.duplex', 3)
+
+    def table_dictation(self, template=None, segments=tables.TABLE_SEGMENTS):
+        """A dictation of this doctor in ``template`` (vein.duplex@3 by default) waiting for its note on ``segments``:
+        (dictation, its confirmed transcript, its running write_note job)."""
+        template = template or self.template
+        dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING, template_id=template.id,
+                                 template_version=template.version, now=NOW)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
+        dictation.refresh_from_db()
+        text = ' '.join(segments)
+        transcript = dm.TranscriptVersion.objects.create(
+            dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=self.user,
+            segments=[{'label': f'S{number}', 'text': each} for number, each in enumerate(segments, 1)])
+        return dictation, transcript, self.job_for(dictation)
+
+
+class RowsAloneAreNotEmptyTests(TableAnswerCase):
+    """BUILD-PLAN 3.4: empty_answer counts sentences in items (dictation.note.stage), and a table's rows are stored as
+    items whose cells are sentences (note-answer@2), so an answer of rows alone is not EMPTY: it is stored after one
+    send. A table with no row stores no item, so an answer whose tables hold no row, and nothing else, is EMPTY and is
+    written again once, as any empty answer is."""
+
+    def test_an_answer_of_rows_alone_is_not_empty_and_is_stored_after_one_send(self):
+        rows_only = tables.table_answer(sections=[], facts=[], set_aside=[])  # its two tables' three rows, nothing else
+        dictation, transcript, job = self.table_dictation()
+        writer = FakeWriter(dictation, [written(rows_only)])
+        outcome = self.run_stage(writer, job)
+        self.assertEqual((outcome.state, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 1))
+        self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
+        self.assertEqual((self.queued(dictation), self.retry_rows(dictation)), ([], []))
+        [draft] = self.drafts(dictation)
+        self.assertEqual((outcome.draft_id, draft.template_version, draft.answer['schema']),
+                         (draft.pk, 3, 'note-answer@2'))
+        self.assertEqual(draft.answer, note_schema.read_answer(json.dumps(rows_only)))  # as the stage stores any answer
+        self.assertEqual([(section['section'], [item['row'] for item in section['items']])
+                          for section in draft.answer['sections']],
+                         [('superficial', [True, True]), ('perforators', [True])])
+        self.assertFalse(stage.empty_answer(draft.answer, transcript.segments))  # the stage's own reading, said again
+
+    def test_one_row_alone_in_either_table_is_not_empty(self):
+        for key, other in (('superficial', 'perforators'), ('perforators', 'superficial')):
+            with self.subTest(table=key):
+                answer = tables.table_answer(sections=[], facts=[], set_aside=[])
+                answer['tables'][key]['rows'] = answer['tables'][key]['rows'][:1]
+                answer['tables'][other]['rows'] = []
+                dictation, _transcript, job = self.table_dictation()
+                writer = FakeWriter(dictation, [written(answer)])
+                self.assertEqual((self.run_stage(writer, job).state, len(writer.sends)),
+                                 (dm.DictationJob.SUCCEEDED, 1))
+                [draft] = self.drafts(dictation)
+                self.assertEqual([(section['section'], len(section['items'])) for section in draft.answer['sections']],
+                                 [(key, 1)])
+                self.assertEqual((self.state(dictation), self.queued(dictation)), ((dm.Dictation.REVIEW, ''), []))
+
+    def test_an_answer_whose_tables_hold_no_row_and_nothing_else_is_empty_and_written_again_once(self):
+        nothing = tables.table_answer(sections=[], facts=[], set_aside=[],
+                                      tables={'superficial': {'rows': []}, 'perforators': {'rows': []}})
+        dictation, _transcript, job = self.table_dictation()
+        writer = FakeWriter(dictation, [written(nothing)])
+        again = self.assert_written_again(dictation, writer, self.run_stage(writer, job), nothing)
+        self.assertEqual(again.params['template_version'], 3)
 
 
 class TheHouseRuleNamesItsOneExceptionTests(SimpleTestCase):

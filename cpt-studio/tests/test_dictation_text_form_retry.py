@@ -28,8 +28,12 @@ one fence stripped, or words before or after a fence (or a bare object) read; a 
 not have given stored, or a first send's read otherwise than at b004bcad; the write again's empty answer sent again;
 the queueing judged by the first form's worst case, or by no count, or counted while a hold stands, or for a dictation
 that no longer waits; a replayed write again read under the first form's sha256; a row, a contract, a guide or the
-DS-D-12 amendment that does not say the form. Synthetic data only; nothing leaves the process (the writer is
-tests.test_dictation_stage's FakeWriter, or the replay writer over a temporary folder).
+DS-D-12 amendment that does not say the form. Lane B's B1, T10 (BUILD-PLAN 3.4, 5.1): a table template's write again
+(vein.duplex@3) is its text form, the tables in its schema, and its answer is read with the template - `tables` the
+template does not have, or a cell under another table's column, is unreadable; a write still waiting in vein.duplex@2
+once version 3 is offered fails unavailable and sends nothing until Try again moves it on. Synthetic data only;
+nothing leaves the process (the writer is tests.test_dictation_stage's FakeWriter, or the replay writer over a
+temporary folder).
 """
 from __future__ import annotations
 
@@ -55,7 +59,8 @@ from studio.fable import pricing
 from studio.models import AuditEvent
 from tests.test_dictation_api import CONTRACT
 from tests import dictation_support as ds
-from tests.test_dictation_empty_retry import EMPTY, USAGE, EmptyRetryCase, written
+from tests import dictation_table_support as tables
+from tests.test_dictation_empty_retry import EMPTY, USAGE, EmptyRetryCase, TableAnswerCase, written
 from tests.test_dictation_stage import NOW, UNITS, FakeWriter, answered, message
 
 # The first send's request of each fixed synthetic dictation (dictation.note.replay_answers.request_for: what for_draft
@@ -520,6 +525,121 @@ class TheReplayedWriteAgainIsReadByItsTextFormTests(EmptyRetryCase):
                 else:  # as any replayed write_note with no recording: nothing sent, unavailable
                     self.assertEqual((self.state(dictation), self.drafts(dictation)),
                                      ((dm.Dictation.FAILED, stage.UNAVAILABLE), []))
+
+
+# --- lane B's B1, T10: a table template at the stage (BUILD-PLAN 3.4, 5.1; D734 needs no change) ---------------------
+
+class TheTableTextFormIsReadWithItsTemplateTests(TableAnswerCase):
+    """A table template's write again (vein.duplex@3) is its first request's text form, the answer schema - its `tables`
+    with every column enum - written into the system text; with no format holding the answer to it, the reader reads
+    the answer with the template, so a `tables` the template does not have, or a cell under another table's column, is
+    the unreadable answer (Try again or Discard), and the answer as the format would give it is stored as note-answer@2.
+    A first send's answer is read as before: without the template (its format holds it to the template)."""
+
+    def emptied(self, outcomes=()):
+        """A fresh table dictation whose first answer was EMPTY, its write again queued: (dictation, writer, its first
+        job, the write again)."""
+        dictation, _transcript, job = self.table_dictation()
+        writer = FakeWriter(dictation, [written(EMPTY), *outcomes])
+        self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)
+        [again] = self.queued(dictation)
+        return dictation, writer, job, again
+
+    def test_the_write_again_sends_the_text_form_with_the_tables_and_stores_its_answer_as_note_answer_2(self):
+        full = tables.table_answer()
+        dictation, writer, _job, again = self.emptied([said(fenced(json.dumps(full)))])
+        self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)
+        first, second = writer.sends
+        self.assertEqual((form(first), form(second), first.template_ref), ('json_schema', 'text', 'vein.duplex@3'))
+        self.assertEqual(note_request.canonical(second.params), note_request.canonical(note_request.text_form(first).params))
+        schema = first.params['output_config']['format']['schema']
+        self.assertEqual(schema['properties']['tables']['required'], ['superficial', 'perforators'])
+        lead, written_schema = second.params['system'].rsplit('\n', 1)  # the schema, as compact JSON, its last line
+        self.assertTrue(lead.endswith(TEXT_LEAD))
+        self.assertEqual(json.loads(written_schema), schema)
+        self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
+        [draft] = self.drafts(dictation)
+        self.assertEqual(draft.answer, note_schema.read_answer(json.dumps(full)))
+        self.assertEqual(draft.answer['schema'], 'note-answer@2')
+
+    def test_a_table_write_again_answer_the_format_could_not_have_given_is_unreadable_and_a_first_sends_is_read_as_before(
+            self):
+        full = tables.table_answer()
+        moved = json.loads(json.dumps(full))
+        moved['tables']['superficial']['rows'][0]['cells'][0]['column'] = 'perforator'  # Perforator veins' column
+        refused = {
+            'no tables (four keys)': {key: value for key, value in full.items() if key != 'tables'},
+            'a table the template lacks': dict(full, tables={**full['tables'], 'deep': {'rows': []}}),
+            'a table of the template missing': dict(full, tables={'superficial': full['tables']['superficial']}),
+            'a cell under another table\'s column': moved,
+        }
+        for name, answer in refused.items():
+            with self.subTest(write_again=name):
+                note_schema.read_answer(json.dumps(answer))  # the shape: without the template the reader reads it
+                dictation, writer, _job, again = self.emptied([said(json.dumps(answer))])
+                end = self.loop(writer, again)
+                self.assertEqual((len(writer.sends), form(writer.sends[1]), self.queued(dictation)), (2, 'text', []))
+                self.assertEqual((end, self.state(dictation), self.drafts(dictation)),
+                                 (dm.DictationJob.FAILED, (dm.Dictation.FAILED, stage.UNREADABLE), []))
+        for name, answer in refused.items():  # the control: the gate is the write again's alone (BP-9)
+            with self.subTest(first_send=name):
+                dictation, _transcript, job = self.table_dictation()
+                writer = FakeWriter(dictation, [said(json.dumps(answer))])
+                outcome = self.run_stage(writer, job)
+                self.assertEqual((outcome.state, self.state(dictation), len(writer.sends)),
+                                 (dm.DictationJob.SUCCEEDED, (dm.Dictation.REVIEW, ''), 1))
+                [draft] = self.drafts(dictation)
+                self.assertEqual(draft.answer, note_schema.read_answer(json.dumps(answer)))
+
+
+class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
+    """Lane B's T9 offers vein.duplex at 3: a write still waiting in version 2 - the dictation's own job, or D700's
+    write again of an EMPTY answer queued before the switch - fails `unavailable` and sends nothing (the stage writes
+    only in the current version), until Try again (Write it again in its own type, the page's button) moves the
+    dictation to version 3, where it is written with its tables."""
+
+    def try_again(self, dictation, writer):
+        """The doctor's Try again, as the page sends it, and its job run by lane W's loop: the request it sent."""
+        response = self.write_again('vein.duplex', dictation)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.template_version, dictation.template_sha256, dictation.state),
+                         (3, self.template.sha256, dm.Dictation.WRITING))
+        [queued] = self.queued(dictation)
+        self.assertEqual(queued.params, {'template_id': 'vein.duplex', 'template_version': 3})
+        sent = len(writer.sends)
+        self.assertEqual(self.loop(writer, queued), dm.DictationJob.SUCCEEDED)
+        self.assertEqual(len(writer.sends), sent + 1)
+        [draft] = self.drafts(dictation)
+        self.assertEqual((draft.template_version, draft.answer['schema'], self.state(dictation)),
+                         (3, 'note-answer@2', (dm.Dictation.REVIEW, '')))
+        return writer.sends[-1]
+
+    def test_a_write_in_version_2_fails_unavailable_sends_nothing_and_try_again_writes_it_in_3(self):
+        dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
+        writer = FakeWriter(dictation, [written(tables.table_answer())])
+        self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
+        self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.UNAVAILABLE))
+        self.assertEqual((writer.counts, writer.sends, self.note_runs(dictation), self.drafts(dictation)),
+                         ([], [], [], []))
+        request = self.try_again(dictation, writer)
+        self.assertEqual(request.template_ref, 'vein.duplex@3')
+
+    def test_a_write_again_queued_in_version_2_before_the_switch_fails_unavailable_until_try_again(self):
+        two = library.load('vein.duplex', 2)
+        before = {slug: tuple((template_id, 2 if template_id == 'vein.duplex' else version)
+                              for template_id, version in pairs) for slug, pairs in library.OFFERED.items()}
+        dictation, _transcript, job = self.table_dictation(template=two)
+        writer = FakeWriter(dictation, [written(EMPTY), written(tables.table_answer())])
+        with mock.patch.dict(library.OFFERED, before):  # version 2 still offered: its EMPTY answer is written again
+            self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)
+        [again] = self.queued(dictation)
+        self.assertEqual((again.params['template_version'], len(writer.sends)), (2, 1))
+        self.assertEqual(self.loop(writer, again), dm.DictationJob.FAILED)  # the switch made: nothing sent in 2
+        self.assertEqual((self.state(dictation), len(writer.sends), self.drafts(dictation)),
+                         ((dm.Dictation.FAILED, stage.UNAVAILABLE), 1, []))
+        request = self.try_again(dictation, writer)
+        self.assertEqual((request.template_ref, form(request)), ('vein.duplex@3', 'json_schema'))  # his: a first form
 
 
 class TheGuidesSayTheFormTests(SimpleTestCase):
