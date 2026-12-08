@@ -235,7 +235,7 @@ def _template_for(job, dictation):
     return template
 
 
-def _retired(job, dictation) -> bool:
+def _retired(job, dictation, transcript, writer) -> bool:
     """IDEN-4 of B1's refutation: whether this job, which _template_for refused, stops only because it waits in a
     version of the dictation's OWN note type that a newer version has replaced - the one case RETIRED's words are true
     of: the page's Try again writes the dictation's own type again at the library's current version
@@ -243,14 +243,43 @@ def _retired(job, dictation) -> bool:
     hold, an unknown send, another send of the dictation). Any other job fails `unavailable`, as before: a job in
     another type than the dictation's own (no Try again writes that type; the repair's own suite run found `retired`
     said for one: tests.test_dictation_stage, tests.test_dictation_template_doors), a version the library went back
-    from (no newer one), or one of those standing."""
+    from (no newer one), or one of those standing.
+
+    CHECK-1 of its second refutation (the lead's D792 (4)): "now" is said only where Try again's own write would go
+    now - steps 6 to 8 of its job, judged here for the request it would send (the current version's, the doctor's own
+    form): live, the live gate passes; the request builds; live, it is counted as step 7 counts a request (the audit row
+    `dictation.note_counting` written BEFORE it is asked, `dictation.note_count_failed` when no count comes back: then
+    not now) - the free count of exactly the request Try again sends at once, as D734's queueing counts the write again
+    it queues - and the dictation's spend plus that request's worst case is within DICTATION_CEILING_USD (step 8's own
+    test). Nothing is sent or reserved here. Where any of it does not hold, the plain words: `unavailable`."""
     params = job.params if isinstance(job.params, dict) else {}
     template_id = params.get('template_id', dictation.template_id)
     version = params.get('template_version', dictation.template_version)
     current = library.current(template_id)
-    return (template_id == dictation.template_id and current is not None and type(version) is int
-            and current[1] > version and library.current_record(template_id) is not None
-            and not note_hold_stands() and not unknown_run_stands(dictation) and not send_in_flight(dictation))
+    if not (template_id == dictation.template_id and current is not None and type(version) is int
+            and current[1] > version and not note_hold_stands() and not unknown_run_stands(dictation)
+            and not send_in_flight(dictation)):
+        return False
+    template = library.current_record(template_id)
+    if template is None:
+        return False
+    if writer.mode == note_request.LIVE and note_request.live_gate_problem(dictation, job.requested_by):
+        return False
+    try:
+        request = note_request.for_draft(dictation, transcript, template)
+    except note_request.RequestRefused:
+        return False
+    worst = Decimal(0)
+    if writer.endpoint:
+        audit.record(dictation.workspace, 'dictation.note_counting', dictation=str(dictation.pk), job=str(job.pk),
+                     request_sha256=request.sha256)
+        counted = writer.count_input_tokens(request)
+        if type(counted) is not int or counted < 1:
+            audit.record(dictation.workspace, 'dictation.note_count_failed', dictation=str(dictation.pk),
+                         job=str(job.pk))
+            return False
+        worst = note_request.worst_case_usd(counted)
+    return dictation_jobs.spent_usd(dictation) + worst <= Decimal(settings.DICTATION_CEILING_USD)
 
 
 def _settle_reservation(run):
@@ -458,7 +487,8 @@ def write_note(job, *, now):
     template = _template_for(job, dictation)
     transcript = confirmed_transcript(dictation)
     writer = note_request.writer()
-    if template is None and transcript is not None and writer is not None and _retired(job, dictation):
+    if template is None and transcript is not None and writer is not None \
+            and _retired(job, dictation, transcript, writer):
         return _failed(dictation, RETIRED)
     if template is None or transcript is None or writer is None:
         return _failed(dictation, UNAVAILABLE)

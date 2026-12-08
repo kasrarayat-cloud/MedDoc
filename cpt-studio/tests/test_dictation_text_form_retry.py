@@ -627,10 +627,13 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
         self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.RETIRED))
         self.assertEqual(job_error(job), stage.ERRORS[stage.RETIRED])
-        self.assertEqual((writer.counts, writer.sends, self.note_runs(dictation), self.drafts(dictation)),
-                         ([], [], [], []))
+        # CHECK-1 (the lead's D792 (4)): Try again's own request - version 3's - counted (free) to judge the ceiling now;
+        # nothing reserved or sent
+        self.assertEqual((len(writer.counts), writer.sends, self.note_runs(dictation), self.drafts(dictation)),
+                         (1, [], [], []))
         request = self.try_again(dictation, writer)
-        self.assertEqual(request.template_ref, 'vein.duplex@3')
+        self.assertEqual((request.template_ref, request.sha256), ('vein.duplex@3', writer.counts[0]),
+                         'the request counted is the one Try again sends')
 
     def test_a_write_again_queued_in_version_2_before_the_switch_fails_unavailable_until_try_again(self):
         two = library.load('vein.duplex', 2)
@@ -701,6 +704,71 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
                 self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.UNAVAILABLE))
                 self.assertEqual(job_error(job), stage.ERRORS[stage.UNAVAILABLE])
                 self.assertEqual((writer.counts, writer.sends, self.drafts(dictation)), ([], [], []))
+
+
+class RetiredIsSaidOnlyWhereTryAgainWritesNowTests(TheRetiredVersionWaitsForTryAgainTests):
+    """CHECK-1 of B1's second refutation (the lead's D792 (4)): `retired` says Try again writes the note in the new
+    version NOW, and on ad0b752ad it was said where Try again's own write then failed - at the ceiling (one more send's
+    worst case past it), at the live gate, or because its request could not be built. Now it is said only where steps 6
+    to 8 of Try again's job hold for the request it would send (counted free as step 7 counts one; nothing reserved or
+    sent); else the plain words, `unavailable`, as B1 said. Made-up words; FakeWriter, no provider call."""
+    test_a_write_in_version_2_fails_unavailable_sends_nothing_and_try_again_writes_it_in_3 = None
+    test_a_write_again_queued_in_version_2_before_the_switch_fails_unavailable_until_try_again = None
+    test_retired_is_said_only_where_its_words_are_true_else_the_write_fails_as_before = None
+
+    def spent(self, dictation, usd):
+        """The dictation's spend so far set to ``usd``: one speech run of its priced at that cost."""
+        speech = ds.speech_run(dictation, now=NOW)
+        dm.DictationRun.objects.filter(pk=speech.pk).update(cost_units=int(Decimal(usd) * UNITS))
+
+    def test_retired_only_where_try_again_writes_now_the_ceiling_the_live_gate_and_its_request_included(self):
+        ceiling = Decimal(settings.DICTATION_CEILING_USD)
+        worst, least = note_request.worst_case_usd(5_000), note_request.worst_case_usd(1)
+        self.assertTrue(least + Decimal('1.69') <= ceiling < worst + Decimal('1.69'),
+                        'only the count tells: the least worst case fits, the counted one does not')
+
+        real_for_draft = note_request.for_draft
+
+        def refuse_three(dictation, transcript, template):
+            if template.version == 3:
+                raise note_request.RequestRefused('synthetic: version 3\'s request cannot be built')
+            return real_for_draft(dictation, transcript, template)
+
+        class NoCount(FakeWriter):
+            def count_input_tokens(self, request):
+                super().count_input_tokens(request)
+                return None
+        cases = (  # (what holds now, the spend, the settings then, the patch then, the writer, words, then Try again)
+            ('one more send fits the ceiling only at the least worst case: its count says it does not', '1.69', {}, None,
+             FakeWriter, stage.UNAVAILABLE, stage.CEILING),
+            ('the live gate refuses (no owner\'s go named)', '0', {'NOTE_AUTHORIZATION_REF': ''}, None, FakeWriter,
+             stage.UNAVAILABLE, stage.UNAVAILABLE),
+            ('the request Try again would send cannot be built', '0', {},
+             lambda: mock.patch.object(note_request, 'for_draft', side_effect=refuse_three), FakeWriter,
+             stage.UNAVAILABLE, stage.UNAVAILABLE),
+            ('its count does not come back', '0', {}, None, NoCount, stage.UNAVAILABLE, stage.BUSY),
+            ('the control: room under the ceiling', '1.60', {}, None, FakeWriter, stage.RETIRED, ''),
+        )
+        for name, usd, overrides, patched, made, said, then in cases:
+            with self.subTest(name):
+                dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
+                self.spent(dictation, usd)
+                writer = made(dictation, [written(tables.table_answer())])
+                with override_settings(**overrides), (patched() if patched is not None else mock.patch.dict({})):
+                    self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
+                    self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, said))
+                    self.assertEqual(job_error(job), stage.ERRORS[said])
+                    self.assertEqual((writer.sends, self.note_runs(dictation), self.drafts(dictation)), ([], [], []))
+                    response = self.write_again('vein.duplex', dictation)  # the page's Try again, pressed
+                    self.assertEqual(response.status_code, 200, response.content[:300])
+                    [queued] = self.queued(dictation)
+                    end = self.loop(writer, queued)
+                if said == stage.RETIRED:  # the words were true: Try again wrote the note at once
+                    self.assertEqual((end, self.state(dictation)), (dm.DictationJob.SUCCEEDED, (dm.Dictation.REVIEW, '')))
+                    self.assertEqual(len(writer.sends), 1)
+                else:  # and where they would have been false, Try again meets what the words did not promise
+                    self.assertEqual((end, self.state(dictation), writer.sends), (dm.DictationJob.FAILED,
+                                                                                   (dm.Dictation.FAILED, then), []))
 
 
 class TheGuidesSayTheFormTests(SimpleTestCase):
