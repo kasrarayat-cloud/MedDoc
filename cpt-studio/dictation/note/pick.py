@@ -288,9 +288,13 @@ def _no_constant(name):
 def read_answer(raw, ids) -> tuple:
     """(first, second, quote) of a pick's answer text, read strictly; ValueError (or TypeError) otherwise: not one JSON
     object of exactly `first`, `second` and `quote`, each a string, no key twice; `first` or `second` neither "" nor one
-    of ``ids`` (the ids this read offered, compared as given); a named `second` with no `first`, or the `first` again.
+    of ``ids`` (the ids this read offered, compared as given); a named `second` with no `first`, or the `first` again;
+    an answer nested past what Python reads (json raises RecursionError there: the note's own reader reads it so too).
     The quote is not read here (quoted)."""
-    data = json.loads(raw, object_pairs_hook=_no_repeats, parse_constant=_no_constant)
+    try:
+        data = json.loads(raw, object_pairs_hook=_no_repeats, parse_constant=_no_constant)
+    except RecursionError:
+        raise ValueError('the answer is nested past what is read') from None
     if not isinstance(data, dict) or set(data) != ANSWER_KEYS:
         raise ValueError('not the answer shape')
     first, second, quote = data[FIRST], data[SECOND], data[QUOTE]

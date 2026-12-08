@@ -303,6 +303,8 @@ class TheReadingTests(PickCase):
             'a second not offered': {'first': COLON, 'second': 'vein.duplex', 'quote': QUOTE},
             'the second the first again': {'first': COLON, 'second': COLON, 'quote': QUOTE},
             'a second without a first': {'first': '', 'second': COLON, 'quote': QUOTE},
+            # json.loads raises RecursionError, not ValueError, past Python's limit: read as unreadable all the same
+            'nested past the recursion limit': '[' * 100_000 + ']' * 100_000,
         }
         for name, data in refused.items():
             with self.subTest(refused=name):
@@ -449,6 +451,7 @@ class TheTwoReadsTests(PickCase):
             'declined': (said(answer(COLON), stop='refusal'), 'declined'),
             'too long': (said('{"first": ', stop='max_tokens'), 'too_long'),
             'not sent': (note_request._not_sent('synthetic: nothing was sent'), 'unavailable'),
+            'nested past the recursion limit': (said('[' * 100_000 + ']' * 100_000), 'unreadable'),
         }
         for name, (outcome, kind) in answered.items():
             with self.subTest(read_one=name):
