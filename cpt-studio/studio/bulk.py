@@ -1020,24 +1020,36 @@ def read_held_again(limit: int = 500) -> int:
     person's at a time (the owner's D636; the lead's D652 (2)): a batch's held files only while no other batch of its
     uploader's runs, the newest batch first - the one an upload may still be sending, never cut part-way (REFUTE-11's
     R11S-1: the release read an earlier batch again, and the upload going on was refused file by file; REFUTE-10's
-    R10S-3: every held batch of a person's was read at once). A file a person took over from its card is its own work,
-    read again at once. How many."""
+    R10S-3: every held batch of a person's was read at once) - read under the uploader's account lock, the lock intake
+    reads the rule under, so a batch they start at that moment is refused for this one, or found running here (my own
+    attack on repair 11's release). A file a person took over from its card is its own work, read again at once. How
+    many."""
+    from . import session_store  # here: the lock intake takes first (its lock order)
+
     if jobs.standing_holds().exists():
         return 0
     found = (Encounter.objects.filter(state=NEEDS_DATE, destroyed_at__isnull=True, workspace__closed_at__isnull=True,
                                       stopped_at__isnull=True, **{f'user_values__{DATE_READ_KEY}__reason': 'hold'})
              .select_related('created_by').order_by('-created_at', '-pk'))
-    queued, behind = 0, {}
+    queued, behind, reading = 0, set(), set()
     for encounter in found[:limit]:
         values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
-        if CARD_KEY not in values and encounter.created_by_id is not None:
-            mark = (encounter.created_by_id, str(values.get(BATCH_KEY)))
-            if mark not in behind:  # its uploader's other batch still runs: read again once it has finished
-                behind[mark] = running(encounter.created_by, besides=mark[1]) is not None
-            if behind[mark]:
-                continue
-        if read_again(encounter, automatic=True).get('outcome') == 'reading':
-            queued += 1
+        mark = ((encounter.created_by_id, str(values.get(BATCH_KEY)))
+                if CARD_KEY not in values and encounter.created_by_id is not None else None)
+        if mark in behind:
+            continue
+        with transaction.atomic():
+            if mark is not None:
+                session_store.lock_accounts([mark[0]])
+                # its uploader's other batch still runs: read again once it has finished (a batch a file of which was
+                # read again here runs now, so no other batch of theirs starts meanwhile)
+                if mark not in reading and running(encounter.created_by, besides=mark[1]) is not None:
+                    behind.add(mark)
+                    continue
+            if read_again(encounter, automatic=True).get('outcome') == 'reading':
+                queued += 1
+                if mark is not None:
+                    reading.add(mark)
     return queued
 
 

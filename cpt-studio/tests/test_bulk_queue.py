@@ -146,6 +146,19 @@ class BatchWorkLastTests(TestCase):
         later = self.job(answered, jobs.CODE, 100)
         self.assertEqual([jobs.claim_next().pk for _ in range(2)], [later, date_job])
 
+    def test_what_a_person_asks_from_a_document_s_card_is_a_person_s_request(self):
+        """The lead's D652 (2) (REFUTE-11's R11-PAGE-1): the round 1 a person's date started from a batch document's own
+        "Needs your date" card, and the reads they asked for again there, are that document's own work - claimed before
+        the practice's batch work, as a later round or a Resume is."""
+        date_job = self.job(self.batch_doc, jobs.DATE, 0)
+        coded, again = self.document(batch=True), self.document(batch=True)
+        for enc, act in ((coded, 'date'), (again, 'again')):
+            models.Encounter.objects.filter(pk=enc.pk).update(user_values={
+                **enc.user_values, 'card': {'act': act, 'by': str(self.user.pk), 'at': '2026-12-08T00:00:00+00:00'}})
+        Round.objects.create(encounter=coded, revision=coded.current_revision, number=1, trigger=Round.UPLOAD, context={})
+        started, read = self.job(coded, jobs.CODE, 100), self.job(again, jobs.DATE, 200)
+        self.assertEqual([jobs.claim_next().pk for _ in range(3)], [started, read, date_job])
+
     def test_a_resume_of_a_batch_document_s_first_round_is_a_person_s_request(self):
         """My own attack on repair 2 (AT-1): a member's Resume of a batch document's round 1 (its round stopped or
         expired) is that member's request, never batch work waiting behind the practice's batch."""
