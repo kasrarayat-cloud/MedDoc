@@ -36,11 +36,12 @@ practice, and is stored there under the member's active membership of it, as an 
 never into another person's batch; a file a batch already holds (the same bytes) is answered as already uploaded, with
 no second document, hold, coding or charge (intake); and batch files have their own limits (the owner's D636,
 superseding the default told under D555) - at most settings.BULK_FILES_PER_BATCH files a batch (20 to start; 50 planned,
-by the one setting), and one batch at a time a person until it finishes: a new batch's first file is refused while a
-batch of theirs, in any practice, still has a file being read or coded (running; read again in intake under the person's
-account lock, whatever the files carry) - while a single upload keeps D8's 30 per 10 minutes. The batch's own work - its
-date reads, and its documents' first rounds - waits in the queue up to BULK_QUEUE_DEADLINE, behind a practice's other
-work (studio.jobs.claim_next: REFUTE-2's Q1).
+by the one setting), and one batch at a time a person until it finishes: any file of a batch is refused while another
+batch of theirs, in any practice, still has its own work running (running: read in intake under the person's account
+lock, whatever the files carry - REFUTE-10's R10S-2, REFUTE-11's R11S-4) - while a single upload keeps D8's 30 per 10
+minutes. The batch's own work - its date reads, and its documents' first rounds - waits in the queue up to
+BULK_QUEUE_DEADLINE, behind a practice's other work (studio.jobs.claim_next: REFUTE-2's Q1); what a person asks of one
+document since - from its card, a later round, a Resume - is that document's own (CARD_KEY; the lead's D652 (2)).
 
 A person's acts (confirm): a date for a document in NEEDS_DATE (settled, source 'person', round 1 started under the
 guard), or leaving it out (LEFT_OUT: never coded; its LEFT_OUT_EVENT audit row ends its billing hold - billing holds a
@@ -877,14 +878,15 @@ def _batches(user, practices=None) -> list:
 
 
 def running(user, besides=None):
-    """``user``'s batch that still runs (_running), in any practice, other than ``besides`` - the newest, should a
-    person's own acts on an earlier batch's waiting files have set more than one going - or None: the one reader of the
-    owner's one batch at a time a person until it finishes (D636). intake refuses EVERY file of a batch while another
-    batch of the person's runs (REFUTE-10's R10S-2: judged on a new batch's first file alone, a first batch's later files
-    were taken while a second ran - two batches read at once, the first with no Stop offered), read again under the
-    person's account lock (two tabs' files of two batches at once: one taken); studio.api before the file is read; GET
-    /api/bulk tells the page, which takes no file of another batch meanwhile; a Stop that leaves nothing running frees the
-    person at once."""
+    """``user``'s batch whose own work still runs (_running), in any practice, other than ``besides`` - the newest, should
+    more than one run (a race; what a person asks of one document is its own work, never its batch's: the lead's D652
+    (2)) - or None: the one reader of the owner's one batch at a time a person until it finishes (D636). intake refuses
+    EVERY file of a batch while another batch of the person's runs (REFUTE-10's R10S-2: judged on a new batch's first
+    file alone, a first batch's later files were taken while a second ran - two batches read at once, the first with no
+    Stop offered), read under the person's account lock (two tabs' files of two batches at once: one taken), after a
+    repeat of an attempt and a file the batch already holds are answered (REFUTE-11's R11S-4); the hold's release reads
+    it under the same lock (read_held_again); GET /api/bulk tells the page, which takes no file of another batch
+    meanwhile; a Stop that leaves nothing running frees the person at once."""
     found = [item for item in _batches(user) if besides is None or item['batch'] != str(besides)]
     return found[0] if found else None
 
