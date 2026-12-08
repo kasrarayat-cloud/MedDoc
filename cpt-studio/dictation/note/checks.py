@@ -1127,6 +1127,11 @@ class Evaluation:
                               for slot, line in lines_of_item.get(item.id, ())]
                     block = {'item': item.id, 'parts': parts}
                     if item.row:  # BP-11: one line of its cells, each column's text in column order, with its title
+                        given = [part['column'] for part in parts]
+                        if len(given) != len(set(given)):
+                            # one cell a column (schema.one_cell_a_column): what prints as one cell is one sentence to
+                            # every check, so a row whose column two sentences print in is never composed
+                            raise Unreadable('composition')
                         texts = note_document.row_cells([column for column, _ in columns], parts)
                         block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell}
                                                       for (column, title), cell in zip(columns, texts)])
@@ -1733,8 +1738,9 @@ def _stored_answer(answer, template: TemplateView) -> dict:
     note-answer@1 (or a record naming no schema) is read as it always was. A note-answer@2 is a table template's answer
     (dictation.note.schema; the lead's D777), and only a table template's, as the reader stores one: each item says
     whether it is a row (`row`, true or false); a row stands only in a table section, before that section's other items,
-    and holds at least one cell; each sentence names its `column` - a row's one of its section's columns, every other
-    sentence's NOT_A_CELL. No other schema is read."""
+    and holds at least one cell, one a column (a column's words print as one cell, so they are one sentence to every
+    check: schema.one_cell_a_column); each sentence names its `column` - a row's one of its section's columns, every
+    other sentence's NOT_A_CELL. No other schema is read."""
     def need(condition):
         if not condition:
             raise Unreadable('answer')
@@ -1770,6 +1776,7 @@ def _stored_answer(answer, template: TemplateView) -> dict:
                 need(type(row) is bool)
                 need(not row or (not sentences_begun and bool(item['sentences'])))
                 sentences_begun = sentences_begun or not row
+            given = set()  # a row's columns: one cell a column, as the reader stores a row (schema.one_cell_a_column)
             for sentence in item['sentences']:
                 need(isinstance(sentence, Mapping) and isinstance(sentence.get('id'), str))
                 need(sentence['id'] not in seen_ids and isinstance(sentence.get('text'), str))
@@ -1779,6 +1786,8 @@ def _stored_answer(answer, template: TemplateView) -> dict:
                 if tabled:
                     column = sentence.get('column')
                     need(isinstance(column, str) and (column in columns if row else column == NOT_A_CELL))
+                    need(not row or column not in given)
+                    given.add(column)
     need(isinstance(answer['facts'], list))
     for fact in answer['facts']:
         need(isinstance(fact, Mapping) and fact.get('fact') in template.fact and fact.get('status') in STATUS)

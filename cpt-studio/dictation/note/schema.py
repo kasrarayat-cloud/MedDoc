@@ -23,8 +23,10 @@ a cell of at least one source, its column an enum of its OWN table's column keys
 table with no union. `sections` still names every section: a table section's own sentences, said there and no row's
 values, are its items there (BP-6). read_answer reads that five-key answer and stores it as `note-answer@2`: each table's
 rows become items of its section, `{id, row: true, sentences}`, placed before that section's sentence items (`row:
-false`), each cell a sentence `{id, text, sources, column}`, every other sentence `column: ''`; a table with rows and no
-entry in `sections` gets one, after the answer's own entries, in the order of `tables`; a table with no row adds none.
+false`), each cell a sentence `{id, text, sources, column}`, every other sentence `column: ''`; the cells a row gives one
+column are stored as one cell, as they print (one_cell_a_column: the repair of B1's refutation, CELL-1 and B1-FALSE-1);
+a table with rows and no entry in `sections` gets one, after the answer's own entries, in the order of `tables`; a
+table with no row adds none.
 Ids are given in that stored order, as for every answer, so a row and a cell are acted on by id as an item and a
 sentence are. The layout reads the answer alone: the template only checks it (the first send's answer is stored as read
 without it, stage.py step 10). With the template, `tables` is required exactly when the template has a table section,
@@ -361,7 +363,7 @@ def _tables(value, table_columns) -> list:
     sources} with at least one source (a cell is a sentence: D777) and a column named - never '', the column of a
     stored sentence that is no cell; the column compared and stored as an enum is. With the template (``table_columns``,
     {table key: its column keys}), exactly its tables, and each cell's column one of its own table's (see the module).
-    A cell is {text, sources, column}, its stored sentence's fields."""
+    A cell is {text, sources, column}, its stored sentence's fields; a row holds one cell a column (one_cell_a_column)."""
     if not isinstance(value, dict) or not value:
         raise AnswerUnreadable(TABLES)
     if table_columns is not None and set(value) != set(table_columns):
@@ -385,9 +387,27 @@ def _tables(value, table_columns) -> list:
                               'sources': _sources(cell['sources'], 'sources', at_least_one=True), 'column': column})
             if not cells:
                 raise AnswerUnreadable('cells')
-            rows.append(cells)
+            rows.append(one_cell_a_column(cells))
         read.append((key, rows))
     return read
+
+
+def one_cell_a_column(cells) -> list:
+    """A row's cells as stored: one cell a column. The cells the writer gave one column of a row print as ONE cell (lane
+    R joins a column's words), so they are read as one - where the first of them stands, its text theirs joined by one
+    space, its sources all of theirs in the order given - and every check holds that one cell as the sentence it prints
+    as: N15 sees a column's words joined from two places of the dictation, or given out of the order spoken, as it sees
+    a single cell's (the repair of B1's refutation, CELL-1 and B1-FALSE-1)."""
+    merged, at = [], {}
+    for cell in cells:
+        if cell['column'] not in at:
+            at[cell['column']] = len(merged)
+            merged.append(dict(cell, sources=list(cell['sources'])))
+            continue
+        kept = merged[at[cell['column']]]
+        kept['text'] = ' '.join(text for text in (kept['text'], cell['text']) if text)
+        kept['sources'] += cell['sources']
+    return merged
 
 
 def _stored_sections(layout, tabled) -> list:
