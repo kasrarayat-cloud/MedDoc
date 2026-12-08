@@ -4,6 +4,13 @@ Each test names the bad shape it fails on: the chosen template nameable in `bett
 (`wording`, `group`, `group_sources`, `turned_off_section`); an optional property or a union; transcript or template
 prose reaching the schema; an answer read with a repeated key, NaN, an unstorable character or a property the schema
 does not have; a finding fact keyed by its position instead of its item's stable id.
+
+Table sections (the lead's D777; lane B's BUILD-PLAN 3.3-3.4), with the made-up @4 fixture of
+tests/dictation_table_support.py: a table template's `tables` not closed, not required, a union, or a column of another
+table offered; a table key the request never carries let through; a table answer refused, or stored otherwise than as
+note-answer@2 (each row an item before its section's sentences, each cell a sentence with its column); with the
+template, a table missing or extra, a column of another table, or a cell with no source read. And every template
+without a table, its answer schema and its stored answers measured on release 4.2's code and pinned byte for byte.
 """
 import hashlib
 import json
@@ -12,7 +19,9 @@ from django.test import SimpleTestCase
 
 from dictation import library
 from dictation.note import replay_answers, schema
+from dictation.note import request as note_request
 from tests import dictation_note_support as ns
+from tests import dictation_table_support as tables
 from tests import dictation_template_fixtures as fixtures
 
 
@@ -382,3 +391,232 @@ class TheNonTablePathIsFourTwosTests(SimpleTestCase):
             self.assertEqual((bare['schema'], held['schema']), ('note-answer@1', 'note-answer@1'), name)
             measured[name] = (schema.answer_sha256(bare), schema.answer_sha256(held))
         self.assertEqual(measured, STORED_PINS)
+
+
+# --- table sections (BUILD-PLAN 3.3-3.4; the lead's D777: DS-D-17 superseded for format @4 only, a cell a sentence) ---
+
+class TableCase(SimpleTestCase):
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+        self.template = tables.table_template()
+        self.others = tables.other_ids(self.template)
+
+    def built(self):
+        return schema.answer_schema(self.template, self.others)
+
+
+class TheTableSchemaTests(TableCase):
+    def test_a_table_template_is_answered_with_tables_every_object_closed_every_property_required_no_union(self):
+        built = self.built()
+        self.assertEqual(built['required'], ['template_fit', 'sections', 'facts', 'set_aside', 'tables'])
+        node = built['properties']['tables']
+        self.assertEqual((node['type'], node['additionalProperties'], node['required'], list(node['properties'])),
+                         ('object', False, list(tables.TABLES), list(tables.TABLES)))
+        for path, node in walk(built):
+            if isinstance(node, dict) and node.get('type') == 'object':
+                self.assertIs(node.get('additionalProperties'), False, path)
+                self.assertEqual(sorted(node['required']), sorted(node['properties']), path)
+            if isinstance(node, dict):
+                for union in ('anyOf', 'oneOf', 'allOf', 'not'):
+                    self.assertNotIn(union, node, path)
+                self.assertNotIsInstance(node.get('type'), list, path)
+        # every section is still a section the answer may name: a table section's own sentences (BP-6)
+        self.assertEqual(built['properties']['sections']['items']['properties']['section']['enum'],
+                         [section.key for section in self.template.sections])
+        # the rest of the schema is what the same sections and facts are given without tables (vein.duplex@2's)
+        plain = schema.answer_schema(library.load('vein.duplex', 2), self.others)
+        for key in ('sections', 'facts', 'set_aside'):
+            self.assertEqual(built['properties'][key], plain['properties'][key], key)
+        self.assertEqual(built['$defs'], plain['$defs'])
+
+    def test_each_tables_column_is_an_enum_of_its_own_columns_a_row_and_a_cell_never_empty(self):
+        built = self.built()
+        for key, columns in tables.TABLES.items():
+            with self.subTest(table=key):
+                table = built['properties']['tables']['properties'][key]
+                self.assertEqual((table['required'], list(table['properties'])), (['rows'], ['rows']))
+                rows = table['properties']['rows']
+                self.assertEqual(rows['type'], 'array')
+                self.assertNotIn('minItems', rows)  # a table he dictated nothing for has no row
+                row = rows['items']
+                self.assertEqual((row['required'], list(row['properties'])), (['cells'], ['cells']))
+                cells = row['properties']['cells']
+                self.assertEqual((cells['type'], cells['minItems']), ('array', 1))
+                cell = cells['items']
+                self.assertEqual(cell['required'], ['column', 'text', 'sources'])
+                self.assertEqual(cell['properties']['column'], {'type': 'string', 'enum': [k for k, _ in columns]})
+                self.assertEqual(cell['properties']['text'], {'type': 'string'})
+                self.assertEqual(cell['properties']['sources'], {'type': 'array', 'minItems': 1,
+                                                                 'items': {'$ref': '#/$defs/source'}})
+
+    def test_no_title_cue_or_instruction_reaches_the_schema(self):
+        built = self.built()
+        self.assertEqual(list(built['properties']['tables']['properties']), list(tables.TABLES))  # tables are there
+        text = json.dumps(built)
+        for words in [title for columns in tables.TABLES.values() for _, title in columns] + list(tables.CUES.values()):
+            self.assertNotIn(words, text)
+        for section in self.template.sections:
+            self.assertNotIn(section.instruct, text)
+
+    def test_a_table_key_the_request_never_carries_is_refused(self):
+        for forbidden in note_request.FORBIDDEN_KEYS:
+            with self.subTest(key=forbidden):
+                template = tables.table_data()
+                for section in template['sections']:
+                    if section['key'] == 'perforators':
+                        section['key'] = forbidden
+                with self.assertRaises(ValueError):
+                    schema.answer_schema(template, self.others)
+        # the control: the same key on a section without a table is an enum value only, never a key
+        template = tables.table_data()
+        for section in template['sections']:
+            if section['key'] == 'deep':
+                section['key'] = 'tools'
+        self.assertEqual(note_request.forbidden_keys_in(schema.answer_schema(template, self.others)), [])
+
+    def test_a_table_section_with_no_column_builds_no_schema(self):
+        template = tables.table_data()
+        for section in template['sections']:
+            if section['key'] == 'superficial':
+                section['table_columns'] = []
+        with self.assertRaises(ValueError):
+            schema.answer_schema(template, self.others)
+
+
+def table_text(**changes) -> str:
+    return json.dumps(tables.table_answer(**changes))
+
+
+def rows_of(**tables_changes):
+    """The fixture's `tables`, one table's rows replaced: {table key: [row's cells, ...]}."""
+    made = tables.table_answer()['tables']
+    for key, rows in tables_changes.items():
+        made[key] = {'rows': [{'cells': cells} for cells in rows]}
+    return made
+
+
+class TheTableAnswerIsReadTests(TableCase):
+    def assertUnreadable(self, text, reason, **kwargs):
+        with self.assertRaises(schema.AnswerUnreadable) as caught:
+            schema.read_answer(text, **kwargs)
+        self.assertEqual(caught.exception.reason, reason)
+
+    def test_a_table_answer_is_stored_as_note_answer_2_each_row_an_item_before_the_sections_sentences(self):
+        stored = schema.read_answer(table_text())
+        self.assertEqual(stored['schema'], 'note-answer@2')
+
+        def cell(sid, column, segment, words):
+            return {'id': sid, 'text': words, 'sources': [{'segment': segment, 'words': words}], 'column': column}
+
+        def said(sid, segment, words=''):
+            return {'id': sid, 'text': words or 'writer text', 'sources': [{'segment': segment, 'words': words}],
+                    'column': ''}
+        self.assertEqual(stored['sections'], [
+            {'section': 'study', 'items': [{'id': 'i1', 'row': False, 'sentences': [said('s1', 'S1')]}]},
+            {'section': 'deep', 'items': [{'id': 'i2', 'row': False, 'sentences': [
+                said('s2', 'S2', 'the common femoral and femoral veins are compressible with no reflux.')]}]},
+            {'section': 'superficial', 'items': [
+                {'id': 'i3', 'row': True, 'sentences': [
+                    cell('s3', 'vein', 'S3', 'Great saphenous vein at the junction'),
+                    cell('s4', 'diameter', 'S3', 'six millimeters'),
+                    cell('s5', 'reflux', 'S3', 'with reflux of two seconds.')]},
+                {'id': 'i4', 'row': True, 'sentences': [
+                    cell('s6', 'vein', 'S4', 'Mid thigh'), cell('s7', 'diameter', 'S4', 'five millimeters'),
+                    cell('s8', 'reflux', 'S4', 'no reflux.')]},
+                {'id': 'i5', 'row': False, 'sentences': [said('s9', 'S5')]}]},
+            {'section': 'impression', 'items': [{'id': 'i6', 'row': False, 'sentences': [said('s10', 'S7')]}]},
+            # a table no entry of `sections` names comes after them, in the answer's own order
+            {'section': 'perforators', 'items': [{'id': 'i7', 'row': True, 'sentences': [
+                cell('s11', 'perforator', 'S6', 'Perforator at the mid calf'),
+                cell('s12', 'diameter', 'S6', 'three millimeters'), cell('s13', 'reflux', 'S6', 'with reflux.')]}]},
+        ])
+        self.assertNotIn('tables', stored)  # the rows are the stored answer's items: one place, read by id
+        self.assertEqual([entry['id'] for entry in stored['set_aside']], ['a1'])
+        self.assertEqual(sorted(stored), ['facts', 'schema', 'sections', 'set_aside', 'template_fit'])
+
+    def test_the_template_reading_stores_the_same_answer_its_note_facts_keyed_to_no_item(self):
+        bare = schema.read_answer(table_text())
+        held = schema.read_answer(table_text(), template=self.template, other_template_ids=self.others)
+        self.assertEqual(held['sections'], bare['sections'])
+        self.assertEqual([fact['item'] for fact in held['facts']], [''] * len(held['facts']))
+        self.assertEqual([{k: v for k, v in fact.items() if k != 'item'} for fact in held['facts']], bare['facts'])
+
+    def test_an_empty_table_adds_no_entry_and_a_table_beside_its_sentences_puts_its_rows_first(self):
+        stored = schema.read_answer(table_text(tables=rows_of(perforators=[])))
+        self.assertNotIn('perforators', [section['section'] for section in stored['sections']])
+        self.assertEqual(stored['schema'], 'note-answer@2')
+        superficial = next(s for s in stored['sections'] if s['section'] == 'superficial')
+        self.assertEqual([item['row'] for item in superficial['items']], [True, True, False])
+
+    def test_a_column_is_read_as_any_enum_is_case_insensitively_and_stored_in_lower_case(self):
+        changed = rows_of(perforators=[[tables.cell('Perforator', 'S6', 'Perforator at the mid calf'),
+                                        tables.cell('DIAMETER', 'S6', 'three millimeters')]])
+        held = schema.read_answer(table_text(tables=changed), template=self.template, other_template_ids=self.others)
+        perforators = next(s for s in held['sections'] if s['section'] == 'perforators')
+        self.assertEqual([cell['column'] for cell in perforators['items'][0]['sentences']], ['perforator', 'diameter'])
+
+    def test_with_the_template_tables_exactly_when_it_has_a_table_section(self):
+        kwargs = {'template': self.template, 'other_template_ids': self.others}
+        four = tables.table_answer()
+        del four['tables']
+        self.assertUnreadable(json.dumps(four), 'tables', **kwargs)  # a table template answered without its tables
+        plain = library.load('vein.duplex', 2)
+        self.assertUnreadable(table_text(), 'tables', template=plain, other_template_ids=self.others)
+        schema.read_answer(json.dumps(four), template=plain, other_template_ids=self.others)  # the control
+
+    def test_with_the_template_each_table_is_its_own_and_each_column_its_tables(self):
+        kwargs = {'template': self.template, 'other_template_ids': self.others}
+        missing = tables.table_answer()['tables']
+        del missing['perforators']
+        extra = tables.table_answer()['tables']
+        extra['deep'] = {'rows': []}
+        cases = {
+            'a table section missing': (missing, 'table_unknown'),
+            'a section that is no table': (extra, 'table_unknown'),
+            'a column of another table': (rows_of(perforators=[[tables.cell('vein', 'S6', 'Perforator at the mid '
+                                                                                         'calf')]]), 'column_unknown'),
+            'a column of no table': (rows_of(superficial=[[tables.cell('site', 'S3', 'Great saphenous vein')]]),
+                                     'column_unknown'),
+        }
+        for name, (changed, reason) in cases.items():
+            with self.subTest(case=name):
+                self.assertUnreadable(table_text(tables=changed), reason, **kwargs)
+        # the first send is read without the template: its format already binds each column to its own table
+        read = schema.read_answer(table_text(tables=cases['a column of another table'][0]))
+        self.assertEqual(read['schema'], 'note-answer@2')
+
+    def test_a_cell_is_held_as_a_sentence_is_and_every_shape_is_exact(self):
+        cell = tables.cell('vein', 'S3', 'Great saphenous vein')
+        cases = {
+            'a cell without a source': (rows_of(superficial=[[{**cell, 'sources': []}]]), 'sources'),
+            'a cell source without its words': (rows_of(superficial=[[{**cell, 'sources': [{'segment': 'S3'}]}]]),
+                                                'sources'),
+            'a row without a cell': (rows_of(superficial=[[]]), 'cells'),
+            'a cell without its text': (rows_of(superficial=[[{k: v for k, v in cell.items() if k != 'text'}]]),
+                                        'cells'),
+            'a cell with a key the schema does not have': (rows_of(superficial=[[{**cell, 'wording': ''}]]),
+                                                            'cells'),
+            'a cell whose column is no column': (rows_of(superficial=[[{**cell, 'column': ''}]]), 'cells'),
+            'a cell whose column is not text': (rows_of(superficial=[[{**cell, 'column': 1}]]), 'cells'),
+            'a row with a key the schema does not have': ({**rows_of(), 'superficial': {'rows': [
+                {'cells': [cell], 'group': ''}]}}, 'rows'),
+            'rows that are not a list': ({**rows_of(), 'superficial': {'rows': {'cells': [cell]}}}, 'rows'),
+            'a table with a key the schema does not have': ({**rows_of(), 'superficial': {'rows': [], 'title': ''}},
+                                                            'tables'),
+            'a table that is a list': ({**rows_of(), 'superficial': []}, 'tables'),
+            'tables holding no table': ({}, 'tables'),
+            'tables that are a list': ([], 'tables'),
+        }
+        for name, (changed, reason) in cases.items():
+            for kwargs in ({}, {'template': self.template, 'other_template_ids': self.others}):
+                with self.subTest(case=name, template=bool(kwargs)):
+                    self.assertUnreadable(table_text(tables=changed), reason, **kwargs)
+
+    def test_a_table_answer_keeps_every_rule_of_the_four_keys(self):
+        for broken, reason in ((table_text(sections=[{'section': 'study', 'items': []},
+                                                     {'section': 'STUDY', 'items': []}]), 'section_twice'),
+                               (json.dumps({**tables.table_answer(), 'extra': 1}), 'shape'),
+                               (table_text().replace('"filler"', '"turned_off_section"'), 'set_aside')):
+            with self.subTest(reason=reason):
+                self.assertUnreadable(broken, reason)
