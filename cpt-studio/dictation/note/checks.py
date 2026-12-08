@@ -72,7 +72,7 @@ from datetime import date
 from studio import physician_pdf
 from studio.fable.document import canonical_text
 
-from ..render import note_document, note_text
+from ..render import note_document, note_pdf, note_text
 from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, STORED_SCHEMA_TABLES, TABLE, UNSTORABLE, WHY, column_keys,
                      fact_item_id, field)
 
@@ -180,7 +180,10 @@ FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly 
                 'found_elsewhere': 'Found in another place',
                 'not_applicable_refused': 'Marked not applicable, which this question does not allow'}
 SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined from two places in your dictation',
-                  'unprintable': 'A character the note cannot print: {name}'}
+                  'unprintable': 'A character the note cannot print: {name}',
+                  # LOSS-3 of B1's refutation: a cell's word wider than its column at every size down to lane R's least
+                  # (note_pdf.too_wide) - never split in the PDF, so his to shorten or space before Sign
+                  'too_wide': 'A word too wide to print in its column: {word}'}
 FIELD_LABELS = dict(IDENTITY_FIELDS + HEADER_FIELDS + (REFERRING_FIELD, ('insurance', 'Insurance')))
 FIELD_REASONS = {'empty': 'not set', 'date': 'not a date (type it as year-month-day, for example 1970-01-31)',
                  'unprintable': 'cannot print as typed',
@@ -1391,6 +1394,12 @@ class Evaluation:
                     if name:
                         opened.append({'id': f'n11:{sentence.id}', 'kind': 'unprintable', 'sentence': sentence.id,
                                        'character': name})
+                    elif text and item.row and sentence.column:  # LOSS-3: a word its column cannot hold
+                        columns = [column for column, _ in template.section[key]['columns']]
+                        word = note_pdf.too_wide(text, len(columns), columns.index(sentence.column))
+                        if word:
+                            opened.append({'id': f'wide:{sentence.id}', 'kind': 'too_wide', 'sentence': sentence.id,
+                                           'word': word})
         twice = [p for p in sorted(self.printed) if len(self.printed[p]) > 1]
         group = []
         for position in twice + [None]:
@@ -1760,9 +1769,9 @@ class Evaluation:
                            'text'),
                     choice(LEAVE_OUT, ADD.format(line=NOT_DOCUMENTED),
                            {'op': 'gap', 'section': opened['section'], 'answer': LEAVE_OUT})]
-            elif kind in ('not_found', 'joined', 'unprintable'):
+            elif kind in ('not_found', 'joined', 'unprintable', 'too_wide'):
                 shown['sentence'] = opened['sentence']
-                shown['label'] = SENTENCE_MARKS[kind].format(name=opened.get('character', ''))
+                shown['label'] = SENTENCE_MARKS[kind].format(name=opened.get('character', ''), word=opened.get('word', ''))
                 found = self.find_sentence(opened['sentence'])
                 # CELL-3 of B1's refutation: a cell's item names where it prints - its row and column ("Superficial
                 # veins, row 1, Reflux"; its column alone when its row prints nothing); a sentence's is as before

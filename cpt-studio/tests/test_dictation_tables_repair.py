@@ -1005,3 +1005,93 @@ class TheCapMetAtSignIsSaidAsWhatItIsTests(SignRouteCase):
         self.assertIn(f'{note_pdf.MAX_PAGES} pages', views_note.TOO_LONG)
         self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())
         self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.REVIEW)
+
+
+# --- LOSS-3: no word is split in a narrow PDF column - never one holding a digit, never across a page ------------------
+
+FIVE = (('vein', 'Vein'), ('size', 'Size'), ('flow', 'Flow'), ('wall', 'Wall'), ('note', 'Note'))
+
+
+class NoWordIsSplitInAPdfColumnTests(SimpleTestCase):
+    """LOSS-3: in a column narrower than a word (five columns leave 92 points of text), the PDF printed the word split
+    across lines with no mark ('microthrombectom' / 'y'), a number too ('with 0.5/0.75/1.25/2' / '.0mm'), even across a
+    page. A word too wide for its column now prints smaller - the largest half point down to MIN_CELL_SIZE at which it
+    fits - and is never split; a cell whose words all fit prints byte for byte as before; a word that fits at no size
+    is lane N's must-act item before Sign, never a split (lane R refuses it, unreachable past that item)."""
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def document(self, rows, columns=FIVE):
+        import types
+        import uuid
+        import zoneinfo
+        from datetime import datetime
+
+        from dictation.render import note_document
+        from tests import test_dictation_render as render
+        table = render.table_section('superficial', 'Superficial veins', columns,
+                                     [[render.cell(key, text) for (key, _), text in zip(columns, row) if text]
+                                      for row in rows])
+        signature = types.SimpleNamespace(
+            pk=uuid.UUID('6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'), print_name=types.SimpleNamespace(name=render.NAME),
+            signed_by=types.SimpleNamespace(username='synthetic-user'),
+            signed_at=datetime(2027, 1, 14, 21, 30, tzinfo=zoneinfo.ZoneInfo('America/Los_Angeles')),
+            dictation=types.SimpleNamespace(workspace=types.SimpleNamespace(name=render.PRACTICE, synthetic_only=True)))
+        return note_document.build(render.composition(sections=[table]), signature)
+
+    def pages(self, document):
+        import io
+
+        from pypdf import PdfReader
+
+        from dictation.render import note_pdf
+        return [page.extract_text() or '' for page in PdfReader(io.BytesIO(note_pdf.render(document))).pages]
+
+    def test_a_word_wider_than_its_column_prints_whole_a_number_above_all(self):
+        words = ('microthrombectomy', 'gastrocnemius-soleal', 'with 0.5/0.75/1.25/2.0mm', 'Giacomini-vein-extension')
+        text = '\n'.join(self.pages(self.document([words + ('fits',)])))
+        for word in ('microthrombectomy', 'gastrocnemius-soleal', '0.5/0.75/1.25/2.0mm', 'Giacomini-vein-extension'):
+            with self.subTest(word=word):
+                self.assertIn(word, text.replace('\n', '\x00'), 'printed whole, on one line')
+
+    def test_a_long_word_in_a_row_taller_than_a_page_is_never_split_across_its_pages(self):
+        long_word = 'zorvelbranchextensionsegment'  # 28 characters: wider than a four-column cell at 10 points
+        for at in range(150, 400, 25):
+            words = [f'w{k:04d}' for k in range(450)]
+            words.insert(at, long_word)
+            with self.subTest(at=at):
+                pages = self.pages(self.document([(' '.join(words), 'six', 'no', 'none')], columns=FIVE[:4]))
+                self.assertGreater(len(pages), 1, 'the row runs across pages')
+                self.assertEqual(sum(page.replace('\n', '\x00').count(long_word) for page in pages), 1,
+                                 'the word whole on one page, never split across two')
+
+    def test_a_cell_whose_words_fit_prints_as_before_and_a_word_that_fits_at_no_size_is_refused(self):
+        from dictation.render import note_document, note_pdf
+        self.assertEqual(note_pdf.word_sizes('six millimeters', note_pdf.cell_width(5, 0)),
+                         [('six', note_pdf.CELL_SIZE), ('millimeters', note_pdf.CELL_SIZE)])
+        shrunk = note_pdf.word_sizes('microthrombectomy', note_pdf.cell_width(5, 0))
+        self.assertLess(shrunk[0][1], note_pdf.CELL_SIZE)
+        self.assertGreaterEqual(shrunk[0][1], note_pdf.MIN_CELL_SIZE)
+        absurd = 'x' * 80
+        self.assertEqual(note_pdf.too_wide(f'six {absurd}', 5, 1), absurd)
+        with self.assertRaises(note_document.NotPrintable):
+            note_pdf.render(self.document([('a', f'six {absurd}', '', '', '')]))
+
+    def test_a_word_that_fits_its_column_at_no_size_is_a_must_act_item_named_by_its_cell(self):
+        absurd = 'zorvel' * 12  # 72 characters: no size down to the least fits a three-column cell
+        texts = list(tables.TABLE_SEGMENTS)
+        texts[3] = f'Mid thigh {absurd} no reflux.'
+        raw = tables.table_answer()
+        raw['tables']['superficial']['rows'][1]['cells'][1] = cell('diameter', 'S4', absurd)
+        work = tables.TableSession(raw, texts)
+        evaluation = work.evaluation()
+        diameter = cells_of(evaluation, 2, 'diameter')[0]
+        self.assertIn({'id': f'wide:{diameter.id}', 'kind': 'too_wide', 'sentence': diameter.id, 'word': absurd},
+                      evaluation.open)
+        [item] = [item for item in evaluation.review()['items'] if item['kind'] == 'too_wide']
+        self.assertEqual((item['label'], item['detail']),
+                         (f'A word too wide to print in its column: {absurd}', 'Superficial veins, row 2, Diameter'))
+        after = work.do({'op': 'edit', 'sentence': diameter.id, 'text': 'five millimeters'})
+        self.assertNotIn('too_wide', {item['kind'] for item in after.open})
