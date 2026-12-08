@@ -3,13 +3,16 @@ against the live application with every lane it reaches real - the page as serve
 driven by tests/frontend/dictation_page_browser.cjs; the trouble each needs (a store answering 503, a slow Sign or
 store, a refused start) is made only at Playwright's route layer. Each test fails on 838421128 on its behaviour
 assertion (laneINT2/repair3/ff3). The node tests of tests/frontend/dictation.test.cjs hold the same behaviours over the
-page's own harness. Synthetic data only; no AI or speech call."""
+page's own harness. Lane B's B1, step T8 (BUILD-PLAN 3.7): a table note drawn in Chromium as one table a table section
+and signed by the page's own Sign, the digest that of the text it read back from its grid (N12). Synthetic data only; no
+AI or speech call."""
 import json
 import os
 import subprocess
 import threading
 from pathlib import Path
 
+from django.conf import settings
 from django.test import Client, override_settings
 from django.utils import timezone
 
@@ -108,6 +111,15 @@ class PageBrowserTests(walk.DictationWalkTests):
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=user)
         self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
         dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        self.answer_open_parts(dictation, user)
+        if checked and compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk)).get('line_check', {}).get('state') == 'needed':
+            from tests import dictation_line_check as lc  # D609's support (absent before it: the run then fails first)
+            self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
+        return dictation
+
+    def answer_open_parts(self, dictation, user):
+        """Every open part of ``dictation``'s review answered by its own act through lane N's route (an entry left out,
+        an identifier put back, a question by its first fixed answer or typed, a gap left out)."""
         client = Client()
         client.force_login(user)
         for _ in range(40):
@@ -134,10 +146,6 @@ class PageBrowserTests(walk.DictationWalkTests):
             response = client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps({'draft': review['draft'], 'op': op}),
                                    content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
             self.assertEqual(response.status_code, 200, response.content[:300])
-        if checked and compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk)).get('line_check', {}).get('state') == 'needed':
-            from tests import dictation_line_check as lc  # D609's support (absent before it: the run then fails first)
-            self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
-        return dictation
 
     def test_sign3_1_a_note_opened_again_while_its_sign_answers_is_read_only_says_so_and_shows_the_signature(self):
         user, membership = self.doctor()
@@ -366,3 +374,68 @@ class PageBrowserTests(walk.DictationWalkTests):
                 self.assertFalse([pair for pair in note['buttons'] if pair[0].startswith('ortho.') and pair[0] != own],
                                  'never another type of the removed specialty')
         self.assertEqual(result['clicked'], 'write-again 200', result)
+
+    # --- lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): a table note drawn and signed in Chromium -----------------
+    def table_signable(self):
+        """(user, dictation): the made-up @4 table note (tests/dictation_table_support.py) of a vein practice's doctor,
+        written by lane T's stage from its replayed answer, every open part answered through lane N's route and its rows
+        checked (replay: they agree) - a table note the page can sign. Until T9 offers vein.duplex@3, the fixture is put
+        in lane T's library for this test only (its process cache and the vein row of OFFERED, as TableSignPathTests
+        puts it; the live server is this process)."""
+        from unittest import mock
+        from dictation.note import request as note_request
+        from tests import dictation_line_check as lc
+        from tests import dictation_table_support as tables
+        template = tables.table_template()
+        key = (template.id, template.version)
+        with library._loaded_lock:
+            library._loaded[key] = template
+        self.addCleanup(library._loaded.pop, key, None)
+        offered = mock.patch.dict(library.OFFERED, {tables.CATEGORY: library.OFFERED[tables.CATEGORY] + (key,)})
+        offered.start()
+        self.addCleanup(offered.stop)
+        user, membership = ds.reviewer(ds.practice(slug=tables.CATEGORY), name_to_print=walk.NAME)
+        dictation = ds.dictation(membership, state=dm.Dictation.WRITING, template_id=template.id,
+                                 template_version=template.version)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
+        dictation.refresh_from_db()
+        text = ' '.join(tables.TABLE_SEGMENTS)
+        transcript = dm.TranscriptVersion.objects.create(
+            dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=user,
+            segments=[{'label': f'S{index}', 'text': each} for index, each in enumerate(tables.TABLE_SEGMENTS, 1)])
+        request = note_request.for_draft(dictation, transcript, template)
+        message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
+                   'model': note_request.NOTE_MODEL,
+                   'content': [{'type': 'text', 'text': json.dumps(tables.table_answer(), separators=(',', ':'))}],
+                   'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
+        (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                             state=dm.DictationJob.RUNNING, params={}, requested_by=user)
+        self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
+        dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        self.answer_open_parts(dictation, user)
+        self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
+        return user, dm.Dictation.objects.get(pk=dictation.pk)
+
+    def test_t8_chromium_draws_a_table_note_as_its_grid_and_signs_exactly_what_it_drew(self):
+        user, dictation = self.table_signable()
+        review = compose.review_payload(dictation)
+        self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
+        result = self.scenario('table', user, id=str(dictation.pk))
+        # each table section's row lines drawn as one table: its column headers, then its rows' cells, in column order
+        self.assertEqual(result['tables'], walk.sign_path.SignPathTests.tables_of(review))
+        self.assertEqual(result['tables'], [
+            {'titles': ['Vein and segment', 'Diameter', 'Reflux'],
+             'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
+                      ['Mid thigh', 'five millimeters', 'no reflux.']]},
+            {'titles': ['Perforator and site', 'Diameter', 'Reflux'],
+             'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]}])
+        rows = [line['text'] for line in review['lines'] if line['kind'] == 'row']
+        self.assertFalse(set(rows) & set(result['pieces']), 'no row line is drawn as one string')
+        # N12: its Sign carries the digest of the text it read back from that drawing, which is the server's text
+        self.assertEqual(json.loads(result['body']), {'shown_sha256': review['shown_sha256']})
+        self.assertTrue(result['signed'].startswith('Signed'), result)
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertEqual(signature.shown_sha256, review['shown_sha256'])
+        for line in rows:
+            self.assertIn(f'\n{line}\n', signature.text)

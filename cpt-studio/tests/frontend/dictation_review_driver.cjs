@@ -4,15 +4,23 @@
 // app.js for release 2's search test. It reads one JSON object on stdin:
 //   {"detail": <GET /api/dictations/<id>'s answer>, "dataset": <the page shell's body data-* attributes>, "action": A}
 // and writes one JSON object on stdout. A is one of:
-//   {"kind": "draw"}   -> {"lines": [each line's text exactly as noteView draws it, its markup taken away and its
-//                         characters decoded], "buttons": [{"dataset": {...}, "label": "..."} for every button the
-//                         review screen draws], "count": openCount(review), "sign_box": signBoxText(review)}
+//   {"kind": "draw"}   -> {"lines": [each line's text as the page reads back what it drew (its own drawnLines: a line's
+//                         drawn text; a table row's line rebuilt from the cells and column titles it drew, lane B's T8),
+//                         or null when what it drew cannot be read as the note's lines], "tables": [each table the review
+//                         screen draws, read from its markup: {"titles": [its column headers' texts], "rows": [[each
+//                         row's cells' words, in its order]]}], "buttons": [{"dataset": {...}, "label": "..."} for every
+//                         button the review screen draws], "count": openCount(review), "sign_box": signBoxText(review)}
 //   {"kind": "click", "dataset": {...}, "typed": "..."}
 //                      -> the page's own click on a button with that dataset (and, when the click opens a box, the
 //                         typed words then its Save): {"requests": [{"url", "method", "headers", "body"} for every
 //                         request it sent but the detail read it then makes], "ask": [entry ids] or null}
 //   {"kind": "digest"} -> {"body": the sign request's body as the page builds it (signGo), sent or not}
 //   {"kind": "signed"} -> {"html": signedView(detail)}
+//   {"kind": "swap-cells", "line": n, "cells": [a, b]}
+//                      -> lane B's T8 (N12): the drawn row of review line n with its cells a and b drawn swapped (a
+//                         value drawn under another column), then the page's own Sign and its box's Sign: {"swapped":
+//                         whether the drawing held those two cells, "drawn": drawnNote(review) over that drawing, or
+//                         null, "requests": [...], "error": the note's error box's words}
 //   {"kind": "edit-then-sign", "dataset": {...}, "typed": "..."}
 //                      -> the review repair's ID-1 and PAGE-2: the page's own click on that Edit button, the typed
 //                         words left in its box unsaved, then Sign and the dialog's Sign: {"requests": [...], "lines":
@@ -88,7 +96,10 @@ async function main() {
   if (action.kind === 'draw') {
     const html = D.noteView(D.page.shell, detail, D.page);
     out = {
-      lines: [...html.matchAll(/<span class="line-text">([^<]*)<\/span>/g)].map(match => decode(match[1])),
+      // the page's own reading of its drawing (a page before T8 reads it by its drawnNote, whose lines are each a span)
+      lines: typeof D.drawnLines === 'function' ? D.drawnLines(review) : (D.drawnNote(review)?.split('\n') ?? null),
+      tables: find('#noteLines table').map(table => ({ titles: table.all('th').map(th => th.text),
+        rows: table.all('tbody tr').map(row => row.all('.cell-text').map(span => span.text)) })),
       buttons: buttonsOf(html), count: D.openCount(review), sign_box: D.signBoxText(review),
     };
   } else if (action.kind === 'click') {
@@ -121,6 +132,16 @@ async function main() {
       sign_disabled: sign ? sign.attr('disabled') !== null : null, box: box.value, error: shown.error };
   } else if (action.kind === 'signed') {
     out = { html: D.signedView(detail) };
+  } else if (action.kind === 'swap-cells') {
+    const spans = find(`#noteLines tr[data-line="${action.line}"] .cell-text`);
+    const [a, b] = (action.cells || []).map(at => spans[at]);
+    const swapped = Boolean(a && b && a !== b);
+    if (swapped) [a.children, b.children] = [b.children, a.children];  // the drawing changed under the page
+    for (const step of ['sign', 'sign-go']) {
+      D.onClick({ target: { closest: () => ({ dataset: { action: step } }) } });
+      await settle();
+    }
+    out = { swapped, drawn: D.drawnNote(review), requests: requests.filter(request => request.method !== 'GET'), error: shown.error };
   } else {
     throw new Error('an action this driver does not know');
   }

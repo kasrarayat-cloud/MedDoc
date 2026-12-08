@@ -620,6 +620,7 @@ class RowCheckWalkTests(sign_path.TableSignPathTests):
     shell, the shipped dictation.js drawing every review and building every request, lane N's checks, the check on lane
     W's own run_job (its verdict replayed), lane R's renderings and hand-off - with one row the check doubts."""
     test_a_replayed_table_note_is_signed_shown_coded_and_printed_byte_for_byte = None
+    test_t8_a_value_drawn_under_another_column_is_never_signed = None  # the sign path's own (T8), run there once
     QUOTE = 'Mid thigh five millimeters no reflux.'  # the second superficial row's words, as dictated
 
     def doubted(self):

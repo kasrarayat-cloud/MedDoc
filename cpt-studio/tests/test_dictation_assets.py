@@ -47,8 +47,10 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # 166 since repair 5, laneINT2/REVIEW-REPAIR-5.md (D627): its own attack's ports kept from repair 4, round 5's R5-SIGN-1
 # (nothing ever covers an open act box: one declared in a loop over three boxes), the rule's own attack (A5-1) and round
 # 5's page LOWs - 171 run; 171 since the merge step's five, laneINT2/MERGE-MAIN-2.md (D635): the re-check's BOX5R-1 to
-# BOX5R-5 - 176 run; 173 since D640's two, the merge check's rule (1) page half and MERGE-LENS-3 - 178 run)
-MIN_DECLARED = 173
+# BOX5R-5 - 176 run; 173 since D640's two, the merge check's rule (1) page half and MERGE-LENS-3 - 178 run; 181 since
+# lane B's T8's six, BUILD-PLAN 3.7 - a table section's rows drawn as one table and each row line read back from it -
+# on the 175 the file declared at the build's base - 186 run)
+MIN_DECLARED = 181
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing
@@ -93,6 +95,11 @@ NAMED_TESTS = (
     'armed over',
     'PG2-2: Finish never names a dictation address without its id; a start failing inside its post-roll is sent again',
     'SIGN2-2, SIGN2-3: nothing is sent while a Sign answers, and a Sign another tab overtook is said on the signed screen',
+    # lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): a table section's rows drawn as one table, read back from it
+    'N12 (T8): Sign reads each row line back from the grid it drew - its drawn cells under its drawn titles - and '
+    'signs the digest of exactly that text',
+    'N12 (T8): a cell drawn under another title, a column title moved, a cell missing or one too many - what is drawn '
+    'is not the note, so Sign says so and signs nothing',
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

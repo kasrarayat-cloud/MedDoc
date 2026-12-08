@@ -97,6 +97,9 @@ fieldset.typed legend{font-weight:600;padding:0 6px}
 .note-line.identity,.note-line.header{color:var(--ink);font-weight:600}
 .line-actions{white-space:nowrap}
 .held{color:var(--warn-ink);font-size:.85rem;margin-left:6px}
+/* lane B's B1 (BUILD-PLAN 3.7): a table section's rows as one table, as its files print it - thin rules, no fill */
+.note-table{border-collapse:collapse;margin:4px 0 8px}
+.note-table th,.note-table td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
 
 .not-in-note{border-top:1px solid var(--line);margin-top:18px}
 .entries{padding-left:22px}

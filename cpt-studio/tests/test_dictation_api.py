@@ -755,3 +755,48 @@ class RowItemContractTests(SimpleTestCase):
         named = contract_route('note')['request']['keys']['op']
         self.assertIn('{op: keep_row, row, text, check}', named)
         self.assertIn('{op: delete_item, item}', named)
+
+
+class TableGridContractTests(SimpleTestCase):
+    """Lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): the contract says how the page draws a table section's row
+    lines and what it hashes for them, in the words of lane R's one row line (note_document.printed_row), and names the
+    two choices of a doubted row's item; a table draft's review holds every key the contract lists, and nothing else.
+    Pure: lane N's checks over the made-up @4 table draft (tests/dictation_table_support.py)."""
+    DRAWN = ("a table section's row lines (kind row, BP-11) are drawn together as one table: the column titles of "
+             "their cells once, as its header (th scope=col), then one table row a row line, each cell's words (an "
+             "empty cell drawn empty) with its own acts beside them; for a row line the page hashes the text it "
+             "rebuilds from what it drew - each non-empty drawn cell, in column order, after its drawn column title "
+             "and ': ', joined by '; ' (lane R's note_document.printed_row) - and requires it equal to the line's "
+             "text, as it requires every other line's drawn text, or it signs nothing")
+    CHOICES = ("a doubted table row's item (kind row, BP-10) offers Keep the row, {op: keep_row, row, text, check}, "
+               "and Delete the row, {op: delete_item, item}")
+    SIGNED = "a row line's as the page reads it back from the table it drew"
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_t8_the_contract_says_how_the_page_draws_and_reads_back_a_row_line_by_the_servers_own_rule(self):
+        from dictation.render import note_document
+        from tests import dictation_table_support as tables
+        review = contract_route('detail')['review']
+        self.assertIn(self.DRAWN, review)
+        self.assertIn(self.CHOICES, review)
+        self.assertIn(self.SIGNED, contract_route('sign')['request']['keys']['shown_sha256'])
+        # the rule those words state is lane R's one row line: each cell with words, after its title and ': ', by '; '
+        cells = (('Vein and segment', 'Mid thigh'), ('Diameter', ''), ('Reflux', 'no reflux.'))
+        self.assertEqual(note_document.printed_row(cells), 'Vein and segment: Mid thigh; Reflux: no reflux.')
+        self.assertEqual((note_document.printed_line('Diameter', 'five'), note_document.ROW_SEPARATOR),
+                         ('Diameter: five', '; '))
+        # a table draft's review: every key the contract lists for it, and nothing else - its row lines and their cells
+        payload = tables.TableSession().evaluation().review()
+        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'signed': False})
+        self.assertEqual(shape_problems(payload, {'ref': 'review'}), [])
+        rows = [line for line in payload['lines'] if line['kind'] == 'row']
+        self.assertEqual(len(rows), 3)
+        for line in rows:
+            self.assertEqual(sorted(line), sorted(CONTRACT['types']['review_line']['keys']))
+            for cell in line['cells']:
+                self.assertEqual(sorted(cell), sorted(CONTRACT['types']['review_cell']['keys']))
+            self.assertEqual(line['text'],
+                             note_document.printed_row((cell['title'], cell['text']) for cell in line['cells']))

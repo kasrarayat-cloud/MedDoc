@@ -1571,6 +1571,44 @@ function shownText(review) {
   return noteLines(review).map(line => line.text).join('\n');
 }
 
+// Lane B's B1 (BUILD-PLAN 3.7; BP-11): a table section's rows are lines of kind 'row', one a row, each carrying its cells
+// (lane N's review `cells`: one a column, in column order, each {column, title, text, sentences}); one run of row lines
+// of one section is one table, drawn as one (tableView) and read back as one (drawnLines).
+const ROW_SEPARATOR = '; ';
+const LABEL_SEPARATOR = ': ';
+
+function sameTable(before, line) {
+  return Boolean(before) && before.kind === 'row' && line.kind === 'row' && before.section === line.section;
+}
+
+// BP-11's row line, the page's one copy of lane R's rule (dictation/render/note_document.printed_row): each cell that
+// holds words, after its column's title and ': ', in column order, joined by '; '. The page reads a row line back by it
+// from the cells and titles it drew (drawnLines), never from the payload's text: the server signs only when the digest
+// of the text so read is the text it composes (N12).
+function rowText(titles, cells) {
+  return cells.map((cell, at) => (cell ? `${titles[at]}${LABEL_SEPARATOR}${cell}` : '')).filter(Boolean).join(ROW_SEPARATOR);
+}
+
+// The sentences a line holds: a line's own, and on a row line each cell's (a cell is a sentence, acted on by its id).
+function lineSentences(line) {
+  return items(line?.sentences).concat(...items(line?.cells).map(cell => items(cell.sentences)));
+}
+
+// Where a cell stands, for the words of Put it back (BUILD-PLAN 3.5: "Superficial veins, row 2, Diameter", as lane N's
+// own _where names it): the row's place among its table's rows and its column's title; null for a sentence that is no
+// cell.
+function cellPlace(review, sentenceId) {
+  const lines = noteLines(review);
+  let row = 0;
+  for (let at = 0; at < lines.length; at += 1) {
+    if (lines[at].kind !== 'row') continue;
+    row = sameTable(lines[at - 1], lines[at]) ? row + 1 : 1;
+    const cell = items(lines[at].cells).find(each => items(each.sentences).some(sentence => sentence.id === sentenceId));
+    if (cell) return { row, title: text(cell.title) };
+  }
+  return null;
+}
+
 function undecided(value) {
   return value === null || value === undefined || value === '';
 }
@@ -1618,7 +1656,8 @@ function reviewEntries(review) {
         words: text(entry.words), positions, ...aroundEntry(words, positions), by_edit: byEdit,
         decided: byEdit ? (text(entry.decision) || text(entry.reason)) : text(entry.decision),
         put_back: items(entry.offers).filter(offer => typeof offer.sentence === 'string').map(offer => ({
-          sentence: offer.sentence, section: text(offer.section_title), item: offer.item_number, words: text(offer.text) })),
+          sentence: offer.sentence, section: text(offer.section_title), item: offer.item_number, words: text(offer.text),
+          cell: cellPlace(review, offer.sentence) })),
         choices: items(entry.choices),
         // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them
         kept: (Array.isArray(entry.kept_as) ? entry.kept_as : []).filter(Number.isSafeInteger).sort((a, b) => a - b),
@@ -1630,7 +1669,7 @@ function reviewEntries(review) {
 // The sentences of the shown lines, by id: each one's own text and the entries that hold it (V1-D-20 point 4).
 function lineSentence(review, sentenceId) {
   for (const line of noteLines(review)) {
-    for (const sentence of items(line.sentences)) if (sentence.id === sentenceId) return sentence;
+    for (const sentence of lineSentences(line)) if (sentence.id === sentenceId) return sentence;
   }
   return null;
 }
@@ -1665,7 +1704,8 @@ function entryChoiceLabel(choice, reason) {
 }
 
 function targetWords(target) {
-  const where = [text(target.section), Number.isSafeInteger(target.item) && target.item > 0 ? `item ${target.item}` : '']
+  const where = [text(target.section), target.cell ? `row ${target.cell.row}`
+    : Number.isSafeInteger(target.item) && target.item > 0 ? `item ${target.item}` : '', target.cell ? target.cell.title : '']
     .filter(Boolean).join(', ');
   return `${where}${where ? ': ' : ''}“${text(target.words)}”`;
 }
@@ -1860,15 +1900,60 @@ function lineView(line, index, review, editing) {
     }).join('') + (sentences.some(sentence => holders(review, sentence.id).length)
       ? '<span class="held">Held until you decide the words beside it</span>' : '');
   }
-  if (editing && editing.line === index) {
-    return `<div class="note-line editing" data-line="${index}"><label for="lineEdit">Change this line</label>`
-      + `<textarea id="lineEdit" rows="3" ${inputAttrs()}>${escapeHtml(editing.value)}</textarea>`
-      + '<button type="button" class="button primary" data-action="save-line">Save</button>'
-      + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>';
-  }
+  if (editing && editing.line === index) return `<div class="note-line editing" data-line="${index}">${editBox('line', editing)}</div>`;
   // D609: a fixed line he chose by one click is marked as his, beside its text and never inside it
   const chosen = text(line.fixed) ? ` <span class="chosen">${escapeHtml(CHOSEN_TEXT)}</span>` : '';
   return `<p class="note-line ${escapeHtml(kind || 'body')}" data-line="${index}">${lineText}${chosen}${actions ? ` <span class="line-actions">${actions}</span>` : ''}</p>`;
+}
+
+// The box an Edit opens, in place of what it changes (a line, or a table's cell): drawn open, the drawing is not the note
+function editBox(what, editing) {
+  return `<label for="lineEdit">Change this ${what}</label><textarea id="lineEdit" rows="3" ${inputAttrs()}>${escapeHtml(editing.value)}</textarea>`
+    + '<button type="button" class="button primary" data-action="save-line">Save</button>'
+    + '<button type="button" class="button" data-action="cancel-line">Cancel</button>';
+}
+
+// A table section's row lines, lines[start] to lines[end - 1] (BP-11; BUILD-PLAN 2.1 and 3.7): one table - its column
+// titles, those of its first row's cells, as its header (<th scope="col">), then a table row a row line: each cell's
+// words in their own .line-text span (a piece of the note's text the Sign reads back: drawnLines) with the cell's Edit
+// and Delete beside them, never inside (a cell is a sentence: its acts are a sentence's, by id), and the row's Delete
+// at its end. A cell an Edit box is open over is drawn as the box alone, so the drawing is then not the note (ID-1).
+function tableView(lines, start, end, review, editing) {
+  const head = items(lines[start].cells).map(cell => `<th scope="col"><span class="line-text col-title">${escapeHtml(text(cell.title))}</span></th>`);
+  const rows = [];
+  for (let index = start; index < end; index += 1) {
+    const cells = items(lines[index].cells).map(cell => {
+      const sentences = items(cell.sentences).filter(sentence => typeof sentence.id === 'string');
+      if (editing && editing.line === index && sentences.some(sentence => sentence.id === editing.target?.sentence)) {
+        return `<td>${editBox('cell', editing)}</td>`;
+      }
+      const which = at => (sentences.length > 1 ? ` sentence ${at + 1}` : '');
+      const acts = sentences.map((sentence, at) => `<button type="button" class="link" data-action="edit-sentence" data-sentence="${escapeHtml(sentence.id)}">Edit${which(at)}</button>`
+        + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${escapeHtml(sentence.id)}">Delete${which(at)}</button>`).join('')
+        + (sentences.some(sentence => holders(review, sentence.id).length) ? '<span class="held">Held until you decide the words beside it</span>' : '');
+      return `<td><span class="line-text cell-text">${escapeHtml(text(cell.text))}</span>${acts ? ` <span class="line-actions">${acts}</span>` : ''}</td>`;
+    });
+    rows.push(`<tr data-line="${index}">${cells.join('')}<td><button type="button" class="link" data-action="delete-row" `
+      + `data-item="${escapeHtml(text(lines[index].item))}">Delete the row</button></td></tr>`);
+  }
+  return `<table class="note-table"><thead><tr>${head.join('')}<td></td></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+
+// The note's lines as drawn: each by lineView, and each run of a table section's row lines as its one table (tableView)
+function noteLinesView(review, editing) {
+  const lines = noteLines(review);
+  let html = '';
+  for (let at = 0; at < lines.length; at += 1) {
+    if (lines[at].kind !== 'row') {
+      html += lineView(lines[at], at, review, editing);
+      continue;
+    }
+    let end = at + 1;
+    while (end < lines.length && sameTable(lines[end - 1], lines[end])) end += 1;
+    html += tableView(lines, at, end, review, editing);
+    at = end - 1;
+  }
+  return html;
 }
 
 function askView(page_) {
@@ -1946,7 +2031,7 @@ function noteView(shell, detail, page_) {
     + `<p class="draft-notice">${escapeHtml(DRAFT_TEXT)}</p>`
     + fitView(shell, detail, reviewFit(review))
     + askView(page_)
-    + `<div class="note-lines" id="noteLines">${noteLines(review).map((line, i) => lineView(line, i, review, page_.editing)).join('')}</div>`
+    + `<div class="note-lines" id="noteLines">${noteLinesView(review, page_.editing)}</div>`
     + notInNoteView(review)
     + (items(review.items).length ? `<section class="items" aria-labelledby="itemsTitle"><h2 id="itemsTitle">Questions and gaps</h2>`
       + `<ul>${items(review.items).map(item => itemView(item, page_.editing, writeAgainButtons(shell, detail))).join('')}</ul></section>` : '')
@@ -3317,7 +3402,7 @@ function editingStill(editing, review) {
   const target = editing.target || {};
   if (target.kind === 'sentence' || target.kind === 'typed') {
     const line = lineIndexOf(review, entry => (target.kind === 'sentence'
-      ? items(entry.sentences).some(sentence => sentence.id === target.sentence) : text(entry.field) && entry.field === target.field));
+      ? lineSentences(entry).some(sentence => sentence.id === target.sentence) : text(entry.field) && entry.field === target.field));
     return line >= 0 ? Object.assign(editing, { line }) : null;
   }
   if (target.kind === 'item') return items(review?.items).some(item => item.id === target.item) ? editing : null;
@@ -3345,6 +3430,13 @@ function itemAct(item, choiceId, typed) {
   return op;
 }
 
+// A row's Delete (lane N's delete_item of the row's item; BUILD-PLAN 3.6): whether a cell of the row is held - its
+// holders then offered first, as for each held sentence's acts (lane N refuses a held row's delete_item)
+function rowHeld(review, itemId) {
+  const line = noteLines(review).find(entry => entry.kind === 'row' && entry.item === itemId);
+  return Boolean(line) && lineSentences(line).some(sentence => offerHolders(sentence.id));
+}
+
 // A gap's or a flag's answer: a fixed choice is sent at once; Type it opens a box in the item, sent by Save.
 function answerItem(itemId, choice, needsText) {
   const item = items(page.dictation?.review?.items).find(entry => entry.id === itemId);
@@ -3352,6 +3444,9 @@ function answerItem(itemId, choice, needsText) {
   // a mark on a sentence an undecided entry holds (its Edit, Delete or keep as your own, or where a word used twice is
   // kept): the entries' choices first
   if ([item.sentence, ...strings(item.sentences)].some(sentence => text(sentence) && offerHolders(sentence))) return;
+  // a doubted row's Delete the row: its held cells' entries first, as the grid's own Delete (Keep the row changes no word)
+  const chosen = itemAct(item, choice, '');
+  if (chosen?.op === 'delete_item' && rowHeld(page.dictation?.review, chosen.item)) return;
   if (needsText) {
     page.editing = { line: -1, value: '', target: { kind: 'item', item: item.id, choice } };
     showNote(page.dictation);
@@ -3362,13 +3457,42 @@ function answerItem(itemId, choice, needsText) {
   if (op) noteAct(op);
 }
 
-// The note exactly as it is on the screen now (ID-1, PAGE-2): each drawn line's text, read from the document, joined by
-// line breaks - or null when what is drawn is not every line of the note (a line an open box hides, a line missing),
-// which nothing may sign. N12's digest is of this text; the server composes its own and refuses any other.
+// What is drawn, read back from the document as the note's lines (ID-1, PAGE-2; N12): every piece of the note's text
+// drawn is a .line-text span, read in the drawing's order - a line's whole text, and in a table (BP-11) its column
+// titles once, then each row's cells. A line is its piece; a row line is rebuilt from its own drawn cells under its
+// table's drawn titles (rowText). null when the pieces drawn are not as many as the lines need (one missing - a line or
+// a cell an open box hides - or one more).
+function drawnLines(review) {
+  const pieces = $$('#noteLines .line-text').map(span => String(span.textContent ?? ''));
+  const lines = noteLines(review);
+  const out = [];
+  let at = 0;
+  let titles = [];
+  lines.forEach((line, index) => {
+    if (line.kind !== 'row') {
+      out.push(pieces[at]);
+      at += 1;
+      return;
+    }
+    const width = items(line.cells).length;
+    if (!sameTable(lines[index - 1], line)) {
+      titles = pieces.slice(at, at + width);
+      at += width;
+    }
+    out.push(rowText(titles, pieces.slice(at, at + width)));
+    at += width;
+  });
+  return at === pieces.length ? out : null;
+}
+
+// The note exactly as it is on the screen now (ID-1, PAGE-2): the drawn lines (drawnLines) joined by line breaks - or
+// null when what is drawn is not every line of the note, each as the server composed it (a line an open box hides, a
+// line missing, a cell drawn under another title), which nothing may sign. N12's digest is of this text; the server
+// composes its own and refuses any other.
 function drawnNote(review) {
-  const drawn = $$('#noteLines .line-text').map(span => String(span.textContent ?? ''));
+  const drawn = drawnLines(review);
   const lines = noteLines(review).map(line => line.text);
-  if (!lines.length || drawn.length !== lines.length || drawn.some((line, at) => line !== lines[at])) return null;
+  if (!lines.length || !drawn || drawn.length !== lines.length || drawn.some((line, at) => line !== lines[at])) return null;
   return drawn.join('\n');
 }
 
@@ -3680,10 +3804,14 @@ function onClick(event) {
   } else if (action === 'edit-sentence' || action === 'delete-sentence') {
     const sentence = data.sentence;
     if (offerHolders(sentence)) return;
-    const index = lineIndexOf(review, line => items(line.sentences).some(entry => entry.id === sentence));
+    const index = lineIndexOf(review, line => lineSentences(line).some(entry => entry.id === sentence));
     if (action === 'delete-sentence') noteAct({ op: 'delete', sentence });
     // the box starts from the sentence's own words, never its line's (a number, or the line's other sentences)
     else if (index >= 0) startLineEdit(index, text(lineSentence(review, sentence)?.text), { kind: 'sentence', sentence });
+  } else if (action === 'delete-row') {
+    if (!rowHeld(review, data.item) && noteLines(review).some(line => line.kind === 'row' && line.item === data.item)) {
+      noteAct({ op: 'delete_item', item: data.item });
+    }
   } else if (action === 'edit-typed') {
     const index = lineIndexOf(review, line => text(line.field) && line.field === data.field);
     if (index >= 0) startLineEdit(index, text(noteLines(review)[index].value) || '', { kind: 'typed', field: data.field });
@@ -3852,6 +3980,8 @@ if (typeof module === 'object' && module.exports) {
     // repair 3 (laneINT2/REVIEW-REPAIR-3.md; D609)
     CHECKING_TEXT, CHECK_NOTE_TEXT, CHOSEN_TEXT, lineCheckOf, checkLines, SIGNING_TEXT, DISCARD_LOST_TEXT, signingNote,
     finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, ownType,
+    // lane B's B1, step T8 (BUILD-PLAN 3.7): a table section's rows drawn as one table, and read back from it
+    rowText, drawnLines, tableView, noteLinesView, cellPlace, lineSentences, rowHeld,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

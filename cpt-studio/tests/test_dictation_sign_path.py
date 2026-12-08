@@ -28,6 +28,9 @@ What each walk holds, byte for byte:
   cells are the cells the review gave that line - the Word file's read back from its tables (python-docx), the header
   row the column titles, an empty cell empty; the PDF's text the column titles, then each cell that is not empty, in
   order;
+- the page draws each table section's row lines as one table (BUILD-PLAN 3.7, T8) - its column titles as its headers,
+  each row's cells the review's, in column order - and the line it hashes for a row is the one it reads back from that
+  grid (N12): a drawing with a value under another column's title is no note, and its Sign sends nothing;
 - what is refused writes nothing: a Sign while parts are open (a request made by hand: the page offers none), a Sign
   whose sha256 predates an [Edit] made since the page drew the note, and another doctor of the same practice.
 Synthetic data only.
@@ -70,6 +73,8 @@ TYPED = 'Synthetic typed answer.'
 PLACE = 'Synthetic Endoscopy Center Two'
 # the page shell renders {% static %} names; the test run has no collected manifest (as tests/test_dictation_page.py)
 PLAIN_STATIC = {**settings.STORAGES, 'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}}
+# the page's NOT_DRAWN_TEXT: what its Sign says, sending nothing, when what is drawn is not the note (ID-1, PAGE-2; T8)
+NOT_DRAWN = 'A line of the note is not on the screen, so it cannot be signed. Reload the page and check it again.'
 SIGNATURE_LINE = re.compile(rf'^Electronically signed by {re.escape(NAME)} on [0-9]{{1,2}} [A-Z][a-z]{{2}} [0-9]{{4}} at '
                             r'[0-9]{1,2}:[0-9]{2} (AM|PM) P[SD]T$')
 
@@ -180,12 +185,29 @@ class SignPathTests(TestCase):
         review = detail['review']
         self.assertEqual(self.contract_problems(review, 'review'), [])
         page = self.page(detail, {'kind': 'draw'})
+        self.assertEqual(page['tables'], self.tables_of(review))  # T8: each table section's rows drawn as its grid
         self.assertEqual(page['lines'], [line['text'] for line in review['lines']])
         self.assertEqual('\n'.join(page['lines']), review['shown_text'])
         self.assertEqual(hashlib.sha256('\n'.join(page['lines']).encode('utf-8')).hexdigest(), review['shown_sha256'])
         self.assertEqual((page['count']['page'], page['count']['server']), (review['open_count'], review['open_count']))
         self.assertEqual(page['count']['signable'], review['can_sign'])
         return page
+
+    @staticmethod
+    def tables_of(review):
+        """The tables the page draws of ``review`` (lane B's T8, BUILD-PLAN 3.7): each run of one section's row lines as
+        one table - its column titles (the titles of its first row's cells), then each row's cells' words, in column
+        order ('' for a cell he said nothing in); [] for a note without a table."""
+        tables, section = [], None
+        for line in review['lines']:
+            if line['kind'] != 'row':
+                section = None
+                continue
+            if line['section'] != section:
+                section = line['section']
+                tables.append({'titles': [cell['title'] for cell in line['cells']], 'rows': []})
+            tables[-1]['rows'].append([cell['text'] for cell in line['cells']])
+        return tables
 
     def assertNothingSigned(self, dictation):
         self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())
@@ -551,6 +573,13 @@ class TableSignPathTests(SignPathTests):
         self.assertShownSignedCodedPrinted(dictation, template, detail, page, body, answer)
         rows = [line for line in detail['review']['lines'] if line['kind'] == 'row']
         self.assertEqual([line['text'] for line in rows], self.ROWS)
+        # T8: the page drew the two tables as grids (drawn() holds every drawing to the review), each row's cells
+        self.assertEqual(page['tables'], [
+            {'titles': ['Vein and segment', 'Diameter', 'Reflux'],
+             'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
+                      ['Mid thigh', 'five millimeters', 'no reflux.']]},
+            {'titles': ['Perforator and site', 'Diameter', 'Reflux'],
+             'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]}])
         self.assertEqual(rows, [line for line in detail['review']['lines'] if line['text'] in self.ROWS])
         signed = dm.NoteSignature.objects.get(dictation=dictation).text
         for line in self.ROWS:
@@ -565,3 +594,19 @@ class TableSignPathTests(SignPathTests):
              ['Mid thigh', 'five millimeters', 'no reflux.']],
             [['Perforator and site', 'Diameter', 'Reflux'],
              ['Perforator at the mid calf', 'three millimeters', 'with reflux.']]])
+
+    def test_t8_a_value_drawn_under_another_column_is_never_signed(self):
+        """Lane B's T8 (BUILD-PLAN 3.7; N12) over the real payload of the table note, resolved and checked: the page
+        reads each row line back from the grid it drew, so a drawing whose row holds a value under another column's
+        title is not the note - the page's Sign says so and sends nothing, and nothing is signed."""
+        dictation, _template = self.replayed('table')
+        detail, page, _acts = self.resolve(dictation)
+        detail, page = self.checked(dictation, detail, page)
+        self.assertTrue(page['count']['signable'])
+        line = next(at for at, each in enumerate(detail['review']['lines']) if each['text'] == self.ROWS[0])
+        made = self.page(detail, {'kind': 'swap-cells', 'line': line, 'cells': [0, 1]})
+        self.assertTrue(made['swapped'], 'the page drew the row as its cells')
+        self.assertIsNone(made['drawn'], 'six millimeters under Vein and segment is not the note')
+        self.assertEqual(made['requests'], [])
+        self.assertEqual(made['error'], NOT_DRAWN)
+        self.assertNothingSigned(dictation)

@@ -5659,3 +5659,274 @@ test('D640R-2 (D644): a Space released on a box inside the window ends the defer
   assert.equal(Boolean(recorder.held), false, 'no take with nothing held');
   D.endAll('test');
 });
+
+// --- lane B's B1, step T8: a table section's rows drawn as one table (BUILD-PLAN 2.1 and 3.7; BP-11; N12) ----------------
+// Lane N's review payload of a table draft in its real shape (dictation/note/checks.py `_review_lines`, as the made-up
+// vein duplex draft of tests/dictation_table_support.py composes): a row line {kind: 'row', section, item, cells} carries
+// one cell per column in column order, each {column, title, text ('' when he said nothing there), sentences: [{id, text,
+// held_by}]}; its text is lane R's row line (note_document.printed_row), written out here by hand. Made-up words only.
+const tableLine = (kind, text, more = {}) => ({ kind, text, field: '', value: '', section: '', item: '', sentences: [],
+  fixed: '', cells: [], ...more });
+const tableCell = (column, title, words, id, heldBy = []) => ({ column, title, text: words,
+  sentences: id ? [{ id, text: words, held_by: heldBy }] : [] });
+const SUPERFICIAL_TITLES = ['Vein and segment', 'Diameter', 'Reflux'];
+const PERFORATOR_TITLES = ['Perforator and site', 'Diameter', 'Reflux'];
+const ROW_LINES = [
+  'Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two seconds.',
+  'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
+  'Perforator and site: Perforator at the mid calf; Diameter: three millimeters',  // its Reflux said nothing: left out
+];
+const TABLE_REVIEW = () => {
+  const held = ['40:41'];  // the undecided entry below holds s7 (a cell) and s9 (a sentence)
+  const lines = [
+    tableLine('identity', 'Patient: ZZPATIENTZZ Synthetic', { field: 'patient', value: 'ZZPATIENTZZ Synthetic' }),
+    tableLine('identity', 'Date of birth: 1 Jan 1970', { field: 'date_of_birth', value: '1970-01-01' }),
+    tableLine('title', 'Venous Duplex Tables Report'),
+    tableLine('header', 'Date of service: 14 Jan 2027', { field: 'date_of_service', value: '2027-01-14' }),
+    tableLine('blank', ''),
+    tableLine('heading', 'SUPERFICIAL VEINS', { section: 'superficial' }),
+    tableLine('row', ROW_LINES[0], { section: 'superficial', item: 'i3', cells: [
+      tableCell('vein', 'Vein and segment', 'Great saphenous vein at the junction', 's3'),
+      tableCell('diameter', 'Diameter', 'six millimeters', 's4'), tableCell('reflux', 'Reflux', 'with reflux of two seconds.', 's5')] }),
+    tableLine('row', ROW_LINES[1], { section: 'superficial', item: 'i4', cells: [
+      tableCell('vein', 'Vein and segment', 'Mid thigh', 's6'), tableCell('diameter', 'Diameter', 'five millimeters', 's7', held),
+      tableCell('reflux', 'Reflux', 'no reflux.', 's8')] }),
+    tableLine('sentence', 'The small saphenous vein is not dilated.', { section: 'superficial', item: 'i5',
+      sentences: [{ id: 's9', text: 'The small saphenous vein is not dilated.', held_by: held }] }),
+    tableLine('blank', ''),
+    tableLine('heading', 'PERFORATOR VEINS', { section: 'perforators' }),
+    tableLine('row', ROW_LINES[2], { section: 'perforators', item: 'i7', cells: [
+      tableCell('perforator', 'Perforator and site', 'Perforator at the mid calf', 's11'),
+      tableCell('diameter', 'Diameter', 'three millimeters', 's12'), tableCell('reflux', 'Reflux', '', '')] }),
+    tableLine('blank', ''),
+  ];
+  const shown = lines.map(each => each.text).join('\n');
+  const rowItem = { id: 'row:i4', kind: 'row', label: `You dictated: 'Mid thigh five millimeters no reflux.'. This row says: '${ROW_LINES[1]}'.`,
+    detail: 'Superficial veins, row 2', decided: '', sentence: '', sentences: [], choices: [
+      reviewChoice('keep_row', 'Keep the row', { op: 'keep_row', row: 'i4', text: ROW_LINES[1], check: 'c1' }),
+      reviewChoice('delete_item', 'Delete the row', { op: 'delete_item', item: 'i4' })] };
+  return {
+    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 9, signed: false, readable: true, reason: '',
+    template: { id: 'vein.duplex_tables', version: 1, title: 'Venous duplex tables', print_title: 'Venous Duplex Tables Report' },
+    identity_lines: lines.slice(0, 2).map(each => each.text), header_lines: lines.slice(2, 4).map(each => each.text), lines,
+    transcript: [{ label: 'S4', words: [reviewWord(38, 'Mid'), reviewWord(39, 'thigh'), reviewWord(40, 'about', '40:41'),
+      reviewWord(41, 'five'), reviewWord(42, 'millimeters')] }],
+    not_in_note: [{ id: '40:41', start: 40, end: 41, positions: [40], words: 'about', kind: 'set_aside', reason: 'filler',
+      reason_label: 'Filler', decided: false, decision: '', choices: [{ choice: 'put_back', label: 'Put it back' },
+        { choice: 'leave_out', label: 'Leave it out' }],
+      offers: [{ sentence: 's7', section: 'superficial', section_title: 'Superficial veins', item: 'i4', item_number: null, text: 'five millimeters' },
+        { sentence: 's9', section: 'superficial', section_title: 'Superficial veins', item: 'i5', item_number: null,
+          text: 'The small saphenous vein is not dilated.' }],
+      kept_as: [], kept_as_words: '', used_positions: [] }],
+    not_in_note_count: 1, used_and_set_aside: [], items: [rowItem],
+    sections: [{ key: 'superficial', title: 'Superficial veins', shape: 'table' }, { key: 'perforators', title: 'Perforator veins', shape: 'table' }],
+    facts: [], fit: { fits: true, better_template: '', misfit: false, kind: '', sentence: '' },
+    open: [{ id: 'entry:40:41' }, { id: 'row:i4' }], open_count: 2, can_sign: false,
+    line_check: { state: 'done', lines: 3, checked: 3 },
+    shown_text: shown, shown_sha256: crypto.createHash('sha256').update(shown, 'utf8').digest('hex'),
+    sign_box: { patient: 'ZZPATIENTZZ Synthetic', date_of_birth: '1 Jan 1970', name_to_print: 'Dr Synthetic Signer' },
+  };
+};
+// every part answered (the entry left out, the row kept), as the server then answers: nothing holds a cell
+function resolvedTable(review) {
+  resolved(review);
+  for (const line of review.lines) {
+    for (const sentence of [...line.sentences, ...line.cells.flatMap(cell => cell.sentences)]) sentence.held_by = [];
+  }
+  review.can_sign = true;
+  return review;
+}
+const tableDetail = review => ({ id: DICTATION_ID, state: 'review', template: { id: 'vein.duplex_tables', version: 1 }, review });
+// the page's drawing of a table's pieces: every cell's words and every column title (the class names the page draws)
+const CELL_SPAN = /<span class="line-text cell-text">([^<]*)<\/span>/g;
+const TITLE_SPAN = /<span class="line-text col-title">([^<]*)<\/span>/g;
+// the review drawn into a document the page reads back (liveDocument), the Sign box beside it; with a slow or given answer
+async function drawnTable(review, { onPost = () => ({ status: 200, body: {} }) } = {}) {
+  reset();
+  const detail = tableDetail(review);
+  Object.assign(D.page, { dictation: detail, dictationId: DICTATION_ID, screen: 'note' });
+  respond = (url, init) => (init.method === 'POST' ? onPost(url, init) : { status: 200, body: detail });
+  const dialog = dialogElement();
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  return { detail, dialog, screen };
+}
+const posted = () => requests.filter(request => request.method === 'POST').map(request => JSON.parse(request.body));
+
+test('T8 (BP-11): a table section\'s row lines are drawn as one table - its column titles once, as column headers, then a table row a row line, each cell\'s words in its own span with its Edit and Delete beside it, each row its Delete', () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const review = TABLE_REVIEW();
+  const root = dom(D.noteView(SHELL, tableDetail(review), D.page));
+  const tables = root.all('#noteLines table');
+  assert.equal(tables.length, 2, 'one table a table section');
+  const [superficial, perforators] = tables;
+  assert.deepEqual(superficial.all('th').map(th => [th.text, th.attr('scope')]), SUPERFICIAL_TITLES.map(title => [title, 'col']));
+  assert.deepEqual(perforators.all('th').map(th => [th.text, th.attr('scope')]), PERFORATOR_TITLES.map(title => [title, 'col']));
+  const cells = table => table.all('tbody tr').map(row => row.all('td .cell-text').map(span => span.text));
+  assert.deepEqual(cells(superficial), [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
+    ['Mid thigh', 'five millimeters', 'no reflux.']]);
+  assert.deepEqual(cells(perforators), [['Perforator at the mid calf', 'three millimeters', '']], 'a cell he said nothing in is drawn empty');
+  assert.deepEqual(superficial.all('tbody tr').map(row => row.attr('data-line')), ['6', '7'], 'each table row is its row line');
+  // a cell's acts beside its words, never inside them; the row's Delete at its end
+  assert.equal(root.all('#noteLines .cell-text button').length, 0);
+  assert.deepEqual(superficial.all('tbody tr')[1].all('button').map(button => [button.attr('data-action'),
+    button.attr('data-sentence') ?? button.attr('data-item'), button.text]), [
+    ['edit-sentence', 's6', 'Edit'], ['delete-sentence', 's6', 'Delete'], ['edit-sentence', 's7', 'Edit'], ['delete-sentence', 's7', 'Delete'],
+    ['edit-sentence', 's8', 'Edit'], ['delete-sentence', 's8', 'Delete'], ['delete-row', 'i4', 'Delete the row']]);
+  assert.equal(perforators.all('tbody tr')[0].all('td')[2].all('button').length, 0, 'an empty cell offers no act');
+  // every piece of the note's text the page draws, in its order: a line's whole text; a table's titles, then its cells
+  assert.deepEqual(root.all('#noteLines .line-text').map(span => span.text), [
+    ...review.lines.slice(0, 6).map(line => line.text), ...SUPERFICIAL_TITLES,
+    'Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.', 'Mid thigh', 'five millimeters', 'no reflux.',
+    'The small saphenous vein is not dilated.', '', 'PERFORATOR VEINS', ...PERFORATOR_TITLES, 'Perforator at the mid calf',
+    'three millimeters', '', '']);
+  for (const line of ROW_LINES) {
+    assert.ok(!root.all('#noteLines .line-text').some(span => span.text === line), 'a row line is never drawn as one string');
+  }
+  // a line that is no row is drawn as before, its sentence's acts beside it
+  assert.equal(root.all('#noteLines p.note-line.sentence .line-text')[0]?.text, 'The small saphenous vein is not dilated.');
+  // shown as signed: a cell's spaces kept, its rules thin, no fill (the stylesheet)
+  const css = fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8');
+  assert.match(css, /\.line-text\{white-space:pre-wrap\}/);
+  const rules = css.match(/[^}]*\.note-table[^{]*\{[^}]*\}/g) || [];
+  assert.ok(rules.some(rule => /border-collapse:collapse/.test(rule)), 'one table, its rules joined');
+  assert.ok(rules.length && rules.every(rule => !/background/.test(rule)), 'no fill');
+});
+
+test('N12 (T8): Sign reads each row line back from the grid it drew - its drawn cells under its drawn titles - and signs the digest of exactly that text', async () => {
+  // the rule the page reads a row back by: each cell he said something in, after its title and ': ', joined by '; '
+  assert.equal(D.rowText(SUPERFICIAL_TITLES, ['Mid thigh', 'five millimeters', 'no reflux.']), ROW_LINES[1]);
+  assert.equal(D.rowText(PERFORATOR_TITLES, ['Perforator at the mid calf', 'three millimeters', '']), ROW_LINES[2]);
+  assert.equal(D.rowText(SUPERFICIAL_TITLES, ['', 'five millimeters', '']), 'Diameter: five millimeters');
+  const review = resolvedTable(TABLE_REVIEW());
+  const { dialog, screen } = await drawnTable(review, { onPost: url => (url.endsWith('/sign')
+    ? { status: 200, body: { dictation: DICTATION_ID, signature: 'sig', state: 'signed', text_sha256: 'x', files: [] } }
+    : { status: 200, body: {} }) });
+  assert.equal(screen.find('#noteLines .cell-text').length, 9);
+  assert.deepEqual(D.drawnLines(review), review.lines.map(line => line.text), 'each row line rebuilt from what was drawn');
+  assert.equal(D.drawnNote(review), review.shown_text);
+  await D.signNote();
+  assert.equal(dialog.open, true, 'the Sign box names this drawing');
+  await D.signGo();
+  const sign = requests.find(request => request.url.endsWith('/sign'));
+  assert.deepEqual(JSON.parse(sign.body), { shown_sha256: review.shown_sha256 }, 'the digest of the text read back from the grid');
+  D.endAll('test');
+});
+
+test('N12 (T8): a cell drawn under another title, a column title moved, a cell missing or one too many - what is drawn is not the note, so Sign says so and signs nothing', async () => {
+  const review = resolvedTable(TABLE_REVIEW());
+  const { dialog, screen } = await drawnTable(review);
+  const html = screen.main.innerHTML;
+  const swapFirstTwo = pattern => source => {
+    const found = [...source.matchAll(pattern)];
+    if (found.length < 2) return source;
+    const [a, b] = found;
+    return source.slice(0, a.index) + b[0] + source.slice(a.index + a[0].length, b.index) + a[0] + source.slice(b.index + b[0].length);
+  };
+  const firstCell = source => source.match(CELL_SPAN)?.[0] || '';
+  const changes = {
+    'a value drawn under another column (two cells of a row swapped)': swapFirstTwo(CELL_SPAN),
+    'two column titles swapped': swapFirstTwo(TITLE_SPAN),
+    'a cell missing': source => (firstCell(source) ? source.replace(firstCell(source), '') : source),
+    'one cell too many': source => (firstCell(source) ? source.replace(firstCell(source), firstCell(source).repeat(2)) : source),
+    // a piece of the note's text drawn after its last line (every line read back equal, one piece more): never signed
+    'one piece more after the last line': source => (firstCell(source)
+      ? source.replace('</div><section class="not-in-note"',
+        '<p class="note-line blank"><span class="line-text"></span></p></div><section class="not-in-note"') : source),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const changed = change(html);
+    assert.notEqual(changed, html, `${name}: the drawing changed`);
+    screen.main.innerHTML = changed;
+    assert.equal(D.drawnNote(review), null, `${name}: what is drawn is not the note`);
+    requests.length = 0;
+    screen.state.error = {};
+    await D.signNote();
+    await D.signGo();
+    assert.equal(dialog.open, false, `${name}: no Sign box`);
+    assert.equal(screen.state.error.noteError, D.NOT_DRAWN_TEXT, `${name}: said`);
+    assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, `${name}: nothing signed`);
+  }
+  screen.main.innerHTML = html;
+  assert.equal(D.drawnNote(review), review.shown_text, 'the grid as the page drew it is the note');
+  D.endAll('test');
+});
+
+test('T8: a cell\'s Edit and Delete act on its own sentence, and its open box hides the cell, so nothing is signed while it is open', async () => {
+  const review = resolvedTable(TABLE_REVIEW());
+  const { dialog, screen } = await drawnTable(review);
+  requests.length = 0;
+  click({ action: 'delete-sentence', sentence: 's7' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'delete', sentence: 's7' } }]);
+  requests.length = 0;
+  click({ action: 'edit-sentence', sentence: 's7' });
+  await settle();
+  assert.deepEqual(D.page.editing?.target, { kind: 'sentence', sentence: 's7' }, 'the box is the cell\'s');
+  const row = screen.find('#noteLines tr[data-line="7"]')[0];
+  const cellBoxes = row.all('td')[1].all('textarea');
+  assert.equal(cellBoxes.length, 1, 'the box stands in the cell it changes');
+  assert.equal(cellBoxes[0].text, 'five millimeters', 'starting from the cell\'s own words');
+  assert.equal(screen.find('#noteLines .cell-text').length, 8, 'the cell under the box is not drawn');
+  assert.equal(D.drawnNote(review), null, 'a drawing with a cell under a box is not the note');
+  assert.equal(screen.find('#signButton')[0].attr('disabled') !== null, true, 'Sign is off while the box is open');
+  await D.signNote();
+  await D.signGo();
+  assert.equal(dialog.open, false);
+  assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, 'nothing is signed');
+  click({ action: 'save-line' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'edit', sentence: 's7', text: 'five millimeters' } }], 'Save sends the cell\'s edit');
+  D.endAll('test');
+});
+
+test('T8: Put it back names the cell it would put the words into - its section, its row among its table\'s rows and its column', () => {
+  const review = TABLE_REVIEW();
+  review.not_in_note[0].offers.push({ sentence: 's12', section: 'perforators', section_title: 'Perforator veins', item: 'i7',
+    item_number: null, text: 'three millimeters' });
+  const [entry] = D.reviewEntries(review);
+  const html = D.entryChoices(entry);
+  assert.match(html, /data-sentence="s7">Put it back into Superficial veins, row 2, Diameter: “five millimeters”</);
+  assert.match(html, /data-sentence="s12">Put it back into Perforator veins, row 1, Diameter: “three millimeters”</,
+    'each table counts its own rows');
+  assert.match(html, /data-sentence="s9">Put it back into Superficial veins: “The small saphenous vein is not dilated\.”</,
+    'a sentence that is no cell is named as before');
+});
+
+test('T8 (BP-10): a row\'s Delete - the grid\'s, or the Delete the row of the check\'s item - first offers the entries holding its cells, and Keep the row never waits on them', async () => {
+  const review = TABLE_REVIEW();  // the entry 40:41 holds s7, a cell of row i4
+  await drawnTable(review);
+  for (const dataset of [{ action: 'delete-row', item: 'i4' }, { action: 'answer', item: 'row:i4', choice: 'delete_item' }]) {
+    requests.length = 0;
+    D.page.ask = null;
+    click(dataset);
+    await settle();
+    assert.deepEqual(posted(), [], `${dataset.action}: nothing sent while a cell is held`);
+    assert.deepEqual(D.page.ask?.entries.map(each => each.id), ['40:41'], `${dataset.action}: the entry holding the cell, offered first`);
+  }
+  D.page.ask = null;
+  requests.length = 0;
+  click({ action: 'delete-sentence', sentence: 's7' });  // a held cell's own Delete: its entry first too
+  await settle();
+  assert.deepEqual(posted(), []);
+  assert.deepEqual(D.page.ask?.entries.map(each => each.id), ['40:41']);
+  D.page.ask = null;
+  requests.length = 0;
+  click({ action: 'answer', item: 'row:i4', choice: 'keep_row' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'keep_row', row: 'i4', text: ROW_LINES[1], check: 'c1' } }],
+    'Keep the row changes no word: sent as the server gave it');
+  // nothing held: the row's Delete is lane N's delete_item of its item, from the grid and from the item alike
+  const free = resolvedTable(TABLE_REVIEW());
+  free.items = [TABLE_REVIEW().items[0]];
+  await drawnTable(free);
+  for (const dataset of [{ action: 'delete-row', item: 'i4' }, { action: 'answer', item: 'row:i4', choice: 'delete_item' }]) {
+    requests.length = 0;
+    click(dataset);
+    await settle();
+    assert.deepEqual(posted(), [{ draft: 9, op: { op: 'delete_item', item: 'i4' } }], dataset.action);
+  }
+  D.endAll('test');
+});
