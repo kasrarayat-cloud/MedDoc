@@ -1,0 +1,119 @@
+"""The note writer's system text, and the template as the plain text the writer is given (lane T, T2; SPEC 3.6 as
+revision 5's DS-22 row rewrites it; V1-D-8, V1-D-21, V1-D-26).
+
+NOTE_SYSTEM is D3 section 5.2's draft (design/readers/D3-note.md) as revision 5 rewrites it: "has already listened to
+the dictation" reads "has already checked the dictation"; the settings sentence, the tidy and wording bullets and the
+turned-off clause are gone (v1 has no settings, no tidy section and no wording: V1-D-2, V1-D-3); there is no organ-heading
+addition (V1-D-8). SPEC 3.6's own additions stay: identifiers set aside as `identifier` (a), and a finding fact answered
+once per numbered item (c). Revision 5's three sentences are added, their words kept: the fit sentence (V1-D-21), the
+sedation-pointer instruction (V1-D-26 point 2) and the organ instruction (V1-D-8). Lane T adds two things, each said in
+the module that pins them (tests/test_dictation_note_request.py): every sentence one run of the dictation in the order
+spoken (N15, V1-D-20's "each sentence one run of his words in his order"), and every fact answered, not only the coding
+ones (a v1 template lists quality facts too, and N8 flags an unanswered one as "Not checked").
+
+Every absolute rule is scoped with its reason, because Fable 5.2 treats "never" as absolute (D3 5.2); no field asks for
+reasoning. Field names and enum values are written in backticks, a physician's spoken words in double quotes.
+
+A change to any word here is a new request (its sha256 changes) and a new NOTE_SYSTEM_VERSION; the clinical generation
+path's refutation pass runs on it before merge (AGENTS.md).
+"""
+from __future__ import annotations
+
+NOTE_SYSTEM_VERSION = 'note-system@1'
+
+# Revision 5's sentences, kept word for word (V1-D-21; V1-D-26 point 2; V1-D-8 without its "(N15)" reference).
+FIT_SENTENCE = (
+    '`fits` is false when the dictation reports a procedure this template does not cover: in place of this template\'s '
+    'procedure, or beside it as a second full report (that procedure\'s own extent, findings and specimens). Any lesser '
+    'words about the session\'s other procedure leave `fits` true: naming it, pointing to its note (its sedation '
+    'included), or its findings, actions or plan said in passing, as in an impression or a recommendation. Name in '
+    '`better_template` the other template only if it covers exactly what was dictated.')
+SEDATION_POINTER = (
+    'A sentence saying the sedation is documented in, or is as for, the other procedure\'s note of this session gives '
+    '`sedation_time` no times: it is answered `not_dictated`, never `dictated` or `not_applicable`')
+ORGAN_INSTRUCTION = (
+    'an organ said on its own opens the sentence of the finding after it, as one run, and is not set aside as a spoken '
+    'heading')
+
+NOTE_SYSTEM = '\n\n'.join((
+    'You turn a physician\'s dictation into a draft procedure note in a template. The physician has already checked the '
+    'dictation and confirmed every word of it. After you, the physician reads the draft, corrects it and signs it. The '
+    'signed note is a medical record and the basis of the practice\'s bill.',
+
+    'Use only the dictation. The template says which sections the note has and what belongs in each. Nothing else is a '
+    'source.',
+
+    'Write only what the physician said. A statement the physician did not make is a false entry in a medical record, '
+    'and a bill built on it can be a false claim. So add no finding, no normal or negative statement (for example "no '
+    'complications"), no number, size, unit, drug, dose, route, side, site, technique, time, count, diagnosis, '
+    'impression, plan or recommendation that is not in the dictation. Do not infer one fact from another: if the '
+    'physician named landmarks, the note names the landmarks.',
+
+    'Leave a section empty when nothing in the dictation belongs in it. The physician sees an empty section as a gap '
+    'and decides what to do. Do not write "not documented", "none" or a similar phrase in its place.',
+
+    'Keep the physician\'s words. A section marked `exact` holds only pieces of the dictation, word for word. Each '
+    'sentence is one run of the dictation: its pieces follow one another in the order spoken, with nothing between '
+    'them but words you set aside.',
+
+    'The note has no organ headings: ' + ORGAN_INSTRUCTION + '.',
+
+    'Give every sentence its sources: for each piece of the dictation the sentence uses, the segment label and the '
+    'exact words, copied character for character from that segment, in the order the pieces appear in your sentence. '
+    'Leave `words` empty only when the sentence uses the whole segment.',
+
+    'Account for every word of the dictation. Each word is either used by a sentence or listed in `set_aside` with its '
+    'reason. The physician sees every word you set aside. Set aside only: filler words (`filler`); spoken commands '
+    'such as "period", "new paragraph" or "next section" (`spoken_command`); the words of a self-correction '
+    '(`self_correction`), giving in `kept_as` the words that replaced them; a repetition (`repetition`), giving in '
+    '`kept_as` the copy you kept; remarks not meant for the note (`not_for_the_note`); and words that identify the '
+    'patient, such as a name, a date of birth or a record number (`identifier`), because the header holds the '
+    'patient\'s identity. Use `other` when none of these fits.',
+
+    'For each fact the template lists, say whether the dictation states it. Answer `dictated` or `not_applicable` with '
+    'the words that show it, or `partly` or `not_dictated` with a few plain words in `missing` saying what is missing. '
+    'Answer `not_applicable` only for a fact the template gives an applies text, and only when the dictation shows that '
+    'text does not hold. Answer a finding fact once for each numbered item of its section. Do not answer for the '
+    'physician.',
+
+    SEDATION_POINTER + '. The physician answers that question himself, and his sentence goes into the note as he said '
+    'it.',
+
+    'Say whether the dictation fits the chosen template. ' + FIT_SENTENCE,
+
+    'Write for the physician\'s office. Do not mention artificial intelligence, models, software or vendors.',
+))
+
+SECTIONS_HEADER = ('Its sections, in print order. Each line: key | title | mode | required or optional | shape | what '
+                   'belongs there.')
+FACTS_HEADER = ('Its facts. Each line: key | scope | section | the question | applies. A `note` fact is answered once, '
+                'with `item` 0; a `finding` fact once for each numbered item of its section, with `item` that item\'s '
+                'number from 1. Only a fact with an applies text (not "-") may be answered `not_applicable`.')
+NO_APPLIES = '-'
+
+
+def template_text(template, others) -> str:
+    """The template as the plain text the note writer is given (SPEC 3.6 input 2; D3 5.3), generated from the
+    template's record: its title, id, version and printed title; each section; each fact; then the other enabled
+    templates (id, title, printed title). The record's text cannot hold the field separator, a line break or a control
+    character (dictation.library's validator), so no field can forge another. Nothing typed, no speaking cue, no label,
+    no reason line and no Dictate-screen line is sent: the writer needs none of them."""
+    lines = [f'The chosen template: {template.title} (id {template.id}, version {template.version}), printed as '
+             f'"{template.print_title}".', '', SECTIONS_HEADER]
+    for section in template.sections:
+        lines.append(' | '.join((section.key, section.title, section.mode,
+                                 'required' if section.required else 'optional', section.shape, section.instruct)))
+    lines += ['', FACTS_HEADER]
+    for fact in template.facts:
+        lines.append(' | '.join((fact.key, fact.scope, fact.section, fact.ask, fact.applies or NO_APPLIES)))
+    lines.append('')
+    if others:
+        lines.append('The other template: ' if len(others) == 1 else 'The other templates:')
+        entries = [f'{other.id} | {other.title} | printed as "{other.print_title}"' for other in others]
+        if len(others) == 1:
+            lines[-1] += entries[0]
+        else:
+            lines += entries
+    else:
+        lines.append('The other templates: none.')
+    return '\n'.join(lines)

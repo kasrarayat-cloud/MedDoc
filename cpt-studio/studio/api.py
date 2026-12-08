@@ -25,9 +25,13 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
                                                     line of the round the page shows; an undo names the decision it
                                                     undoes (409 when the round or that decision changed)
     POST /api/encounters/<id>/stop | resume | retry
-    POST /api/encounters/<id>/reports               {kind: draft|approved, fmt: pdf, round}: the PDF report of the
-                                                    round the page shows (409 when it is not the latest; 503 when a
-                                                    PDF cannot be made, nothing stored)
+    POST /api/encounters/<id>/not-coded              D572: "Don't code it" for a document the specialty check stopped
+                                                    (studio.specialty.leave): final, never charged; its "Code it" is
+                                                    retry
+    POST /api/encounters/<id>/reports               {kind: draft|approved, fmt: pdf|xlsx, round}: the PDF report of
+                                                    the round the page shows, or the approved one's Excel file (409
+                                                    when it is not the latest; 503 when it cannot be made, nothing
+                                                    stored)
     GET  /api/encounters/<id>/original[?view=1]     the download (a Word document's converted PDF; the Word file with
                                                     format=original), or the in-page view (inline)
     GET  /api/reports/<id>/download                 a stored export, exactly as stored
@@ -52,7 +56,7 @@ from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
 
 from . import audit, billing, bulk, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
-from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions
+from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions, specialty
 from .access import active_membership, scoped_encounter
 from .fable.document import STORAGE_TEXT
 from .storage import OriginalCorrupted
@@ -69,8 +73,11 @@ ROLE_REFUSED = 'Your role cannot do that.'
 NOT_SAVED = 'This change could not be saved. Reload the page and try again.'
 # The coding pipeline's refusals a member may read as they are (studio.jobs: fixed sentences); any other is NOT_SAVED.
 # Release 1 adds Lane 4's (D1): a closed practice's and a destroyed document's sentences. They are read by name, so this
-# module imports on a tree where studio.jobs does not define them yet; a name it does not define adds nothing.
-JOB_REFUSAL_NAMES = ('BUSY_MESSAGE', 'RETRY_NOTHING', 'RECONCILE_FIRST', 'CLOSED_MESSAGE', 'DESTROYED_MESSAGE')
+# module imports on a tree where studio.jobs does not define them yet; a name it does not define adds nothing. D572 adds
+# the specialty check's four: a person's choice only, Code it or Don't code it first, not coded, not waiting.
+JOB_REFUSAL_NAMES = ('BUSY_MESSAGE', 'RETRY_NOTHING', 'RECONCILE_FIRST', 'SPECIALTY_PRACTICE_ONLY',
+                     'SPECIALTY_CHOOSE_FIRST', 'NOT_CODED_MESSAGE', 'SPECIALTY_NOT_WAITING', 'CLOSED_MESSAGE',
+                     'DESTROYED_MESSAGE')
 
 
 def job_refusals() -> frozenset:
@@ -647,24 +654,38 @@ def retry(request, encounter_id):
 
 @require_POST
 @api_view
+def not_coded(request, encounter_id):
+    """D572: "Don't code it" for a document the specialty check stopped (studio.specialty.leave): final and never
+    charged - it moves no money, so it needs no billing guard. A member who may review asks; leave refuses anyone but a
+    person at the practice (an automated agent included), a document not waiting for the choice, a busy one and a
+    destroyed one (409, jobs' sentences). It answers the new state and reads no document."""
+    encounter, membership = scoped_encounter(request.user, encounter_id)
+    _require_reviewer(membership)
+    return JsonResponse({'state': specialty.leave(encounter, request.user)})
+
+
+@require_POST
+@api_view
 def create_report(request, encounter_id):
-    """{kind: draft|approved, fmt: pdf, round: the round number the page shows} -> 201 the export as the page lists it,
-    or 200 the stored copy when that report is still current (exports.create, release 1 C5: 400 for any format but the
-    PDF, the only one made since 2026-11-21; 409 when that round is not the latest; 503 when the PDF cannot be made,
-    nothing stored). Any member may (owner decision D8: viewers keep making reports), within the member's and the
-    practice's limits (429), which count only the reports actually made: a stored copy answered again counts toward
-    none (lead ruling 2026-11-24)."""
+    """{kind: draft|approved, fmt: pdf|xlsx, round: the round number the page shows} -> 201 the export as the page lists
+    it, or 200 the stored copy when that report is still current (exports.create, release 1 C5: 400 for any pair but a
+    draft or approved PDF and the approved Excel file, exports.makes, D437; 409 when that round is not the latest; 503
+    when the file cannot be made, nothing stored). Any member may (owner decision D8: viewers keep making reports),
+    within the member's and the practice's limits (429), which count each request that sets out to make a report - one
+    that then cannot be made (D-X-28), and one answered with the copy another request made while it waited for the
+    document's lock (exports.create), included - and never one answered from a copy current at its first look (lead
+    ruling 2026-11-24)."""
     data = _payload(request)
     encounter, _ = scoped_encounter(request.user, encounter_id)
     kind, fmt, round_number = data.get('kind'), data.get('fmt'), data.get('round')
-    if kind not in exports.KINDS or fmt not in exports.FORMATS:
+    if not exports.makes(kind, fmt):  # the one pair rule, so a draft spreadsheet is a 400, never create's ValueError
         raise ApiError(400, exports.FORMAT_REQUIRED)
     if type(round_number) is not int or round_number < 1:
         raise ApiError(400, exports.ROUND_REQUIRED)
 
     def charge():
-        """A report about to be made counts toward the member's and the practice's limits; a reused one never does
-        (exports.create calls this only on the made path)."""
+        """A request about to make a report counts toward the member's and the practice's limits; one answered from a
+        copy current at its first look never does (exports.create calls this only once that look found none)."""
         _limited(request, EXPORT_MEMBER_SCOPE, request.user.pk, settings.EXPORT_LIMIT_PER_MEMBER,
                  workspace_id=encounter.workspace_id)
         _limited(request, EXPORT_WORKSPACE_SCOPE, encounter.workspace_id, settings.EXPORT_LIMIT_PER_WORKSPACE,

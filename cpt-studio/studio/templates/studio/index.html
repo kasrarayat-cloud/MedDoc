@@ -58,7 +58,8 @@
         <a href="#workspace" data-nav="workspace"><svg aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
         <a href="#documents" data-nav="documents"><svg aria-hidden="true"><use href="#i-file"/></svg>Documents<span class="nav-count" id="documentsCount" hidden></span></a>
         <a href="#queue" data-nav="queue"><svg aria-hidden="true"><use href="#i-circle-check"/></svg>Review queue<span class="nav-count queue-count" id="queueCount" hidden></span></a>
-        <a href="#team" data-nav="team" id="teamNav" hidden><svg aria-hidden="true"><use href="#i-shield"/></svg>Team</a>
+        <a href="#team" data-nav="team" id="teamNav" hidden><svg aria-hidden="true"><use href="#i-shield"/></svg>Team</a>{% if dictation %}
+        <a href="/dictation/" id="dictationNav"><svg aria-hidden="true"><use href="#i-arrow"/></svg>Dictation Studio</a>{% endif %}
       </nav>
       <div class="sidebar-bottom">
         <a class="help-link" href="#how-it-works" data-nav="how-it-works"><svg aria-hidden="true"><use href="#i-help"/></svg>How it works</a>
@@ -114,7 +115,7 @@
   </dialog>
   <dialog id="exportDialog" class="dialog wide" aria-labelledby="exportTitle">
     <div class="dialog-header"><div><span class="eyebrow">EXPORT</span><h2 id="exportTitle">A clear record to take away.</h2></div><button type="button" class="icon-button" data-close aria-label="Close export"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <p class="dialog-copy">The PDF is the report for the doctor, made on the server from the saved codes and decisions: the draft report lists every code and what still needs a decision; the approved report lists approved codes only. Every report is marked as synthetic data, not for insurance claims.</p>
+    <p class="dialog-copy">The PDF is the report for the doctor, made on the server from the saved codes and decisions: the draft report lists every code and what still needs a decision; the approved report lists approved codes only, and also comes as an Excel file with the same lines. Every report is marked as synthetic data, not for insurance claims.</p>
     <div class="export-status" id="exportStatus" role="status"></div>
     <div id="exportOptions"></div>
     <p class="form-error" id="exportError" role="alert" hidden></p>

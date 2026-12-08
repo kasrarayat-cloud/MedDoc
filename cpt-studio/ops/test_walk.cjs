@@ -8,8 +8,8 @@
  * rounds 3 and 5: its own search with the rule's R1 overprint copies, R2 word edges with R2a numbers, R2b separate
  * drawings and R2c Han and hiragana, R3 format characters, the 22 shared examples of round 5, the notes N1-N4 character
  * for character; the viewer held to its reading - its page count, text layer, overprint flags both ways, marks in place,
- * pages drawn and seen, the last quote judged again after each redraw), the downloaded report (the physician PDF, the
- * only report made since 2026-11-21: read page by page, every page held to its synthetic line and status) and the
+ * pages drawn and seen, the last quote judged again after each redraw), the downloaded reports (the physician PDF, read
+ * page by page, every page held to its synthetic line and status; the approved report's Excel file, D437) and the
  * evidence's shape - synthetic values only; and the review dialog and every quote of the dev preview's documents and of
  * synthetic PDFs of every page shape driven through the page itself (ops/dev_preview_server.cjs's mock, in Chromium)
  * where Playwright is installed (CPT_VERIFY_PLAYWRIGHT), skipped where it is not. CPT_WALK_TEST_PORTS ('first-last')
@@ -1520,6 +1520,32 @@ test('the review dialog is driven through the page itself, in a browser', async 
     // what the page and the download did is held here
     const checks = Object.fromEntries(walk.exportChecks(download, enc, 'draft').map(item => [item.id, item.status]));
     assert.deepEqual([checks['export.draft'], checks['export.draft.request'], checks['export.draft.same_bytes']], ['pass', 'pass', 'pass']);
+    // the shipped page on a document with no approved line (X1-9, page-2): the draft group has no Excel button, and the
+    // approved group's is there and disabled
+    assert.equal(enc.readiness.approved, false);
+    assert.equal(checks['export.draft.options'], 'pass');
+    assert.deepEqual(download.options.map(group => group.map(item => `${item.kind} ${item.fmt}${item.disabled ? ' disabled' : ''}`)),
+      [['draft pdf'], ['approved pdf disabled', 'approved xlsx disabled']]);
+  });
+  // the whole dialog is read (the Excel lane's refutation round 2, page-2): an enabled Excel button drawn outside every
+  // group - here outside #exportOptions, which the page's drawing never rewrites - is read as a list of its own, and fails
+  await t.test('an Excel button anywhere else in the dialog is read, and a stray one fails the options check', async () => {
+    await page.goto(`${base}/#doc/${id}`, { waitUntil: 'domcontentloaded' });
+    await page.reload({ waitUntil: 'domcontentloaded' });  // a page of its own: the draft just made waits no more
+    await page.waitForFunction(count => document.querySelectorAll('ol#codesList > li.code-row').length === count, enc.codes.length, { timeout: 15000 });
+    await page.evaluate(() => {
+      const stray = Object.assign(document.createElement('button'), { type: 'button', className: 'button secondary export-xlsx', textContent: 'Download Excel' });
+      Object.assign(stray.dataset, { exportKind: 'approved', exportFmt: 'xlsx' });
+      document.querySelector('#exportDialog').append(stray);
+    });
+    const out = scratch();
+    const download = await walk.exportPdf(page, { base, out }, enc, 'draft', out);
+    assert.equal(download.status, 201);
+    assert.deepEqual(download.options.map(group => group.map(item => `${item.kind} ${item.fmt}${item.disabled ? ' disabled' : ''}`)),
+      [['draft pdf'], ['approved pdf disabled', 'approved xlsx disabled'], ['approved xlsx']]);
+    const checks = Object.fromEntries(walk.exportChecks(download, enc, 'draft').map(item => [item.id, item.status]));
+    assert.equal(checks['export.draft.options'], 'fail');
+    assert.deepEqual(walk.exportOptionsProblems(download.options, enc), ['2 Excel button(s), 1 of them the approved group\'s own, not the one']);
   });
   // the Undo of a decided line through the page (tests/fixtures/customer/encounter-reviewed.json): its request names the
   // decision the page shows, and the preview, as the server, accepts only that one
@@ -1533,6 +1559,24 @@ test('the review dialog is driven through the page itself, in a browser', async 
     const undone = await walk.undo(page, { base, session }, reviewed, decided);
     assert.equal(undone.status, 201);
     assert.deepEqual(walk.undoRequestProblems(undone.body, reviewed, decided), []);
+  });
+  // the approved report's Excel file through the export dialog (D437): the page's request, the server's name, the zip,
+  // the stored copy fetched again and the walk's own reader (encounter-reviewed.json: two lines approved, one rejected)
+  await t.test('the page\'s Excel download is read by the walk as it reads the server\'s', async () => {
+    const reviewedId = 'f6000000-0000-4000-8000-000000000001';
+    const reviewed = await (await page.request.get(`${base}/api/encounters/${reviewedId}`, { headers: walk.CLIENT_HEADERS })).json();
+    await page.goto(`${base}/#doc/${reviewedId}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(count => document.querySelectorAll('ol#codesList > li.code-row').length === count, reviewed.codes.length, { timeout: 15000 });
+    const out = scratch();
+    const made = await walk.exportXlsx(page, { base, out }, reviewed, out);
+    assert.equal(made.status, 201);
+    assert.deepEqual(walk.exportRequestProblems(made.body, reviewed, 'approved', 'xlsx'), []);
+    assert.match(made.filename, /^CPT-Studio-approved-r2-\d{8}T\d{6}\.xlsx$/);
+    assert.equal(fs.readFileSync(path.join(out, made.path)).subarray(0, 4).toString('latin1'), 'PK\x03\x04');
+    assert.deepEqual(made.problems, []);
+    assert.deepEqual(Object.fromEntries(walk.xlsxChecks(made, reviewed).map(item => [item.id, item.status])), {
+      'export.approved.xlsx': 'pass', 'export.approved.xlsx.request': 'pass', 'export.approved.xlsx.same_bytes': 'pass',
+      'export.approved.xlsx.read': 'pass' });
   });
 });
 
@@ -2002,6 +2046,226 @@ function freePort() {
   })();
 }
 
+// --- the approved report's Excel file (owner direction D437; EXCEL-SPEC X-11) ---------------------------------------
+
+// The in-test workbook is the preview's mock (ops/dev_preview_server.cjs previewWorkbook), built here from the fixed
+// synthetic words of an encounter: never a recorded file - a workbook kept in a .cjs would be a filled export committed
+// (C2-5). The Django suite runs the same reader on the writer's own bytes (tests/test_exports.py).
+function approvedEncounter() {
+  const approve = decision({ action: 'approve', by: 'Review agent', at: '2026-11-20T10:06:00Z', note: '' });
+  return encounter({ codes: [row('43239', 'ready', { line: 'L1', decision: approve, allowed_actions: ['revoke'] }),
+    row('45385', 'ready', { line: 'L2', decision: { ...approve, action: 'reject' }, allowed_actions: ['revoke'] }),
+    row('00811', 'needs_review', { line: 'L3', decision: approve, allowed_actions: ['revoke'] })],
+  readiness: { draft: true, approved: true, blockers: [] } });
+}
+
+// the workbook with its first sheet's XML changed by `change`, packed again (stored, or deflated with `deflate`); a change
+// that changes nothing throws, so a fault that was never planted can never pass as one the walk missed
+function repacked(bytes, change = null, deflate = false) {
+  const { storedZip } = require('./dev_preview_server.cjs');
+  const planted = text => {
+    if (change === null) return text;
+    const changed = change(text);
+    assert.notEqual(changed, text, 'the fault was not planted');
+    return changed;
+  };
+  const entries = [...walk.zipEntries(bytes)].map(([name, data]) => [name, name === 'xl/worksheets/sheet1.xml' ? Buffer.from(planted(data.toString('utf8')), 'utf8') : data]);
+  if (!deflate) return storedZip(entries);
+  const zlib = require('node:zlib');
+  const parts = [];
+  const directory = [];
+  let offset = 0;
+  for (const [name, data] of entries) {
+    const file = Buffer.from(name, 'utf8');
+    const packed = zlib.deflateRawSync(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(file.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(packed.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(file.length, 28);
+    central.writeUInt32LE(offset, 42);
+    parts.push(local, file, packed);
+    directory.push(central, file);
+    offset += 30 + file.length + packed.length;
+  }
+  const listing = Buffer.concat(directory);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(listing.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, listing, end]);
+}
+
+test('the walk reads an Excel download as the server lays it out, stored or deflated, and each fault fails its own check', () => {
+  const { previewWorkbook } = require('./dev_preview_server.cjs');
+  const enc = approvedEncounter();
+  const bytes = previewWorkbook(enc);
+  assert.equal(bytes.subarray(0, 4).toString('latin1'), 'PK\x03\x04');
+  assert.deepEqual(walk.xlsxProblems(bytes, enc), []);
+  assert.deepEqual(walk.xlsxProblems(repacked(bytes, null, true), enc), [], 'a deflated file reads too (node\'s zlib)');
+  const cells = walk.sheetCells(walk.zipEntries(bytes).get('xl/worksheets/sheet1.xml').toString('utf8'));
+  assert.deepEqual([cells.B5, cells.B6, cells.B7], ['43239', '00811', undefined], 'the approved codes from row 5, in order');
+  assert.deepEqual([...'ABCDEFGHIJKLMN'].map(letter => cells[`${letter}4`]), walk.XLSX_HEADERS);
+  assert.equal(cells.A8, AMA_LINE, 'the AMA line above the closing marker (release 3.1), as studio/ama.py writes it');
+  const sha = crypto.createHash('sha256').update(bytes).digest('hex');
+  const good = { kind: 'approved', fmt: 'xlsx', status: 201, filename: 'CPT-Studio-approved-r1-20261126T184000.xlsx',
+    suggested: 'CPT-Studio-approved-r1-20261126T184000.xlsx', body: { kind: 'approved', fmt: 'xlsx', round: 1 }, size: bytes.length,
+    sha256: sha, refetch: { status: 200, sha256: sha, size: bytes.length }, problems: walk.xlsxProblems(bytes, enc) };
+  const statuses = item => Object.fromEntries(walk.xlsxChecks(item, enc).map(each => [each.id, each.status]));
+  assert.deepEqual(statuses(good), { 'export.approved.xlsx': 'pass', 'export.approved.xlsx.request': 'pass',
+    'export.approved.xlsx.same_bytes': 'pass', 'export.approved.xlsx.read': 'pass' });
+  const read = changed => walk.xlsxProblems(changed, enc);
+  const faults = [
+    ['a draft body', { ...good, body: { kind: 'draft', fmt: 'xlsx', round: 1 } }, 'export.approved.xlsx.request'],
+    ['a PDF name', { ...good, filename: 'CPT-Studio-approved-r1-20261126T184000.pdf', suggested: 'CPT-Studio-approved-r1-20261126T184000.pdf' }, 'export.approved.xlsx'],
+    ['the preview\'s old name', { ...good, filename: 'cpt-studio-preview-approved.xlsx', suggested: 'cpt-studio-preview-approved.xlsx' }, 'export.approved.xlsx'],
+    ['a 409', { ...good, status: 409 }, 'export.approved.xlsx'],
+    ['bytes that are not a zip', { ...good, problems: read(Buffer.from('%PDF-1.7 not a workbook')) }, 'export.approved.xlsx.read'],
+    ['a zip cut short', { ...good, problems: read(bytes.subarray(0, bytes.length - 30)) }, 'export.approved.xlsx.read'],
+    ['a refetch that differs', { ...good, refetch: { status: 200, sha256: '0'.repeat(64), size: bytes.length } }, 'export.approved.xlsx.same_bytes'],
+    ['an f element', { ...good, problems: read(repacked(bytes, text => text.replace('<c r="B5" s="2"', '<c r="B5" s="2"><f>1+1</f></c><c r="C5" s="2"'))) }, 'export.approved.xlsx.read'],
+    ['the headers in row 3', { ...good, problems: read(repacked(bytes, text => text.replace('<row r="4">', '<row r="3">').replace(/r="([A-N])4"/g, 'r="$13"'))) }, 'export.approved.xlsx.read'],
+    ['a code missing from B', { ...good, problems: read(repacked(bytes, text => text.replace(/<c r="B6"[^]*?<\/c>/, ''))) }, 'export.approved.xlsx.read'],
+    ['a code out of order', { ...good, problems: read(repacked(bytes, text => text.replace('>43239<', '>00000<'))) }, 'export.approved.xlsx.read'],
+    ['no marker last', { ...good, problems: read(repacked(bytes, text => text.replace(/<row r="9">[^]*?<\/row>/, ''))) }, 'export.approved.xlsx.read'],
+    ['no AMA line above the marker', { ...good, problems: read(repacked(bytes, text => text.replace(/<row r="8">[^]*?<\/row>/, ''))) }, 'export.approved.xlsx.read'],
+    ['another year in the AMA line', { ...good, problems: read(repacked(bytes, text => text.replace(AMA_LINE, AMA_LINE.replace('2026', '2025')))) }, 'export.approved.xlsx.read'],
+    ['the option disabled', { kind: 'approved', fmt: 'xlsx', error: 'the Excel option is disabled' }, 'export.approved.xlsx'],
+  ];
+  for (const [what, item, failed] of faults) {
+    const got = statuses(item);
+    assert.equal(got[failed], 'fail', what);
+    assert.deepEqual(Object.entries(got).filter(([id, status]) => status === 'fail' && id !== failed), [], `${what}: only its own check fails`);
+  }
+  assert.match(read(repacked(bytes, text => text.replace('<row r="4">', '<row r="3">').replace(/r="([A-N])4"/g, 'r="$13"'))).join(), /row 3 holds a cell/);
+  assert.match(read(repacked(bytes, text => text.replace(/<row r="8">[^]*?<\/row>/, ''))).join(), /no AMA line above its closing marker/);
+  // release 3 (R3-17): the third sheet's approved diagnoses, codes in C from row 5, in the order the page lists them
+  const approve = { action: 'approve', by: 'Review agent', at: '2026-11-20T10:06:00Z', note: '' };
+  const withDx = { ...enc, diagnoses: [{ line: 'D1', code: 'K63.5', decision: approve }, { line: 'D2', code: 'Z12.11', decision: null },
+    { line: 'D3', code: 'K57.30', decision: approve }] };
+  const dxBytes = previewWorkbook(withDx);
+  assert.deepEqual(walk.xlsxProblems(dxBytes, withDx), []);
+  assert.deepEqual(walk.xlsxProblems(bytes, enc), [], 'none approved: the third sheet\'s sentence alone');
+  assert.match(walk.xlsxProblems(bytes, withDx).join(), /the third sheet lists \[\] from row 5, not the approved diagnoses \["K63\.5","K57\.30"\]/);
+  assert.match(walk.xlsxProblems(dxBytes, { ...withDx, diagnoses: withDx.diagnoses.slice().reverse() }).join(), /not the approved diagnoses \["K57\.30","K63\.5"\] in order/);
+  const { storedZip } = require('./dev_preview_server.cjs');
+  const noThird = storedZip([...walk.zipEntries(bytes)].filter(([name]) => name !== 'xl/worksheets/sheet3.xml'));
+  assert.match(walk.xlsxProblems(noThird, enc).join(), /no third sheet/);
+});
+
+test('the walk makes one Excel file a run: on the first document whose approved PDF passed, and none for five documents', () => {
+  const run = (documents, passed) => {
+    let made = false;
+    return passed.map(pdf => {
+      const why = walk.xlsxSkip(documents, made, pdf);
+      made = made || why === null;
+      return why;
+    });
+  };
+  assert.equal(walk.XLSX_MAX_DOCUMENTS, 4);  // two reports a document, and one more: 2 x 4 + 1 = 9 of the member's 10
+  const four = run(4, [false, true, true, true]);
+  assert.deepEqual(four.map(why => why === null), [false, true, false, false], 'one file, on the first document whose PDF passed');
+  assert.match(four[0], /approved PDF did not pass/);
+  assert.match(four[2], /once a run/);
+  for (const documents of [5, 12]) {
+    const many = run(documents, Array(documents).fill(true));
+    assert.ok(many.every(why => typeof why === 'string' && why.includes(`member's 10 reports in ten minutes`)), `${documents}: ${many[0]}`);
+  }
+  assert.equal(run(1, [true])[0], null);
+});
+
+test('X1-8 (phileak-2): a download is kept as one copy, moved inside --out, readable by its owner only, in folders of its owner only', async () => {
+  const out = scratch();
+  const before = process.umask(0o002);  // the host's: a file Chromium makes is 0664 under it
+  try {
+    const run = walk.privateFolder(path.join(out, 'run'));
+    const folder = walk.privateFolder(path.join(run, 'Synthetic EGD and colonoscopy reviewed'));
+    assert.deepEqual([run, folder].map(dir => fs.statSync(dir).mode & 0o777), [0o700, 0o700]);
+    fs.chmodSync(run, 0o775);  // an --out made earlier by someone else's umask is made private again
+    walk.privateFolder(run);
+    assert.equal(fs.statSync(run).mode & 0o777, 0o700);
+    const options = walk.browserOptions(run);
+    assert.deepEqual(options, { headless: true, downloadsPath: path.join(run, walk.BROWSER_DOWNLOADS) });
+    assert.equal(fs.statSync(options.downloadsPath).mode & 0o777, 0o700);
+    // the browser's own file, as Chromium leaves it: moved to its name, never copied, and made 0600
+    const browserCopy = path.join(options.downloadsPath, '375e0986-0baa-433b-ae5a-037c4639d3fc');
+    fs.writeFileSync(browserCopy, 'synthetic placeholder bytes, not a workbook', { mode: 0o664 });
+    fs.chmodSync(browserCopy, 0o664);
+    const kept = path.join(folder, 'f6000000-0000-4000-8000-000000000001-approved.xlsx');
+    await walk.keepDownload({ path: async () => browserCopy }, kept);
+    assert.equal(fs.existsSync(browserCopy), false, 'moved, never copied');
+    assert.deepEqual(fs.readdirSync(options.downloadsPath), []);
+    assert.equal(fs.readFileSync(kept, 'utf8'), 'synthetic placeholder bytes, not a workbook');
+    assert.equal(fs.statSync(kept).mode & 0o777, 0o600);
+  } finally {
+    process.umask(before);
+  }
+  // main launches the browser so, makes --out and each document's folder so, and keeps both downloads so
+  const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
+  assert.match(source, /\n  privateFolder\(opts\.out\);\n/);
+  assert.match(source, /chromium\.launch\(browserOptions\(opts\.out\)\)/);
+  assert.equal((source.match(/ctx\.docDir = privateFolder\(path\.join\(opts\.out, 'documents', safeName\(doc\.title\)\)\);/g) || []).length, 1);
+  assert.equal((source.match(/ctx\.docDir = /g) || []).length, 1, 'one place makes a document\'s folder (X3-6)');
+  assert.equal((source.match(/await keepDownload\(download, file\);/g) || []).length, 2);
+  assert.equal((source.match(/saveAs\(/g) || []).length, 0, 'no download is copied out of the browser');
+});
+
+test('X1-8 (phileak-2): in a browser launched as main launches it, each download is one file, inside --out, at 0600, with no copy left in Playwright\'s own folder', async t => {
+  if (!fs.existsSync(path.join(walk.PLAYWRIGHT, 'package.json'))) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { chromium } = require(walk.PLAYWRIGHT);
+  const port = await freePort();
+  const server = childProcess.spawn(process.execPath, [path.join(__dirname, 'dev_preview_server.cjs'), `--port=${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => server.kill('SIGTERM'));
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the preview server did not start')), 15000);
+    server.stdout.on('data', chunk => { if (String(chunk).includes('CPT Studio dev preview')) { clearTimeout(timer); resolve(); } });
+    server.once('exit', code => reject(new Error(`the preview server exited ${code}`)));
+  });
+  const base = `http://127.0.0.1:${port}`;
+  const out = walk.privateFolder(path.join(scratch(), 'out'));
+  const artifacts = () => new Set(fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('playwright-artifacts-')));
+  const earlier = artifacts();
+  const browser = await chromium.launch(walk.browserOptions(out));
+  t.after(() => browser.close());
+  const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const reviewedId = 'f6000000-0000-4000-8000-000000000001';  // tests/fixtures/customer/encounter-reviewed.json
+  const reviewed = await (await page.request.get(`${base}/api/encounters/${reviewedId}`, { headers: walk.CLIENT_HEADERS })).json();
+  await page.goto(`${base}/#doc/${reviewedId}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(count => document.querySelectorAll('ol#codesList > li.code-row').length === count, reviewed.codes.length, { timeout: 15000 });
+  const docDir = walk.privateFolder(path.join(out, 'Synthetic EGD and colonoscopy reviewed'));
+  const pdf = await walk.exportPdf(page, { base, out }, reviewed, 'approved', docDir);
+  const xlsx = await walk.exportXlsx(page, { base, out }, reviewed, docDir);
+  assert.deepEqual([pdf.status, xlsx.status], [201, 201]);
+  const everyFile = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => (entry.isDirectory()
+    ? everyFile(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
+  const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  for (const made of [pdf, xlsx]) {
+    const file = path.join(out, made.path);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600, `${made.path}: readable by its owner only`);
+    assert.deepEqual(everyFile(out).filter(item => digest(item) === made.sha256), [file], `${made.path}: one copy in --out`);
+  }
+  assert.deepEqual(fs.readdirSync(path.join(out, walk.BROWSER_DOWNLOADS)), [], 'the browser\'s copies were moved, not copied');
+  // while the browser is still open, the folder Playwright made for this launch holds neither file
+  const mine = [...artifacts()].filter(name => !earlier.has(name)).map(name => path.join(os.tmpdir(), name));
+  const held = mine.flatMap(dir => (fs.existsSync(dir) ? everyFile(dir) : [])).filter(item => [pdf.sha256, xlsx.sha256].includes(digest(item)));
+  assert.deepEqual(held, [], 'a copy outside --out');
+  await context.close();
+});
+
 test('the readers that run in the page are self-contained functions', () => {
   for (const reader of [walk.readEncounterDom, walk.collectDomStrings, walk.readViewer, walk.readPdfPage, walk.readTextFrame, walk.canvasBlocks,
     walk.seenGeometry, walk.scrollViewerTo, walk.fetchView, walk.pageScale, libraryReading,
@@ -2152,7 +2416,7 @@ test('the CSRF cookie is read by the name the server set: __Host- over https, or
   assert.equal(walk.servedCsrfName(jar(), 'http://127.0.0.1:8000'), 'cptstudio_csrf');
 });
 
-// The physician PDF report - the only report CPT Studio makes (owner direction 2026-11-21) - as exportPdf reads it
+// The physician PDF report (owner direction 2026-11-21; the Excel file is exportXlsx's) as exportPdf reads it
 // (readDocument, then pdfPageLines, each page's lines joined): every page opens with the running header the server's
 // report draws, its status and the synthetic line, then the page's own lines. The pages and their wording are the
 // server's: this file's encounter (its first line approved) made through the API as a draft and an approved report and
@@ -2183,13 +2447,20 @@ const APPROVED_PAGES = reportPages('approved', [
     '“Cold forceps biopsies were taken from the antrum.”', 'Page 1', 'Reason: EGD with biopsy is documented.', 'REVIEW SCOPE',
     'Report format   PDF · cpt-studio-customer-export@3', 'A record of saved approvals.']]);
 
+// The export dialog's options as exportPdf reads them, each .export-group's buttons, as the page draws them for a document
+// with (`approved`) or without an approved line: the draft group its PDF, the approved group its PDF and its Excel file.
+function drawnOptions(approved) {
+  return [[{ kind: 'draft', fmt: 'pdf', xlsx: false, disabled: false }],
+    [{ kind: 'approved', fmt: 'pdf', xlsx: false, disabled: !approved }, { kind: 'approved', fmt: 'xlsx', xlsx: true, disabled: !approved }]];
+}
+
 // A report of ``kind`` as exportPdf gives it: made (201), saved as a .pdf, posted for round 1, the same bytes fetched
-// again, and read as ``pages``.
+// again, read as ``pages``, and the dialog's options as drawn for encounter()'s readiness (no approved line).
 function downloaded(kind, pages) {
   const filename = `CPT-Studio-${kind}-r1-20261120T100600.pdf`;
   return { kind, fmt: 'pdf', status: 201, filename, suggested: filename, size: 57686, sha256: 'a'.repeat(64),
     refetch: { status: 200, sha256: 'a'.repeat(64), size: 57686 }, body: { kind, fmt: 'pdf', round: 1 },
-    pages, text: pages.join('\n'), read_error: null };
+    pages, text: pages.join('\n'), read_error: null, options: drawnOptions(false) };
 }
 
 test('an export is a .pdf read page by page, every page marked synthetic with its status, the same bytes twice, naming its codes', () => {
@@ -2198,7 +2469,7 @@ test('an export is a .pdf read page by page, every page marked synthetic with it
   const item = downloaded('approved', APPROVED_PAGES);
   assert.deepEqual(failed(walk.exportChecks(item, enc, 'approved')), []);
   assert.deepEqual(failed(walk.exportChecks(downloaded('draft', DRAFT_PAGES), enc, 'draft')), []);
-  // the page's request names the kind, the format - the PDF, the only one made - and the round shown (FIX-SPEC-2 section 5)
+  // the page's request names the kind, the format - the PDF here - and the round shown (FIX-SPEC-2 section 5)
   for (const body of [{ kind: 'approved', fmt: 'pdf' }, { kind: 'approved', fmt: 'pdf', round: 2 }, { kind: 'approved', fmt: 'pdf', round: '1' },
     { kind: 'draft', fmt: 'pdf', round: 1 }, { kind: 'approved', fmt: 'txt', round: 1 }, { kind: 'approved', fmt: 'csv', round: 1 }, null]) {
     assert.deepEqual(failed(walk.exportChecks({ ...item, body }, enc, 'approved')), ['export.approved.request'], JSON.stringify(body));
@@ -2259,6 +2530,92 @@ test('release 3.1 (R4-7; its refutation, regress-2): every page of a report carr
   assert.throws(() => require('./ama_line.cjs').readAmaLine(__filename), /AMA_LINE is not one plain string literal on one line/);
 });
 
+test('X2-7 (round 2, page-3): every document\'s folder is a child of --out\'s own documents folder (X3-6) - a --docs file named \'...pdf\' (its title \'..\') or \'..pdf\' (\'.\') among them - so no download lands outside --out and --out\'s parent keeps its mode', () => {
+  const dir = scratch();
+  const docs = path.join(dir, 'docs');
+  fs.mkdirSync(docs);
+  const names = ['...pdf', '...txt', '...docx', '..pdf', '....pdf', '..x.pdf', 'Synthetic control.txt'];
+  for (const name of names) fs.writeFileSync(path.join(docs, name), 'synthetic placeholder, not a document\n');
+  const out = path.join(dir, 'walk-out');
+  fs.mkdirSync(out);
+  fs.chmodSync(dir, 0o755);
+  walk.privateFolder(out);
+  const documents = walk.documentsOf(docs, { serviceDate: '2026-11-20', insurance: 'commercial' });
+  assert.deepEqual(documents.map(doc => doc.title).sort(), ['.', '..', '..', '..', '...', '..x', 'Synthetic control']);
+  for (const doc of documents) {
+    const folder = walk.privateFolder(path.join(out, 'documents', walk.safeName(doc.title)));  // as main makes it (pinned above)
+    assert.equal(path.dirname(folder), path.join(out, 'documents'), doc.name);
+    assert.ok(![out, dir, path.join(out, 'documents')].includes(path.resolve(folder)), doc.name);
+  }
+  assert.equal(fs.statSync(path.join(out, 'documents')).mode & 0o777, 0o700, 'the documents folder is its owner\'s only');
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o755, '--out\'s parent keeps its mode');
+  // the rule, whatever a name: '.' and '..' are the only names that leave the folder, and neither is ever given
+  for (const name of ['', '.', '..', '...', '..x', 'x..', '. .', '/', '../x', 'a/../..', '.'.repeat(81), 'Müller ..']) {
+    const safe = walk.safeName(name);
+    assert.ok(!['.', '..'].includes(safe) && !safe.includes('/') && safe.length > 0, JSON.stringify(name));
+  }
+  assert.deepEqual(['.', '..', '...', '..x'].map(walk.safeName), ['document', 'document', '...', '..x']);
+});
+
+test('X3-6 (round 3, file-2): a --docs document named as one of the run\'s own names - STOP, evidence.json, browser-downloads, documents - keeps its folder under --out\'s documents folder, so it stops no run, leaves the evidence writable and shares no folder with the browser', () => {
+  const dir = scratch();
+  const docs = path.join(dir, 'docs');
+  fs.mkdirSync(docs);
+  const names = ['STOP.txt', 'STOP.pdf', 'evidence.json.txt', 'evidence.json.pdf', 'browser-downloads.pdf', 'documents.txt', 'Synthetic control.txt'];
+  for (const name of names) fs.writeFileSync(path.join(docs, name), 'synthetic placeholder, not a document\n');
+  const out = walk.privateFolder(path.join(dir, 'walk-out'));
+  const downloads = walk.browserOptions(out).downloadsPath;
+  const documents = walk.documentsOf(docs, { serviceDate: '2026-11-20', insurance: 'commercial' });
+  assert.deepEqual(documents.map(doc => doc.title).sort(),
+    ['STOP', 'STOP', 'Synthetic control', 'browser-downloads', 'documents', 'evidence.json', 'evidence.json']);
+  const folders = documents.map(doc => walk.privateFolder(path.join(out, 'documents', walk.safeName(doc.title))));  // as main makes it (pinned above)
+  // the control: the same names made where the walk made them before X3-6 are the run's own names, and collide
+  const control = walk.privateFolder(path.join(dir, 'before-x3-6'));
+  for (const doc of documents) walk.privateFolder(path.join(control, walk.safeName(doc.title)));
+  assert.equal(walk.stopRequested(control), true, 'the control: a folder named STOP in --out reads as the STOP file');
+  assert.throws(() => walk.writeEvidence(path.join(control, 'evidence.json'), { schema: walk.EVIDENCE_SCHEMA }), { code: 'EISDIR' }, 'the control');
+  // under --out's documents folder: no STOP, the evidence written, the browser's folder its own
+  assert.equal(walk.stopRequested(out), false, 'no document\'s folder reads as the STOP file');
+  walk.writeEvidence(path.join(out, 'evidence.json'), { schema: walk.EVIDENCE_SCHEMA });
+  assert.ok(fs.statSync(path.join(out, 'evidence.json')).isFile(), 'the evidence is a file');
+  assert.deepEqual(fs.readdirSync(downloads), [], 'no document\'s folder is the browser\'s');
+  assert.deepEqual(fs.readdirSync(out).sort(), ['browser-downloads', 'documents', 'evidence.json']);
+  for (const folder of folders) assert.equal(path.dirname(folder), path.join(out, 'documents'), folder);
+  assert.deepEqual(fs.readdirSync(path.join(out, 'documents')).sort(), ['STOP', 'Synthetic_control', 'browser-downloads', 'documents', 'evidence.json']);
+});
+
+test('X1-9 (page-2): the walk reads the export dialog on every export - the draft group has no Excel button, and without an approved line the Excel button is there and disabled', () => {
+  const none = encounter();
+  const some = encounter({ readiness: { draft: true, approved: true, blockers: [] } });
+  assert.deepEqual(walk.exportOptionsProblems(drawnOptions(false), none), []);
+  assert.deepEqual(walk.exportOptionsProblems(drawnOptions(true), some), []);
+  assert.deepEqual(walk.exportOptionsProblems([...drawnOptions(false), []], none), [], 'the earlier downloads\' group holds no button');
+  const excel = (kind, disabled) => ({ kind, fmt: 'xlsx', xlsx: true, disabled });
+  const [draft, approved] = drawnOptions(false);
+  const planted = {
+    'an Excel button in the draft group': [[...draft, excel('approved', true)], approved],
+    'a draft Excel button': [[...draft, excel('draft', true)], approved],
+    'the Excel button enabled without an approved line': [draft, [approved[0], excel('approved', false)]],
+    'no Excel button': [draft, [approved[0]]],
+    'two Excel buttons': [draft, [...approved, excel('approved', true)]],
+    'an Excel button without its class': [draft, [approved[0], { ...excel('approved', true), xlsx: false }]],
+    'the Excel button outside the approved group': [draft, [approved[0]], [excel('approved', true)]],
+  };
+  for (const [label, groups] of Object.entries(planted)) {
+    assert.notEqual(walk.exportOptionsProblems(groups, none).length, 0, label);
+  }
+  assert.match(walk.exportOptionsProblems(planted['an Excel button in the draft group'], none).join(), /draft group has an Excel button/);
+  assert.match(walk.exportOptionsProblems(planted['the Excel button enabled without an approved line'], none).join(), /enabled on a document without an approved line/);
+  assert.deepEqual(walk.exportOptionsProblems(drawnOptions(true), none), ['the Excel button is enabled on a document without an approved line']);
+  assert.deepEqual(walk.exportOptionsProblems(undefined, none), ['the dialog\'s options were not read']);
+  // its check runs on every PDF export: a draft's on a document with no approval too
+  const enc = encounter();
+  const checks = items => Object.fromEntries(walk.exportChecks(items, enc, 'draft').map(item => [item.id, item.status]));
+  assert.equal(checks(downloaded('draft', DRAFT_PAGES))['export.draft.options'], 'pass');
+  assert.equal(checks({ ...downloaded('draft', DRAFT_PAGES), options: planted['the Excel button enabled without an approved line'] })['export.draft.options'], 'fail');
+  assert.equal(checks({ ...downloaded('draft', DRAFT_PAGES), options: undefined })['export.draft.options'], 'fail');
+});
+
 test('a downloaded PDF is read as each page\'s lines, held to the status and synthetic words the server\'s report draws', async () => {
   // pdfPageLines: an item the library marks as ending its line ends it, any other is joined to the next by a space; a
   // last line is kept unless it is blank; a reading with no pages (one the library refused) has no lines
@@ -2310,7 +2667,8 @@ test('the walk names the current customer build and refuses to upload unless pai
   assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-04' });
   const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
   assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-04' };"));
-  assert.ok(source.includes('chromium.launch({ headless: true })'));
+  assert.ok(source.includes('chromium.launch(browserOptions(opts.out))'));  // headless, its downloads inside --out (X1-8)
+  assert.equal(walk.browserOptions(scratch()).headless, true);
   const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.' };
   assert.deepEqual(walk.sessionProblems(session, { allowLiveProvider: true }), []);
   assert.match(walk.sessionProblems(session, { allowLiveProvider: false }).join(), /--allow-live-provider/);
@@ -5499,4 +5857,18 @@ test('release 4 (round 4, RL-r4-0-3): in a browser, page.errors fails a page who
   const scoped = await open('\'use strict\';\n{\n  const SLOTS = [\'uploadPrice\'];\n  window.billingRan = SLOTS.length === 1;\n}\n');
   assert.deepEqual(walk.pageErrorChecks(scoped.errors).map(item => item.status), ['pass']);
   assert.deepEqual(await scoped.page.evaluate(() => [window.appRan === true, window.billingRan === true]), [true, true]);
+});
+
+test('D558: --workspace names a vein or a weight-loss workspace exactly, its parentheses and spaces as they are', () => {
+  for (const name of ['Vascular surgery (vein)', 'Bariatrics (weight loss)']) {
+    const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.',
+      workspace: { id: 'w1', name, specialty: name } };
+    assert.equal(walk.parseArgs([...REQUIRED, '--workspace', name]).workspace, name);
+    assert.equal(walk.parseArgs([...REQUIRED, `--workspace=${name}`]).workspace, name);
+    assert.deepEqual(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name }), []);
+    assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: 'Gastroenterology' }).join(),
+      new RegExp(`signed in to the workspace "${name.replace(/[()]/g, '\\$&')}", not "Gastroenterology"`));
+    assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name.toLowerCase() }).join(),
+      /signed in to the workspace/, 'compared exactly, as provisioning stores a name');
+  }
 });

@@ -167,6 +167,15 @@ BILLING_REVISIONS = set()
 
 def _guarded_has_billing(revision):
     return revision in BILLING_REVISIONS
+# Dictation Studio (DS-8): has_dictation reads a revision's tree as has_disposal does; under the guard every revision has
+# Dictation unless a test puts it in PRE_DICTATION_REVISIONS (ops/test_install_dictation_records.py tests the real one,
+# REAL_HAS_DICTATION, and the dispose refusal it serves).
+REAL_HAS_DICTATION = install.has_dictation
+PRE_DICTATION_REVISIONS = set()
+
+
+def _guarded_has_dictation(revision):
+    return revision not in PRE_DICTATION_REVISIONS
 
 
 # Release 1 (A13): main() appends the phase's one-shot journal to the host's /var/log/cpt-studio through a root helper
@@ -204,7 +213,7 @@ def guard_host():
                                    has_health_digest=_guarded_has_health_digest,
                                    has_session_policy=_guarded_has_session_policy,
                                    has_disposal=_guarded_has_disposal, disposal_counts=_guarded_disposal_counts,
-                                   has_billing=_guarded_has_billing),
+                                   has_billing=_guarded_has_billing, has_dictation=_guarded_has_dictation),
                mock.patch.dict(os.environ, {'RULED_ACT_MAX_SECS': str(
                    2 * install.STOP_SECONDS['worker'] + install.WORKER_PHASE_MARGIN)})]
     for patcher in patches:
@@ -711,10 +720,11 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(self.parse('--phase', 'preflight').phase, 'preflight')
         # release 4 (round 1 of lane RL, RL-r1-0-4): app names billing's mode as it names the coder's
         args = self.parse('--phase', 'app', '--coding-mode', 'live', '--authorization-ref',
-                          'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md', '--billing', 'enforce')
+                          'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md', '--billing', 'enforce',
+                          '--speech-mode', 'disabled', '--note-mode', 'disabled')  # release 4.2 (D682): Dictation's modes always named
         self.assertEqual((args.coding_mode, args.provider_mode, args.billing), ('live', None, 'enforce'))
-        self.assertEqual(self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off').coding_mode,
-                         'disabled')
+        self.assertEqual(self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off',
+                                    '--speech-mode', 'disabled', '--note-mode', 'disabled').coding_mode, 'disabled')
         # release 1 (A8): the previous pair's Corti is started disabled (live is refused: no BAA), its coder as given
         args = self.parse('--phase', 'switch-back', '--provider-mode', 'disabled', '--coding-mode', 'live',
                           '--authorization-ref', 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md')
@@ -734,25 +744,29 @@ class ArgumentTests(unittest.TestCase):
         # release 4 (round 2 of lane RL, RL-r2-0-0): every app line below names --billing, so only its own guard can
         # refuse it - without it, RL-r1-0-4's '--phase app needs an explicit --billing' refused each line whatever its
         # own guard did, and these pins (exit 2 only) passed with any of those guards removed
-        self.refused('--phase', 'app', '--pfs-zip', '/x/a.zip', '--coding-mode', 'disabled', '--billing', 'off')
+        self.refused('--phase', 'app', '--pfs-zip', '/x/a.zip', '--coding-mode', 'disabled', '--billing', 'off',
+                     '--speech-mode', 'disabled', '--note-mode', 'disabled')  # release 4.2 (D682): so is Dictation's new requirement, for the same reason
         self.refused('--phase', 'reference', '--pfs-zip', '/x/a.zip')
         zips = ('--pfs-zip', '/x/a.zip', '--mue-zip', '/x/b.zip', '--pfs-retrieved-at', '2026-10-23T20:59:00Z')
         self.refused('--phase', 'reference', *zips)
         for moment in ('2026-10-23T20:59:00', 'yesterday', '2999-01-01T00:00:00Z'):
             self.refused('--phase', 'reference', *zips, '--mue-retrieved-at', moment)
-        self.refused('--phase', 'app', '--billing', 'off')  # the coding mode is always explicit
-        self.refused('--phase', 'app', '--coding-mode', 'live', '--billing', 'off')  # live needs the recorded authority
-        self.refused('--phase', 'app', '--coding-mode', 'replay', '--billing', 'off')  # never a pair replaying
+        # release 4.2 (D682): each line names Dictation's two modes too, so each is refused by its own guard
+        dictation = ('--speech-mode', 'disabled', '--note-mode', 'disabled')
+        self.refused('--phase', 'app', '--billing', 'off', *dictation)  # the coding mode is always explicit
+        self.refused('--phase', 'app', '--coding-mode', 'live', '--billing', 'off', *dictation)  # needs the authority
+        self.refused('--phase', 'app', '--coding-mode', 'replay', '--billing', 'off', *dictation)  # never replaying
         self.refused('--phase', 'app', '--coding-mode', 'disabled', '--authorization-ref', 'docs/x.md',
-                     '--billing', 'off')
+                     '--billing', 'off', *dictation)
         # the Fable coding build has no Corti: --provider-mode is a switch-back's, for the previous pair
-        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--provider-mode', 'disabled', '--billing', 'off')
+        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--provider-mode', 'disabled', '--billing', 'off',
+                     *dictation)
         self.refused('--phase', 'switch-back')
         self.refused('--phase', 'switch-back', '--provider-mode', 'live')
         # the reference is a relative repository path, held by its own sentence on an app line and a switch-back's
         # (round 2 of lane RL, RL-r2-0-0: no test anywhere held it)
         for reference in ('../outside.md', '/etc/passwd', 'docs/../../x', 'docs/x.md; rm -rf /', 'a' * 201):
-            for line in (('--phase', 'app', '--coding-mode', 'live', '--billing', 'off'),
+            for line in (('--phase', 'app', '--coding-mode', 'live', '--billing', 'off', '--speech-mode', 'disabled', '--note-mode', 'disabled'),
                          ('--phase', 'switch-back', '--provider-mode', 'disabled', '--coding-mode', 'live')):
                 with self.subTest(reference=reference, phase=line[1]):
                     self.assertIn('--authorization-ref must be a relative repository path',
@@ -1567,6 +1581,22 @@ class AcmeAndVolumeHelperTests(TemporaryDirectoryTest):
         self.assertIn('error', run_body(install.H_FILES_VOLUME, {'uid': install.APP_UID, 'sha256': '0' * 64},
                                         mapping, fake))
 
+    def test_a_copy_s_leftover_new_file_is_removed_and_the_copy_made(self):
+        # release 4.1 (the refutation's INST-9): a copy stopped between its .new and its link left the .new; the next
+        # run removes it - it is never read, the final name made only by linking a whole copy - and copies, where it
+        # failed on O_EXCL every time before
+        files, source = self.tmp / 'files', self.tmp / 'source.zip'
+        files.mkdir()
+        source.write_bytes(b'PK synthetic zip bytes')
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        (files / 'reference').mkdir()
+        (files / 'reference' / f'{digest}.zip.new').write_bytes(b'PK synth')  # a part written, then the stop
+        mapping = {"'/files'": repr(str(files)), "'/in/source.zip'": repr(str(source))}
+        self.assertEqual(run_body(install.H_FILES_VOLUME, {'uid': install.APP_UID, 'sha256': digest}, mapping,
+                                  FakeOwnership()), {'copied': True, 'removed_leftover': True})
+        self.assertEqual((files / 'reference' / f'{digest}.zip').read_bytes(), source.read_bytes())
+        self.assertFalse((files / 'reference' / f'{digest}.zip.new').exists())
+
 
 # --- helper runner, probes and phase refusals ----------------------------------------
 
@@ -2057,8 +2087,9 @@ class PhaseRefusalTests(TemporaryDirectoryTest):
         coder = {'exists': True, 'kind': 'file', 'uid': install.APP_UID, 'gid': install.APP_UID, 'mode': '0o400'}
         # credentials, then migrate, then the read of the queue for stages this revision cannot run (refutation r1),
         # design v2's two reads before the switch (FINAL-V2 6.2's v1 rows; amendment 1, 9.5's counts), then, once the
-        # pair is replaced, the recompute of the stored list states (refutation p1, migrate-2)
-        for loads, expected_commands in ((False, 1), (True, 6)):
+        # pair is replaced, the recompute of the stored list states (refutation p1, migrate-2), then Dictation Studio's
+        # grants block (V1-D-11: recorded, never a refusal; this stand-in answers it with no answer line)
+        for loads, expected_commands in ((False, 1), (True, 7)):
             commands = []
 
             def fake_oneshot(image_id, command, env, **kwargs):
@@ -2332,6 +2363,77 @@ class SpecialtyProvisionTests(TemporaryDirectoryTest):
         # ran it (C3)
         self.assertIn('--require-password-change', commands[0])
         self.assertIn('--by=Ada Lovelace', commands[0])
+
+    def test_vein_and_bariatrics_are_specialties_the_installer_provisions_as_the_others(self):
+        # owner direction 2026-12-03 (D558): each its own workspace, named after it unless --workspace-name says
+        # otherwise, its own pair of credentials files, and a review agent only when --agent-username names one
+        by = ('--by', 'Ada Lovelace')
+        for slug, name, owner, agent in (('vascular-surgery-vein', 'Vascular surgery (vein)', 'owner-vein',
+                                          'review-agent-vein'),
+                                         ('bariatrics-weight-loss', 'Bariatrics (weight loss)', 'owner-bariatrics',
+                                          'review-agent-bariatrics')):
+            with self.subTest(specialty=slug):
+                self.assertEqual(install.SPECIALTY_NAMES[slug], name)
+                args = self.parse('--phase', 'provision', '--owner-username', owner, '--agent-username', agent,
+                                  '--specialty', slug, *by)
+                self.assertEqual((args.specialty, args.workspace_name, args.owner_username, args.agent_username),
+                                 (slug, name, owner, agent))
+                self.assertEqual(self.parse('--phase', 'provision', '--owner-username', owner, '--specialty', slug,
+                                            *by).agent_username, None)
+                # the specialty's own name passes the installer's name rule when it is given explicitly
+                self.assertEqual(self.parse('--phase', 'provision', '--owner-username', owner, '--specialty', slug,
+                                            '--workspace-name', name, *by).workspace_name, name)
+                self.assertEqual(install.credentials_files(slug),
+                                 (f'initial-credentials-{slug}.json',
+                                  Path(f'/home/claude/.cpt-studio/agent-credentials-{slug}.json')))
+        self.refused('--phase', 'provision', '--owner-username', 'owner-vein', '--specialty', 'vascular-surgery', *by)
+        self.refused('--phase', 'provision', '--owner-username', 'owner-vein', '--specialty', 'Vascular surgery (vein)',
+                     *by)
+
+    def test_a_vein_provision_writes_only_its_own_files_and_names_its_specialty(self):
+        home = self.tmp / 'home'
+        home.mkdir(mode=0o700)
+        args = SimpleNamespace(phase='provision', revision=REVISION, receipts=str(self.tmp), reset_passwords=None,
+                               owner_username='owner-vein', agent_username='review-agent-vein',
+                               owner_display_name='', agent_display_name='CPT Studio review agent',
+                               workspace_name='Vascular surgery (vein)', specialty='vascular-surgery-vein',
+                               by='Ada Lovelace')
+        ctx = install.Context(args, self.tmp)
+        finals, commands = [], []
+
+        def fake_root_file(op, **params):
+            finals.append((op, params.get('final')))
+            return {'final_exists': False, 'staged_exists': False} if op == 'state' else {}
+
+        def fake_oneshot(image_id, command, env, **kwargs):
+            commands.append(command)
+            out = 'created human account owner-vein (owner)\ncreated agent account review-agent-vein (reviewer)\n'
+            return SimpleNamespace(returncode=0, stdout=out.encode(), stderr=b'')
+        for neighbour in ('agent-credentials.json', 'agent-credentials-neurosurgery.json',
+                          'agent-credentials-bariatrics-weight-loss.json'):
+            (home / neighbour).write_text('{"kept": true}', encoding='utf-8')
+        with mock.patch.object(install, 'installed_image', return_value='sha256:' + 'c' * 64), \
+                mock.patch.object(install, 'require_db'), \
+                mock.patch.object(install, 'read_protected_env', return_value=b''), \
+                mock.patch.object(install, 'AGENT_CREDENTIALS', home / 'agent-credentials.json'), \
+                mock.patch.object(install, 'root_file', fake_root_file), \
+                mock.patch.object(install, 'oneshot', fake_oneshot), \
+                mock.patch.object(install, 'app_script', side_effect=no_grants):
+            outcome = install.phase_provision(ctx)
+        self.assertEqual({final for _, final in finals}, {'initial-credentials-vascular-surgery-vein.json'})
+        self.assertEqual([op for op, _ in finals], ['state', 'stage', 'commit'])
+        self.assertEqual(commands[0][:4], ['manage', 'provision', '--specialty', 'vascular-surgery-vein'])
+        # the name is one '--option=value' item, its parentheses and spaces as they are (no shell between)
+        self.assertIn('--workspace-name=Vascular surgery (vein)', commands[0])
+        self.assertIn('--require-password-change', commands[0])
+        self.assertIn('--by=Ada Lovelace', commands[0])
+        self.assertTrue((home / 'agent-credentials-vascular-surgery-vein.json').exists())
+        for neighbour in ('agent-credentials.json', 'agent-credentials-neurosurgery.json',
+                          'agent-credentials-bariatrics-weight-loss.json'):
+            self.assertEqual((home / neighbour).read_text(encoding='utf-8'), '{"kept": true}')  # never touched
+        self.assertEqual((outcome['specialty'], outcome['accounts']),
+                         ('vascular-surgery-vein', {'owner-vein': 'created', 'review-agent-vein': 'created'}))
+        self.assertTrue(outcome['root_credentials'].endswith('/initial-credentials-vascular-surgery-vein.json'))
 
     def test_an_operator_account_is_never_a_practices_owner_or_agent_and_its_password_never_written(self):
         # refutation, installer lens A-4: platform-operator was accepted as --owner-username, and its new password

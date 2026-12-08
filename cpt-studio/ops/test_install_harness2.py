@@ -45,6 +45,10 @@ NEW_NOTE = ('CPT codes are copyright the American Medical Association; descripto
 MIGRATION_0008 = '0008_harness2_exchanges_tools_confirmations'
 # Release 4 (lane S0's contract, section M; lane BC's migration, lane RL's entry): billing's tables, new tables only
 MIGRATION_0029 = '0029_r4_billing'
+# D572 (its build specification 2.3): the specialty check's two migrations after 0029, each adding one nullable column to
+# one table - with the one reason the installer's gate reads for each (tests/test_specialty_migrations.py pins their shape)
+D572_MIGRATIONS = {'0030_workspace_added_specialties': 'workspace.added_specialties: nullable',
+                   '0031_codinground_specialty_check': 'codinground.specialty_check: nullable'}
 BILLING_MODELS = ('BillingAccount', 'BillableDocument', 'LedgerEntry', 'MonthlyBill', 'FundsRequest')
 NEW_TABLE = ': a new table no older revision reads'
 ON_A_NEW_TABLE = ('a constraint on a table this migration creates', 'an index (writes are not refused)')
@@ -497,7 +501,12 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0028_r3_run_lookups',
                                                                 # release 4: lane BC's 0029, once it is on the
                                                                 # branch (ReleaseFourBillingMigrationTests)
-                                                                *([MIGRATION_0029] if (APP_ROOT / 'studio' / 'migrations' / f'{MIGRATION_0029}.py').is_file() else [])])
+                                                                *([MIGRATION_0029] if (APP_ROOT / 'studio' / 'migrations' / f'{MIGRATION_0029}.py').is_file() else []),
+                                                                # D572: the specialty check's two, after it
+                                                                *D572_MIGRATIONS])
+        # D572: 0030 and 0031 each add one nullable JSON column to one table, read safe with that one reason
+        for name, why in D572_MIGRATIONS.items():
+            self.assertEqual(migrations['after_baseline'][name], {'safe': True, 'why': [why]})
         # release 3 (R3-8, D-X-51): 0023 adds two nullable JSON columns to studio_codinground - a round's diagnoses and
         # its lookups of the official lists - read safe (ReleaseThreeDiagnosisMigrationTests below pins its shape)
         self.assertEqual(migrations['after_baseline']['0023_r3_round_diagnoses'],
@@ -1068,7 +1077,8 @@ class ReleaseFourBillingMigrationTests(unittest.TestCase):
         before = [name for name in names if name < MIGRATION_0029]
         self.assertEqual(self.operations(source)[1], [('studio', before[-1])])
         self.assertEqual(before[-1], '0028_r3_run_lookups')
-        self.assertEqual([name for name in names if name > MIGRATION_0029], [])  # the leaf of the graph
+        # release 4's leaf; D572's two follow it, each naming the one before (tests/test_specialty_migrations.py)
+        self.assertEqual([name for name in names if name > MIGRATION_0029], list(D572_MIGRATIONS))
 
     def test_the_gate_reads_the_contracts_shape_safe_and_nothing_wider(self):
         # a control that needs no file of lane BC's: the contract's shape reads safe with exactly its reasons

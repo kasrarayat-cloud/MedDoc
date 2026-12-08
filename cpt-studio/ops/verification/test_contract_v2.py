@@ -42,7 +42,8 @@ class ContractTests(unittest.TestCase):
     def test_the_vocabulary_and_the_types_name_the_same_states_phases_and_statuses(self):
         vocabulary, types = CONTRACT['vocabulary'], CONTRACT['types']
         # the bulk upload: a document of a batch with no coding round shows one of its own three states besides them
-        # (studio.bulk); the list's state filter, the counts and the page's own labels keep the nine
+        # (studio.bulk); the list's state filter, the counts and the page's own labels keep the contract's states (the
+        # nine, and D572's two since the merge with main's release 4.2)
         self.assertEqual(list(vocabulary['states']) + list(vocabulary['bulk_states']), types['state']['enum'])
         self.assertEqual(vocabulary['bulk_states'], {'reading_date': 'Reading the date of service',
                                                      'needs_date': 'Date of service needed',
@@ -50,11 +51,13 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(vocabulary['phases'], ENCOUNTER['progress']['keys']['phase']['enum'])
         self.assertEqual(list(vocabulary['code_statuses']), types['code']['keys']['status']['enum'])
         self.assertEqual(list(vocabulary['insurance']), types['insurance']['enum'])
-        # BUILD-SPEC 5's eight states and their labels, and 'earlier': an encounter with no coding round
-        self.assertEqual(vocabulary['states'], {
+        # BUILD-SPEC 5's eight states and their labels, D572's two (the specialty check: a stop, and not coded), and
+        # 'earlier': an encounter with no coding round - in this order
+        self.assertEqual(list(vocabulary['states'].items()), list({
             'processing': 'Processing', 'stopped': 'Stopped', 'failed': 'Could not finish',
             'awaiting_answer': 'Questions for you', 'needs_review': 'Needs your review', 'ready': 'Ready for approval',
-            'reviewed': 'Reviewed', 'no_codes': 'No codes found', 'earlier': 'Earlier review'})
+            'reviewed': 'Reviewed', 'no_codes': 'No codes found', 'other_specialty': 'Other specialty?',
+            'not_coded': 'Not coded', 'earlier': 'Earlier review'}.items()))
 
     def test_every_reference_names_a_type_the_contract_defines(self):
         def refs(node):

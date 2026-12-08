@@ -142,6 +142,8 @@ class R2IndexDeclarationTests(TestCase):
 
     def test_the_models_and_their_migrations_agree(self):
         call_command('makemigrations', 'studio', check=True, dry_run=True, verbosity=0)  # a difference exits 1
+        # Dictation Studio's own chain (DS-3, D-DB-8): a dictation model changed without its migration fails here too
+        call_command('makemigrations', 'dictation', check=True, dry_run=True, verbosity=0)
 
     def test_each_condition_names_the_codes_own_values(self):
         time, queue = (r2_23_index(models.Encounter, name) for name in ('studio_enc_ws_time', 'studio_enc_ws_queue'))

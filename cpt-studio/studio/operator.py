@@ -61,9 +61,10 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
 from . import (audit, billing, bulk, customer, hosts, jobs, models, paging, read_audit, request_meta, second_factor,
-               security_events, sessions, spend, state)
+               security_events, sessions, specialty, spend, state)
 from .fable import pricing
 from .fable import result as fable_result
+from .fable import specialty as fable_specialty
 from .storage import OriginalCorrupted
 
 MAX_REASON_CHARS = 2000
@@ -71,11 +72,14 @@ MAX_NOTE_CHARS = 2000
 LIST_LIMIT = 200
 ANSWER_TEXT_CHARS = 400_000  # a run's stored answer shown at most this long
 UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
-# what the console calls each send: the coding sends' (jobs.PURPOSE_LABELS, D-X-68) and the bulk upload's three date
-# reads (studio.dates: A, B and the referee C)
+# What the console calls each run it shows: the coder's four sends (jobs.PURPOSE_LABELS, D-X-68), the bulk upload's
+# three date reads (studio.dates: A, B and the referee C) and, from D572, the specialty check's three
+# (studio.fable.specialty.RUN_LABELS), kept apart so jobs.PURPOSE_LABELS stays the coder's own (tests/test_answer_holds.py
+# pins it to studio_run_round3's four purposes). One map: the merge of main's release 4.2 into the bulk upload met two
+# definitions of it, the later of which would have dropped the date reads' labels.
 RUN_LABELS = {**jobs.PURPOSE_LABELS, bulk.DATE_READER: 'Date of service read (the text)',
               bulk.DATE_VIEWER: 'Date of service read (the pages as printed)',
-              bulk.DATE_REFEREE: 'Date of service referee'}
+              bulk.DATE_REFEREE: 'Date of service referee', **fable_specialty.RUN_LABELS}
 DONE = {'reconciled': 'The reconciliation was recorded.', 'retried': 'A new coding round was queued.',
         'released': 'The standing holds were released.'}
 
@@ -376,7 +380,7 @@ def run_view(run, *, content=False) -> dict:
     scope = run.scope if isinstance(run.scope, dict) else {}
     known, _worst = spend.run_spend(run)
     priced = jobs.run_cost(run)
-    return {'run': run, 'role': RUN_LABELS.get(run.purpose, run.purpose),  # release 3, D-X-68
+    return {'run': run, 'role': RUN_LABELS.get(run.purpose, run.purpose),  # release 3, D-X-68; D572
             'fallback': bool(scope.get('fallback')), 'tokens': _tokens(run.usage),
             'cost': pricing.usd(known) if known is not None else None,
             'usage_priced': pricing.usd(priced) if priced is not None and priced != known else None,
@@ -481,7 +485,7 @@ def no_round_label(encounter) -> str:
 
 
 def holds_view():
-    # release 3 (D-X-68): each hold's run is named by its purpose's label (jobs.PURPOSE_LABELS; ops_index.html)
+    # release 3 (D-X-68): each hold's run is named by its purpose's label (RUN_LABELS; ops_index.html)
     return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose)}
             for hold in jobs.standing_holds().select_related('run')]
 
@@ -501,9 +505,12 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
     events = [{'event': event, 'data': _pretty(event.data) if content else ''}
               for event in encounter.audit_events.select_related('actor').order_by('created_at', 'pk')]
     failed = latest is not None and latest.state == models.CodingRound.FAILED
+    # D572: a document the specialty check stopped waits for the practice's own choice, and one it chose not to code is
+    # final - jobs.retry refuses an operator both - so neither is offered the retry
+    chosen_by_practice = failed and latest.failure_kind in (state.SPECIALTY_STOP, state.SPECIALTY_NOT_CODED)
     # a send of the failed round that may have reached the vendor with no outcome known waits for the reconcile first:
     # jobs.retry refuses it until then (FIX-SPEC 4), so the retry is not offered
-    waits = failed and jobs.awaiting_reconcile(latest)
+    waits = failed and not chosen_by_practice and jobs.awaiting_reconcile(latest)
     decisions = list(models.CodeDecision.objects.filter(encounter_id=encounter.pk)
                      .select_related('reviewer', 'round').order_by('sequence'))
     actions = {}
@@ -524,7 +531,13 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
             'source': source, 'revision': revision,
             'pasted_chars': len(revision.pasted_text or '') if revision is not None and source is None else None,
             'rounds': [round_view(round_, content=content) for round_ in rounds],
-            'can_retry': failed and not jobs.busy(encounter) and not waits, 'retry_waits': waits,
+            'can_retry': failed and not chosen_by_practice and not jobs.busy(encounter) and not waits,
+            # REPAIR-1, STATES-1: a stop still waits for the practice's choice; Don't code it, once chosen, is final
+            'retry_waits': waits, 'practice_chooses': failed and latest.failure_kind == state.SPECIALTY_STOP,
+            'practice_chose': failed and latest.failure_kind == state.SPECIALTY_NOT_CODED,
+            # D572: the Specialty check card (its verified words only with the content open) and the check's runs
+            'specialty_card': specialty.card(rounds, content=content),
+            'specialty_runs': [run_view(run, content=content) for run in specialty.runs_of(encounter)],
             'decision_counts': sorted(actions.items()), 'decision_total': len(decisions),
             'answer_total': models.CodingAnswer.objects.filter(encounter_id=encounter.pk).count(),
             'decisions': decisions if content else [],
@@ -594,6 +607,9 @@ ERRORS = {
     'reference': REFERENCE_RULE,
     'refused': 'That could not be done. Reload the page and try again.',
     'billing': billing.OPERATOR_RESTART_REFUSED,  # release 4 (S0): the retry of a document not yet charged, paused
+    # D572: a document the specialty check stopped waits for a person at the practice; one not coded is final
+    'specialty': jobs.SPECIALTY_PRACTICE_ONLY,
+    'not-coded': jobs.NOT_CODED_MESSAGE,
 }
 REFUSED_ELSE = 'refused'
 
@@ -666,7 +682,7 @@ def _refused(encounter, code):
 
 EARLIER = 'earlier'  # the state filter's word for a document with no coding round: an earlier review
 LIST_STATES = (state.PROCESSING, state.STOPPED, state.FAILED, state.AWAITING_ANSWER, state.NEEDS_REVIEW, state.READY,
-               state.REVIEWED, state.NO_CODES)
+               state.REVIEWED, state.NO_CODES, state.OTHER_SPECIALTY, state.NOT_CODED)  # D572: the last two
 STATE_CHOICES = tuple((value, state.label(value)) for value in LIST_STATES) + ((EARLIER, 'Earlier review'),)
 REFERENCE_SEARCH_RE = re.compile(r'[0-9a-f][0-9a-f-]{0,35}')
 REFERENCE_SEARCH_RULE = ("Search by a document's reference: its first characters, the digits 0 to 9 and the letters a "

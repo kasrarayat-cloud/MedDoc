@@ -25,11 +25,14 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import dates, jobs, models
+from .fable import specialty as fable_specialty
 
 Run = models.ProviderRun
-# The runs the Spending page and every figure here read: the coding sends (jobs.PURPOSES) and the bulk upload's three
-# reads of a document's date of service (dates.PURPOSES: studio.bulk sends them through the same provider path)
-SPENDING_PURPOSES = jobs.PURPOSES + dates.PURPOSES
+# The runs the Spending page and every figure here read, the average document cost among them: the coder's sends
+# (jobs.PURPOSES); the bulk upload's three reads of a document's date of service (dates.PURPOSES: studio.bulk sends
+# them through the same provider path); and, from D572, the specialty check's reads - CPT Studio's AI cost, never the
+# practice's, though they count against no coding ceiling
+SPENDING_PURPOSES = jobs.PURPOSES + dates.PURPOSES + fable_specialty.PURPOSES
 SETTLED = (Run.SUCCEEDED, Run.FAILED)
 MILLIONTH = Decimal('0.000001')
 
@@ -96,10 +99,15 @@ def document_costs(days, now=None) -> list:
     upload's) with its coding runs - for the documents every one of whose runs there has a known cost - a document with a
     run of unknown cost is left out, never counted as less than it may cost. A document with date reads and no coding
     run there (one left out, or waiting for its date) is no document coded: never counted (REFUTE-3's R3-DATE-8 - it
-    halved the average beside the price). A list of Decimals, in no order."""
+    halved the average beside the price). A list of Decimals, in no order.
+
+    The merge with main's release 4.2: a document is counted once it has a run in the window that is not a date read -
+    a coder's send, or one of D572's specialty check reads - so a document the check stopped counts its reads as main
+    counts them (every SPENDING_PURPOSES run of a document, D572), and only a document with date reads alone is left
+    out, as R3-DATE-8 leaves it."""
     known, unknown, coded = {}, set(), set()
     for run in window_runs(days, now).iterator(chunk_size=500):
-        if run.purpose in jobs.PURPOSES:
+        if run.purpose not in dates.PURPOSES:
             coded.add(run.encounter_id)
         cost, _worst = run_spend(run)
         if cost is None:

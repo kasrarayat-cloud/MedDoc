@@ -2195,15 +2195,19 @@ class StopSignalTests(SimpleTestCase):
             self.assertTrue(jobs.worker_stopping())
         self.assertFalse(jobs.worker_stopping())
 
-    def test_the_stale_seconds_cover_a_rounds_four_sends(self):
+    def test_the_stale_seconds_cover_a_rounds_seven_sends(self):
         from studio.fable import docx_package
+        from studio.fable import specialty as fable_specialty
 
-        self.assertEqual(jobs.CODE_STALE_SECONDS, 5400)  # D-F-20
-        self.assertEqual(jobs.stale_threshold(jobs.CODE), 5400)
-        # the rule (lane A2's refutation round 1, stop-4; D-X-57: the rule is tested, not the value): a round's four
-        # sends of max_tokens at the slowest rate measured (100 tokens a second), and the document's preparation, fit
+        self.assertEqual(jobs.CODE_STALE_SECONDS, 7200)  # D-F-20's 5,400 s; D572 (N2): the specialty check's three
+        self.assertEqual(jobs.stale_threshold(jobs.CODE), 7200)
+        # the rule (lane A2's refutation round 1, stop-4; D-X-57: the rule is tested, not the value): a round's seven
+        # sends - the specialty check's three (D572), the coder's two and the answer step's two - of max_tokens at the
+        # slowest rate measured (100 tokens a second), and the document's preparation, fit
         slowest = 100
-        self.assertLessEqual(4 * fable_client.MAX_TOKENS / slowest + docx_package.CONVERT_SECONDS,
+        sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
+        self.assertEqual(sends, 7)
+        self.assertLessEqual(sends * fable_client.MAX_TOKENS / slowest + docx_package.CONVERT_SECONDS,
                              jobs.CODE_STALE_SECONDS)
 
 

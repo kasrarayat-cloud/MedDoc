@@ -18,12 +18,14 @@ environment.
 Non-goals: real patient data, claims submission, licensed CPT descriptors, NCCI procedure-to-procedure edits, accuracy
 claims.
 
-Specialties (owner direction 2026-11-22, DECISIONS D390): Gastroenterology, Neurosurgery and Orthopedic Surgery, each a
-workspace category provisioned the same way (`manage provision --specialty`; ops/INSTALL.md, provision). A workspace's
+Specialties (owner directions 2026-11-22 and 2026-12-03, DECISIONS D390 and D558): Gastroenterology, Neurosurgery,
+Orthopedic Surgery, Vascular surgery (vein) and Bariatrics (weight loss), each a workspace category provisioned the same
+way (`manage provision --specialty`; ops/INSTALL.md, provision). A workspace's
 specialty is a label: the page names it (the upload form's Specialty field and the review heading, rendered from the
 member's workspace) and so does the PDF report's Specialty cell. Nothing on the coding path reads it - Fable codes every
-specialty, with no engine, code list, routing or specialty rule (D358), so a Neurosurgery or Orthopedic Surgery document
-runs exactly the GI path. "Subcategories" are what they are for GI: the coverage of the synthetic verification
+specialty, with no engine, code list, routing or specialty rule (D358), so a Neurosurgery, Orthopedic Surgery, Vascular
+surgery (vein) or Bariatrics (weight loss) document runs exactly the GI path. "Subcategories" (D558's "subjects") are
+what they are for GI: the coverage of the synthetic verification
 documents, not a choice a member makes and not rules. One login serves one workspace until a workspace switcher exists:
 provisioning never adds an account to a second workspace. A workspace is found by its name exactly as stored; a new
 one needs a name that does not name another specialty (read by its letters and digits, case aside) and that no workspace
@@ -33,9 +35,23 @@ of another specialty has exactly (ops/INSTALL.md, provision).
 
 1. **Fable's decision is final apart from the human.** No code holds, drops, downgrades or upgrades a code the coding
    step returned. The only glue logic is the combination of the two reads (5.3) and display hygiene (5.10).
-2. **No automatic resend of a paid request, ever.** The SDK client retries nothing (`max_retries=0`); a round reuses a
-   read it already paid for; an outcome that may have reached the vendor is `unknown`, and no one may resume or retry
-   its round until an operator has reconciled it (5.4).
+2. **No automatic resend of a paid request, with one exception: Dictation's (D700).** The SDK client retries nothing
+   (`max_retries=0`); a round reuses a read it already paid for; an outcome that may have reached the vendor is
+   `unknown`, and no one may resume or retry its round until an operator has reconciled it (5.4). The one exception:
+   Dictation's note stage (`dictation/note/stage.py`, step 10) writes an EMPTY note answer again once, by itself - a
+   succeeded answer whose review would hold no sentence and no set-aside entry, for a confirmed transcript with words,
+   in the note type the writer finds it fits - through ONE queued write_note job that meets every guard of a send, only
+   when it fits `DICTATION_CEILING_USD`, and never a second time; it is audited (`dictation.note_empty_retry`) and both
+   runs count in the dictation's spend. A set-aside entry the review locates - a word or a mark of punctuation, such as
+   "..." - is one it shows on its list (under its reason: Filler for one set aside as filler), so that answer is stored
+   with empty_note, as every answer was before D700. The write again is sent in the text form (D734): the same request
+   without `output_config.format` (its effort kept), the answer schema written into the system text instead, and its
+   answer - its one text block, one surrounding code fence stripped at most - read by the same reader and checks (and
+   by that reader against the template too, as the format held every first send's answer to it). Why:
+   under the json_schema format the writer sometimes ends its turn right after thinking, and the format then closes the
+   answer as the minimal valid JSON, an EMPTY note (in about 20-40% of sends, at every effort and with every
+   instruction tried; without the format 16 of 16 sends wrote the full note). The first send is unchanged; the ceiling
+   the write again must fit at its queueing is its own text-form request's, counted as any send's.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
 4. **Credentials are read from the file settings names, by path**, at send time; never printed, logged, stored in a row
@@ -144,9 +160,9 @@ The coding path (migration 0016, additive):
   `L1`.. or `M1`.., and the `code` it holds), by a reviewer of a kind, with the attestation an approval carries; ordered
   by the shared `studio_decision_sequence`. The current decision for (round, line) is the latest row; `revoke` clears
   it. Two lines may hold one code and are decided apart.
-- `ExportArtifact` (immutable) - one export (`draft` or `approved`; `pdf`, `csv` or `txt`) stored as generated, with its
-  sha256. `pdf` needed no migration: the field's declared choices (`txt`, `csv`) are no database constraint, and
-  `exports.FORMATS` is what a request may name.
+- `ExportArtifact` (immutable) - one export (`draft` or `approved`; `pdf`, `xlsx`, `csv` or `txt`) stored as generated,
+  with its sha256. `pdf` and `xlsx` needed no migration: the field's declared choices (`txt`, `csv`) are no database
+  constraint, and `exports.makes` is what a request may name.
 
 The runner and its record: `Job` (kind `code`, keyed `code:<round>`; a Resume adds a fresh job for the same round),
 `ProviderRun` (one per send: purpose `coding_reader` or `coding_checker`, provider `anthropic`, the request with the
@@ -295,6 +311,33 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   a run's cost priced from its usage at read time, and a send's worst case over every attempt it may make (two with the
   server-side fallbacks, the second also reading the first's partial answer; a fallback model never costs more).
 
+### 5.3a The specialty check (D572; `studio/specialty.py`, `studio/fable/specialty.py`)
+
+A practice codes its first specialty (`Workspace.category`, which an earlier release reads alone) and any an operator
+adds on its console page (`Workspace.added_specialties`, a nullable list column on the workspace row; the first never
+moves). Before a document's first coding, the code job (`jobs._code`, right after the document is prepared) runs
+`specialty.gate`: read A reads the document with citations, read B reads it page by page as printed, and a referee -
+told only their verdict words, the specialty names they gave and their page numbers - reads it again when they do not
+settle it. Each is the coder's request shape and model over the coder's own document block titled `Document` (the file
+name never reaches a read), at `CPT_STUDIO_SPECIALTY_CHECK_EFFORT` (the coder's effort when unset). Code guards each
+answer mechanically: one fenced JSON object with exactly its keys, a verdict of four words, slugs the practice or CPT
+Studio names, and a quote that lies in the document - a text document's own text, or a passage the API itself cited.
+Two agreeing reads, or a sure referee siding with one, decide; every stop that names another specialty rests on
+verified words; anything else waits for a person. Every send goes through `jobs._send`; the check's runs
+(`specialty_text`, `specialty_pages`, `specialty_ref`) are kept out of `jobs.PURPOSES` - they count against no coding
+ceiling and never hold back a Resume, a Retry or a switch-back - but count on the Spending page. A paid read is reused
+for an identical request only; an unknown or paid-but-unusable read is never sent again (no answer); a read refused
+before it answered fails the round with the coder's own sentence, never charged. The worker's stopping is read before
+each send and before a pass goes on to the coder (`jobs.Requeue`), so a parked worker finishes one send or the coder's
+two, never both. A stop is a failed round (failure kind `specialty`): billing's own $0 row and the hold released. The
+person's choices: Code it (the guarded Retry, `jobs.retry` with `specialty.code_it`: charged once, who and when
+recorded, never checked again) and Don't code it (`POST /api/encounters/<id>/not-coded`, `specialty.leave`: final,
+never charged), a person at the practice alone. The check never runs again once a document was coded or a person
+chose, nor on a round begun before the switch. `CPT_STUDIO_SPECIALTY_CHECK`: `off` (the default; nothing sent),
+`record` (checked, never stopped; once the switch reads `on`, a decision it recorded for a document not yet coded is
+applied from the reads already paid for) or `on` (the installer's). A dictated note signed on one of the practice's own
+note types is recorded as that specialty (`specialty.from_template`, the hand-off's call) and not checked.
+
 ### 5.4 Spend, holds and unknown outcomes
 
 Spend: before each send, the priced cost of every run already on the revision (the checker's and billed failures
@@ -361,7 +404,8 @@ CMS's AMA click-through agreement, so none is installed until the owner decides.
 ### 5.6 Encounter state (`studio/state.py`)
 
 Written to `Encounter.state` after every job, decision and answer, from the latest round: `processing` (queued or
-running), `stopped` (cancelled), `failed`, and once done `awaiting_answer` (a line needs an answer), `needs_review` (a
+running), `stopped` (cancelled), `failed` - but `other_specialty` for a round the specialty check stopped (5.3a) and
+`not_coded` once the practice chose Don't code it - and once done `awaiting_answer` (a line needs an answer), `needs_review` (a
 needs_review line undecided), `ready` (a ready line undecided), `reviewed` (every ready and needs_review line decided)
 or `no_codes`. Decisions count per line. An encounter with
 no round (a record of the earlier system) reads as an earlier review; Review again codes it.
@@ -385,19 +429,28 @@ refused as changed, 409, before readiness is read). A draft lists every code wit
 the second check and quotes with pages, then the questions and documentation notes; the approved report lists only the
 lines whose current decision is an approval and whose status is ready or needs_review, with approver, kind and time.
 Units or modifiers not given read "not given". Each export is stored once as an `ExportArtifact`; a download serves the
-stored bytes; one made from an earlier round stays listed, marked earlier. The report is a PDF and nothing else (owner
-directions 2026-11-21: the doctor-facing report, then the only one); the TXT and CSV exports made before that stay
-stored, listed and downloadable as records, and none is made again (`exports.FORMATS`).
+stored bytes; one made from an earlier round stays listed, marked earlier. The doctor's report is the PDF (owner
+directions 2026-11-21), and the approved report is also made as an Excel file (owner direction D437, 2026-11-26):
+`studio/physician_xlsx.py` lays it out from the report object the approved PDF is drawn from, so the two carry the same
+lines and values, and refuses a shape it cannot carry exactly rather than cut or guess; a draft is never a spreadsheet
+(`exports.MADE`, `exports.makes`). An Excel file's `export.created` names its writer, and only a file of the current
+writer is reused. The TXT and CSV exports made before 2026-11-21 stay stored, listed and downloadable as records, and
+none is made again. One sentence stays false by rule: `studio/physician_report.py`'s docstring still calls the PDF "the
+only one" - the live PDF modules are left untouched by the Excel lane (EXCEL-SPEC D-X-3), and the next change to that
+module (release 3's R3-17) corrects it.
 
 Release 1 (C5): a request for a report that is still current (made from the latest round, no decision on that round
 since; `customer.export_current`, the page's own rule) returns the stored copy - 200, one `export.reused` audit row -
 instead of rendering another, and a new decision makes the next request render a fresh one. The lock is the document's
 row alone (`select_for_update(of=('self',))`). Reports made are limited to 10 per member in 10 minutes and 60 per
 practice in an hour, and uploads to 30 per member in 10 minutes (`studio.rate`; 429 `rate_limited` with `Retry-After`;
-the first refusal of a window writes a `SecurityEvent`). Only a report actually made counts (lead ruling 2026-11-24).
-`exports.create` answers a current stored copy from a read without a lock, before anything is counted. It calls the
-API's `charge` only when it is about to render a new report, outside any transaction, so the counter is never held under
-the document's lock. A refusal (409) is never counted. Encrypting `ExportArtifact.content` (F1's reports half) is release 1b
+the first refusal of a window writes a `SecurityEvent`). A copy still current counts toward no limit (lead ruling
+2026-11-24): `exports.create` answers it from a read without a lock, before anything is counted. It calls the API's
+`charge` only when that read finds none and the request sets out to render a new report, outside any transaction, so
+the counter is never held under the document's lock; the request has then been counted whatever answers it - the
+report made, the copy another request made meanwhile, a report that cannot be made (EXCEL-SPEC D-X-28) or a refusal
+(409) found under the lock. A refusal found by the first read (409) is never counted. Encrypting
+`ExportArtifact.content` (F1's reports half) is release 1b
 (D402): not built.
 
 The physician PDF is made from the snapshot every customer export has been made from (`exports.snapshot`):
@@ -441,7 +494,14 @@ read as two. A value too tall for one row (dozens of long modifiers, twenty revi
 paragraphs, and its first heading can end a page apart from its first fact; a code's evidence note can leave its last
 line at the top of the next page. A page of this release left open across a switch-back still offers the PDF and shows
 the earlier server's refusal (that server also offers TXT and CSV again); a page of the earlier release left open across
-the install still offers TXT and CSV, and the server refuses them with its sentence until the page is reloaded.
+the install still offers TXT and CSV, and the server refuses them with its sentence until the page is reloaded. The
+Excel download (D437) never shipped with release 3 (X-D4-1's merge did not run) and ships in the release after release
+4 (owner D544), under a client version bump of its own (EXCEL-SPEC D-X-20), so a page that offers it, left open across
+a switch-back to release 4, is asked to reload rather than shown release 4's 400 sentence ("Choose a draft or an
+approved PDF report."), with nothing made or counted. A stored Excel file stays listed and downloadable on release 4
+and every earlier release (served as `application/octet-stream` under its `.xlsx` name); their customer scan fails such
+a document's contract check, whose report formats do not list xlsx - by design, and named by document in the
+switch-back's evidence - while their walk, which reads only its own upload, does not.
 
 ### 5.9 The operator console (`studio/operator.py`)
 

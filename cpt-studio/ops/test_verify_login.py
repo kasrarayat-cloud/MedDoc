@@ -312,8 +312,9 @@ class SignInTests(Base):
         self.assertIn('login demo-reviewer at http://127.0.0.1', out)
 
     def test_every_request_names_the_fable_coding_builds_customer_page(self):
-        # the client contract of the bulk upload (customer-2026-12-04, REFUTE-9's R9S-2; before it release 4's, the build
-        # of 2026-11-30, lane S0's, and release 3's, D-X-43;
+        # the client contract of the bulk upload merged with release 4.2 (customer-2026-12-04, REFUTE-9's R9S-2; before
+        # it the release after release 4, the Excel download's build of 2026-12-03, D-X-20; before that release 4's,
+        # lane S0's build of 2026-11-30, and release 3's, D-X-43;
         # studio/client_contract.py VERSION, pinned equal by tests/test_cux_client_contract.py): a call naming another
         # build is answered 409 client_outdated
         self.assertEqual((vl.CLIENT_HEADER, vl.CLIENT_VERSION), ('X-CPT-Studio-Client', 'customer-2026-12-04'))
@@ -781,7 +782,9 @@ class ContractTests(unittest.TestCase):
         customer = self.read('studio', 'customer.py')
         self.assertIn("                     'actor_kind': user.actor_kind},", customer)
         self.assertIn("            'role': membership.role, 'can_review': bool(membership.can_review),", customer)
-        self.assertIn("            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': workspace.category.name},",
+        # D572 (the build specification's D11): the session names every specialty the practice codes - exactly its one
+        # name for a practice of one, so the evidence this tool keeps reads as before
+        self.assertIn("            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': specialty.label(workspace)},",
                       customer)
         models = self.read('studio', 'models.py')
         self.assertIn("    HUMAN, AGENT = 'human', 'agent'", models)

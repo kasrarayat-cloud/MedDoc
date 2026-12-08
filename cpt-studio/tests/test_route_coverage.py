@@ -11,7 +11,7 @@ import inspect
 import re
 
 from django.test import SimpleTestCase
-from django.urls import get_resolver
+from django.urls import URLResolver, get_resolver
 from django.views.decorators.http import require_GET
 
 from studio import read_audit
@@ -40,6 +40,14 @@ PHI_ROUTES = {
     # the bulk upload (studio.bulk_api): the practice's documents waiting for their date, or one batch's - titles
     # and the note's own words that state each date - recorded as member.list naming the documents shown
     'studio.bulk_api.bulk_list': read_audit.MEMBER_LIST,
+    # Dictation Studio (DS-13; lane A, dictation/views.py): a doctor's own dictations, each read recorded before it is
+    # served (tests/test_dictation_reads.py holds each kind's row); the list's address also takes the start (POST), an
+    # act answering its new dictation's id and state
+    'dictation.views.dictations': read_audit.DICTATION_LIST,
+    'dictation.views.detail': read_audit.DICTATION_DETAIL,
+    'dictation.views.audio': read_audit.DICTATION_AUDIO,
+    'dictation.views.file_pdf': read_audit.DICTATION_FILE,
+    'dictation.views.file_docx': read_audit.DICTATION_FILE,
 }
 # Views another lane owns that read PHI: (kind, lane, item). Accepted unmarked only while still that lane's R1 stub.
 OTHER_LANES = {
@@ -81,6 +89,9 @@ NO_PHI_ROUTES = {
     'studio.api.stop': ACT,
     'studio.api.resume': ACT,
     'studio.api.retry': ACT,
+    # D572: a member's choice not to code a document the specialty check stopped (studio.specialty.leave)
+    'studio.api.not_coded': f"{ACT} (a member's choice not to code a document the specialty check stopped; it answers "
+                            "the new state)",
     'studio.api.create_report': f'{ACT} (a report is made; its content is read through download_report, recorded)',
     'studio.api.members': 'the practice\'s people - names, roles, access and last sign-in - and no document (C4)',
     'studio.api.member_access': f'{ACT} (one person\'s access in this practice; C4)',
@@ -101,6 +112,8 @@ NO_PHI_ROUTES = {
     'studio.console.unlock_sign_in': f'{ACT} (a sign-in delay cleared; B1)',
     'studio.console.workspaces': 'the practices with their counts: no document',
     'studio.console.create_workspace': ACT,
+    # D572: a specialty added to or removed from a practice (studio.specialty.change)
+    'studio.console.specialties': f'{ACT} (a refusal answering a practice\'s page records that read first)',
     'studio.console.sign_ins': 'sign-in attempts - names of accounts, addresses and outcomes - and no document',
     'studio.second_factor_views.keys': 'the operator\'s own security keys (Lane 2, B2)',
     # the admin host's own routes
@@ -112,6 +125,22 @@ NO_PHI_ROUTES = {
     'studio.second_factor_views.enrol': 'enrolling a key with a setup code (Lane 2, B2)',
     'studio.second_factor_views.enrol_options': 'the enrolment\'s challenge (Lane 2, B2)',
     'studio.second_factor_views.recovery': 'a recovery code at sign-in (Lane 2, B2)',
+    # Dictation Studio (DS-10; lane A routes them, dictation/urls.py, behind dictation.access's gate): every act answers
+    # ids, states, counts and sha256 values only (DS-D-41; tests/test_dictation_api.py's canary); text reaches the page
+    # only through the recorded reads above
+    'dictation.page.page': 'Dictation Studio\'s page shell (lane P): the page timer and the enabled templates\' ids, '
+                           'titles and speaking cues, no PHI; every dictation it shows comes through the recorded reads',
+    'dictation.views.segments': f'{ACT} (a piece of the recording stored; it answers its id, index, size and sha256)',
+    'dictation.views.finish': f'{ACT} (the recording closed and its transcription queued; ids, counts and a sha256)',
+    'dictation.views.transcript': f'{ACT} (the confirmed words stored and the note queued; ids, counts and a sha256)',
+    'dictation.views.transcribe_again': f'{ACT} (a failed transcription queued again; ids and the state)',
+    'dictation.views.discard': f'{ACT} (an unsigned dictation removed; it answers its id)',
+    'dictation.views.print_name': f'{ACT} (the doctor\'s own name to print stored; it answers the row\'s id, never the '
+                                  'name)',
+    'dictation.views_note.note_edit': f'{ACT} (lane N: the doctor\'s edits and resolutions appended; ids and counts)',
+    'dictation.views_note.write_again': f'{ACT} (lane N: a new note run queued; ids and counts)',
+    'dictation.views_note.check_lines': f'{ACT} (lane N, D609: the check of the chosen fixed lines queued; ids and states)',
+    'dictation.views_note.sign': f'{ACT} (lane N: the note signed and handed to coding; ids, counts and sha256 values)',
 }
 STUB_COMMENT = re.compile(r'# R1 stub: Lane (\d) replaces this \(([A-Z]\d+)\)\n')
 R4_STUB_COMMENT = re.compile(r'# R4 stub: lane ([A-Z]{2}) replaces this\n')
@@ -163,15 +192,23 @@ def _case_comment_above_the_stubs(request):
 @require_GET
 def _case_no_comment(request):
     return None
+def _patterns(patterns, prefix=''):
+    """(route, pattern) for every route of ``patterns``, an included URLconf's routes too (Dictation Studio's is
+    included from cptstudio/urls.py: DS-10), each route with its include's prefix."""
+    for pattern in patterns:
+        if isinstance(pattern, URLResolver):
+            yield from _patterns(pattern.url_patterns, prefix + str(pattern.pattern))
+        else:
+            yield prefix + str(pattern.pattern), pattern
 
 
 def routes():
     """(urlconf, route, the view's dotted name, the callback) for every route of both urlconfs."""
     out = []
     for urlconf in URLCONFS:
-        for pattern in get_resolver(urlconf).url_patterns:
+        for route, pattern in _patterns(get_resolver(urlconf).url_patterns):
             view = inspect.unwrap(pattern.callback)
-            out.append((urlconf, str(pattern.pattern), f'{view.__module__}.{view.__qualname__}', pattern.callback))
+            out.append((urlconf, route, f'{view.__module__}.{view.__qualname__}', pattern.callback))
     return out
 
 

@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from studio import api, billing_api, billing_console, bulk_api, bundle_api, console, operator, second_factor_views, views
 
@@ -28,6 +28,7 @@ urlpatterns = [
     path('api/encounters/<uuid:encounter_id>/stop', api.stop),
     path('api/encounters/<uuid:encounter_id>/resume', api.resume),
     path('api/encounters/<uuid:encounter_id>/retry', api.retry),
+    path('api/encounters/<uuid:encounter_id>/not-coded', api.not_coded),  # D572: a member's "Don't code it"
     path('api/encounters/<uuid:encounter_id>/reports', api.create_report),
     path('api/encounters/<uuid:encounter_id>/original', api.original),
     path('api/reports/<uuid:report_id>/download', api.download_report),
@@ -44,6 +45,9 @@ urlpatterns = [
     # waiting for their date of service or one batch's (member.list), and a person's dates and files left out (an act)
     path('api/bulk', bulk_api.bulk_list),
     path('api/bulk/dates', bulk_api.bulk_dates),
+    # Dictation Studio (D446, D447; DS-10): its page and its API, every route behind dictation.access's gate, which
+    # answers an unknown URL's 404 to anyone it does not admit (dictation/urls.py; lane A)
+    path('', include('dictation.urls')),
     # The platform-operator console (BUILD-SPEC 9; studio.operator): every URL answers Django's 404 to anyone without an
     # operator grant.
     path('ops/', operator.index),
@@ -67,6 +71,7 @@ urlpatterns = [
     path('ops/workspaces', console.workspaces),
     path('ops/workspaces/new', console.create_workspace),
     path('ops/workspaces/<uuid:workspace_id>', console.workspace_page),
+    path('ops/workspaces/<uuid:workspace_id>/specialties', console.specialties),  # D572: add or remove a specialty
     path('ops/spending', console.spending_page),
     path('ops/spending/export.csv', console.spending_export),  # R4: lane OP's, ops.spending
     # release 4: the console's billing (lane BS's studio.billing_console)

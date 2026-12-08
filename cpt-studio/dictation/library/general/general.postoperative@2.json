@@ -1,0 +1,140 @@
+{
+  "schema": "dictation-template@3",
+  "id": "general.postoperative",
+  "version": 2,
+  "specialty": "general",
+  "kind": "visit",
+  "form": "report",
+  "title": "Post-operative visit",
+  "print_title": "Post-operative Visit",
+  "goes_to_coding": true,
+  "standards": [
+    "CMS-GLOBAL-SURGERY",
+    "AMA-EM-2023"
+  ],
+  "typed_fields": [
+    "patient",
+    "date_of_birth",
+    "date_of_service",
+    "place_of_service",
+    "insurance",
+    "referring_clinician"
+  ],
+  "dictate_lines": [
+    "One visit per dictation. A procedure done at the visit is dictated as its own note.",
+    "Never say the patient's name or date of birth: they are typed above."
+  ],
+  "sedation_elsewhere": null,
+  "sections": [
+    {
+      "key": "operation",
+      "title": "Operation",
+      "required": true,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The operation, its date, and who did it: you, your group or another surgeon.",
+      "instruct": "Write the operation, its date and who performed it, only as dictated. Never work out the number of days since the operation."
+    },
+    {
+      "key": "interval",
+      "title": "Since the operation",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Pain, the wound, function, medicines, and any problem since the operation.",
+      "instruct": "Write the course since the operation as dictated. Keep each symptom, its timing and each negative as said. Add no symptom or negative that was not said."
+    },
+    {
+      "key": "exam",
+      "title": "Examination",
+      "required": true,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "The wound or incisions, and the examination.",
+      "instruct": "Write each examination finding as dictated, keeping sides and measurements as said. Describe the wound only as dictated; add no normal finding that was not said."
+    },
+    {
+      "key": "data",
+      "title": "Results and records",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Labs, imaging and outside records reviewed or ordered, any discussion with another clinician, and your reading.",
+      "instruct": "Write each test, record or image the doctor reviewed or ordered, its result, and any discussion with another clinician, as dictated, with dates as said. Write only what the doctor said."
+    },
+    {
+      "key": "assessment",
+      "title": "Assessment",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Each problem, its status and your impression, one at a time.",
+      "instruct": "Write one numbered item per problem in the order dictated, in the doctor's words. Add no diagnosis or status the doctor did not say."
+    },
+    {
+      "key": "plan",
+      "title": "Plan",
+      "required": true,
+      "movable": false,
+      "shape": "numbered",
+      "mode": "exact",
+      "speak": "Activity, wound care, medicines, restrictions, next visit.",
+      "instruct": "Write one numbered item per part of the plan, in the doctor's words. Never work out a date or an interval."
+    },
+    {
+      "key": "time",
+      "title": "Time",
+      "required": false,
+      "movable": true,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Total time on the date of the visit, and what it included, if you report by time.",
+      "instruct": "Keep the minutes and what they covered exactly as said. Never add up or work out a time."
+    },
+    {
+      "key": "additional",
+      "title": "Additional comments",
+      "required": false,
+      "movable": false,
+      "shape": "paragraphs",
+      "mode": "exact",
+      "speak": "Anything else.",
+      "instruct": "Put here anything the doctor said that belongs in no other section, in his words."
+    }
+  ],
+  "facts": [
+    {
+      "key": "wound",
+      "kind": "quality",
+      "scope": "note",
+      "section": "exam",
+      "applies": "",
+      "ask": "What did the check of the wound or incision show?",
+      "label": "Wound check",
+      "why": "The wound is the core of the post-operative examination.",
+      "answers": [
+        "not_done"
+      ]
+    },
+    {
+      "key": "pathology",
+      "kind": "quality",
+      "scope": "note",
+      "section": "data",
+      "applies": "only when tissue was sent for pathology",
+      "ask": "Was the pathology result reviewed with the patient?",
+      "label": "Pathology result review",
+      "why": "A pathology result is told to the patient and documented.",
+      "answers": [
+        "not_done",
+        "not_applicable"
+      ]
+    }
+  ],
+  "clinician_label": "Clinician"
+}

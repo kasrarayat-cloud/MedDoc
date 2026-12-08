@@ -142,6 +142,23 @@ DX_CPT_LINE_STATES = ('valid', 'header', 'not_in_release', 'date_unknown', 'not_
 # lists held any release when it read them (None: the lookup failed); a round coded with ICD10=checker gives its checker
 # the official facts only when it is True
 DX_LISTS_INSTALLED = 'installed'
+# Release 4.1 (D-R41-6 as amended, the refutation's ID-1): the states of the first lookup's fact under which a
+# diagnosis's code is one the release in force's list holds - the only codes that enter the checker's official
+# ICD-10-CM block (_official_rows)
+DX_LISTED_STATES = ('valid', 'header')
+# Release 4.1 (D-R41-6 as amended (d); the refutation's ID-2 and INST-3): the key of diagnosis_reference under which a
+# round coded with ICD10=checker keeps, while it is coded, what its official ICD-10-CM block was first built with -
+# {'tables': the Table-and-Index archive's sha256 when the block was given its Tabular notes, else None} - written on
+# the pass that first builds it, so every later pass that can send its checker (a Resume, a requeue: each comes before
+# the round's final record) rebuilds the request first built whatever was installed since (R3-6). The final record
+# (_diagnosis_fields) keeps D-X-81's shape, as pinned; what the checker was sent stays in its own stored request.
+DX_OFFICIAL = 'official'
+
+
+class KeptTablesChanged(ValueError):
+    """The Table-and-Index archive a round's official block was first built with is not installed as the round keeps it:
+    the coding stage fails the round before its checker is sent (fail closed, as cms_facts.KeptSourcesChanged and
+    _told_release are), so no checker is sent a block other than the one first built."""
 # a date of service as the lists and the page read it (YYYY-MM-DD: studio.reference.icd10cm, studio.customer)
 _DX_DATE_SHAPE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 PROVIDER_LOCK_KEY = 0x435054535455  # 'CPTSTU': slot n is the advisory lock PROVIDER_LOCK_KEY + n
@@ -150,14 +167,16 @@ INSURANCE = ('medicare', 'medicaid', 'commercial', 'unknown')
 QUEUE_DEADLINE = timedelta(minutes=120)
 REQUEUE_SECONDS = 2  # a job queued again (no free slot) waits this long in its thread
 STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead thread or process left 'running'
-# A running code job no thread of this process runs is taken for dead after this long: a round's four sends of up to
-# 96,000 output tokens each - the reader's, the checker's and, from release 3, the document search's two (R3-11) -
-# at about 1,000 s each at the slowest rate measured (100 tokens a second, whatever the effort: the bound is max_tokens
-# at that rate), and the document's preparation (D-F-20: 3,600 s before release 3, which covered the coder's two sends).
-# Never below the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py StopBoundTests holds
-# the rule): a worker asked to stop sends no answer send (worker_stopping), so a parked worker can still finish only
-# the coder's two. The worker's own threads are never swept (_live).
-CODE_STALE_SECONDS = 5400
+# A running code job no thread of this process runs is taken for dead after this long: a round's seven sends of up to
+# 96,000 output tokens each - the specialty check's three (D572: its two reads and its referee, studio.specialty), the
+# reader's, the checker's and, from release 3, the document search's two (R3-11) - at 960 s each at the slowest rate
+# measured (100 tokens a second, whatever the effort: the bound is max_tokens at that rate), and the document's
+# preparation: 7 x 960 + 70 = 6,790 s (D-F-20: 3,600 s before release 3, which covered the coder's two sends; 5,400 s
+# for release 3's four). Never below the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
+# StopBoundTests holds the rule): a worker asked to stop sends neither a check's read nor an answer send
+# (worker_stopping), so a parked worker can still finish only one send in flight, or the coder's two. The worker's own
+# threads are never swept (_live).
+CODE_STALE_SECONDS = 7200
 RECONCILE_NOTE_CHARS = 12
 STOPPED_MESSAGE = 'Stopped by a workspace member; nothing more was sent.'
 BUSY_MESSAGE = 'Wait for processing to finish (or stop it) first.'
@@ -183,6 +202,16 @@ FAILURE_TEXT = {
     UNAVAILABLE: 'Coding is not available right now.',
     STORAGE: fable_document.STORAGE_TEXT,
 }
+
+
+# The specialty check's refusals (the owner's D572; studio.specialty), each read by name in
+# studio.api.JOB_REFUSAL_NAMES: a choice only a person at the practice may make (never an automated agent, an operator
+# or a viewer); a round a stopped document starts only through Code it; a document the practice chose not to code,
+# which is never coded again; and a choice made for a document that is no longer waiting for it.
+SPECIALTY_PRACTICE_ONLY = 'Only a person at the practice can choose this. Sign in as yourself to choose.'
+SPECIALTY_CHOOSE_FIRST = "This document was stopped before coding. Choose Code it or Don't code it first."
+NOT_CODED_MESSAGE = "This document was not coded, by your practice's choice. To code it, upload it again."
+SPECIALTY_NOT_WAITING = 'This document is not waiting for that choice.'
 
 
 class StageFailure(Exception):
@@ -374,6 +403,13 @@ def start_round(encounter, revision, trigger, by):
         if busy(locked):
             raise Refused(BUSY_MESSAGE)
         last = latest_round(locked)
+        # D572 (D5): a document the practice chose not to code is never coded again; one the specialty check stopped
+        # waits for Code it - a person's Retry (retry, specialty.code_it) - and nothing else starts its next round
+        if last is not None and last.state == Round.FAILED and last.failure_kind == state.SPECIALTY_NOT_CODED:
+            raise Refused(NOT_CODED_MESSAGE)
+        if (last is not None and last.state == Round.FAILED and last.failure_kind == state.SPECIALTY_STOP
+                and trigger != Round.RETRY):
+            raise Refused(SPECIALTY_CHOOSE_FIRST)
         _judge_unjudged(locked)  # D-X-103: before the context is snapshotted
         round_ = Round.objects.create(encounter=locked, revision=revision, number=last.number + 1 if last else 1,
                                       trigger=trigger, context=context_snapshot(locked))
@@ -453,24 +489,39 @@ def retryable(round_) -> bool:
     was cancelled carrying a found answer an operator withdrew (automatic_carries_withdrawn), which no Resume continues:
     the page shows it as it shows a failed round, with release 2's Retry (the lead's decision A-Q3 of 2026-11-28, and
     decisions-5), and the new round's context leaves the withdrawn answer out. The one rule of retry and of
-    studio.decisions.retry_offered."""
-    return round_.state == Round.FAILED or (round_.state == Round.CANCELLED and automatic_carries_withdrawn(round_))
+    studio.decisions.retry_offered. D572: never a document its practice chose not to code (state.SPECIALTY_NOT_CODED,
+    final); a document the specialty check stopped is retried - its Retry is "Code it", a person's choice alone."""
+    return ((round_.state == Round.FAILED and round_.failure_kind != state.SPECIALTY_NOT_CODED)
+            or (round_.state == Round.CANCELLED and automatic_carries_withdrawn(round_)))
 
 
 def retry(encounter, user):
     """A human retry of a failed round (retryable: or of a cancelled one carrying a withdrawn found answer): a new round
     of the current revision (trigger retry), read afresh. Refused while a send of the round awaits an operator's
-    reconcile (awaiting_reconcile)."""
+    reconcile (awaiting_reconcile). D572: refused for a document its practice chose not to code; and the retry of a
+    document the specialty check stopped is "Code it" - a person at the practice alone (specialty.practice_person: never
+    an automated agent or an operator), whose choice is recorded on the new round in this transaction
+    (specialty.code_it), so the new round is never checked."""
+    from . import specialty  # here: studio.specialty imports this module
+
     with transaction.atomic():
         locked = _locked(encounter)
         if busy(locked):
             raise Refused(BUSY_MESSAGE)
         round_ = latest_round(locked)
+        if round_ is not None and round_.state == Round.FAILED and round_.failure_kind == state.SPECIALTY_NOT_CODED:
+            raise Refused(NOT_CODED_MESSAGE)
         if round_ is None or not retryable(round_):
             raise Refused(RETRY_NOTHING)
         if awaiting_reconcile(round_):
             raise Refused(RECONCILE_FIRST)
-        return start_round(locked, locked.current_revision or round_.revision, Round.RETRY, user)
+        stopped = round_.state == Round.FAILED and round_.failure_kind == state.SPECIALTY_STOP
+        if stopped and not specialty.practice_person(locked, user):
+            raise Refused(SPECIALTY_PRACTICE_ONLY)
+        new = start_round(locked, locked.current_revision or round_.revision, Round.RETRY, user)
+        if stopped:
+            specialty.code_it(locked, round_, new, user)
+        return new
 
 
 def reconcile(encounter, run, user, note):
@@ -811,6 +862,8 @@ def _code(job, round_):
         log.info('round %s: the document was not sent (%s)', round_.pk, exc.code or exc.detail or exc.failure_kind)
         _fail(round_, exc.failure_kind, text=exc.text, data=exc.recorded())
     _keep_view(round_, document, encounter)
+    from . import specialty  # here: studio.specialty imports this module
+    specialty.gate(job, round_, document, coder)  # D572: the specialty check, before the coder's first request
     context = round_.context or {}
     icd10 = round_icd10(round_)  # release 3 (D-X-54): the round's own mode, never the live setting; None: release 2's
     # the lead's D-X-123: with ICD-10 on, both reads are told the codes the release in force added - read from the lists
@@ -840,17 +893,23 @@ def _code(job, round_):
         _fail(round_, UNREADABLE)
     _update_round(round_, reader_result=reader)
     first = _first_lookup(round_, reader) if icd10 else None  # release 3 (R3-8, D-X-53): before the checker is asked
-    if icd10:  # release 3 (R3-6): the DX checker, its facts only with 'checker' (D-F-4)
-        checker_system = prompts.CHECKER_SYSTEM_DX
-        checker_instruction = prompts.checker_instruction_dx(
-            context, fable_result.listing(reader, diagnoses=True),
-            _with_cms_facts(_checker_facts(reader, first) if icd10 == ICD10_CHECKER else '', round_, reader), release)
-    else:
-        checker_system = prompts.CHECKER_SYSTEM
-        checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
-    checker_request = fable_client.build_request(system=checker_system, document=document,
-                                                 instruction=checker_instruction, effort=settings.CODING_EFFORT)
-    checker_run = _reused(round_, CHECKER) or _send(job, round_, CHECKER, checker_request, coder)
+    # release 4.1 (REPAIR-2, BLK-R2-1): a pass that reuses the round's paid checker sends it nothing, so it builds
+    # nothing for it - no block is read, kept or refused: the fail-closed rules (KeptTablesChanged,
+    # cms_facts.KeptSourcesChanged) guard what a checker is sent, and a Resume that sends nothing keeps its paid answers
+    checker_run = _reused(round_, CHECKER)
+    if checker_run is None:
+        if icd10:  # release 3 (R3-6): the DX checker, its facts only with 'checker' (D-F-4)
+            checker_system = prompts.CHECKER_SYSTEM_DX
+            facts = _checker_facts(reader, first) if icd10 == ICD10_CHECKER else ''
+            checker_instruction = prompts.checker_instruction_dx(
+                context, fable_result.listing(reader, diagnoses=True),
+                _with_official(_with_cms_facts(facts, round_, reader), round_, reader, icd10, first), release)
+        else:
+            checker_system = prompts.CHECKER_SYSTEM
+            checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
+        checker_request = fable_client.build_request(system=checker_system, document=document,
+                                                     instruction=checker_instruction, effort=settings.CODING_EFFORT)
+        checker_run = _send(job, round_, CHECKER, checker_request, coder)
     _update_round(round_, checker_run=checker_run)
     checker_message = _settled(round_, checker_run, document)
     try:
@@ -1446,11 +1505,105 @@ def _with_cms_facts(facts: str, round_, reader) -> str:
     the sources the round kept; either alone when the other is ''. A round made without them, or for which nothing was
     found, gives ``facts`` exactly, so its request is as before, byte for byte. A database error leaves the block out
     (cms_facts.checker_block logs it); a kept entry or source that is not as it was made fails the round before its
-    checker is sent (cms_facts.KeptSourcesChanged, fail closed)."""
+    checker is sent (cms_facts.KeptSourcesChanged, fail closed) - built only for a checker that is sent (_code;
+    REPAIR-2, BLK-R2-1)."""
     from .reference import cms_facts
     block = cms_facts.checker_block(round_.context, fable_result.listing(reader, diagnoses=True)['lines'],
                                     _lists_date(round_))
     return '\n\n'.join(part for part in (facts, block) if part)
+
+
+def _with_official(facts: str, round_, reader, icd10, lookup: dict) -> str:
+    """Release 4.1 (D569; the owner's D568; D-R41-6 as amended by the lead's D592): the checker's facts slot for a round
+    coded with ICD10=checker ends with the official ICD-10-CM text studio.reference.icd10cm_official retrieves - the
+    Official Guidelines' sections, and for each of the reader's diagnoses whose code the release's list holds the
+    Tabular List's notes on its code (_official_rows) - after a blank line. Its release and date are the ones the round
+    keeps: the release its first lookup (``lookup``, kept on the round: _first_lookup) found in force, and the date
+    that lookup used - so a later pass of the round, after a release was installed between them (the April update),
+    rebuilds the request first built (R3-6). ``facts`` exactly for a round coded with 'on', one whose first lookup
+    found no release or more than one, or one whose release has no guidelines file. Retrieved, never ruled: nothing
+    here reads the note or touches a line, and a file error leaves the block out (logged), as _lookup does for the
+    lists. A pass that reuses the round's paid checker never builds it: _code builds nothing for a checker it does not
+    send (REPAIR-2, BLK-R2-1: a Resume after the checker answered once failed on an archive it would never send)."""
+    if icd10 != ICD10_CHECKER or not isinstance(lookup, dict) or lookup.get(DX_LISTS_INSTALLED) is not True:
+        return facts
+    releases = {fact.get('release') for fact in _references(lookup).values() if isinstance(fact, dict)}
+    releases.discard(None)
+    stored = round_.diagnosis_reference if isinstance(round_.diagnosis_reference, dict) else {}
+    day = stored.get('service_date_used')
+    if len(releases) != 1 or not isinstance(day, str) or not _DX_DATE_SHAPE.fullmatch(day):
+        return facts
+    release = releases.pop()
+    rows = _official_rows(reader, lookup, release)
+    kept = stored.get(DX_OFFICIAL)
+    if isinstance(kept, dict):  # a later pass: the archive the block was first built with, or none (ID-2, INST-3)
+        found = _kept_tables(kept, release) if rows else None
+    else:
+        found = _icd10_tables(release) if rows else None
+        _update_round(round_, diagnosis_reference={
+            **stored, DX_OFFICIAL: {'tables': found['sha256'] if found is not None else None}})
+    block = _icd10_official(rows, release, date.fromisoformat(day), found)
+    return '\n\n'.join(part for part in (facts, block) if part)
+
+
+def _kept_tables(kept: dict, release: str):
+    """The archive a round's official block was first built with (``kept``, its DX_OFFICIAL entry): None when it was
+    built without one, whatever is installed now; else the archive of ``release`` - the release the round's kept first
+    lookup found in force, the same on every pass - as read now, which must be that one: KeptTablesChanged when it is
+    not installed as kept (fail closed)."""
+    sha256 = kept.get('tables')
+    if sha256 is None:
+        return None
+    found = _icd10_tables(release)
+    if found is None or found.get('sha256') != sha256:
+        raise KeptTablesChanged(f'the Table-and-Index archive of {release} this round was first built with is not '
+                                'installed as it was')
+    return found
+
+
+def _official_rows(reader, lookup: dict, release: str) -> list:
+    """[(D<n>, its code as the reader wrote it, the code's dotted reading)] of the reader's diagnosis lines as
+    studio.fable.result reads them (reader_diagnoses: an item that is no object with a code left out, a single object
+    read as a list of one) whose code the list of ``release`` holds, by the round's first lookup (``lookup``): the
+    fact of the line's code valid or a header (DX_LISTED_STATES) in that release. Nothing else the reader wrote enters
+    the official block (D-R41-6 as amended; the refutation's ID-1: a code written with line breaks was laid out as
+    lines of the block headed as CMS's own words) - a diagnosis whose code the list does not hold, another release's,
+    none, no code shape or not checked, is left out, and the list's facts before the block say what the list says of
+    it; the code itself is written as the lists' facts write a written code (icd10cm._shown, in checker_block)."""
+    references = _references(lookup)
+    rows = []
+    for row in fable_result.reader_diagnoses(reader):
+        fact = references.get(row['line'])
+        if (isinstance(fact, dict) and fact.get('state') in DX_LISTED_STATES and fact.get('release') == release
+                and fact.get('written') == row['code'] and isinstance(fact.get('dotted'), str)):
+            rows.append((row['line'], row['code'], fact['dotted']))
+    return rows
+
+
+def _icd10_tables(version: str):
+    """The Table-and-Index archive of the release ``version`` as studio.reference.icd10cm_official.tables reads it -
+    the Tabular List's chains and the archive's sha256 - or None: none installed or not the pinned file (it logs
+    which), or an error reading it (logged here)."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    from .reference import icd10cm_official
+    try:
+        return icd10cm_official.tables(version)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        log.warning('the ICD-10-CM Table-and-Index archive of %s was not read (%s)', version, type(exc).__name__)
+        return None
+
+
+def _icd10_official(rows: list, version: str, service_date, found=None) -> str:
+    """studio.reference.icd10cm_official.checker_block for ``rows`` under the release ``version`` on ``service_date``,
+    with the release's archive ``found`` (_icd10_tables) or none: '' on an error reading the guidelines (logged)."""
+    from .reference import icd10cm_official
+    try:
+        return icd10cm_official.checker_block(rows, version, service_date, found)
+    except (OSError, ValueError, KeyError) as exc:
+        log.warning('the official ICD-10-CM text was not given (%s)', type(exc).__name__)
+        return ''
 
 
 def _icd_lines(rows) -> dict:
@@ -1559,6 +1712,8 @@ def _diagnosis_fields(round_, first: dict, combined: dict, checker: Optional[dic
        'cpt_lines': {each code line, L or M, whose code reads as an ICD-10-CM code and whose fact says it is in an
                      installed release or that its lookup could not tell (DX_CPT_LINE_STATES): {'code' as written,
                      'dotted', 'state'}}}
+    (While the round is coded, release 4.1's DX_OFFICIAL entry sits beside them - what its checker's official block
+    was first built with - and this record, written once its checker has answered, leaves it out.)
     (D-X-74 (b) as the lead's D-X-101 amends it: lane U shows "{code} also reads as ICD-10-CM {dotted}; if it was
     meant as a diagnosis, it belongs with the diagnoses." beside such a line, its status unchanged). The second lookup: the checker's missed diagnoses and every code line it added whose code reads as one,
     after the combination (D-X-53), and each candidate correction (release 3.2, D-R32-5)."""

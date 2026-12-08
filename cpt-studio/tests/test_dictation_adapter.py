@@ -1,0 +1,457 @@
+"""DS-16, the ElevenLabs adapter (dictation.speech.elevenlabs, contract, client.live_gate; lane W). Fake answers in the
+vendor's own JSON only; no vendor call of any kind.
+
+THE GOLDEN REQUEST IS PROVISIONAL (D-DB-20). It is pinned from SPEC 3.4's field list (SPEC:969-983:
+model_id=scribe_v2_medical, file=dictation.wav as audio/wav, language_code=en, timestamps_granularity=word,
+tag_audio_events=false, diarize=false, no_verbatim=false, temperature=0, seed=0; no keyterms, V1-D-6; no
+enable_logging on the test account) until the probe's answer - or, on the owner's "no" to the probe, the first live
+send - is read by a person. A mismatch found then is fixed together with this pin before any further live send. The
+pin's test ids go into INT's CI must-run block (D-DB-25).
+
+Mutations killed here: W-3 (no_verbatim=true or transcript_edit sent), W-4 (a logprob turned into a 0-1 confidence; an
+audio_event item dropped), W-5's adapter half (a 202 read as success; an unidentified 429 read as busy with no hold),
+W-14 (the live gate not asking SYNTHETIC_ONLY).
+"""
+import json
+import struct
+from pathlib import Path
+
+from unittest import mock
+
+from django.conf import settings
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from dictation import jobs, worker
+from dictation import models as dm
+from dictation.speech import audio, client, contract, elevenlabs, fake
+from tests import dictation_speech_support as speech
+from tests import dictation_support as ds
+
+GOLDEN_WAV_SHA256 = '2a344f19c8803fd382bc06cbd2adc9b408cb00beef4cacdb52b6a8935c1490d1'
+GOLDEN_STORED = {
+    'method': 'POST',
+    'url': 'https://api.elevenlabs.io/v1/speech-to-text',
+    'fields': [['model_id', 'scribe_v2_medical'], ['language_code', 'en'], ['timestamps_granularity', 'word'],
+               ['tag_audio_events', 'false'], ['diarize', 'false'], ['no_verbatim', 'false'], ['temperature', '0'],
+               ['seed', '0']],
+    'file': {'field': 'file', 'filename': 'dictation.wav', 'media_type': 'audio/wav', 'sha256': GOLDEN_WAV_SHA256,
+             'bytes': 64044},
+}
+GOLDEN_REQUEST_SHA256 = 'd03ef652637c491a508194e8569e102b2d9b689f44ec8d94b69f0b80abe56daf'
+GOLDEN_DELETE_ID = 'synthABCDEFGHIJ01234'
+GOLDEN_DELETE = {'method': 'DELETE', 'transcription_id': GOLDEN_DELETE_ID,
+                 'url': 'https://api.elevenlabs.io/v1/speech-to-text/transcripts/synthABCDEFGHIJ01234'}
+GOLDEN_DELETE_SHA256 = '29d1f38b717a20080199d489b595d3f6a26eb717c4e833428a5ca26415531ecc'
+FORBIDDEN_FIELDS = ('transcript_edit', 'entity_redaction', 'entity_detection', 'webhook', 'webhook_id',
+                    'webhook_metadata', 'source_url', 'cloud_storage_url', 'use_multi_channel', 'numbers_format',
+                    'keyterms', 'enable_logging', 'detect_speaker_roles', 'additional_formats', 'num_speakers')
+D454_DIR = Path(settings.BASE_DIR) / 'tests' / 'fixtures' / 'speech' / 'd454'
+D454_COUNT = 16
+
+
+def golden_wav():
+    """2 s of a synthetic ramp: the golden request's audio, whose sha256 is pinned above."""
+    return audio.build_wav([(1, b''.join(struct.pack('<h', (n * 7) % 30000) for n in range(16000 * 2)))])
+
+
+def body(value) -> bytes:
+    return json.dumps(value).encode('utf-8')
+
+
+def ok_body(script=None, *, duration_ms=2000, tid='synthABCDEFGHIJ01234'):
+    script = script or fake.script_from_text('The scope reached the cecum.')
+    return fake.vendor_body(script, duration_ms=duration_ms, transcription_id=tid)
+
+
+def answer(status, value=b'', **kwargs):
+    return contract.Answer(status=status, body=value if isinstance(value, bytes) else body(value), **kwargs)
+
+
+class GoldenRequestTests(SimpleTestCase):
+    """PROVISIONAL until the probe's answer is read by a person (D-DB-20; see the module)."""
+
+    def test_the_one_request_is_pinned(self):
+        request = elevenlabs.build(elevenlabs.audio_of(golden_wav()))
+        self.assertEqual(request.stored, GOLDEN_STORED)
+        self.assertEqual(request.sha256, GOLDEN_REQUEST_SHA256)
+        self.assertEqual(request.sha256, contract.sha256_hex(contract.canonical(GOLDEN_STORED)))
+        self.assertEqual((request.method, request.url), ('POST', 'https://api.elevenlabs.io/v1/speech-to-text'))
+        self.assertEqual(list(map(list, request.fields)), GOLDEN_STORED['fields'])  # the wire's field order too
+        self.assertEqual((request.file_field, request.file_name, request.media_type),
+                         ('file', 'dictation.wav', 'audio/wav'))
+        self.assertEqual(request.data, golden_wav())  # the stored WAV as is: never trimmed, gained or re-encoded
+        self.assertEqual(request.data[:4], b'RIFF')
+
+    def test_the_vendor_copy_delete_is_pinned_method_path_and_id_only(self):
+        request = elevenlabs.delete_request(GOLDEN_DELETE_ID)
+        self.assertEqual(request.stored, GOLDEN_DELETE)
+        self.assertEqual(request.sha256, GOLDEN_DELETE_SHA256)
+        self.assertEqual((request.method, request.url, request.fields, request.data), ('DELETE', GOLDEN_DELETE['url'],
+                                                                                        (), b''))
+
+    def test_every_forbidden_field_is_absent_and_the_two_named_flags_are_false(self):
+        request = elevenlabs.build(elevenlabs.audio_of(golden_wav()))
+        sent = dict(request.fields)
+        for name in FORBIDDEN_FIELDS:
+            with self.subTest(name=name):
+                self.assertNotIn(name, sent)
+        self.assertEqual(sent['no_verbatim'], 'false')  # true asks the model to edit the transcript (D440)
+        self.assertEqual(sent['diarize'], 'false')
+        self.assertEqual(sent['tag_audio_events'], 'false')
+        self.assertNotIn('?', request.url)  # no query: no enable_logging on the test account
+        self.assertEqual(set(request.stored), {'method', 'url', 'fields', 'file'})
+
+    def test_any_other_engine_or_language_is_refused(self):
+        recording = elevenlabs.audio_of(golden_wav())
+        for engine in ('scribe_v3', 'scribe_v2', ''):
+            with self.subTest(engine=engine), override_settings(SPEECH_ENGINE=engine):
+                with self.assertRaises(elevenlabs.EngineRefused):
+                    elevenlabs.build(recording)
+        with self.assertRaises(elevenlabs.EngineRefused):
+            elevenlabs.build(recording, contract.Options(language='de'))
+
+    def test_audio_that_is_not_what_it_claims_is_refused(self):
+        recording = elevenlabs.audio_of(golden_wav())
+        for changed in (contract.Audio(data=recording.data + b'\x00\x00', sha256=recording.sha256,
+                                       frames=recording.frames, duration_ms=recording.duration_ms,
+                                       whole_seconds=recording.whole_seconds),
+                        contract.Audio(data=recording.data, sha256=recording.sha256, frames=recording.frames + 1,
+                                       duration_ms=recording.duration_ms, whole_seconds=recording.whole_seconds)):
+            with self.subTest(changed=changed):
+                with self.assertRaises(elevenlabs.EngineRefused):
+                    elevenlabs.build(changed)
+
+    def test_an_unreadable_id_builds_no_delete(self):
+        for ident in ('', 'a/../b', 'id?x=1', 'id#x', 'x' * 65, None, 12345678, 'id with space', 'é' * 20):
+            with self.subTest(ident=ident):
+                with self.assertRaises(elevenlabs.EngineRefused):
+                    elevenlabs.delete_request(ident)
+
+    def test_the_request_names_the_audio_by_sha256_and_never_holds_its_bytes(self):
+        request = elevenlabs.build(elevenlabs.audio_of(golden_wav()))
+        stored = contract.canonical(request.stored)
+        self.assertNotIn(b'RIFF', stored)
+        self.assertLess(len(stored), 1000)
+        self.assertNotIn('data=', repr(request))  # the audio never reaches a repr, a log or an exception
+
+
+class ErrorMapTests(SimpleTestCase):
+    """Every row of SPEC 3.4's error map, and where it is silent the fail-closed reading."""
+
+    def test_each_status_reaches_its_outcome_kind_and_hold(self):
+        rows = (
+            (200, ok_body(), jobs.SUCCEEDED, '', ''),
+            (202, {'message': 'accepted', 'transcription_id': 'synthABCDEFGHIJ01234'}, jobs.UNKNOWN,
+             jobs.UNKNOWN_KIND, ''),
+            (201, ok_body(), jobs.UNKNOWN, jobs.UNKNOWN_KIND, ''),
+            (204, b'', jobs.UNKNOWN, jobs.UNKNOWN_KIND, ''),
+            (301, b'', jobs.UNKNOWN, jobs.UNKNOWN_KIND, ''),
+            (302, b'', jobs.UNKNOWN, jobs.UNKNOWN_KIND, ''),
+            (400, fake.error_body('invalid_audio', 'invalid_request'), jobs.FAILED, jobs.DOCUMENT, ''),
+            (422, fake.error_body('validation_error'), jobs.FAILED, jobs.DOCUMENT, ''),
+            (401, fake.error_body('invalid_api_key', 'authentication_error'), jobs.FAILED, jobs.HOLD, jobs.AUTH),
+            (402, fake.error_body('insufficient_credits'), jobs.FAILED, jobs.HOLD, jobs.QUOTA),
+            (403, fake.error_body('model_access_denied'), jobs.FAILED, jobs.HOLD, jobs.PERMISSION),
+            (404, fake.error_body('model_not_found'), jobs.FAILED, jobs.HOLD, jobs.REFUSED),
+            (429, fake.error_body('rate_limit_exceeded'), jobs.FAILED, jobs.BUSY, ''),
+            (429, fake.error_body('concurrent_limit_exceeded'), jobs.FAILED, jobs.BUSY, ''),
+            (429, fake.error_body('system_busy'), jobs.FAILED, jobs.BUSY, ''),
+            (429, {'detail': {'type': 'system_busy'}}, jobs.FAILED, jobs.BUSY, ''),
+            (429, {'detail': {'status': 'rate_limit_exceeded'}}, jobs.FAILED, jobs.BUSY, ''),
+            (429, fake.error_body('daily_generation_limit_reached'), jobs.FAILED, jobs.HOLD, jobs.QUOTA),
+            (429, {'detail': {'code': 'quota_exceeded', 'type': 'rate_limit_exceeded'}}, jobs.FAILED, jobs.HOLD,
+             jobs.QUOTA),
+            (429, {'detail': {'code': None, 'type': 'rate_limit_exceeded'}}, jobs.FAILED, jobs.BUSY, ''),
+            (429, {'detail': {'code': 5, 'type': 'rate_limit_exceeded'}}, jobs.FAILED, jobs.HOLD, jobs.QUOTA),
+            (429, {'detail': {'type': 'rate_limit_error'}}, jobs.FAILED, jobs.HOLD, jobs.QUOTA),
+            (429, {'detail': 'Too Many Requests'}, jobs.FAILED, jobs.HOLD, jobs.QUOTA),
+            (429, b'not json', jobs.FAILED, jobs.HOLD, jobs.QUOTA),
+            (429, b'', jobs.FAILED, jobs.HOLD, jobs.QUOTA),
+            (408, b'', jobs.FAILED, jobs.FAILED_KIND, ''),
+            (413, b'', jobs.FAILED, jobs.FAILED_KIND, ''),
+            (500, fake.error_body('internal_error'), jobs.FAILED, jobs.FAILED_KIND, ''),
+            (501, b'', jobs.FAILED, jobs.FAILED_KIND, ''),
+            (503, fake.error_body('service_unavailable'), jobs.FAILED, jobs.BUSY, ''),
+            (502, b'<html></html>', jobs.UNKNOWN, jobs.UNKNOWN_KIND, ''),
+            (504, b'<html></html>', jobs.UNKNOWN, jobs.UNKNOWN_KIND, ''),
+            (599, b'', jobs.FAILED, jobs.FAILED_KIND, ''),
+            (600, b'', jobs.UNKNOWN, jobs.UNKNOWN_KIND, ''),
+        )
+        for status, value, state, kind, hold in rows:
+            with self.subTest(status=status, value=value if isinstance(value, bytes) else json.dumps(value)[:60]):
+                outcome = elevenlabs.read(answer(status, value))
+                self.assertEqual((outcome.state, outcome.failure_kind, outcome.hold), (state, kind, hold))
+                self.assertEqual(outcome.http_status, status)
+                self.assertTrue(outcome.sent)
+
+    def test_a_202_is_unknown_never_a_success_and_keeps_no_id(self):
+        outcome = elevenlabs.read(answer(202, {'transcription_id': 'synthABCDEFGHIJ01234', 'text': 'x', 'words': []}))
+        self.assertEqual(outcome.state, jobs.UNKNOWN)
+        self.assertEqual(outcome.transcription_id, '')
+
+    def test_failures_without_an_answer(self):
+        for failure, state, sent in ((contract.TIMEOUT, jobs.UNKNOWN, True), (contract.LOST, jobs.UNKNOWN, True),
+                                     (contract.RAISED, jobs.UNKNOWN, True), (contract.NOT_SENT, jobs.NOT_SENT, False)):
+            with self.subTest(failure=failure):
+                outcome = elevenlabs.read(contract.Answer(failure=failure, sent=sent))
+                self.assertEqual((outcome.state, outcome.sent), (state, sent))
+                self.assertIsNone(outcome.http_status)
+        self.assertEqual(elevenlabs.read(contract.Answer(status=None)).state, jobs.UNKNOWN)
+
+    def test_an_answer_over_the_size_read_is_a_success_with_no_readable_id(self):
+        outcome = elevenlabs.read(contract.Answer(status=200, failure=contract.TOO_LARGE))
+        self.assertEqual((outcome.state, outcome.transcription_id, outcome.response_bytes), (jobs.SUCCEEDED, '', b''))
+        self.assertTrue(jobs.leaves_unnamed_copy('transcribe', outcome.state, 200, outcome.transcription_id))
+
+    def test_a_200_keeps_only_a_readable_id_and_the_vendors_duration(self):
+        for tid, kept in (('synthABCDEFGHIJ01234', 'synthABCDEFGHIJ01234'), ('../x', ''), ('', ''), (None, ''),
+                          (123, ''), ('a' * 65, '')):
+            with self.subTest(tid=tid):
+                value = dict(ok_body(), transcription_id=tid)
+                self.assertEqual(elevenlabs.read(answer(200, value)).transcription_id, kept)
+        outcome = elevenlabs.read(answer(200, ok_body(duration_ms=2500)))
+        self.assertEqual(outcome.usage, {'audio_duration_secs': 2.5})
+        self.assertEqual(elevenlabs.read(answer(200, b'{bad json')).transcription_id, '')
+
+    def test_the_vendors_free_text_message_is_never_copied_into_the_error(self):
+        value = {'detail': {'code': 'invalid_audio', 'message': 'ZZPATIENTZZ said something'}}
+        outcome = elevenlabs.read(answer(400, value))
+        self.assertNotIn('ZZPATIENTZZ', outcome.error)
+        self.assertEqual(outcome.vendor_code, 'invalid_audio')
+        self.assertEqual(elevenlabs.read(answer(400, {'detail': {'code': 'ZZ PATIENT <b>'}})).vendor_code, '')
+
+
+class ParserTests(SimpleTestCase):
+    def parse(self, value, duration_ms=2000, **kwargs):
+        return elevenlabs.transcript(body(value) if not isinstance(value, bytes) else value, duration_ms=duration_ms,
+                                     **kwargs)
+
+    def test_text_is_never_changed_and_words_have_offsets_and_times(self):
+        script = fake.script_from_text('  Polyp at 15 cm?  Yes.', name='edge')
+        value = ok_body(script)
+        value['text'] = '  Polyp at 15 cm?  Yes.'  # the vendor's own spacing kept: the items no longer rebuild it
+        parsed = self.parse(value)
+        self.assertEqual(parsed.text, '  Polyp at 15 cm?  Yes.')
+        self.assertTrue(parsed.aligned)  # found by the forward search
+        for word in parsed.words:
+            self.assertEqual(parsed.text[word.char_start:word.char_end], word.text)
+        self.assertEqual([(word.start_ms, word.end_ms) for word in parsed.words],
+                         [(start, end) for _, start, end, _ in script.words])
+
+    def test_concatenated_items_rebuild_the_text_and_set_offsets(self):
+        parsed = self.parse(ok_body(fake.script_from_text('One two three.')))
+        self.assertTrue(parsed.aligned)
+        self.assertEqual([(word.char_start, word.char_end) for word in parsed.words], [(0, 3), (4, 7), (8, 14)])
+
+    def test_a_word_not_in_the_text_leaves_it_unaligned_and_changes_nothing(self):
+        value = ok_body(fake.script_from_text('One two three.'))
+        value['text'] = 'One three.'
+        parsed = self.parse(value)
+        self.assertFalse(parsed.aligned)
+        self.assertEqual(parsed.text, 'One three.')
+        self.assertEqual([word.char_start for word in parsed.words], [0, None, 4])
+
+    def test_times_are_whole_milliseconds_half_up_and_the_range_is_checked_never_clamped(self):
+        value = ok_body(fake.script_from_text('a b'))
+        value['words'][0].update(start=0.0005, end=0.0014)
+        parsed = self.parse(value)
+        self.assertEqual((parsed.words[0].start_ms, parsed.words[0].end_ms), (1, 1))
+        self.assertTrue(parsed.timing_valid)
+        for change, label in ((dict(start=3.5, end=3.6), 'past the end plus 1 s'), (dict(start=-0.1), 'negative'),
+                              (dict(start=0.5, end=0.4), 'end before start')):
+            with self.subTest(label):
+                moved = ok_body(fake.script_from_text('a b'))
+                moved['words'][2].update(change)
+                parsed = self.parse(moved)
+                self.assertFalse(parsed.timing_valid)
+                self.assertEqual(parsed.words[1].start_ms, round(moved['words'][2]['start'] * 1000))  # kept as given
+        backwards = ok_body(fake.script_from_text('a b c'))
+        backwards['words'][4].update(start=0.1, end=0.2)
+        self.assertFalse(self.parse(backwards).timing_valid)
+        untimed = ok_body(fake.script_from_text('a b'))
+        del untimed['words'][2]['start']
+        self.assertFalse(self.parse(untimed).timing_valid)
+        self.assertIsNone(self.parse(untimed).words[1].start_ms)  # no time is None, never an estimate
+
+    def test_a_logprob_is_kept_as_given_and_never_becomes_a_confidence(self):
+        raw = (b'{"text":"a b c","transcription_id":"synthABCDEFGHIJ01234","words":['
+               b'{"text":"a","type":"word","start":0.1,"end":0.2,"logprob":-Infinity},'
+               b'{"text":" ","type":"spacing"},'
+               b'{"text":"b","type":"word","start":0.3,"end":0.4,"logprob":-3.25},'
+               b'{"text":" ","type":"spacing"},'
+               b'{"text":"c","type":"word","start":0.5,"end":0.6,"logprob":NaN}]}')
+        parsed = self.parse(raw)
+        self.assertEqual([word.logprob for word in parsed.words], [None, -3.25, None])
+        self.assertFalse(hasattr(parsed.words[0], 'confidence'))
+        self.assertNotIn('confidence', parsed.words[1].stored())
+        self.assertEqual(parsed.signal, 'logprob')
+        self.assertEqual(json.loads(contract.canonical(parsed.stored()))['words'][1]['logprob'], -3.25)
+
+    def test_an_audio_event_is_kept_as_an_event_never_dropped(self):
+        parsed = self.parse(fake.vendor_body(fake.script_from_text('Scope in.'), duration_ms=5000,
+                                             transcription_id='synthABCDEFGHIJ01234',
+                                             events=(('(cough)', 2000, 2300),)))
+        self.assertEqual([(word.text, word.kind) for word in parsed.words],
+                         [('Scope', 'word'), ('in.', 'word'), ('(cough)', 'event')])
+        self.assertEqual(parsed.counts()['events'], 1)
+        self.assertIn('(cough)', parsed.text)
+
+    def test_shape_drift_and_bad_json_are_unreadable(self):
+        good = ok_body()
+        for label, value in (
+                ('bad json', b'{"text": "a'), ('not an object', b'[]'), ('no text', {k: v for k, v in good.items()
+                                                                                    if k != 'text'}),
+                ('text not a string', dict(good, text=5)), ('no words', {k: v for k, v in good.items()
+                                                                          if k != 'words'}),
+                ('words not a list', dict(good, words={})), ('no id', {k: v for k, v in good.items()
+                                                                         if k != 'transcription_id'}),
+                ('an id no path may carry', dict(good, transcription_id='a/b')),
+                ('an unknown item type', dict(good, words=[{'text': 'a', 'type': 'phoneme'}])),
+                ('an item without a type', dict(good, words=[{'text': 'a'}])),
+                ('a time as a string', dict(good, words=[{'text': 'a', 'type': 'word', 'start': '0.1'}])),
+                ('a logprob as a string', dict(good, words=[{'text': 'a', 'type': 'word', 'logprob': 'high'}])),
+                ('a duration as a string', dict(good, audio_duration_secs='2')),
+                ('a language as a number', dict(good, language_code=1)),
+                ('not UTF-8', b'\xff\xfe'),
+        ):
+            with self.subTest(label):
+                with self.assertRaises(elevenlabs.Unreadable):
+                    self.parse(value)
+
+    def test_an_empty_answer_is_an_empty_transcript(self):
+        parsed = self.parse(dict(ok_body(), text='', words=[]))
+        self.assertEqual((parsed.text, parsed.words, parsed.segments, parsed.timing), ('', (), (), 'none'))
+
+    def test_read_raw_equals_stored(self):
+        """The same raw answer always gives the same stored transcript (a stored one can be checked against its run)."""
+        raw = body(ok_body(fake.load_script('colonoscopy_short'), duration_ms=40_000))
+        first = elevenlabs.transcript(raw, duration_ms=40_000)
+        again = elevenlabs.transcript(bytes(bytearray(raw)), duration_ms=40_000)
+        self.assertEqual(first.stored(), again.stored())
+        self.assertEqual(first.sha256(), contract.sha256_hex(contract.canonical(again.stored())))
+
+    def test_segments_at_sentence_ends_and_takes(self):
+        parsed = self.parse(ok_body(fake.script_from_text('First one. Second? Third! Fourth')), duration_ms=10_000)
+        self.assertEqual([parsed.text[s.char_start:s.char_end] for s in parsed.segments],
+                         ['First one.', 'Second?', 'Third!', 'Fourth'])
+        self.assertEqual([s.label for s in parsed.segments], ['S1', 'S2', 'S3', 'S4'])
+        self.assertEqual(parsed.segments[0].start_ms, parsed.words[0].start_ms)
+        takes = fake.script_from_text('one two three four')
+        cut = self.parse(ok_body(takes), duration_ms=10_000, boundaries_ms=(takes.words[2][1],))  # 'three' opens take 2
+        self.assertEqual([cut.text[s.char_start:s.char_end] for s in cut.segments], ['one two', 'three four'])
+        no_break = contract.segments_of('line one\nline two')
+        self.assertEqual([(s.char_start, s.char_end) for s in no_break], [(0, 8), (9, 17)])
+
+    def test_every_fake_answer_of_a_200_reads_through_the_same_parser(self):
+        request = elevenlabs.build(elevenlabs.audio_of(speech.wav(3)))
+        for behaviour in ('ok', 'times_out_of_range', 'duration_longer', 'empty', 'event_tag', 'masked',
+                          'drift_keeps_id', 'shape_drift', 'bad_json'):
+            with self.subTest(behaviour=behaviour):
+                given = fake.FakeTransport(behaviour, script=fake.load_script('parser_edge')).send(request)
+                outcome = elevenlabs.read(given)
+                self.assertEqual(outcome.state, jobs.SUCCEEDED)
+                if behaviour in ('drift_keeps_id', 'shape_drift', 'bad_json'):
+                    with self.assertRaises(elevenlabs.Unreadable):
+                        elevenlabs.transcript(outcome.response_bytes, duration_ms=3000)
+                    self.assertEqual(bool(outcome.transcription_id), behaviour == 'drift_keeps_id')
+                else:
+                    parsed = elevenlabs.transcript(outcome.response_bytes, duration_ms=3000)
+                    self.assertEqual(parsed.text, json.loads(given.body)['text'])
+        flagged = elevenlabs.transcript(fake.FakeTransport('times_out_of_range').send(request).body, duration_ms=3000)
+        self.assertFalse(flagged.timing_valid)
+        self.assertIn('****', elevenlabs.transcript(fake.FakeTransport('masked').send(request).body,
+                                                    duration_ms=3000).text)
+
+
+class D454ReplayTests(SimpleTestCase):
+    """D454's 16 stored answers, with synthetic 20-character transcription ids (D-DB-21), from the lead's file list
+    after reading them (D-DB-27). Lane W never opens HARNESS's folders: until the lead's list arrives the folder is
+    empty and this test says so (lane W's AFTER.md and NEEDS.md); once any file is there, exactly 16 must be."""
+
+    def answers(self):
+        return sorted(path for path in D454_DIR.glob('*.json'))
+
+    def test_the_parser_reads_every_d454_answer(self):
+        found = self.answers()
+        if not found:
+            self.skipTest('D454\'s 16 answers are not committed yet (D-DB-27: the lead\'s file list); see lane W\'s '
+                          'NEEDS.md')
+        self.assertEqual(len(found), D454_COUNT)
+        for path in found:
+            with self.subTest(name=path.name):
+                raw = path.read_bytes()
+                data = json.loads(raw)
+                self.assertTrue(jobs.readable_id(data['transcription_id']))
+                self.assertEqual(len(data['transcription_id']), 20)
+                outcome = elevenlabs.read(contract.Answer(status=200, body=raw))
+                self.assertEqual(outcome.state, jobs.SUCCEEDED)
+                parsed = elevenlabs.transcript(raw, duration_ms=int(data['audio_duration_secs'] * 1000))
+                self.assertEqual(parsed.text, data['text'])
+                self.assertEqual(elevenlabs.transcript(raw, duration_ms=int(data['audio_duration_secs'] * 1000))
+                                 .stored(), parsed.stored())
+
+
+class LiveGateTests(TestCase):
+    def setUp(self):
+        self.workspace = ds.practice()
+        self.user, self.membership = ds.reviewer(self.workspace)
+        self.dictation = ds.dictation(self.membership)
+
+    @override_settings(SPEECH_AUTHORIZATION_REF='docs/foundation/rulings/synthetic-speech-go.md', SYNTHETIC_ONLY=True)
+    def test_a_live_send_needs_every_condition(self):
+        self.assertEqual(client.live_gate(self.dictation, self.user), '')
+        owner_user, _ = ds.owner(self.workspace)
+        self.assertEqual(client.live_gate(self.dictation, owner_user), '')
+
+    @override_settings(SPEECH_AUTHORIZATION_REF='docs/foundation/rulings/synthetic-speech-go.md')
+    def test_the_gate_refuses_while_synthetic_only_is_false(self):
+        for value in (False, None, 0, 'True'):
+            with self.subTest(value=value), override_settings(SYNTHETIC_ONLY=value):
+                self.assertEqual(client.live_gate(self.dictation, self.user), client.NOT_SYNTHETIC_ONLY)
+
+    @override_settings(SPEECH_AUTHORIZATION_REF='', SYNTHETIC_ONLY=True)
+    def test_the_gate_refuses_without_the_speech_authority(self):
+        self.assertEqual(client.live_gate(self.dictation, self.user), client.NOT_AUTHORIZED)
+        with override_settings(AUTHORIZATION_REF='docs/coder-ref.md'):  # the coder's authority covers no new vendor
+            self.assertEqual(client.live_gate(self.dictation, self.user), client.NOT_AUTHORIZED)
+
+    @override_settings(SPEECH_AUTHORIZATION_REF='docs/foundation/rulings/synthetic-speech-go.md', SYNTHETIC_ONLY=True)
+    def test_the_gate_refuses_an_unattested_dictation_an_agent_a_viewer_and_a_stranger(self):
+        self.dictation.attested_at = None
+        self.assertEqual(client.live_gate(self.dictation, self.user), client.NOT_ATTESTED)
+        self.dictation.refresh_from_db()
+        agent_user, _ = ds.agent(self.workspace)
+        viewer_user, _ = ds.viewer(self.workspace)
+        stranger, _ = ds.reviewer(ds.practice())
+        inactive, _ = ds.reviewer(self.workspace, active=False)
+        for requester in (agent_user, viewer_user, stranger, inactive, None):
+            with self.subTest(requester=getattr(requester, 'username', None)):
+                self.assertEqual(client.live_gate(self.dictation, requester), client.NOT_A_DOCTOR)
+
+
+class CanaryTests(TestCase):
+    """A canary patient name typed on the dictation reaches no field, file name, form value or stored request of the
+    send: build() is given the audio and the options and nothing else (the live transport's headers are held by
+    tests.test_dictation_transport.CanaryThroughALiveSendTests)."""
+
+    def test_the_typed_patient_reaches_nothing_the_vendor_is_sent(self):
+        with override_settings(DICTATION='on'), speech.sealing('off'), speech.memory_store() as store, \
+                mock.patch('dictation.sweeps.run', return_value={}):
+            workspace = ds.practice()
+            _, membership = ds.reviewer(workspace)
+            typed = dict(ds.TYPED, patient=f'{speech.CANARY} Canary', referring_clinician=f'Dr {speech.CANARY}')
+            dictation, _ = speech.recorded(membership, [speech.pcm(16_000)], store=store, typed=typed)
+            sender = fake.FakeTransport()
+            with mock.patch.object(client, 'engine', return_value=sender):
+                worker.tick(timezone.now(), engine=sender)
+        self.assertEqual(len(sender.sent), 1)
+        sent = sender.sent[0]
+        self.assertNotIn(speech.CANARY, json.dumps({key: value for key, value in sent.items() if key != 'data'}))
+        self.assertNotIn(speech.CANARY.encode(), sent['data'])
+        self.assertEqual((sent['file_name'], sent['media_type']), ('dictation.wav', 'audio/wav'))
+        run = dm.DictationRun.objects.get(dictation=dictation)
+        self.assertNotIn(speech.CANARY, json.dumps(run.request_body))
+        self.assertEqual(run.request_body, {**GOLDEN_STORED, 'file': {**GOLDEN_STORED['file'],
+                                                                      'sha256': run.audio_sha256,
+                                                                      'bytes': run.request_body['file']['bytes']}})

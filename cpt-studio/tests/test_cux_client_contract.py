@@ -21,12 +21,21 @@ build before this one, is now the one named nowhere but here, where it is refuse
 (lane S0's scaffold, the lead's R4-1 to R4-6) makes it customer-2026-11-30, every copy in one commit, the copy list
 git grep -l of release 3's value at S0's base (31e44a32): the 21 files of VERSION_COPIES and this module. A page of
 release 3 left open across release 4's install is told to reload, and release 3's build joins the builds named
-nowhere but here. The bulk upload (REFUTE-9's R9S-2, the lead's D637) makes it customer-2026-12-04, every copy in one
-commit (git grep -l of release 4's value: the 21 files of VERSION_COPIES and this module): it changes the contract - a
-batch's file names its batch and practice, GET /api/bulk and POST /api/bulk/dates answer the page - and its page had
-named release 4's own build, so after a switch-back a release-4 server took each file of a batch as a one-file upload,
-coded at once with no date read (tests/test_bulk_contract.py). Release 4's build joins the builds named nowhere but
-here."""
+nowhere but here. The release after release 4 that ships the Excel download (D437, D544; EXCEL-SPEC D-X-20: its contract
+lists xlsx among the report formats and its pages offer the approved Excel file) makes it customer-2026-12-03, every copy
+in one commit, the copy list git grep -l of release 4's value at its merge with main (ead47e5f): the 21 files of
+VERSION_COPIES and this module. A page of release 4 left open across its install is told to reload, a page of it left
+open across a switch-back to release 4 is told to reload rather than shown release 4's refusal of an Excel file, and
+release 4's build joins the builds named nowhere but here. The bulk upload (REFUTE-9's R9S-2, the lead's D637) makes it
+customer-2026-12-04, every copy in one commit (git grep -l of release 4's value: the 21 files of VERSION_COPIES and this
+module): it changes the contract - a batch's file names its batch and practice, GET /api/bulk and POST /api/bulk/dates
+answer the page - and its page had named release 4's own build, so after a switch-back a release-4 server took each file
+of a batch as a one-file upload, coded at once with no date read (tests/test_bulk_contract.py). The merge of main's
+release 4.2 (a9ccfd92, which kept customer-2026-12-03 through releases 4.1 and 4.2) into the bulk upload keeps
+customer-2026-12-04, every copy in the merge commit - the copy list git grep -l of release 4.2's value in the merged
+tree: the 22 files of VERSION_COPIES (Dictation Studio's page script among them) and this module - so a page of release
+4.2 left open across the bulk upload's install is told to reload, a page of the bulk upload left open across a
+switch-back to release 4.2 meets its 409, and release 4.2's build joins the builds named nowhere but here."""
 from __future__ import annotations
 
 import importlib.util
@@ -47,20 +56,23 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# the bulk upload (REFUTE-9's R9S-2, the lead's D637; release 4's was lane S0's build date, release 3's FEATURES-SPEC
-# section 7 and R3-1, D-X-43): the build every copy names
+# the bulk upload merged with release 4.2 (REFUTE-9's R9S-2, the lead's D637; release 4.2's was the release after
+# release 4's, D544: the Excel download, EXCEL-SPEC D-X-20; release 4's was lane S0's build date, release 3's
+# FEATURES-SPEC section 7 and R3-1, D-X-43): the build every copy names
 CURRENT_BUILD = 'customer-2026-12-04'
-# The build before this one: release 4's (lane S0's), the installed build, what a page left open across the bulk
-# upload's install sends, and the build a switch-back from it returns to (tests/test_bulk_contract.py). The name is release 2's, when the build before was release 1's, and is kept so that
+# The build before this one: release 4.2's (the release after release 4's, kept by 4.1 and 4.2), the installed build,
+# what a page left open across the bulk upload's install sends, and the build a switch-back from it returns to
+# (tests/test_bulk_contract.py). The name is release 2's, when the build before was release 1's, and is kept so that
 # its importers (tests/test_lists.py, and any lane's test written against release 2's tree) keep working: it names the
 # build before this one, whichever release made it, never one not yet installed (D-X-43). This module is the only file
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-11-30'
+RELEASE_1_BUILD = 'customer-2026-12-03'
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
-# release 2's, release 3's and release 4's, the build before this one
-BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', RELEASE_1_BUILD)
+# release 2's, release 3's, release 4's and release 4.2's, the build before this one
+BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', 'customer-2026-11-30',
+                 RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'
@@ -82,7 +94,9 @@ VERSION_COPIES = (
     'tests/test_api_customer.py', 'tests/test_stale_actions.py', 'tests/frontend/app.test.cjs',
     'ops/test_verify_login.py', 'ops/test_walk.cjs', 'ops/verification/test_contract_v2.py', 'API.md',
     'CORE-UX-DESIGN.md', 'ops/INSTALL.md', 'studio/api.py', 'studio/customer.py', 'ops/dev_preview_server.cjs',
-    'ARCHITECTURE.md', 'tests/frontend/session_news_browser.cjs')
+    'ARCHITECTURE.md', 'tests/frontend/session_news_browser.cjs',
+    # Dictation Studio's page script (DS-29, the build plan's D-DB-9): release 3's value until the integration's bump
+    'dictation/static/dictation/dictation.js')
 # The customer API's downloads, each a browser navigation that sends no header of the page's and so outside the contract
 # (studio.client_contract): a report's download and the in-page view of the original (api_view(contract=False)), and the
 # record bundle (studio.bundle_api, release 1's D2). ContractTests proves the server serves each without the header

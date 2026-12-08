@@ -1,0 +1,28 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Procedure note - sclerotherapy of varicose tributary veins
+
+Patient: Cordelia Ashworth-Mbeki (fictional)
+Synthetic record: SYN-VN-0009
+Date of procedure: 2026-11-16
+Place of service: Office procedure room
+Surgeon: Dr. Corinne Valdemar, MD, Vascular Surgery (fictional)
+Patient status: Established patient.
+
+Indication
+56-year-old woman eight weeks after radiofrequency ablation of the great saphenous vein of the treated leg, done in this office on 2026-09-21. The aching has improved, but several varicose tributary veins of the medial calf and below the knee of the same leg remain visible and tender after standing. Follow-up duplex on 2026-11-02: the ablated great saphenous vein closed, no new reflux, deep veins normal; the residual veins are tributaries of 2 to 4 mm. Sclerotherapy of these tributaries was decided at that visit.
+
+Procedure
+Liquid sclerotherapy of multiple varicose tributary veins of the calf of the previously treated leg, by direct visual injection. No ultrasound guidance was used, and no spider veins were treated.
+
+Description
+With the patient supine and the leg slightly raised, the veins marked with her standing were injected through 27-gauge needles with 1% sodium tetradecyl sulfate liquid: six separate tributary veins of the medial calf and the area below the knee, 0.5 to 1.0 mL each, 4.5 mL in total. Cotton pads and a thigh-high 20 to 30 mmHg stocking were applied. She walked for ten minutes before leaving.
+
+Complications: none.
+
+Plan
+1. Stocking day and night for 48 hours, then in the daytime for two weeks.
+2. Review in six weeks; a second session may be needed for any vein that remains.
+
+Electronically signed: Dr. Corinne Valdemar, MD (fictional), 2026-11-16 15:30

@@ -164,7 +164,8 @@ CORTI_TARGET = f'{ETC_DIR}/corti-credentials.env'
 # worker alone, for a live participant only; the web is given the path and no file, as for Corti. A missing source
 # leaves that participant disabled. Models and endpoints are the adapters' constants, never the installer's.
 # The Fable coding build drops the participants (D351): an app phase starts its pair with both disabled, and the secrets
-# phase copies the Anthropic source alone (CODER). Their entries stay for a switch-back to an earlier revision's pair,
+# phase copies the Anthropic source (CODER) and, from release 4.2, in a run of its own, Dictation's speech key (SPEECH),
+# no participant's. Their entries stay for a switch-back to an earlier revision's pair,
 # which is started with the modes its own app phase was given (--astra-mode, --fable-mode), from the copies already on
 # the host.
 PROVIDER_SOURCES = '/etc/cpt-studio-provider-sources'
@@ -227,11 +228,36 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
          'effort_env': 'CPT_STUDIO_CODING_EFFORT', 'module': 'studio.fable.credentials',
          'loader': 'load_anthropic_credentials', 'setting': 'ANTHROPIC_CREDENTIALS_FILE',
          'required': ('ANTHROPIC_API_KEY',), 'optional': ('ANTHROPIC_WORKSPACE_ID',)}
+# Dictation Studio's speech key (DS-21; SPEC 3.4 "Credentials", DS-D-35; lane W): ElevenLabs' key, which the owner
+# places as SPEECH['source'] (key name ELEVENLABS_API_KEY) and which the WORKER alone binds, read-only, at
+# SPEECH['mounted'] when --speech-mode is live - never the web (service_problems refuses any bind in a web), never the
+# legacy openai.env. The secrets phase copies it after the coder's file, in a run of its own (speech_secrets; release
+# 4.2, D682). --speech-mode live needs that copy (check_credential_files), read by the application's own loader
+# (dictation.speech.credentials.load) in the worker's mount layout, offline, before anything changes
+# (check_credential_parsing), and a --speech-authorization-ref of its own: the coder's --authorization-ref covers no new
+# vendor (SPEC 3.4 step 2). The note writer (lane T) sends with the coder's Anthropic file (CODER), bound ONCE whether
+# the coder or the note writer is live (worker_credential_mounts), under --note-authorization-ref. An install allows
+# only disabled or live for either (SPEECH_MODES, NOTE_MODES: the fake and the replay are the test stack's alone, SPEC
+# 2.7); a switch-back's earlier pair has no Dictation, so it is given neither mode nor bind (PHASE_ARGUMENTS: app only).
+SPEECH = {'name': 'elevenlabs', 'source': f'{PROVIDER_SOURCES}/speech-elevenlabs.env',
+          'target': f'{ETC_DIR}/speech-elevenlabs-credentials.env',
+          'mounted': '/run/cpt-studio/speech-elevenlabs-credentials.env',
+          'file_env': 'CPT_STUDIO_SPEECH_CREDENTIALS_FILE', 'mode_env': 'CPT_STUDIO_SPEECH_MODE',
+          'ref_env': 'CPT_STUDIO_SPEECH_AUTHORIZATION_REF', 'module': 'dictation.speech.credentials', 'loader': 'load',
+          'setting': 'SPEECH_CREDENTIALS_FILE', 'required': ('ELEVENLABS_API_KEY',), 'optional': ()}
+NOTE = {'mode_env': 'CPT_STUDIO_NOTE_MODE', 'ref_env': 'CPT_STUDIO_NOTE_AUTHORIZATION_REF'}
+SPEECH_MODES = ('disabled', 'live')  # --speech-mode: never fake or replay on an install
+NOTE_MODES = ('disabled', 'live')  # --note-mode: never replay on an install
 # Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
-# container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT.
+# container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT - and, from
+# D572, the specialty check's switch (SPECIALTY_CHECK), a sixth written the same way (release 4.1's CMS_FACTS the
+# fifth).
 FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
                         'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
-                        'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES'}
+                        'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES',
+                        # release 4.1 (D-R41-5): the CMS reference facts' switch, the fifth (CMS_FACTS, below)
+                        'cms_facts': 'CPT_STUDIO_CMS_FACTS',
+                        'specialty_check': 'CPT_STUDIO_SPECIALTY_CHECK'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
 # in release 1. The owner approved a paid test of five synthetic documents at both efforts (D433); at 'high' every
@@ -252,8 +278,9 @@ CODING_EFFORT = 'high'
 # and used only when a member clicks - comes only by a reviewed change once its gates pass, D-F-47, and 'auto' waits
 # 14 days with no switch-back, D-F-43), the answer sends at 'high' (inert while the answer step is off), in every
 # workspace category:
-# FEATURE_SPECIALTIES ('all',), the three specialties and any category added later (the lead's D-X-90, D-X-92 and
-# D-X-140, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a list of slugs,
+# FEATURE_SPECIALTIES ('all',), the five specialties (D558's two included) and any category added later (the lead's
+# D-X-90, D-X-92 and D-X-140, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a
+# list of slugs,
 # only by a reviewed change of its constant here and an app phase under its own small declaration (FEATURES-SPEC
 # 9.9); ops/test_install_release3.py pins these values, so that change carries its test. FEATURE_SPECIALTIES is
 # written comma-separated, so ('all',) is written 'all'; cptstudio/settings.py's defaults stay off, off, high and
@@ -263,6 +290,29 @@ ICD10 = 'checker'
 AUTO_ANSWER = 'off'
 ANSWER_EFFORT = 'high'
 FEATURE_SPECIALTIES = ('all',)
+# Release 4.1 (D-R41-5; the owner's D529): the CMS reference facts for the second check (studio.reference.cms_facts,
+# read by studio.features.cms_facts_for alone) - 'checker' at this release's install: in a round coded with ICD-10 on,
+# the checker is also told CMS's facts for the codes and modifiers the first coder wrote (the HCPCS Level II modifiers'
+# definitions; on a Medicare claim alone the practitioner MUEs and the NCCI PTP edits, of which no file is installed:
+# D506). Release 3.2 built them dormant - CPT_STUDIO_CMS_FACTS named by no container, settings.py's default 'off'
+# wherever it installed (D506, D517), and release 4's act refused an installer naming it. runtime_env writes it beside
+# release 3's four settings, as FEATURE_SETTINGS_ENV's fifth key, into every container it writes them into (the web
+# and the worker, the incoming web, a switch-back's earlier pair - whose revision, if it reads the setting, runs the
+# facts too, as it runs ICD10 'checker' - and every one-shot), and each app receipt records it among 'features'; the
+# cms-facts phase imports the eight pinned files (CMS_FACTS_FILES) before app, so the first round the new pair makes
+# keeps its sources (a round made with no source covering its date keeps none and is sent what it is sent today).
+# Turned off again, like the four, only by a reviewed change of this constant and an app phase under its own small
+# declaration; ops/test_install_cms_facts.py and ops/test_install_release3.py pin it.
+CMS_FACTS = 'checker'
+# D572 (the owner's direction; the build specification DESIGN.md 9.1.2): the specialty check, given as
+# FEATURE_SETTINGS_ENV names it to every container the five above are given (runtime_env, through feature_settings_env)
+# and recorded among an app receipt's 'features'. 'on': a document that looks like another specialty, or that the
+# check cannot tell, stops before coding and is never charged until a person at the practice chooses Code it.
+# cptstudio/settings.py's default stays 'off' whatever this says (D-X-41); 'record' (checked and recorded, never
+# stopped) is the fallback if the paid check shows too many false stops, and 'off' turns it off - each by a reviewed
+# change of this constant and an app phase. Its effort is the coder's (settings.SPECIALTY_CHECK_EFFORT, given no value
+# here). An earlier release's settings read named keys only, so a switch-back's pair ignores it.
+SPECIALTY_CHECK = 'on'
 # Release 4 (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, section 0's S0-1 and S0-2, section
 # 9): billing, a flat price a document, with no payment company (R4-5). Its mode is the app phase's --billing - off,
 # record or enforce, cptstudio/settings.py's BILLING_MODES - which runtime_env writes as BILLING_ENV into the web and
@@ -281,19 +331,35 @@ FEATURE_SPECIALTIES = ('all',)
 BILLING_MODES = ('off', 'record', 'enforce')
 BILLING_ENV = 'CPT_STUDIO_BILLING'
 BILLING_FIGURES = ('DOCUMENT_PRICE_CENTS',)
+# Dictation Studio (D446, D447; DS-4, V1-D-3, V1-D-22; dictation's settings say what each value means): three install
+# constants runtime_env gives, as DICTATION_SETTINGS_ENV names them, to every container it gives CODING_EFFORT, and an app
+# phase records in its receipt as 'dictation'. Dict-1 installed Dictation switched off ('off'); release 4.2 installs it
+# switched on ('on': the owner's "bring into live", DECISIONS D676 and D682), which opens nothing by itself - a practice
+# dictates only once its own ruled act has switched it on (manage.py dictation_access, DictationAccess), and only while
+# settings.SYNTHETIC_ONLY holds or dictation.owed.OWED is empty (dictation.access.on_for). Every printed time in the
+# owner's zone (D412, D431); no vendor copy deleted without the owner's go ('hold', V1-D-22). Each changes only by a
+# reviewed change of its constant here and an app phase under its own small declaration; ops/test_install_dictation.py
+# pins them. A switch-back's earlier pair of a revision before Dictation reads none of the three.
+DICTATION = 'on'
+DICTATION_PRINT_TIME_ZONE = 'America/Los_Angeles'
+DICTATION_VENDOR_DELETE = 'hold'
+DICTATION_SETTINGS_ENV = {'dictation': 'CPT_STUDIO_DICTATION', 'print_time_zone': 'CPT_STUDIO_DICTATION_PRINT_TIME_ZONE',
+                          'vendor_delete': 'CPT_STUDIO_DICTATION_VENDOR_DELETE'}
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
 # image's copy of cpt-studio/, built from git archive of the revision).
 PASSAGE_DATA = f'{APP}/studio/reference/data'
 PASSAGE_DATA_IN_IMAGE = '/app/studio/reference/data'
 INITIAL_CREDENTIALS = 'initial-credentials.json'
 AGENT_CREDENTIALS = Path('/home/claude/.cpt-studio/agent-credentials.json')
-# The specialties a workspace may be provisioned for (owner direction 2026-11-22, DECISIONS D390), as manage.py
-# provision names them. Gastroenterology keeps its credentials files; each other specialty has its own pair, so
-# provisioning one never touches another's. A review agent is opt-in since release 1 (A6): --agent-username names one
-# (the names earlier installs gave them were review-agent, review-agent-neuro and review-agent-ortho; one login serves
-# one workspace until a switcher exists).
+# The specialties a workspace may be provisioned for (owner directions 2026-11-22 and 2026-12-03, DECISIONS D390 and
+# D558), as manage.py provision names them. Gastroenterology keeps its credentials files; each other specialty has its
+# own pair, so provisioning one never touches another's. A review agent is opt-in since release 1 (A6): --agent-username
+# names one (the names earlier installs gave them were review-agent, review-agent-neuro and review-agent-ortho; D558's
+# two are review-agent-vein and review-agent-bariatrics, beside owner-vein and owner-bariatrics; one login serves one
+# workspace until a switcher exists).
 SPECIALTY_NAMES = {'gastroenterology': 'Gastroenterology', 'neurosurgery': 'Neurosurgery',
-                   'orthopedic-surgery': 'Orthopedic Surgery'}
+                   'orthopedic-surgery': 'Orthopedic Surgery', 'vascular-surgery-vein': 'Vascular surgery (vein)',
+                   'bariatrics-weight-loss': 'Bariatrics (weight loss)'}
 
 
 def credentials_files(specialty: str) -> tuple:
@@ -371,7 +437,8 @@ REFERENCE_FILES = {
 # files, whose Level II modifiers alone are imported. Each URL is the file's own link on CMS's public page (the MUE page
 # and its archive; the HCPCS quarterly update page), no agreement in front of it; each was fetched on 2026-12-01 at
 # 06:02Z (the reference facts' BUILD record keeps the receipts). The windows are the quarters the files are effective
-# for. No phase imports them yet: CMS_FACTS is off wherever this installs (cptstudio/settings.py's default), and a live
+# for. Release 4.1 (D-R41-5): the cms-facts phase imports them, before app, and CMS_FACTS is 'checker' (below); until
+# it, no phase imported them and CMS_FACTS was off wherever this installed (cptstudio/settings.py's default), and a live
 # import is a ruled act under a committed declaration; cms_facts_command gives a test copy each import's command. The
 # NCCI practitioner PTP edit files are not here: CMS serves them only through the AMA's End User Point and Click
 # Agreement, which is the owner's to accept or not (D503's record), so none was fetched. If they are, CMS's newest
@@ -818,6 +885,10 @@ PHASE_ARGUMENTS = {
     'pfs_retrieved_at': {'reference'}, 'mue_retrieved_at': {'reference'},
     # release 3 (D-X-49): each pinned ICD-10-CM archive, and when it was downloaded (9.1 step 4's receipts)
     **{name: {'icd10cm'} for version in ICD10CM_FILES for name in icd10cm_arguments(version)},
+    # release 4.1 (D-R41-5): the folder of the eight pinned CMS facts files and their download receipts
+    'cms_facts_dir': {'cms-facts'},
+    # release 4.1 (the lead's D569): the folder of the three pinned ICD-10-CM Table-and-Index archives
+    'icd10cm_tables_dir': {'icd10cm-tables'},
     'coding_mode': {'app', 'switch-back'}, 'authorization_ref': {'app', 'switch-back'},
     # release 4 (S0-1): billing's mode - the app phase's, and a switch-back's for the earlier pair it starts, as
     # --coding-mode is (round 1 of lane RL, RL-r1-0-7: a switch-back could start an enforcing pair only with billing off)
@@ -836,8 +907,15 @@ PHASE_ARGUMENTS = {
     'command': {'manage'}, 'username': {'manage'}, 'reason_file': {'manage'}, 'approved_by': {'manage'},
     'workspace_id': {'manage'}, 'encounter_id': {'manage'}, 'dispose_step': {'manage'}, 'plan_id': {'manage'},
     'all_human_accounts': {'manage'}, 'ledger_file': {'manage'}, 'execute': {'manage'},
+    # Dictation Studio (DS-4): dictation-access's on or off
+    'access': {'manage'},
     # refutation round 1, installer-1's class: --address (clear-signin-failures') was refused by no other phase
     'address': {'manage'},
+    # Dictation Studio (DS-21, lane W): the speech send's and the note writer's modes and authorities - app only, so a
+    # switch-back's earlier pair is given neither - and the manage acts dictation-hold and dictation-reconcile
+    'speech_mode': {'app'}, 'speech_authorization_ref': {'app'}, 'note_mode': {'app'},
+    'note_authorization_ref': {'app'},
+    'account': {'manage'}, 'release': {'manage'}, 'run_id': {'manage'},
 }
 
 
@@ -853,6 +931,14 @@ def parse_args(argv=None):
     parser.add_argument('--mue-zip')
     parser.add_argument('--pfs-retrieved-at', help='when the operator downloaded the PFS zip, ISO-8601 with offset')
     parser.add_argument('--mue-retrieved-at', help='when the operator downloaded the MUE zip, ISO-8601 with offset')
+    parser.add_argument('--icd10cm-tables-dir',
+                        help='icd10cm-tables (release 4.1): an absolute path to the folder holding the three pinned '
+                             'ICD-10-CM Table-and-Index archives (ICD10CM_TABLES_FILES), each in it or in one folder of '
+                             'its own inside it, found by its pinned size and sha256 whatever its file name')
+    parser.add_argument('--cms-facts-dir',
+                        help='cms-facts (release 4.1): an absolute path to the folder holding the eight pinned CMS facts '
+                             'files (CMS_FACTS_FILES), each in it or in one folder of its own inside it, and '
+                             f'{CMS_FACTS_RECEIPTS}, their download receipts')
     for version in ICD10CM_FILES:  # release 3 (D-X-49): each pinned archive, and when it was downloaded (9.1 step 4)
         parser.add_argument(f'--icd10cm-{version.lower()}-zip',
                             help=f'icd10cm: the pinned {version} ICD-10-CM archive, an absolute path')
@@ -869,6 +955,18 @@ def parse_args(argv=None):
                              'behaviour), record (every row written, nothing refused) or enforce (the refusals too); '
                              'given to the web and the worker, never to a one-shot; a switch-back gives the previous '
                              'pair\'s (off when not given, which a switch-back to a revision with billing refuses)')
+    parser.add_argument('--speech-mode', choices=SPEECH_MODES,
+                        help='app: Dictation Studio\'s speech send (DS-21; CPT_STUDIO_SPEECH_MODE), required by app '
+                             '(release 4.2) - disabled, or live under --speech-authorization-ref with the installed '
+                             'speech-key copy mounted into the worker alone. Never fake or replay on an install')
+    parser.add_argument('--speech-authorization-ref', help='app, --speech-mode live: the owner\'s recorded go for live '
+                                                           'speech sends, a ruling file tracked at the revision')
+    parser.add_argument('--note-mode', choices=NOTE_MODES,
+                        help='app: Dictation Studio\'s note writer (CPT_STUDIO_NOTE_MODE), required by app (release '
+                             '4.2) - disabled, or live under --note-authorization-ref with the Anthropic file mounted '
+                             'into the worker once')
+    parser.add_argument('--note-authorization-ref', help='app, --note-mode live: the owner\'s recorded go for live note '
+                                                         'sends, a ruling file tracked at the revision')
     parser.add_argument('--provider-mode', choices=('disabled', 'live'),
                         help='switch-back only, and required there: Corti\'s mode for the previous pair (the Fable '
                              'coding build has no Corti); release 1 refuses live (A8: no BAA)')
@@ -918,6 +1016,13 @@ def parse_args(argv=None):
                              '8000), as the committed declaration approves it')
     parser.add_argument('--bonus-reason', choices=GRANT_REASONS,
                         help='manage billing-grant: the bonus\'s reason key, shown to the practice with its sentence')
+    parser.add_argument('--account', choices=DICTATION_ACCOUNTS,
+                        help='manage dictation-hold: the vendor account whose holds to read or release')
+    parser.add_argument('--release', action='store_true', default=None,
+                        help='manage dictation-hold: release the account\'s standing holds (needs --reason-file)')
+    parser.add_argument('--run-id', help='manage dictation-reconcile: the run whose unknown outcome is settled (a UUID)')
+    parser.add_argument('--access', choices=DICTATION_ACCESS_VALUES,
+                        help='manage dictation-access: switch Dictation Studio on or off for --workspace-id (DS-4)')
     args = parser.parse_args(argv)
     problem = argument_problem(args)
     if problem:
@@ -986,6 +1091,10 @@ def argument_problem(args) -> str:
             problem = retrieved_at_problem(value)
             if problem:
                 return problem
+    if args.phase == 'cms-facts' and not args.cms_facts_dir:  # release 4.1 (D-R41-5)
+        return '--phase cms-facts needs --cms-facts-dir.'
+    if args.phase == 'icd10cm-tables' and not args.icd10cm_tables_dir:  # release 4.1 (the lead's D569)
+        return '--phase icd10cm-tables needs --icd10cm-tables-dir.'
     if args.phase == 'icd10cm':  # release 3 (D-X-49): every archive, and when each was downloaded
         for version in ICD10CM_FILES:
             archive, retrieved = icd10cm_arguments(version)
@@ -1041,12 +1150,32 @@ def argument_problem(args) -> str:
         reference = args.authorization_ref
         if reference and (not AUTH_REF_RE.fullmatch(reference) or '..' in reference.split('/') or len(reference) > 200):
             return '--authorization-ref must be a relative repository path.'
+        # Dictation Studio (DS-21): the speech send and the note writer each send under their own recorded authority
+        # (SPEC 3.4 step 2; never the coder's --authorization-ref); argparse's choices refuse fake and replay
+        for kind in ('speech', 'note'):
+            dictation_mode = getattr(args, f'{kind}_mode', None)
+            dictation_ref = getattr(args, f'{kind}_authorization_ref', None)
+            if dictation_mode == 'live' and not dictation_ref:
+                return (f'--{kind}-mode live needs --{kind}-authorization-ref (a ruling file tracked at the '
+                        'revision).')
+            if dictation_ref and dictation_mode != 'live':
+                return f'--{kind}-authorization-ref only applies to --{kind}-mode live.'
+            if dictation_ref and (not AUTH_REF_RE.fullmatch(dictation_ref) or '..' in dictation_ref.split('/')
+                                  or len(dictation_ref) > 200):
+                return f'--{kind}-authorization-ref must be a relative repository path.'
         # release 4 (the plan's R4-16, as --coding-mode is; round 1, RL-r1-0-4): an app line copied from release 3's,
         # or a same-revision re-run (a key rotation, a restore) that leaves it out, would restart an enforcing pair
         # with billing off while verify, the walk and the scan stayed green - so the mode is always named. Asked last,
         # so every other refusal of the line keeps its own reason.
         if args.phase == 'app' and getattr(args, 'billing', None) is None:
             return '--phase app needs an explicit --billing (off, record or enforce).'
+        # release 4.2 (D682; the refutation of 9328c7a1d): with Dictation on (DICTATION), an app line that leaves the
+        # speech and note modes out - a same-revision re-run, a later release's line copied from 4.1's - would restart
+        # the pair with Dictation's sends disabled while every switched-on practice still admits its doctors, and verify
+        # stays green; so both are always named, as the billing mode is. Asked after it, for the same reason.
+        if args.phase == 'app' and (getattr(args, 'speech_mode', None) is None
+                                    or getattr(args, 'note_mode', None) is None):
+            return '--phase app needs an explicit --speech-mode and --note-mode (each disabled or live).'
     if args.phase == 'provision':
         if not args.owner_username:
             return '--phase provision needs --owner-username.'
@@ -1346,6 +1475,15 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                # release 4 (lane S0's routes: billing's and the Spending export)
                'billing', 'activity.csv', 'funds-request', 'method', 'export.csv', 'bonus', 'refund', 'payment',
                'credit-limit',
+               # D572: a practice's specialties (the console's act) and a member's "Don't code it"
+               'specialties', 'not-coded',
+               # Dictation Studio (DS-14, D-DB-12): every fixed word of dictation/urls.py, which the test reads too
+               'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript',
+               'note', 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard',
+               # the review repair (laneINT2/REVIEW-REPAIR-1.md, FAIL-5): a failed transcription's Try again
+               'transcribe-again',
+               # repair 3 (laneINT2/REVIEW-REPAIR-3.md, D609): Sign's first step, the check of the chosen lines
+               'check-lines',
                # the bulk upload (studio/bulk_api.py: GET /api/bulk and POST /api/bulk/dates)
                'bulk', 'dates')
 _SEGMENT = (r'(?:' + '|'.join(re.escape(word) for word in ROUTE_WORDS) + rf'|{_UUID}'
@@ -1411,6 +1549,15 @@ KEPT_LOG_FORMATS = {
         r'the worker heartbeat could not be recorded',
         r'a worker thread met an unexpected error',
         r'the stale sweep failed',
+        # Dictation Studio's loop (DS-14; lane W writes exactly these: ops/verification/dictation-contract.json's
+        # kept_log_lines), ids and fixed words only
+        r'CPT Studio dictation loop (?:started|stopped)\.',
+        rf'the dictation loop stopped \({_WORD}\)',
+        rf'dictation job {_UUID}: stage {_WORD} failed',
+        rf'dictation run {_UUID} could not be settled \({_WORD}\)',
+        rf'a dictation tick failed \({_WORD}\)',
+        rf'the dictation sweep failed \({_WORD}\)',
+        rf'the vendor copy drain failed \({_WORD}\)',
     )),
     # the converter's own messages are Lane 5's and not yet listed: every line is counted and dropped (fail closed)
     'converter': (),
@@ -1817,7 +1964,8 @@ print(json.dumps(R, sort_keys=True))
 # echoed (a key pasted without its name would otherwise be printed as one). A copy is written once, byte for byte,
 # 10150:10150 0400, and read back; a copy already there must equal its source (to rotate: remove the copy by hand, run
 # the secrets phase, then the app phase, whose new worker mounts the new file). Values never leave the helper. The Fable
-# coding build runs it over the coder's Anthropic file alone (coding_secrets): the rules are the participants', kept.
+# coding build runs it over the coder's Anthropic file (coding_secrets) and, from release 4.2, in a run of its own, over
+# Dictation's speech key (speech_secrets): the rules are the participants', kept.
 H_PARTICIPANT_SECRETS = '''
 T, S = '/target', '/sources'
 EXPECTED = {'regular': True, 'uid': P['uid'], 'gid': P['uid'], 'mode': '0o400'}
@@ -2238,6 +2386,12 @@ if P.get('sha256'):
         R = {'copied': False} if same else {'error': 'an existing reference copy differs from its name'}
     else:
         tmp = dest + '.new'
+        # release 4.1 (the refutation's INST-9): a .new left by a copy stopped before its link - the helper's alarm, an
+        # interrupt's docker rm - is never read (the final name is made only by linking a whole, fsynced copy, and its
+        # sha256 is checked again on every read), so it is removed here rather than failing every rerun on O_EXCL
+        leftover = os.path.lexists(tmp)
+        if leftover:
+            os.unlink(tmp)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
             os.fchown(fd, P['uid'], P['uid'])
@@ -2250,7 +2404,7 @@ if P.get('sha256'):
             os.close(fd)
         os.link(tmp, dest)
         os.unlink(tmp)
-        R = {'copied': True}
+        R = {'copied': True, 'removed_leftover': True} if leftover else {'copied': True}
 print(json.dumps(R))
 '''
 
@@ -2315,6 +2469,24 @@ def coding_secrets() -> dict:
     return {CODER['name']: entry}
 
 
+def speech_secrets() -> dict:
+    """Dictation's speech key (SPEECH; release 4.2, DECISIONS D682), copied under the coder's rules
+    (H_PARTICIPANT_SECRETS) but in a run of its own, after the coder's: its source, when the owner placed it, is copied
+    once into /etc/cpt-studio (10150:10150 0400), checked by key name only (ELEVENLABS_API_KEY); a missing source writes
+    no copy ('not provided' when none is installed either), and app's --speech-mode live needs the installed copy
+    (check_credential_files reads the copy, never the source). A source the
+    helper refuses writes no speech copy, and never holds back the coder's: a speech-key problem must not block the
+    coder's copy, nor - through preflight - a switch-back to a release without Dictation (the refutation of 9328c7a1d).
+    {SPEECH['name']: {state, source, key_names}}. An answer that does not say what was done with the file refuses
+    (DECISIONS D66)."""
+    copied = copied_credentials({SPEECH['name']: SPEECH}, 'speech')
+    entry = copied.get(SPEECH['name']) if isinstance(copied, dict) else None
+    if not (isinstance(entry, dict) and isinstance(entry.get('state'), str)):
+        raise InstallError("The copy of the speech credentials did not say what it did with the ElevenLabs file.",
+                           details={'speech_credentials': copied})
+    return {SPEECH['name']: entry}
+
+
 LEGACY_COPY_NOTE = (f"{LEGACY_INTERPRETER_COPY}, the earlier Gemini interpreter's key copy, is left untouched: "
                     "nothing copies, mounts or reads it now, and deleting it is the owner's decision (class d)")
 
@@ -2355,6 +2527,8 @@ def credentials_target(name) -> str:
     'anthropic': the Fable participant's file, AMENDMENT-2 1.11)."""
     if name == 'corti':
         return CORTI_TARGET
+    if name == SPEECH['name']:  # Dictation Studio's speech key (DS-21)
+        return SPEECH['target']
     return INTERPRETER['target'] if name == INTERPRETER['name'] else PARTICIPANTS[name]['target']
 
 
@@ -3219,6 +3393,25 @@ def coding_mode(args) -> str:
     return mode
 
 
+def dictation_modes(args) -> dict:
+    """Dictation Studio's speech and note modes and their authorities (DS-21): {'speech', 'note', 'speech_ref',
+    'note_ref'}, each mode 'disabled' when not given (or for an args object that does not name it), each reference ''
+    unless its mode is live; InstallError for a mode an install never starts."""
+    found = {}
+    for kind, allowed in (('speech', SPEECH_MODES), ('note', NOTE_MODES)):
+        mode = getattr(args, f'{kind}_mode', None) or 'disabled'
+        if mode not in allowed:
+            raise InstallError(f'The {kind} mode must be one of {", ".join(allowed)}, not {mode!r}.')
+        found[kind] = mode
+        found[f'{kind}_ref'] = (getattr(args, f'{kind}_authorization_ref', None) or '') if mode == 'live' else ''
+    return found
+
+
+def dictation_live(dictation) -> bool:
+    """Whether ``dictation`` (dictation_modes' answer, or None) names a live speech send or note writer."""
+    return bool(dictation) and 'live' in (dictation.get('speech'), dictation.get('note'))
+
+
 def participant_mount(name) -> str:
     """A participant's credentials file, read-only at the worker's path (HARNESS.md 8)."""
     spec = PARTICIPANTS[name]
@@ -3237,16 +3430,23 @@ def coder_mount() -> str:
     return f'type=bind,src={CODER["target"]},dst={CODER["mounted"]},readonly'
 
 
+def speech_mount() -> str:
+    """Dictation's speech key, read-only at the worker's path (DS-21: SPEECH)."""
+    return f'type=bind,src={SPEECH["target"]},dst={SPEECH["mounted"]},readonly'
+
+
 def worker_credential_mounts(participants: list[str] | tuple[str, ...], interpreter: bool,
-                             coder: bool = False) -> list[str]:
+                             coder: bool = False, note: bool = False, speech: bool = False) -> list[str]:
     """The credentials binds of a worker - or of a one-shot in its layout - that holds the files of ``participants``
     (participant names) and, when ``interpreter`` is true, the interpreter's, and when ``coder`` is true, the Fable
     coder's: each file bound ONCE (AMENDMENT-2 1.11: the interpreter's file is the Fable participant's, and the coder's
     is that same file, so a worker with more than one of them live binds it one time; Docker refuses a container that
     names one destination twice). The participants' come first, in their order, then the interpreter's and the coder's
-    when each is a file of its own."""
+    when each is a file of its own. Dictation Studio (DS-21): ``note`` (the note writer live) binds the coder's file
+    too - once, whether the coder, the note writer or both are live - and ``speech`` (the speech send live) the speech
+    key, last."""
     binds = ([participant_mount(name) for name in participants] + ([interpreter_mount()] if interpreter else [])
-             + ([coder_mount()] if coder else []))
+             + ([coder_mount()] if coder or note else []) + ([speech_mount()] if speech else []))
     return list(dict.fromkeys(binds))
 
 
@@ -3355,19 +3555,33 @@ def billing_settings_env(mode=None, price=None) -> dict[str, str]:
 
 
 def feature_settings_env() -> dict[str, str]:
-    """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
+    """{'CPT_STUDIO_<name>': value} of the six feature settings - release 3's four, release 4.1's CMS_FACTS and D572's
+    SPECIALTY_CHECK (FEATURES-SPEC R3-1, D-R41-5, D572; FEATURE_SETTINGS_ENV names them):
     the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
     its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
     (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
     constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it - ('all',) as 'all',
-    never spelled out as today's slugs, so a category added later is inside the scope too (D-X-92)."""
+    never spelled out as today's slugs, so a category added later is inside the scope too (D-X-92). D572: and the
+    specialty check's switch, SPECIALTY_CHECK, as the constant holds it."""
     return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
             FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
-            FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
+            FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES),
+            FEATURE_SETTINGS_ENV['cms_facts']: CMS_FACTS,  # release 4.1 (D-R41-5): the fifth
+            FEATURE_SETTINGS_ENV['specialty_check']: SPECIALTY_CHECK}
+
+
+def dictation_settings_env() -> dict[str, str]:
+    """{'CPT_STUDIO_<name>': value} of Dictation Studio's three install constants (DICTATION_SETTINGS_ENV names them): the
+    one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in its
+    receipt as 'dictation' (DS-4, V1-D-3, V1-D-22)."""
+    return {DICTATION_SETTINGS_ENV['dictation']: DICTATION,
+            DICTATION_SETTINGS_ENV['print_time_zone']: DICTATION_PRINT_TIME_ZONE,
+            DICTATION_SETTINGS_ENV['vendor_delete']: DICTATION_VENDOR_DELETE}
 
 
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
-                interpreter_file=False, coding=None, coding_file=False, billing=None, price=None):
+                interpreter_file=False, coding=None, coding_file=False, billing=None, price=None, dictation=None,
+                speech_file=False):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
     disabled, as in every one-shot - and a live one (or one in ``files``) with its credentials path. The interpreter is
     named with its mode (``interpreter``; disabled when not given, as in every one-shot), its credentials path when it
@@ -3375,8 +3589,8 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
-    (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), the six feature settings
+    (FEATURE_SETTINGS_ENV names them; FEATURE_SPECIALTIES comma-separated) and the two owner
     figures (CODING_FIGURES, at the revision's settings values). Release 4: every container is given billing's mode
     (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env:
     this revision's, or ``price``, an earlier revision's own, which only a switch-back gives)."""
@@ -3403,11 +3617,32 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
-    values.update(feature_settings_env())  # release 3's four settings, given wherever the effort is (R3-1)
+    values.update(feature_settings_env())  # the six feature settings, wherever the effort is (R3-1, D-R41-5, D572)
+    values.update(dictation_settings_env())  # Dictation Studio's three, given wherever the effort is (DS-4)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
     values.update(billing_settings_env(billing, price))  # release 4: billing's mode ('off' unless given) and the price
+    # Dictation Studio (DS-21): ``dictation`` (dictation_modes' answer) names the speech send's and the note writer's
+    # modes, each live one with its own authority and its file's path in the worker (the note writer's is the coder's
+    # Anthropic file); ``speech_file`` names the speech file's path for the loader check's one-shot. Given to the web and
+    # the worker alike (the web gets the paths, never a file); a container named neither gets none of these lines, and
+    # Dictation's settings read disabled.
+    if dictation is not None or speech_file:
+        speech = (dictation or {}).get('speech') or 'disabled'
+        note = (dictation or {}).get('note') or 'disabled'
+        if speech not in SPEECH_MODES or note not in NOTE_MODES:
+            raise InstallError(f'The speech and note modes must each be one of {", ".join(SPEECH_MODES)}, not '
+                               f'{speech!r} and {note!r}.')
+        values[SPEECH['mode_env']] = speech
+        values[NOTE['mode_env']] = note
+        if speech == 'live' or speech_file:
+            values[SPEECH['file_env']] = SPEECH['mounted']
+        if speech == 'live':
+            values[SPEECH['ref_env']] = (dictation or {}).get('speech_ref') or ''
+        if note == 'live':
+            values[NOTE['ref_env']] = (dictation or {}).get('note_ref') or ''
+            values[CODER['file_env']] = CODER['mounted']
     flags = []
     for name, value in values.items():
         flags += ['-e', f'{name}={value}']
@@ -3415,7 +3650,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
 
 
 def service_args(role, image_id, revision, provider_mode, authorization_ref, participants=None, *, name=None,
-                 port=WEB_PORT, interpreter=None, coding=None, billing=None, price=None):
+                 port=WEB_PORT, interpreter=None, coding=None, billing=None, price=None, dictation=None):
     """docker run arguments for a long-running role; secrets arrive on stdin as an env-file. ``participants`` maps each
     harness participant to its mode (disabled when not given), ``interpreter`` is the interpreter's and ``coding`` the
     Fable coder's (each disabled when not given). A web is named ``name`` (the incoming web of a blue/green install:
@@ -3433,7 +3668,8 @@ def service_args(role, image_id, revision, provider_mode, authorization_ref, par
               '--log-opt', 'max-size=10m', '--log-opt', 'max-file=5', '--stop-timeout', str(STOP_SECONDS[role]),
               '--mount', f'type=volume,src={FILES_VOLUME},dst={STATE_DIR}', '--env-file', '/dev/stdin']
     environment = runtime_env(provider_mode, authorization_ref, credentials=live, participants=modes,
-                              interpreter=interpreting, coding=coder, billing=billing, price=price)
+                              interpreter=interpreting, coding=coder, billing=billing, price=price,
+                              **({'dictation': dictation} if dictation else {}))
     if role == 'web':
         # The path, never the file (service_problems refuses a bind in a web). runtime_env gives every container the
         # same flags, and this revision's web reads none of these paths: only the worker sends, and the web never even
@@ -3456,8 +3692,12 @@ def service_args(role, image_id, revision, provider_mode, authorization_ref, par
     # the worker alone holds a live participant's key, the live interpreter's (D14) and the live coder's, each file
     # once: the interpreter's and the coder's are the Fable participant's (AMENDMENT-2 1.11; CODER), one bind target
     # whichever of them is live
+    # Dictation Studio (DS-21): the live note writer's Anthropic file (the coder's, still bound once) and the live speech
+    # send's key, the worker's alone
+    dictated = ({'note': dictation.get('note') == 'live', 'speech': dictation.get('speech') == 'live'}
+                if dictation else {})
     for bind in worker_credential_mounts([name for name, mode in modes.items() if mode == 'live'],
-                                         interpreting == 'live', coder == 'live'):
+                                         interpreting == 'live', coder == 'live', **dictated):
         extra += ['--mount', bind]
     return [*common, *hardening(*WORKER_LIMITS), '--no-healthcheck', *extra, *environment, image_id, 'worker']
 
@@ -3501,7 +3741,7 @@ ONESHOT_STOP_SECONDS = 10
 
 def oneshot(image_id, command, env_bytes, *, mounts=(), user=f'{APP_UID}:{APP_UID}', timeout=600,
             network=None, credentials=False, participant_files=(), environment=None, interpreter_file=False,
-            coding_file=False, what=None, by=''):
+            coding_file=False, what=None, by='', speech_file=False):
     """A --rm container of the app image with provider calls disabled - Corti's, every participant's, the
     interpreter's (design/FINAL.md 13) and the Fable coder's - unless ``environment`` gives its -e flags; returns the
     completed process. ``credentials``, ``participant_files`` (participant names), ``interpreter_file`` and
@@ -3512,10 +3752,12 @@ def oneshot(image_id, command, env_bytes, *, mounts=(), user=f'{APP_UID}:{APP_UI
     name = f'cpt-studio-oneshot-{secrets.token_hex(8)}'
     if credentials:
         mounts = [*mounts, f'type=bind,src={CORTI_TARGET},dst={CREDENTIALS_IN_CONTAINER},readonly']
-    mounts = [*mounts, *worker_credential_mounts(participant_files, interpreter_file, coding_file)]
+    mounts = [*mounts, *worker_credential_mounts(participant_files, interpreter_file, coding_file,
+                                                 **({'speech': True} if speech_file else {}))]
     if environment is None:
         environment = runtime_env('disabled', '', credentials=credentials, files=participant_files,
-                                  interpreter_file=interpreter_file, coding_file=coding_file)
+                                  interpreter_file=interpreter_file, coding_file=coding_file,
+                                  **({'speech_file': True} if speech_file else {}))
     argv = [DOCKER, 'run', '--rm', '--name', name, '--pull=never', '--network', network or NETWORK,
             '--no-healthcheck', '--log-driver=none', '--label', f'{LABEL}=1', '--label', f'{ROLE_LABEL}=oneshot',
             *hardening('768m', 128, '256m', user=user), '--env-file', '/dev/stdin', *environment,
@@ -3649,6 +3891,14 @@ CODING_CREDENTIALS_CHECK = ('from django.conf import settings\n'
                             f'from {CODER["module"]} import {CODER["loader"]}\n'
                             f'{CODER["loader"]}(settings.{CODER["setting"]})\n'
                             "print('coding-credentials-parse-ok')\n")
+# Dictation Studio's speech key, likewise (DS-21): its own loader (dictation.speech.credentials.load: a regular file,
+# not a link, at most 32,000 bytes, ELEVENLABS_API_KEY exactly once and nothing else), in the worker's mount layout,
+# offline, with the speech send itself disabled: format only, before anything changes. It proves, too, that the image
+# imports Dictation's speech package.
+SPEECH_CREDENTIALS_CHECK = ('from django.conf import settings\n'
+                            f'from {SPEECH["module"]} import {SPEECH["loader"]}\n'
+                            f'{SPEECH["loader"]}(settings.{SPEECH["setting"]})\n'
+                            "print('speech-credentials-parse-ok')\n")
 
 # Run by `manage shell -c` in an image of the app (APP_SCRIPT_PRELUDE gives it P, the parameters, and ANSWER); each
 # prints one ANSWER line. Which image runs each one (ops/INSTALL.md, "Which image runs each in-image script"):
@@ -4163,6 +4413,27 @@ from studio import jobs, models
 Run, Job, limit = models.ProviderRun, models.Job, P['limit']
 
 
+def dictation_counts():
+    """Dictation Studio's section (DS-9; SPEC 3.10): from Dict-1 on, clinical counts every later declaration carries
+    and must show unchanged but for the expiries its pre-app read declared. Ids and counts only."""
+    from dictation import models as dm
+    unknown = dm.DictationRun.objects.filter(state=dm.DictationRun.UNKNOWN, reconciled_at__isnull=True)
+    named = sorted({str(pk) for pk in unknown.values_list('dictation_id', flat=True)})
+    open_copies = dm.VendorCopyDeletion.objects.filter(done__isnull=True)
+    return {'dictations': {str(row['state']): row['n'] for row in
+                           dm.Dictation.objects.values('state').annotate(n=Count('pk')).order_by('state')},
+            'segments': dm.AudioSegment.objects.count(),
+            'runs': nested(dm.DictationRun.objects.all(), 'purpose', 'state'),
+            'unknown': {'count': unknown.count(), 'dictation_count': len(named), 'dictations': named[:limit]},
+            'in_flight': {'reserved': dm.DictationRun.objects.filter(state=dm.DictationRun.RESERVED).count(),
+                          'sending': dm.DictationRun.objects.filter(state=dm.DictationRun.SENDING).count()},
+            'signed': dm.NoteSignature.objects.count(), 'links': dm.DictationLink.objects.count(),
+            'holds': {'standing': dm.DictationHold.objects.filter(release__isnull=True).count()},
+            'vendor_copies': {'no_id': open_copies.filter(no_id=True).count(),
+                              'named_open': open_copies.filter(no_id=False).count(),
+                              'done': dm.VendorCopyDeletionDone.objects.count()}}
+
+
 def nested(queryset, outer, inner):
     found = {}
     for row in queryset.values(outer, inner).annotate(n=Count('pk')).order_by(outer, inner):
@@ -4183,7 +4454,8 @@ print(ANSWER + json.dumps({
     'tables': {'CodingRound': models.CodingRound.objects.count(), 'CodingAnswer': models.CodingAnswer.objects.count(),
                'CodeDecision': models.CodeDecision.objects.count(),
                'ExportArtifact': models.ExportArtifact.objects.count()},
-    'holds': {'standing': jobs.standing_holds().count()}}))
+    'holds': {'standing': jobs.standing_holds().count()},
+    'dictation': dictation_counts()}))
 '''
 # The license-note phase's correction (HARNESS.md 11.6), run in this revision's own image. It refuses, changing nothing,
 # unless that image's importer writes exactly P['new']: the rows would otherwise hold another note than its next import
@@ -4486,7 +4758,7 @@ def service_problems(container, role, image_id, port=None) -> list:
     binds = [(mount.get('Source'), mount.get('Destination'), mount.get('RW'))
              for mount in container.get('Mounts') or [] if mount.get('Type') == 'bind']
     allowed = ({(CODER['target'], CODER['mounted']), (CORTI_TARGET, CREDENTIALS_IN_CONTAINER),
-                (INTERPRETER['target'], INTERPRETER['mounted'])}
+                (INTERPRETER['target'], INTERPRETER['mounted']), (SPEECH['target'], SPEECH['mounted'])}
                | {(spec['target'], spec['mounted']) for spec in PARTICIPANTS.values()})
     if role == 'web' and binds:
         problems.append('the web holds a bind-mounted file (only the worker holds credentials)')
@@ -5224,6 +5496,153 @@ COUNTS_NOT_READ = ('report them to the owner as not counted; the install was tri
                    'the test instance (RELEASE-1-SPEC 6.4), and no copy of live is restored to count them')
 
 
+# Dictation Studio's three reads (DS-9; SPEC 3.3, 6.3, 6.4), scripts of the installer's kind run in the serving image
+# (app_script), each read-only and printing ids and counts only. The release's package runs them where its runbook says
+# (the pre-app reads before an app phase; the switch-back read before a switch-back), as release 3's pre_app reads run:
+#   DICTATION_SWITCH_BACK_READ  the practices holding dictation rows (ids and counts: what an earlier pair's disposal
+#                               does not know), the recordings that pass their deletion date while switched back (no
+#                               dictation sweep runs then), and the unknown dictation runs (listed, never a refusal);
+#   DICTATION_RECENT_SEGMENTS   the dictations with a segment in the last P['seconds'] (600): must be 0, or the install
+#                               waits (dictation_recent_problem), so no doctor's recording meets the switch;
+#   DICTATION_EXPIRIES          the deletions the sweeps make between P['start'] and P['end'] (ISO times): the audio of
+#                               notes signed DICTATION_AUDIO_KEEP_DAYS before, and the unsigned dictations their window
+#                               ends, which the declaration lists and the post-check matches against the sweep's events.
+# A later install that must take a pre-app dump names it in its declaration as a copy holding dictation rows, with its
+# reap (V1-D-22; D409: none is taken today).
+DICTATION_SWITCH_BACK_READ = '''
+from datetime import datetime, timedelta
+from django.conf import settings
+from django.db.models import Count
+from dictation import models as dm
+now, until = datetime.fromisoformat(P['now']), datetime.fromisoformat(P['until'])
+practices = {}
+for row in dm.Dictation.objects.values('workspace_id').annotate(n=Count('pk')).order_by('workspace_id'):
+    practices[str(row['workspace_id'])] = {'dictations': row['n']}
+for row in dm.PrintName.objects.values('membership__workspace_id').annotate(n=Count('pk')).order_by(
+        'membership__workspace_id'):
+    practices.setdefault(str(row['membership__workspace_id']), {'dictations': 0})['print_names'] = row['n']
+audio = dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
+                                    signed_at__lte=until - timedelta(days=settings.DICTATION_AUDIO_KEEP_DAYS))
+unsigned = dm.Dictation.objects.filter(signed_at__isnull=True,
+                                       last_change_at__lte=until - timedelta(days=settings.DICTATION_UNSIGNED_KEEP_DAYS))
+unknown = dm.DictationRun.objects.filter(state=dm.DictationRun.UNKNOWN, reconciled_at__isnull=True)
+print(ANSWER + json.dumps({'practices': practices, 'pass_their_date': {'audio': audio.count(),
+                                                                         'unsigned': unsigned.count()},
+                           'unknown_runs': sorted(str(pk) for pk in unknown.values_list('pk', flat=True))}))
+'''
+DICTATION_RECENT_SEGMENTS = '''
+from datetime import datetime, timedelta
+from dictation import models as dm
+since = datetime.fromisoformat(P['now']) - timedelta(seconds=P['seconds'])
+recent = dm.AudioSegment.objects.filter(created_at__gte=since)
+print(ANSWER + json.dumps({'dictations': recent.values('dictation_id').distinct().count(), 'segments': recent.count(),
+                           'seconds': P['seconds']}))
+'''
+DICTATION_EXPIRIES = '''
+from datetime import datetime, timedelta
+from django.conf import settings
+from dictation import models as dm
+start, end = datetime.fromisoformat(P['start']), datetime.fromisoformat(P['end'])
+audio_days, unsigned_days = timedelta(days=settings.DICTATION_AUDIO_KEEP_DAYS), timedelta(
+    days=settings.DICTATION_UNSIGNED_KEEP_DAYS)
+audio = dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
+                                    signed_at__lte=end - audio_days, signed_at__gt=start - audio_days)
+unsigned = dm.Dictation.objects.filter(signed_at__isnull=True, last_change_at__lte=end - unsigned_days,
+                                       last_change_at__gt=start - unsigned_days)
+overdue = (dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
+                                       signed_at__lte=start - audio_days).count()
+           + dm.Dictation.objects.filter(signed_at__isnull=True, last_change_at__lte=start - unsigned_days).count())
+print(ANSWER + json.dumps({'audio': sorted(str(pk) for pk in audio.values_list('pk', flat=True)),
+                           'unsigned': sorted(str(pk) for pk in unsigned.values_list('pk', flat=True)),
+                           'overdue': overdue}))
+'''
+DICTATION_RECENT_SECONDS = 600  # SPEC 6.3: a segment in the last 10 minutes means a doctor may be recording
+# V1-D-11's grants: exactly the tables Discard and the sweeps delete from (dictation.sweeps.DELETE_GRANT_TABLES), granted
+# DELETE to the application's database role when it is not a superuser, by DICTATION_GRANTS run as the role migrate runs
+# as (the database's owner), after migrate. On this host the application connects as the bootstrap superuser
+# (ops/INSTALL.md), so it reports nothing to grant.
+DICTATION_DELETE_TABLES = ('dictation_notedecision', 'dictation_noteedit', 'dictation_notedraft',
+                           'dictation_transcriptversion', 'dictation_dictationholdrelease', 'dictation_dictationhold',
+                           'dictation_dictationrun', 'dictation_dictationjob', 'dictation_audiosegment',
+                           'dictation_dictation')
+DICTATION_APP_ROLE = DB_USER  # the role the web and the worker connect as (CPT_STUDIO_DB_USER)
+DICTATION_GRANTS = '''
+from django.db import connection
+quote = connection.ops.quote_name
+with connection.cursor() as cursor:
+    cursor.execute('SELECT rolsuper FROM pg_roles WHERE rolname = %s', [P['role']])
+    found = cursor.fetchone()
+    if found is None:
+        answer = {'state': 'no such role', 'role': P['role'], 'granted': []}
+    elif found[0]:
+        answer = {'state': 'nothing to grant', 'role': P['role'], 'superuser': True, 'granted': []}
+    else:
+        for table in P['tables']:
+            cursor.execute('GRANT DELETE ON ' + quote(table) + ' TO ' + quote(P['role']))
+        cursor.execute("SELECT table_name FROM information_schema.role_table_grants WHERE grantee = %s "
+                       "AND privilege_type = 'DELETE' AND table_name = ANY(%s)", [P['role'], list(P['tables'])])
+        granted = sorted({row[0] for row in cursor.fetchall()})
+        answer = {'state': 'granted' if granted == sorted(P['tables']) else 'incomplete', 'role': P['role'],
+                  'superuser': False, 'granted': granted}
+print(ANSWER + json.dumps(answer))
+'''
+
+
+def dictation_read(image_id, env_bytes, body, params, *, what) -> dict:
+    """One of Dictation's reads in ``image_id``: its answer, or {'read': False, 'why': ...} - never a refusal here;
+    the caller judges what an answer means."""
+    try:
+        answer = app_script(image_id, env_bytes, body, params, what=what)
+    except Exception as error:  # noqa: BLE001 - recorded, never raised: nothing of Dictation's stops CPT Studio
+        return {'read': False, 'why': str(error)[:300] or type(error).__name__}
+    if not isinstance(answer, dict):
+        return {'read': False, 'why': 'the answer is not an object'}
+    return {'read': True, **answer}
+
+
+def dictation_recent_problem(answer) -> str:
+    """'' when DICTATION_RECENT_SEGMENTS read no dictation recording now; otherwise why the install waits. An answer
+    that was not read, or not in its shape, waits too: whether a doctor is recording is not known."""
+    if not isinstance(answer, dict) or answer.get('read') is False:
+        return 'whether a doctor is recording now could not be read, so the install waits'
+    dictations = answer.get('dictations')
+    if type(dictations) is not int or dictations < 0 or type(answer.get('segments')) is not int:
+        return 'the recent-segment read is not in its shape, so the install waits'
+    if dictations:
+        return (f'{dictations} dictation(s) took a segment in the last {answer.get("seconds")} seconds: a doctor may be '
+                'recording, so the install waits; read again later')
+    return ''
+
+
+def dictation_switch_back_record(answer) -> dict:
+    """What a switch-back's record says of Dictation (SPEC 3.3, 6.4; DS-9): the practices holding dictation rows (ids
+    and counts), the recordings that pass their deletion date while switched back, the unknown runs, and the sentence
+    every declaration that may switch back repeats. Never a refusal."""
+    if not isinstance(answer, dict) or answer.get('read') is not True:
+        return {'read': False, 'why': (answer or {}).get('why', 'not read') if isinstance(answer, dict) else 'not read',
+                'said': 'while switched back, no dictation sweep runs; what passes its date is not known (the read '
+                        'failed)'}
+    passing = answer.get('pass_their_date') or {}
+    count = int(passing.get('audio', 0)) + int(passing.get('unsigned', 0))
+    return {'read': True, 'practices': answer.get('practices', {}), 'pass_their_date': passing,
+            'unknown_runs': answer.get('unknown_runs', []),
+            'said': f'while switched back, no dictation sweep runs; {count} recording(s) pass their deletion date; the '
+                    'first sweep after the switch forward deletes them'}
+
+
+def dictation_grants(image_id, env_bytes) -> dict:
+    """V1-D-11's grants block, run as the role migrate runs as, after migrate: DELETE on exactly
+    DICTATION_DELETE_TABLES for the application's role when it is not a superuser ('granted'), else 'nothing to grant'.
+    Recorded, never a refusal: a grant that fails leaves Discard and the sweeps refused (each counted in its sweep
+    event), and CPT Studio runs on."""
+    answer = dictation_read(image_id, env_bytes, DICTATION_GRANTS,
+                            {'role': DICTATION_APP_ROLE, 'tables': list(DICTATION_DELETE_TABLES)},
+                            what='Granting Dictation Studio\'s deletes to the application\'s role')
+    if answer.get('read') and answer.get('state') not in ('granted', 'nothing to grant', 'incomplete', 'no such role'):
+        return {'read': False, 'why': 'the answer does not say what it did', 'answer': answer}
+    return answer
+
+
 def install_counts(image_id, env_bytes) -> dict:
     """The install counts of the Fable coding build (INSTALL_COUNTS, in this revision's image), with 'report' - the
     sentences the owner is told before the switch. NEVER a refusal: a read that fails, or an answer that does not say
@@ -5273,6 +5692,38 @@ def counts_problem(answer) -> str:
         return 'the table count is not in its shape'
     if not (isinstance(holds, dict) and count(holds.get('standing'))):
         return 'the hold count is not in its shape'
+    if 'dictation' in answer:  # Dictation Studio's section (DS-9): an answer of this revision's image carries it
+        return dictation_counts_problem(answer['dictation'])
+    return ''
+
+
+def dictation_counts_problem(section) -> str:
+    """'' when INSTALL_COUNTS' Dictation section is in its shape; otherwise what is wrong with it."""
+    def count(value):
+        return type(value) is int and value >= 0
+    if not isinstance(section, dict):
+        return 'the dictation counts are not in their shape'
+    dictations, unknown, in_flight = section.get('dictations'), section.get('unknown'), section.get('in_flight')
+    if not (isinstance(dictations, dict) and all(isinstance(state, str) and count(n) and n > 0
+                                                  for state, n in dictations.items())):
+        return 'the dictation counts are not in their shape'
+    if not (isinstance(section.get('runs'), dict) and all(
+            isinstance(states, dict) and states and all(count(n) and n > 0 for n in states.values())
+            for states in section['runs'].values())):
+        return 'the dictation run counts are not in their shape'
+    if not (isinstance(unknown, dict) and count(unknown.get('count')) and count(unknown.get('dictation_count'))
+            and _is_ids(unknown.get('dictations')) and len(unknown['dictations']) <= unknown['dictation_count']
+            <= unknown['count']):
+        return 'the dictation unknown-outcome count is not in its shape'
+    if not (isinstance(in_flight, dict) and set(in_flight) == {'reserved', 'sending'}
+            and all(count(n) for n in in_flight.values())):
+        return 'the dictation in-flight count is not in its shape'
+    copies = section.get('vendor_copies')
+    if not (all(count(section.get(name)) for name in ('segments', 'signed', 'links'))
+            and isinstance(section.get('holds'), dict) and count(section['holds'].get('standing'))
+            and isinstance(copies, dict) and set(copies) == {'no_id', 'named_open', 'done'}
+            and all(count(n) for n in copies.values())):
+        return 'the dictation counts are not in their shape'
     return ''
 
 
@@ -5306,6 +5757,29 @@ def counts_report(answer) -> list:
     if answer['holds']['standing']:
         report.append(f'{answer["holds"]["standing"]} hold(s) standing: every coding send is refused until an operator '
                       'releases them on the operator console')
+    report += dictation_counts_report(answer.get('dictation'))
+    return report
+
+
+def dictation_counts_report(section) -> list:
+    """The owner's sentences from INSTALL_COUNTS' Dictation section (DS-9), each only when there is one."""
+    if not isinstance(section, dict):
+        return []
+    report = []
+    if section['unknown']['count']:
+        report.append(f'{section["unknown"]["count"]} dictation send(s) whose outcome is still unknown and not '
+                      f'reconciled, on {section["unknown"]["dictation_count"]} dictation(s): each blocks its '
+                      'dictation\'s next send until dictation_reconcile settles it')
+    in_flight = section['in_flight']
+    if in_flight['reserved'] or in_flight['sending']:
+        report.append(f'{in_flight["reserved"]} dictation send(s) reserved and {in_flight["sending"]} sending before '
+                      'the switch: the dictation loop\'s startup sweep settles each')
+    if section['holds']['standing']:
+        report.append(f'{section["holds"]["standing"]} dictation hold(s) standing: every send of its vendor account is '
+                      'refused until an operator releases it (dictation_hold --release)')
+    if section['vendor_copies']['no_id']:
+        report.append(f'{section["vendor_copies"]["no_id"]} vendor cop(ies) of a dictation that we cannot name: they '
+                      'may stay in the speech vendor\'s history until the owner deletes them there (V1-D-22)')
     return report
 
 
@@ -5444,7 +5918,7 @@ def put_back_states(closed, older_image, image_id, env_bytes) -> dict:
 
 
 def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *,
-                     interpreter=None, coding=None, billing=None) -> dict:
+                     interpreter=None, coding=None, billing=None, dictation=None) -> dict:
     """Replace the web and worker (``participants``: each harness participant's mode, disabled when not given;
     ``interpreter``: the interpreter's, and ``coding``: the Fable coder's, each disabled when not given) the way
     replacement_plan reads the host - after migrate, as before, and right before anything is started or stopped (a
@@ -5458,6 +5932,7 @@ def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref,
     interpreting = {'interpreter': interpreter} if (interpreter or 'disabled') != 'disabled' else {}
     interpreting.update({'coding': coding} if (coding or 'disabled') != 'disabled' else {})
     interpreting.update({'billing': billing} if (billing or 'off') != 'off' else {})  # release 4
+    interpreting.update({'dictation': dictation} if dictation_live(dictation) else {})  # DS-21
     if plan['mode'] == 'blue-green':
         preflight = require_receipt(ctx, 'preflight')
         services = switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants,
@@ -5469,7 +5944,7 @@ def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref,
 
 
 def swap_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *,
-                  port=WEB_PORT, interpreter=None, coding=None, billing=None) -> dict:
+                  port=WEB_PORT, interpreter=None, coding=None, billing=None, dictation=None) -> dict:
     """The swap of a host where nothing is served through the vhost (replacement_plan's 'fresh'). Park
     the old pair, start the new pair, its web on 127.0.0.1:``port`` (``participants``: each harness participant's
     mode, disabled when not given); on any failure stop what was started, close every stage it left open
@@ -5508,7 +5983,8 @@ def swap_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, pa
             docker('run', '-d', *service_args(role, image_id, ctx.revision, provider_mode, authorization_ref,
                                               participants, port=port, interpreter=interpreter,
                                               **({'coding': coding} if coding else {}),
-                                              **({'billing': billing} if billing else {})),
+                                              **({'billing': billing} if billing else {}),
+                                              **({'dictation': dictation} if dictation else {})),
                    input=env_bytes, quiet=True)
             # WEB_PORT is wait_service's own default, and is left to it (callers' stand-ins keep its three arguments)
             started[role] = wait_service(role, ctx.revision, image_id, **({'port': port} if port != WEB_PORT else {}))
@@ -6452,7 +6928,7 @@ def stop_incoming_web() -> str:
 
 
 def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *, preflight,
-                    plan, interpreter=None, coding=None, billing=None) -> dict:
+                    plan, interpreter=None, coding=None, billing=None, dictation=None) -> dict:
     """The blue/green replacement (replacement_plan's 'blue-green'): the serving web is never stopped before the switch
     is verified and drained.
 
@@ -6486,7 +6962,7 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the four settings this switch starts
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the six settings this switch starts
     # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
     # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
     # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
@@ -6503,7 +6979,8 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         docker('run', '-d', *service_args('web', image_id, ctx.revision, provider_mode, authorization_ref, participants,
                                           name=INCOMING_WEB, port=idle, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
-                                          **({'billing': billing} if billing else {})),
+                                          **({'billing': billing} if billing else {}),
+                                          **({'dictation': dictation} if dictation else {})),
                input=env_bytes, quiet=True)
         started['web'] = wait_service('web', ctx.revision, image_id, name=INCOMING_WEB, port=idle)
         record['smoke'] = smoke_web(idle, admin=serves_admin_host(ctx.revision))
@@ -6519,7 +6996,9 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         docker('run', '-d', *service_args('worker', image_id, ctx.revision, provider_mode, authorization_ref,
                                           participants, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
-                                          **({'billing': billing} if billing else {})), input=env_bytes, quiet=True)
+                                          **({'billing': billing} if billing else {}),
+                                          **({'dictation': dictation} if dictation else {})), input=env_bytes,
+               quiet=True)
         started['worker'] = wait_service('worker', ctx.revision, image_id)
         step('S5')
         record['drain'] = drain_web(live)
@@ -7061,9 +7540,9 @@ def undo_switch_s4(ctx, cause, *, image_id, env_bytes, plan, preflight, parked, 
 def coding_source_problems(paths) -> list:
     """The Fable coder's source (CODER) is optional here - preflight does not know the mode the app phase will be given,
     and the app phase refuses --coding-mode live without its copy - but one that is there must be root-only, in a
-    root-only directory, or the secrets phase refuses it (HARNESS.md 8's rules). No other source is judged: the secrets
-    phase reads no other now (Corti's and Astra's are no longer read). ``paths``: helper_stat's answer for
-    PROVIDER_SOURCES and CODER's source."""
+    root-only directory, or the secrets phase refuses it (HARNESS.md 8's rules). No other source is judged: Corti's and
+    Astra's are no longer read, and Dictation's speech key's is only reported (speech_source_state). ``paths``:
+    helper_stat's answer for PROVIDER_SOURCES and CODER's source."""
     problems = []
     folder = paths[PROVIDER_SOURCES]
     if folder.get('exists') and folder != {'exists': True, 'kind': 'dir', 'uid': 0, 'gid': 0, 'mode': '0o700'}:
@@ -7072,6 +7551,26 @@ def coding_source_problems(paths) -> list:
     if found.get('exists') and found != {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o600'}:
         problems.append(f'{CODER["source"]} is not a root-owned 0600 regular file')
     return problems
+
+
+def speech_source_state(paths) -> dict:
+    """What preflight says of Dictation's speech key's source (SPEECH; release 4.2, D682): reported, NEVER a problem.
+    A switch-back - to a release without Dictation, which never reads the key - needs a successful preflight, and the
+    act asks a fresh one before it; the secrets phase refuses a source that is not a root-owned 0600 regular file before
+    it writes a speech copy (speech_secrets), and app's --speech-mode live reads the installed copy, never the source
+    (check_credential_files). So a speech-key problem stops only what needs the key (the refutations of 9328c7a1d and
+    6d7669607). ``paths``: helper_stat's answer.
+    {'path', 'state': 'absent' | 'present' | 'not read', and with 'present', 'judged'}."""
+    found = paths.get(SPEECH['source']) if isinstance(paths, dict) else None
+    if not isinstance(found, dict):
+        return {'path': SPEECH['source'], 'state': 'not read'}
+    if not found.get('exists'):
+        return {'path': SPEECH['source'], 'state': 'absent'}
+    root_only = found == {'exists': True, 'kind': 'file', 'uid': 0, 'gid': 0, 'mode': '0o600'}
+    return {'path': SPEECH['source'], 'state': 'present',
+            'judged': 'a root-owned 0600 regular file' if root_only
+            else 'not a root-owned 0600 regular file: the secrets phase refuses it (--speech-mode live needs the '
+                 'installed copy)'}
 
 
 def phase_preflight(ctx) -> dict:
@@ -7140,14 +7639,15 @@ def phase_preflight(ctx) -> dict:
     details['images'] = {ref: bool(inspect('image', ref)) for ref in (HELPER_IMAGE, POSTGRES_IMAGE)}
     if not all(details['images'].values()):
         problems.append('a pinned image (helper or postgres) is not present locally')
-    # the Fable coder's source and copy are the only credentials paths read (CODER; Corti's source is no longer
-    # required), and the earlier interpreter's own key copy is stat'd only to be reported (LEGACY_INTERPRETER_COPY;
-    # never a problem)
+    # the Fable coder's source and copy are the only credentials paths judged (CODER; Corti's source is no longer
+    # required); Dictation's speech key's source (release 4.2, SPEECH) and the earlier interpreter's own key copy are
+    # stat'd only to be reported (speech_source_state, LEGACY_INTERPRETER_COPY; never a problem)
     details['paths'] = helper_stat(list(dict.fromkeys([
-        ETC_DIR, *LE_DIRS, ACME_CHALLENGE_DIR, PROVIDER_SOURCES, CODER['source'], CODER['target'],
+        ETC_DIR, *LE_DIRS, ACME_CHALLENGE_DIR, PROVIDER_SOURCES, CODER['source'], CODER['target'], SPEECH['source'],
         LEGACY_INTERPRETER_COPY])))
     problems += coding_source_problems(details['paths'])
     details['coding_source'] = 'present' if details['paths'][CODER['source']].get('exists') else 'absent'
+    details['speech_source'] = speech_source_state(details['paths'])
     details['legacy_interpreter_copy'] = legacy_copy_state(details['paths'])
     details['letsencrypt'] = le_state()
     if not all(details['letsencrypt']['dirs'].values()):
@@ -7184,15 +7684,25 @@ def phase_secrets(ctx) -> dict:
     etc = run_helper(H_ETC_DIR, {}, mounts=['type=bind,src=/etc,dst=/host-etc'])
     result = run_helper(H_SECRETS, {'app_keys': list(APP_ENV_KEYS), 'db_keys': list(DB_ENV_KEYS)},
                         mounts=[f'type=bind,src={ETC_DIR},dst=/target'], sensitive=True)
-    # The Fable coder's credentials, after the set above and never part of it (CODER: the participants' rules). Corti's
-    # source is no longer read and Astra's no longer copied; copies an earlier install wrote are left as they are, and
-    # the earlier interpreter's own key copy is only reported.
+    # The Fable coder's credentials, after the set above and never part of it (CODER: the participants' rules), then
+    # (release 4.2, D682) Dictation's speech key in a run of its own (SPEECH), so a speech-key refusal never holds back
+    # the coder's copy - it fails the phase after it, saying what was done with the coder's file. Corti's source is no
+    # longer read and Astra's no longer copied; copies an earlier install wrote are left as they are, and the earlier
+    # interpreter's own key copy is only reported.
     coding = coding_secrets()
     states = ', '.join(f'{name} {entry["state"]}' for name, entry in coding.items())
+    try:
+        speech = speech_secrets()
+    except InstallError as error:
+        said = dict(error.details) if isinstance(error.details, dict) else {}
+        raise InstallError(f'{error} The coder\'s file was handled first, in its own run (coding credentials: '
+                           f'{states}).', output=error.output, details={**said, 'coding_credentials': coding}) from error
+    spoken = ', '.join(f'{name} {entry["state"]}' for name, entry in speech.items())
     legacy = legacy_copy_state(helper_stat([LEGACY_INTERPRETER_COPY]))
-    return {'etc_dir': etc['etc_dir'], **result, 'coding_credentials': coding, 'legacy_interpreter_copy': legacy,
-            'summary': f'secrets {result["state"]}; coding credentials: {states}; values never left the helper'
-                       + (f'; {legacy["note"]}' if legacy['state'] == 'present' else '')}
+    return {'etc_dir': etc['etc_dir'], **result, 'coding_credentials': coding, 'speech_credentials': speech,
+            'legacy_interpreter_copy': legacy,
+            'summary': f'secrets {result["state"]}; coding credentials: {states}; speech credentials: {spoken}; values '
+                       'never left the helper' + (f'; {legacy["note"]}' if legacy['state'] == 'present' else '')}
 
 
 # --- migrations ----------------------------------------------------------------------
@@ -7488,9 +7998,10 @@ def migration_verdict(source: str) -> dict:
     return {'safe': not unsafe, 'why': unsafe or why}
 
 
-def migration_safety(directory: Path) -> dict:
-    """{migration name: migration_verdict} for every migration in ``directory`` after ROLLING_BASELINE; a file there
-    that is not a migration (or __init__.py) is refused, never skipped."""
+def migration_safety(directory: Path, baseline: int | None = None) -> dict:
+    """{migration name: migration_verdict} for every migration in ``directory`` after ``baseline`` (ROLLING_BASELINE,
+    studio's, when not given); a file there that is not a migration (or __init__.py) is refused, never skipped."""
+    baseline = ROLLING_BASELINE if baseline is None else baseline
     verdicts = {}
     for path in sorted(directory.iterdir()):
         if path.name == '__init__.py' or path.name == '__pycache__':
@@ -7498,9 +8009,33 @@ def migration_safety(directory: Path) -> dict:
         match = MIGRATION_FILE_RE.fullmatch(path.name)
         if not match or not path.is_file() or path.is_symlink():
             verdicts[path.name] = {'safe': False, 'why': ['not a migration file this check reads']}
-        elif int(match.group(1)) > ROLLING_BASELINE:
+        elif int(match.group(1)) > baseline:
             verdicts[path.stem] = migration_verdict(path.read_text(encoding='utf-8'))
     return verdicts
+
+
+# Dictation Studio (DS-3, D-DB-8): the image phase judged studio/migrations alone, so another app's migration would have
+# been applied unjudged. Every app folder of the archive that holds a migrations folder is judged now: studio's from
+# ROLLING_BASELINE exactly as before (its verdicts stay the receipt's 'migrations', byte for byte), every other app's
+# from the baseline named here - a new app's is 0, so its whole chain is judged - under its own receipt key,
+# '<app>_migrations'. An app folder holding migrations that is not named here is refused, never skipped.
+APP_MIGRATION_BASELINES = {'dictation': 0}
+
+
+def app_migration_safety(context: Path) -> dict:
+    """{app: {migration name: migration_verdict}} for every app folder of ``context`` (the archive's cpt-studio/) other
+    than studio that holds a migrations folder, each judged after its APP_MIGRATION_BASELINES entry. InstallError for an
+    app that has none: its migrations would otherwise be applied unjudged."""
+    judged = {}
+    for folder in sorted(context.iterdir()):
+        migrations = folder / 'migrations'
+        if folder.name == 'studio' or folder.is_symlink() or not folder.is_dir() or not migrations.is_dir():
+            continue
+        if folder.name not in APP_MIGRATION_BASELINES:
+            raise InstallError(f'{folder.name}/migrations is an app\'s migrations folder this installer has no baseline '
+                               'for, so its migrations would be applied unjudged: nothing was built.')
+        judged[folder.name] = migration_safety(migrations, APP_MIGRATION_BASELINES[folder.name])
+    return judged
 
 
 def extract_archive(data: bytes, destination: Path):
@@ -7672,6 +8207,14 @@ def phase_image(ctx) -> dict:
                                'that does not know them, so nothing was built: ' + '; '.join(
                                    f'{name}: {", ".join(reasons)}' for name, reasons in sorted(unsafe.items())) + '.',
                                details={'migrations': migrations})
+        other_apps = app_migration_safety(context)  # DS-3, D-DB-8: every other app's chain, after studio's as before
+        unsafe = {f'{app}/{name}': verdict['why'] for app, verdicts in sorted(other_apps.items())
+                  for name, verdict in verdicts.items() if not verdict['safe']}
+        if unsafe:
+            raise InstallError(f'{len(unsafe)} migration(s) of another app are not additive for a pair that does not know '
+                               'them, so nothing was built: ' + '; '.join(
+                                   f'{name}: {", ".join(reasons)}' for name, reasons in sorted(unsafe.items())) + '.',
+                               details={f'{app}_migrations': verdicts for app, verdicts in other_apps.items()})
         shutil.copyfile(context / 'deploy' / '.dockerignore', context / '.dockerignore')
         base = re.search(r'^FROM (\S+)', (context / 'deploy' / 'Dockerfile').read_text(), re.M).group(1)
         build = docker('build', '--file', str(context / 'deploy' / 'Dockerfile'), '--build-arg',
@@ -7714,6 +8257,8 @@ def phase_image(ctx) -> dict:
             'source_archive_sha256': sha256(archive), 'build_log': build_log, 'soffice': office, 'anthropic': sdk,
             'conversion': conversion, 'converter_self_test': converter,
             'migrations': {'baseline': f'{ROLLING_BASELINE:04d}', 'after_baseline': migrations},
+            **{f'{app}_migrations': {'baseline': f'{APP_MIGRATION_BASELINES[app]:04d}', 'after_baseline': verdicts}
+               for app, verdicts in other_apps.items()},
             'summary': f'built {tag} = {image["Id"][:19]}'}
 
 
@@ -7852,7 +8397,7 @@ def after_swap_failure(image_id, mode, states, error, parked) -> str:
             f'previous pair (*-previous) could not be removed ({cause}): remove what is left of it by hand; ' + back)
 
 
-def check_credential_files(mode, live, interpreter='disabled', coding='disabled'):
+def check_credential_files(mode, live, interpreter='disabled', coding='disabled', speech='disabled', note='disabled'):
     """Every credentials file a live provider, participant, interpreter or Fable coder needs, before anything changes:
     a missing source leaves no file, and its holder is installed disabled or not at all (HARNESS.md 8); a live
     interpreter or coder needs the file the secrets phase copied (design/FINAL.md 13; CODER). An app phase names the
@@ -7864,7 +8409,8 @@ def check_credential_files(mode, live, interpreter='disabled', coding='disabled'
         raise InstallError(problem)
     wanted = (([CORTI_TARGET] if mode == 'live' else []) + [PARTICIPANTS[name]['target'] for name in live]
               + ([INTERPRETER['target']] if interpreter == 'live' else [])
-              + ([CODER['target']] if coding == 'live' else []))
+              + ([CODER['target']] if coding == 'live' or note == 'live' else [])
+              + ([SPEECH['target']] if speech == 'live' else []))
     found = helper_stat(list(dict.fromkeys(wanted))) if wanted else {}
     if mode == 'live':
         target = found[CORTI_TARGET]
@@ -7886,9 +8432,20 @@ def check_credential_files(mode, live, interpreter='disabled', coding='disabled'
         raise InstallError(f'--coding-mode live: {CODER["target"]} is not the {APP_UID}:{APP_UID} 0400 file the '
                            f'secrets phase copies from {CODER["source"]}; nothing was changed. Place the source and '
                            'run --phase secrets first.')
+    # Dictation Studio (DS-21): the note writer's Anthropic file is the coder's copy; the speech key its own copy
+    if note == 'live' and found[CODER['target']] != {'exists': True, 'kind': 'file', 'uid': APP_UID, 'gid': APP_UID,
+                                                     'mode': '0o400'}:
+        raise InstallError(f'--note-mode live: {CODER["target"]} is not the {APP_UID}:{APP_UID} 0400 file the '
+                           f'secrets phase copies from {CODER["source"]}; nothing was changed. Place the source and '
+                           'run --phase secrets first.')
+    if speech == 'live' and found[SPEECH['target']] != {'exists': True, 'kind': 'file', 'uid': APP_UID,
+                                                        'gid': APP_UID, 'mode': '0o400'}:
+        raise InstallError(f'--speech-mode live: {SPEECH["target"]} is not the {APP_UID}:{APP_UID} 0400 copy of '
+                           f'{SPEECH["source"]}; nothing was changed. Place the source and run --phase secrets first.')
 
 
-def check_credential_parsing(image_id, env, mode, live, interpreter='disabled', coding='disabled'):
+def check_credential_parsing(image_id, env, mode, live, interpreter='disabled', coding='disabled', speech='disabled',
+                             note='disabled'):
     """The application's own loaders read each live credentials file in ``image_id``, in the worker's mount layout,
     with no network: format and permissions only, before anything changes."""
     if mode == 'live':
@@ -7928,6 +8485,26 @@ def check_credential_parsing(image_id, env, mode, live, interpreter='disabled', 
             raise InstallError(f'The application cannot load {CODER["target"]} as mounted for the worker '
                                '(--coding-mode live; format and permissions only; nothing was sent or changed).',
                                output=output if credential_free([output], [CODER['name']]) else b'')
+    if note == 'live' and coding != 'live':
+        # Dictation Studio (DS-21): the live note writer reads the coder's file with the coder's loader; checked here
+        # when the coder's own check above did not run
+        parsed = oneshot(image_id, ['manage', 'shell', '-c', CODING_CREDENTIALS_CHECK], env, network='none',
+                         coding_file=True, timeout=120)
+        if parsed.returncode or b'coding-credentials-parse-ok' not in parsed.stdout:
+            output = parsed.stderr[-2048:]
+            raise InstallError(f'The application cannot load {CODER["target"]} as mounted for the worker '
+                               '(--note-mode live; format and permissions only; nothing was sent or changed).',
+                               output=output if credential_free([output], [CODER['name']]) else b'')
+    if speech == 'live':
+        # And the live speech send's key (DS-21): Dictation's own loader, the speech send itself disabled; its error is
+        # kept only once a root helper found no value from the file in it
+        parsed = oneshot(image_id, ['manage', 'shell', '-c', SPEECH_CREDENTIALS_CHECK], env, network='none',
+                         speech_file=True, timeout=120)
+        if parsed.returncode or b'speech-credentials-parse-ok' not in parsed.stdout:
+            output = parsed.stderr[-2048:]
+            raise InstallError(f'The application cannot load {SPEECH["target"]} as mounted for the worker '
+                               '(--speech-mode live; format and permissions only; nothing was sent or changed).',
+                               output=output if credential_free([output], [SPEECH['name']]) else b'')
 
 
 # Release 1 (RELEASE-1-SPEC 6.2): the migrate one-shot waits at most MIGRATE_LOCK_TIMEOUT for a table's lock, so an
@@ -7969,6 +8546,11 @@ def phase_app(ctx) -> dict:
     if reference and run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{ctx.revision}:{reference}'],
                          check=False).returncode:
         raise InstallError('--authorization-ref is not a file tracked at the revision.')
+    dictation = dictation_modes(ctx.args)  # Dictation Studio (DS-21): disabled unless given
+    for kind in ('speech', 'note'):
+        if dictation[f'{kind}_ref'] and run(['git', '-C', str(ROOT), 'cat-file', '-e',
+                                             f'{ctx.revision}:{dictation[f"{kind}_ref"]}'], check=False).returncode:
+            raise InstallError(f'--{kind}-authorization-ref is not a file tracked at the revision.')
     # the coupling as it is now, before the migration (refutation R2 round 1, WAYBACK-5: the newest successful preflight
     # can be older than a half-written two-file write, which the root helper refused only at the switch)
     problem = coupling_problem(read_coupling()) or unrecorded_ingress_problem(ctx)  # round 2, INTENT-1, GUARDS-3
@@ -7985,9 +8567,13 @@ def phase_app(ctx) -> dict:
         if problem:
             raise InstallError(f'{problem}: run --phase converter first. Nothing was started.')
     require_db()
-    check_credential_files('disabled', [], coding=mode)
+    check_credential_files('disabled', [], coding=mode,
+                           **({'speech': dictation['speech'], 'note': dictation['note']}
+                              if dictation_live(dictation) else {}))
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
-    check_credential_parsing(image_id, env, 'disabled', [], coding=mode)
+    check_credential_parsing(image_id, env, 'disabled', [], coding=mode,
+                             **({'speech': dictation['speech'], 'note': dictation['note']}
+                                if dictation_live(dictation) else {}))
     migrate, migrate_output, attempts = migrate_bounded(image_id, env)
     migrate_log = ctx.log('migrate', migrate_output)
     if migrate.returncode:
@@ -8015,7 +8601,8 @@ def phase_app(ctx) -> dict:
     # Amendment 1, 9.5: the install counts, read-only, before the switch, printed into this receipt - never a refusal.
     counts = install_counts(image_id, env)
     try:
-        result = _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnable, v1, counts)
+        result = _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnable, v1, counts,
+                                   **({'dictation': dictation} if dictation_live(dictation) else {}))
     except InstallError as error:  # the receipt of a failure after the read carries the counts too
         if error.details is None or isinstance(error.details, dict):
             error.details = {**(error.details or {}), 'install_counts': counts, 'migrate_attempts': attempts}
@@ -8023,7 +8610,7 @@ def phase_app(ctx) -> dict:
     return {**result, 'migrate_attempts': attempts}  # each attempt's output is in migrate_log
 
 
-def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnable, v1, counts) -> dict:
+def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnable, v1, counts, dictation=None) -> dict:
     """phase_app once the target is known to hold no design v1 row and the install counts are read: the replacement
     and the recompute of the stored list states, as they always were."""
     # The coder's mode is named only when it is not the default, as swap_services leaves WEB_PORT to wait_service: a
@@ -8034,14 +8621,15 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     billed = billing_mode(ctx.args)
     services = replace_services(ctx, image_id, env, 'disabled', reference, None,
                                 **({'coding': mode} if mode != 'disabled' else {}),
-                                **({'billing': billed} if billed != 'off' else {}))
+                                **({'billing': billed} if billed != 'off' else {}),
+                                **({'dictation': dictation} if dictation_live(dictation) else {}))
     if left is not None:
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the four settings the new pair was started with, by environment name,
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the six settings the new pair was started with, by environment name,
     # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
-    # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
+    # coder's mode and effort; the post-check reads the same six names from the running containers. The receipt of a
     # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
     features = feature_settings_env()
     # Release 4 (S0-1, S0-2): billing's mode and the price the new pair was started with, by environment name, from the
@@ -8049,6 +8637,9 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     # outcome below; the post-check reads the same names from the running containers
     billing = {'mode': billed, 'given': getattr(ctx.args, 'billing', None) is not None,
                'env': billing_settings_env(billed)}
+    # The lane-F/lane-W merge: `dictation` is the speech and note modes given to this phase (DS-21, the parameter);
+    # Dictation Studio's three settings (DS-4) are their own name, so neither shadows the other
+    dictation_settings = dictation_settings_env()  # Dictation Studio's three (DS-4), from the mapping runtime_env wrote
     # Refutation p1, migrate-2: the stored list states are recomputed with this revision's derivation (RECOMPUTE_STATES)
     # - once this pair has replaced the old one, never before, so a failure path restores the old pair over the states
     # it derived. Blue/green (I-state): only once the drained old web has stopped too (switch_services' S5). Nothing is
@@ -8070,10 +8661,18 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         raise InstallError(after_swap_failure(image_id, mode, states, error, parked)
                            + sessions_ended_said(services.get('sessions_ended')),
                            details={**services, 'states_recomputed': states, 'coding': coding,
-                                    'features': features, 'billing': billing}) from error
+                                    'features': features, 'billing': billing,
+                                    'dictation': dictation_settings}) from error
+    grants = dictation_grants(image_id, env)  # V1-D-11: after migrate, as migrate's role; never a refusal
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts, 'features': features, 'billing': billing,
+            'install_counts': counts, 'features': features, 'billing': billing, 'dictation': dictation_settings,
+            'dictation_grants': grants,
+            # Dictation Studio (DS-21): the speech send's and the note writer's modes and authorities the pair was given
+            'dictation_modes': {'speech': (dictation or {}).get('speech') or 'disabled',
+                                'note': (dictation or {}).get('note') or 'disabled',
+                                'speech_authorization_ref': (dictation or {}).get('speech_ref') or '',
+                                'note_authorization_ref': (dictation or {}).get('note_ref') or ''},
             'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)}); billing {billed}'
                        + switched_summary(services) + sessions_summary(services.get('sessions_ended'))
                        + '; no design v1 row' + counts_summary(counts)}
@@ -8390,7 +8989,7 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the four settings this switch-back
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the six settings this switch-back
     # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
     # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
     # before B2 started nothing and records none
@@ -8655,6 +9254,292 @@ def phase_reference(ctx) -> dict:
         results[kind] = {**pinned, 'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy['copied'],
                          'log': log}
     return {'sources': results, 'summary': 'imported ' + ', '.join(results)}
+
+
+
+# Release 4.1 (D-R41-5; the owner's D529): the cms-facts phase. The folder it is given holds the eight files and the
+# download receipts the reference facts' build wrote when it fetched them (one JSON line per file: its name, url,
+# final_url, size, sha256 and retrieved_at - /home/claude/cpt-r32-20261201/ref/downloads keeps them so).
+CMS_FACTS_RECEIPTS = 'RECEIPTS.jsonl'
+# the importer's two answer lines (studio/management/commands/import_reference.py): a fresh load, or a file the store
+# already holds under the same key and sha256
+CMS_FACTS_LOADED = re.compile(r'Loaded (?P<key>[a-z0-9-]+): (?P<rows>[0-9]+) rows from .+, effective '
+                              r'(?P<start>[0-9]{4}-[0-9]{2}-[0-9]{2}) to (?P<end>[0-9]{4}-[0-9]{2}-[0-9]{2}), '
+                              r'sha256 (?P<sha256>[0-9a-f]{64})\.')
+CMS_FACTS_ALREADY = re.compile(r'(?P<key>[a-z0-9-]+) is already loaded from this file \(sha256 (?P<sha256>[0-9a-f]{64})\); '
+                               r'nothing changed\.')
+
+
+def cms_facts_files(folder) -> list:
+    """[(pinned, path, retrieved_at)] for every file of CMS_FACTS_FILES, in its order, each held to its pins and its
+    download receipt before anything is copied or run (InstallError naming the first problem otherwise): ``folder`` an
+    absolute path to a directory, no link; each file found by its pinned name exactly once in it or in one folder of
+    its own inside it, a regular file, no link, of the pinned size and sha256; exactly one line of the folder's
+    CMS_FACTS_RECEIPTS naming it, with the pinned size, sha256 and url, its final_url (when it gives one) the url, and a
+    retrieved_at retrieved_at_problem accepts - the time the phase passes the importer."""
+    root = Path(folder)
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise InstallError('--cms-facts-dir must be an absolute path to a directory (no link).')
+    receipts_path = root / CMS_FACTS_RECEIPTS
+    if receipts_path.is_symlink() or not receipts_path.is_file():
+        raise InstallError(f'{CMS_FACTS_RECEIPTS} is not a regular file in --cms-facts-dir.')
+    receipts = []
+    for number, text in enumerate(receipts_path.read_text(encoding='utf-8').splitlines(), start=1):
+        if not text.strip():
+            continue
+        try:
+            receipt = json.loads(text)
+        except ValueError:
+            raise InstallError(f'{CMS_FACTS_RECEIPTS} line {number} is not JSON.') from None
+        if not isinstance(receipt, dict):
+            raise InstallError(f'{CMS_FACTS_RECEIPTS} line {number} is not an object.')
+        receipts.append(receipt)
+    found = []
+    for pinned in CMS_FACTS_FILES:
+        name = pinned['name']
+        lines = [receipt for receipt in receipts if receipt.get('name') == name]
+        if len(lines) != 1:
+            raise InstallError(f'{name}: {CMS_FACTS_RECEIPTS} names it {len(lines)} times, not once.')
+        receipt = lines[0]
+        if (receipt.get('size') != pinned['size'] or receipt.get('sha256') != pinned['sha256']
+                or receipt.get('url') != pinned['url'] or receipt.get('final_url', pinned['url']) != pinned['url']):
+            raise InstallError(f'{name}: its download receipt is not the pinned file (size, sha256 or url differ).')
+        retrieved_at = receipt.get('retrieved_at')
+        problem = retrieved_at_problem(retrieved_at) if isinstance(retrieved_at, str) else 'no retrieved_at'
+        if problem:
+            raise InstallError(f'{name}: its download receipt\'s retrieved_at: {problem}')
+        paths = [path for path in (root / name, *(child / name for child in sorted(root.iterdir())
+                                                  if child.is_dir() and not child.is_symlink()))
+                 if path.exists() or path.is_symlink()]
+        if len(paths) != 1:
+            raise InstallError(f'{name}: found {len(paths)} times in --cms-facts-dir and its folders, not once.')
+        path = paths[0]
+        if path.is_symlink() or not path.is_file():
+            raise InstallError(f'{name}: not a regular file (a link, or no file).')
+        if path.stat().st_size != pinned['size'] or sha256(path.read_bytes()) != pinned['sha256']:
+            raise InstallError(f'{name}: the file is not the pinned one (size/sha256 differ).')
+        found.append((pinned, path, retrieved_at))
+    return found
+
+
+def cms_facts_answer_problem(pinned, output) -> str:
+    """'' when the importer's last answer line in ``output`` is the pinned file's - loaded fresh, its window the pinned
+    one, or already loaded - under the pinned sha256; else what is not."""
+    lines = [line.strip() for line in output.decode('utf-8', 'replace').splitlines() if line.strip()]
+    last = lines[-1] if lines else ''
+    loaded, already = CMS_FACTS_LOADED.fullmatch(last), CMS_FACTS_ALREADY.fullmatch(last)
+    answer = loaded or already
+    if answer is None:
+        return 'its last line is no answer the importer gives'
+    if answer['sha256'] != pinned['sha256']:
+        return 'it names another sha256'
+    if loaded and (loaded['start'], loaded['end']) != (pinned['effective_start'], pinned['effective_end']):
+        return 'its window is not the pinned one'
+    return ''
+
+
+class CmsFactsStop(InstallError):
+    """A stop phase_cms_facts makes itself once it has started copying (an import that failed, an answer the pins
+    refuse): its message already names the files imported before it."""
+
+
+# Release 4.1 (the refutation's INST-6): what a database must hold for the importer - the migration that creates the
+# reference tables (ReferenceSource, ReferenceCodeFact: studio/migrations/0001_initial.py, the only one touching them),
+# read with `manage showmigrations studio`, which reads and writes nothing else and answers on an empty database too.
+# Never `migrate --check` here: before app a served site's database is the previous revision's, and a revision that
+# adds a migration would be refused for a reason the import does not have.
+CMS_FACTS_NEEDS_MIGRATION = '0001_initial'
+
+
+def cms_facts_database_problem(output) -> str:
+    """'' when ``output`` - `manage showmigrations studio` - shows CMS_FACTS_NEEDS_MIGRATION applied; else why not."""
+    lines = [line.strip() for line in output.decode('utf-8', 'replace').splitlines()]
+    if f'[X] {CMS_FACTS_NEEDS_MIGRATION}' in lines:
+        return ''
+    if f'[ ] {CMS_FACTS_NEEDS_MIGRATION}' in lines:
+        return (f'the database has not applied {CMS_FACTS_NEEDS_MIGRATION}, which makes the reference tables - a fresh '
+                'host, its database empty: run --phase app first (it migrates), then cms-facts (ops/INSTALL.md, row 4b)')
+    return f'manage showmigrations studio does not show {CMS_FACTS_NEEDS_MIGRATION}'
+
+
+def phase_cms_facts(ctx) -> dict:
+    """Release 4.1 (D-R41-5; the owner's D529): the eight pinned CMS facts files (CMS_FACTS_FILES) imported, each with
+    the importer's own command (cms_facts_command) in a one-shot of this revision's image, run in the act before app on
+    a served site so the first round the new pair makes - CMS_FACTS 'checker' - keeps its sources (on a fresh host,
+    whose database app first migrates, after app: the phase refuses before then, naming that order - INST-6). Every file
+    is held to its pins and its download receipt first (cms_facts_files), then the database to holding the reference
+    tables (cms_facts_database_problem), so a refusal copies and runs nothing; then each file is copied into the files
+    volume as reference/<sha256>.zip (as the reference phase copies its two) and imported, in the pinned order, its
+    answer held to the pin (cms_facts_answer_problem). Each import is one transaction: every stop from the first copy on
+    - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names the files imported
+    before it and the file it stopped at, which may have committed if the stop came after its import began (a rerun
+    answers it 'already loaded' if so): in its details always ('imported', 'stopped_at'; the phase's own stops also
+    'failed'), and in its message too but for an interrupt, whose message main writes (INST-5, R2-INST-3); a rerun finds
+    the imported ones already loaded and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE
+    table, if the reference phase imported it) is answered 'already loaded'."""
+    image_id = installed_image(ctx)
+    require_db()
+    files = cms_facts_files(ctx.args.cms_facts_dir)
+    env = read_protected_env(APP_ENV, APP_ENV_KEYS)
+    shown = oneshot(image_id, ['manage', 'showmigrations', 'studio'], env, timeout=120)
+    problem = (f'manage showmigrations studio exited {shown.returncode}' if shown.returncode
+               else cms_facts_database_problem(shown.stdout))
+    if problem:
+        raise InstallError(f'cms-facts: {problem}. Nothing was copied or imported.')
+    results, step = [], None
+
+    def imported_before():
+        return [result['name'] for result in results]
+    try:
+        for pinned, path, retrieved_at in files:
+            label = f'{pinned["kind"]}-{pinned["release"]}'
+            step = f'{pinned["name"]}\'s copy into the files volume'
+            copy = files_volume_helper({'sha256': pinned['sha256']},
+                                       [f'type=bind,src={path},dst=/in/source.zip,readonly'])
+            in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
+            step = f'import_reference {pinned["name"]}'
+            imported = oneshot(image_id, cms_facts_command(pinned, in_volume, retrieved_at), env,
+                               mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
+            log = ctx.log(f'import-{label}', imported.stdout + imported.stderr)
+            done = ', '.join(imported_before()) or 'none'
+            if imported.returncode:
+                raise CmsFactsStop(f'import_reference {pinned["name"]} failed (exit {imported.returncode}); see {log}. '
+                                   f'Imported before it: {done}; a rerun finds them already loaded.',
+                                   details={'imported': imported_before(), 'stopped_at': step,
+                                            'failed': pinned['name']})
+            problem = cms_facts_answer_problem(pinned, imported.stdout)
+            if problem:
+                raise CmsFactsStop(f'import_reference {pinned["name"]}: {problem}; see {log}. Imported before it: '
+                                   f'{done}.', details={'imported': imported_before(), 'stopped_at': step,
+                                                        'failed': pinned['name']})
+            results.append({'name': pinned['name'], 'kind': pinned['kind'], 'release': pinned['release'],
+                            'sha256': pinned['sha256'], 'effective_start': pinned['effective_start'],
+                            'effective_end': pinned['effective_end'], 'retrieved_at': retrieved_at,
+                            'volume_path': in_volume, 'copied': copy['copied'],
+                            'answer': 'loaded' if CMS_FACTS_LOADED.fullmatch(
+                                imported.stdout.decode('utf-8', 'replace').strip().splitlines()[-1].strip()) else
+                            'already loaded', 'log': log})
+    except CmsFactsStop:
+        raise
+    except InstallError as error:  # a helper's or a one-shot's own: a copy refused or timed out, a one-shot timeout
+        raise InstallError(f'{step} stopped the phase: {error} Imported before it: {", ".join(imported_before()) or "none"}; '
+                           'the file it stopped at may be imported too if the stop came after its import began - a '
+                           'rerun answers it "already loaded" if so, and goes on.', output=error.output,
+                           details={'imported': imported_before(), 'stopped_at': step,
+                                    'stopped_by': error.details}) from error
+    except Exception as error:  # noqa: BLE001 - recorded with its traceback in the failure log
+        raise InstallError(f'{step} stopped the phase: unexpected {type(error).__name__}; see the failure log. Imported '
+                           f'before it: {", ".join(imported_before()) or "none"}; a rerun answers what it imported '
+                           '"already loaded".', output=traceback.format_exc().encode(),
+                           details={'imported': imported_before(), 'stopped_at': step}) from error
+    except (Interrupted, KeyboardInterrupt) as error:  # main writes these details beside the interrupt
+        error.details = {'imported': imported_before(), 'stopped_at': step}
+        raise
+    return {'files': results, 'cms_facts': CMS_FACTS,
+            'summary': f'{len(results)} CMS facts files imported or already loaded'}
+
+
+
+# Release 4.1 (the lead's D569, on the owner's D568): CMS's ICD-10-CM Table-and-Index archive of each release the
+# icd10cm phase installs - the Tabular List, the Alphabetic Index, the External Cause Index and the Neoplasm Table, as
+# XML; studio.reference.icd10cm_official reads its Tabular List alone, the Index lookup deferred (the lead's D592) -
+# (its TABLES: the same pins, held equal by
+# ops/test_install_icd10cm_tables.py) for the official text a round coded with ICD10=checker gives its checker. Each URL
+# is the file's own link on CMS's release pages; the hashes are of the copies on this host
+# (/opt/meddoc-pro/rebuild/.runtime/coding-release-20261014/terminology-review, downloaded 2026-10-14), which keeps them
+# under other names (cms-historical-2026-code-tables-tabular-and-index.zip, cms-historical-april-1-2026-code-tables-
+# tabular-index.zip, cms-2027-code-tables-tabular-index.zip): the phase finds each by its size and sha256, whatever its
+# name (the refutation's INST-1).
+ICD10CM_TABLES_FILES = (
+    {'version': 'FY2026-October', 'name': '2026-code-tables-tabular-and-index.zip', 'size': 22074209,
+     'sha256': 'abfc45a54e4edc215cbaa2f0d18b30112db2bf9141857c9f8902390a495e6696',
+     'url': 'https://www.cms.gov/files/zip/2026-code-tables-tabular-and-index.zip'},
+    {'version': 'FY2026-April', 'name': 'april-1-2026-code-tables-tabular-index.zip', 'size': 22755010,
+     'sha256': 'c623e47143c156d1427fe7cd2bee7ac1ae6994bdd2196b9ec27d4a3219bcfd48',
+     'url': 'https://www.cms.gov/files/zip/april-1-2026-code-tables-tabular-index.zip'},
+    {'version': 'FY2027', 'name': '2027-code-tables-tabular-index.zip', 'size': 22059093,
+     'sha256': '37baa476323714be16f95c9b2c96812bf6f3623d9f15188866e584dc529b0298',
+     'url': 'https://www.cms.gov/files/zip/2027-code-tables-tabular-index.zip'},
+)
+
+
+def pinned_files_in(folder, files, what) -> list:
+    """[(pinned, path)] for every entry of ``files``, each found by its pinned size and sha256 - whatever its file name:
+    CMS's own, or a copy's (this host keeps the archives as cms-historical-..., the refutation's INST-1) - among the
+    regular files, no link followed, in ``folder`` (an absolute directory, no link) and in the folders directly inside
+    it; only a file of a pinned size is read. Several files holding one pin's bytes are one file: the first by path is
+    used. A folder or a file this user cannot list, stat or read is skipped (round 2's R2-INST-1), and named in the
+    refusal when a pin is held by no readable file. All of them found before the caller copies anything; InstallError
+    naming the first pin no file holds."""
+    root = Path(folder)
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise InstallError(f'--{what} must be an absolute path to a directory (no link).')
+    unreadable = {}  # {path: the error's name}: a folder or a file this user cannot list, stat or read - skipped, named
+
+    def listed(directory):
+        try:
+            return sorted(directory.iterdir())
+        except OSError as error:
+            unreadable.setdefault(directory, type(error).__name__)
+            return []
+
+    def folder(path):
+        try:
+            return path.is_dir() and not path.is_symlink()
+        except OSError as error:
+            unreadable.setdefault(path, type(error).__name__)
+            return False
+    children = listed(root)
+    candidates = [*children, *(item for child in children if folder(child) for item in listed(child))]
+    sizes = {pinned['size'] for pinned in files}
+    digests = {}
+    for path in candidates:
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            size = path.stat().st_size
+            if size in sizes:
+                digests[path] = (size, sha256(path.read_bytes()))
+        except OSError as error:  # round 2's R2-INST-1: skipped and named, never an unexpected PermissionError
+            unreadable.setdefault(path, type(error).__name__)
+    found = []
+    for pinned in files:
+        paths = [path for path, (size, digest) in digests.items()
+                 if digest == pinned['sha256'] and size == pinned['size']]
+        if not paths:
+            skipped = '; '.join(f'{path} ({name})' for path, name in unreadable.items())
+            raise InstallError(f"{pinned['name']}: no regular file in --{what} or its folders holds the pinned archive "
+                               f"({pinned['size']} bytes, sha256 {pinned['sha256'][:16]}...; a link is not followed)"
+                               + (f'; not read, this user cannot read them: {skipped}' if skipped else '')
+                               + '. Nothing was copied.')
+        found.append((pinned, paths[0]))
+    return found
+
+
+def require_files_volume():
+    """The files volume the db phase creates (FILES_VOLUME, CPT Studio's own labels) is present - InstallError naming
+    the db phase otherwise (round 2's R2-INST-2): a helper mounting the volume before it exists would make docker create
+    an unlabelled volume of that name, which the db phase then refuses until it is removed by hand."""
+    volume = inspect('volume', FILES_VOLUME)
+    if volume is None or not owned(volume, 'files'):
+        raise InstallError(f'{FILES_VOLUME} is not present as CPT Studio\'s files volume; run --phase db first. '
+                           'Nothing was copied.')
+
+
+def phase_icd10cm_tables(ctx) -> dict:
+    """Release 4.1 (the lead's D569): the three pinned Table-and-Index archives (ICD10CM_TABLES_FILES) copied into the
+    files volume as reference/<sha256>.zip - where studio.reference.icd10cm_official reads them, held again to their
+    sha256 - run in the act before app, so the first round the new pair codes with ICD10=checker has them. Every file is
+    found first, by its pinned size and sha256 whatever its name (pinned_files_in), so a refusal copies nothing; nothing
+    is imported and no table changes. A copy already there is left as it is (the helper copies only a missing file)."""
+    require_receipt(ctx, 'image')
+    require_files_volume()  # the db phase's volume first, as every phase writing it requires the db phase (R2-INST-2)
+    copied = []
+    for pinned, path in pinned_files_in(ctx.args.icd10cm_tables_dir, ICD10CM_TABLES_FILES, 'icd10cm-tables-dir'):
+        copy = files_volume_helper({'sha256': pinned['sha256']}, [f'type=bind,src={path},dst=/in/source.zip,readonly'])
+        copied.append({**pinned, 'found': str(path), 'volume_path': f"{STATE_DIR}/reference/{pinned['sha256']}.zip",
+                       'copied': copy['copied']})
+    return {'files': copied, 'summary': f'{len(copied)} ICD-10-CM Table-and-Index archives in the files volume'}
 
 
 def icd10cm_command(version, path, retrieved_at) -> list:
@@ -9705,16 +10590,25 @@ MANAGE_COMMANDS = {
     # bonus (billing_grant_problem, billing_grant_nonce)
     'billing-grant': {'command': 'billing_grant', 'needs': ('workspace_id', 'amount_cents', 'bonus_reason',
                                                             'reason_file', 'by')},
+    # Dictation Studio (V1-D-10; lane W): a vendor account's holds read, or released with --release and a reason; one
+    # unknown run settled with a reason (dictation/management/commands/dictation_hold.py, dictation_reconcile.py)
+    'dictation-hold': {'command': 'dictation_hold', 'needs': ('account', 'by')},
+    'dictation-reconcile': {'command': 'dictation_reconcile', 'needs': ('run_id', 'reason_file', 'by')},
+    # Dictation Studio (DS-4; SPEC 3.11): one practice's Dictation switched on or off (--access), one append-only row
+    # (dictation/management/commands/dictation_access.py); the global switch is the DICTATION constant, never this
+    'dictation-access': {'command': 'dictation_access', 'needs': ('workspace_id', 'access', 'reason_file', 'by')},
 }
 MANAGE_ARGUMENTS = ('command', 'username', 'reason_file', 'by', 'review_by', 'approved_by', 'workspace_id',
                     'encounter_id', 'dispose_step', 'plan_id', 'all_human_accounts', 'ledger_file', 'execute',
-                    'amount_cents', 'bonus_reason')
+                    'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access')
 # Release 4 (lane S0's contract, P2): what a grant may be - one of the bonus amounts and its reasons, as an operator's
 # bonus in the console may be (studio.billing BONUS_AMOUNTS and BONUS_REASONS' keys; refused before anything runs)
 GRANT_AMOUNTS = (800, 1600, 4000, 8000)
 GRANT_REASONS = ('review_failed', 'service_down', 'welcome', 'goodwill')
 # the serving pair's billing modes a grant runs in: a practice's balance is read and written only while billing is on
 GRANT_MODES = ('record', 'enforce')
+DICTATION_ACCOUNTS = ('elevenlabs', 'anthropic')  # dictation-hold --account: Dictation's two vendor accounts
+DICTATION_ACCESS_VALUES = ('on', 'off')  # --access, dictation-access's only on-or-off argument
 # dispose's steps (Lane 4's command, D1): close the practice, plan (a dry run), execute a plan (run by one named person and
 # approved by another), print the ledger (the MAC-signed list of disposals, keyed by the application's SECRET_KEY), and
 # replay a ledger after a database restore, so destroyed data stays destroyed
@@ -9772,7 +10666,7 @@ def manage_problem(args) -> str:
             return f'--command {args.command} needs --{name.replace("_", "-")}.'
     for name in ('username', 'address', 'workspace_id', 'encounter_id', 'plan_id', 'review_by', 'approved_by',
                  'dispose_step', 'all_human_accounts', 'reason_file', 'ledger_file', 'regrant', 'execute',
-                 'amount_cents', 'bonus_reason'):
+                 'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access'):
         value = getattr(args, name, None)
         if value not in (None, '') and name not in entry['needs'] and not allowed_extra(args.command, name):
             return f'--{name.replace("_", "-")} is not used by --command {args.command}.'
@@ -9801,6 +10695,8 @@ def manage_problem(args) -> str:
             return '--command clear-signin-failures needs --username or --address (B1), not both.'
         if getattr(args, 'address', None) is not None and address_problem(args.address):
             return address_problem(args.address)
+    if args.command == 'dictation-access' and getattr(args, 'access', None) not in DICTATION_ACCESS_VALUES:
+        return '--access must be on or off.'
     if args.command == 'require-password-change' and bool(args.username) == bool(args.all_human_accounts):
         return '--command require-password-change needs --username or --all-human-accounts (D22), not both.'
     if args.command == 'billing-grant':
@@ -9808,6 +10704,15 @@ def manage_problem(args) -> str:
         if isinstance(amount, bool) or amount not in GRANT_AMOUNTS:
             return (f'--amount-cents must be one of the bonus amounts, {", ".join(map(str, GRANT_AMOUNTS))} '
                     f'(${", $".join(f"{cents // 100}.{cents % 100:02d}" for cents in GRANT_AMOUNTS)}); nothing was run.')
+    # Dictation Studio (V1-D-10): a release records why, a read records nothing but its receipt
+    if args.command == 'dictation-hold':
+        if getattr(args, 'account', None) not in DICTATION_ACCOUNTS:
+            return f'--account must be one of {", ".join(DICTATION_ACCOUNTS)}.'
+        if bool(getattr(args, 'release', None)) != bool(args.reason_file):
+            return ('--command dictation-hold --release needs --reason-file, and only a release takes one (without '
+                    '--release the act reads the holds and changes nothing).')
+    if args.command == 'dictation-reconcile' and not UUID_RE.fullmatch(getattr(args, 'run_id', None) or ''):
+        return '--run-id must be a lowercase UUID.'
     if args.command == 'dispose':
         step = args.dispose_step
         if step not in DISPOSE_STEPS:
@@ -9856,7 +10761,8 @@ def allowed_extra(command, name) -> bool:
             ('dispose', 'workspace_id'), ('dispose', 'encounter_id'), ('dispose', 'plan_id'),
             ('dispose', 'approved_by'), ('dispose', 'reason_file'), ('dispose', 'ledger_file'),
             ('grant-operator', 'regrant'), ('dispose', 'execute'), ('clear-signin-failures', 'username'),
-            ('clear-signin-failures', 'address')}.__contains__((command, name))
+            ('clear-signin-failures', 'address'), ('dictation-hold', 'release'),
+            ('dictation-hold', 'reason_file')}.__contains__((command, name))
 
 
 def address_problem(text) -> str:
@@ -9921,7 +10827,7 @@ def install_in_progress() -> list:
             if inspect('container', name) is not None]
 
 
-def serving_disposal_problem(*, replay=False) -> str:
+def serving_disposal_problem(*, replay=False, read=None) -> str:
     """'' when the pair under the canonical names - the one that serves, or serves once started: cpt-studio-web and
     cpt-studio-worker, running or stopped - has release 1's disposal, else why not (refutation round 2, switchback-0: a
     switch-back to a revision without disposal, refused once anything is closed or destroyed, was passed by switching
@@ -9943,6 +10849,8 @@ def serving_disposal_problem(*, replay=False) -> str:
         if not SHA_RE.fullmatch(str(revision or '')):
             return f'{SERVICES[role]} carries no revision label, so what serves is not known'
         revisions[role] = revision
+    if read is not None:  # Dictation Studio (DS-8): what was read, for dictation_dispose_problem, read once
+        read.update(revisions)
     if replay and not revisions:
         return ''
     if 'web' not in revisions:
@@ -9953,6 +10861,90 @@ def serving_disposal_problem(*, replay=False) -> str:
                     f'{DISPOSAL_FILES[0]}): it takes uploads into a closed practice and sends them for coding, and lists '
                     'each destroyed document again')
     return ''
+
+
+# DS-8 (SPEC 3.3, 6.4): Dict-1's tree, as the switch-back reads a revision. While a pair before Dict-1 serves (a
+# switch-back), a disposal that changes rows waits for the switch forward when a dictation table holds a row of the
+# practice: the pair that serves knows none of Dictation's tables, so the practice must not read as destroyed while its
+# dictations remain. Counted by raw SQL in the database container (a table that does not exist counts 0).
+DICTATION_FILES = (f'{APP}/dictation/models.py',)
+
+
+def has_dictation(revision) -> bool:
+    """Whether ``revision`` has Dictation Studio: its tree holds DICTATION_FILES, read as has_disposal reads it. A
+    revision this checkout cannot read is refused, never taken for one with it (fail closed)."""
+    if not SHA_RE.fullmatch(str(revision)):
+        raise InstallError(f'Cannot tell whether {str(revision)[:40]!r} has Dictation Studio: it is not a 40-character '
+                           'revision. Nothing was decided on it.')
+    if run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{revision}^{{commit}}'], check=False, quiet=True).returncode:
+        raise InstallError(f'Cannot tell whether {revision[:12]} has Dictation Studio: this checkout cannot read that '
+                           'revision. Fetch it into the act checkout, then rerun. Nothing was decided on it.')
+    return all(run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{revision}:{path}'], check=False,
+                   quiet=True).returncode == 0 for path in DICTATION_FILES)
+
+
+def dictation_rows_of(scope_sql) -> int:
+    """The dictations and names to print of the practices ``scope_sql`` selects (a SELECT of workspace ids, built only
+    from checked UUIDs), by psql as the bootstrap user over the database container's own socket; 0 when Dictation's
+    tables do not exist. InstallError when it cannot be read."""
+    exists = docker('exec', DB_CONTAINER, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', DB_USER, '-d',
+                    DB_NAME, '-c', "SELECT to_regclass('public.dictation_dictation') IS NOT NULL", check=False,
+                    timeout=30)
+    if exists.returncode or exists.stdout.decode().strip() not in ('t', 'f'):
+        raise InstallError('Whether the database holds Dictation Studio\'s tables could not be read.')
+    if exists.stdout.decode().strip() == 'f':
+        return 0
+    sql = (f'SELECT (SELECT count(*) FROM dictation_dictation WHERE workspace_id IN ({scope_sql})) + (SELECT count(*) '
+           f'FROM dictation_printname p JOIN studio_membership m ON m.id = p.membership_id WHERE m.workspace_id IN '
+           f'({scope_sql}))')
+    done = docker('exec', DB_CONTAINER, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', DB_USER, '-d',
+                  DB_NAME, '-c', sql, check=False, timeout=30)
+    text = done.stdout.decode().strip()
+    if done.returncode or not text.isdigit():
+        raise InstallError('The dictation rows of the practice could not be counted.')
+    return int(text)
+
+
+def dictation_dispose_scope(ctx, args) -> str:
+    """The SELECT of the workspace ids a dispose step names: its --workspace-id, its plan's practice, or every practice
+    the ledger it replays names. Built from checked UUIDs only."""
+    if args.workspace_id:
+        if not UUID_RE.fullmatch(args.workspace_id):
+            raise InstallError('--workspace-id must be a lowercase UUID.')
+        return f"SELECT '{args.workspace_id}'::uuid"
+    if args.plan_id:
+        if not UUID_RE.fullmatch(args.plan_id):
+            raise InstallError('--plan-id must be a lowercase UUID.')
+        return f"SELECT workspace_id FROM studio_disposalevent WHERE id = '{args.plan_id}'::uuid"
+    practices = set()
+    if getattr(args, 'ledger_file', None):
+        for line in read_ledger_file(args.ledger_file).decode('utf-8', 'replace').splitlines():
+            try:
+                practice = (json.loads(line).get('entry') or {}).get('workspace_id') if line.strip() else None
+            except (ValueError, AttributeError):
+                practice = None
+            if isinstance(practice, str) and UUID_RE.fullmatch(practice):
+                practices.add(practice)
+    if not practices:
+        return "SELECT NULL::uuid WHERE false"
+    return ' UNION '.join(f"SELECT '{practice}'::uuid" for practice in sorted(practices))
+
+
+def dictation_dispose_problem(ctx, args, serving) -> str:
+    """'' unless a pair before Dict-1 serves (its tree has no DICTATION_FILES) while a dictation table holds a row of
+    the practice the step changes; then why the step waits. ``serving``: {role: revision} as serving_disposal_problem
+    read it. This revision's own pair has Dictation (it is this tree)."""
+    behind = {role: revision for role, revision in serving.items()
+              if revision and revision != ctx.revision and not has_dictation(revision)}
+    if not behind:
+        return ''
+    rows = dictation_rows_of(dictation_dispose_scope(ctx, args))
+    if not rows:
+        return ''
+    role, revision = sorted(behind.items())[0]
+    return (f'{SERVICES[role]} is revision {revision[:12]}, which predates Dictation Studio, and {rows} dictation row(s) '
+            'of the practice remain: its disposal would leave them. Switch forward to a revision with Dictation '
+            '(--phase app), then run this step again')
 
 
 def manage_argv(ctx, args, entry) -> list:
@@ -9982,6 +10974,8 @@ def manage_argv(ctx, args, entry) -> list:
         return [*command, '--workspace', args.workspace_id, '--amount-cents', str(args.amount_cents),
                 '--bonus-reason', args.bonus_reason, '--grant-ref', billing_grant_ref(ctx, args), *reason,
                 '--by', args.by]
+    if args.command == 'dictation-access':  # DS-4: one practice, on or off, with its reason and the person
+        return [*command, '--workspace-id', args.workspace_id, '--access', args.access, *reason, '--by', args.by]
     if args.command == 'export-workspace':
         # Lane 4's export_workspace writes into a folder it makes itself: a NEW subfolder of the mounted export
         # folder, never the mount point (which it refuses)
@@ -10005,6 +10999,12 @@ def manage_argv(ctx, args, entry) -> list:
         # without --execute Lane 4's replay is a dry run; with it, two named people carry it out
         execute = ['--execute', '--approved-by', args.approved_by] if args.execute else []
         return [*command, '--replay-ledger', f'{MANAGE_MOUNT}/ledger', *execute, '--by', args.by, *authority]
+    if args.command == 'dictation-hold':  # Dictation Studio (V1-D-10): a read, or a release with its reason
+        if args.release:
+            return [*command, '--account', args.account, '--release', *reason, '--by', args.by]
+        return [*command, '--account', args.account]
+    if args.command == 'dictation-reconcile':
+        return [*command, '--run-id', args.run_id, *reason, '--by', args.by]
     raise InstallError(f'--command {args.command} has no command line here.')
 
 
@@ -10239,10 +11239,19 @@ def phase_manage(ctx) -> dict:
         # without --execute) and the ledger change no row such a revision reads, and stay open. Round 3, installer-0:
         # a replay with --execute also runs with no pair at all (nothing serves: a restore onto a fresh host)
         if dispose_mode(args) == 'executed':
+            serving = {}
             try:
-                problem = serving_disposal_problem(replay=args.dispose_step == 'replay-ledger')
+                problem = serving_disposal_problem(replay=args.dispose_step == 'replay-ledger', read=serving)
             except InstallError as error:
                 raise InstallError(f'{error} Nothing was disposed of.') from error
+            if not problem:
+                try:  # DS-8: and no pair before Dict-1 serves a practice that holds dictation rows
+                    problem = dictation_dispose_problem(ctx, args, serving)
+                except InstallError as error:
+                    raise InstallError(f'{error} Nothing was disposed of.') from error
+                if problem:
+                    raise InstallError(f'--dispose-step {args.dispose_step}' + (' --execute' if args.execute else '')
+                                       + f' changes rows, and {problem}: nothing was disposed of.')
             if problem:
                 raise InstallError(f'--dispose-step {args.dispose_step}' + (' --execute' if args.execute else '')
                                    + f' changes rows, and {problem}: nothing was disposed of. A practice is closed, and '
@@ -11994,6 +13003,7 @@ def phase_rollback_vhost(ctx) -> dict:
 PHASES = {
     'preflight': phase_preflight, 'secrets': phase_secrets, 'image': phase_image, 'db': phase_db,
     'converter': phase_converter, 'app': phase_app, 'reference': phase_reference, 'icd10cm': phase_icd10cm,
+    'cms-facts': phase_cms_facts, 'icd10cm-tables': phase_icd10cm_tables,
     'passages': phase_passages, 'license-note': phase_license_note,
     'provision': phase_provision, 'operators': phase_operators, 'manage': phase_manage,
     'http-vhost': phase_http_vhost, 'cert': phase_cert, 'https-vhost': phase_https_vhost, 'ingress': phase_ingress,

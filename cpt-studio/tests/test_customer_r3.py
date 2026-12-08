@@ -920,6 +920,12 @@ class WithdrawnRoundActionTests(FoundAnswersMixin, r.CustomerCase, TestCase):
                          {**dict.fromkeys(both, ['reject']), 'L1': ['revoke']})
 
 
+def specialty_round(enc, kind):
+    """D572: ``enc`` with a round the specialty check failed with ``kind`` (a stop, or not coded)."""
+    r.write_round(enc, state_=Round.FAILED, failure_kind=kind, error='Synthetic.')
+    return enc
+
+
 class RetryNowTests(FoundAnswersMixin, r.CustomerCase, TestCase):
     """Refutation round 1, contract-1 (spec 2.2, D-F-23, F13): the page's Retry (progress.can_retry) is
     decisions.retry_offered's answer in every state, from what the page has read (customer.retry_now) - so the lead's
@@ -983,7 +989,13 @@ class RetryNowTests(FoundAnswersMixin, r.CustomerCase, TestCase):
                   False),
                  ('a done round', lambda: self.searched()[0], False),
                  ('a queued round', self.started, False),
-                 ('an earlier review', self.encounter, True)]
+                 ('an earlier review', self.encounter, True),
+                 # D572 (the build specification 9.2 (12)): a stop of the specialty check is retried - its Retry is
+                 # "Code it" - and a document its practice chose not to code never is
+                 ('a round the specialty check stopped', lambda: specialty_round(self.encounter(), state.SPECIALTY_STOP),
+                  True),
+                 ('a round not coded, by the practice\'s choice',
+                  lambda: specialty_round(self.encounter(), state.SPECIALTY_NOT_CODED), False)]
         for name, made, expected in cases:
             with self.subTest(state=name):
                 enc = made()

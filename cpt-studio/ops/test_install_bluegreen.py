@@ -636,7 +636,8 @@ class SuccessPathTests(TemporaryDirectoryTest):
             patcher.start()
         try:
             code = install.main(['--phase', 'app', '--revision', REVISION, '--receipts', str(receipts),
-                                 '--coding-mode', 'disabled', '--billing', 'off'])  # release 4 (RL-r1-0-4)
+                                 '--coding-mode', 'disabled', '--billing', 'off',  # release 4 (RL-r1-0-4)
+                                 '--speech-mode', 'disabled', '--note-mode', 'disabled'])  # release 4.2 (D682)
         finally:
             for patcher in reversed(patches):
                 patcher.stop()
@@ -2301,7 +2302,8 @@ class SwitchBackSinceTests(TemporaryDirectoryTest):
         try:
             # an app phase names the coder's mode (and, release 4, RL-r1-0-4, billing's); a switch-back the previous
             # pair's (here, Corti disabled)
-            modes = ['--coding-mode', 'disabled', '--billing', 'off'] if phase == 'app' else ['--provider-mode', 'disabled']
+            modes = (['--coding-mode', 'disabled', '--billing', 'off', '--speech-mode', 'disabled', '--note-mode', 'disabled'] if phase == 'app'
+                     else ['--provider-mode', 'disabled'])  # release 4.2 (D682): app names Dictation's modes too
             code = install.main(['--phase', phase, '--revision', REVISION, '--receipts', str(self.receipts), *modes])
         finally:
             for patcher in reversed(patches):

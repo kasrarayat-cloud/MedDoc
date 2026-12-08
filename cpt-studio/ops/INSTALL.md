@@ -82,16 +82,18 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | # | phase | extra arguments | changes |
 |---|---|---|---|
 | 1 | `preflight` | — | nothing (one ACME probe file written and removed) |
-| 2 | `secrets` | — | creates `/etc/cpt-studio/` and its two files, once; copies the coder's Anthropic credentials source when the owner placed it, once; an earlier `gemini.env` is reported, never touched |
+| 2 | `secrets` | — | creates `/etc/cpt-studio/` and its two files, once; copies the coder's Anthropic credentials source when the owner placed it, once, then (release 4.2) Dictation's speech key in a run of its own; an earlier `gemini.env` is reported, never touched |
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
 | 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory and swap set to 512m/512m in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
-| 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
+| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eight pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
+| 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), after `db` (its files volume: the phase refuses until it is there) and before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
+| 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given) and `--speech-mode` and `--note-mode` (each `disabled` or `live`; release 4.2: always explicit too, refused when not given; `live` each under its own `--speech-authorization-ref` / `--note-authorization-ref`, the speech key's installed copy mounted read-only into the worker alone): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
 | 7 | `passages` | — | each committed `studio/reference/data/` file imported (`PassageSource`, `ReferencePassage`); idempotent |
 | 8 | `license-note` | — | CPT Studio's own licence note on each imported reference source (`ReferenceSource.license_note`): exactly the old text replaced by the corrected one, nothing else; idempotent |
-| 9 | `provision` | `--owner-username <name> --by <person>` (optional `--specialty`, `--agent-username`, display names, `--reset-passwords`) | a specialty's workspace (Gastroenterology unless `--specialty` names neurosurgery or orthopedic-surgery), its owner (who chooses a new password at the first sign-in) and - only when `--agent-username` names one - a review agent; credentials files |
+| 9 | `provision` | `--owner-username <name> --by <person>` (optional `--specialty`, `--agent-username`, display names, `--reset-passwords`) | a specialty's workspace (Gastroenterology unless `--specialty` names neurosurgery, orthopedic-surgery, vascular-surgery-vein or bariatrics-weight-loss), its owner (who chooses a new password at the first sign-in) and - only when `--agent-username` names one - a review agent; credentials files |
 | 9a | `operators` | optional `--reset-passwords`; `--by <person> --review-by <YYYY-MM-DD>` when it grants; `--regrant <name>` for a revoked account the declaration approves (`Approved: --regrant <name>`) | the human platform-operator account (no membership, an unusable password), its grant, and a setup code kept root-only |
 | 10 | `http-vhost` | — | `quillmd-cpt` (HTTP stage) + symlink; nginx reload (a fresh host; refused while `quillmd-cpt` claims admin's :443) |
 | 11 | `cert` | — | lineage `cpt-studio` for both hosts (on a fresh host after `http-vhost`, or on a served site) |
@@ -167,7 +169,12 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   is not a problem (the coder can then only be installed disabled), but a
   sources directory that is not root 0700, or a source that is not a root 0600
   regular file, is. Corti's source is no longer required, and no other source
-  is read. Since release 2 of the admin move it also records the coupling of
+  is judged. Since release 4.2 it also reports Dictation's speech key's source
+  (`speech_source`: absent, or present and whether it is a root 0600 regular
+  file) and never fails on it: a switch-back to a release without Dictation,
+  which never reads the key, needs a successful preflight (and the act asks a
+  fresh one before it), the secrets phase refuses a bad speech source by itself,
+  and `app` reads only the installed copy. Since release 2 of the admin move it also records the coupling of
   the `quillmd` vhost and `quillmd-cpt` (before or after is a baseline; any
   other state is a problem), checks admin.quillmd.com's DNS (A `147.189.172.8`
   only) and proves its HTTP-01 route (a probe file served for
@@ -196,7 +203,17 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   source `absent`. A missing source is `not provided`: the coder can then only
   be installed disabled. The receipt's `coding_credentials` names its state,
   whether its source is there and the expected key names found; no value leaves
-  the helper. Astra's `openai.env` is no longer read.
+  the helper. Astra's `openai.env` is no longer read. Then (release 4.2), in a
+  run of its own after the coder's, Dictation's speech key under the same rules:
+  `/etc/cpt-studio-provider-sources/speech-elevenlabs.env` to
+  `/etc/cpt-studio/speech-elevenlabs-credentials.env`, 10150:10150 0400, its
+  one key name `ELEVENLABS_API_KEY`; the receipt's `speech_credentials` says
+  the same of it. A missing speech source writes no copy (`not provided` when
+  none is installed either); `app`'s `--speech-mode live` needs the installed
+  copy, which it reads instead of the source. A speech source the helper refuses writes no
+  speech copy and fails the phase after the coder's copy, never before it; the
+  refusal says what was done with the coder's file. The worker alone mounts
+  the speech copy, read-only, and only with `--speech-mode live`.
 - **image** first reads the revision's migrations (with `ast`; nothing is
   imported or run) and refuses, before building anything, any migration after
   0005 that is not additive for a pair that does not know it. 0005 is the leaf
@@ -371,7 +388,9 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   the install sends nothing to the vendor.
   Release 3 (FEATURES-SPEC R3-1): the web, the worker and every one-shot are
   also given its four settings, `CPT_STUDIO_ICD10`, `CPT_STUDIO_AUTO_ANSWER`,
-  `CPT_STUDIO_ANSWER_EFFORT` and `CPT_STUDIO_FEATURE_SPECIALTIES`, at the
+  `CPT_STUDIO_ANSWER_EFFORT` and `CPT_STUDIO_FEATURE_SPECIALTIES` - and, from
+  release 4.1, a fifth, `CPT_STUDIO_CMS_FACTS`, and from D572 a sixth,
+  `CPT_STUDIO_SPECIALTY_CHECK` - at the
   installer's own constants, and the receipt records them as `features`
   (**Release 3's features: on, off, and a specialty added**, below).
   After migrating (as before), and right before anything is started or
@@ -760,10 +779,13 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   password is set or any file staged, so an operator's password never reaches a
   credentials file.
   `--specialty neurosurgery` or `--specialty orthopedic-surgery` (owner direction
-  2026-11-22, D390) provisions that specialty's own workspace (named after it
+  2026-11-22, D390), `--specialty vascular-surgery-vein` (Vascular surgery (vein))
+  or `--specialty bariatrics-weight-loss` (Bariatrics (weight loss); owner
+  direction 2026-12-03, D558) provisions that specialty's own workspace (named after it
   unless `--workspace-name` says otherwise), with a review agent when
   `--agent-username` names one (earlier installs named them `review-agent-neuro`
-  and `review-agent-ortho`), and its own pair of files, `/etc/cpt-studio/initial-credentials-<specialty>.json`
+  and `review-agent-ortho`; D558's are `review-agent-vein` and
+  `review-agent-bariatrics`, beside `owner-vein` and `owner-bariatrics`), and its own pair of files, `/etc/cpt-studio/initial-credentials-<specialty>.json`
   and `~/.cpt-studio/agent-credentials-<specialty>.json`; Gastroenterology keeps
   `initial-credentials.json` and `agent-credentials.json`, so provisioning one
   specialty never touches another's. One login serves one workspace until a
@@ -975,8 +997,10 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   tree). Run that pair's own tools instead, from a checkout of its revision
   (for example `git worktree add <dir> <its revision>`): its
   `ops/verify_login.py` and `ops/scan_customer.py` send its own client version
-  and read its own contract, and pass against it (measured in round 2 against
-  the pair before release 1 serving a database release 1 had migrated). Its
+  and read its own contract, and pass against it on a database that holds no
+  Excel export (measured in round 2 against the pair before release 1 serving
+  a database release 1 had migrated; with one stored, see **Excel files and an
+  earlier pair's own scan** under **Switching back**). Its
   `ops/walk.cjs` speaks its version too but has no `--release` (it predates B7)
   and reads that revision's own operator credentials file, which release 1
   writes none of; it was not run against that pair, so read what it reports
@@ -1215,7 +1239,8 @@ reinstall's preflight baseline.
 
 ## Release 3's features: on, off, and a specialty added (FEATURES-SPEC 9.9)
 
-Release 3 (FEATURES-SPEC R3-1) adds four settings. Each is a constant in
+Release 3 (FEATURES-SPEC R3-1) adds four settings, release 4.1 a fifth, `CMS_FACTS` (D-R41-5), and the specialty
+check a sixth, `SPECIALTY_CHECK` (D572; the six together are "the six" below). Each is a constant in
 `ops/install.py` beside `CODING_EFFORT`, written by `runtime_env` into every
 container it gives the coder's effort: the web and the worker of an `app` (the
 incoming web of a blue/green switch included), a `switch-back`'s earlier pair,
@@ -1228,7 +1253,37 @@ the worker starts with one.
 | `ICD10` | `CPT_STUDIO_ICD10` | `checker` (release 3.2, D-R32-7; release 3 installed `on`) | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
 | `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
 | `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
-| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery` and `orthopedic-surgery`, comma-separated with no spaces, each once |
+| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein` and `bariatrics-weight-loss`, comma-separated with no spaces, each once |
+| `CMS_FACTS` | `CPT_STUDIO_CMS_FACTS` | `checker` (release 4.1, D-R41-5; releases 3.2 to 4 named no value, so settings.py's `off`) | `off`; `checker` (in a round coded with ICD-10 on, the checker is also told CMS's facts for the codes and modifiers the first coder wrote: **Release 4.1's reference facts**, below) |
+| `SPECIALTY_CHECK` (D572) | `CPT_STUDIO_SPECIALTY_CHECK` | `on` | `off` (nothing sent; every request as before); `record` (the specialty check runs and is recorded, and never stops a document - the fallback if the paid check shows too many false stops); `on` (a document that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) |
+
+D572: the specialty check's own effort, `CPT_STUDIO_SPECIALTY_CHECK_EFFORT`, is
+given no value by the installer: every install runs the coder's effort
+(`CODING_EFFORT`, `high`) for the check's three reads, and a test copy sets the
+variable itself (any effort `CODING_EFFORT` allows) to weigh cost against
+accuracy. The settings' own default for `SPECIALTY_CHECK` stays `off`, so every
+pinned request holds on every head (D-X-41). The check's runs are CPT Studio's
+cost - counted on the Spending page, never against a document's coding ceiling -
+and an unknown one never blocks an undo or a `switch-back` (they are kept out of
+`studio.jobs.PURPOSES`); one a dead worker left sending is settled by the
+worker's sweep of orphaned runs, as any run is, and the check counts it as no
+answer rather than send it again. From `record` back to `on`: a document whose
+check ran under `record` but whose coding had not finished (queued again by the
+install's parked worker, stopped by a member, or failed and retried later) is
+decided again from the reads it already paid for, and stops when they named
+another specialty or could not tell; a document coded under `record` stays
+coded. A read is sent again there only as anywhere else: one of unknown outcome
+that an operator has since reconciled may be sent again, and when the
+practice's specialties changed meanwhile the reads are made afresh for the new
+set (which may then pass the document). A `switch-back` to release 4.1 shows a document the check
+stopped, and one its practice chose not to code, as "Could not finish", with its
+Retry - which codes it unchecked and charges it once. Nothing on 4.1 refuses
+that Retry: any member may press it, the practice's review agent included, and
+so may an operator from the console, while the page beside it still reads this
+release's sentence ("Nothing was coded or charged", or "It is never charged").
+The switch-back's declaration counts the documents in both states
+(`other_specialty` and `not_coded`) and names them as documents that one Retry
+there, by anyone, codes and charges once.
 
 Release 3 installs `ICD10` `checker` from release 3.2 (D-R32-7: the owner's
 D500 supersedes D-F-4's hold until I9's report for this release, and no paired
@@ -1256,14 +1311,14 @@ test changes with it, in the same reviewed commit. `cptstudio/settings.py`'s
 defaults never move with it: they stay `off`, `off`, `high` and
 `gastroenterology`, release 2's behaviour, so the flags-off pins hold on every
 head (D-X-41).
-The `app` receipt records the four as `features`: the environment names and
+The `app` receipt records the six as `features`: the environment names and
 the values its pair was started with, `FEATURE_SPECIALTIES` comma-separated
 (`all` as `all`),
 beside `coding` - in the receipt of a success, in that of a blue/green switch
 that fails from S1 on, the step that starts the incoming web, whichever pair
 serves after its undo, and in that of a failure once the new pair runs (a
 refusal before S1 started nothing and records none). The post-check reads the
-same four names from the running web and worker (FEATURES-SPEC 9.6).
+same six names from the running web and worker (FEATURES-SPEC 9.6).
 
 **At once, for the auto-answer: the answer hold (R3-13), with no deploy.** On
 the admin host's operator console, with the operator's second factor: `POST
@@ -1308,7 +1363,7 @@ declaration.**
    `docs/foundation/mutations/` (the ruled-act door's directory). It names the
    new revision, and its expected delta is **nothing but the image ids and the
    setting**: the web's and the worker's image ids; the changed key at its new
-   value in both containers' environment, the other three as they were; no
+   value in both containers' environment, the other five as they were; no
    migration applied (the change carries none: a revision with a migration the
    running one lacks is not a settings change, and stops here); no session
    ended; the clinical counts unchanged. Its HIPAA line is dated and
@@ -1318,20 +1373,22 @@ declaration.**
    with `converter` before `app`, which refuses until a healthy converter of
    this revision runs: `preflight`, `image`, `converter`, `app` in the running
    pair's coding mode and billing mode (on the live site `--coding-mode live --authorization-ref
-   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md --billing enforce`) and under the door's
+   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md --billing enforce`) and, from release 4.2, its
+   Dictation modes (`--speech-mode` and `--note-mode` with their references, as its last `app` receipt's
+   `dictation_modes` names them) and under the door's
    ceiling (**Invocation**), `passages`, `license-note`, `verify`. `app` is the blue/green switch: nobody is signed
    out, a tab open across it is asked to reload, and coding pauses while the
    worker is handed over.
 5. **After**: the `app` receipt's `features` names the new value; the
-   post-check reads the four from the running containers and compares them with
+   post-check reads the six from the running containers and compares them with
    the declaration. A difference the declaration does not name is the finding.
 
 **A `switch-back` does not undo a setting.** It starts the earlier pair with
-this installer's constants, the four as it gives every container (as it does
+this installer's constants, the six as it gives every container (as it does
 the coder's effort), so after a settings change it returns the earlier image
 with the new value. The way back is the reverse change by the same procedure;
 for the auto-answer, the hold first, at once. A `switch-back` to release 2
-shows neither feature only because release 2 reads none of the four
+shows neither feature only because release 2 reads none of the six
 (FEATURES-SPEC 9.7). Its close fails every round coded with an ICD-10 mode
 that is its document's latest and stands stopped or queued - a member's Stop,
 a round the close itself cancels, a queue left - so release 2 offers Retry, a
@@ -1348,7 +1405,7 @@ switch-back undone before its switch, an undo that leaves this revision's web
 serving or offers to keep it - names those rounds in its message: they keep
 Retry, not Resume, on this revision too (a recorded limit of an incident
 path).
-The `switch-back` receipt records the four it gave the earlier pair as
+The `switch-back` receipt records the six it gave the earlier pair as
 `features`, as the `app` receipt does: in the receipt of a success, and in
 that of a failure from B2 on, the step that starts the earlier web (a refusal
 before it started nothing and records none).
@@ -1356,7 +1413,8 @@ before it started nothing and records none).
 **Every category, and a narrower scope.** Release 3 installs the scope `all`
 (D-X-92): neurosurgery and orthopedic surgery have ICD-10 from the install, as
 gastroenterology does, and so does a category added later, with no change of
-the scope. No category has the answer step: release 3 installs `AUTO_ANSWER`
+the scope; vascular surgery (vein) and bariatrics (weight loss) (D558) have it
+from their provisioning, as the others do. No category has the answer step: release 3 installs `AUTO_ANSWER`
 `off` (D-X-140 (3)), so it starts in none of them until a reviewed change turns
 it on (**By setting**, above), and then in every category the scope holds.
 Accuracy is measured on gastroenterology's documents; the
@@ -1405,6 +1463,15 @@ same-revision `app` (lane S0's contract, S0-1, names `enforce` as the mode billi
   (`serving_billing`). The receipt still says whether it was given
   (`billing.given`: always true through the command line), and the release's
   declaration names the mode its post-check holds both containers to.
+- **`app` always names `--speech-mode` and `--note-mode`** (release 4.2,
+  DECISIONS D682; the refutation of 9328c7a1d): with Dictation on (`DICTATION`),
+  an `app` line that leaves them out would restart the pair with Dictation's
+  sends disabled while every switched-on practice still admits its doctors, and
+  verify stays green - so it is refused, asked after `--billing`. Every re-run of
+  `app` this file prescribes gives the modes the serving pair runs, with their
+  references: its last `app` receipt's `dictation_modes` - except the migrating
+  `app` of a restore from an older backup, which gives `disabled` to both, as it
+  gives `--coding-mode disabled` (**Restoring the database**).
 - **Every other container runs billing `off`**: every one-shot of the app image
   (the migrate, the dispose step, `manage`, every in-image script). The two
   exceptions: `manage billing-grant` (below), whose one-shot is given the
@@ -1564,6 +1631,24 @@ parked pair says which revision runs next. Neither a closure nor a destruction
 is ever undone, so once the first one has run the way back is gone for good:
 the owner's path is a fix forward (a revision with disposal, by its `app`). A
 `switch-back` to a revision that has disposal is not affected.
+
+**Excel files and an earlier pair's own scan** (EXCEL-SPEC 3.7; the Excel lane's
+refutation round 1, rollback-1). Once the release after release 4, which ships
+the Excel download (owner D437, D544), has stored an approved Excel file, a
+switch-back to release 4 or an earlier release serves it as stored - listed,
+downloadable, `application/octet-stream` under its `.xlsx` name - and that
+pair's own `ops/scan_customer.py`, which holds every document to its own
+contract (report formats `txt`, `csv` and `pdf`), fails
+`customer.contract.<id>` hard for each document holding one. By design: the
+reason holds exactly one difference, `$.reports[<n>].fmt: "xlsx" is not one of
+txt|csv|pdf` (`<n>` moves with the order the reports were made in), and every
+other check passes, `report.<id>.approved.xlsx` and `scan.file` included; the
+walk is not affected (it reads only the documents it uploads). The
+switch-back's evidence lists, before the switch, the ids of the documents that
+hold an Excel export, and accepts each such failure only when its reason reads
+`1 difference(s)` and names that one difference: a second difference in the
+same check, a failure on a document not listed, or any other failed check is a
+finding.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
@@ -2230,17 +2315,25 @@ recomputes every state.
   incident's record: read it, keep what the incident needs, delete it. Then
   remove the container (`docker rm`).
 - Rotating the two passwords: `--phase provision --owner-username … --reset-passwords`,
-  with `--specialty neurosurgery` or `--specialty orthopedic-surgery` (and that
+  with `--specialty neurosurgery`, `--specialty orthopedic-surgery`, `--specialty
+  vascular-surgery-vein` or `--specialty bariatrics-weight-loss` (and that
   specialty's owner and agent) for those workspaces, and `--workspace-name` for
   any workspace, Gastroenterology's included, that was given its own name. The installer keeps one
   workspace per specialty, its pair of files naming it; a second workspace of a
   specialty is provisioned with `manage provision` directly.
 - Rotating the coder's key: the owner replaces its source; remove
   `/etc/cpt-studio/anthropic-credentials.env` by hand (root), run `secrets`,
-  which copies the new source, then `app` with the same `--coding-mode` and `--billing`: the
+  which copies the new source, then `app` with the same `--coding-mode`,
+  `--billing`, `--speech-mode` and `--note-mode` (and their authorization
+  references; app refuses a line that leaves any of the four modes out): the
   running worker's mount holds the file it was started with. `secrets` refuses a
   copy that differs from its source rather than replace it.
-- A staged `.anthropic-credentials.env.new` in `/etc/cpt-studio/` from an
+- Rotating Dictation's speech key (release 4.2): the same, with
+  `speech-elevenlabs.env` and `/etc/cpt-studio/speech-elevenlabs-credentials.env`;
+  the new source must be a root 0600 regular file holding `ELEVENLABS_API_KEY`
+  once and nothing else.
+- A staged `.anthropic-credentials.env.new` or
+  `.speech-elevenlabs-credentials.env.new` in `/etc/cpt-studio/` from an
   interrupted `secrets`: delete it by hand and rerun; `secrets` refuses while one
   exists.
 
@@ -2420,7 +2513,8 @@ serves both kinds of host (refutation round 3, installer-0):
    revision must have disposal); with no pair at all the replay runs too,
    since nothing serves.
 5. Start a pair. On the serving host rerun `app` with the `--coding-mode` (and
-   `--authorization-ref`) and the `--billing` it was installed with - with its web stopped, `app`
+   `--authorization-ref`), the `--billing` and (release 4.2) the `--speech-mode` and `--note-mode` (and
+   their references) it was installed with - its last `app` receipt's `dictation_modes` - with its web stopped, `app`
    replaces the pair on the port the vhost names - or start the stopped pair
    as root: `docker start cpt-studio-web cpt-studio-worker`. On a fresh
    server, `app`, and only then `http-vhost`, `cert` and `ingress`, in that
@@ -2431,7 +2525,8 @@ serves both kinds of host (refutation round 3, installer-0):
 A backup from before this revision's migrations (the dump taken before an
 install) is replayed onto only once it is migrated, and only `app` migrates:
 `migrate --check` refuses the replay until then. Run that `app` with
-`--coding-mode disabled`, so its worker sends nothing (and the `--billing` the site runs), then stop the pair at
+`--coding-mode disabled`, `--speech-mode disabled` and `--note-mode disabled`, so its worker sends nothing
+(Dictation's worker claims queued dictation work by itself; release 4.2) (and the `--billing` the site runs), then stop the pair at
 once as in step 1 and go on from step 3; on the serving host its web serves
 the restored copy in between (**Known limits**). The ledger's MAC is keyed by the
 application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
@@ -2460,6 +2555,100 @@ The Django suite inside the image needs a disposable PostgreSQL:
 `exec` on `/tmp` is for the tests only (a test may run a stand-in executable
 from a temporary directory). The installed containers keep `/tmp` `noexec`;
 LibreOffice runs from `/usr/bin` and `/usr/lib/libreoffice`.
+
+## Release 4.1's reference facts: the `cms-facts` phase and `CMS_FACTS` (D-R41-5)
+
+Release 3.2 built the CMS reference facts for the second check (`studio.reference.cms_facts`; D503, D506) and left them
+dormant: no container was given `CPT_STUDIO_CMS_FACTS`, so every install ran settings.py's `off`, and release 4's act
+refused an installer naming it. Release 4.1 turns them on (the owner's D529): `ops/install.py`'s `CMS_FACTS` is
+`checker`, written beside release 3's four settings as `FEATURE_SETTINGS_ENV`'s fifth key into every container they
+are written into, and recorded in each `app` receipt among `features`. With `checker`, a round coded with ICD-10 on
+keeps the sources that cover its date of service when it is made, and its checker is told, for the codes and
+modifiers the first coder wrote, each HCPCS Level II modifier's CMS definition and - on a Medicare claim alone - each
+code's practitioner MUE; no NCCI PTP edit file is installed (CMS serves them only under the AMA's agreement, D506).
+
+The `cms-facts` phase imports the eight files of `CMS_FACTS_FILES` - the practitioner MUE table and the Alpha-Numeric
+HCPCS file of every 2026 quarter - **before `app`** on a served site, so the first round the new pair makes keeps its
+sources (a round made with no source covering its date keeps none and is sent what it is sent today). **On a fresh host
+(D425's empty new server) it runs after `app`**, which migrates the empty database, and before `provision`, so still
+before any practice exists: before the reference tables exist the importer cannot run, and the phase refuses at once,
+copying and importing nothing, with "the database has not applied 0001_initial ... run --phase app first" (it reads
+`manage showmigrations studio`, never `migrate --check`, which a revision adding a migration would fail before app on a
+served site). It is given one folder,
+`--cms-facts-dir <abs>`, holding the eight files under their pinned names, each in it or in one folder of its own
+inside it, and `RECEIPTS.jsonl`, the download receipts the reference facts' build wrote when it fetched them (one JSON
+line per file: `name`, `url`, `final_url`, `size`, `sha256`, `retrieved_at`). Before anything is copied or run, each
+file must be found by its name exactly once, a regular file and no link, of the pinned size and sha256, with exactly
+one receipt line naming it with the pinned size, sha256 and url, its `final_url` the url and a `retrieved_at` with an
+offset and not in the future; the first problem refuses the phase and nothing changes. Then each file, in the pinned
+order, is copied into the files volume as `reference/<sha256>.zip` and imported by `manage import_reference` with
+every pin by argument (`cms_facts_command`), its answer held to the pin: "Loaded <key>: ..." with the pinned window and
+sha256, or "<key> is already loaded from this file (sha256 ...)". Each import is one transaction: every stop from the
+first copy on - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names in its
+receipt's details the files imported before it (`imported`) and the step it stopped at (`stopped_at`; the phase's own
+stops also name the file in `failed`), and every one but an interrupt names them in its message too (an interrupt's
+message is the installer's own "interrupted by SIGTERM before the phase finished"); the file it stopped at may be
+imported too if the stop came after its import began; a rerun answers those "already loaded" and goes on.
+A copy stopped before its link leaves a `reference/<sha256>.zip.new`, never read; the next copy removes it and goes on
+(the helper's answer says `removed_leftover`). The 2026-Q4 MUE table is `REFERENCE_FILES`' own file: where the
+`reference` phase imported it, it is answered already loaded.
+
+```bash
+python3 -B cpt-studio/ops/install.py --phase cms-facts --revision "$REV" --receipts "$RECEIPTS" \
+  --cms-facts-dir /home/claude/cpt-r32-20261201/ref/downloads
+```
+
+The release's declaration names what the act holds after it: the eight sources installed (keys
+`cms-mue-practitioner-2026q1` to `-2026q4` and `cms-hcpcs-modifiers-january2026` to `-october2026`, as the importer's
+`source_key` writes them: the release's letters and digits alone), and the web and
+the worker each given `CPT_STUDIO_CMS_FACTS=checker` beside the four settings - where release 4's post-check read no
+`CPT_STUDIO_CMS_FACTS` at all. A `switch-back` starts the earlier pair with the same six, so a revision that reads the
+setting (release 3.2 on) runs the facts too, as it runs `ICD10` `checker`; `CMS_FACTS` is turned off again only by a
+reviewed change of its constant and an `app` under its own small declaration (FEATURES-SPEC 9.9), and the imported
+sources stay, read by nothing while it is off.
+
+**What covers dates of service from 2027-01-01.** Nothing yet: the eight pinned files cover the 2026 quarters alone
+(their windows end 2026-12-31), so a round dated on or after 2027-01-01 keeps no source and its checker is sent no CMS
+facts - exactly the request a round made with `CMS_FACTS` off is sent, with no warning in the round. The next quarter's
+files - CMS's 2027-Q1 practitioner MUE table and its January 2027 Alpha-Numeric HCPCS file - are pinned in
+`CMS_FACTS_FILES` by a later release (their name, size, sha256, window and url, with their download receipts) and
+imported by this phase under that release's declaration; until then the facts lapse for 2027 dates of service. On
+2026-12-01 CMS's HCPCS page already listed the January 2027 file; the 2027-Q1 MUE table was not yet posted.
+
+## Release 4.1's official ICD-10-CM text: the `icd10cm-tables` phase (the lead's D569)
+
+A round coded with `ICD10` `checker` gives its checker, after the list's facts and the CMS reference facts, the official
+ICD-10-CM text the owner's D568 asks for - retrieved, never ruled (`studio.reference.icd10cm_official`): the Official
+Guidelines' sections D569 names, word for word from CMS's PDF of the release's fiscal year (committed under
+`studio/reference/guidelines/`, each file naming its source by url and sha256); and, for every diagnosis the first coder
+proposed whose code the release's list holds, the Tabular List's notes on its code's chain. The Alphabetic Index entry a
+diagnosis was coded from is not given - its lookup is deferred from release 4.1 (the lead's D592, D-R41-6 as amended),
+and the reader names none. The Tabular notes come from CMS's Table-and-Index archive of the release in force (its
+Tabular List alone is read), which the `icd10cm-tables` phase places in the files volume as `reference/<sha256>.zip`,
+**before `app`**, and after `db`, whose files volume it copies into (it refuses, copying nothing, until that volume is
+there as CPT Studio's: a copy made first would have docker create an unlabelled volume of that name, which `db` then
+refuses):
+
+```bash
+python3 -B cpt-studio/ops/install.py --phase icd10cm-tables --revision "$REV" --receipts "$RECEIPTS" \
+  --icd10cm-tables-dir /opt/meddoc-pro/rebuild/.runtime/coding-release-20261014/terminology-review
+```
+
+Each archive is found by its pinned size and sha256 among the regular files in the folder and the folders directly
+inside it, whatever its file name - this host keeps them as `cms-historical-2026-code-tables-tabular-and-index.zip`,
+`cms-historical-april-1-2026-code-tables-tabular-index.zip` and `cms-2027-code-tables-tabular-index.zip`, and the
+command above finds all three as they are (the refutation's INST-1); a link is not followed, and only a file of a
+pinned size is read - one this user cannot read is skipped, and named if a pin is then held by no readable file. A pin
+no file holds refuses the phase and nothing is copied. The worker reads a release's archive
+once a process, only the release in force on a round's date, its Tabular List alone: about a second and some 100 MB
+above the worker's own, measured on the FY2026-April archive with the worker's imports (one read 213 MB at its peak,
+all three releases held 288 MB, of the worker's 1,536 MB); threads that reach it together wait for that one read
+(INST-4). It holds the archive to its sha256 again; with no archive installed, or one not the pinned file, the checker
+is given the guidelines alone, under a heading that names them alone (INST-2), and an archive placed later - this
+phase rerun under a running worker - is read on the next round, never "not installed" for the life of the process
+(INST-3). A release added later needs its archive pinned here and in the module's `TABLES`, and its fiscal
+year's guidelines file committed (`ops`' extraction script, acc41's `guidelines_extract.py`, its output checked by
+`tests/test_r41_icd_official.py`).
 
 ## The ICD-10-CM lists: the `icd10cm` phase and the annual update (release 3)
 
@@ -2664,7 +2853,7 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   only by `app`, which starts the pair: on the serving host its web serves the
   restored copy - the documents the ledger destroyed among them - from that
   `app` until the pair is stopped for the replay (with `--coding-mode
-  disabled` nothing is sent), while on a fresh server nothing is served before
+  disabled`, and from release 4.2 `--speech-mode disabled --note-mode disabled`, nothing is sent), while on a fresh server nothing is served before
   `ingress` (**Restoring the database**).
 - A refusal that quotes the re-grant approval line (`Approved: --regrant
   <name>`) inside a fence or a quote the installer's reader does not take for
@@ -2849,11 +3038,16 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   claims nothing new. Release 3's document search adds two sends to that
   stage, the finder's and its checker's, but a worker asked to stop starts
   neither: it reads its stopping flag before each answer send and skips the
-  step, the round ending done with its questions (ruling D-X-57). The coding
-  job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
-  below the stop timeout (release 3's answer step raises it to cover a round's
-  four sends, D-F-20), so the stale sweep never settles a stage a parked worker
-  could still be finishing; a stage
+  step, the round ending done with its questions (ruling D-X-57). D572's
+  specialty check adds up to three sends in front of the coder's two (its two
+  reads and its referee); a worker asked to stop reads its stopping flag before
+  each of them and once more before a pass goes on to the coder, and queues the
+  job again for the next worker (its paid reads reused), so a parked worker
+  finishes at most one check send in flight, or the coder's two, never both. The
+  coding job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
+  below the stop timeout (release 3's answer step raised it to 5,400 s for a
+  round's four sends, D-F-20; D572 to 7,200 s for its seven), so the stale sweep
+  never settles a stage a parked worker could still be finishing; a stage
   still running when the 3,600 s pass is killed with the worker and settled as
   any stage cut short (a send in flight recorded unknown, never sent again; the
   stale sweep, or an undo's close). Parking or removing a worker that is inside a

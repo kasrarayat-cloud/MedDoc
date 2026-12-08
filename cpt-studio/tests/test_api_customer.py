@@ -1,7 +1,8 @@
 """The customer API (BUILD-SPEC 6; client contract customer-2026-12-04): the contract's keys exactly (held to
 ops/verification/customer-contract.json by the shipped reader, ops/scan_customer.py, and to the spec's own key lists),
-the one export format a request may name (the PDF: studio.exports.FORMATS since the owner's direction of 2026-11-21, one
-sentence refusing any other; the contract's fmt still lists csv and txt for the exports stored before it),
+the export pairs a request may name (exports.makes: a draft or approved PDF since the owner's direction of 2026-11-21, and
+the approved report's Excel file, D437; one sentence refusing any other; the contract's fmt still lists csv and txt for
+the exports stored before 2026-11-21),
 tenancy (404 outside the membership), the reviewer gate, answers starting a new round with every answer so far, the
 vendor-name scan over every customer JSON response, the in-page view's headers, a Word document's converted view, the
 earlier review (an encounter with no round), the upload with its insurance, and the display hygiene. Synthetic data only;
@@ -106,19 +107,21 @@ class ContractTests(ApiCase):
         self.assertEqual(set(payload['codes'][0]), CODE_KEYS)
         self.assertEqual(set(payload['questions'][0]), QUESTION_KEYS)
 
-    def test_the_pdf_is_the_one_format_made_and_each_export_is_listed_as_the_contract_has_it(self):
-        """The one format a request may name is the PDF (exports.FORMATS, owner direction 2026-11-21: no more TXT or
-        CSV); the contract's report fmt still lists csv and txt, the formats of exports stored before it (listed and
-        served as stored: tests/test_exports.py); each export the page lists holds to the contract, and any other
-        format, TXT and CSV included, is refused with one sentence."""
+    def test_the_pdf_and_the_approved_excel_file_are_made_and_each_export_is_listed_as_the_contract_has_it(self):
+        """A request may name a draft or approved PDF (owner direction 2026-11-21: no more TXT or CSV) or the approved
+        report's Excel file (D437; exports.makes); the contract's report fmt also lists csv and txt, the formats of
+        exports stored before 2026-11-21 (listed and served as stored: tests/test_exports.py); each export the page
+        lists holds to the contract, and any other pair - a draft spreadsheet, TXT and CSV included - is refused with
+        one sentence."""
         report = self.sc.CONTRACT['types']['report']['keys']
-        self.assertEqual(exports.FORMATS, ('pdf',))
-        self.assertEqual(set(report['fmt']['enum']), {'pdf', 'csv', 'txt'})
+        self.assertEqual(exports.FORMATS, ('pdf', 'xlsx'))
+        self.assertEqual(exports.MADE, {'draft': ('pdf',), 'approved': ('pdf', 'xlsx')})
+        self.assertEqual(set(report['fmt']['enum']), {'pdf', 'csv', 'txt', 'xlsx'})
         self.assertLessEqual(set(exports.FORMATS), set(report['fmt']['enum']))
         enc = self.done()
         self.assertEqual(self.decide(enc, 'L1', '45385', 'approve').status_code, 201)
         made = []
-        for kind, fmt in (('draft', 'pdf'), ('approved', 'pdf')):
+        for kind, fmt in (('draft', 'pdf'), ('approved', 'pdf'), ('approved', 'xlsx')):
             response = self.post_json(f'/api/encounters/{enc.pk}/reports', {'kind': kind, 'fmt': fmt, 'round': 1})
             self.assertEqual(response.status_code, 201, response.content)
             self.assert_clean(response)
@@ -131,8 +134,8 @@ class ContractTests(ApiCase):
             with self.subTest(fmt=fmt):
                 refused = self.post_json(f'/api/encounters/{enc.pk}/reports', {'kind': 'draft', 'fmt': fmt, 'round': 1})
                 self.assertEqual((refused.status_code, refused.json()['error']),
-                                 (400, 'Choose a draft or an approved PDF report.'))
-        self.assertEqual(models.ExportArtifact.objects.filter(encounter=enc).count(), 2)
+                                 (400, 'Choose a draft or an approved PDF report, or the approved Excel file.'))
+        self.assertEqual(models.ExportArtifact.objects.filter(encounter=enc).count(), 3)
 
     def test_a_done_round_reads_as_its_codes_questions_quotes_and_notes(self):
         enc = self.done()
@@ -946,7 +949,13 @@ class CountsByStateTests(EveryStateMixin, ApiCase):
     """
 
     def test_the_counts_are_the_states_each_list_row_shows(self):
-        docs = self.documents()  # one document in each of the nine states
+        docs = self.documents()  # one document in each of the nine states release 1's payload compares
+        # D572 (the build specification 9.2 (7)): one document in each of the specialty check's two states, added here,
+        # never to documents(), which R2DetailReadOnceTests holds to release 1's payload
+        for name, kind in ((state.OTHER_SPECIALTY, state.SPECIALTY_STOP), (state.NOT_CODED, state.SPECIALTY_NOT_CODED)):
+            enc = self.encounter(title=f'Synthetic {name} note')
+            r.write_round(enc, state_=Round.FAILED, failure_kind=kind, error='Synthetic.')
+            docs[name] = enc
         waiting_no_round = f.encounter(self.ws, self.reviewer, title='Synthetic earlier note stored as ready')
         models.Encounter.objects.filter(pk=waiting_no_round.pk).update(state=state.READY)  # no round: earlier
         tombstone = self.encounter(title='Synthetic destroyed note')

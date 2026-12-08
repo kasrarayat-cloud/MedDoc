@@ -41,7 +41,7 @@ from django.views import defaults
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie, requires_csrf_token
 from django.views.decorators.http import require_GET
 
-from . import audit, customer, rate, request_meta, second_factor, security_events, sessions, throttle
+from . import audit, customer, rate, request_meta, second_factor, security_events, sessions, specialty, throttle
 from .access import SecurityHeadersMiddleware, active_membership
 from .api import UNSTORABLE
 from .models import LoginAttempt, User
@@ -179,14 +179,19 @@ def logout_view(request):
 def index(request):
     # B3: no redirect to the console - an account without an active workspace gets the 404 active_membership gives
     membership = active_membership(request.user)
-    # the workspace's specialty, a label the page shows (owner direction 2026-11-22, D390); nothing codes from it
+    # the workspace's specialty, a label the page shows (owner direction 2026-11-22, D390); nothing codes from it - D572:
+    # every specialty the practice codes, joined ("A and B"), exactly its one name for a practice of one
     # the page's own timer, armed at load from the session's limits and its tag (studio.sessions.page_config)
     # release 2 (R2-17, D-R2-8): GET /api/session's payload, from the same function, carried in <body data-session-json>
     # (autoescaped), so the page routes at once with no session request; it names no document, so nothing is recorded
+    # Dictation Studio's sidebar link (DS-28): shown only when the gate would admit this member (dictation.access.on_for),
+    # imported here so nothing of Dictation's is loaded before a doctor's page asks
+    from dictation.access import on_for as dictation_on_for
     response = render(request, 'studio/index.html', {'release': settings.RELEASE_SHA,
-                                                     'specialty': membership.workspace.category.name,
+                                                     'specialty': specialty.label(membership.workspace),
                                                      'session_json': json.dumps(customer.session_json(request.user,
                                                                                                       membership)),
+                                                     'dictation': dictation_on_for(membership),
                                                      **getattr(request, 'cpt_page', {})})
     response.headers['Content-Security-Policy'] = INDEX_CSP
     return response

@@ -3,18 +3,41 @@ name: cpt-studio
 # Default pull_request activity types only (opened, synchronize, reopened):
 # subscribing to ready_for_review or labeled turns those API calls into
 # cancellations of in-flight runs (AGENTS.md, "a third door").
+# The pre-commit hook's tests live in cpt-studio/tests (test_pre_commit_hook.py,
+# the AGENTS.md allowlist table test among them), so a change to the hook, to
+# what it calls or sources, or to AGENTS.md runs them too (the Excel lane's
+# refutation round 3, X3-3).
+# The DS-D-12 guard of D700's module (test_dictation_empty_retry.py,
+# test_the_owner_directive_amends_ds_d_12_in_an_entry_appended_below_its_kept_words)
+# reads docs/foundation/rulings/2026-10-23-cpt-studio-gi.md, so a change to that
+# one file runs it too (D700's refutation round 3, the lead's D712). RULINGS.md
+# and docs/foundation/** are left out on purpose: every ledger change would run
+# this job, and the guard reads the row wherever scripts/rotate-ledger.sh may
+# leave it (the head or any archive), so a rotation never reds it.
 on:
   pull_request:
     paths:
       - 'cpt-studio/**'
       - '.github/workflows/cpt-studio.yml'
       - 'scripts/ci/verify-cpt-studio.sh'
+      - 'AGENTS.md'
+      - 'scripts/hooks/**'
+      - 'scripts/lib/inflight.sh'
+      - 'scripts/lib/runs-api.sh'
+      - 'scripts/check-ruling-recorded.sh'
+      - 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
   push:
     branches: [main]
     paths:
       - 'cpt-studio/**'
       - '.github/workflows/cpt-studio.yml'
       - 'scripts/ci/verify-cpt-studio.sh'
+      - 'AGENTS.md'
+      - 'scripts/hooks/**'
+      - 'scripts/lib/inflight.sh'
+      - 'scripts/lib/runs-api.sh'
+      - 'scripts/check-ruling-recorded.sh'
+      - 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
 
 permissions:
   contents: read
@@ -27,10 +50,12 @@ jobs:
   verify:
     name: CPT Studio checks and tests
     runs-on: ubuntu-latest
-    # The earlier pipeline's suites (thousands of tests, tests/v2 among them) needed up to 150 minutes here. With them
-    # removed (lane E of the Fable coding build) the Django suite is about 300 tests and runs in minutes; 45 minutes
-    # keeps every step's evidence with room to spare.
-    timeout-minutes: 45
+    # The earlier pipeline's suites (thousands of tests, tests/v2 among them) needed up to 150 minutes here. Lane E of
+    # the Fable coding build removed them, and the Fable-era lanes have since grown the suites back. Measured
+    # 2026-12-04: run 47220960120 (PR #1557) ran the Django suite's 3,231 tests in 2,088 s and the whole job in 44.9
+    # minutes, and main's push run 47162943308 (the Excel merge) was cancelled at the old 45-minute limit. 90 minutes
+    # is about twice the measured job, room for the lanes still to merge (specialty check, bulk upload, Dictation).
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:17

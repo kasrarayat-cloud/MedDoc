@@ -89,6 +89,12 @@ class Workspace(models.Model):
     # Release 1, D1: when the practice was closed (dispose --close): no new upload or coding, reading stays on. Nullable
     # with no database default (migration 0017), so an older release's rows leave it NULL.
     closed_at = models.DateTimeField(null=True, blank=True)
+    # D572 (migration 0030): the specialties this practice codes beside its first (``category``, which stays: an
+    # earlier release reads only it). A list of category slugs (settings.SPECIALTY_SLUGS), in the order added, never
+    # the first's, never twice; NULL: the first only. Written by studio.specialty.change alone (the console's act); read
+    # with the workspace row, so no statement reads it (customer.session_json's three, tests/test_r2_viewer.py).
+    # Nullable with no database default, so release 4.1's inserts (console.create_workspace, provision) leave it NULL.
+    added_specialties = models.JSONField(null=True, blank=True)
 
     def __str__(self):
         return self.name
@@ -1173,7 +1179,8 @@ class CodingRound(models.Model):
     problems = models.JSONField(default=list)
     citations = models.JSONField(default=dict)  # line -> [{"text", "page", "source"}]; "_document": filed under no line
     error = models.TextField(blank=True)  # the customer's sentence for a failed round
-    failure_kind = models.CharField(max_length=24, blank=True)  # studio.fable.FAILURE_KINDS
+    # studio.fable.FAILURE_KINDS, or studio.state's two specialty kinds (D572)
+    failure_kind = models.CharField(max_length=24, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
@@ -1201,6 +1208,10 @@ class CodingRound(models.Model):
     # found by scope -> 'round' and purpose, as the coder's runs are.
     answer_result = models.JSONField(null=True, blank=True)
     automatic_from = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # D572 (migration 0031): the specialty check's record of this round (studio.specialty.gate) - content (it holds the
+    # verified words of the document), read by an operator only through the console's content opening; null for a round
+    # the check never decided. Nullable with no database default, so release 4.1's worker leaves it NULL.
+    specialty_check = models.JSONField(null=True, blank=True)
 
     class Meta:
         ordering = ['number']
@@ -1362,11 +1373,13 @@ class CodeDecision(ImmutableModel):
 
 
 class ExportArtifact(ImmutableModel):
-    """An export of one round (draft or approved; pdf, csv or txt), stored as generated; downloads serve these bytes.
+    """An export of one round (draft or approved; pdf, xlsx, csv or txt), stored as generated; downloads serve these
+    bytes.
 
-    fmt also holds 'pdf' (exports.PDF, the physician report of 2026-11-21). The choices below are the column's original
-    declaration and are not a database constraint; widening them would be a field migration the installer refuses, so
-    exports.FORMATS is what a request may name."""
+    fmt also holds 'pdf' (exports.PDF, the physician report of 2026-11-21) and 'xlsx' (exports.XLSX, the approved
+    report's Excel file, D437). The choices below are the column's original declaration and are not a database
+    constraint; widening them would be a field migration the installer refuses, so exports.makes is what a request may
+    name."""
     DRAFT, APPROVED = 'draft', 'approved'
     TXT, CSV = 'txt', 'csv'
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

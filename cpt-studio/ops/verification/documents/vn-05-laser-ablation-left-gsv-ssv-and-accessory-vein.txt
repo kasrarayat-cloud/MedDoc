@@ -1,0 +1,41 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Thornfield Vein and Vascular Associates (fictional practice)
+Procedure note - endovenous laser ablation, left leg
+
+Patient: Philippa Nakashima-Brandt (fictional)
+Synthetic record: SYN-VN-0005
+Date of procedure: 2026-11-10
+Place of service: Office procedure room
+Surgeon: Dr. Corinne Valdemar, MD, Vascular Surgery (fictional)
+Anesthesia: local tumescent anesthesia given by the surgeon; no sedation.
+
+Indication
+63-year-old woman with aching and ankle swelling of the left leg by the end of each day and varicose veins of the left thigh and calf (clinical class C3), despite four months of compression stockings. Duplex study in this office on 2026-10-27: left great saphenous vein reflux of 3.6 seconds from the saphenofemoral junction to the mid calf (diameter 7.4 mm at the junction); left anterior accessory saphenous vein reflux of 1.8 seconds over the thigh (5.1 mm); left small saphenous vein reflux of 2.2 seconds from the saphenopopliteal junction to the mid calf (5.8 mm); deep veins normal. Treatment of all three veins in one session was decided on 2026-10-27.
+
+Consent
+Risks, benefits and alternatives were discussed, including skin burn, nerve injury (saphenous and sural nerves), heat-induced thrombus, deep vein thrombosis and recurrence. Written consent obtained; time-out confirmed the left leg and the three veins.
+
+Procedures
+1. Endovenous laser ablation of the left great saphenous vein.
+2. Endovenous laser ablation of the left anterior accessory saphenous vein, through a separate access site.
+3. Endovenous laser ablation of the left small saphenous vein, through a separate access site.
+All access, fiber positioning, tumescent infiltration and monitoring were under ultrasound guidance.
+
+Description
+Supine. The left great saphenous vein was punctured under ultrasound at the upper calf and a 4 French sheath placed. A radial-emitting laser fiber (1470 nm) was positioned 2.0 cm below the saphenofemoral junction. Tumescent anesthesia was infiltrated along the vein under ultrasound (520 mL of dilute lidocaine with epinephrine for the whole session). The vein was treated from the junction to the access site, 44 cm, at 7 watts with continuous pullback, about 70 joules per centimeter.
+
+Through a separate puncture on the anterior thigh, the anterior accessory saphenous vein was entered and treated over 18 cm in the same way, starting 2.0 cm below its confluence with the great saphenous vein.
+
+The patient was then turned prone. Through a third, separate puncture at the mid calf, the small saphenous vein was entered and treated over 19 cm, starting below the point where it curves into the popliteal fossa and staying away from the sural nerve.
+
+Ultrasound at the end: all three veins closed; no thrombus at either junction; common femoral and popliteal veins compressible with normal flow. Puncture sites closed with adhesive strips; a thigh-high 20 to 30 mmHg stocking was applied.
+
+Estimated blood loss: minimal. Complications: none. She walked out of the office unaided.
+
+Plan
+1. Stocking for one week; walking several times a day; acetaminophen or ibuprofen as needed.
+2. Duplex study of the left leg in 3 to 7 days.
+3. Office review in six weeks; the remaining calf tributaries will be reassessed then.
+
+Electronically signed: Dr. Corinne Valdemar, MD (fictional), 2026-11-10 14:05

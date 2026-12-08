@@ -61,8 +61,11 @@ reload by the client header (below) before any of these is read, so it never rea
   (`SESSION_ACTIVITY_WRITE_SECONDS`). A connection the database ended between requests is replaced at the next
   request's first query and answers as usual (R2-7).
 - **Limits** (release 1, C5): 10 reports made per member in 10 minutes and 60 per practice in an hour, 30 uploads per
-  member in 10 minutes. Only a report actually made counts. The stored copy answered again (200) counts toward no limit
-  and is never refused by one, and neither is a refused request. Over a limit, any of these calls answers
+  member in 10 minutes. A report request counts once it sets out to make a report - its first look finds no current
+  copy - whatever then answers it: the report made, the copy another request made while it waited for the document's
+  lock (`200`), a report that cannot be made (`503`, EXCEL-SPEC D-X-28) or a refusal found under that lock (`409`).
+  One answered from a copy current at its first look (`200`), or refused before it (`400`, `409`), counts toward no
+  limit and is never refused by one. Over a limit, any of these calls answers
   `429 {"error": "rate_limited", "retry_after": <seconds>}`, with the same number in `Retry-After`; the page words it
   itself. Release 2 (R2-21): 120 later list pages and searches per member a minute (a first page and the Overview are
   not counted); over it the same `429`, with nothing read or recorded.
@@ -72,8 +75,10 @@ reload by the client header (below) before any of these is read, so it never rea
 
 - Encounter `state` (with `state_label`): `processing` (Processing), `stopped` (Stopped), `failed` (Could not finish),
   `awaiting_answer` (Questions for you), `needs_review` (Needs your review), `ready` (Ready for approval), `reviewed`
-  (Reviewed), `no_codes` (No codes found), and `earlier` (Earlier review: a record of the earlier system, with no
-  coding round; Review again codes it).
+  (Reviewed), `no_codes` (No codes found), `other_specialty` (Other specialty?: D572, the specialty check stopped it
+  before coding - it waits for a person at the practice to choose Code it or Don't code it), `not_coded` (Not coded:
+  the practice chose Don't code it; final, never charged), and `earlier` (Earlier review: a record of the earlier system,
+  with no coding round; Review again codes it). The session's `counts.states` carries both new states as integers.
   The bulk upload adds three for a batch's document before its round 1: `reading_date` (Reading the date of
   service; its progress is `queued` and busy, its Stop offered to an owner or reviewer: REFUTE-3's Q3-S1),
   `needs_date` (Date of service needed) and `left_out` (Left out: not coded) - both `earlier` in progress, nothing
@@ -106,7 +111,8 @@ reload by the client header (below) before any of these is read, so it never rea
 
 ```json
 {"user": {"id": "...", "label": "...", "initials": "AB", "actor_kind": "human|agent"},
- "workspace": {"id": "...", "name": "...", "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery"},
+ "workspace": {"id": "...", "name": "...",
+               "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery|Vascular surgery (vein)|Bariatrics (weight loss)"},
  "role": "owner|reviewer|viewer", "can_review": true, "can_manage_team": false,
  "acknowledgement": "<the exact text an approval must send back>",
  "diagnosis_acknowledgement": "<the exact text a diagnosis's approval must send back>",
@@ -414,7 +420,8 @@ round).
   The order and the pointers are the coding review's suggestion; the biller sets the claim's.
 - `codes[].diagnoses` are a line's pointers in their written order, the primary first (the coding review's for an `L`
   line, the second check's for an `M` line); `second_check_diagnoses` are the second check's for an `L` line where they
-  differ, else null; a pointer that names no diagnosis is `{letter: null, line, code: null}`. Nothing is capped: more
+  differ, else null; a pointer that names no diagnosis is `{letter: null, line, code: null}`, its line as written but
+  that a vendor or model name in it reads "the system", as in the coding review's other words. Nothing is capped: more
   than 12 diagnoses or 4 pointers are all served. `codes[].reference.text` says that a line's code, read with its dot,
   is an ICD-10-CM code ("Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.":
   a HCPCS code can have this shape, so it never says the code is not one - the lead's D-X-101); its status is
@@ -497,7 +504,7 @@ round).
   review."); or it names none of them.
 - `codes[].diagnoses` read each pointer as the console does (white space and letter case aside; a single value is one
   pointer), so a pointer is "names no diagnosis" only where it names none; `second_check_diagnoses` differ by what they
-  name, not by how they are written.
+  name, not by how they are written (a pointer that names none, by its line as shown).
 - Reasons, questions and notes are the coding review's own words, with any vendor or model name replaced by "the
   system"; codes, modifiers, statuses and quotes are never changed.
 - `readiness`: a draft once the latest round is done; the approved export once a code of it is approved; `blockers`
@@ -561,25 +568,50 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 - Neither is offered, and both answer `409 "Whether the last coding finished is not known yet. It can run again once
   it has been checked."`, while a request of the round may have reached the coding service with its outcome unknown
   and no platform operator has reconciled it.
+- D572, the specialty check: before a document's first coding, two Fable reads (and a referee when they disagree)
+  decide whether it is the work of one of the practice's specialties. A document it stops reads `other_specialty`;
+  its `progress.error.text` is the stop's sentence and, when the check verified the words of another specialty's care
+  in the document, `The document says: «...» (page n).` Its `retry` is **Code it**: offered (`can_retry`) to an owner
+  or reviewer, it codes the document (never checked again), charged once like any document, recording who and when;
+  refused `409 "Only a person at the practice can choose this. Sign in as yourself to choose."` to an automated agent.
+  Answers, a date correction and Resume are refused `409 "This document was stopped before coding. Choose Code it or
+  Don't code it first."` (Resume: `409` no stopped round). For a `not_coded` document `retry`, answers and a correction
+  answer `409 "This document was not coded, by your practice's choice. To code it, upload it again."`
+
+### `POST /api/encounters/<id>/not-coded` (owner or reviewer; D572)
+
+**Don't code it** for a document the specialty check stopped: `200 {"state": "not_coded"}`. Final: the document is
+never coded or charged; to code it later, the practice uploads it again. Recorded with who and when; it moves no money,
+so a closed practice may still choose it. `403` for a viewer; `409 "Only a person at the practice can choose this. Sign
+in as yourself to choose."` for an automated agent; `409 "This document is not waiting for that choice."` for any
+document not stopped by the check (a second click included); `409` for a document busy or destroyed; `404` for another
+practice's. Reads and answers no document.
 
 ### `POST /api/encounters/<id>/reports` (any member)
 
-`{"kind": "draft|approved", "fmt": "pdf", "round": 2}` - `round` is the round number the page shows ->
+`{"kind": "draft|approved", "fmt": "pdf|xlsx", "round": 2}` - `round` is the round number the page shows ->
 `201 {id, kind, fmt, filename, generated_at, download_url, current}`, or `200` with the same shape when a report of that
 round, kind and format is still current (made from the latest round, no decision on it since, and nothing it prints
 changed since - `reports[].current`'s rule): the stored copy is
 returned, not made again, and an `export.reused` audit row records the request (release 1, C5). Every stored copy of
 that round, kind and format is judged, newest first, and the newest current one is answered, with `current` true, as
 `reports[]` lists it: the answer step can be switched off and back on, which makes an older copy of a draft (or of an
-approved report whose answers were all typed) the current one again (refutation round 3).
-The stored copy counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
-is named
-`CPT-Studio-<kind>-r<round>-<UTC time>.pdf`. The PDF is the only report made (owner direction 2026-11-21). Refused: a
-kind that is not one, or any format but `pdf` (400 "Choose a draft or an approved PDF report."); no round named (400); `round` is not the latest round's number (409 "This coding
+approved report whose answers were all typed) the current one again (refutation round 3). A stored Excel file is
+answered only while its `export.created` row names the current writer (EXCEL-SPEC D-X-29).
+A copy current when the request is first read counts toward no limit; a request answered with the copy another request
+made while it waited for the document's lock (`200`) has been counted, and so has a report that then cannot be made, as
+a refused PDF is (EXCEL-SPEC D-X-28).
+A report is recorded as a read when it is downloaded (`member.report_download`). The file is named
+`CPT-Studio-<kind>-r<round>-<UTC time>.pdf`, or `.xlsx` for the approved report's Excel file. A new report is the
+draft or the approved PDF (owner direction 2026-11-21) or the approved report's Excel file (owner direction D437,
+2026-11-26); a draft is never a spreadsheet. Refused: a kind that is not one, or any pair but those three - a draft
+`xlsx`, `txt` and `csv` among them (400 "Choose a draft or an approved PDF report, or the approved Excel file."); no
+round named (400); `round` is not the latest round's number (409 "This coding
 review has changed. Reload to see the latest.", `details` empty - checked before readiness, so a page left open never
 downloads a round its member did not see); `409` with `details.blockers` when the export is not available yet; `503`
-"The PDF could not be made. Nothing was saved. Try again." when a PDF cannot be made: nothing is stored and no audit
-row is written, so the same request can be sent again.
+"The PDF could not be made. Nothing was saved. Try again." when a PDF cannot be made, and "The Excel file could not be
+made for this coding review. Nothing was saved. The approved PDF lists the same codes." when the Excel file cannot be
+(the same saved state refuses it again, so it invites no retry): nothing is stored and no audit row is written.
 
 The report is made from the saved rows - the latest round, each line with its own current decision - and is stored
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
@@ -624,6 +656,36 @@ the latest round offers of the answers found only with the answer step on for th
   the record (an addendum)." A corrected date of service is the date printed, with who corrected it and when in the
   review scope.
   What is printed follows the round's own ICD-10 mode, never the setting in force now.
+- **Excel** (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`; the approved report only, owner
+  direction D437): the approved PDF's lines and values in a spreadsheet, laid out from the report object that PDF is
+  drawn from (`studio/physician_xlsx.py`), so an Excel file and a PDF of the same saved state carry the same lines and
+  values, Prepared aside. Sheet 1, "Approved codes": row 1 "Synthetic data · Not for billing or claims"; row 2 the
+  title, the encounter reference, the coding review and the Prepared time; row 3 empty; row 4 the headers; one row per
+  approved code in the PDF's order; an empty row, the AMA's line (release 3.1) and the marker again; rows 1-4 frozen. Its
+  columns are a contract once shipped - a later release appends columns and sheets, never renames or reorders them
+  (EXCEL-SPEC D-X-26): A No. (a number), B CPT® code (text, so a leading zero stays), C Modifiers, D Units (a number of
+  up to fifteen digits, else the digits as text, or "Not given"), E Date of service, F Approved by, G Approved at
+  (UTC), H Review type (an agent's approval only), I Line, J Encounter, K Evidence in the PDF ("Evidence NN", a number
+  of that PDF, or "No excerpt"), and - release 3's, empty where the PDF prints none - L Diagnoses (the line's pointers
+  as the PDF prints them after "Diagnoses:": a letter and code, "not approved", or the line that names no diagnosis), M
+  Second check suggests, N Notes (the claim's limit, the CPT-line fact, "Add the chosen reading to the record."). Sheet
+  2, "About this file": the report's facts under the PDF's own labels (status, summary, date of service, insurance,
+  specialty, encounter, the two counts, the approval record, the coding review, Prepared, a corrected date of service as
+  "Date of service correction", the report format "Excel · cpt-studio-customer-export@3" or "@4", the report
+  reference), where the answers this coding review used are, with the PDF's addendum sentence, when it lists any, and a
+  sentence on where the evidence is. Sheet 3, "Approved diagnoses" (release 3): one row per approved diagnosis in the
+  PDF's order - No. (the number the PDF gives its row and its evidence, on from the codes'), Letter, ICD-10-CM code,
+  Official title, Line, ICD-10-CM release, Approved by, Approved at (UTC), Review type, Official list note, Encounter -
+  then the PDF's sentence on the order and the pointers (or that the report lists no diagnosis). Every sheet ends with
+  the AMA's line and the marker. Every text cell is a string, never a formula; dates and times are the PDF's words. A
+  value the file always fills - About's values, a code row's date of service and encounter, a diagnosis's code - reads
+  "Not recorded" when it prints nothing, where the PDF may print nothing at all. It holds no document title, uploaded
+  file name, quotation, reason, or answer's question, passage or typed words: its report reference and its lines tie
+  it to its PDF (every approved PDF that prints the same reference and names the same lines in the same order numbers
+  its evidence as column K does). A report the sheet cannot carry exactly, or a cell over 32,767 characters, is
+  refused (the 503 above), never cut or guessed. Its `export.created` row names its writer (`xlsx-writer@2`) beside
+  the state it was made from, and a stored Excel file is reused only while that is the current writer and the state
+  is the state now, so a writer fix - or the AMA line's new words - reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
   their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
 
@@ -664,10 +726,10 @@ unchanged by it.
 
 ### `GET /api/reports/<id>/download`
 
-The stored export, byte for byte, as an attachment with its format's content type, `Cache-Control: no-store` and no
-hash header; `404` outside the caller's workspaces. An export is never made again on download: one made from an earlier
-round, or before a later decision - or before release 3.1's AMA line, which it then does not carry -, is served exactly
-as it was made and listed with `current: false`.
+The stored export, byte for byte, as an attachment with its format's content type (a PDF, an Excel file, or the TXT
+and CSV of earlier releases), `Cache-Control: no-store` and no hash header; `404` outside the caller's workspaces. An
+export is never made again on download: one made from an earlier round, or before a later decision - or before release
+3.1's AMA line, which it then does not carry -, is served exactly as it was made and listed with `current: false`.
 
 ### `GET /api/members` (owners only)
 

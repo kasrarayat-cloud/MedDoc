@@ -1,0 +1,37 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Lantern Bay Weight and Metabolic Center, Nutrition Services (fictional practice)
+Medical nutrition therapy - initial assessment and intervention
+
+Patient: Yvonne Barrington-Cole (fictional)
+Synthetic record: SYN-BA-0003
+Date of service: 2026-11-04
+Place of service: Office (in person), individual session
+Dietitian: Clara Wexford, MS, RDN, LD (fictional)
+Referring physician: Dr. Nathaniel Brookhart, MD, Bariatric Surgery (fictional), referral of 2026-10-21 for medical nutrition therapy before a planned laparoscopic sleeve gastrectomy; referral diagnoses class 3 obesity and prediabetes
+Coverage: commercial plan; its bariatric program requires supervised nutrition visits before surgery
+Patient status: First nutrition visit with this practice.
+
+Assessment
+39-year-old woman. Height 166.6 cm; weight 121.0 kg; BMI 43.6. Weight history: steady gain since her twenties, highest weight today. Laboratory results from 2026-10-21: A1c 6.2% (prediabetes), vitamin D 22 ng/mL, ferritin normal, lipids normal.
+Diet recall: skips breakfast; large lunch from a fast-food restaurant four days a week; grazes in the evening; three regular sodas a day (about 420 kcal); little fruit, vegetables or protein at breakfast or lunch. Eats quickly, often while watching television.
+Activity: sedentary job; walks the dog 15 minutes a day.
+Other: heartburn after large meals, treated with an over-the-counter antacid; no food allergies; adequate access to food.
+
+Nutrition diagnosis
+Excessive energy intake related to sugar-sweetened drinks and evening grazing, as evidenced by the diet recall and a BMI of 43.6.
+
+Intervention
+- Replace the three sodas with water or unsweetened drinks; at least 64 ounces of fluid a day.
+- Three planned meals with a protein source at each; 60 to 80 g of protein a day.
+- Portion plan with a 9-inch plate; eat slowly over 20 minutes; no screens at meals.
+- Heartburn: smaller meals, no food within three hours of bedtime.
+- Education on the stages of the diet after sleeve gastrectomy, vitamin and mineral supplements after surgery, and the practice's food-diary app.
+- Goals agreed by the patient: stop sodas within two weeks; protein at breakfast on five days a week; record intake daily.
+
+Monitoring and evaluation
+Weight, diary, soda intake and protein at each visit. Next visit (reassessment) in four weeks, the second of the six her plan requires.
+
+Time: 46 minutes face to face with the patient, one to one.
+
+Electronically signed: Clara Wexford, MS, RDN, LD (fictional), 2026-11-04 14:30

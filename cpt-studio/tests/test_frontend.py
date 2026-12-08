@@ -13,6 +13,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import urllib.request
 from html.parser import HTMLParser
@@ -362,12 +363,36 @@ class ShellTemplateTests(SimpleTestCase):
                 self.assertEqual(audit.handlers, [])
                 self.assertEqual(audit.unsafe_urls, [])
                 self.assertEqual([src for src in audit.script_sources if src not in allowed and '{% static' not in src], [])
+        # Dictation Studio's page (DS-28): the same audit, and its one script is its own, by {% static %}
+        with self.subTest('dictation/page.html'):
+            audit = _audit((ROOT / 'dictation' / 'templates' / 'dictation' / 'page.html').read_text(encoding='utf-8'))
+            self.assertFalse(audit.inline_script)
+            self.assertEqual(audit.handlers, [])
+            self.assertEqual(audit.unsafe_urls, [])
+            self.assertEqual(audit.external, [])
+            self.assertEqual(audit.script_sources, ["{% static 'dictation/dictation.js' %}"])
 
 
 class StaticAssetTests(SimpleTestCase):
     def test_stylesheet_keeps_the_approved_design_byte_for_byte(self):
         data = (STATIC / 'styles.css').read_bytes()
         self.assertEqual(hashlib.sha256(data[:APPROVED_CSS_LENGTH]).hexdigest(), APPROVED_CSS_SHA256)
+
+    def test_every_export_rule_after_the_approved_prefix_draws_the_excel_button_as_the_pdfs(self):
+        # D437 (EXCEL-SPEC 3.3, C3-7): the Excel button is drawn as the PDF buttons are - full width, legible while it is
+        # being made (a disabled button is otherwise dimmed), its icon pulsing - so each selector naming .export-pdf (not
+        # .export-pdf-note) is paired, in its rule, with the same selector for .export-xlsx. Release 4's stylesheet (lane
+        # CU) has three such rules: its reduced motion is one rule for every element, and the dialog's size is the page's
+        appended = (STATIC / 'styles.css').read_bytes()[APPROVED_CSS_LENGTH:].decode('utf-8')
+        rules = re.findall(r'([^{};]+)\{[^{}]*\}', re.sub(r'/\*.*?\*/', '', appended, flags=re.DOTALL))
+        paired = 0
+        for rule in rules:
+            selectors = [selector.strip() for selector in rule.split(',')]
+            for selector in selectors:
+                if re.search(r'\.export-pdf(?![\w-])', selector):
+                    self.assertIn(re.sub(r'\.export-pdf(?![\w-])', '.export-xlsx', selector), selectors, rule.strip())
+                    paired += 1
+        self.assertEqual(paired, 3)  # release 4's three export rules (width, busy, its icon)
 
     def test_appended_rules_add_elements_without_redefining_tokens(self):
         appended = (STATIC / 'styles.css').read_bytes()[APPROVED_CSS_LENGTH:].decode('utf-8')
@@ -384,6 +409,14 @@ class StaticAssetTests(SimpleTestCase):
         favicon = (STATIC / 'favicon.svg').read_text(encoding='utf-8')
         self.assertTrue(favicon.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
         self.assertNotIn('<script', favicon)
+        # Dictation Studio's three files (DS-29) under the same rules
+        dictation = ROOT / 'dictation' / 'static' / 'dictation'
+        for name in ('dictation.js', 'dictation-worklet.js', 'dictation.css'):
+            text = (dictation / name).read_text(encoding='utf-8')
+            self.assertIsNone(re.search(r'https?://|@import|url\(', text), name)
+            if name.endswith('.js'):
+                for unsafe in ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML'):
+                    self.assertNotIn(unsafe, text, name)
 
     def test_the_customer_page_names_no_vendor_model_or_machinery(self):
         for path in (STATIC / 'app.js', STATIC / 'styles.css', TEMPLATES / 'index.html', TEMPLATES / 'login.html',
@@ -426,10 +459,11 @@ class CustomerFixtureTests(SimpleTestCase):
                 self.assertTrue(doc['title'].startswith('Synthetic '))
                 for code in doc['codes']:
                     self.assertEqual(set(code), CODE_KEYS)
-        # every state but stopped - and but the bulk upload's three (a batch's document before its round 1: its page is
-        # a no-round document's, held by tests/test_bulk_flow.CustomerTests and ContractTests, and its list bulk.js's)
+        # every state but stopped - and but D572's two (no hand-made fixture: the page's own tests build their documents,
+        # app.test.cjs) and the bulk upload's three (a batch's document before its round 1: its page is a no-round
+        # document's, held by tests/test_bulk_flow.CustomerTests and ContractTests, and its list bulk.js's)
         self.assertEqual({doc['state'] for doc in docs.values()},
-                         STATES - {'stopped'} - set(CONTRACT['vocabulary']['bulk_states']))
+                         STATES - {'stopped', 'other_specialty', 'not_coded'} - set(CONTRACT['vocabulary']['bulk_states']))
         # a Word document viewed as the PDF it was converted to, and the earlier review of one never converted
         self.assertEqual([(doc['document']['view_media_type'], doc['document']['converted'])
                           for doc in (docs['encounter-word.json'], docs['encounter-earlier.json'])],
@@ -1530,6 +1564,11 @@ class BrowserLogicTests(SimpleTestCase):
         # first time, so the guard is now the escaping of that text wherever the page draws it
         self.assertRegex(result.stdout, r'(?m)^ok \d+ - model-written text \(reasons, questions, notes, quotes\) is escaped '
                                         r'wherever it is drawn$')
+        # the static weight as this node measures it (EXCEL-SPEC 3.3, C3-15): CI's node is not pinned, so the early size
+        # gate prints its own figures and they are echoed here, into the suite's log, beside the host's
+        weight = re.findall(r'(?m)^# (static weight: app\.js \d+ B, styles\.css \d+ B gzipped by node \S+)$', result.stdout)
+        self.assertEqual(len(weight), 1, 'the size gate printed no figures')
+        sys.stderr.write(f'\n[BrowserLogicTests] {weight[0]}\n')
 
     def test_scripts_parse(self):
         for path in (STATIC / 'app.js', STATIC / 'ops_session.js', STATIC / 'ops_second_factor.js', STATIC / 'session_news.js',
