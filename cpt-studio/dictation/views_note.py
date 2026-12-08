@@ -9,7 +9,8 @@ counts and sha256 values only (DS-D-41).
 - note_edit: POST /api/dictations/<id>/note {draft, op}. One act of the doctor's on the draft the page loaded: an edit
   (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
   keep_row, his Keep the row of the check's finding of that row's exact text - Delete the row is delete_item, and an Edit
-  or Delete of a table's cell is a sentence's) or a decision on an entry of the list (NoteDecision, by the entry's
+  or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty cell of a row) or a
+  decision on an entry of the list (NoteDecision, by the entry's
   positions: put_back, leave_out, keep_this_one), validated on the current state by dictation.note.checks.validate_op -
   an edit, a delete or a keep-as-own of a sentence an undecided entry holds is refused (409, nothing appended; V1-D-20
   point 4). Audit dictation.note_edited (counts).
@@ -85,6 +86,27 @@ IDENTITY_LINE = ('A line of the note reads exactly like its patient or date of b
 CHECK_FIRST = 'The lines you chose are checked against your dictation before you sign. Press Sign to check them.'
 CHECKING = 'The lines you chose are being checked against your dictation. Wait a moment, then sign.'
 NOTHING_TO_CHECK = 'This note holds no line to check.'
+# LOSS-2 of B1's refutation: lane R's 30-page cap met at Sign (a table note's is a must-act item before it: compose) is
+# said as what it is, never "Try again"
+TOO_LONG = ('This note would print on more than 30 pages, the most one note can print, so nothing was signed. Make it '
+            'shorter, or discard it and dictate it as two notes.')
+# D784 (the lead's, in B1's repair): the check reads a table note's rows too (BP-10), and its sentences say so - for a
+# note whose template has a table (compose.table_note), worded as the page's and the contract's; every other note's as
+# before
+CHECK_ROWS = {
+    CHECK_FIRST: 'The table rows and any lines you chose are checked against your dictation before you sign. Press Sign '
+                 'to check them.',
+    CHECKING: 'The table rows and any lines you chose are being checked against your dictation. Wait a moment, then '
+              'sign.',
+    NOTHING_TO_CHECK: 'This note holds no table row or line to check.',
+    CHECK_SENDS: 'The check of your table rows and lines ended, but its send has not finished. Try again when that send '
+                 'ends.',
+}
+
+
+def _check_words(words, rows) -> str:
+    """D784: ``words``, or their table note's wording when ``rows`` (the note's template has a table)."""
+    return CHECK_ROWS.get(words, words) if rows else words
 
 
 class _SignFailed(Exception):
@@ -203,13 +225,15 @@ def write_again(request, dictation_id):
             raise house_api.ApiError(409, NO_TRANSCRIPT, refusal='transcript')
         if dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_LINES,
                                           state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists():
-            raise house_api.ApiError(409, CHECKING, refusal='checking')  # D609: a check of the lines is out
+            # D609: a check of the lines is out
+            raise house_api.ApiError(409, _check_words(CHECKING, compose.table_note(dictation)), refusal='checking')
         jobs_out = dm.DictationJob.objects.filter(dictation_id=dictation.pk,
                                                   state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
         sends_out = set(dm.DictationRun.objects.filter(dictation_id=dictation.pk, state__in=(
             dm.DictationRun.RESERVED, dm.DictationRun.SENDING)).values_list('purpose', flat=True))
         if not jobs_out and sends_out == {dm.DictationRun.CHECK_LINES}:  # no check job out: its send outlived it
-            raise house_api.ApiError(409, CHECK_SENDS, refusal='check_sending')
+            raise house_api.ApiError(409, _check_words(CHECK_SENDS, compose.table_note(dictation)),
+                                     refusal='check_sending')
         if jobs_out or sends_out:
             raise house_api.ApiError(409, WRITING, refusal='writing')
         if dm.DictationRun.objects.filter(dictation_id=dictation.pk, state=dm.DictationRun.UNKNOWN,
@@ -259,7 +283,8 @@ def check_lines(request, dictation_id):
             raise house_api.ApiError(409, NOTE_NOT_WRITTEN, refusal='unreadable')
         state = loaded.evaluation.line_check['state']
         if state == 'none':
-            raise house_api.ApiError(409, NOTHING_TO_CHECK, refusal='nothing_to_check')
+            raise house_api.ApiError(409, _check_words(NOTHING_TO_CHECK, compose.table_note(dictation)),
+                                     refusal='nothing_to_check')
         job = None
         if state == 'needed':
             job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.CHECK_LINES,
@@ -382,9 +407,9 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     if evaluation.open:
         raise house_api.ApiError(409, OPEN_ITEMS, refusal='open', open=len(evaluation.open))
     if evaluation.line_check['state'] == 'checking':
-        raise house_api.ApiError(409, CHECKING, refusal='checking')
+        raise house_api.ApiError(409, _check_words(CHECKING, compose.table_note(dictation)), refusal='checking')
     if evaluation.line_check['state'] == 'needed':  # D609: every fixed line is checked first (the page's Sign asks)
-        raise house_api.ApiError(409, CHECK_FIRST, refusal='check_lines')
+        raise house_api.ApiError(409, _check_words(CHECK_FIRST, compose.table_note(dictation)), refusal='check_lines')
     if evaluation.sha256 != shown:
         raise house_api.ApiError(409, CHANGED, refusal='changed')
     signed_at = timezone.now()
@@ -411,7 +436,11 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
                                  print_name=loaded.print_name, signed_by=request.user, signed_at=signed_at,
                                  shown_sha256=shown)
     document = note_document.build(evaluation.composition, signature)
-    rendered = {dm.NoteFile.PDF: note_pdf.render(document), dm.NoteFile.DOCX: note_docx.render(document)}
+    try:
+        pdf = note_pdf.render(document)
+    except note_pdf.TooManyPages:
+        raise house_api.ApiError(409, TOO_LONG, refusal='too_long') from None
+    rendered = {dm.NoteFile.PDF: pdf, dm.NoteFile.DOCX: note_docx.render(document)}
     text = note_text.render(document)
     problem = _signed_text_problem(text, evaluation, document, loaded.print_name.name)
     if problem:

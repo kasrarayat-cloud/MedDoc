@@ -15,7 +15,8 @@ note_document, so markup's filters change nothing in it and the PDF prints exact
 - A table section holding a row (version 2) is one ReportLab Table (_table): its heading, drawn as every heading is,
   across the table's first row; the column titles as its header row in the semibold face, drawn again at the top of
   each later page the table runs on (the heading is not); each row's cells in column order, each exactly the cell's
-  words as one wrapped paragraph of the body's size, an empty cell drawn empty; thin rules (TABLE_RULE) above and
+  words as one wrapped paragraph of the body's size (a word too wide for its column printed smaller, never split:
+  LOSS-3 of B1's refutation, word_sizes), an empty cell drawn empty; thin rules (TABLE_RULE) above and
   below the header row, between the rows and the columns and below the last row on each page, no fill; its columns by
   note_document.column_widths, the table exactly as wide as the column of text - then its items. A heading is kept with
   what follows it (keepWithNext), which would carry a whole table that does not fit the rest of a page on to the next;
@@ -35,7 +36,8 @@ note_document, so markup's filters change nothing in it and the PDF prints exact
   SOURCE_DATE_EPOCH. Metadata: title "Clinical note", author, creator
   and producer "QuillMD Dictation Studio", no patient data.
 - At most 30 pages: the first of two passes counts them, and a note of 31 or more is refused (TooManyPages) before any
-  byte is returned, so nothing is stored. There is no preview mode.
+  byte is returned, so nothing is stored - the counting pass stops at page 31. There is no preview mode; over_cap is
+  the counting pass alone, which lane N reads before Sign for a table note (LOSS-2 of B1's refutation).
 """
 from __future__ import annotations
 
@@ -75,13 +77,20 @@ CELL_TOP = 2
 CELL_BOTTOM = 3
 HEADING_BEFORE = 11
 HEADING_AFTER = 2
+# LOSS-3 of B1's refutation: a word wider than its cell's column prints smaller - the largest half point down to
+# MIN_CELL_SIZE at which it fits - and is never split across lines (so never across a page, and a word holding a digit
+# never at all); a word that fits at no size down to MIN_CELL_SIZE is lane N's must-act item before Sign (too_wide)
+CELL_SIZE = 10
+MIN_CELL_SIZE = 6
+SIZE_STEP = 0.5
 
 
 class TooManyPages(Exception):
-    """The note would print on more than MAX_PAGES pages: no bytes are returned (SPEC 3.8)."""
+    """The note would print on more than MAX_PAGES pages: no bytes are returned (SPEC 3.8). Raised inside ReportLab's
+    build by the counting pass (_Pages), which re-raises it with its own words added, so it takes them."""
 
-    def __init__(self):
-        super().__init__(f'The note would print on more than {MAX_PAGES} pages.')
+    def __init__(self, *words):
+        super().__init__(*(words or (f'The note would print on more than {MAX_PAGES} pages.',)))
 
 
 class _Rule(Flowable):
@@ -146,6 +155,10 @@ class _Pages:
         self.document, self.styles, self.total, self.running = document, styles, total, running
 
     def __call__(self, canv, doc):
+        if self.total is None and canv.getPageNumber() > MAX_PAGES:
+            # the counting pass stops at the page past the cap (LOSS-2 of B1's refutation: lane N counts a table note's
+            # pages before Sign, so a note far past the cap costs a cap's worth of layout, never its whole length)
+            raise TooManyPages()
         house.register_fonts()
         document = self.document
         right = PAGE_WIDTH - MARGIN
@@ -223,12 +236,64 @@ class _Table(Table):
         return self._splitRows(availHeight, doInRowSplit=1)
 
 
+def cell_width(columns: int, index: int) -> float:
+    """The width a cell's words print in (points): its column's share of the table (note_document.column_widths) less
+    the cell's two sides."""
+    return note_document.column_widths(int(CONTENT_WIDTH), columns)[index] - 2 * CELL_SIDE
+
+
+def _word_width(word: str, size: float) -> float:
+    return Paragraph(house.markup(word, house.BODY), _style('measure', house.BODY, size, size)).minWidth()
+
+
+def word_sizes(text: str, width: float):
+    """LOSS-3: [(word, size)], each word of a cell's ``text`` (its words joined by one space: BP-4, or as he typed it)
+    with the size it prints at in a column ``width`` points wide - CELL_SIZE when it fits, else the largest half point
+    down to MIN_CELL_SIZE at which it fits - or None when a word fits at no size down to MIN_CELL_SIZE (lane N's
+    must-act item before Sign). A cell whose words all fit is measured once and printed exactly as before."""
+    words = text.split(' ')
+    if _word_width(text, CELL_SIZE) <= width:  # the widest word of the cell fits: nothing changes
+        return [(word, CELL_SIZE) for word in words]
+    sized = []
+    for word in words:
+        size = CELL_SIZE
+        while _word_width(word, size) > width:
+            size -= SIZE_STEP
+            if size < MIN_CELL_SIZE:
+                return None
+        sized.append((word, size))
+    return sized
+
+
+def too_wide(text: str, columns: int, index: int) -> str:
+    """The first word of a cell's ``text`` that fits its column (the ``index``-th of ``columns``) at no size down to
+    MIN_CELL_SIZE, or '' - lane N's must-act item before Sign (LOSS-3), so render never meets one."""
+    width = cell_width(columns, index)
+    if word_sizes(text, width) is not None:
+        return ''
+    return next(word for word in text.split(' ') if _word_width(word, MIN_CELL_SIZE) > width)
+
+
+def _cell(text: str, width: float, styles):
+    """A cell's paragraph: exactly as before when its words fit; else each word too wide printed at its size
+    (word_sizes), none split. A word that fits at no size is refused (lane N's too_wide item stands before Sign)."""
+    sizes = word_sizes(text, width)
+    if sizes is None:
+        raise note_document.NotPrintable('a word too wide for its column')
+    if all(size == CELL_SIZE for _, size in sizes):
+        return _p(text, styles['cell'])
+    return Paragraph(' '.join(house.markup(word, house.BODY) if size == CELL_SIZE
+                              else f'<font size="{size:g}">{house.markup(word, house.BODY)}</font>' for word, size in sizes),
+                     styles['cell'])
+
+
 def _table(section, styles) -> Table:
     """A table section's table (the module): its heading's row, the column titles' row, then each Row's cells."""
     width = len(section.columns)
     heading = [_p(section.heading, styles['table_heading'])] + [[] for _ in range(width - 1)]
     head = [_p(title, styles['column']) for title in section.columns]
-    rows = [[_p(text, styles['cell']) if text else [] for text in row.cells] for row in section.rows]
+    rows = [[_cell(text, cell_width(width, at), styles) if text else [] for at, text in enumerate(row.cells)]
+            for row in section.rows]
     # repeatRows (1,): the column titles' row alone is drawn again on each page; ReportLab splits the table neither
     # before nor in it, so the heading stays with the column titles and the first row
     table = _Table([heading, head] + rows, colWidths=note_document.column_widths(int(CONTENT_WIDTH), width),
@@ -302,6 +367,17 @@ def _build(document, total) -> tuple:
                           PageTemplate(id='later', frames=[later], onPage=_Pages(document, styles, total, True))])
     doc.build(_story(document, styles), canvasmaker=_canvas_maker(_pdf_date(document.signed_at)))
     return buffer.getvalue(), doc.page
+
+
+def over_cap(document) -> bool:
+    """Whether ``document`` would print on more than MAX_PAGES pages: render's own counting pass, stopped at the page
+    past the cap; no bytes are made. Lane N reads it before Sign (LOSS-2 of B1's refutation: a table note too long to
+    print is a must-act item, never a refusal at Sign)."""
+    try:
+        _build(note_document.verified(document), None)
+    except TooManyPages:
+        return True
+    return False
 
 
 def render(document) -> bytes:

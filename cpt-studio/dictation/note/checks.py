@@ -33,7 +33,19 @@ cells). A required table with nothing in it is a gap as any required section is;
 Sign, D609's check reads each row as it prints too (BP-10: dictation.note.linecheck): a row it doubts, or could not
 check, is a must-act item - answered Keep the row (`keep_row`, on that check's finding of that row's exact text, as
 `line_keep` answers a line's), Delete the row, or an edit of a cell, after which the row as it then reads is checked
-again (a row is current for Sign by its id and exact text, and so is a finding of it).
+again (a row is current for Sign by its id and exact text, and so is a finding of it). Whatever prints as one cell is
+one sentence to every check (the repair of B1's refutation, CELL-1 and B1-FALSE-1), and its join is settled after the
+claim (the lead's D792, after its second refutation): each cell the writer gave claims its words as any sentence does,
+in the stored order, then a row's cells of one column are merged into ONE cell (Evaluation._one_cell_a_column) that
+prints its claimed words in transcript order; a cell is one run (N15) when the words it prints stand together in the
+transcript - any word between them that it does not print (another sentence's, now or once, one his edit took out, one
+on the list) breaks the run, so no act on another sentence can ever release a join; and the writer's order of a cell's
+sources is no test, for a cell prints in transcript order. A sentence that is no cell keeps N15 as release 4.2 holds it.
+By the same decision an empty cell of a row - one that prints nothing - takes his own typed words (TYPE_CELL), which
+print as an Edit's do, and the row as it then reads is checked again; so every value of a table can be put into its
+right cell by his typing it there. Put it back keeps release 4.2's meaning (the sentences printing the words just before
+and just after the listed ones), a cell among them named by its row and column; no act moves dictated words into another
+cell or makes a row.
 
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
@@ -42,6 +54,9 @@ covers it (its reason; must-act, one by one); else a run of unclaimed words in o
 N6; must-act). An undecided entry holds the sentences its Put it back would offer - the one printing the nearest printed
 dictated word before it and the one printing the nearest after it, in transcript order - and any sentence printing one
 of its own words: an edit, a delete or a keep-as-own of a held sentence is refused (V1-D-20 point 4). No Seen (V1-D-27).
+A self-correction's kept words - what its Keep this one replaces - are the occurrence that follows its corrected words
+in their own segment (the lead's D792 (3), MERGE-2: positions only); when that occurrence is not printed, the entry
+links nothing and keeps its other choices. A repetition's kept copy is located as release 4.2 locates it.
 
 **Acts.** The doctor's edits (NoteEdit.op) and decisions (NoteDecision, stored by the entry's positions [start, end))
 are replayed in the order they were made: an edit by its id, a decision after the edit whose id it recorded
@@ -67,14 +82,15 @@ from datetime import date
 from studio import physician_pdf
 from studio.fable.document import canonical_text
 
-from ..render import note_document, note_text
+from ..render import note_document, note_pdf, note_text
 from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, STORED_SCHEMA_TABLES, TABLE, UNSTORABLE, WHY, column_keys,
                      fact_item_id, field)
 
 DICTATED, TYPED = 'dictated', 'typed'
 PUT_BACK, LEAVE_OUT, KEEP_THIS_ONE = 'put_back', 'leave_out', 'keep_this_one'  # dictation.models.NoteDecision's
 SET_ASIDE, UNPLACED, EDITED, NOT_KEPT = 'set_aside', 'unplaced', 'edit', 'not_kept'
-CORRECTIONS = ('self_correction', 'repetition')
+SELF_CORRECTION = 'self_correction'
+CORRECTIONS = (SELF_CORRECTION, 'repetition')
 IDENTIFIER = 'identifier'
 SENTENCE_ENDS = '.?!'
 NOT_DOCUMENTED = 'Not documented.'
@@ -158,14 +174,18 @@ LINE_CHOICE_LABELS = {KEEP_LINE: 'Keep the line', REMOVE_LINE: 'Remove it'}
 # table, as a line's is; the row is current for Sign by its id and exact text, so its finding is of that text
 DOUBTED = 'doubted'
 ROW_DOUBTED = "You dictated: '{quote}'. This row says: '{row}'."
-ROW_IN_NOTE = "Your note says: '{quote}'. This row says: '{row}'."
-ROW_WAS_IN_NOTE = "Your note said: '{quote}'. It no longer does. This row says: '{row}'."
 ROW_NOT_CHECKED = "This row could not be checked against your dictation. This row says: '{row}'."
+# CELL-5 of B1's refutation: a doubted row quotes what he dictated, a transcript segment's words - never a line of the
+# note, its own line least of all (that shows him nothing he said): a row's quote comes from the dictation alone
+ROW_SOURCES = ('dictation', '')
 KEEP_ROW = 'keep_row'  # Keep the row: his answer to that check's finding of that row's exact text (as KEEP_LINE)
 # Lane B's B2 (Auto mode, the lead's D777; BUILD-PLAN 4.4): who chose the note type a review is written in - the
 # doctor (at the Dictate screen, at "Choose the note type", or by a Change) or Auto's two reads that agreed. These
 # checks hold no record: dictation.note.compose reads it from the records and review() names it
 CHOSEN_BY_DOCTOR, CHOSEN_BY_AUTO = 'doctor', 'auto'
+# D792 (the lead's, after B1's second refutation, in place of the first repair's places and move_words): his own typed
+# words into an empty cell of a row - "Type it" - printed as an Edit's are
+TYPE_CELL = 'type_cell'
 DELETE_ROW = 'delete_item'  # Delete the row: the item's own act (validate_op's delete_item)
 ROW_CHOICE_LABELS = {KEEP_ROW: 'Keep the row', DELETE_ROW: 'Delete the row'}
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
@@ -174,12 +194,19 @@ FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly 
                 'found_elsewhere': 'Found in another place',
                 'not_applicable_refused': 'Marked not applicable, which this question does not allow'}
 SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined from two places in your dictation',
-                  'unprintable': 'A character the note cannot print: {name}'}
+                  'unprintable': 'A character the note cannot print: {name}',
+                  # LOSS-3 of B1's refutation: a cell's word wider than its column at every size down to lane R's least
+                  # (note_pdf.too_wide) - never split in the PDF, so his to shorten or space before Sign
+                  'too_wide': 'A word too wide to print in its column: {word}'}
 FIELD_LABELS = dict(IDENTITY_FIELDS + HEADER_FIELDS + (REFERRING_FIELD, ('insurance', 'Insurance')))
 FIELD_REASONS = {'empty': 'not set', 'date': 'not a date (type it as year-month-day, for example 1970-01-31)',
                  'unprintable': 'cannot print as typed',
                  'too_long': 'too long', 'text': 'cannot be used', 'insurance': 'not one of the choices'}
 OTHER_MARKS = {'empty_note': 'Nothing in this note would print, so it cannot be signed. Write it again, or discard it.',
+               # LOSS-2 of B1's refutation: lane R's 30-page cap (note_pdf.MAX_PAGES), told before Sign
+               'too_long': 'This note would print on more than 30 pages, the most one note can print, so it cannot be '
+                           'signed. Make it shorter by deleting rows or sentences, or discard it and dictate it as two '
+                           'notes.',
                'name_to_print': 'Set the name to print on your notes, then reload this page.',
                'practice_name': "This practice's name cannot print on a note. Ask CPT Studio to correct it.",
                'template_text': 'This note type holds a character the note cannot print ({name}). Ask CPT Studio to '
@@ -726,6 +753,7 @@ class Evaluation:
                                 if key != self.template.id}
         self._build_note()
         self._claim()
+        self._one_cell_a_column()
         self._locate_links_and_facts()
         acts = list(acts)
         self.last_edit = max([act[1] for act in acts if act[0] == 'edit'], default=0)
@@ -814,6 +842,29 @@ class Evaluation:
                     self.entry_by_key[made.key] = made
                     run = []
 
+    def _one_cell_a_column(self):
+        """D792 (2), the lead's, after B1's second refutation: the cells the writer gave one column of a row print as ONE
+        cell (lane R joins a column's words, note_document.row_cells), so after each of them claimed its words as B1 did
+        - per cell, in the stored order (_claim) - they are merged into the first of them: its positions all of theirs,
+        printed in transcript order (sentence_text), its sources and the writer's text theirs in the order given. Every
+        check then holds what prints as one cell as one sentence, and N15 holds it as one run (_joined). A row whose
+        column the writer gave one cell is unchanged; nothing that is no cell is touched."""
+        for key in self.template.section_keys:
+            for item in self.sections[key]:
+                if not item.row:
+                    continue
+                kept, merged = {}, []
+                for sentence in item.sentences:
+                    first = kept.setdefault(sentence.column, sentence)
+                    if first is sentence:
+                        merged.append(sentence)
+                        continue
+                    first.writer_text = ' '.join(text for text in (first.writer_text, sentence.writer_text) if text)
+                    first.raw_sources += sentence.raw_sources
+                    first.sources += sentence.sources
+                    first.positions |= sentence.positions
+                item.sentences = merged
+
     def _locate_links_and_facts(self):
         claimed = self.claimed_by_sentence
         sentence_claims = defaultdict(set)
@@ -826,9 +877,19 @@ class Evaluation:
             if entry.kind != SET_ASIDE or entry.reason not in CORRECTIONS or not entry.raw_kept_as:
                 continue
             own = set(entry.positions)
-            runs = [_ranked(occurrences(self.transcript, source),
-                            [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
-                    for source in entry.raw_kept_as]
+            if entry.reason == SELF_CORRECTION:
+                # D792 (3), the lead's, after B1's second refutation (MERGE-2, on release 4.2 too): the words that
+                # replaced a self-correction are the occurrence that FOLLOWS the corrected words in their own segment -
+                # positions only, never meaning - so Keep this one replaces them where he said them, never a copy of
+                # the same words another sentence or row prints earlier; none follows, the entry links nothing
+                segment = self.transcript.words[entry.positions[0]].segment
+                runs = [next((run for run in occurrences(self.transcript, source)
+                              if run[0] >= entry.key[1] and self.transcript.words[run[0]].segment == segment), None)
+                        for source in entry.raw_kept_as]
+            else:
+                runs = [_ranked(occurrences(self.transcript, source),
+                                [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
+                        for source in entry.raw_kept_as]
             if runs and all(run is not None for run in runs):
                 entry.kept_as = tuple(sorted(set().union(*runs)))
         self.writer_facts = []
@@ -920,6 +981,21 @@ class Evaluation:
             self.kept_lines[(op.get('line'), op.get('text'), op.get('check'))] = edit_id
         elif kind == KEEP_ROW:  # BP-10: his Keep of that check's finding of that row's exact text
             self.kept_rows[(op.get('row'), op.get('text'), op.get('check'))] = edit_id
+        elif kind == TYPE_CELL:  # D792: his typed words into an empty cell of a row (validate_op's TYPE_CELL)
+            found = self.find_item(op.get('item'))
+            column = op.get('column')
+            if found is None or not found[2].row or column not in dict(self.template.section[found[0]]['columns']):
+                raise Unreadable('replay')
+            cell = next((sentence for sentence in found[2].sentences if sentence.column == column), None)
+            if cell is not None and self.sentence_text(cell):
+                raise Unreadable('replay')  # a cell that prints words is changed by its own Edit
+            if cell is None:  # the column's one sentence (one cell a column), made his typed one
+                cell = Sentence(id=f't{edit_id}', kind=TYPED, column=column)
+                found[2].sentences.append(cell)
+            elif cell.kind == DICTATED:  # the writer's cell that prints nothing (N2): his typed words, as an Edit
+                self.removed[edit_id] = set(cell.positions)
+                cell.positions, cell.kept = set(), set()
+            cell.kind, cell.text, cell.origin = TYPED, op.get('text', ''), 'typed'
         elif kind == REMOVE_LINE:
             # Remove it: the one-click answer that made the line is taken back - its question is asked again, or its
             # section's gap is open again - and nothing else changes
@@ -1131,12 +1207,19 @@ class Evaluation:
                               for slot, line in lines_of_item.get(item.id, ())]
                     block = {'item': item.id, 'parts': parts}
                     if item.row:  # BP-11: one line of its cells, each column's text in column order, with its title
+                        given = [part['column'] for part in parts]
+                        if len(given) != len(set(given)):
+                            # one cell a column (Evaluation._one_cell_a_column): what prints as one cell is one sentence
+                            # to every check, so a row whose column two sentences print in is never composed
+                            raise Unreadable('composition')
                         texts = note_document.row_cells([column for column, _ in columns], parts)
                         block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell}
                                                       for (column, title), cell in zip(columns, texts)])
                         self.row_number[item.id] = 1 + sum(1 for each in blocks if each.get('row'))
-                        # BP-10: the row as the check reads it and the note prints it - its one line
-                        self.table_rows.append({'id': item.id, 'text': printed_sentences(block), 'section': key})
+                        # BP-10: the row as the check reads it and the note prints it - its one line; and its cells,
+                        # (title, words) in column order as its table holds them, which the check is sent (CELL-4)
+                        self.table_rows.append({'id': item.id, 'text': printed_sentences(block), 'section': key,
+                                                'cells': [(cell['title'], cell['text']) for cell in block['cells']]})
                     blocks.append(block)
             for slot, line in lines_of_section.get(key, ()):
                 blocks.append({'item': '', 'parts': [{'kind': 'fixed', 'id': f'{slot[0]}:', 'text': line}]})
@@ -1284,6 +1367,12 @@ class Evaluation:
                     if name:
                         opened.append({'id': f'n11:{sentence.id}', 'kind': 'unprintable', 'sentence': sentence.id,
                                        'character': name})
+                    elif text and item.row and sentence.column:  # LOSS-3: a word its column cannot hold
+                        columns = [column for column, _ in template.section[key]['columns']]
+                        word = note_pdf.too_wide(text, len(columns), columns.index(sentence.column))
+                        if word:
+                            opened.append({'id': f'wide:{sentence.id}', 'kind': 'too_wide', 'sentence': sentence.id,
+                                           'word': word})
         twice = [p for p in sorted(self.printed) if len(self.printed[p]) > 1]
         group = []
         for position in twice + [None]:
@@ -1395,8 +1484,14 @@ class Evaluation:
 
     def _joined(self, sentence) -> bool:
         """N15: the sentence's printed words, in transcript order, are one run, skipping only words on the list; and its
-        located sources come in transcript order."""
+        located sources come in transcript order. A table's cell (D792 (2), the lead's, after B1's second refutation):
+        the words it prints are ONE run of the transcript - every word between its first and its last is one it prints;
+        any other (another sentence's word, now or once, one his edit took out, one on the list) breaks the run, so no
+        act on another sentence can release it. A cell prints in transcript order, so the order of its sources is no
+        test (_one_cell_a_column merges a column's cells in the writer's order)."""
         positions = sorted(sentence.positions)
+        if sentence.column:
+            return bool(positions) and positions[-1] - positions[0] + 1 != len(positions)
         for low, high in zip(positions, positions[1:]):
             if any(between in self.printed for between in range(low + 1, high)):
                 return True
@@ -1433,6 +1528,13 @@ class Evaluation:
 
     def can_sign(self) -> bool:
         return self.readable and not self.open
+
+    def note_too_long(self):
+        """LOSS-2 of B1's refutation: the note would print on more than the PDF's 30 pages (lane R's cap, SPEC 3.8) - a
+        must-act item before Sign (OTHER_MARKS' sentence), never a refusal at Sign. Lane N's checks lay out no PDF:
+        compose.load counts a table note's pages through lane R (note_pdf.over_cap) and calls this."""
+        if self.readable and not any(item['id'] == 'too_long' for item in self.open):
+            self.open.append({'id': 'too_long', 'kind': 'too_long'})
 
     def review(self, *, choose_mode=CHOSEN_BY_DOCTOR, chosen_by=CHOSEN_BY_DOCTOR) -> dict:
         """Everything the review screen draws (lane P), from this state alone; no database id but the sentence, item
@@ -1593,6 +1695,15 @@ class Evaluation:
             lines.append(shown)
         return lines
 
+    def _cell_where(self, item, sentence, numbering) -> str:
+        """Where a cell prints (CELL-3): its row's place and its column's title, as _where names a cell; its section's and
+        its column's titles when its row prints nothing."""
+        if item.id in self.row_number:
+            return self._where(item.section, item.id, numbering, sentence.column)
+        section = self.template.section.get(item.section) or {}
+        return ', '.join(part for part in (section.get('title', ''), dict(section.get('columns', ())).get(sentence.column, ''))
+                         if part)
+
     def _where(self, section_key, item_id, numbering, column='') -> str:
         """"Findings, item 2" (or the section's title alone) for the page's labels; a table's cell "Superficial veins,
         row 2, Diameter" - its row's place among the rows its table prints, and ``column``'s title (none: its row
@@ -1646,11 +1757,14 @@ class Evaluation:
                            'text'),
                     choice(LEAVE_OUT, ADD.format(line=NOT_DOCUMENTED),
                            {'op': 'gap', 'section': opened['section'], 'answer': LEAVE_OUT})]
-            elif kind in ('not_found', 'joined', 'unprintable'):
+            elif kind in ('not_found', 'joined', 'unprintable', 'too_wide'):
                 shown['sentence'] = opened['sentence']
-                shown['label'] = SENTENCE_MARKS[kind].format(name=opened.get('character', ''))
+                shown['label'] = SENTENCE_MARKS[kind].format(name=opened.get('character', ''), word=opened.get('word', ''))
+                found = self.find_sentence(opened['sentence'])
+                # CELL-3 of B1's refutation: a cell's item names where it prints - its row and column ("Superficial
+                # veins, row 1, Reflux"; its column alone when its row prints nothing); a sentence's is as before
+                place = self._cell_where(found[0], found[2], numbering) if found is not None and found[0].row else ''
                 if kind == 'not_found':
-                    found = self.find_sentence(opened['sentence'])
                     if found is not None:
                         shown['detail'] = 'The writer wrote: ' + ' '.join(canonical_text(found[2].writer_text).split())
                     # FID-1 (the review repair): every must-act item resolvable with its own buttons - a sentence
@@ -1661,6 +1775,7 @@ class Evaluation:
                                         choice('edit', 'Type it as it should read',
                                                {'op': 'edit', 'sentence': opened['sentence']}, 'text'),
                                         choice('delete', 'Delete it', {'op': 'delete', 'sentence': opened['sentence']})]
+                shown['detail'] = ' - '.join(part for part in (place, shown['detail']) if part)
             elif kind == 'used_twice':
                 shown['label'] = f"Used twice: {self.words_of(range(opened['start'], opened['end']))}"
                 shown['sentences'] = list(opened['sentences'])
@@ -1693,10 +1808,7 @@ class Evaluation:
                 # row), the row named by its place in its table ("Superficial veins, row 2"); answered Keep the row (that
                 # check's finding of that exact text), Delete the row, or an edit of a cell on the row's line, after
                 # which the row as it then reads is checked again
-                if opened['verdict'] == DOUBTED and opened['source'] == 'note':
-                    words = ROW_IN_NOTE if opened['quote_in_note'] else ROW_WAS_IN_NOTE
-                    shown['label'] = words.format(quote=opened['quote'], row=opened['text'])
-                elif opened['verdict'] == DOUBTED:
+                if opened['verdict'] == DOUBTED:  # its quote is his dictation's (ROW_SOURCES)
                     shown['label'] = ROW_DOUBTED.format(quote=opened['quote'], row=opened['text'])
                 else:
                     shown['label'] = ROW_NOT_CHECKED.format(row=opened['text'])
@@ -1747,7 +1859,8 @@ def _stored_answer(answer, template: TemplateView) -> dict:
     (dictation.note.schema; the lead's D777), and only a table template's, as the reader stores one: each item says
     whether it is a row (`row`, true or false); a row stands only in a table section, before that section's other items,
     and holds at least one cell; each sentence names its `column` - a row's one of its section's columns, every other
-    sentence's NOT_A_CELL. No other schema is read."""
+    sentence's NOT_A_CELL. A row may give one column more than one cell, as the writer gave them (the reader stores them
+    so); Evaluation._one_cell_a_column holds them as one, after they claimed their words. No other schema is read."""
     def need(condition):
         if not condition:
             raise Unreadable('answer')
@@ -1827,7 +1940,7 @@ def _line_result(op):
     for row in op.get('rows', []):
         if not isinstance(row, Mapping) or not isinstance(row.get('id'), str) or not isinstance(row.get('text'), str) \
                 or row.get('verdict') not in (AGREES, DOUBTED, UNCHECKED) or not isinstance(row.get('quote'), str) \
-                or row.get('source') not in LINE_SOURCES:
+                or row.get('source') not in ROW_SOURCES:
             return None
         if row['verdict'] == DOUBTED and not row['quote']:
             return None
@@ -1987,6 +2100,22 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         if raw['text'] != opened['text'] or type(raw['check']) is not int or raw['check'] != opened['check']:
             raise OpRefused('choice')
         return 'edit', {'op': KEEP_LINE, 'line': opened['line'], 'text': opened['text'], 'check': opened['check']}
+    if kind == TYPE_CELL:
+        # D792 (the lead's, after B1's second refutation): "Type it" in an empty cell of a row - one that prints nothing,
+        # because the writer gave that column no words, his Delete took them, or its words were not found (N2) - his own
+        # typed words, which print as an Edit's do (the column's one sentence, made his typed one); the row as it then
+        # reads is checked again. A cell that prints words is changed by its own Edit; nothing here moves a dictated word.
+        _exact(raw, ('op', 'item', 'column', 'text'))
+        found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None
+        if found is None:
+            raise OpRefused('missing')
+        key, _, item = found
+        column = raw['column']
+        if not item.row or not isinstance(column, str) or column not in dict(evaluation.template.section[key]['columns']):
+            raise OpRefused('choice')
+        if any(cell.column == column and evaluation.sentence_text(cell) for cell in item.sentences):
+            raise OpRefused('choice')
+        return 'edit', {'op': TYPE_CELL, 'item': item.id, 'column': column, 'text': typed_text(raw['text'])}
     if kind == KEEP_ROW:
         # BP-10: a row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line);
         # Delete the row is delete_item, and his Edit and Delete of a cell are a sentence's
@@ -2018,7 +2147,8 @@ def printed_lines(composition) -> list:
     """Every item's sentences as printed, without its number (printed_sentences; R5R-REG-1 of the re-check, D635: a
     number is not words of the note - a renumbering changes it - so a quote never carries it; linecheck.read_answer
     takes a quote that began with it without it): the ONE reader of "in the note" - the line check's acceptance of a
-    quote (linecheck.read_answer, a line's and a row's) and its item's label (quote_in_note) both read the note through
+    quote (linecheck.read_answer, a line's; a row's quote is his dictation's alone, ROW_SOURCES) and its item's label
+    (quote_in_note) both read the note through
     it, as the Note document the reader is sent prints it (LCA-3 of repair 4's attack; R5-LC-2 of round 5, D627: a
     quote copied exactly from one printed line is a contradiction from the note, never "could not be checked"). A
     table's row is one printed line, its row line (printed_sentences)."""

@@ -754,15 +754,21 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
         request, lines, rows, context = asked_now(session)
         self.assertEqual((lines, context), ([], evaluation.line_context))
         perforator = next(item.id for item in evaluation.sections['perforators'] if item.row)
-        self.assertEqual(rows, [{'id': 'i3', 'text': ROW_1}, {'id': 'i4', 'text': ROW_2},
-                                {'id': perforator, 'text': PERFORATOR_ROW}])
+        self.assertEqual([(row['id'], row['text']) for row in rows], [('i3', ROW_1), ('i4', ROW_2),
+                                                                      (perforator, PERFORATOR_ROW)])
+        # CELL-4 of B1's refutation: each row is read cell by cell, as its table holds it (title, words; '' if empty)
+        self.assertEqual(rows[1]['cells'], [('Vein and segment', 'Mid thigh'), ('Diameter', 'five millimeters'),
+                                            ('Reflux', 'no reflux.')])
         params = request.params
         self.assertEqual(set(params), set(note_request_keys()))
         self.assertEqual(params['system'], linecheck.SYSTEM + '\n\n' + linecheck.ROWS_PARAGRAPH)
         content = params['messages'][0]['content']
         self.assertEqual([part['type'] for part in content], ['text', 'document', 'document', 'text'])
-        self.assertEqual(content[0]['text'],
-                         f'{linecheck.ROWS_TITLE}\nR1 | {ROW_1}\nR2 | {ROW_2}\nR3 | {PERFORATOR_ROW}')
+        self.assertEqual(content[0]['text'], '\n'.join([
+            linecheck.ROWS_TITLE, 'R1 | Vein and segment | Great saphenous vein at the junction',
+            'R1 | Diameter | six millimeters', 'R1 | Reflux | with reflux of two seconds.', 'R2 | Vein and segment | Mid thigh',
+            'R2 | Diameter | five millimeters', 'R2 | Reflux | no reflux.', 'R3 | Perforator and site | Perforator at the mid calf',
+            'R3 | Diameter | three millimeters', 'R3 | Reflux | with reflux.']))
         self.assertEqual(content[1]['title'], 'Dictation')
         note = content[2]['source']['data'].split('\n')
         self.assertEqual(content[2]['title'], 'Note')
@@ -793,7 +799,8 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
         content = request.params['messages'][0]['content']
         self.assertEqual([part['type'] for part in content], ['text', 'text', 'document', 'document', 'text'])
         self.assertEqual(content[0]['text'], f'{linecheck.LINES_TITLE}\nL1 | Clot notification: not done.')
-        self.assertTrue(content[1]['text'].startswith(f'{linecheck.ROWS_TITLE}\nR1 | {ROW_1}\n'))
+        self.assertTrue(content[1]['text'].startswith(
+            f'{linecheck.ROWS_TITLE}\nR1 | Vein and segment | Great saphenous vein at the junction\nR1 | Diameter |'))
         note = content[3]['source']['data'].split('\n')
         self.assertIn('[L1] Clot notification: not done.', note)
         self.assertIn(f'[R1] {ROW_1}', note)
@@ -849,7 +856,7 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
             (checks.ROW_NOT_CHECKED.format(row=PERFORATOR_ROW), 'Perforator veins, row 1')])
         self.assertFalse(evaluation.can_sign())
 
-    def test_the_reader_holds_a_rows_answer_to_exactly_the_rows_asked_and_finds_its_quote_as_a_lines(self):
+    def test_the_reader_holds_a_rows_answer_to_exactly_the_rows_asked_and_finds_its_quote_in_the_dictation_alone(self):
         session = self.session()
         evaluation = session.evaluation()
         _request, lines, rows, _ = asked_now(session)
@@ -869,9 +876,11 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
                 with self.assertRaises(ValueError):
                     linecheck.read_answer(json.dumps(answer), lines, rows, texts, evaluation)
         typed = next(text for text in checks.printed_lines(evaluation.composition) if text == 'Typed words.')
+        # CELL-5 of B1's refutation: a row's quote is his dictation's alone - one found only in the note shows him
+        # nothing he said, so the row is not checked (his to confirm), as for a quote found nowhere
         found = {'from the dictation': (self.QUOTE, (checks.DOUBTED, self.QUOTE, 'dictation')),
-                 'from a printed line of the note': (typed, (checks.DOUBTED, typed, 'note')),
-                 "a printed line's own number left out": ('1. Typed words.', (checks.DOUBTED, typed, 'note')),
+                 'from a printed line of the note': (typed, (checks.UNCHECKED, '', '')),
+                 "a printed line's own number left out": ('1. Typed words.', (checks.UNCHECKED, '', '')),
                  'found nowhere': ('Mid thigh six millimeters', (checks.UNCHECKED, '', ''))}
         for why, (quote, verdict) in found.items():
             with self.subTest(why):
@@ -945,19 +954,16 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
                 self.assertEqual((evaluation.line_check['state'], row_items(evaluation)), ('needed', {}))
         self.assertEqual([row['text'] for row in rows], [ROW_1, ROW_2, PERFORATOR_ROW])
 
-    def test_a_rows_doubt_quoted_from_the_note_says_whether_the_note_still_says_it(self):
+    def test_a_rows_doubt_quoted_from_the_note_is_no_dictated_quote_so_the_row_is_not_checked(self):
+        """CELL-5 of B1's refutation (B1 said "Your note says: 'Typed words.'" here): a row's quote shows what he
+        dictated, so one found only in the note leaves the row "could not be checked", his to confirm."""
         from tests.test_dictation_tables import ROW_2
         session = self.session()
         evaluation = rows_checked(session, {'i4': 'Typed words.'})  # a sentence he typed: words of the note only
         item = row_items(evaluation)['i4']
-        self.assertEqual((item['verdict'], item['source'], item['quote_in_note']), (checks.DOUBTED, 'note', True))
+        self.assertEqual((item['verdict'], item['quote'], item['source']), (checks.UNCHECKED, '', ''))
         self.assertEqual(shown_rows(evaluation)['row:i4']['label'],
-                         f"Your note says: 'Typed words.'. This row says: '{ROW_2}'.")
-        for sentence in [s for key in evaluation.template.section_keys for item_ in evaluation.sections[key]
-                         for s in item_.sentences if s.kind == checks.TYPED]:
-            evaluation = session.do({'op': 'edit', 'sentence': sentence.id, 'text': 'Other typed words.'})
-        self.assertEqual(shown_rows(evaluation)['row:i4']['label'],
-                         f"Your note said: 'Typed words.'. It no longer does. This row says: '{ROW_2}'.")
+                         f"This row could not be checked against your dictation. This row says: '{ROW_2}'.")
 
     def test_a_row_is_current_only_with_its_exact_text_even_when_the_notes_words_are_the_same(self):
         """The check's context is the note's words, not which column holds them: a row whose cells' words are the same

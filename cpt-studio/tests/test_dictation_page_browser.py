@@ -378,12 +378,12 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual(result['clicked'], 'write-again 200', result)
 
     # --- lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): a table note drawn and signed in Chromium -----------------
-    def table_signable(self):
+    def table_signable(self, raw=None):
         """(user, dictation): a vein practice's doctor's table note in vein.duplex@3 - the table template lane T offers
         the vein practice (lane B's T9: nothing of the library patched) - written by lane T's stage from the made-up
-        replayed answer (tests/dictation_table_support.py's table_answer, whose tables are vein.duplex@3's), every open
-        part answered through lane N's route and its rows checked (replay: they agree): a table note the page can
-        sign."""
+        replayed answer (``raw``, by default tests/dictation_table_support.py's table_answer, whose tables are
+        vein.duplex@3's), every open part answered through lane N's route and its rows checked (replay: they agree): a
+        table note the page can sign."""
         from dictation.note import request as note_request
         from tests import dictation_line_check as lc
         from tests import dictation_table_support as tables
@@ -401,7 +401,7 @@ class PageBrowserTests(walk.DictationWalkTests):
         request = note_request.for_draft(dictation, transcript, template)
         message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
                    'model': note_request.NOTE_MODEL,
-                   'content': [{'type': 'text', 'text': json.dumps(tables.table_answer(), separators=(',', ':'))}],
+                   'content': [{'type': 'text', 'text': json.dumps(raw or tables.table_answer(), separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
@@ -518,3 +518,27 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual(signature.shown_sha256, review['shown_sha256'])
         for line in rows:
             self.assertIn(f'\n{line}\n', signature.text)
+
+    def test_d792_chromium_types_a_value_into_an_empty_cell_by_keyboard_and_signs_exactly_it(self):
+        """D792 (B1's second repair, in place of the first repair's Move box and places; ACTS-4 to ACTS-7 had no Chromium
+        test): the writer left row 2's Diameter out (its dictated words left out of the note); the page's Type it in that
+        empty cell, pressed by keyboard - its box drawn in the cell, taking the focus - the value typed and saved; the
+        row then reads it, Sign checks the row as it now reads, and the signature is exactly the drawn note."""
+        from tests import dictation_table_support as tables
+        raw = tables.table_answer()
+        second = raw['tables']['superficial']['rows'][1]
+        second['cells'] = [each for each in second['cells'] if each['column'] != 'diameter']
+        user, dictation = self.table_signable(raw)
+        review = compose.review_payload(dictation)
+        self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
+        row_2 = [line for line in review['lines'] if line['kind'] == 'row'][1]
+        self.assertEqual([each['text'] for each in row_2['cells']], ['Mid thigh', '', 'no reflux.'])
+        result = self.scenario('typeit', user, id=str(dictation.pk), item=row_2['item'], column='diameter',
+                               value='five millimeters')
+        self.assertEqual((result['focus'], result['label'], result['in_cell'], result['status']),
+                         ('lineEdit', 'Type this cell', True, 200), result)
+        self.assertEqual(result['tables'][0]['rows'][1], ['Mid thigh', 'five millimeters', 'no reflux.'])
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertEqual(json.loads(result['body']), {'shown_sha256': signature.shown_sha256})
+        self.assertIn('\nVein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.\n', signature.text)
+        self.assertTrue(result['signed'].startswith('Signed'), result)

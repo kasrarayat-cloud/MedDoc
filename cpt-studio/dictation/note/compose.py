@@ -27,6 +27,7 @@ V1-D-20, V1-D-21, V1-D-26).
 Nothing here writes a row, a log line with text, or a file; a log line names a fixed code only.
 """
 import logging
+import uuid
 from dataclasses import dataclass
 
 from studio import models as house_models
@@ -34,7 +35,7 @@ from studio import models as house_models
 from .. import access, library
 from .. import models as dm
 from . import checks, pick
-from .schema import field
+from .schema import STORED_SCHEMA_TABLES, field
 
 log = logging.getLogger(__name__)
 REVIEW_SCHEMA = 'dictation-review@1'
@@ -59,6 +60,14 @@ class Loaded:
 def live_draft(dictation):
     """The dictation's live draft: the newest not replaced by "Write it again", or None."""
     return dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id').first()
+
+
+def table_note(dictation) -> bool:
+    """Whether the dictation's live draft is a table template's (note-answer@2), whose check reads its rows too: the
+    check's sentences say so (D784, the lead's, in B1's repair); every other note's read as before."""
+    stored_as = (dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id')
+                 .values_list('answer__schema', flat=True).first())
+    return stored_as == STORED_SCHEMA_TABLES
 
 
 def template_record(template_id, version):
@@ -134,7 +143,28 @@ def load(dictation, *, draft=None):
         checking=checking)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
+    elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author):
+        evaluation.note_too_long()  # LOSS-2: told before Sign, never a refusal at it
     return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership)
+
+
+def _over_cap(dictation, draft, evaluation, name_row, author) -> bool:
+    """LOSS-2 of B1's refutation: whether a table note, as it stands, would print on more than lane R's 30 pages - its
+    note document built as the Sign's (the name to print in force, the signer, now) and lane R's counting pass run on it
+    alone (note_pdf.over_cap, stopped at the page past the cap). A table prints at least a line a row, so a table note
+    reaches the cap far sooner than the same words as sentences; counted for a note with a table row only, so every
+    other note's review is as it was. False when the document cannot be built (its other must-act items stand, and
+    Sign refuses as before)."""
+    from django.utils import timezone
+
+    from ..render import note_document, note_pdf
+    signature = dm.NoteSignature(id=uuid.UUID(int=0), dictation=dictation, draft=draft, print_name=name_row,
+                                 signed_by=author, signed_at=timezone.now(), shown_sha256='')
+    try:
+        return note_pdf.over_cap(note_document.build(evaluation.composition, signature))
+    except Exception as refused:  # noqa: BLE001 - not printable, no zone, no name: Sign's own refusals stand
+        log.info('a table note\'s pages were not counted (%s)', type(refused).__name__)
+        return False
 
 
 def compose(dictation) -> dict:

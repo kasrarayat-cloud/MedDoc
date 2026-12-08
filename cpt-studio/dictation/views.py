@@ -118,6 +118,11 @@ SENTENCES = {
                                  'that send ends.',
     # lane B's B2 (D777): a read of an Auto dictation's note type in flight (dictation.sweeps.PICKING)
     'discard_while_picking': 'The note type is being chosen from what you said. You can discard it when this ends.',
+    # D784 (the lead's, in B1's repair): the same two for a note whose template has a table - its rows are checked too
+    'discard_while_checking_rows': 'The table rows and any lines you chose are being checked. You can discard it when '
+                                   'this ends.',
+    'discard_while_check_sends_rows': 'The check of your table rows and lines ended, but its send has not finished. You '
+                                      'can discard it when that send ends.',
     'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
     'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
     'transcribe_again_not_now': 'This recording cannot be transcribed again now.',
@@ -1095,10 +1100,12 @@ def discard(request, dictation_id):
             # each of lane F2's refusals with its own true sentence (ACC-3): never "Transcribing" for another reason
             if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
                 raise Http404() from None
-            _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
-                          sweeps.CHECKING: 'discard_while_checking', sweeps.CHECK_SENDING: 'discard_while_check_sends',
-                          sweeps.PICKING: 'discard_while_picking'}
-                         .get(refused.reason, 'discard_while_sending'))
+            name = {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
+                    sweeps.CHECKING: 'discard_while_checking', sweeps.CHECK_SENDING: 'discard_while_check_sends',
+                    sweeps.PICKING: 'discard_while_picking'}.get(refused.reason, 'discard_while_sending')
+            if refused.reason in (sweeps.CHECKING, sweeps.CHECK_SENDING) and compose.table_note(locked):
+                name += '_rows'  # D784: a table note's check reads its rows too, and says so
+            _refuse(409, name)
         # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4)
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk))
     return JsonResponse({'id': str(dictation.pk), 'discarded': True})

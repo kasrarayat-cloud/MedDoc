@@ -91,6 +91,20 @@ const CHECK_LOST_LIMIT_TEXT = 'If the check has not ended within 15 minutes, you
 // it stands (a restart's sweep, a check that could not run, the note changed elsewhere meanwhile) is told so
 const SERVICE_WAIT_TEXT = 'Waiting for the dictation service.';
 const CHECK_ENDED_TEXT = 'The lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.';
+// D784 (the lead's, in B1's repair): the check reads a table note's rows too (BP-10), so each sentence above says so for
+// a note whose template has a table - worded as the server's and the contract's; a note without one reads as before
+const CHECK_ROWS = {
+  [CHECKING_TEXT]: 'Checking the table rows and any lines you chose against your dictation…',
+  [CHECK_NOTE_TEXT]: 'Sign first checks the table rows and any lines you chose against your dictation.',
+  [CHECK_QUEUED_TEXT]: 'Waiting for the dictation service to check the table rows and any lines you chose.',
+  [CHECK_LIMIT_TEXT]: 'If they are not checked within 22 minutes, you confirm each row and line yourself.',
+  [CHECK_SILENT_LIMIT_TEXT]: 'If they are not checked within 2 minutes, you confirm each row and line yourself.',
+  [CHECK_LOST_LIMIT_TEXT]: 'If the check has not ended within 15 minutes, you confirm each row and line yourself.',
+  [CHECK_ENDED_TEXT]: 'The table rows and any lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.',
+};
+function checkWords(review, words) {
+  return items(review?.sections).some(section => section.shape === 'table') ? CHECK_ROWS[words] || words : words;
+}
 const CHOSEN_TEXT = 'Your one-click line';
 // SIGN3-1: a note whose Sign is answering is drawn read only wherever it is opened, and an act on it says why
 const SIGNING_TEXT = 'This note is being signed. Wait for the signature to finish.';
@@ -144,6 +158,9 @@ const NOTE_FAILURES = {
   hold: 'Writing the note is paused on this installation. Try again later, or discard it.',
   busy: 'Writing the note is busy. Try again in a few minutes, or discard it.',
   unavailable: 'Writing the note is not available right now. Try again later, or discard it.',
+  // IDEN-4 of B1's refutation: a write in a version of its note type the library has retired - Try again writes it in
+  // the current version at once
+  retired: 'This note type was updated after this dictation started. Press Try again to write the note in the new version now, or discard it.',
   unknown: 'Writing the note was interrupted, and whether it finished is not known. It can be tried again once it has been checked.',
   reconcile: 'Writing the note was interrupted, and whether it finished is not known. It can be tried again once it has been checked.',
   too_long: 'The note could not be finished. Try again.',
@@ -1649,6 +1666,22 @@ function aroundEntry(words, positions) {
   return { before: join(before), after: join(after) };
 }
 
+// D792 (3), B1's second repair (MERGE-2): where the kept words of a self-correction or a repetition print - the sentence
+// printing the first of them, which lane N's Keep this one changes (its holder): a table's cell by its row and column,
+// a sentence by its section and item number; '' when nothing prints them
+function keptIn(review, kept) {
+  for (const section of items(review?.sections)) {
+    for (const item of items(section.items)) {
+      const sentence = items(item.sentences).find(each => kept.length && Array.isArray(each.positions) && each.positions.includes(kept[0]));
+      if (!sentence) continue;
+      const cell = cellPlace(review, sentence.id);
+      return [text(section.title), cell ? `row ${cell.row}` : Number.isSafeInteger(item.number) && item.number > 0
+        ? `item ${item.number}` : '', cell ? cell.title : ''].filter(Boolean).join(', ');
+    }
+  }
+  return '';
+}
+
 // "Not in the note" (V1-D-20), read from lane N's payload: every entry of `not_in_note` and of `used_and_set_aside`
 // (words set aside and also printed, their own act), each with its words, the line of transcript around it, its
 // decision ('' while undecided), whether an edit of the doctor's decided it, the sentences its Put it back offers and
@@ -1660,6 +1693,7 @@ function reviewEntries(review) {
     .map(entry => {
       const positions = (Array.isArray(entry.positions) ? entry.positions : []).filter(Number.isSafeInteger).sort((a, b) => a - b);
       const byEdit = entry.reason === 'edit' || entry.reason === 'not_kept';
+      const kept = (Array.isArray(entry.kept_as) ? entry.kept_as : []).filter(Number.isSafeInteger).sort((a, b) => a - b);
       return {
         id: entry.id, start: entry.start, end: entry.end, reason: text(entry.reason), reason_label: text(entry.reason_label),
         words: text(entry.words), positions, ...aroundEntry(words, positions), by_edit: byEdit,
@@ -1668,9 +1702,8 @@ function reviewEntries(review) {
           sentence: offer.sentence, section: text(offer.section_title), item: offer.item_number, words: text(offer.text),
           cell: cellPlace(review, offer.sentence) })),
         choices: items(entry.choices),
-        // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them
-        kept: (Array.isArray(entry.kept_as) ? entry.kept_as : []).filter(Number.isSafeInteger).sort((a, b) => a - b),
-        kept_words: text(entry.kept_as_words),
+        // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them, and where it prints
+        kept, kept_words: text(entry.kept_as_words), kept_in: keptIn(review, kept),
       };
     });
 }
@@ -1753,7 +1786,8 @@ function entryView(entry) {
   // a self-correction or a repetition: the kept words and the set-aside words side by side, each with play, so Keep
   // this one is chosen seeing both copies (N7; V1-D-20 point 2; FID-3)
   const pair = (entry.reason === 'self_correction' || entry.reason === 'repetition') && text(entry.kept_words);
-  const kept = pair ? `<p class="entry-kept"><span class="entry-copy">Kept: “${escapeHtml(text(entry.kept_words))}”</span> `
+  const where = text(entry.kept_in) ? `, in ${escapeHtml(entry.kept_in)}` : '';
+  const kept = pair ? `<p class="entry-kept"><span class="entry-copy">Kept: “${escapeHtml(text(entry.kept_words))}”${where}</span> `
     + `<button type="button" class="link" data-action="play-kept" data-entry="${escapeHtml(entry.id)}">Play</button> `
     + `<span class="entry-copy">Set aside: “${escapeHtml(text(entry.words))}”</span></p>` : '';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
@@ -1949,8 +1983,8 @@ function lineView(line, index, review, editing) {
 }
 
 // The box an Edit opens, in place of what it changes (a line, or a table's cell): drawn open, the drawing is not the note
-function editBox(what, editing) {
-  return `<label for="lineEdit">Change this ${what}</label><textarea id="lineEdit" rows="3" ${inputAttrs()}>${escapeHtml(editing.value)}</textarea>`
+function editBox(what, editing, verb = 'Change') {
+  return `<label for="lineEdit">${verb} this ${what}</label><textarea id="lineEdit" rows="3" ${inputAttrs()}>${escapeHtml(editing.value)}</textarea>`
     + '<button type="button" class="button primary" data-action="save-line">Save</button>'
     + '<button type="button" class="button" data-action="cancel-line">Cancel</button>';
 }
@@ -1959,20 +1993,26 @@ function editBox(what, editing) {
 // titles, those of its first row's cells, as its header (<th scope="col">), then a table row a row line: each cell's
 // words in their own .line-text span (a piece of the note's text the Sign reads back: drawnLines) with the cell's Edit
 // and Delete beside them, never inside (a cell is a sentence: its acts are a sentence's, by id), and the row's Delete
-// at its end. A cell an Edit box is open over is drawn as the box alone, so the drawing is then not the note (ID-1).
+// at its end. D792 (B1's second repair): a cell that prints nothing offers Type it - his own words typed into it (lane
+// N's type_cell), in a box drawn in that cell. A cell a box is open over is drawn as the box alone, so the drawing is then
+// not the note (ID-1).
 function tableView(lines, start, end, review, editing) {
   const head = items(lines[start].cells).map(cell => `<th scope="col"><span class="line-text col-title">${escapeHtml(text(cell.title))}</span></th>`);
   const rows = [];
   for (let index = start; index < end; index += 1) {
+    const item = text(lines[index].item);
     const cells = items(lines[index].cells).map(cell => {
       const sentences = items(cell.sentences).filter(sentence => typeof sentence.id === 'string');
-      if (editing && editing.line === index && sentences.some(sentence => sentence.id === editing.target?.sentence)) {
-        return `<td>${editBox('cell', editing)}</td>`;
+      const target = editing && editing.line === index ? editing.target : null;
+      if (target && sentences.some(sentence => sentence.id === target.sentence)) return `<td>${editBox('cell', editing)}</td>`;
+      if (target?.kind === 'cell' && target.item === item && target.column === cell.column && !text(cell.text)) {
+        return `<td>${editBox('cell', editing, 'Type')}</td>`;
       }
       const which = at => (sentences.length > 1 ? ` sentence ${at + 1}` : '');
       const acts = sentences.map((sentence, at) => `<button type="button" class="link" data-action="edit-sentence" data-sentence="${escapeHtml(sentence.id)}">Edit${which(at)}</button>`
         + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${escapeHtml(sentence.id)}">Delete${which(at)}</button>`).join('')
-        + (sentences.some(sentence => holders(review, sentence.id).length) ? '<span class="held">Held until you decide the words beside it</span>' : '');
+        + (sentences.some(sentence => holders(review, sentence.id).length) ? '<span class="held">Held until you decide the words beside it</span>' : '')
+        + (text(cell.text) ? '' : `<button type="button" class="link" data-action="type-cell" data-item="${escapeHtml(item)}" data-column="${escapeHtml(text(cell.column))}">Type it</button>`);
       return `<td><span class="line-text cell-text">${escapeHtml(text(cell.text))}</span>${acts ? ` <span class="line-actions">${acts}</span>` : ''}</td>`;
     });
     rows.push(`<tr data-line="${index}">${cells.join('')}<td><button type="button" class="link" data-action="delete-row" `
@@ -2037,7 +2077,8 @@ function checkWaitView(detail) {
   const waits = checkWaits(detail);
   const silent = serviceSilent(detail);
   const limit = waits ? (silent ? CHECK_SILENT_LIMIT_TEXT : CHECK_LIMIT_TEXT) : silent ? CHECK_LOST_LIMIT_TEXT : '';
-  const words = [silent ? (waits ? PAUSED_TEXT : SERVICE_WAIT_TEXT) : waits ? CHECK_QUEUED_TEXT : '', limit].filter(Boolean);
+  const words = [silent ? (waits ? PAUSED_TEXT : SERVICE_WAIT_TEXT) : waits ? CHECK_QUEUED_TEXT : '', limit].filter(Boolean)
+    .map(each => checkWords(detail?.review, each));
   return words.length ? `<p class="note" id="checkWaits">${escapeHtml(words.join(' '))}</p>` : '';
 }
 
@@ -2080,8 +2121,8 @@ function noteView(shell, detail, page_) {
       + `<ul>${items(review.items).map(item => itemView(item, page_.editing, writeAgainButtons(shell, detail))).join('')}</ul></section>` : '')
     + factsView(review, page_.editing)
     + beforeSignView(review, count)
-    + (check === 'checking' ? `<p class="checking" id="lineCheck" role="status">${escapeHtml(CHECKING_TEXT)}</p>` + checkWaitView(detail)
-      : check === 'needed' && count.signable ? `<p class="note" id="lineCheck">${escapeHtml(CHECK_NOTE_TEXT)}</p>` : '')
+    + (check === 'checking' ? `<p class="checking" id="lineCheck" role="status">${escapeHtml(checkWords(review, CHECKING_TEXT))}</p>` + checkWaitView(detail)
+      : check === 'needed' && count.signable ? `<p class="note" id="lineCheck">${escapeHtml(checkWords(review, CHECK_NOTE_TEXT))}</p>` : '')
     + '<p class="form-error" id="noteError" role="alert" hidden></p>'
     // D619 (5): while the check is out he may go to his dictations (as the status screens offer it), and nothing waits on him
     + `<div class="actions">${check === 'checking' ? '<button type="button" class="button" data-action="list">Your dictations</button>' : ''}`
@@ -3368,7 +3409,7 @@ function showNote(detail) {
   page.checkSaid = null;
   const asked = page.lineCheck;
   page.lineCheck = null;
-  if (asked && asked.nav === page.nav && asked.id === detail.id && check === 'needed') showError('noteError', CHECK_ENDED_TEXT);
+  if (asked && asked.nav === page.nav && asked.id === detail.id && check === 'needed') showError('noteError', checkWords(detail.review, CHECK_ENDED_TEXT));
   // D619 (3): the Sign box opens only as the result of his own Sign press - still pending (no act of his since: onClick
   // cancels it), over the very drawing it was pressed on, with nothing else open or pending: no box open (Discard's, the
   // Sign box itself, the idle warning: each read from the box itself, which Escape closes without a click - the attack's
@@ -3391,7 +3432,7 @@ async function noteAct(op, { fromBox = false } = {}) {
     return;
   }
   if (lineCheckOf(page.dictation?.review) === 'checking') {  // D609: read only while the check is out, and said
-    showError('noteError', CHECKING_TEXT);
+    showError('noteError', checkWords(page.dictation?.review, CHECKING_TEXT));
     return;
   }
   // an act in flight: Sign waits for its answer AND its redraw (ID-1, PAGE-2; SG-1: a box still drawn meanwhile - its
@@ -3468,6 +3509,11 @@ function editingStill(editing, review) {
   if (target.kind === 'sentence' || target.kind === 'typed') {
     const line = lineIndexOf(review, entry => (target.kind === 'sentence'
       ? lineSentences(entry).some(sentence => sentence.id === target.sentence) : text(entry.field) && entry.field === target.field));
+    return line >= 0 ? Object.assign(editing, { line }) : null;
+  }
+  if (target.kind === 'cell') {  // D792's Type it: its row still drawn, the cell still empty
+    const line = lineIndexOf(review, entry => entry.kind === 'row' && entry.item === target.item
+      && items(entry.cells).some(cell => cell.column === target.column && !text(cell.text)));
     return line >= 0 ? Object.assign(editing, { line }) : null;
   }
   if (target.kind === 'item') return items(review?.items).some(item => item.id === target.item) ? editing : null;
@@ -3584,7 +3630,7 @@ async function signNote() {
   // D609: Sign's first step - the lines he chose by one click are checked against his dictation; its end opens the box
   const check = lineCheckOf(review);
   if (check === 'checking') {
-    showError('noteError', CHECKING_TEXT);
+    showError('noteError', checkWords(page.dictation?.review, CHECKING_TEXT));
     return;
   }
   if (check === 'needed') {
@@ -3895,6 +3941,13 @@ function onClick(event) {
     if (action === 'delete-sentence') noteAct({ op: 'delete', sentence });
     // the box starts from the sentence's own words, never its line's (a number, or the line's other sentences)
     else if (index >= 0) startLineEdit(index, text(lineSentence(review, sentence)?.text), { kind: 'sentence', sentence });
+  } else if (action === 'type-cell') {
+    // D792 (B1's second repair): Type it in an empty cell of a row - a box in that cell, sent by Save as lane N's type_cell
+    const item = text(data.item);
+    const column = text(data.column);
+    const index = lineIndexOf(review, line => line.kind === 'row' && line.item === item
+      && items(line.cells).some(cell => cell.column === column && !text(cell.text)));
+    if (index >= 0) startLineEdit(index, '', { kind: 'cell', item, column });
   } else if (action === 'delete-row') {
     if (!rowHeld(review, data.item) && noteLines(review).some(line => line.kind === 'row' && line.item === data.item)) {
       noteAct({ op: 'delete_item', item: data.item });
@@ -3907,6 +3960,7 @@ function onClick(event) {
     const target = page.editing?.target;
     if (!box || !target) return;
     if (target.kind === 'sentence') noteAct({ op: 'edit', sentence: target.sentence, text: box.value }, { fromBox: true });
+    else if (target.kind === 'cell') noteAct({ op: 'type_cell', item: target.item, column: target.column, text: box.value }, { fromBox: true });
     else if (target.kind === 'typed') noteAct({ op: 'field', field: target.field, value: box.value }, { fromBox: true });
     else if (target.kind === 'item') {
       const op = itemAct(items(review?.items).find(entry => entry.id === target.item), target.choice, box.value);
@@ -4079,6 +4133,8 @@ if (typeof module === 'object' && module.exports) {
     rowText, drawnLines, tableView, noteLinesView, cellPlace, lineSentences, rowHeld,
     // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4): Auto on the page
     AUTO, STATE_LABELS, typeChosen, typeView, chooseView, chooseType,
+    // B1's repair (REPAIR-B1.md): D784's words for a table note
+    checkWords, CHECK_ROWS,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

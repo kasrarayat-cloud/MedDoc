@@ -592,11 +592,17 @@ class TheTableTextFormIsReadWithItsTemplateTests(TableAnswerCase):
                 self.assertEqual(draft.answer, note_schema.read_answer(json.dumps(answer)))
 
 
+def job_error(job) -> str:
+    job.refresh_from_db()
+    return job.error
+
+
 class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
     """Lane B's T9 offers vein.duplex at 3: a write still waiting in version 2 - the dictation's own job, or D700's
-    write again of an EMPTY answer queued before the switch - fails `unavailable` and sends nothing (the stage writes
-    only in the current version), until Try again (Write it again in its own type, the page's button) moves the
-    dictation to version 3, where it is written with its tables."""
+    write again of an EMPTY answer queued before the switch - fails `retired` (IDEN-4 of B1's refutation: never
+    `unavailable`, whose page sentence says "try again later") and sends nothing (the stage writes only in the current
+    version), until Try again (Write it again in its own type, the page's button) moves the dictation to version 3,
+    where it is written with its tables."""
 
     def try_again(self, dictation, writer):
         """The doctor's Try again, as the page sends it, and its job run by lane W's loop: the request it sent."""
@@ -619,11 +625,15 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
         writer = FakeWriter(dictation, [written(tables.table_answer())])
         self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
-        self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.UNAVAILABLE))
-        self.assertEqual((writer.counts, writer.sends, self.note_runs(dictation), self.drafts(dictation)),
-                         ([], [], [], []))
+        self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.RETIRED))
+        self.assertEqual(job_error(job), stage.ERRORS[stage.RETIRED])
+        # CHECK-1 (the lead's D792 (4)): Try again's own request - version 3's - counted (free) to judge the ceiling now;
+        # nothing reserved or sent
+        self.assertEqual((len(writer.counts), writer.sends, self.note_runs(dictation), self.drafts(dictation)),
+                         (1, [], [], []))
         request = self.try_again(dictation, writer)
-        self.assertEqual(request.template_ref, 'vein.duplex@3')
+        self.assertEqual((request.template_ref, request.sha256), ('vein.duplex@3', writer.counts[0]),
+                         'the request counted is the one Try again sends')
 
     def test_a_write_again_queued_in_version_2_before_the_switch_fails_unavailable_until_try_again(self):
         two = library.load('vein.duplex', 2)
@@ -637,9 +647,128 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         self.assertEqual((again.params['template_version'], len(writer.sends)), (2, 1))
         self.assertEqual(self.loop(writer, again), dm.DictationJob.FAILED)  # the switch made: nothing sent in 2
         self.assertEqual((self.state(dictation), len(writer.sends), self.drafts(dictation)),
-                         ((dm.Dictation.FAILED, stage.UNAVAILABLE), 1, []))
+                         ((dm.Dictation.FAILED, stage.RETIRED), 1, []))
         request = self.try_again(dictation, writer)
         self.assertEqual((request.template_ref, form(request)), ('vein.duplex@3', 'json_schema'))  # his: a first form
+
+    def test_retired_is_said_only_where_its_words_are_true_else_the_write_fails_as_before(self):
+        """The repair's own suite run on c1e964359 found `retired` said where its words are false (tests.test_dictation_
+        stage, tests.test_dictation_template_doors: a job naming an old version of ANOTHER type). Its page sentence says
+        the dictation's own note type was updated and Try again (which writes the dictation's own type at the library's
+        current version) writes the note in the new version now. Where any part of that is not so, the write fails
+        `unavailable`, as B1's stage did, and sends nothing."""
+        two = library.load('vein.duplex', 2)
+        back = {slug: tuple((template_id, 2 if template_id == 'vein.duplex' else version)
+                            for template_id, version in pairs) for slug, pairs in library.OFFERED.items()}
+        real_load = library.load
+
+        def three_unreadable(template_id, version):
+            if (template_id, version) == ('vein.duplex', 3):
+                raise library.TemplateUnavailable('synthetic: the current version cannot be read')
+            return real_load(template_id, version)
+
+        def another_type(dictation, job):  # vein.consultation@1: an old version of a type the practice is offered
+            dm.DictationJob.objects.filter(pk=job.pk).update(
+                params={'template_id': 'vein.consultation', 'template_version': 1})
+            job.refresh_from_db()
+
+        def unknown_send(dictation, job):
+            ds.speech_run(dictation, state=dm.DictationRun.UNKNOWN, now=NOW)
+
+        def send_in_flight(dictation, job):
+            dm.DictationRun.objects.create(dictation=dictation, purpose=dm.DictationRun.WRITE_NOTE,
+                                           account=dm.DictationRun.ANTHROPIC, state=dm.DictationRun.SENDING)
+
+        def hold(dictation, job):
+            dm.DictationHold.objects.create(account=dm.DictationRun.ANTHROPIC, reason='auth',
+                                            run=ds.speech_run(dictation, now=NOW))
+
+        self.assertEqual(library.current('vein.consultation'), ('vein.consultation', 2))
+        cases = (  # (what is so, the version the dictation and its job wait in, the library then, what stands)
+            ('the job names another type than the dictation: Try again writes its own', two, None, another_type),
+            ('the library went back from the version: no newer one', self.template,
+             lambda: mock.patch.dict(library.OFFERED, back), None),
+            ('the current version cannot be read: Try again is refused', two,
+             lambda: mock.patch.object(library, 'load', side_effect=three_unreadable), None),
+            ('an unknown send of the dictation stands: Try again is refused', two, None, unknown_send),
+            ('another send of the dictation is in flight: Try again is refused', two, None, send_in_flight),
+            ('a hold stands: the new version would not be written now', two, None, hold))  # global: the last case
+        for name, template, library_then, stands in cases:
+            with self.subTest(name):
+                dictation, _transcript, job = self.table_dictation(template=template)
+                if stands is not None:
+                    stands(dictation, job)
+                writer = FakeWriter(dictation, [written(tables.table_answer())])
+                with library_then() if library_then is not None else mock.patch.dict({}):
+                    self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
+                self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.UNAVAILABLE))
+                self.assertEqual(job_error(job), stage.ERRORS[stage.UNAVAILABLE])
+                self.assertEqual((writer.counts, writer.sends, self.drafts(dictation)), ([], [], []))
+
+
+class RetiredIsSaidOnlyWhereTryAgainWritesNowTests(TheRetiredVersionWaitsForTryAgainTests):
+    """CHECK-1 of B1's second refutation (the lead's D792 (4)): `retired` says Try again writes the note in the new
+    version NOW, and on ad0b752ad it was said where Try again's own write then failed - at the ceiling (one more send's
+    worst case past it), at the live gate, or because its request could not be built. Now it is said only where steps 6
+    to 8 of Try again's job hold for the request it would send (counted free as step 7 counts one; nothing reserved or
+    sent); else the plain words, `unavailable`, as B1 said. Made-up words; FakeWriter, no provider call."""
+    test_a_write_in_version_2_fails_unavailable_sends_nothing_and_try_again_writes_it_in_3 = None
+    test_a_write_again_queued_in_version_2_before_the_switch_fails_unavailable_until_try_again = None
+    test_retired_is_said_only_where_its_words_are_true_else_the_write_fails_as_before = None
+
+    def spent(self, dictation, usd):
+        """The dictation's spend so far set to ``usd``: one speech run of its priced at that cost."""
+        speech = ds.speech_run(dictation, now=NOW)
+        dm.DictationRun.objects.filter(pk=speech.pk).update(cost_units=int(Decimal(usd) * UNITS))
+
+    def test_retired_only_where_try_again_writes_now_the_ceiling_the_live_gate_and_its_request_included(self):
+        ceiling = Decimal(settings.DICTATION_CEILING_USD)
+        worst, least = note_request.worst_case_usd(5_000), note_request.worst_case_usd(1)
+        self.assertTrue(least + Decimal('1.69') <= ceiling < worst + Decimal('1.69'),
+                        'only the count tells: the least worst case fits, the counted one does not')
+
+        real_for_draft = note_request.for_draft
+
+        def refuse_three(dictation, transcript, template):
+            if template.version == 3:
+                raise note_request.RequestRefused('synthetic: version 3\'s request cannot be built')
+            return real_for_draft(dictation, transcript, template)
+
+        class NoCount(FakeWriter):
+            def count_input_tokens(self, request):
+                super().count_input_tokens(request)
+                return None
+        cases = (  # (what holds now, the spend, the settings then, the patch then, the writer, words, then Try again)
+            ('one more send fits the ceiling only at the least worst case: its count says it does not', '1.69', {}, None,
+             FakeWriter, stage.UNAVAILABLE, stage.CEILING),
+            ('the live gate refuses (no owner\'s go named)', '0', {'NOTE_AUTHORIZATION_REF': ''}, None, FakeWriter,
+             stage.UNAVAILABLE, stage.UNAVAILABLE),
+            ('the request Try again would send cannot be built', '0', {},
+             lambda: mock.patch.object(note_request, 'for_draft', side_effect=refuse_three), FakeWriter,
+             stage.UNAVAILABLE, stage.UNAVAILABLE),
+            ('its count does not come back', '0', {}, None, NoCount, stage.UNAVAILABLE, stage.BUSY),
+            ('the control: room under the ceiling', '1.60', {}, None, FakeWriter, stage.RETIRED, ''),
+        )
+        for name, usd, overrides, patched, made, said, then in cases:
+            with self.subTest(name):
+                dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
+                self.spent(dictation, usd)
+                writer = made(dictation, [written(tables.table_answer())])
+                with override_settings(**overrides), (patched() if patched is not None else mock.patch.dict({})):
+                    self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
+                    self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, said))
+                    self.assertEqual(job_error(job), stage.ERRORS[said])
+                    self.assertEqual((writer.sends, self.note_runs(dictation), self.drafts(dictation)), ([], [], []))
+                    response = self.write_again('vein.duplex', dictation)  # the page's Try again, pressed
+                    self.assertEqual(response.status_code, 200, response.content[:300])
+                    [queued] = self.queued(dictation)
+                    end = self.loop(writer, queued)
+                if said == stage.RETIRED:  # the words were true: Try again wrote the note at once
+                    self.assertEqual((end, self.state(dictation)), (dm.DictationJob.SUCCEEDED, (dm.Dictation.REVIEW, '')))
+                    self.assertEqual(len(writer.sends), 1)
+                else:  # and where they would have been false, Try again meets what the words did not promise
+                    self.assertEqual((end, self.state(dictation), writer.sends), (dm.DictationJob.FAILED,
+                                                                                   (dm.Dictation.FAILED, then), []))
 
 
 class TheGuidesSayTheFormTests(SimpleTestCase):
