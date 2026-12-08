@@ -26,7 +26,9 @@ import uuid
 from datetime import timedelta
 from unittest import mock
 
+from django.conf import settings
 from django.db import connections
+from django.db.models import F
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -203,7 +205,8 @@ class CardWorkTests(Case):
         self.assertEqual(self.confirm(id=str(again.pk), read_again=True, seen=self.shown(again))['outcome'], 'reading')
         self.assertEqual(self.running_names(), [], 'what the person asked of two documents made their batch run')
         stopped = self.confirm(batch=str(batch), stop=True)
-        self.assertEqual((stopped['outcome'], stopped.get('reason')), ('refused', 'nothing_to_stop'))
+        # (repair 12, REFUTE-12's R12S-3: the answer says what it did not reach - reason own_work, not nothing_to_stop)
+        self.assertEqual((stopped['outcome'], stopped.get('reason')), ('refused', 'own_work'))
         self.assertTrue(Job.objects.filter(encounter=coded, kind=jobs.CODE, state=Job.QUEUED).exists(),
                         'the batch\'s Stop cancelled coding the person started from its card')
         self.assertTrue(Job.objects.filter(encounter=again, kind=jobs.DATE, state=Job.QUEUED).exists(),
@@ -246,7 +249,7 @@ class LaterRoundTests(Case):
         self.answered_by_the_colleague(coded)
         self.assertEqual(self.listed(), (None, []), 'the colleague\'s round was offered as the person\'s batch going')
         stopped = self.confirm(batch=str(first), stop=True)
-        self.assertEqual((stopped['outcome'], stopped.get('reason')), ('refused', 'nothing_to_stop'))
+        self.assertEqual((stopped['outcome'], stopped.get('reason')), ('refused', 'own_work'))  # (repair 12: R12S-3)
         self.assertEqual(list(Round.objects.filter(encounter=coded).order_by('number').values_list('number', 'state')),
                          [(1, Round.DONE), (2, Round.QUEUED)], 'the batch\'s Stop cancelled the colleague\'s round')
         self.assertTrue(Job.objects.filter(encounter=coded, kind=jobs.CODE, state=Job.QUEUED).exists())
@@ -301,6 +304,12 @@ class HoldReleaseTests(Case):
         jobs.release_holds(user=self.reviewer, note='synthetic: the spend limit was raised')
         maintenance.bulk_sweep()  # the worker's next tick
 
+    def left(self, batch, bounds):
+        """Every file of ``batch`` stored ``bounds`` times the release's bound earlier (repair 12, REFUTE-12's R12S-1: a
+        newer batch may still be sent until no file of it has been stored for bulk.SENDING_SECONDS)."""
+        Encounter.objects.filter(**{f'user_values__{bulk.BATCH_KEY}': str(batch)}).update(
+            created_at=F('created_at') - timedelta(seconds=bounds * settings.SESSION_IDLE_MEMBER_SECONDS))
+
     def test_r11s_1_p7_a_hold_s_release_never_cuts_the_batch_being_uploaded(self):
         first, second = self.name(uuid.uuid4(), 'FIRST'), self.name(uuid.uuid4(), 'SECOND')
         earlier = self.held(first, 2, 'FIRST')
@@ -313,8 +322,12 @@ class HoldReleaseTests(Case):
         self.assertEqual(self.running_names(), ['SECOND'])
         self.assertEqual(self.send(plain('SECOND 3'), second).status_code, 201,
                          'the release cut the batch the person was uploading')
-        # once SECOND has finished, the next tick reads FIRST again
+        # once SECOND has finished - and, since it may still be sent, been left (repair 12, REFUTE-12's R12S-1) - the next
+        # tick reads FIRST again
         self.run_queued()
+        maintenance.bulk_sweep()
+        self.assertEqual(self.reading(earlier), [False, False], 'FIRST read while SECOND may still be sent')
+        self.left(first, 3), self.left(second, 1.1)
         maintenance.bulk_sweep()
         self.assertEqual(self.reading(earlier), [True, True])
         self.assertEqual(self.running_names(), ['FIRST'])
@@ -322,6 +335,8 @@ class HoldReleaseTests(Case):
     def test_r10s_3_a_person_s_held_batches_are_read_again_one_at_a_time_the_newest_first(self):
         batches = [self.name(uuid.uuid4(), name) for name in ('A', 'B', 'C')]
         held = [self.held(batch, 2, name) for batch, name in zip(batches, 'ABC')]
+        for batch, bounds in zip(batches, (4, 3, 2)):  # each upload left before the release (repair 12: R12S-1)
+            self.left(batch, bounds)
         self.use(not_found_coder())
         self.release()
         self.assertEqual([self.reading(docs) for docs in held], [[False, False], [False, False], [True, True]],

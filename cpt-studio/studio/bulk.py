@@ -39,9 +39,11 @@ superseding the default told under D555) - at most settings.BULK_FILES_PER_BATCH
 by the one setting), and one batch at a time a person until it finishes: any file of a batch is refused while another
 batch of theirs, in any practice, still has its own work running (running: read in intake under the person's account
 lock, whatever the files carry - REFUTE-10's R10S-2, REFUTE-11's R11S-4) - while a single upload keeps D8's 30 per 10
-minutes. The batch's own work - its date reads, and its documents' first rounds - waits in the queue up to
-BULK_QUEUE_DEADLINE, behind a practice's other work (studio.jobs.claim_next: REFUTE-2's Q1); what a person asks of one
-document since - from its card, a later round, a Resume - is that document's own (CARD_KEY; the lead's D652 (2)).
+minutes. A batch held for a paused reading is read again in its turn once reading resumes: while no other batch of its
+person's runs, and no newer one of theirs may still be sent (read_held_again, sending: REFUTE-12's R12S-1). The
+batch's own work - its date reads, and its documents' first rounds - waits in the queue up to BULK_QUEUE_DEADLINE,
+behind a practice's other work (studio.jobs.claim_next: REFUTE-2's Q1); what a person asks of one document since -
+from its card, a later round, a Resume - is that document's own (CARD_KEY; the lead's D652 (2)).
 
 A person's acts (confirm): a date for a document in NEEDS_DATE (settled, source 'person', round 1 started under the
 guard), or leaving it out (LEFT_OUT: never coded; its LEFT_OUT_EVENT audit row ends its billing hold - billing holds a
@@ -63,7 +65,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, Min, OuterRef, Q
+from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, Max, Min, OuterRef, Q
 from django.db.models.fields.json import KT
 from django.utils import timezone
 
@@ -94,12 +96,13 @@ BLOCKERS = {READING: 'The coding review has not started: the date of service is 
 # a document held for a paused reading (held): read again by itself once reading resumes, and coded if the readings
 # settle it - said so, and its Stop offered (REFUTE-4's R4-MONEY-1: it said coding waited for the person, and nothing
 # could stop it)
-# (read again by itself once reading dates resumes - one batch of its uploader's at a time, read_held_again; the card's
-# Don't code it is its stop: the page offers no other act beside the card, the lead's D652 (1))
-HELD_MESSAGE = ('The date of service of this document is read again by itself once reading dates resumes on this '
-                'installation and no other batch of its uploader\'s is being read or coded, and its coding starts if '
-                'the readings settle it. To keep that from happening, give its date, or choose Don\'t code it, under '
-                'Needs your date.')
+# (read again by itself once reading dates resumes, in its turn - a batch's own file while no other batch of its
+# uploader's runs or may still be sent, the newest batch first; one a person took over from its card at once
+# (read_held_again): REFUTE-12's R12-PAGE-4, the turn true of both; the card's Don't code it is its stop: the page
+# offers no other act beside the card, the lead's D652 (1))
+HELD_MESSAGE = ('The date of service of this document is read again by itself, in its turn, once reading dates resumes '
+                'on this installation, and its coding starts if the readings settle it. To keep that from happening, '
+                'give its date, or choose Don\'t code it, under Needs your date.')
 HELD_BLOCKER = 'The coding review has not started: the date of service waits to be read again.'
 # a file whose date reading the person stopped (REFUTE-7's R7-READS-7)
 # a date the readings settled whose coding could not start (billing refused it, or it did not start): never said not
@@ -192,6 +195,9 @@ ERRORS = {
     # a batch's Stop that reached no file: recorded all the same, so the batch takes no more files (REFUTE-7's R7-READS-3:
     # "Nothing is running to stop." was said of a Stop that ended the batch's uploads)
     'batch_nothing_running': 'Nothing of this batch was being read or coded, and it takes no more files.',
+    # a batch's Stop that reached none of its files while some are read or coded at a person's request on their own
+    # pages (own_work_text; REFUTE-12's R12S-3: the sentence above was said of files coded beside it)
+    'batch_own_work': 'Nothing of this batch was stopped, and it takes no more files.',
     # a batch whose files are all another person's: a Stop is the person's own batch's alone (stop_batch), so it stops
     # nothing of it - said so (REFUTE-8's R8-READS-6: "nothing ... was being read" was said while its files were read)
     'batch_person': 'This batch is another person\'s, so nothing of it was stopped.',
@@ -200,6 +206,11 @@ ERRORS = {
     'batch_role': 'Your role in {practice} no longer lets you stop this file, so nothing more was done.',
 }
 CHANGED_ANSWER = {'outcome': 'refused', 'reason': 'changed', 'error': ERRORS['changed']}  # (R10A-2)
+# the files of a batch its Stop does not reach because a person asked for them on their own pages since - a card's act,
+# a colleague's round, a Resume (the lead's D652 (2)) - and still read or coded: said, with how many, beside what the
+# Stop did (REFUTE-12's R12S-3 and R12-PAGE-2: "Nothing of this batch was being read or coded" was said while they
+# were, and a Stop that stopped others named none of them)
+OWN_WORK_TEXT = '{files} still being read or coded, at a person\'s request on {pages}: stop {each} there.'
 # REFUTE-2's A1: the dates the reads could not settle are a person's to give - an automated account's confirm is refused
 PERSON_CONFIRMS_TEXT = ('A person confirms these dates: they are the ones the readings could not settle. Sign in as '
                         'yourself to confirm them.')
@@ -749,6 +760,11 @@ def stop_batch(batch, user, practices) -> list:
                                                                      active=True).first()
         return members[workspace_id]
     files = list(_reachable(mine).order_by('created_at', 'pk')[:settings.BULK_FILES_PER_BATCH])  # all a batch takes (R5A-5)
+    # its files read or coded at a person's request on their own pages: never this Stop's (D652 (2)), always said
+    own = (mine.filter(Exists(Job.objects.filter(encounter_id=OuterRef('pk'), state__in=(Job.QUEUED, Job.RUNNING))))
+           .exclude(pk__in=[encounter.pk for encounter in files]).count())
+    if not files and own:
+        return [{'batch': str(batch), 'outcome': 'refused', 'reason': 'own_work', 'error': own_work_text(own)}]
     if not files:
         # a Stop that reaches no file is answered for the batch, in the one Stop's words (my own attack on repair 5,
         # R5A-4): nothing of it runs - or what runs of it is in a practice where the person is no longer a member
@@ -768,7 +784,21 @@ def stop_batch(batch, user, practices) -> list:
         if result.get('error') == ERRORS['access']:  # the practice named: the session's may be another
             result = {**result, 'error': ERRORS['batch_role'].format(practice=encounter.workspace.name)}
         out.append({'id': str(encounter.pk), **result})
+    if own:  # beside what it stopped, what it did not reach
+        out.append({'batch': str(batch), 'outcome': 'refused', 'reason': 'own_work',
+                    'error': own_work_text(own, more=True)})
     return out
+
+
+def own_work_text(count, more=False) -> str:
+    """OWN_WORK_TEXT of ``count`` files of a batch whose Stop did not reach them: the whole answer when it reached none
+    of the batch, else - ``more`` - the sentence beside the ones it stopped."""
+    one = count == 1
+    files = (('One more of its files is' if more else 'One of its files is') if one
+             else f'{count} more of its files are' if more else f'{count} of its files are')
+    words = OWN_WORK_TEXT.format(files=files, pages='its own page' if one else 'their own pages',
+                                 each='it' if one else 'each')
+    return words if more else f'{ERRORS["batch_own_work"]} {words}'
 
 
 def record_stop(batch, user) -> None:
@@ -886,7 +916,8 @@ def running(user, besides=None):
     Stop offered), read under the person's account lock (two tabs' files of two batches at once: one taken), after a
     repeat of an attempt and a file the batch already holds are answered (REFUTE-11's R11S-4); the hold's release reads
     it under the same lock (read_held_again); GET /api/bulk tells the page, which takes no file of another batch
-    meanwhile; a Stop that leaves nothing running frees the person at once."""
+    meanwhile; a Stop that leaves nothing running frees the person at once. (The release reads it again for every held
+    file, with sending: REFUTE-12's R12S-2.)"""
     found = [item for item in _batches(user) if besides is None or item['batch'] != str(besides)]
     return found[0] if found else None
 
@@ -1020,14 +1051,18 @@ def checking_ids(ids) -> set:
 def read_held_again(limit: int = 500) -> int:
     """Every bulk document left waiting because a hold stood when its date was read (reason 'hold') read again by
     itself once no hold stands - at every tick of the worker's maintenance (REFUTE-3's R3-DATE-2: one practice's
-    refused read ended every practice's queued date reads for good, and its release read none again) - one batch of a
-    person's at a time (the owner's D636; the lead's D652 (2)): a batch's held files only while no other batch of its
-    uploader's runs, the newest batch first - the one an upload may still be sending, never cut part-way (REFUTE-11's
-    R11S-1: the release read an earlier batch again, and the upload going on was refused file by file; REFUTE-10's
-    R10S-3: every held batch of a person's was read at once) - read under the uploader's account lock, the lock intake
-    reads the rule under, so a batch they start at that moment is refused for this one, or found running here (my own
-    attack on repair 11's release). A file a person took over from its card is its own work, read again at once. How
-    many."""
+    refused read ended every practice's queued date reads for good, and its release read none again) - in its turn,
+    one batch of a person's at a time (the owner's D636; the lead's D652 (2)): a batch's held files only while no other
+    batch of its uploader's runs and no newer one of theirs may still be sent (sending: stopped, full, closed, its
+    person's role ended, or no file of it stored for SENDING_SECONDS - so an upload paused part-way goes on when its
+    person goes on, and one plainly left holds the older batch no longer: REFUTE-12's R12S-1), the newest batch first -
+    the one an upload may still be sending, never cut part-way (REFUTE-11's R11S-1: the release read an earlier batch
+    again, and the upload going on was refused file by file; REFUTE-10's R10S-3: every held batch of a person's was read
+    at once) - the rule read again for every file (REFUTE-12's R12S-2: once a file of a batch was read again, its later
+    files skipped it, and a batch the person started between two of them ran beside it), under the uploader's account
+    lock, the lock intake reads the rule under, so a batch they start at that moment is refused for this one, or found
+    running here (my own attack on repair 11's release). A file a person took over from its card is its own work, read
+    again at once. How many."""
     from . import session_store  # here: the lock intake takes first (its lock order)
 
     if jobs.standing_holds().exists():
@@ -1035,7 +1070,7 @@ def read_held_again(limit: int = 500) -> int:
     found = (Encounter.objects.filter(state=NEEDS_DATE, destroyed_at__isnull=True, workspace__closed_at__isnull=True,
                                       stopped_at__isnull=True, **{f'user_values__{DATE_READ_KEY}__reason': 'hold'})
              .select_related('created_by').order_by('-created_at', '-pk'))
-    queued, behind, reading = 0, set(), set()
+    queued, behind = 0, set()
     for encounter in found[:limit]:
         values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
         mark = ((encounter.created_by_id, str(values.get(BATCH_KEY)))
@@ -1045,16 +1080,53 @@ def read_held_again(limit: int = 500) -> int:
         with transaction.atomic():
             if mark is not None:
                 session_store.lock_accounts([mark[0]])
-                # its uploader's other batch still runs: read again once it has finished (a batch a file of which was
-                # read again here runs now, so no other batch of theirs starts meanwhile)
-                if mark not in reading and running(encounter.created_by, besides=mark[1]) is not None:
+                # its uploader's other batch still runs, or a newer one of theirs may still be sent: read again once it
+                # has finished, or been left - read for every file (R12S-2: a batch started between two files of this
+                # one, the first read and ended at once, ran beside it)
+                if (running(encounter.created_by, besides=mark[1]) is not None
+                        or sending(encounter.created_by, mark[1]) is not None):
                     behind.add(mark)
                     continue
             if read_again(encounter, automatic=True).get('outcome') == 'reading':
                 queued += 1
-                if mark is not None:
-                    reading.add(mark)
     return queued
+
+
+# How long after its last file a batch's page may still be sending it (sending): a member's idle limit, 15 minutes -
+# longer than any wait the page tells its person (nginx's limit, "try again in a few minutes"; its own 3 minutes for
+# an answer), and as long as a session with no act of its person's stays signed in (REFUTE-12's R12S-1)
+SENDING_SECONDS = settings.SESSION_IDLE_MEMBER_SECONDS
+
+
+def sending(user, batch):
+    """``user``'s batch begun after ``batch`` (its first file stored later) whose page may still be sending it - the
+    newest, should more than one be - or None: an older batch's held files are read again only once there is none
+    (read_held_again; REFUTE-12's R12S-1: the release read an older held batch again whenever nothing of its person's
+    ran at that instant, and the newer batch, paused part-way - offline, late, a limit, a session, a file to look at -
+    had its next files refused). What the server records decides it: the page sends a batch's files one after another,
+    each as soon as the one before is answered, and stops only for its person's press - so a batch is no longer being
+    sent once it is full (settings.BULK_FILES_PER_BATCH), stopped (record_stop), in a closed practice or one where its
+    person no longer uploads, or once no file of it has been stored for SENDING_SECONDS: plainly left. A file of it
+    sent after that meets the older batch read again and is refused, naming it (D636)."""
+    mine = (Encounter.objects.filter(created_by_id=getattr(user, 'pk', None), user_values__has_key=BATCH_KEY)
+            .annotate(batch=KT(f'user_values__{BATCH_KEY}')))
+    start = mine.filter(batch=str(batch)).aggregate(start=Min('created_at'))['start']
+    if start is None:
+        return None
+    recent = timezone.now() - timedelta(seconds=SENDING_SECONDS)
+    found = (mine.exclude(batch=str(batch)).values('batch', 'workspace_id').order_by()
+             .annotate(first=Min('created_at'), last=Max('created_at'), files=Count('pk'))
+             .filter(first__gt=start, last__gte=recent, files__lt=settings.BULK_FILES_PER_BATCH).order_by('-first'))
+    for group in found:
+        workspace_id = group['workspace_id']
+        if (batch_id(group['batch']) is None or jobs.practice_closed(workspace_id)
+                or batch_stopped(workspace_id, group['batch'], user)
+                or not models.Membership.objects.filter(
+                    user_id=getattr(user, 'pk', None), workspace_id=workspace_id, active=True,
+                    role__in=(models.Membership.OWNER, models.Membership.REVIEWER)).exists()):
+            continue
+        return group['batch']
+    return None
 
 
 def held(encounter) -> bool:
