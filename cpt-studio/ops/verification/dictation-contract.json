@@ -20,7 +20,7 @@
     "not_json": {"status": 400, "answers": ["Send the request as JSON.", "The request body is not valid JSON.", "The request body must be a JSON object."], "note": "the house's own sentences (studio.api._payload) for a JSON route's body that is not a JSON object"}
   },
   "types": {
-    "state": {"enum": ["recording", "transcribing", "transcribed", "writing", "review", "signed", "failed"]},
+    "state": {"enum": ["recording", "transcribing", "transcribed", "writing", "review", "signed", "failed", "choosing"]},
     "insurance": {"enum": ["medicare", "medicaid", "commercial", "unknown"]},
     "template": {"keys": {"id": "string", "version": "integer"}},
     "times": {"keys": {"started": "string", "signed": "string?", "deletion": "string"}},
@@ -33,7 +33,7 @@
     "transcript_word": {"keys": {"text": "string", "segment": "string", "start_ms": "integer?", "end_ms": "integer?"}},
     "machine_transcript": {"nullable": true, "keys": {"text": "string", "words": "any", "segments": "any", "sha256": "string"}},
     "doctor_transcript": {"nullable": true, "keys": {"text": "string", "words": {"items": {"ref": "transcript_word"}}, "segments": {"items": {"ref": "transcript_segment"}}, "sha256": "string"}},
-    "job": {"nullable": true, "keys": {"kind": {"enum": ["transcribe", "write_note"]}, "state": "string"}},
+    "job": {"nullable": true, "keys": {"kind": {"enum": ["transcribe", "write_note", "pick_type"]}, "state": "string"}},
     "run": {"nullable": true, "keys": {"state": "string", "outcome": "string"}},
     "processing": {"keys": {"job": {"ref": "job"}, "speech_run": {"ref": "run"}, "note_run": {"ref": "run"}, "responding": "boolean?"}},
     "files": {"keys": {"pdf": "boolean", "docx": "boolean"}},
@@ -99,16 +99,17 @@
         "template_version": "integer",
         "typed": "object: the six keys of types.typed, each a string (empty allowed; dates '' or YYYY-MM-DD; insurance one of types.insurance or '' for unknown; at most 200 characters; no NUL or lone surrogate); no other key",
         "synthetic_attestation": "true (the ticked box); anything else is refused",
-        "mic_settings": "optional object of getUserMedia's applied settings: echoCancellation, noiseSuppression, autoGainControl (booleans), sampleRate, channelCount, sampleSize (whole numbers), latency (a number); no other key"
+        "mic_settings": "optional object of getUserMedia's applied settings: echoCancellation, noiseSuppression, autoGainControl (booleans), sampleRate, channelCount, sampleSize (whole numbers), latency (a number); no other key",
+        "auto": "optional: true for an Auto start (lane B's B2, the lead's D777; BUILD-PLAN 4.1), which sends no template_id and no template_version - the note type is read from the confirmed words or chosen by the doctor; any other value is a start by hand; a repeat of an Auto start is the same key, author, mode and typed fields, whatever type it holds since"
       }},
       "answer": {"status": [201, 200], "keys": {"id": "string", "state": {"ref": "state"}}},
       "refusals": [
-        [400, "attestation_required"], [400, "template_required"], [400, "template_unavailable"], [400, "client_key_required"],
+        [400, "attestation_required"], [400, "template_required"], [400, "auto_and_template"], [400, "template_unavailable"], [400, "client_key_required"],
         [409, "client_key_used"], [400, "typed_unreadable"], [400, "date_of_birth_form"], [400, "date_of_service_form"],
         [400, "insurance_choice"], [400, "typed_too_long"], [400, "typed_unstorable"], [400, "mic_unreadable"],
         [409, "name_unset"], [409, "name_not_printable"], [409, "practice_name_not_printable"], [503, "zone_unavailable"]
       ],
-      "writes": "Dictation (state recording) and AuditEvent dictation.started {dictation, template, version}; a refusal writes nothing"
+      "writes": "Dictation (state recording; choose_mode doctor, or for an Auto start choose_mode auto and template '', 0, '') and AuditEvent dictation.started {dictation, template, version} (an Auto start's also auto: true, its template '' and version 0); a refusal writes nothing"
     },
     {
       "name": "list", "method": "GET", "path": "/api/dictations", "view": "dictation.views.dictations", "owner": "A", "contract": true, "read": "dictation.list",
@@ -120,6 +121,7 @@
       "name": "detail", "method": "GET", "path": "/api/dictations/<id>", "view": "dictation.views.detail", "owner": "A", "contract": true, "read": "dictation.detail",
       "answer": {"status": [200], "keys": {
         "id": "string", "state": {"ref": "state"}, "failure_kind": "string", "client_key": "string", "template": {"ref": "template"},
+        "choose_mode": {"enum": ["doctor", "auto"]}, "offered_types": {"items": "string"},
         "typed_as_started": {"ref": "typed"}, "times": {"ref": "times"}, "segments": {"items": {"ref": "segment_row"}},
         "audio": {"ref": "audio"},
         "transcript": {"keys": {"machine": {"ref": "machine_transcript"}, "doctor": {"ref": "doctor_transcript"}, "machine_sha256": "string?"}},
@@ -133,6 +135,8 @@
       "client_key": "the start's key (the client_key the page's start sent), which every segment and Finish names again in X-Dictation-Start (PAGE-1)",
       "coding_waits": "FAIL-1 (laneINT2/REVIEW-REPAIR-1.md; the owner's told default, D551): true for a signed note whose hand-off to coding waits because its practice's uploads were paused when it was signed (coded_document is then null); the dictation loop's tick hands it off once they start again, charged like an upload. Never true for a letter (D562: a template whose goes_to_coding is false is signed and printed and never coded; laneINT2/MERGE-TEMPLATES.md). True too for a coded note whose doctor is no longer a member who may dictate while his practice has no active owner (D584): it is handed off under the practice's longest-standing active owner as soon as it has one, the original signer recorded beside the requester",
       "processing": "the latest DictationJob's kind and state, the latest speech and note runs' state and outcome (lane W's words), and whether the dictation loop beat within studio.jobs.WORKER_SILENT_SECONDS (null: never beat)",
+      "choose_mode": "lane B's B2 (Auto mode, the lead's D777): doctor - he chose the note type at the start - or auto - started with no type (template id '', version 0 until a type is stored), its type read from his confirmed words by two reads that must agree (pick_type jobs; the dictation is writing throughout them), or chosen by him while the dictation is choosing (\"Choose the note type\": POST choose-type)",
+      "offered_types": "the ids of the note types the reads named for him to see first while the dictation is choosing (the latest pick_type job's record, those his practice is still offered, in order); [] in every other state and when they named none",
       "records": "one AccessRecord dictation.detail before the answer, naming the dictation in filters - at most one a minute per sign-in and dictation, polled (X-CPT-Poll: 1) or not: a read within READ_AUDIT_DETAIL_DEDUPE_SECONDS of this sign-in's last served row for it, on the same UTC day, writes none"
     },
     {
@@ -170,7 +174,7 @@
       "stored": "canonical_text(text) (CRLF and CR to LF, NFC; text the database cannot store is refused, never changed) as TranscriptVersion kind doctor, segmented by segments@1 (see detail), sha256 of its canonical JSON {kind, segments, text, words} (sort_keys, no spaces, UTF-8)",
       "repeat": "the same words confirmed again answer the stored version (200, job null)",
       "refusals": [[400, "transcript_unreadable"], [400, "words_required"], [400, "words_unstorable"], [400, "words_too_long"], [400, "words_line_break"], [400, "plays_unreadable"], [409, "words_not_ready"], [409, "words_changed"], [409, "words_already_confirmed"]],
-      "writes": "TranscriptVersion (doctor), one DictationJob write_note (queued; params {template_id, template_version}), Dictation state writing and last_change_at, AuditEvent dictation.transcript_confirmed {dictation, transcript, words, words_changed, plays, segments}"
+      "writes": "TranscriptVersion (doctor), one DictationJob write_note (queued; params {template_id, template_version}) - for an Auto dictation with no type yet (lane B's B2) one DictationJob pick_type instead (queued; params {}: the read of its type, dictation.note.pick) - Dictation state writing and last_change_at, AuditEvent dictation.transcript_confirmed {dictation, transcript, words, words_changed, plays, segments}"
     },
     {
       "name": "transcribe_again", "method": "POST", "path": "/api/dictations/<id>/transcribe-again", "view": "dictation.views.transcribe_again", "owner": "A", "contract": true,
@@ -178,6 +182,13 @@
       "answer": {"status": [200], "keys": {"id": "string", "state": {"ref": "state"}, "job": "integer"}},
       "refusals": [[400, "transcribe_again_not_now"], [409, "transcribe_again_not_now"], [409, "transcribe_again_operator"], [409, "transcribe_again_held"]],
       "writes": "FAIL-5 (laneINT2/REVIEW-REPAIR-1.md; SPEC 3.4: busy is offered to the doctor as Try again, a new run): for a failed dictation with no transcript whose failure_kind is busy, failed, unknown, reconcile, hold or unavailable, under its lock, with no job queued or running and no run reserved or sending: one DictationJob transcribe (queued), Dictation state transcribing, failure_kind '' and last_change_at, AuditEvent dictation.transcribe_again {dictation, job}; refused, writing nothing, while an unknown run waits for an operator or a speech hold stands. Lane W's stage reuses a paid answer of the same request, never resent (FAIL-6)"
+    },
+    {
+      "name": "choose_type", "method": "POST", "path": "/api/dictations/<id>/choose-type", "view": "dictation.views.choose_type", "owner": "A", "contract": true,
+      "request": {"content_type": "application/json", "keys": {"template": "string: the id of a note type the practice is offered now (the page shell's templates), exactly; the server takes the version it is offered"}},
+      "answer": {"status": [200], "keys": {"id": "string", "state": {"ref": "state"}, "job": "integer"}},
+      "refusals": [[400, "type_unreadable"], [400, "template_unavailable"], [409, "type_not_now"], [409, "transcribe_again_operator"]],
+      "writes": "lane B's B2 (Auto mode, the lead's D777; BUILD-PLAN 4.1): the doctor's choice of the note type of his Auto dictation waiting at \"Choose the note type\" (state choosing: choose_mode auto, no type stored, its words confirmed), whether the reads named it or not: under its lock, with no run of it reserved or sending (else type_not_now) and none whose outcome is unknown and not reconciled (DS-D-12: transcribe_again_operator), the type stored (template id, its offered version and sha256), Dictation state writing and failure_kind '', one DictationJob write_note (queued; params {template_id, template_version}; his), AuditEvent dictation.type_chosen {dictation, job, template, version, named: whether the reads named it}; refused, writing nothing, for any other body, a type the practice is not offered and any other state"
     },
     {"name": "note", "method": "POST", "path": "/api/dictations/<id>/note", "view": "dictation.views_note.note_edit", "owner": "N", "contract": true, "shape": "lane N's (ids and counts only)",
       "request": {"content_type": "application/json", "keys": {
@@ -233,6 +244,9 @@
     "attestation_required": "Confirm that the dictation is synthetic and contains no real patient information.",
     "template_required": "Choose the note type before you dictate.",
     "template_unavailable": "That note type is not available. Choose another.",
+    "auto_and_template": "Choose Auto or one note type, not both. Reload the page and start again.",
+    "type_unreadable": "The note type could not be read. Reload the page and choose it again.",
+    "type_not_now": "The note type cannot be chosen now. Reload the page.",
     "client_key_required": "The dictation key must be a UUID.",
     "client_key_used": "This dictation key was already used for another dictation. Reload the page and start again.",
     "typed_unreadable": "The visit details could not be read. Reload the page and try again.",
@@ -305,9 +319,10 @@
     "dictation.file": "GET /api/dictations/<id>/files/pdf and .../docx"
   },
   "audit_events": {
-    "dictation.started": {"writer": "A", "data": ["dictation", "template", "version"]},
+    "dictation.started": {"writer": "A", "data": ["dictation", "template", "version", "auto"]},
     "dictation.finished": {"writer": "A", "data": ["dictation", "count", "bytes", "segments_sha256"]},
     "dictation.transcript_confirmed": {"writer": "A", "data": ["dictation", "transcript", "words", "words_changed", "plays", "segments"]},
+    "dictation.type_chosen": {"writer": "A", "data": ["dictation", "job", "template", "version", "named"]},
     "dictation.discarded": {"writer": "A", "data": ["dictation"]},
     "dictation.transcribe_again": {"writer": "A", "data": ["dictation", "job"]},
     "dictation.print_name_set": {"writer": "A", "data": ["print_name"]},

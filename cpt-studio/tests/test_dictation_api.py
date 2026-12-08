@@ -14,6 +14,7 @@ import hashlib
 import json
 import secrets
 import struct
+import tempfile
 import uuid
 from pathlib import Path
 from unittest import mock
@@ -800,3 +801,351 @@ class TableGridContractTests(SimpleTestCase):
                 self.assertEqual(sorted(cell), sorted(CONTRACT['types']['review_cell']['keys']))
             self.assertEqual(line['text'],
                              note_document.printed_row((cell['title'], cell['text']) for cell in line['cells']))
+
+
+# --- lane B's B2, step A4: Auto mode's routes (the lead's D777; BUILD-PLAN 4.1, 5.2) ---------------------------------
+
+AUTO_TEXTS = ('Colonoscopy for screening, average risk.', 'The colonoscope was advanced to the cecum.')
+
+
+def auto_dictation(membership, *, state=dm.Dictation.CHOOSING, offered=(), now=None, words=True):
+    """An Auto dictation (lane B's B2) with its words confirmed (unless ``words`` is False) and no note type stored, in
+    ``state``; in `choosing` its read's record names ``offered`` - the types the reads named, ids only - as
+    dictation.note.pick's end leaves it."""
+    from dictation.note import pick
+    made = ds.dictation(membership, state=state, template_id='', template_version=0, now=now)
+    dm.Dictation.objects.filter(pk=made.pk).update(template_sha256='', choose_mode=dm.Dictation.AUTO)
+    text = ' '.join(AUTO_TEXTS)
+    if words:
+        dm.TranscriptVersion.objects.create(dictation=made, kind=dm.TranscriptVersion.DOCTOR, text=text,
+                                            segments=[{'label': f'S{at}', 'text': each, 'start_ms': None,
+                                                       'end_ms': None} for at, each in enumerate(AUTO_TEXTS, 1)],
+                                            sha256=sha(text), created_by=membership.user)
+    if state == dm.Dictation.CHOOSING:
+        dm.DictationJob.objects.create(
+            dictation=made, kind=dm.DictationJob.PICK_TYPE, state=dm.DictationJob.SUCCEEDED, params={},
+            requested_by=membership.user,
+            result={pick.READ: 1, pick.RUN: '', pick.FIRST: offered[0] if offered else '',
+                    pick.SECOND: offered[1] if len(offered) > 1 else '', pick.QUOTE_FOUND: bool(offered),
+                    pick.OUTCOME: pick.CHOOSING, pick.KIND: pick.TWO if len(offered) > 1 else pick.NONE,
+                    pick.OFFERED: list(offered)})
+    made.refresh_from_db()
+    return made
+
+
+class AutoConfirmTests(DictationCase):
+    """Lane B's B2, A4: Confirm of an Auto dictation with no type queues the read of its type (dictation.note.pick's read
+    1: one pick_type job, his, params {}), never a note in no type; the dictation is `writing` throughout its reads (the
+    page says "Writing the note"); a dictation whose type is stored - every one started by hand - queues its note as
+    before (TranscriptTests, unchanged). Fails first on cf5e8154f: Confirm queues write_note with template ''."""
+
+    def setUp(self):
+        super().setUp()
+        self.dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING, template_id='',
+                                      template_version=0)
+        dm.Dictation.objects.filter(pk=self.dictation.pk).update(template_sha256='', choose_mode=dm.Dictation.AUTO)
+        self.machine = machine_transcript(self.dictation, ' '.join(AUTO_TEXTS))
+
+    def confirm(self, dictation=None, machine=None):
+        dictation, machine = dictation or self.dictation, machine or self.machine
+        return self.post_json(f'/api/dictations/{dictation.pk}/transcript',
+                              {'text': ' '.join(AUTO_TEXTS), 'machine_sha256': machine.sha256, 'plays': 1})
+
+    def test_confirming_an_auto_dictations_words_queues_the_read_of_its_type_never_its_note(self):
+        response = self.confirm()
+        self.assertEqual(response.status_code, 201, response.content)
+        body = response.json()
+        self.assertEqual(answer_problems(body, 'transcript'), [])
+        job = dm.DictationJob.objects.get(pk=body['job'])
+        self.assertEqual((job.kind, job.state, job.params, job.requested_by_id),
+                         (dm.DictationJob.PICK_TYPE, dm.DictationJob.QUEUED, {}, self.user.pk))
+        self.assertFalse(dm.DictationJob.objects.filter(kind=dm.DictationJob.WRITE_NOTE).exists(), 'no note in no type')
+        dictation = dm.Dictation.objects.get(pk=self.dictation.pk)
+        self.assertEqual((dictation.state, dictation.template_id, dictation.template_version, dictation.template_sha256,
+                          dictation.choose_mode), (dm.Dictation.WRITING, '', 0, '', dm.Dictation.AUTO))
+        event = models.AuditEvent.objects.get(event='dictation.transcript_confirmed')
+        self.assertEqual(set(event.data), {'dictation', 'transcript', 'words', 'words_changed', 'plays', 'segments'})
+        # the same words again answer the stored version and queue nothing more
+        again = self.confirm()
+        self.assertEqual((again.status_code, again.json()['job']), (200, None))
+        self.assertEqual(dm.DictationJob.objects.count(), 1)
+        # while its type is read the detail says `writing`, its job the read, its mode auto, and offers nothing yet
+        detail = self.client.get(f'/api/dictations/{self.dictation.pk}').json()
+        self.assertEqual(answer_problems(detail, 'detail'), [])
+        self.assertEqual((detail['state'], detail['processing']['job'], detail['choose_mode'], detail['offered_types']),
+                         ('writing', {'kind': 'pick_type', 'state': 'queued'}, 'auto', []))
+
+    def test_an_auto_dictation_whose_type_is_stored_queues_its_note_in_that_type(self):
+        dm.Dictation.objects.filter(pk=self.dictation.pk).update(template_id=COLONOSCOPY['id'], template_version=1,
+                                                                 template_sha256=COLONOSCOPY['sha256'])
+        response = self.confirm()
+        self.assertEqual(response.status_code, 201, response.content)
+        job = dm.DictationJob.objects.get(pk=response.json()['job'])
+        self.assertEqual((job.kind, job.params), (dm.DictationJob.WRITE_NOTE,
+                                                  {'template_id': COLONOSCOPY['id'], 'template_version': 1}))
+
+    def test_a_dictation_started_by_hand_still_queues_its_note_and_its_detail_says_so(self):
+        by_hand = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
+        machine = machine_transcript(by_hand, ' '.join(AUTO_TEXTS))
+        response = self.confirm(by_hand, machine)
+        job = dm.DictationJob.objects.get(pk=response.json()['job'])
+        self.assertEqual((job.kind, job.params), (dm.DictationJob.WRITE_NOTE,
+                                                  {'template_id': 'gi.colonoscopy', 'template_version': 1}))
+        detail = self.client.get(f'/api/dictations/{by_hand.pk}').json()
+        self.assertEqual((detail['choose_mode'], detail['offered_types']), ('doctor', []))
+        self.assertEqual(answer_problems(detail, 'detail'), [])
+
+
+class ChooseTypeTests(DictationCase):
+    """Lane B's B2, A4 (BUILD-PLAN 4.1): POST /api/dictations/<id>/choose-type {template} - the doctor's choice of the note
+    type of an Auto dictation waiting at "Choose the note type" (Dictation.CHOOSING), among the types his practice is
+    offered now (the start's rule; lane T's stand-ins here, the real library in tests.test_dictation_template_doors):
+    the type stored (id, offered version, sha256), ONE write_note job queued, his, audited dictation.type_chosen; and the
+    detail names the types the reads named, ids only, for him to see first. Each test names the bad shape it fails on: a
+    choice taken in any other state, a second time, beside a send in flight or an unknown one, of a type not offered or
+    not named exactly, or by another doctor; a choice that queues a note without storing its type. Fails first on
+    cf5e8154f: there is no choose-type route (404)."""
+
+    def setUp(self):
+        super().setUp()
+        self.dictation = auto_dictation(self.membership, offered=(EGD['id'],))
+
+    def choose(self, template, dictation=None, client=None, body=None):
+        dictation = dictation or self.dictation
+        return self.post_json(f'/api/dictations/{dictation.pk}/choose-type',
+                              {'template': template} if body is None else body, client=client)
+
+    def written(self, dictation):
+        found = dm.Dictation.objects.get(pk=dictation.pk)
+        return (found.state, found.failure_kind, found.template_id, found.template_version, found.template_sha256,
+                found.choose_mode)
+
+    def assertNothingWritten(self, dictation, before):
+        self.assertEqual(self.written(dictation), before)
+        self.assertFalse(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE).exists())
+        self.assertFalse(models.AuditEvent.objects.filter(event='dictation.type_chosen').exists())
+
+    def test_his_choice_stores_the_type_and_queues_its_note_once(self):
+        response = self.choose(EGD['id'])
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(answer_problems(body, 'choose_type'), [])
+        job = dm.DictationJob.objects.get(pk=body['job'])
+        self.assertEqual(body, {'id': str(self.dictation.pk), 'state': 'writing', 'job': job.pk})
+        self.assertEqual((job.kind, job.state, job.params, job.requested_by_id),
+                         (dm.DictationJob.WRITE_NOTE, dm.DictationJob.QUEUED,
+                          {'template_id': EGD['id'], 'template_version': 1}, self.user.pk))
+        self.assertEqual(self.written(self.dictation),
+                         (dm.Dictation.WRITING, '', EGD['id'], 1, EGD['sha256'], dm.Dictation.AUTO))
+        event = models.AuditEvent.objects.get(event='dictation.type_chosen')
+        self.assertEqual(event.data, {'dictation': str(self.dictation.pk), 'job': job.pk, 'template': EGD['id'],
+                                      'version': 1, 'named': True})
+        self.assertEqual((event.workspace_id, event.actor_id), (self.ws.pk, self.user.pk))
+        # a second choice, a double click or another tab, finds it writing: refused, nothing more queued
+        self.assertRefusedWith(self.choose(COLONOSCOPY['id']), 409, 'type_not_now')
+        self.assertEqual(dm.DictationJob.objects.filter(kind=dm.DictationJob.WRITE_NOTE).count(), 1)
+        self.assertEqual(self.written(self.dictation)[2], EGD['id'])
+
+    def test_a_type_the_reads_did_not_name_is_his_to_choose_too(self):
+        response = self.choose(COLONOSCOPY['id'])
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.written(self.dictation)[2:5], (COLONOSCOPY['id'], 1, COLONOSCOPY['sha256']))
+        self.assertIs(models.AuditEvent.objects.get(event='dictation.type_chosen').data['named'], False)
+
+    def test_each_refusal_of_the_body_or_the_type_writes_nothing(self):
+        before = self.written(self.dictation)
+        for label, body, status, name in (
+                ('no body', {}, 400, 'type_unreadable'),
+                ('a number', {'template': 7}, 400, 'type_unreadable'),
+                ('empty', {'template': ''}, 400, 'type_unreadable'),
+                ('a key more', {'template': EGD['id'], 'version': 1}, 400, 'type_unreadable'),
+                ('a list', {'template': [EGD['id']]}, 400, 'type_unreadable'),
+                ('a type not offered', {'template': 'gi.flexsig'}, 400, 'template_unavailable'),
+                ('another case', {'template': 'GI.EGD'}, 400, 'template_unavailable'),
+                ('padded', {'template': f' {EGD["id"]}'}, 400, 'template_unavailable')):
+            with self.subTest(case=label):
+                self.assertRefusedWith(self.choose(None, body=body), status, name)
+        with mock.patch('dictation.library.enabled_templates', lambda category: [{'id': EGD['id'], 'version': 1}]):
+            self.assertRefusedWith(self.choose(EGD['id']), 400, 'template_unavailable')  # no sha256: never stored
+        self.assertNothingWritten(self.dictation, before)
+
+    def test_only_an_auto_dictation_waiting_for_his_choice_takes_one(self):
+        cases = {state: auto_dictation(self.membership, state=state) for state in ds.EVERY_STATE}
+        by_hand = auto_dictation(self.membership)  # never made so: a doctor's own mode waiting for his choice
+        dm.Dictation.objects.filter(pk=by_hand.pk).update(choose_mode=dm.Dictation.DOCTOR)
+        cases['by hand'] = by_hand
+        typed_since = auto_dictation(self.membership)
+        dm.Dictation.objects.filter(pk=typed_since.pk).update(template_id=COLONOSCOPY['id'], template_version=1,
+                                                              template_sha256=COLONOSCOPY['sha256'])
+        cases['its type stored'] = typed_since
+        cases['no confirmed words'] = auto_dictation(self.membership, words=False)
+        for label, dictation in cases.items():
+            with self.subTest(dictation=label):
+                before = self.written(dictation)
+                self.assertRefusedWith(self.choose(EGD['id'], dictation=dictation), 409, 'type_not_now')
+                self.assertNothingWritten(dictation, before)
+
+    def test_never_beside_a_send_in_flight_or_past_one_whose_outcome_is_unknown(self):
+        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+            with self.subTest(run=state):
+                dictation = auto_dictation(self.membership, offered=(EGD['id'],))
+                dm.DictationRun.objects.create(dictation=dictation, purpose=dm.DictationRun.PICK_TYPE,
+                                               account=dm.DictationRun.ANTHROPIC, state=state,
+                                               request_sha256=sha(str(uuid.uuid4())))
+                before = self.written(dictation)
+                self.assertRefusedWith(self.choose(EGD['id'], dictation=dictation), 409, 'type_not_now')
+                self.assertNothingWritten(dictation, before)
+        dictation = auto_dictation(self.membership, offered=(EGD['id'],))
+        unknown = dm.DictationRun.objects.create(dictation=dictation, purpose=dm.DictationRun.PICK_TYPE,
+                                                 account=dm.DictationRun.ANTHROPIC, state=dm.DictationRun.UNKNOWN,
+                                                 sent=True, request_sha256=sha(str(uuid.uuid4())))
+        before = self.written(dictation)
+        self.assertRefusedWith(self.choose(EGD['id'], dictation=dictation), 409, 'transcribe_again_operator')
+        self.assertNothingWritten(dictation, before)
+        dm.DictationRun.objects.filter(pk=unknown.pk).update(reconciled_at=unknown.created_at, reconciled_by=ds.OPERATOR)
+        self.assertEqual(self.choose(EGD['id'], dictation=dictation).status_code, 200, 'settled by an operator')
+
+    def test_another_doctors_or_practices_dictation_is_the_missing_ones_404_with_a_refused_row(self):
+        colleague, _ = ds.reviewer(self.ws, name_to_print='Dr Colleague Synthetic')
+        before = self.written(self.dictation)
+        response = self.choose(EGD['id'], client=doctor_client(colleague))
+        self.assertEqual((response.status_code, response.json()), (404, NOT_FOUND))
+        missing = self.post_json(f'/api/dictations/{uuid.uuid4()}/choose-type', {'template': EGD['id']})
+        self.assertEqual((missing.status_code, missing.json()), (404, NOT_FOUND))
+        refused = self.records(outcome=read_audit.REFUSED)
+        self.assertEqual([(row.view, row.actor_id, row.filters.get('route')) for row in refused],
+                         [(read_audit.DICTATION_DETAIL, colleague.pk, 'choose-type')])
+        self.assertNothingWritten(self.dictation, before)
+
+    def test_the_detail_names_the_types_the_reads_named_while_he_chooses_and_only_those_still_offered(self):
+        dictation = auto_dictation(self.membership, offered=(EGD['id'], 'gi.flexsig', COLONOSCOPY['id']))
+        detail = self.client.get(f'/api/dictations/{dictation.pk}').json()
+        self.assertEqual(answer_problems(detail, 'detail'), [])
+        self.assertEqual((detail['state'], detail['choose_mode'], detail['offered_types']),
+                         ('choosing', 'auto', [EGD['id'], COLONOSCOPY['id']]), 'ids only, in order, still offered')
+        self.assertEqual(self.choose(EGD['id'], dictation=dictation).status_code, 200)
+        detail = self.client.get(f'/api/dictations/{dictation.pk}').json()
+        self.assertEqual((detail['state'], detail['offered_types']), ('writing', []), 'chosen: nothing more to offer')
+        none_named = auto_dictation(self.membership)
+        self.assertEqual(self.client.get(f'/api/dictations/{none_named.pk}').json()['offered_types'], [])
+        # a read whose record did not end at his choice offers nothing, whatever it names
+        from dictation.note import pick
+        other_end = auto_dictation(self.membership, offered=(EGD['id'],))
+        job = dm.DictationJob.objects.get(dictation=other_end, kind=dm.DictationJob.PICK_TYPE)
+        dm.DictationJob.objects.filter(pk=job.pk).update(result={**job.result, pick.OUTCOME: pick.WAITS})
+        self.assertEqual(self.client.get(f'/api/dictations/{other_end.pk}').json()['offered_types'], [])
+
+    def test_an_auto_dictation_waiting_for_its_type_or_his_choice_is_discarded_as_today(self):
+        for state in (dm.Dictation.CHOOSING, dm.Dictation.WRITING):
+            with self.subTest(state=state):
+                dictation = auto_dictation(self.membership, state=state)
+                if state == dm.Dictation.WRITING:  # its read queued, not yet sent
+                    dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.PICK_TYPE,
+                                                   requested_by=self.user)
+                response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
+                self.assertEqual((response.status_code, response.json()),
+                                 (200, {'id': str(dictation.pk), 'discarded': True}))
+                self.assertEqual(self.discarded[-1], (dictation.pk, self.user.pk))
+
+
+@override_settings(DICTATION='on', NOTE_MODE='replay', SYNTHETIC_ONLY=True, FILES_ENCRYPTION='off', FILES_KEK_FILE='',
+                   DICTATION_CEILING_USD='3')
+class AutoFlowTests(TestCase):
+    """Lane B's B2, A4 through the real routes, lane T's real library and the dictation loop (dictation.worker), every
+    Fable answer replayed from this test's own folder (no send, nothing billed): an Auto start, its words confirmed,
+    its type read twice (dictation.note.pick, X1's) - `writing` throughout - and then either the agreed type stored and
+    its note queued in it, or the dictation at "Choose the note type", the named types in the detail, his choice
+    stored and its note queued. Fails first on cf5e8154f: the Auto start is refused."""
+
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(NOTE_REPLAY_DIR=folder))
+        self.folder = Path(folder)
+        self.ws = ds.practice('Synthetic Endoscopy Partners')
+        self.user, self.membership = ds.reviewer(self.ws)
+        self.client = doctor_client(self.user)
+
+    def post(self, path, body):
+        return self.client.post(path, json.dumps(body), content_type='application/json')
+
+    def detail(self, dictation):
+        response = self.client.get(f'/api/dictations/{dictation.pk}')
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        answer = response.json()
+        self.assertEqual(answer_problems(answer, 'detail'), [])
+        return answer
+
+    def confirmed(self):
+        """An Auto start through the route, its machine words stored (lane W's), its words confirmed."""
+        started = self.post('/api/dictations', {'client_key': str(uuid.uuid4()), 'auto': True, 'typed': typed(),
+                                                'synthetic_attestation': True})
+        self.assertEqual(started.status_code, 201, started.content)
+        dictation = dm.Dictation.objects.get(pk=started.json()['id'])
+        machine = machine_transcript(dictation, ' '.join(AUTO_TEXTS))
+        confirmed = self.post(f'/api/dictations/{dictation.pk}/transcript',
+                              {'text': ' '.join(AUTO_TEXTS), 'machine_sha256': machine.sha256})
+        self.assertEqual(confirmed.status_code, 201, confirmed.content)
+        return dictation
+
+    def answer(self, dictation, read, first, second=''):
+        """Read ``read``'s replayed answer, stored under the sha256 of the request the pick builds for it."""
+        from dictation.note import pick, stage
+        request, _types = pick.for_pick(dictation, stage.confirmed_transcript(dictation), read)
+        text = json.dumps({'first': first, 'second': second, 'quote': 'Colonoscopy for screening' if first else ''})
+        message = {'id': 'msg_synthetic_pick', 'type': 'message', 'role': 'assistant', 'model': 'claude-fable-5-2',
+                   'content': [{'type': 'text', 'text': text}], 'stop_reason': 'end_turn', 'stop_sequence': None,
+                   'usage': {'input_tokens': 0, 'output_tokens': 0}}
+        (self.folder / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+
+    def run_next(self, kind):
+        from dictation import worker
+        job = worker.claim_next()
+        self.assertIsNotNone(job)
+        self.assertEqual(job.kind, kind)
+        worker.run_job(job)
+        return dm.DictationJob.objects.get(pk=job.pk)
+
+    def test_two_reads_that_agree_store_the_type_and_queue_its_note_writing_throughout(self):
+        from dictation import worker
+        dictation = self.confirmed()
+        self.answer(dictation, 1, 'gi.colonoscopy')
+        self.answer(dictation, 2, 'gi.colonoscopy')
+        self.assertEqual(self.detail(dictation)['processing']['job'], {'kind': 'pick_type', 'state': 'queued'})
+        self.run_next(dm.DictationJob.PICK_TYPE)
+        between = self.detail(dictation)
+        self.assertEqual((between['state'], between['template'], between['processing']['job']),
+                         ('writing', {'id': '', 'version': 0}, {'kind': 'pick_type', 'state': 'queued'}))
+        self.run_next(dm.DictationJob.PICK_TYPE)
+        dictation.refresh_from_db()
+        template = library.load('gi.colonoscopy', 2)
+        self.assertEqual((dictation.state, dictation.template_id, dictation.template_version, dictation.template_sha256,
+                          dictation.choose_mode), ('writing', 'gi.colonoscopy', 2, template.sha256, 'auto'))
+        write = worker.claim_next()
+        self.assertEqual((write.kind, write.params, write.requested_by_id),
+                         ('write_note', {'template_id': 'gi.colonoscopy', 'template_version': 2}, self.user.pk))
+        after = self.detail(dictation)
+        self.assertEqual((after['state'], after['choose_mode'], after['offered_types']), ('writing', 'auto', []))
+
+    def test_reads_that_name_two_types_stop_at_his_choice_and_his_choice_queues_its_note(self):
+        from dictation import worker
+        dictation = self.confirmed()
+        self.answer(dictation, 1, 'gi.colonoscopy', 'general.procedure')
+        self.run_next(dm.DictationJob.PICK_TYPE)
+        waiting = self.detail(dictation)
+        self.assertEqual((waiting['state'], waiting['choose_mode'], waiting['offered_types']),
+                         ('choosing', 'auto', ['gi.colonoscopy', 'general.procedure']))
+        self.assertIsNone(worker.claim_next(), 'nothing runs while he chooses')
+        response = self.post(f'/api/dictations/{dictation.pk}/choose-type', {'template': 'general.procedure'})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(answer_problems(response.json(), 'choose_type'), [])
+        dictation.refresh_from_db()
+        template = library.load('general.procedure', 2)
+        self.assertEqual((dictation.state, dictation.template_id, dictation.template_version,
+                          dictation.template_sha256), ('writing', 'general.procedure', 2, template.sha256))
+        write = worker.claim_next()
+        self.assertEqual((write.kind, write.pk, write.params),
+                         ('write_note', response.json()['job'],
+                          {'template_id': 'general.procedure', 'template_version': 2}))
+        event = models.AuditEvent.objects.get(event='dictation.type_chosen')
+        self.assertEqual(event.data, {'dictation': str(dictation.pk), 'job': write.pk, 'template': 'general.procedure',
+                                      'version': 2, 'named': True})

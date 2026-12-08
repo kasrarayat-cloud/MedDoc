@@ -24,8 +24,16 @@ from studio import api as house_api
 from studio import models
 from tests import dictation_support as ds
 from tests.support import operator as ops
-from tests.test_dictation_api import (COLONOSCOPY, EGD, DictationCase, doctor_client, start_body, typed)
+from tests.test_dictation_api import (COLONOSCOPY, EGD, DictationCase, answer_problems, doctor_client, start_body,
+                                      typed)
 from tests.test_frontend import PLAIN_STATIC
+
+
+def auto_body(**changes) -> dict:
+    """An Auto start as the page sends it (lane B's B2, BUILD-PLAN 4.1): auto true and no template id or version."""
+    body = {'client_key': str(uuid.uuid4()), 'auto': True, 'typed': typed(), 'synthetic_attestation': True}
+    body.update(changes)
+    return body
 
 
 class StartTests(DictationCase):
@@ -164,6 +172,135 @@ class StartTests(DictationCase):
         with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
             self.assertRefusedWith(self.post_json('/api/dictations', start_body()), 503, 'zone_unavailable')
         self.assertNothingWritten(before)
+
+
+class AutoStartTests(DictationCase):
+    """Lane B's B2, step A4 (Auto mode: the lead's D777; BUILD-PLAN 4.1, 5.2). An Auto start names no note type: the page
+    sends auto true and no template, and the server stores template '' / 0 / '' and choose_mode auto, audited
+    dictation.started with auto. A repeat of the page's start answers it, before and after its type is picked; every
+    refusal of today's start but the template's holds for it; a start by hand keeps every refusal it had (StartTests,
+    unchanged) and is never answered by an Auto dictation of the same key. Each test names the bad shape it fails on: an
+    Auto start refused or stored as a doctor's choice; one that also names a type accepted; a refusal of an Auto start
+    that writes a row; a repeat compared by a type the pick stored since; a start by hand answered with an Auto
+    dictation. Fails first on cf5e8154f (X1, before A4): an Auto start is refused 'template_required'."""
+
+    def counts(self):
+        return {'dictations': dm.Dictation.objects.count()}
+
+    def assertNothingWritten(self, before):
+        self.assertEqual(dm.Dictation.objects.count(), before['dictations'])
+        self.assertEqual(models.AuditEvent.objects.filter(event='dictation.started').count(), 0)
+        self.assertEqual(models.AccessRecord.objects.count(), 0)
+
+    def test_an_auto_start_stores_no_type_its_mode_and_an_audit_row_naming_auto(self):
+        body = auto_body(mic_settings={'sampleRate': 48000, 'channelCount': 1})
+        response = self.post_json('/api/dictations', body)
+        self.assertEqual(response.status_code, 201, response.content)
+        made = dm.Dictation.objects.get(pk=response.json()['id'])
+        self.assertEqual(response.json(), {'id': str(made.pk), 'state': dm.Dictation.RECORDING})
+        self.assertEqual(answer_problems(response.json(), 'start'), [])
+        self.assertEqual((made.template_id, made.template_version, made.template_sha256, made.choose_mode),
+                         ('', 0, '', dm.Dictation.AUTO), 'no type until it is read or chosen')
+        self.assertEqual((made.workspace_id, made.author_id, made.attested_by_id, str(made.client_key)),
+                         (self.ws.pk, self.user.pk, self.user.pk, body['client_key']))
+        self.assertEqual((made.typed, made.mic_settings['sampleRate'], made.state), (typed(), 48000, 'recording'))
+        event = models.AuditEvent.objects.get(event='dictation.started')
+        self.assertEqual(event.data, {'dictation': str(made.pk), 'template': '', 'version': 0, 'auto': True})
+        self.assertEqual((event.workspace_id, event.actor_id, event.encounter_id), (self.ws.pk, self.user.pk, None))
+
+    def test_a_start_by_hand_is_still_the_doctors_choice_and_its_audit_row_is_as_it_was(self):
+        for label, body in (('no auto key', start_body()), ('auto false', start_body(auto=False))):
+            with self.subTest(start=label):
+                response = self.post_json('/api/dictations', body)
+                self.assertEqual(response.status_code, 201, response.content)
+                made = dm.Dictation.objects.get(pk=response.json()['id'])
+                self.assertEqual((made.template_id, made.template_version, made.template_sha256, made.choose_mode),
+                                 (COLONOSCOPY['id'], 1, COLONOSCOPY['sha256'], dm.Dictation.DOCTOR))
+                event = models.AuditEvent.objects.get(event='dictation.started', data__dictation=str(made.pk))
+                self.assertEqual(event.data, {'dictation': str(made.pk), 'template': COLONOSCOPY['id'], 'version': 1})
+
+    def test_only_auto_true_starts_auto_any_other_value_is_a_start_by_hand(self):
+        before = self.counts()
+        for value in (False, None, 'true', 1, 'yes', {}):
+            with self.subTest(auto=value):
+                self.assertRefusedWith(self.post_json('/api/dictations', auto_body(auto=value)), 400,
+                                       'template_required')
+        self.assertNothingWritten(before)
+
+    def test_an_auto_start_that_names_a_type_too_is_refused_and_writes_nothing(self):
+        before = self.counts()
+        for label, changes in (('a template id', {'template_id': COLONOSCOPY['id']}),
+                               ('a version', {'template_version': 1}),
+                               ('both', {'template_id': COLONOSCOPY['id'], 'template_version': 1}),
+                               ('an empty template id', {'template_id': ''}),
+                               ('a null version', {'template_version': None})):
+            with self.subTest(case=label):
+                self.assertRefusedWith(self.post_json('/api/dictations', auto_body(**changes)), 400,
+                                       'auto_and_template')
+        self.assertNothingWritten(before)
+
+    def test_every_refusal_of_the_start_but_the_types_holds_for_an_auto_start_and_writes_nothing(self):
+        before = self.counts()
+        cases = (
+            ('no attestation', auto_body(synthetic_attestation=None), 400, 'attestation_required'),
+            ('attestation false', auto_body(synthetic_attestation=False), 400, 'attestation_required'),
+            ('no client key', auto_body(client_key=None), 400, 'client_key_required'),
+            ('a client key not a UUID', auto_body(client_key='key-1'), 400, 'client_key_required'),
+            ('typed not an object', auto_body(typed=['ZZPATIENTZZ']), 400, 'typed_unreadable'),
+            ('a typed field more', auto_body(typed={**typed(), 'record_number': '123'}), 400, 'typed_unreadable'),
+            ('a NUL', auto_body(typed=typed(patient='ZZPATIENTZZ\x00')), 400, 'typed_unstorable'),
+            ('too long', auto_body(typed=typed(place_of_service='Z' * (views.TYPED_TEXT_CHARS + 1))), 400,
+             'typed_too_long'),
+            ('a date of birth not a date', auto_body(typed=typed(date_of_birth='1970-02-30')), 400,
+             'date_of_birth_form'),
+            ('a date of service in another form', auto_body(typed=typed(date_of_service='2027-1-14')), 400,
+             'date_of_service_form'),
+            ('an insurance outside the house list', auto_body(typed=typed(insurance='other')), 400,
+             'insurance_choice'),
+            ('a device id with the microphone', auto_body(mic_settings={'deviceId': 'abc'}), 400, 'mic_unreadable'),
+        )
+        for label, body, status, name in cases:
+            with self.subTest(case=label):
+                self.assertRefusedWith(self.post_json('/api/dictations', body), status, name)
+        user, membership = ds.member(self.ws)
+        self.assertRefusedWith(self.post_json('/api/dictations', auto_body(), client=doctor_client(user)), 409,
+                               'name_unset')
+        models.Workspace.objects.filter(pk=self.ws.pk).update(name='Synthetic ‮Reversed Practice')
+        self.assertRefusedWith(self.post_json('/api/dictations', auto_body()), 409, 'practice_name_not_printable')
+        models.Workspace.objects.filter(pk=self.ws.pk).update(name='Synthetic Endoscopy Partners')
+        with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
+            self.assertRefusedWith(self.post_json('/api/dictations', auto_body()), 503, 'zone_unavailable')
+        self.assertNothingWritten(before)
+
+    def test_a_repeat_answers_the_auto_dictation_before_and_after_its_type_is_picked(self):
+        body = auto_body()
+        made = self.post_json('/api/dictations', body).json()
+        again = self.post_json('/api/dictations', body)
+        self.assertEqual((again.status_code, again.json()), (200, made))
+        # its type stored since (the two reads agreed, dictation.note.pick): the page's repeat is still that start
+        dm.Dictation.objects.filter(pk=made['id']).update(template_id=COLONOSCOPY['id'], template_version=1,
+                                                          template_sha256=COLONOSCOPY['sha256'],
+                                                          state=dm.Dictation.WRITING)
+        again = self.post_json('/api/dictations', body)
+        self.assertEqual((again.status_code, again.json()), (200, {'id': made['id'], 'state': 'writing'}))
+        # the same key with other typed fields, or as a start by hand of the type it holds now, is another start
+        self.assertRefusedWith(self.post_json('/api/dictations', {**body, 'typed': typed(patient='ZZPATIENTZZ Other')}),
+                               409, 'client_key_used')
+        by_hand = start_body(client_key=body['client_key'], template_id=COLONOSCOPY['id'], template_version=1)
+        self.assertRefusedWith(self.post_json('/api/dictations', by_hand), 409, 'client_key_used')
+        colleague, _ = ds.reviewer(self.ws, name_to_print='Dr Colleague Synthetic')
+        self.assertRefusedWith(self.post_json('/api/dictations', body, client=doctor_client(colleague)), 409,
+                               'client_key_used')
+        self.assertEqual(dm.Dictation.objects.count(), 1)
+        self.assertEqual(models.AuditEvent.objects.filter(event='dictation.started').count(), 1)
+
+    def test_a_start_by_hand_is_never_answered_by_an_auto_dictation_and_an_auto_start_never_by_one_by_hand(self):
+        by_hand = start_body()
+        made = self.post_json('/api/dictations', by_hand).json()
+        self.assertRefusedWith(self.post_json('/api/dictations', auto_body(client_key=by_hand['client_key'])), 409,
+                               'client_key_used')
+        self.assertEqual(self.post_json('/api/dictations', by_hand).json(), made)  # its own repeat, as before
+        self.assertEqual(dm.Dictation.objects.count(), 1)
 
 
 class PrintNameTests(DictationCase):

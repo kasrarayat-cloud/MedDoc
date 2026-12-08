@@ -1483,7 +1483,9 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                # the review repair (laneINT2/REVIEW-REPAIR-1.md, FAIL-5): a failed transcription's Try again
                'transcribe-again',
                # repair 3 (laneINT2/REVIEW-REPAIR-3.md, D609): Sign's first step, the check of the chosen lines
-               'check-lines')
+               'check-lines',
+               # lane B's B2 (Auto mode, the lead's D777): the doctor's choice of an Auto dictation's note type
+               'choose-type')
 _SEGMENT = (r'(?:' + '|'.join(re.escape(word) for word in ROUTE_WORDS) + rf'|{_UUID}'
             r'|[a-z0-9_-]{1,64}\.[0-9a-f]{12}\.(?:css|js|mjs|svg|png|ico|woff2?|ttf|txt|map|json)(?:\.gz|\.br)?)')
 _PATH = rf'/(?:{_SEGMENT}(?:/{_SEGMENT})*/?)?'

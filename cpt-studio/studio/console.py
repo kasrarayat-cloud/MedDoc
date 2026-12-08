@@ -204,6 +204,8 @@ EVENT_LABELS = {
     'dictation.speech_sending': 'Dictation sent for transcription',
     'dictation.speech_finished': 'Dictation transcription ended',
     'dictation.transcript_confirmed': 'Dictation words confirmed',
+    # lane B's B2 (Auto mode, D777): the doctor chose the note type of a dictation started in Auto, ids only
+    'dictation.type_chosen': 'Dictation note type chosen by the doctor',
     'dictation.note_counting': 'Dictated note: token count requested',
     'dictation.note_sending': 'Dictated note: request sent',
     'dictation.note_finished': 'Dictated note: request ended',

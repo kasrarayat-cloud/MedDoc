@@ -45,7 +45,7 @@ from studio.models import Membership, User
 from . import access, audio_store, handoff, library, printzone, reads, sweeps
 from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteDraft, NoteFile,
                      NoteSignature, PrintName, TranscriptVersion)
-from .note import compose, linecheck
+from .note import compose, linecheck, pick
 from .note.request import LINE_ENDS
 
 # --- the sentences a doctor reads (ops/verification/dictation-contract.json's "sentences": a test holds them equal) ---
@@ -54,6 +54,10 @@ SENTENCES = {
     'attestation_required': 'Confirm that the dictation is synthetic and contains no real patient information.',
     'template_required': 'Choose the note type before you dictate.',
     'template_unavailable': 'That note type is not available. Choose another.',
+    # lane B's B2 (Auto mode, the lead's D777; BUILD-PLAN 4.1): an Auto start names no type; the doctor's own choice
+    'auto_and_template': 'Choose Auto or one note type, not both. Reload the page and start again.',
+    'type_unreadable': 'The note type could not be read. Reload the page and choose it again.',
+    'type_not_now': 'The note type cannot be chosen now. Reload the page.',
     'client_key_required': 'The dictation key must be a UUID.',
     'client_key_used': 'This dictation key was already used for another dictation. Reload the page and start again.',
     'typed_unreadable': 'The visit details could not be read. Reload the page and try again.',
@@ -365,26 +369,43 @@ def enabled_template(template_id, version, category):
     return None
 
 
-def _same_start(stored, user, template_id, version, typed) -> bool:
-    return (stored.author_id == user.pk and stored.template_id == template_id and stored.template_version == version
-            and stored.typed == typed)
+def _same_start(stored, user, template_id, version, typed, auto=False) -> bool:
+    """Whether ``stored`` is the dictation this start repeats: its author's, started the same way with the same typed
+    fields - by hand in the same template, or in Auto (B2), whatever type its reads or the doctor stored on it since."""
+    if auto:
+        return stored.author_id == user.pk and stored.choose_mode == Dictation.AUTO and stored.typed == typed
+    return (stored.author_id == user.pk and stored.choose_mode == Dictation.DOCTOR and stored.template_id == template_id
+            and stored.template_version == version and stored.typed == typed)
 
 
 def start(request, membership):
     """POST /api/dictations: a new dictation (the contract's "start"). Every refusal writes nothing; a repeat of the
-    page's start (its client_key, with the same template and typed fields) answers the stored dictation."""
+    page's start (its client_key, with the same template and typed fields) answers the stored dictation.
+
+    Auto mode (lane B's B2: the lead's D777; BUILD-PLAN 4.1): a body whose `auto` is true - and that names no template_id
+    and no template_version (else 'auto_and_template') - starts a dictation with no note type (template '' / 0 / '',
+    choose_mode auto), audited dictation.started with auto: its type is read from his confirmed words
+    (dictation.note.pick) or chosen by him. Any other value of `auto` is a start by hand, refused and stored exactly as
+    before. Every other refusal of the start holds for it alike; its repeat is the same key, author, mode and typed
+    fields, whatever type it holds since."""
     data = house_api._payload(request)
     if data.get('synthetic_attestation') is not True:
         _refuse(400, 'attestation_required')
-    template_id, version = data.get('template_id'), data.get('template_version')
-    if not isinstance(template_id, str) or not template_id or not _whole(version, low=1):
-        _refuse(400, 'template_required')
+    auto = data.get('auto') is True
+    if auto:
+        if 'template_id' in data or 'template_version' in data:
+            _refuse(400, 'auto_and_template')
+        template_id, version = '', 0
+    else:
+        template_id, version = data.get('template_id'), data.get('template_version')
+        if not isinstance(template_id, str) or not template_id or not _whole(version, low=1):
+            _refuse(400, 'template_required')
     client_key = _uuid_value(data.get('client_key'), 'client_key_required')
     typed = _typed(data.get('typed'))
     mic = _mic_settings(data.get('mic_settings'))
     stored = Dictation.objects.filter(workspace_id=membership.workspace_id, client_key=client_key).first()
     if stored is not None:
-        if _same_start(stored, request.user, template_id, version, typed):
+        if _same_start(stored, request.user, template_id, version, typed, auto):
             return JsonResponse({'id': str(stored.pk), 'state': stored.state}, status=200)
         _refuse(409, 'client_key_used')
     problem = name_in_force_problem(membership, request.user)
@@ -396,21 +417,25 @@ def start(request, membership):
         printzone.zone()
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
-    chosen = enabled_template(template_id, version, access.specialties(membership.workspace))  # DESIGN 9.3 (b)
-    if chosen is None:
-        _refuse(400, 'template_unavailable')
+    if auto:
+        chosen = ('', 0, '')  # no type yet (B2): read from his words once he confirms them, or chosen by him
+    else:
+        chosen = enabled_template(template_id, version, access.specialties(membership.workspace))  # DESIGN 9.3 (b)
+        if chosen is None:
+            _refuse(400, 'template_unavailable')
     now = timezone.now()
     try:
         with transaction.atomic():
             made = Dictation.objects.create(
                 workspace_id=membership.workspace_id, author=request.user, client_key=client_key, attested_at=now,
                 attested_by=request.user, template_id=chosen[0], template_version=chosen[1], template_sha256=chosen[2],
+                choose_mode=Dictation.AUTO if auto else Dictation.DOCTOR,
                 typed=typed, state=Dictation.RECORDING, mic_settings=mic, last_change_at=now)
             audit.record(membership.workspace, 'dictation.started', actor=request.user, dictation=str(made.pk),
-                         template=chosen[0], version=chosen[1])
+                         template=chosen[0], version=chosen[1], **({'auto': True} if auto else {}))
     except IntegrityError:  # the same key started at the same moment: the other start won; answer as a repeat
         stored = Dictation.objects.filter(workspace_id=membership.workspace_id, client_key=client_key).first()
-        if stored is not None and _same_start(stored, request.user, template_id, version, typed):
+        if stored is not None and _same_start(stored, request.user, template_id, version, typed, auto):
             return JsonResponse({'id': str(stored.pk), 'state': stored.state}, status=200)
         _refuse(409, 'client_key_used')
     return JsonResponse({'id': str(made.pk), 'state': made.state}, status=201)
@@ -474,6 +499,35 @@ def audio_parts(size) -> int:
     return max(1, -(-int(size) // AUDIO_PART_BYTES))
 
 
+def types_named(dictation) -> list:
+    """The ids of the note types Auto's reads named (lane B's B2: dictation.note.pick's record, ids only) that the doctor
+    sees first while ``dictation`` waits at "Choose the note type" (Dictation.CHOOSING) - its latest read's `offered`
+    when that read ended at his choice - in their order; [] in every other state, or when the read named none."""
+    if dictation.state != Dictation.CHOOSING:
+        return []
+    record = (DictationJob.objects.filter(dictation_id=dictation.pk, kind=DictationJob.PICK_TYPE)
+              .order_by('-created_at', '-id').values_list('result', flat=True).first())
+    if not isinstance(record, dict) or record.get(pick.OUTCOME) != pick.CHOOSING:
+        return []
+    named = record.get(pick.OFFERED)
+    if not isinstance(named, list):
+        return []
+    return [item for item in dict.fromkeys(named) if isinstance(item, str) and item]
+
+
+def offered_types(dictation) -> list:
+    """types_named, less any type the practice is no longer offered (its specialties changed since the read): ids only,
+    the buttons the choose screen draws before "Another type" (BUILD-PLAN 2.2)."""
+    named = types_named(dictation)
+    if not named:
+        return []
+    try:
+        offered = {template_id for template_id, _version in library.offered(access.specialties(dictation.workspace))}
+    except library.TemplateUnavailable:
+        return []
+    return [template_id for template_id in named if template_id in offered]
+
+
 def _detail_payload(request, dictation) -> dict:
     """Everything the detail read answers (the contract's "detail"); printzone.ZoneUnavailable while the zone cannot
     load, raised before anything is recorded."""
@@ -501,6 +555,10 @@ def _detail_payload(request, dictation) -> dict:
         # the start's key, which every upload and Finish names again (PAGE-1: X-Dictation-Start)
         'client_key': str(dictation.client_key),
         'template': {'id': dictation.template_id, 'version': dictation.template_version},
+        # lane B's B2 (D777): how its type is chosen (doctor or auto), and the types Auto's reads named for him to see
+        # first while it waits at "Choose the note type" (ids only; [] in every other state)
+        'choose_mode': dictation.choose_mode,
+        'offered_types': offered_types(dictation),
         'typed_as_started': {name: str((dictation.typed or {}).get(name, '')) for name in TYPED_FIELDS},
         'times': times, 'segments': segments, 'audio': audio,
         # machine_sha256 (DICT-R-10, laneINT2/WALK-REPAIR.md): the machine transcript's digest again, under the key the
@@ -890,7 +948,11 @@ def _transcript_answer(dictation, version, job) -> dict:
 def transcript(request, dictation_id):
     """POST /api/dictations/<id>/transcript (the contract's "transcript"): the doctor's confirmed words against the
     machine transcript the page showed, stored canonical (text the database cannot store is refused, never changed), and
-    the note queued (one write_note job). The same words again answer the stored version."""
+    the note queued (one write_note job). The same words again answer the stored version.
+
+    An Auto dictation with no type yet (lane B's B2: the lead's D777; BUILD-PLAN 4.1) queues the read of its type
+    instead - one pick_type job, his, read 1 (dictation.note.pick) - never a note in no type; it is `writing`
+    throughout its reads, and the pick then stores the type the two reads agreed on and queues its note, or asks him."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='transcript')
     data = house_api._payload(request)
@@ -930,14 +992,80 @@ def transcript(request, dictation_id):
         version = TranscriptVersion.objects.create(
             dictation=locked, kind=TranscriptVersion.DOCTOR, text=confirmed, words=built['words'],
             segments=built['segments'], sha256=built['sha256'], counts=counts, created_by=request.user)
-        job = DictationJob.objects.create(
-            dictation=locked, kind=DictationJob.WRITE_NOTE, requested_by=request.user,
-            params={'template_id': locked.template_id, 'template_version': locked.template_version})
+        if locked.choose_mode == Dictation.AUTO and locked.template_id == '':
+            # B2: its type is read first (dictation.note.pick, read 1); the reads queue its note once a type is stored
+            job = DictationJob.objects.create(dictation=locked, kind=DictationJob.PICK_TYPE, requested_by=request.user)
+        else:
+            job = DictationJob.objects.create(
+                dictation=locked, kind=DictationJob.WRITE_NOTE, requested_by=request.user,
+                params={'template_id': locked.template_id, 'template_version': locked.template_version})
         locked.state, locked.last_change_at = Dictation.WRITING, timezone.now()
         locked.save(update_fields=['state', 'last_change_at'])
         audit.record(membership.workspace, 'dictation.transcript_confirmed', actor=request.user,
                      dictation=str(locked.pk), transcript=version.pk, **counts)
     return JsonResponse(_transcript_answer(locked, version, job), status=201)
+
+
+# --- his choice of an Auto dictation's note type (lane B's B2: the lead's D777; BUILD-PLAN 4.1) -----------------------
+
+def offered_template(template_id, category):
+    """(id, version, sha256) of the template ``template_id`` a practice of the category ``category`` is offered now, at
+    the version it is offered (dictation.library.offered: D562; D777's Q3), compared exactly; None for a type it is not
+    offered, for a record that does not give its version and sha256 (nothing is stored that cannot be named exactly),
+    and when the list cannot be read."""
+    try:
+        records = library.enabled_templates(category)
+    except library.TemplateUnavailable:
+        return None
+    for record in records:
+        if _record_field(record, 'id') == template_id:
+            version, digest = _record_field(record, 'version'), _record_field(record, 'sha256')
+            if _whole(version, low=1) and isinstance(digest, str) and _SHA256.fullmatch(digest):
+                return template_id, version, digest
+            return None
+    return None
+
+
+def choose_type(request, dictation_id):
+    """POST /api/dictations/<id>/choose-type {template} (the contract's "choose_type"): the doctor's choice of the note
+    type of his Auto dictation waiting at "Choose the note type" (Dictation.CHOOSING: Auto's reads named two types,
+    none, or disagreed, or could not be made - dictation.note.pick). One his practice is offered now, at its offered
+    version (offered_template, the start's rule), whether the reads named it or not: in one transaction under the
+    dictation's lock the type stored (id, version, sha256 - the writer's stage holds the dictation to them), the
+    dictation `writing`, and ONE write_note job queued with them, his, the params Confirm gives a type he chose at the
+    start; audited dictation.type_chosen {dictation, job, template, version, named: whether the reads named it}.
+    Refused, writing nothing: any other body (400 type_unreadable), a type not offered (400 template_unavailable), a
+    dictation not waiting for his choice - another state, a type stored, no confirmed words, a run of it in flight
+    (409 type_not_now) - and while a send of it waits for an operator (409, DS-D-12)."""
+    membership = request.dictation_membership
+    dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='choose-type')
+    data = house_api._payload(request)
+    if set(data) != {'template'} or not isinstance(data['template'], str) or not data['template']:
+        _refuse(400, 'type_unreadable')
+    chosen = offered_template(data['template'], access.specialties(membership.workspace))
+    if chosen is None:
+        _refuse(400, 'template_unavailable')
+    with transaction.atomic():
+        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
+        if (locked.state != Dictation.CHOOSING or locked.choose_mode != Dictation.AUTO or locked.template_id != ''
+                or not TranscriptVersion.objects.filter(dictation=locked, kind=TranscriptVersion.DOCTOR).exists()
+                or DictationRun.objects.filter(dictation=locked, state__in=(DictationRun.RESERVED,
+                                                                            DictationRun.SENDING)).exists()):
+            _refuse(409, 'type_not_now')
+        if DictationRun.objects.filter(dictation=locked, state=DictationRun.UNKNOWN,
+                                       reconciled_at__isnull=True).exists():
+            _refuse(409, 'transcribe_again_operator')
+        named = chosen[0] in types_named(locked)
+        now = timezone.now()
+        locked.template_id, locked.template_version, locked.template_sha256 = chosen
+        locked.state, locked.failure_kind, locked.last_change_at = Dictation.WRITING, '', now
+        locked.save(update_fields=['template_id', 'template_version', 'template_sha256', 'state', 'failure_kind',
+                                   'last_change_at'])
+        job = DictationJob.objects.create(dictation=locked, kind=DictationJob.WRITE_NOTE, requested_by=request.user,
+                                          params={'template_id': chosen[0], 'template_version': chosen[1]})
+        audit.record(membership.workspace, 'dictation.type_chosen', actor=request.user, dictation=str(locked.pk),
+                     job=job.pk, template=chosen[0], version=chosen[1], named=named)
+    return JsonResponse({'id': str(locked.pk), 'state': locked.state, 'job': job.pk})
 
 
 # --- Discard (V1-D-22) ------------------------------------------------------------------------------------------------
