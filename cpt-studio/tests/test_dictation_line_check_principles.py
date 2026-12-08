@@ -711,6 +711,21 @@ def row_items(evaluation) -> dict:
     return {item['row']: item for item in evaluation.open if item['kind'] == 'row'}
 
 
+def row_session(*one_click):
+    """The made-up @4 table draft (tests/dictation_table_support.py) after ``one_click`` acts, then quiet()."""
+    from tests import dictation_table_support as tables
+    session = tables.TableSession()
+    for op in one_click:
+        session.do(op)
+    quiet(session)
+    return session
+
+
+def row_cell(evaluation, item_id, column):
+    """The sentence of the row ``item_id`` under ``column``."""
+    return next(s for s in evaluation.find_item(item_id)[2].sentences if s.column == column)
+
+
 def shown_rows(evaluation) -> dict:
     return {item['id']: item for item in evaluation.review()['items'] if item['kind'] == 'row'}
 
@@ -724,15 +739,10 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
         self.addCleanup(library._loaded.clear)
 
     def session(self, *one_click):
-        from tests import dictation_table_support as tables
-        session = tables.TableSession()
-        for op in one_click:
-            session.do(op)
-        quiet(session)
-        return session
+        return row_session(*one_click)
 
     def cell(self, evaluation, item_id, column):
-        return next(s for s in evaluation.find_item(item_id)[2].sentences if s.column == column)
+        return row_cell(evaluation, item_id, column)
 
     def test_a_note_with_rows_and_no_fixed_line_is_checked_each_row_listed_as_it_prints(self):
         from tests.test_dictation_tables import PERFORATOR_ROW, ROW_1, ROW_2
@@ -971,6 +981,112 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
         self.assertEqual(evaluation.line_context, checked.line_context, 'the note\'s words are the checked ones')
         self.assertEqual(evaluation.table_rows[0]['text'], 'Diameter: six millimeters.')
         self.assertEqual(evaluation.line_check['state'], 'needed', 'a row reading otherwise is checked again')
+
+
+
+class KeepTheRowTests(SimpleTestCase):
+    """Lane B's B1, step T7 (BUILD-PLAN 3.6): the acts on a row the check doubted or could not judge. Keep the row
+    (`keep_row`, as `line_keep`) answers that check's finding of that row's exact text, and only it; Delete the row is the
+    note's delete_item; Edit and Delete act per cell (each cell a sentence, by its id); a cell an undecided entry holds
+    refuses them all but Keep, which changes no word."""
+    maxDiff = None
+    QUOTE = TheCheckReadsEachRowTests.QUOTE
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def keep(self, evaluation, row):
+        return next(c['op'] for c in shown_rows(evaluation)[f'row:{row}']['choices'] if c['choice'] == checks.KEEP_ROW)
+
+    def test_keep_the_row_answers_that_checks_finding_of_that_rows_exact_text_and_only_it(self):
+        from tests.test_dictation_tables import ROW_2
+        session = row_session()
+        evaluation = rows_checked(session, {'i4': self.QUOTE})
+        first = row_items(evaluation)['i4']['check']
+        shown = shown_rows(evaluation)['row:i4']
+        self.assertEqual([(c['choice'], c['label'], c['text']) for c in shown['choices']],
+                         [(checks.KEEP_ROW, 'Keep the row', ''), ('delete_item', 'Delete the row', '')])
+        keep = self.keep(evaluation, 'i4')
+        self.assertEqual(keep, {'op': checks.KEEP_ROW, 'row': 'i4', 'text': ROW_2, 'check': first})
+        refused = {'another text': dict(keep, text=ROW_2 + ' '), 'another check': dict(keep, check=first - 1),
+                   'a check named by a string': dict(keep, check=str(first)), 'a row nobody doubted': dict(keep, row='i3'),
+                   'a key too many': dict(keep, why=''), 'a key too few': {'op': checks.KEEP_ROW, 'row': 'i4',
+                                                                          'text': ROW_2}}
+        codes = {why: session.refused(op) for why, op in refused.items()}
+        self.assertEqual(codes, {'another text': 'choice', 'another check': 'choice', 'a check named by a string': 'choice',
+                                 'a row nobody doubted': 'missing', 'a key too many': 'shape', 'a key too few': 'shape'})
+        evaluation = session.do(keep)
+        self.assertEqual((row_items(evaluation), evaluation.open, evaluation.line_check['state']), ({}, [], 'done'))
+        self.assertTrue(evaluation.can_sign())
+        self.assertEqual(session.refused(keep), 'missing', 'answered: nothing is open to keep')
+        # a newer finding of the same text needs his Keep again
+        deep = evaluation.sections['deep'][0].sentences[0].id
+        session.do({'op': 'edit', 'sentence': deep, 'text': 'The common femoral vein is compressible.'})
+        evaluation = rows_checked(session, {'i4': 'Mid thigh'})
+        self.assertEqual((row_items(evaluation)['i4']['quote'], row_items(evaluation)['i4']['check'] > first),
+                         ('Mid thigh', True))
+        evaluation = session.do(self.keep(evaluation, 'i4'))
+        self.assertEqual(row_items(evaluation), {})
+        # his Keep is of the row's exact text: the row edited away and back, the same finding stays answered
+        diameter = row_cell(evaluation, 'i4', 'diameter').id
+        session.do({'op': 'edit', 'sentence': diameter, 'text': 'six millimeters'})
+        evaluation = session.do({'op': 'edit', 'sentence': diameter, 'text': 'five millimeters'})
+        self.assertEqual((row_items(evaluation), evaluation.line_check['state']), ({}, 'done'))
+
+    def test_a_row_the_check_could_not_judge_is_his_to_keep_and_a_keep_of_an_older_finding_never_answers_it(self):
+        session = row_session()
+        _request, _lines, rows, context = asked_now(session)
+        evaluation = record(session, [], linecheck._rows_not_checked(rows), context=context, state='not_checked')
+        self.assertEqual(sorted(row_items(evaluation)), sorted(row['id'] for row in rows))
+        for row in rows:
+            evaluation = session.do(self.keep(evaluation, row['id']))
+        self.assertEqual((evaluation.open, evaluation.can_sign()), ([], True), 'never a block on signing')
+        # LCA-1 for rows: a Keep of an older finding never answers a later check that could not judge the row
+        session = row_session()
+        evaluation = session.do(self.keep(rows_checked(session, {'i4': self.QUOTE}), 'i4'))
+        deep = evaluation.sections['deep'][0].sentences[0].id
+        session.do({'op': 'edit', 'sentence': deep, 'text': 'The common femoral vein is compressible.'})
+        _request, _lines, rows, context = asked_now(session)
+        evaluation = record(session, [], linecheck._rows_not_checked(rows), context=context, state='not_checked')
+        item = row_items(evaluation)['i4']
+        self.assertEqual((item['verdict'], item['check']), (checks.UNCHECKED, session.edits))
+        evaluation = session.do(self.keep(evaluation, 'i4'))
+        self.assertNotIn('i4', row_items(evaluation))
+
+    def test_edit_and_delete_act_per_cell_and_delete_the_row_per_row_and_a_held_cell_refuses_all_but_keep(self):
+        from tests import dictation_table_support as tables
+        from tests.test_dictation_tables import ROW_1
+        session = row_session()
+        evaluation = rows_checked(session, {'i4': self.QUOTE})
+        reflux = row_cell(evaluation, 'i4', 'reflux').id
+        evaluation = session.do({'op': 'edit', 'sentence': reflux, 'text': 'reflux of one second'})
+        self.assertEqual(evaluation.table_rows[1]['text'],
+                         'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: reflux of one second')
+        evaluation = session.do({'op': 'delete', 'sentence': row_cell(evaluation, 'i4', 'diameter').id})
+        self.assertEqual(evaluation.table_rows[1]['text'], 'Vein and segment: Mid thigh; Reflux: reflux of one second')
+        self.assertEqual((row_items(evaluation), evaluation.line_check['state']), ({}, 'needed'))
+        evaluation = session.do({'op': 'delete_item', 'item': 'i3'})
+        self.assertEqual([row['id'] for row in evaluation.table_rows][:1], ['i4'])
+        self.assertNotIn(ROW_1, [line.text for line in evaluation.shown_lines])
+        # a word left between two cells (tests/test_dictation_tables.py, N17): both cells held until it is decided
+        raw = tables.table_answer(tables={
+            'superficial': {'rows': [
+                {'cells': [tables.cell('vein', 'S3', 'Great saphenous vein at the junction'),
+                           tables.cell('diameter', 'S3', 'six millimeters'),
+                           tables.cell('reflux', 'S3', 'with reflux of two seconds.')]},
+                {'cells': [tables.cell('vein', 'S4', 'Mid thigh'), tables.cell('reflux', 'S4', 'no reflux.')]}]},
+            'perforators': tables.table_answer()['tables']['perforators']})
+        session = tables.TableSession(raw)
+        evaluation = rows_checked(session, {'i4': self.QUOTE})
+        vein = row_cell(evaluation, 'i4', 'vein').id
+        self.assertEqual(evaluation.holds.get(vein), ['35:37'])
+        for op in ({'op': 'edit', 'sentence': vein, 'text': 'Mid thigh'}, {'op': 'delete', 'sentence': vein},
+                   {'op': 'delete_item', 'item': 'i4'}):
+            with self.subTest(op=op['op']):
+                self.assertEqual(session.refused(op), 'held')
+        evaluation = session.do(self.keep(evaluation, 'i4'))
+        self.assertNotIn('i4', row_items(evaluation), 'Keep changes no word: no entry holds it back')
 
 
 def note_request_keys():

@@ -14,7 +14,8 @@ runs tests/test_*.py only. Synthetic only: template words and a made-up dictatio
   its template, every act validated on the state it would change.
 - review_dictation(membership, ...): a dictation in review whose live draft is a table draft stored so, its confirmed
   transcript and its note run in the database - lane N's review_dictation for a library record (BUILD-PLAN T6, T7: the
-  check over each row and its acts through lane N's routes).
+  check over each row and its acts through lane N's routes); RouteMixin, for lane N's route cases, one whose every open
+  part his typed words answered.
 """
 from __future__ import annotations
 
@@ -178,3 +179,35 @@ def review_dictation(membership, raw=None, texts=TABLE_SEGMENTS, *, template=Non
                                         template_version=template.version, template_sha256=template.sha256,
                                         answer=answer, answer_sha256=schema.answer_sha256(answer))
     return made, draft
+
+
+class RouteMixin:
+    """For lane N's route cases (tests/dictation_note_support.make_route_case, its library faked by FakeLanes): the
+    made-up @4 template in the case's library, and table(): a table dictation in review whose every open part his typed
+    words answered through the note route - each list entry Leave it out, each gap and each question typed - so no
+    fixed line is chosen and only the check of its rows stands before Sign."""
+
+    def setUp(self):
+        self.template = table_template()  # made from lane T's vein.duplex@2 before the case fakes the library
+        super().setUp()
+        self.lanes.templates[(self.template.id, self.template.version)] = self.template
+
+    def table(self, raw=None):
+        dictation, _draft = review_dictation(self.membership, raw, template=self.template,
+                                             others=[note_support.COLONOSCOPY['id'], note_support.EGD['id']])
+        for _ in range(30):
+            payload = self.payload(dictation)
+            entry = next((entry for entry in payload['not_in_note'] + payload['used_and_set_aside']
+                          if any(choice['choice'] == 'leave_out' for choice in entry['choices'])), None)
+            if entry is not None:
+                self.act(dictation, {'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': 'leave_out'})
+                continue
+            item = next((item for item in payload['items'] if item['kind'] in ('gap', 'flag')), None)
+            if item is None:
+                return dictation
+            choice = next(choice for choice in item['choices'] if choice['text'])
+            self.act(dictation, dict(choice['op'], **{choice['text']: 'Typed words.'}))
+        raise AssertionError('the answers do not end')
+
+    def row_items(self, dictation):
+        return [item for item in self.payload(dictation)['items'] if item['kind'] == 'row']

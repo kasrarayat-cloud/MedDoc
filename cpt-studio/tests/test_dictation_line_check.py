@@ -683,3 +683,12 @@ class RowCheckWalkTests(sign_path.TableSignPathTests):
         self.assertNotIn(self.ROWS[1], signed)
         self.assertIn(f'\n{self.ROWS[0]}\n', signed)
         self.assertEqual(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_LINES).count(), 2)
+
+    def test_t7_a_doubted_row_signs_only_after_his_keep_the_row_on_the_pages_button(self):
+        dictation, template, detail, item = self.doubted()
+        label, detail = self.press(dictation, detail, item, 'keep_row')
+        self.assertEqual(label, 'Keep the row')
+        self.assertEqual((detail['review']['open_count'], detail['review']['line_check']['state']), (0, 'done'))
+        signed = self.signed_on_the_page(dictation, template)
+        self.assertIn(f'\n{self.ROWS[1]}\n', signed, 'the row he kept, as the check read it, is signed')
+        self.assertEqual(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_LINES).count(), 1)

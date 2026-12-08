@@ -740,40 +740,13 @@ class CheckClaimedFirstTests(LineCheckCase):
                          'the switch decides claims (it waits); a closed practice\'s job is cancelled')
 
 
-class RowCheckTests(LineCheckCase):
+class RowCheckTests(tables.RouteMixin, LineCheckCase):
     """Lane B's B1, step T6 (BUILD-PLAN 3.6; the lead's D777, BP-10): the check over each row, through lane N's route and
     lane W's loop, on the made-up @4 fixture (tests/dictation_table_support.py) in lane T's library for the case - a note
     with table rows and no fixed line is checked before Sign; the loop appends each row's verdict beside the lines'; a
     row it doubts with a quote found is must-act; a check that cannot be read, made or taken up leaves each row his to
     confirm. Synthetic data only; replay only."""
     QUOTE = 'Mid thigh five millimeters no reflux.'  # S4, as dictated
-
-    def setUp(self):
-        self.template = tables.table_template()  # made from lane T's vein.duplex@2 before the case fakes the library
-        super().setUp()
-        self.lanes.templates[(self.template.id, self.template.version)] = self.template
-
-    def table(self):
-        """A table dictation in review, every open part answered by his typed words and the list's entries left out (no
-        fixed line): only the check stands before Sign."""
-        dictation, _draft = tables.review_dictation(self.membership, template=self.template,
-                                                    others=[ns.COLONOSCOPY['id'], ns.EGD['id']])
-        for _ in range(30):
-            payload = self.payload(dictation)
-            entry = next((entry for entry in payload['not_in_note'] + payload['used_and_set_aside']
-                          if any(choice['choice'] == 'leave_out' for choice in entry['choices'])), None)
-            if entry is not None:
-                self.act(dictation, {'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': 'leave_out'})
-                continue
-            item = next((item for item in payload['items'] if item['kind'] in ('gap', 'flag')), None)
-            if item is None:
-                return dictation
-            choice = next(choice for choice in item['choices'] if choice['text'])
-            self.act(dictation, dict(choice['op'], **{choice['text']: 'Typed words.'}))
-        raise AssertionError('the answers do not end')
-
-    def row_items(self, dictation):
-        return [item for item in self.payload(dictation)['items'] if item['kind'] == 'row']
 
     def test_a_table_note_with_no_fixed_line_is_checked_and_the_loop_records_each_rows_verdict(self):
         from tests.test_dictation_tables import PERFORATOR_ROW, ROW_1, ROW_2

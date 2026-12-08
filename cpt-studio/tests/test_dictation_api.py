@@ -727,3 +727,31 @@ class AnswerShapeTests(DictationCase):
         self.assertEqual(answer_problems(listing.json(), 'list'), [])
         discarded = self.client.post(f'/api/dictations/{ds.dictation(self.membership).pk}/discard')
         self.assertEqual(answer_problems(discarded.json(), 'discard'), [])
+
+
+class RowItemContractTests(SimpleTestCase):
+    """Lane B's B1, step T7 (BUILD-PLAN 3.6): the must-act item of a table row the check doubted, and the act it sends,
+    are in the contract - a review holding one is the contract's review shape (its kind `row`), and the note route names
+    the act its Keep the row sends, {op: keep_row, row, text, check}, beside line_keep's. Pure: lane N's checks over the
+    made-up @4 table draft (tests/dictation_table_support.py), the check's record made by the check's own reader."""
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def test_a_doubted_rows_item_and_its_acts_hold_to_lane_as_contract(self):
+        from dictation.note import checks
+        from tests import test_dictation_line_check_principles as principles
+        session = principles.row_session()
+        evaluation = principles.rows_checked(session, {'i4': 'Mid thigh five millimeters no reflux.'})
+        payload = evaluation.review()
+        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'signed': False})
+        [item] = [item for item in payload['items'] if item['kind'] == 'row']
+        self.assertEqual(shape_problems(payload, {'ref': 'review'}), [])
+        self.assertEqual([choice['choice'] for choice in item['choices']], [checks.KEEP_ROW, 'delete_item'])
+        for choice in item['choices']:
+            with self.subTest(choice=choice['choice']):
+                self.assertEqual(checks.validate_op(evaluation, choice['op'])[0], 'edit')
+        named = contract_route('note')['request']['keys']['op']
+        self.assertIn('{op: keep_row, row, text, check}', named)
+        self.assertIn('{op: delete_item, item}', named)

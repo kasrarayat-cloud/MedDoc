@@ -31,8 +31,9 @@ what was said there that is no row's values and its fixed lines, BP-6), each row
 note_document.printed_row, the ONE row line - printed_sentences prints it, the review's row lines carry it with their
 cells). A required table with nothing in it is a gap as any required section is; an optional one is left out. Before
 Sign, D609's check reads each row as it prints too (BP-10: dictation.note.linecheck): a row it doubts, or could not
-check, is a must-act item - answered Delete the row, or an edit of a cell, after which the row as it then reads is
-checked again (a row is current for Sign by its id and exact text, and so is a finding of it).
+check, is a must-act item - answered Keep the row (`keep_row`, on that check's finding of that row's exact text, as
+`line_keep` answers a line's), Delete the row, or an edit of a cell, after which the row as it then reads is checked
+again (a row is current for Sign by its id and exact text, and so is a finding of it).
 
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
@@ -160,8 +161,9 @@ ROW_DOUBTED = "You dictated: '{quote}'. This row says: '{row}'."
 ROW_IN_NOTE = "Your note says: '{quote}'. This row says: '{row}'."
 ROW_WAS_IN_NOTE = "Your note said: '{quote}'. It no longer does. This row says: '{row}'."
 ROW_NOT_CHECKED = "This row could not be checked against your dictation. This row says: '{row}'."
+KEEP_ROW = 'keep_row'  # Keep the row: his answer to that check's finding of that row's exact text (as KEEP_LINE)
 DELETE_ROW = 'delete_item'  # Delete the row: the item's own act (validate_op's delete_item)
-ROW_CHOICE_LABELS = {DELETE_ROW: 'Delete the row'}
+ROW_CHOICE_LABELS = {KEEP_ROW: 'Keep the row', DELETE_ROW: 'Delete the row'}
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
                 'not_checked': 'Not checked', 'answered_twice': 'Answered twice by the writer',
                 'fact_not_found': 'Not found in your dictation', 'fact_not_in_note': 'Its words are not in the note',
@@ -660,6 +662,7 @@ class Evaluation:
         self.fixed_lines, self.fixed_line_of, self.line_context, self.line_check = [], {}, '', {}
         self.row_number = {}  # each printed row's place in its table, by its item's id (_where: "row 2")
         self.table_rows = []  # BP-10: each printed table row ({id: its item's, text: its one line, section}), as checked
+        self.kept_rows = {}  # BP-10: his Keep the row acts, by (row, its exact text, the check whose finding he kept)
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -911,6 +914,8 @@ class Evaluation:
                 self.line_checks.append(dict(result, edit=edit_id))
         elif kind == KEEP_LINE:
             self.kept_lines[(op.get('line'), op.get('text'), op.get('check'))] = edit_id
+        elif kind == KEEP_ROW:  # BP-10: his Keep of that check's finding of that row's exact text
+            self.kept_rows[(op.get('row'), op.get('text'), op.get('check'))] = edit_id
         elif kind == REMOVE_LINE:
             # Remove it: the one-click answer that made the line is taken back - its question is asked again, or its
             # section's gap is open again - and nothing else changes
@@ -1323,9 +1328,10 @@ class Evaluation:
         BP-10 (the lead's D777; BUILD-PLAN 3.6): the check reads each table row too, and is `done` only when that latest
         check covers every line and every row the note prints now - a row known for that by its id and its exact text
         (its one line), so an edit of the row asks for the check again. A finding of a row (`doubted`) belongs to that id
-        and exact text: a must-act item whenever the row reads so - an edit of the row is an answer to it, a return to
-        that text asks it again - and, once covered, each row that latest check could not judge. `lines` counts every
-        line the check reads: each fixed line and each table row."""
+        and exact text: a must-act item whenever the row reads so, until his Keep the row of that finding - an edit of
+        the row is an answer to it, a return to that text asks it again - and, once covered, each row that latest check
+        could not judge (a Keep of an older finding never answers it). `lines` counts every line the check reads: each
+        fixed line and each table row."""
         lines, rows = self.fixed_lines, self.table_rows
         if not lines and not rows:
             return {'state': 'none', 'lines': 0, 'checked': 0, 'open': []}
@@ -1372,9 +1378,10 @@ class Evaluation:
             asked = [found_rows[own(row)]] if own(row) in found_rows else []
             if own(row) in row_verdicts and row_verdicts[own(row)]['verdict'] == UNCHECKED and checked == total:
                 asked.append((result, row_verdicts[own(row)]))
-            if not asked:
+            check, verdict = next(((check, verdict) for check, verdict in asked
+                                   if (row['id'], row['text'], check['edit']) not in self.kept_rows), (None, None))
+            if check is None:
                 continue
-            check, verdict = asked[0]
             in_note = verdict['source'] != 'note' or any(verdict['quote'] in text for text in printed)
             opened.append({'id': f"row:{row['id']}", 'kind': 'row', 'row': row['id'], 'text': row['text'],
                            'section': row['section'], 'verdict': verdict['verdict'], 'quote': verdict['quote'],
@@ -1670,8 +1677,9 @@ class Evaluation:
                     choice(REMOVE_LINE, LINE_CHOICE_LABELS[REMOVE_LINE], {'op': REMOVE_LINE, 'line': opened['line']})]
             elif kind == 'row':
                 # BP-10: the check's finding on a table row, quoting the dictated words (or saying it could not check the
-                # row), the row named by its place in its table ("Superficial veins, row 2"); answered Delete the row,
-                # or an edit of a cell on the row's line, after which the row as it then reads is checked again
+                # row), the row named by its place in its table ("Superficial veins, row 2"); answered Keep the row (that
+                # check's finding of that exact text), Delete the row, or an edit of a cell on the row's line, after
+                # which the row as it then reads is checked again
                 if opened['verdict'] == DOUBTED and opened['source'] == 'note':
                     words = ROW_IN_NOTE if opened['quote_in_note'] else ROW_WAS_IN_NOTE
                     shown['label'] = words.format(quote=opened['quote'], row=opened['text'])
@@ -1680,8 +1688,10 @@ class Evaluation:
                 else:
                     shown['label'] = ROW_NOT_CHECKED.format(row=opened['text'])
                 shown['detail'] = self._where(opened['section'], opened['row'], numbering)
-                shown['choices'] = [choice(DELETE_ROW, ROW_CHOICE_LABELS[DELETE_ROW],
-                                           {'op': 'delete_item', 'item': opened['row']})]
+                shown['choices'] = [
+                    choice(KEEP_ROW, ROW_CHOICE_LABELS[KEEP_ROW], {'op': KEEP_ROW, 'row': opened['row'],
+                                                                   'text': opened['text'], 'check': opened['check']}),
+                    choice(DELETE_ROW, ROW_CHOICE_LABELS[DELETE_ROW], {'op': 'delete_item', 'item': opened['row']})]
             elif kind == 'typed_field':
                 shown['label'] = f"{FIELD_LABELS.get(opened['field'], opened['field'])}: " \
                                  f"{FIELD_REASONS.get(opened['reason'], 'cannot be used')}"
@@ -1964,6 +1974,16 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         if raw['text'] != opened['text'] or type(raw['check']) is not int or raw['check'] != opened['check']:
             raise OpRefused('choice')
         return 'edit', {'op': KEEP_LINE, 'line': opened['line'], 'text': opened['text'], 'check': opened['check']}
+    if kind == KEEP_ROW:
+        # BP-10: a row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line);
+        # Delete the row is delete_item, and his Edit and Delete of a cell are a sentence's
+        _exact(raw, ('op', 'row', 'text', 'check'))
+        opened = next((item for item in evaluation.open if item['kind'] == 'row' and item['row'] == raw['row']), None)
+        if opened is None:
+            raise OpRefused('missing')
+        if raw['text'] != opened['text'] or type(raw['check']) is not int or raw['check'] != opened['check']:
+            raise OpRefused('choice')
+        return 'edit', {'op': KEEP_ROW, 'row': opened['row'], 'text': opened['text'], 'check': opened['check']}
     raise OpRefused('shape')
 
 def printed_sentences(block) -> str:

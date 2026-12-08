@@ -7,10 +7,12 @@ viewer's or another practice's id answers the same 404 as a missing one: DS-D-36
 counts and sha256 values only (DS-D-41).
 
 - note_edit: POST /api/dictations/<id>/note {draft, op}. One act of the doctor's on the draft the page loaded: an edit
-  (NoteEdit: edit, delete, keep_own, move, delete_item, place, fact, gap, field) or a decision on an entry of the list
-  (NoteDecision, by the entry's positions: put_back, leave_out, keep_this_one), validated on the current state by
-  dictation.note.checks.validate_op - an edit, a delete or a keep-as-own of a sentence an undecided entry holds is refused
-  (409, nothing appended; V1-D-20 point 4). Audit dictation.note_edited (counts).
+  (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
+  keep_row, his Keep the row of the check's finding of that row's exact text - Delete the row is delete_item, and an Edit
+  or Delete of a table's cell is a sentence's) or a decision on an entry of the list (NoteDecision, by the entry's
+  positions: put_back, leave_out, keep_this_one), validated on the current state by dictation.note.checks.validate_op -
+  an edit, a delete or a keep-as-own of a sentence an undecided entry holds is refused (409, nothing appended; V1-D-20
+  point 4). Audit dictation.note_edited (counts).
 - write_again: POST /api/dictations/<id>/write-again {template}. "Write it again" (V1-D-21) and "Try again" (V1-D-9): the
   live draft and every decision on it are replaced; one write_note job is queued in the same or the other enabled
   template, which lane T's stage sends once, inside the ceiling; nothing is ever sent again automatically but the one
@@ -20,7 +22,9 @@ counts and sha256 values only (DS-D-41).
 - sign: POST /api/dictations/<id>/sign {shown_sha256} (DICT-R-5: the sha256 the page showed, under the name the review
   payload gives it and the signature row stores it by). One transaction under the dictation's lock: N16 recomputes
   every check from the stored draft, the edit log, the decisions and the draft's template version; refused (409,
-  nothing written) while anything is open, the name to print is unset or fails a rule, the print zone cannot load
+  nothing written) while anything is open (a table row the check doubted or could not judge, until his answer, among
+  them: DS-D-38), while the fixed lines he chose or the table rows the note prints are not checked against his dictation
+  (D609, BP-10), the name to print is unset or fails a rule, the print zone cannot load
   (V1-D-3) or the page's sha256 is not the sha256 of what the server composes now (N12: the identity lines, the header
   lines and the body, laid out by lane R's own function: DICT-R-2, DICT-R-3); then, from lane R's note document of
   that composition and the NoteSignature being signed (its id, the PrintName row it prints, the signer, the server's
@@ -232,8 +236,9 @@ def write_again(request, dictation_id):
 @require_POST
 def check_lines(request, dictation_id):
     """Sign's first step (D609): one check_lines job for the live draft, which the dictation loop sends once through the
-    note writer's path (dictation.note.linecheck); answers the check's state. Nothing is queued while the lines are
-    already checked or a check is out, and nothing is ever sent from here."""
+    note writer's path (dictation.note.linecheck) - the check of the fixed lines he chose and of each table row the note
+    prints (BP-10); answers the check's state. Nothing is queued while they are already checked or a check is out, or
+    when the note holds neither, and nothing is ever sent from here."""
     _waits_ended(_probe_recorded(request, dictation_id, 'check-lines'))
     data = house_api._payload(request)
     if set(data) != {'draft'} or type(data['draft']) is not int:
