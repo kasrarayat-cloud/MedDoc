@@ -42,6 +42,8 @@ page's layout run under Chrome's minimum font size of 16 px, and of 18 px where 
 build): nothing moves (R11-CARD-2).
 GATEFOCUS - files chosen with the focus on the chooser while another batch runs: the focus on the chooser's heading
 (R11-PAGE-2). DROPZONE - the drop zone out of use looks as at rest under the pointer and a file drag (R11-PAGE-4).
+CARDAWAY (my attack on repair 11, R11A-1) - a card's answer landing while the person types in another document's card
+draws nothing there.
 
 It is skipped where node or Playwright is not installed, the reason beginning 'no Playwright at' (as
 tests/test_session_news.py's). CPT_STUDIO_PREVIEW_PORT names the preview's port, else the system gives one. Synthetic
@@ -84,6 +86,7 @@ MINFONT = [(16, size) for size in ('320x568x1', '390x844x1', '1090x800x1', '1280
 MINLAYOUT = [(16, '390x844x1'), (16, '1280x800x1'), (18, '1280x800x1')]
 GATEFOCUS = ['1280x800x1', '390x844x1', '427x267x3']
 DROPZONE = ['1280x800x1', '427x267x3']
+CARDAWAY = ['1280x800x1', '390x844x1']  # my attack on repair 11, R11A-1
 # each read's step, and what the card's own place says after it (the sentences written out)
 CHANGED = 'It has changed since this card was drawn: reload to see it.'
 CARDSTILL_NEWS = {'the reading resumed': CHANGED, 'coded elsewhere': CHANGED, 'held again': '',
@@ -218,8 +221,19 @@ class BulkLayoutBrowserTests(BulkCase):
         self.assertEqual(given['results'][0]['outcome'], 'started')
         coded = self.client.get(f'/api/encounters/{enc.pk}').json()
         self.assertEqual((coded['state'], coded['progress']['busy']), ('processing', True))
+        # my attack on repair 11 (R11A-1): another file of the batch, waiting for its date, as served
+        second = self.uploaded(b.note('OTHER NOTE (synthetic)', 'Seen in clinic.'), name='synthetic-other.pdf')
+        models.Job.objects.filter(encounter=second).update(state=models.Job.CANCELLED)
+        others = dict(second.user_values)
+        others[bulk.DATE_READ_KEY] = {'source': None, 'reason': 'unsure', 'at': timezone.now().isoformat(timespec='seconds'),
+                                      'suggested': {'date': '2026-09-14', 'quote': 'DOS 09/14/2026', 'page': 1, 'read': 'c',
+                                                    'why': 'The visit line names it.'}, 'found': []}
+        models.Encounter.objects.filter(pk=second.pk).update(state=bulk.NEEDS_DATE, user_values=others)
+        other = self.client.get(f'/api/encounters/{second.pk}').json()
+        self.assertEqual((other['state'], other['date_read']['reason']), ('needs_date', 'unsure'))
         return {'held': held, 'reading': reading, 'stopped': stopped, 'unsure': unsure, 'coded': coded,
-                'not_waiting': bulk.ERRORS['not_waiting'], 'unsure_old': unsure_old, 'changed': bulk.ERRORS['changed']}
+                'not_waiting': bulk.ERRORS['not_waiting'], 'unsure_old': unsure_old, 'changed': bulk.ERRORS['changed'],
+                'other': other}
 
     def test_no_read_moves_anything_every_word_is_in_sight_and_the_card_fits(self):
         doc = self.waiting_document()
@@ -257,7 +271,8 @@ class BulkLayoutBrowserTests(BulkCase):
         self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
         results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
         runs = {run: [result for result in results if result['run'] == run] for run in (
-            'layout', 'sight', 'card', 'cardstill', 'cardroute', 'carry', 'minfont', 'minlayout', 'gatefocus', 'dropzone')}
+            'layout', 'sight', 'card', 'cardstill', 'cardroute', 'carry', 'minfont', 'minlayout', 'gatefocus', 'dropzone',
+            'cardaway')}
         self.assertEqual([result['viewport'] for result in runs['layout']], LAYOUT)
         self.assertEqual([result['viewport'] for result in runs['sight']], SIGHT)
         self.assertEqual([result['viewport'] for result in runs['card']], LAYOUT)
@@ -268,6 +283,7 @@ class BulkLayoutBrowserTests(BulkCase):
         self.assertEqual([(result['minimum'], result['viewport']) for result in runs['minlayout']], MINLAYOUT)
         self.assertEqual([result['viewport'] for result in runs['gatefocus']], GATEFOCUS)
         self.assertEqual([result['viewport'] for result in runs['dropzone']], DROPZONE)
+        self.assertEqual([result['viewport'] for result in runs['cardaway']], CARDAWAY)
         for result in runs['layout'] + runs['minlayout']:
             with self.subTest(run=result['run'], viewport=result['viewport'], minimum=result.get('minimum')):
                 self.assertEqual(result['errors'], [])
@@ -374,3 +390,11 @@ class BulkLayoutBrowserTests(BulkCase):
                 self.assertEqual((out['hover'][:3], out['drag'][:3]), (out['rest'][:3], out['rest'][:3]),
                                  'the drop zone out of use lit up as in use')
                 self.assertEqual(out['rest'][2], 'not-allowed')
+        for result in runs['cardaway']:
+            with self.subTest(run='cardaway', viewport=result['viewport']):
+                # my attack on repair 11 (R11A-1): the first card's answer drew nothing under the other card's typing
+                self.assertEqual(result['errors'], [])
+                self.assertEqual((result['after'], result['reread']), ({'same': True, 'focus': 'needDate'}, 0),
+                                 'a card\'s answer drew another document\'s page under the typing')
+                self.assertEqual(result['value'], '2026-11-15', 'the date typed in the other card is not the one in its box')
+                self.assertEqual(len(result['sent']), 1)

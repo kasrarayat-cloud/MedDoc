@@ -187,6 +187,8 @@ NAMED_TESTS = (
     "R11-PAGE-2: files chosen while another batch of the person's runs, the focus on the chooser - drawn again out of use - lead it on to the part's heading, never the page's body",
     'R11-PAGE-3: a kept batch, or the page\'s own batch\'s rest, waiting while another batch of the person\'s runs is said so - never "the next batch", never told to choose files it cannot - and a new batch is still "the next batch"',
     'R11-CARD-2 and R11-PAGE-4 (static): every room a read writes in is counted in lines, never in em, so it grows with the text; the drop zone out of use keeps its look at rest under the pointer and a drag',
+    # my own attack on repair 11
+    "R11A-1 (my own attack, R11-CARD-1's class): a card's answer that lands while the person is on another document's page reads nothing - that page is not its to draw - and the card is drawn as its document stands when they come back",
 )
 
 

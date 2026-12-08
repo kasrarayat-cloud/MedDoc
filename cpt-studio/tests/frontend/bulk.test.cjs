@@ -3314,3 +3314,31 @@ test('R11-CARD-2 and R11-PAGE-4 (static): every room a read writes in is counted
   assert.match(rule, /border-color:\s*var\(--edge, #b8c0b3\)/, 'out of use, it lights up under the pointer (styles.css .drop-zone:hover)');
   assert.match(rule, /background:\s*var\(--paper, #fff\)/, 'out of use, it takes the drop-here look (styles.css .drop-zone.dragover)');
 });
+
+test('R11A-1 (my own attack, R11-CARD-1\'s class): a card\'s answer that lands while the person is on another document\'s page reads nothing - that page is not its to draw - and the card is drawn as its document stands when they come back', async () => {
+  for (const [outcome, late] of [['started', false], ['refused', true]]) {
+    const gate = later();
+    const view = cardView(async () => { await gate.promise; return { status: 200, body: { results: [{ id: ID(60), outcome }] } }; });
+    const asked = [];
+    view.reg.refresh = async options => { asked.push(options); };
+    const box = view.card().querySelector('#needDate');
+    box.value = '2026-11-14';
+    view.page.onChange({ target: box });
+    view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });  // A's Code it, its answer slow
+    await pause();
+    // the person opens another waiting document (B) and types in its card
+    const other = cardDoc({ id: ID(61) }, { again: true });
+    view.doc.slot.innerHTML = view.page.cardPart(other);
+    const typing = view.doc.slot.querySelector(`[data-date-card="${ID(61)}"] #needDate`);
+    view.doc.active = typing;
+    if (late) view.timers.at(-1)(); else gate.resolve();  // A's answer: in time, or not within 45 s
+    await pause();
+    await pause();
+    assert.deepEqual(asked, [], `${outcome}: A's answer read the page - B's - again, drawing it under the typing`);
+    assert.equal(view.doc.active, typing, 'the focus left B\'s date box');
+    // back on A: drawn as it now stands, nothing of B carried
+    view.doc.slot.innerHTML = '';
+    view.doc.slot.innerHTML = view.page.cardPart(cardDoc({}, { again: true }));
+    if (!late) assert.equal(view.card().querySelector('#needStatus').text, '', 'A\'s card kept from before');
+  }
+});

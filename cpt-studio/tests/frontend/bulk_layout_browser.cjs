@@ -72,6 +72,8 @@ const CARDROUTE = [[1280, 800, false, 1], [390, 844, true, 1], [320, 568, true, 
 const CARRY = [[1280, 800, false, 1], [390, 844, true, 1]];
 const GATEFOCUS = [[1280, 800, false, 1], [390, 844, true, 1], [427, 267, false, 3]];
 const DROPZONE = [[1280, 800, false, 1], [427, 267, false, 3]];
+// my attack on repair 11 (R11A-1): a card's answer landing while the person types in another document's card
+const CARDAWAY = [[1280, 800, false, 1], [390, 844, true, 1]];
 // R11-CARD-2: Chrome's minimum font size (Settings > Appearance > Customize fonts), at the sizes REFUTE-11 found moving -
 // at 16 px everywhere; at 18 px where its lines hold (a sentence needs one more line than its room at the phone widths:
 // the card's news at 320 px, a file's longest refusal at 390 px - REFUTE-9's R9-PAGE-3 class, named in REPAIR-11.md)
@@ -639,6 +641,62 @@ async function cardRoute(browser, viewport) {
   return result;
 }
 
+// CARDAWAY (my attack on repair 11, R11A-1): Code it pressed on the held file's card (the whole date typed), its answer
+// held; the person opens another waiting document (HELD.other, as served) and types the month's first digit in its card;
+// the first card's answer lands - refused as changed, so its read would be forced (R10A-3: drawn whatever the page drew
+// last) - the page shows the other document: nothing is read or drawn under the typing - its card's element, the digit
+// typed and the focus stay, and the keys after it complete the date typed there
+async function cardAway(browser, viewport) {
+  const ctx = await context(browser, viewport);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  const result = { run: 'cardaway', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, errors };
+  const [id, other] = [HELD.held.id, HELD.other.id];
+  const sent = [];
+  let release = null;
+  const gate = new Promise(resolve => { release = resolve; });
+  const reads = { [id]: 0, [other]: 0 };
+  for (const [doc, body] of [[id, HELD.held], [other, HELD.other]]) {
+    await page.route(u => new URL(u).pathname === `/api/encounters/${doc}`, route => {
+      reads[doc] += 1;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+  }
+  await page.route(u => new URL(u).pathname === '/api/bulk/dates', async route => {
+    sent.push(JSON.parse(route.request().postData()).items);
+    await gate;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id, outcome: 'refused', reason: 'changed', error: HELD.changed }] }) });
+  });
+  try {
+    await page.goto(`${BASE}/#doc/${id}`);
+    await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
+    await page.focus('#needDate');
+    await page.keyboard.type('12012026');
+    await page.click('#needCode');
+    await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, bulk.ACTS.code.sending, { timeout: 20000 });
+    await page.evaluate(innerId => { window.location.hash = `#doc/${innerId}`; }, other);
+    await page.waitForSelector(`[data-date-card="${other}"] #needDate`, { timeout: 20000 });
+    await page.focus('#needDate');
+    await page.keyboard.type('1');  // the month's first digit
+    await page.evaluate(() => { document.querySelector('[data-date-card]').dataset.away = 'drawn'; });
+    const before = reads[other];
+    release();
+    await page.waitForTimeout(1500);  // the answer, and any read it asks
+    result.after = await page.evaluate(() => ({ same: document.querySelector('[data-date-card]')?.dataset.away === 'drawn',
+      focus: document.activeElement?.id || document.activeElement?.tagName || null }));
+    result.reread = reads[other] - before;
+    await page.keyboard.type('1152026');  // 11/15/2026, the rest of it
+    result.value = await page.evaluate(() => document.querySelector('#needDate').value);
+    result.sent = sent;
+  } catch (error) {
+    errors.push(String(error && error.stack || error));
+  } finally {
+    await ctx.close();
+  }
+  return result;
+}
+
 // CARRY (rule (3), R11S-2): the waiting file with the readings' suggestion filled in (HELD.unsure_old), nothing typed;
 // Code it refused as changed (another tab's Read again ended with another suggestion: HELD.unsure); the card drawn anew
 // as the document stands - its box holds the new suggestion - and the next press sends what it shows
@@ -766,6 +824,7 @@ async function dropZone(browser, viewport) {
     }
     for (const viewport of GATEFOCUS) console.log(`RESULT ${JSON.stringify(await gateFocus(browser, viewport))}`);
     for (const viewport of DROPZONE) console.log(`RESULT ${JSON.stringify(await dropZone(browser, viewport))}`);
+    if (HELD && HELD.other) for (const viewport of CARDAWAY) console.log(`RESULT ${JSON.stringify(await cardAway(browser, viewport))}`);
   } finally {
     await browser.close();
   }

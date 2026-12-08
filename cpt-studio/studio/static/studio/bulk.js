@@ -1451,13 +1451,16 @@
       const result = answer.status === 200 ? readResults(answer.body).get(id) : null;
       tell(answer.status === 200 ? (result ? result.text : UNKNOWN_TEXT) : failureText(kind, answer));
       for (const el of controls()) el.disabled = false;
-      if (result && (result.outcome !== 'refused' || result.changed) && typeof state.registry.refresh === 'function') {
-        for (const each of memos()) each.ended = true;  // the person's own act: the page draws the document as it now stands
+      // its document read again only while the page shows the card: another document's page is not its to draw (R11A-1)
+      const here = Boolean(view.find?.(`[data-date-card="${id}"]`)) && typeof state.registry.refresh === 'function';
+      if (result && (result.outcome !== 'refused' || result.changed)) for (const each of memos()) each.ended = true;
+      if (result && (result.outcome !== 'refused' || result.changed) && here) {
+        // the person's own act: the page draws the document as it now stands
         await state.registry.refresh(result.changed ? { force: true } : undefined);  // R10A-3: drawn, whatever was before
         // the card gone with the state it was for: the focus never left on the page's body (D612's first principle)
         const gone = now().isConnected === false;
         if (gone && (!active() || active() === view.body?.())) view.main?.()?.focus?.({ preventScroll: true });
-      } else if (answer.status === -1 && typeof state.registry.refresh === 'function') {
+      } else if (answer.status === -1 && here) {
         // R9-CARD-4, R10-CARD-1: a late answer reads the document again as a poll does - the card never drawn anew
         await state.registry.refresh({ poll: true });
       }
