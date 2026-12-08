@@ -169,5 +169,10 @@ class PressGuardBrowserTests(r.CustomerCase, TestCase):
                     self.assertGreater(item['repeats'], 0, f'no repeat of the held key came after the draw: {item}')
                 else:
                     self.assertTrue(item['landed'], f'the path drew nothing under the press: {item}')
+                # a tap or an aimed press judged only within the draw's 500 ms - a press of the gesture (a slow harness's
+                # later press is made again by the driver, measured on the page's own clock)
+                if gesture in ('taps', 'aimed') and path != 'export ending':
+                    self.assertIsNotNone(item.get('gap'), f'the press was not measured against its draw: {item}')
+                    self.assertLess(item['gap'], 500, f'the press came 500 ms or more after the draw: {item}')
                 self.assertEqual(item['acts'], FIRST_ACTS.get(path, []),
                                  f'a press the page drew under its gesture was taken as a choice: {item}')

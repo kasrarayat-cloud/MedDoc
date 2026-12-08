@@ -70,6 +70,10 @@ async function context(browser, device, font) {
 async function stage(ctx, [width, height]) {
   const page = await ctx.newPage();
   await page.setViewportSize({ width, height });
+  await page.addInitScript(() => {
+    window.__downs = [];
+    window.addEventListener('pointerdown', event => { if (event.isTrusted) window.__downs.push(event.timeStamp); }, true);
+  });
   const s = { page, acts: [], reads: 0, errors: [], gates: [], serve: () => ({ status: 404, body: { error: 'Not found.' } }),
     dates: null, delay: 0, size: [width, height] };
   page.on('pageerror', error => s.errors.push(String(error)));
@@ -140,6 +144,17 @@ const at = (page, x, y) => page.evaluate(([px, py, sel]) => {
   return el ? `${el.tagName}${el.id ? `#${el.id}` : ''}${el.dataset.action ? `[${el.dataset.action}]` : ''}${el.dataset.card ? `[${el.dataset.card}]` : ''}${el.matches('a.document-row') ? '[row]' : ''}` : null;
 }, [x, y, PRESSED]);
 const under = (page, x, y, selector) => page.evaluate(([px, py, sel]) => Boolean(document.elementFromPoint(px, py)?.closest(sel)), [x, y, selector]);
+// the page-clock time a control matching ``selector`` is first drawn under ``point``, watched every frame from now on;
+// and how long after it the last press began (its pointerdown): a press of the gesture is one within its 500 ms
+const arm = (page, [x, y], selector) => page.evaluate(([px, py, sel]) => {
+  window.__drawnAt = null;
+  const watch = () => {
+    if (document.elementFromPoint(px, py)?.closest(sel)) window.__drawnAt = performance.now();
+    else requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
+}, [x, y, selector]);
+const gapOf = page => page.evaluate(() => (window.__drawnAt === null || !window.__downs.length ? null : Math.round(window.__downs.at(-1) - window.__drawnAt)));
 
 async function first(page, device, [x, y]) {
   if (device === 'phone') await page.touchscreen.tap(x, y);
@@ -215,10 +230,11 @@ const PATHS = {
         await focusRow(s.page, where.first);
         return { repeats: await held(s.page, null, drawn) };
       }
+      await arm(s.page, where.second, CODE);
       await first(s.page, device, where.first);
       const landed = await until(drawn);
       await second(s.page, device, where.second);
-      return { landed };
+      return { landed, gap: await gapOf(s.page) };
     },
     async control(s, device, where) {
       s.serve = id => ({ status: 200, body: as(DOCS.waiting, id) });
@@ -255,10 +271,11 @@ const PATHS = {
         await s.page.focus('#needCode');
         return { repeats: await held(s.page, null, drawn) };
       }
+      await arm(s.page, where.second, STOP);
       await first(s.page, device, where.first);
       const landed = await until(drawn);
       await second(s.page, device, where.second);
-      return { landed };
+      return { landed, gap: await gapOf(s.page) };
     },
     async control(s, device, where) {
       s.serve = () => ({ status: 200, body: DOCS.coding });
@@ -300,18 +317,20 @@ const PATHS = {
         return { repeats: await held(s.page, () => { doc = DOCS.waiting; poll.open(); }, drawn) };
       }
       if (gesture === 'aimed') {  // R14-CARD-3: the poll draws Code it just before a press aimed at what was there
+        await arm(s.page, where.second, CODE);
         doc = DOCS.waiting;
         poll.open();
         const landed = await until(drawn);
         await once(s.page, device, where.second);
-        return { landed };
+        return { landed, gap: await gapOf(s.page) };
       }
+      await arm(s.page, where.second, CODE);
       await first(s.page, device, where.first);
       doc = DOCS.waiting;
       poll.open();
       const landed = await until(drawn);
       await second(s.page, device, where.second);
-      return { landed };
+      return { landed, gap: await gapOf(s.page) };
     },
     async control(s, device, where) {
       s.serve = () => ({ status: 200, body: DOCS.waiting });
@@ -352,10 +371,11 @@ const PATHS = {
         await s.page.focus('#needSkip');
         return { repeats: await held(s.page, null, drawn) };
       }
+      await arm(s.page, where.second, '[data-date-card]:has(.bulk-read) :is(button, input):not([disabled])');
       await first(s.page, device, where.first);
       const landed = await until(drawn);
       await second(s.page, device, where.second);
-      return { landed };
+      return { landed, gap: await gapOf(s.page) };
     },
     async control(s, device) {
       s.serve = () => ({ status: 200, body: DOCS.waiting });
@@ -379,12 +399,13 @@ const PATHS = {
         await s.page.focus('#main');
         return { repeats: await held(s.page, () => { doc = DOCS.waiting; read.open(); }, drawn) };
       }
+      await arm(s.page, where.second, CODE);
       await first(s.page, device, where.first);
       doc = DOCS.waiting;
       read.open();
       const landed = await until(drawn);
       await second(s.page, device, where.second);
-      return { landed };
+      return { landed, gap: await gapOf(s.page) };
     },
     control: (s, device, where) => PATHS.poll.control(s, device, where),
   },
@@ -418,12 +439,13 @@ const PATHS = {
         await s.page.focus(STOP);
         return { repeats: await held(s.page, () => { doc = DOCS.stopped; read.open(); }, drawn) };
       }
+      await arm(s.page, where.second, RESUME);
       await first(s.page, device, where.first);
       doc = DOCS.stopped;
       read.open();
       const landed = await until(drawn);
       await second(s.page, device, where.second);
-      return { landed };
+      return { landed, gap: await gapOf(s.page) };
     },
     async control(s, device, where) {
       s.serve = () => ({ status: 200, body: DOCS.stopped });
@@ -497,13 +519,14 @@ const PATHS = {
         if (shown && s.reads > shown) s.acts.push('read');
         return { repeats };
       }
+      await arm(s.page, where.second, AGAIN);
       await first(s.page, device, where.first);
       const landed = await until(drawn);
       shown = s.reads;
       await second(s.page, device, where.second);
       await sleep(600);
       if (s.reads > shown) s.acts.push('read');  // Try again pressed: the document read once more
-      return { landed };
+      return { landed, gap: await gapOf(s.page) };
     },
     async control(s, device, where) {
       s.serve = () => ({ status: 503, body: { error: 'Service unavailable.' } });
@@ -543,10 +566,22 @@ async function main() {
                 console.log('RESULT', JSON.stringify(out));
                 continue;
               }
-              const s = await stage(ctx, size);
+              let s = null;
+              for (let attempt = 1; attempt <= 3; attempt += 1) {
+                for (const field of ['landed', 'gap', 'repeats']) delete out[field];  // judged on this attempt's alone
+                s = await stage(ctx, size);
+                out.attempts = attempt;
+                try {
+                  if (gesture === 'control') await spec.control(s, device, where);
+                  else Object.assign(out, await spec.run(s, device, gesture, where));
+                } catch (error) {
+                  s.errors.push(String(error && error.stack || error));
+                }
+                // a press 450 ms or more after the draw is no press of the gesture: made again on a fresh page
+                if (!(['taps', 'aimed'].includes(gesture) && out.gap !== null && out.gap >= 450) || attempt === 3) break;
+                await s.page.close();
+              }
               try {
-                if (gesture === 'control') await spec.control(s, device, where);
-                else Object.assign(out, await spec.run(s, device, gesture, where));
                 await sleep(900);
                 // a chip pressed: nothing sent, but the box given another date than the card's suggestion
                 const box = await s.page.evaluate(() => document.querySelector('[data-date-card] #needDate')?.value ?? null);
