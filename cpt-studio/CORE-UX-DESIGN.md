@@ -132,7 +132,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   `.bulk-drop`); choosing more takes none, said in the status place before anything is sent ("A batch takes at most 20
   files: choose up to 20 now and upload the rest as the next batch."); a file that is no PDF by its name, empty or over
   15 MB is listed as not taken. One batch at a time a person until it finishes (D636, on every file of a batch: REFUTE-10's
-  R10S-2): while another batch of theirs, in any practice, is still read or coded (`GET /api/bulk`'s `running`), choosing
+  R10S-2): while another batch of theirs, in any practice, is still read or coded (`GET /api/bulk`'s `running`: a batch's
+  own work - what a person asked of one document since, its date or its reads again from its card, a later round, a
+  Resume, is that document's own and never makes its batch run again: the lead's D652 (2)), choosing
   and uploading files are out of use - the chooser, Upload, Try again and Upload these again; the page's own batch, or the
   one it keeps, goes on (R10-PAGE-6) - files chosen or dropped then are each named with why, and a press then is said
   (R10-PAGE-1, R10-PAGE-2); the status place's news line says one fixed sentence ("The next batch can be uploaded once
@@ -164,7 +166,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its buttons `#bulkActions`, every one drawn with the card and in use
   only while it can act, then its rows - and `#bulkGoing`): Stop after this file (`[data-bulk=stop]`) is in use while
   the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being read,
-  coded, or held for a paused reading, and says how many it stopped and what it could not. The status place's foot holds
+  coded, or held for a paused reading as its batch's own work (never what a person asked of one file since: that file's
+  own Stop reaches it), and says how many it stopped and what it could not. The status place's foot holds
   the last act's outcome whole (`#bulkStatus`: only an act writes it), a read's news in a line of its own (`#bulkNews`:
   one short sentence, written only when it changed), how many of the practice's files wait for a person's date
   (`#bulkNeed`: the way to the documents list showing just those, at its Need your date status) and Show the new list

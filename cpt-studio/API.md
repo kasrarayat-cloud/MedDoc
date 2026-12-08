@@ -247,13 +247,20 @@ batch itself - an audit row `bulk.batch_stopped` naming it, in each practice whe
 a file of it is stored yet, `bulk.record_stop`; read under the batch's lock: `409 {"error", "details": {"bulk":
 "batch_stopped"}}`, the uploading page stopping on it - D621's ninth principle, D626 (C); REFUTE-6's R6-MONEY-1: a Stop
 from another tab stopped only the files stored so far; REFUTE-7's R7-READS-1: a Stop before the first file was stored
-recorded nothing), and one batch at a time a person until it finishes - a new batch's first file, while a batch of
-theirs in any practice still has a file being read (its date stage queued or running) or coded (a round queued or
-running), answers `409 {"error": <its sentence, naming that batch by its start, practice and files>, "details":
-{"bulk": "batch_running", "batch", "since", "workspace", "practice", "total"}}`, before the file is read and again under
-the person's account lock (two tabs' first files at once: one is taken - REFUTE-2's K1); a file waiting for a person's
-date (held for a paused reading or not), stopped, left out, coded or failed does not count, and a batch Stop that
-leaves nothing running frees the person at once. Single uploads and other members' batches are not held by it.
+recorded nothing), and one batch at a time a person until it finishes - any file of a batch (REFUTE-10's R10S-2), while
+another batch of theirs in any practice still has its own work running - a file being read (its date stage queued or
+running) or coded (its first round queued or running) - answers `409 {"error": <its sentence, naming that batch by its
+start, practice and files>, "details": {"bulk": "batch_running", "batch", "since", "workspace", "practice",
+"total"}}`, read under the person's account lock (two tabs' files of two batches at once: one is taken - REFUTE-2's
+K1) after the batch's own answers: a repeat of an attempt already stored, and a file the batch already holds, answer
+their document, never refused (REFUTE-11's R11S-4). A file waiting for a person's date (held for a paused reading or
+not), stopped, left out, coded or failed does not count, nor does what a person asked of one document since - its
+date or its reads again from its "Needs your date" card, a later round (a colleague's answers, a corrected date), a
+Resume: that document's own work, never its batch's, which no batch Stop reaches either (the lead's D652 (2);
+REFUTE-11's R11-PAGE-1, R11S-1, R11S-3: a card's Code it, a colleague's answers or a date's correction made a finished
+batch run again, the batch being uploaded refused file by file, and its batch Stop cancelled the colleague's round) -
+and a batch Stop that leaves nothing running frees the person at once. Single uploads and other members' batches are
+not held by it.
 
 ### `GET /api/bulk[?batch=<uuid>[&workspace=<uuid>]]` (any member)
 
@@ -264,8 +271,10 @@ document waiting for a person's date is given it on its own page, and the docume
 `state=needs_date`). `{"documents": [row], "needs_date": n, "limit": <the files a batch takes: BULK_FILES_PER_BATCH,
 20>, "batch": <uuid or null>, "going": [...], "running": {...} | null, "workspace": <the practice's id>}`: without
 `batch`, `needs_date` counts every document waiting for a person's date in the practice; with `batch`, that batch's.
-Without `workspace` (every read, of one batch or none), `running` names the member's own batch still being read or coded,
-in any practice (the owner's D636: the page takes no files while it does), and `going` the same batch when it is in a
+Without `workspace` (every read, of one batch or none), `running` names the member's own batch whose own work is still
+read or coded (its date reads and first rounds - what a person asked of one document since is that document's own: the
+lead's D652 (2)), in any practice (the owner's D636: the page takes no files while it does), and `going` the same batch
+when it is in a
 practice where they are an active owner or reviewer, the session's or another (REFUTE-6's R6-MONEY-2) - one at most:
 `{batch, since, files, reading, coding, held, total, workspace, practice}`, `since` the batch's first file to the
 second, `files` its files a Stop still reaches by what they do, `total` every file of it, never a file's title
@@ -275,7 +284,8 @@ in its practice gives `[]` and `null`. A row is the list's row (`id`, `title`, `
 `service_date_corrected` - the date corrected on the document, the one coding uses, PAGE-11 -, `insurance`,
 `created_at`), `mine` (the member's own upload) and `date`: `{source: agreed | referee | person | null, quote, page,
 reads, reason, again, found: [{date, quote, read, event, this_encounter}], suggested: {date, quote, page, read, why} |
-null}`. The
+null}` - a `page` beyond 2^53 - 1, more than a browser's number holds exactly, is served `null`, so a card's `seen`
+comes back as it went (REFUTE-11's R11-CARD-3: every press of such a card was refused `changed`). The
 date is decided by three reads, each Fable - the coder's own model and request (the owner's D566, D567, D568): read
 `a` (the note's text, its quote checked to be the document's own words), read `b` (the PDF as a person sees it
 printed) and, only when they do not settle it, the referee `c`. It settles with no person when `a` and `b` give the
@@ -287,8 +297,10 @@ not start: `stopped`, `hold`, `busy`, `ceiling`, `unavailable`, `unknown`, `fail
 `document`, `storage`, `not_run`, `sent_before`, `billing`, `not_started`), whether its reads can be made again
 (`again`: a read not made or not answered - `busy`, `unavailable`, `failed`, `declined`, `not_run`, `stopped`,
 `unknown`, `sent_before`, and a read not made for one of these beside the reason it waits for - REFUTE-5's R5-READS-3;
-`hold` is read again by itself once no hold stands, unless the document was stopped: it then waits `stopped` -
-R5-READS-4), whether a read of it sent with no
+`hold` is read again by itself once no hold stands - one batch of its uploader's at a time, the newest first, and never
+while another batch of theirs runs, read under their account lock (REFUTE-11's R11S-1, REFUTE-10's R10S-3; a file whose
+reads a person asked for from its card is read again at once) - unless the document was stopped: it then waits
+`stopped` - R5-READS-4), whether a read of it sent with no
 outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), the
 referee's pick (or the date both reads gave, both their guards
 passed, `b` not naming it another event's) to confirm with one click (`suggested`, with its words and `why`), and the
@@ -327,7 +339,8 @@ held document is read again by itself once it is released, the reads the hold re
 any other only at the person's Read again, said so (REFUTE-6's R6-READS-1, R6-MONEY-3):
 REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop is the one Stop of every door - this one, the
 batch's `{batch, stop}` (the person's own batch alone - REFUTE-6's R6-ACCESS-1 - its Stop recorded so its later files
-are refused at intake; one result a file of the batch a Stop still reaches; a batch with none, one result for the
+are refused at intake; one result a file of the batch a Stop still reaches - its batch's own work, never what a person
+asked of one file since, which that file's own Stop reaches (the lead's D652 (2)); a batch with none, one result for the
 batch, `{"batch", "outcome": "refused", "error"}`: "Nothing is running to stop.", or - its files running in a
 practice where the person is no longer a member - the role's sentence; my own attack on repair 5, R5A-4: it answered
 nothing, and the page said nothing of the Stop pressed) and the document's own
