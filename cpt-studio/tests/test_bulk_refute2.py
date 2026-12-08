@@ -416,21 +416,24 @@ class OneBatchAtATimeTests(r.CustomerCase, TestCase):
         self.assertEqual(answers, [201, 409, 409, 409])
 
     def test_k1d_two_first_files_at_one_moment_are_held_under_the_membership_s_lock(self):
-        """The race the view's check cannot see (it reads before the first file is stored): the transaction that would
-        store the second batch's first file reads the rule again under the person's account lock (real threads:
+        """The rule is read once, by the transaction that would store the second batch's first file, under the person's
+        account lock - the upload view reads it no more (REFUTE-11's R11S-4: its early read refused a repeat of an attempt
+        already stored), so no read made before the first file's store can let the second through (real threads:
         tests/test_bulk_limits.py's TwoTabsTests)."""
+        from django.db import connection
         first, second = uuid.uuid4(), uuid.uuid4()
         self.assertEqual(b.upload(self.client, b.note('FIRST (synthetic)'), batch=first, workspace=self.ws.pk)
                          .status_code, 201)
         real = bulk.running
         calls = []
+        outside = len(connection.atomic_blocks)  # the test's own transaction
 
-        def view_reads_before_the_store(user, besides=None):  # repair 10: the batch being uploaded passed on (R10S-2)
-            calls.append(user)
-            return None if len(calls) == 1 else real(user, besides=besides)  # the view's read raced the first file's store
-        with mock.patch.object(bulk, 'running', side_effect=view_reads_before_the_store):
+        def read(user, besides=None):  # (repair 10: the batch being uploaded passed on - R10S-2)
+            calls.append(len(connection.atomic_blocks) > outside)  # inside intake's transaction
+            return real(user, besides=besides)
+        with mock.patch.object(bulk, 'running', side_effect=read):
             answer = b.upload(self.client, b.note('SECOND (synthetic)'), batch=second, workspace=self.ws.pk)
-        self.assertEqual((answer.status_code, answer.json()['details']['bulk'], len(calls)), (409, bulk.BATCH_RUNNING, 2))
+        self.assertEqual((answer.status_code, answer.json()['details']['bulk'], calls), (409, bulk.BATCH_RUNNING, [True]))
         self.assertEqual(models.Encounter.objects.count(), 1)
 
 

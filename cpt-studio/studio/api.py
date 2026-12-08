@@ -364,10 +364,11 @@ def encounters(request):
     A batch file (the lead's ruling D555, and the owner's default of 2026-12-03) is bound to the practice its batch was
     started in - ``workspace``, which the page sends with every file: the member's active membership of it, or 403, never
     the practice active now (X1) - and has its own limits in place of the member's upload limit (the owner's D636): one
-    batch at a time a person until it finishes (a new batch's first file 409, details.bulk batch_running with the batch
-    still read or coded, before the file is read) and at most settings.BULK_FILES_PER_BATCH files a batch (409,
-    details.bulk batch_full). A file the batch already holds (the same bytes, X3) answers 200
-    {"id", "already_uploaded": true}: its document, nothing made, held, coded or charged again."""
+    batch at a time a person until it finishes (any file of a batch while another batch of the person's is still read or
+    coded: 409, details.bulk batch_running with that batch - read by intake under the person's account lock, after a
+    repeat of this attempt and a file the batch already holds are answered: REFUTE-11's R11S-4) and at most
+    settings.BULK_FILES_PER_BATCH files a batch (409, details.bulk batch_full). A file the batch already holds (the same
+    bytes, X3) answers 200 {"id", "already_uploaded": true}: its document, nothing made, held, coded or charged again."""
     membership = active_membership(request.user)
     if request.method == 'GET':
         which, before, state, sort = _list_asked(request)
@@ -414,12 +415,8 @@ def encounters(request):
     if batch is not None:
         if service_date:
             raise ApiError(400, BATCH_DATE)
-        # one batch at a time a person until it finishes (the owner's D636): every file of a batch while another batch
-        # of the person's runs (REFUTE-10's R10S-2), before the file is read (intake reads it again under the person's
-        # account lock)
-        running = bulk.running(request.user, besides=batch)
-        if running is not None:
-            raise ApiError(409, bulk.running_text(running), bulk=bulk.BATCH_RUNNING, **bulk.running_details(running))
+        # (one batch at a time a person until it finishes - the owner's D636 - is read by intake alone, under the person's
+        # account lock, after a repeat of this attempt and a file the batch already holds are answered: REFUTE-11's R11S-4)
     else:
         _limited(request, UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
                  workspace_id=membership.workspace_id)  # C5: before the file is read, stored or queued
