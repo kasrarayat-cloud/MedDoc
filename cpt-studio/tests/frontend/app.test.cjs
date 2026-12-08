@@ -11189,6 +11189,36 @@ test('D652 (1) (R11-CARD-1): beside a part\'s kept element - the "Needs your dat
   }
 });
 
+test('R11A-2 (my own attack, R11-CARD-1\'s class): answers sent on one document and answered once the person is on another document\'s page, typing in its card, read that page as a poll - nothing drawn under the typing; with no card shown the page draws as before', async () => {
+  const doc = fixture('encounter-awaiting-answer.json');
+  const [first] = doc.questions.map(question => question.id);
+  for (const shown of [true, false]) {
+    const other = { ...fixture('encounter-reading.json'), title: 'Another document, its card shown (synthetic)' };
+    const told = [];
+    const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (shown && selector === '[data-keep]' ? fakeElement() : null) });
+    const reads = (method, url) => method === 'GET' && url === `/api/encounters/${other.id}`;
+    await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+      answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${doc.id}/answers`, status: 201, body: {} },
+        { match: reads, status: 200, body: { ...other, title: 'Read again (synthetic)' } }] }, async () => {
+      app.state.partNews.push((read, kind) => told.push([read ? read.title : null, kind]));
+      try {
+        // the answers sent on C; the person on B's page by the time they are answered
+        Object.assign(app.state, { doc, route: { name: 'doc', id: other.id }, routeSerial: 96, docKey: app.renderKey(other),
+          viewerKey: app.viewerKey(other), answers: new Map([[first, 'With a cold snare.']]) });
+        await app.sendAnswers(fakeElement());
+        if (shown) {
+          assert.equal(column.innerHTML, 'THE CARD', 'the answer drew the other document\'s page under its card');
+          assert.deepEqual(told, [['Read again (synthetic)', '']]);
+        } else {
+          assert.notEqual(column.innerHTML, 'THE CARD', 'control: with no card the answer draws the page');
+        }
+      } finally {
+        app.state.partNews.pop();
+      }
+    });
+  }
+});
+
 test('D652 (1) (R11-CARD-1): an answer of the page\'s Stop, Resume or Retry that finds a card shown - drawn since the press - is a late answer: its read is a poll\'s, told to the parts, drawing nothing; with no card the page draws as before', async () => {
   for (const shown of [true, false]) {
     const drawn = { ...fixture('encounter-reading.json'), title: 'Drawn (synthetic)' };

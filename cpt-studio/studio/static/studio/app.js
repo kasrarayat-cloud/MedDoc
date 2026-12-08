@@ -4630,10 +4630,11 @@ function postDecision(encounter, body) {
   return api(`/api/encounters/${encodeURIComponent(encounter)}/decisions`, { method: 'POST', json: body });
 }
 
-async function afterChange(message, poll = false) {
+// an act's answer that finds a card shown came from elsewhere (D652 (1)): a late answer, drawing nothing (D643; R11A-2)
+async function afterChange(message) {
   toast(message);
   loadSession();
-  await refreshDocument({ poll });
+  await refreshDocument({ poll: held() });
 }
 
 // A decision refused because the coding review changed under the page: nothing was recorded, so the page says so and
@@ -4641,7 +4642,7 @@ async function afterChange(message, poll = false) {
 async function afterConflict() {
   toast(CHANGED_TEXT);
   loadSession();
-  await refreshDocument();
+  await refreshDocument({ poll: held() });
 }
 
 function submitReview(event) {
@@ -5045,7 +5046,7 @@ function progressAction(action, button) {
     setBusy(button, true);
     try {
       await api(`/api/encounters/${encodeURIComponent(state.doc.id)}/${address}`, { method: 'POST', json: {} });
-      await afterChange(done, held());  // a card drawn since: a late answer (D643)
+      await afterChange(done);
     } catch (error) {
       toast(error.message);
       setBusy(button, false);
