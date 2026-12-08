@@ -33,6 +33,15 @@ widths where the heading's badge wrapped (REFUTE-10's R10-CARD-2: the card moved
 read took the card away under the typing) (my attack's R8A-1: the card was taken away
 under the typing; REFUTE-9's R9-CARD-1: taken out and put back, the date field began again at its month, and 12/01/2026
 typed across the poll was sent as 2026-02-01).
+  Repair 11 (the lead's D652; REFUTE-11): rule (1) - no Stop, Resume or Retry of the page beside the card, at the card's
+first draw, after its poll and at every CARDSTILL step; CARDROUTE - Code it pressed, its answer slow, the person away to
+the documents list and back: the card drawn anew is out of use and says the act, a press on it sends nothing, the answer
+is said there, one act sent (R11-CARD-1). Rule (3) - CARRY: a card's untouched suggestion, Code it refused as changed:
+the card drawn anew holds the document's new suggestion and the next press sends it (R11S-2). MINFONT - CARDSTILL and the
+page's layout run under Chrome's minimum font size of 16 px, and of 18 px where a sentence's lines hold (the full Chromium
+build): nothing moves (R11-CARD-2).
+GATEFOCUS - files chosen with the focus on the chooser while another batch runs: the focus on the chooser's heading
+(R11-PAGE-2). DROPZONE - the drop zone out of use looks as at rest under the pointer and a file drag (R11-PAGE-4).
 
 It is skipped where node or Playwright is not installed, the reason beginning 'no Playwright at' (as
 tests/test_session_news.py's). CPT_STUDIO_PREVIEW_PORT names the preview's port, else the system gives one. Synthetic
@@ -65,6 +74,16 @@ SIGHT = ['320x568x1', '390x844x1', '1280x800x1', '844x390x1', '640x400x2', '427x
 NOT_TAKEN = ['visit-4.docx: Not a PDF: upload a Word or text file on its own, with its date of service.',
              'visit-5.pdf: The file is empty.']
 CARDSTILL = LAYOUT + ['505x800x1', '720x800x1', '810x800x1', '1000x800x1', '1090x800x1']
+# repair 11's runs (the driver's own lists)
+CARDROUTE = ['1280x800x1', '390x844x1', '320x568x1']
+CARRY = ['1280x800x1', '390x844x1']
+# R11-CARD-2: at 16 px everywhere; at 18 px where a sentence's lines hold (one more line than its room at the phone
+# widths - the card's news at 320 px, a file's longest refusal at 390 px: REFUTE-9's R9-PAGE-3 class, in REPAIR-11.md)
+MINFONT = [(16, size) for size in ('320x568x1', '390x844x1', '1090x800x1', '1280x800x1')] + [
+    (18, size) for size in ('390x844x1', '1090x800x1', '1280x800x1')]
+MINLAYOUT = [(16, '390x844x1'), (16, '1280x800x1'), (18, '1280x800x1')]
+GATEFOCUS = ['1280x800x1', '390x844x1', '427x267x3']
+DROPZONE = ['1280x800x1', '427x267x3']
 # each read's step, and what the card's own place says after it (the sentences written out)
 CHANGED = 'It has changed since this card was drawn: reload to see it.'
 CARDSTILL_NEWS = {'the reading resumed': CHANGED, 'coded elsewhere': CHANGED, 'held again': '',
@@ -74,6 +93,7 @@ CARDSTILL_NEWS = {'the reading resumed': CHANGED, 'coded elsewhere': CHANGED, 'h
                   'the tab back, the server not answering': CHANGED,  # R10A-1: what is said stands, no toast
                   'the tab back, the readings ended unsure': CHANGED,
                   'the tab back, a new build': 'CPT Studio was updated: reload the page.'}
+CODING = 'Coding it\u2026'  # the card's words while Code it is sent (bulk.js ACTS.code.sending)
 LATE_CODE = ('The server did not answer within 45 seconds, so whether it is coded is not known. It is read again: check it '
              'before you act again.')
 # a reading's words with no place to break, the longest a card shows: its quote and its readings' picks
@@ -178,19 +198,28 @@ class BulkLayoutBrowserTests(BulkCase):
         values[bulk.DATE_READ_KEY] = {**values[bulk.DATE_READ_KEY], 'reason': 'stopped'}
         models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.NEEDS_DATE, stopped_at=timezone.now(), user_values=values)
         stopped = self.client.get(f'/api/encounters/{enc.pk}').json()
+        # repair 11's CARRY: the readings first ended unsure with an older suggestion, then another tab's Read again ended
+        # with the one below
+        values[bulk.DATE_READ_KEY] = {**values[bulk.DATE_READ_KEY], 'reason': 'unsure', 'found': [
+            {'date': '2026-09-15', 'quote': 'Seen 09/15/2026', 'read': 'a'}], 'suggested': {
+            'date': '2026-09-12', 'quote': 'DOS 09/12/2026', 'page': 1, 'read': 'c', 'why': 'The visit line names it.'}}
+        models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.NEEDS_DATE, stopped_at=None, user_values=values)
+        unsure_old = self.client.get(f'/api/encounters/{enc.pk}').json()
         values[bulk.DATE_READ_KEY] = {**values[bulk.DATE_READ_KEY], 'reason': 'unsure', 'found': [
             {'date': '2026-09-15', 'quote': 'Seen 09/15/2026', 'read': 'a'}], 'suggested': {
             'date': '2026-09-16', 'quote': 'DOS 09/16/2026', 'page': 1, 'read': 'c', 'why': 'The visit line names it.'}}
         models.Encounter.objects.filter(pk=enc.pk).update(state=bulk.NEEDS_DATE, stopped_at=None, user_values=values)
         unsure = self.client.get(f'/api/encounters/{enc.pk}').json()
         self.assertEqual((stopped['date_read']['reason'], unsure['date_read']['reason']), ('stopped', 'unsure'))
+        self.assertEqual((unsure_old['date_read']['suggested']['date'], unsure['date_read']['suggested']['date']),
+                         ('2026-09-12', '2026-09-16'))
         given = self.client.post('/api/bulk/dates', data=json.dumps({'items': [{'id': str(enc.pk), 'service_date': '2026-09-16'}]}),
                                  content_type='application/json').json()
         self.assertEqual(given['results'][0]['outcome'], 'started')
         coded = self.client.get(f'/api/encounters/{enc.pk}').json()
         self.assertEqual((coded['state'], coded['progress']['busy']), ('processing', True))
         return {'held': held, 'reading': reading, 'stopped': stopped, 'unsure': unsure, 'coded': coded,
-                'not_waiting': bulk.ERRORS['not_waiting']}
+                'not_waiting': bulk.ERRORS['not_waiting'], 'unsure_old': unsure_old, 'changed': bulk.ERRORS['changed']}
 
     def test_no_read_moves_anything_every_word_is_in_sight_and_the_card_fits(self):
         doc = self.waiting_document()
@@ -227,13 +256,20 @@ class BulkLayoutBrowserTests(BulkCase):
         lines = done.stdout.splitlines()
         self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
         results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
-        runs = {run: [result for result in results if result['run'] == run] for run in ('layout', 'sight', 'card', 'cardstill')}
+        runs = {run: [result for result in results if result['run'] == run] for run in (
+            'layout', 'sight', 'card', 'cardstill', 'cardroute', 'carry', 'minfont', 'minlayout', 'gatefocus', 'dropzone')}
         self.assertEqual([result['viewport'] for result in runs['layout']], LAYOUT)
         self.assertEqual([result['viewport'] for result in runs['sight']], SIGHT)
         self.assertEqual([result['viewport'] for result in runs['card']], LAYOUT)
         self.assertEqual([result['viewport'] for result in runs['cardstill']], CARDSTILL)
-        for result in runs['layout']:
-            with self.subTest(run='layout', viewport=result['viewport']):
+        self.assertEqual([result['viewport'] for result in runs['cardroute']], CARDROUTE)
+        self.assertEqual([result['viewport'] for result in runs['carry']], CARRY)
+        self.assertEqual([(result['minimum'], result['viewport']) for result in runs['minfont']], MINFONT)
+        self.assertEqual([(result['minimum'], result['viewport']) for result in runs['minlayout']], MINLAYOUT)
+        self.assertEqual([result['viewport'] for result in runs['gatefocus']], GATEFOCUS)
+        self.assertEqual([result['viewport'] for result in runs['dropzone']], DROPZONE)
+        for result in runs['layout'] + runs['minlayout']:
+            with self.subTest(run=result['run'], viewport=result['viewport'], minimum=result.get('minimum')):
                 self.assertEqual(result['errors'], [])
                 self.assertEqual(len(result['steps']), STEPS, [step['step'] for step in result['steps']])
                 self.assertEqual({step['step']: step['changes'] for step in result['steps'] if step['changes']}, {},
@@ -273,14 +309,11 @@ class BulkLayoutBrowserTests(BulkCase):
                 # R10A-2: with what the card was drawn from - the held file as first read
                 drawn = pair['held']['date_read']
                 self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'seen': drawn}]])
-                # R9A-1 (my own attack): after the page's own Stop (refused), the same - the card kept under the typing
-                after = result['heldAfterStop']
-                self.assertEqual({key: after[key] for key in ('kept', 'focus', 'moved', 'said', 'state', 'value')},
-                                 {'kept': True, 'focus': 'needDate', 'moved': [], 'said': True, 'state': True,
-                                  'value': '2026-12-01'})
-                self.assertEqual(after['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'seen': drawn}]])
-        for result in runs['cardstill']:
-            with self.subTest(run='cardstill', viewport=result['viewport']):
+                # the lead's D652 (1) (R11-CARD-1): no act of the page beside the card - the held file's Stop with it (my
+                # attack's R9A-1 pressed it there; the page draws it no more)
+                self.assertEqual(result['held']['acts'], [], 'an act of the page drawn beside the card')
+        for result in runs['cardstill'] + runs['minfont']:
+            with self.subTest(run=result['run'], viewport=result['viewport'], minimum=result.get('minimum')):
                 self.assertEqual(result['errors'], [])
                 steps = {step['step']: step for step in result['steps']}
                 self.assertEqual(list(steps), list(CARDSTILL_NEWS))
@@ -290,6 +323,8 @@ class BulkLayoutBrowserTests(BulkCase):
                                                                       step['scrolled']) != (True, [], True, False)}, {})
                 self.assertEqual({name: step['news'] for name, step in steps.items()}, CARDSTILL_NEWS)
                 self.assertEqual([name for name, step in steps.items() if step['toast'] is not False], [], 'a toast over the card')
+                self.assertEqual({name: step['acts'] for name, step in steps.items() if step['acts']}, {},
+                                 'an act of the page drawn beside the card (D652 (1))')
                 self.assertEqual({steps[name]['focus'] for name in list(CARDSTILL_NEWS)[:-1]}, {'needDate'})
                 self.assertEqual(steps['the tab back, a new build']['notice'], True, 'the update notice drawn above the card')
                 # the date typed across every read is the one in the box and the one sent
@@ -299,3 +334,43 @@ class BulkLayoutBrowserTests(BulkCase):
                                  (True, [], True, LATE_CODE, CHANGED))
                 self.assertEqual(late['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01',
                                                   'seen': pair['held']['date_read']}]])
+        sending = CODING
+        for result in runs['cardroute']:
+            with self.subTest(run='cardroute', viewport=result['viewport']):
+                self.assertEqual(result['errors'], [])
+                self.assertEqual({key: result['pressed'][key] for key in ('off', 'status')}, {'off': True, 'status': sending})
+                back = result['back']
+                # drawn anew (the route: the page's own draw), out of use, the act's words, no other act beside it
+                self.assertEqual({key: back[key] for key in ('drawn', 'mark', 'off', 'status', 'acts')},
+                                 {'drawn': True, 'mark': None, 'off': True, 'status': sending, 'acts': []},
+                                 'the card drawn anew while its act went was in use (R11-CARD-1)')
+                self.assertEqual(result['sentBefore'], 1, 'a second act was sent beside the first')
+                self.assertEqual({key: result['answered'][key] for key in ('on', 'status')}, {'on': True, 'status': pair['not_waiting']})
+                self.assertEqual(result['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'seen': pair['held']['date_read']}]])
+        for result in runs['carry']:
+            with self.subTest(run='carry', viewport=result['viewport']):
+                self.assertEqual(result['errors'], [])
+                self.assertEqual((result['first'], result['anew']), ('2026-09-12', '2026-09-16'),
+                                 'the card drawn anew carried the old card\'s suggestion as typed (R11S-2)')
+                self.assertEqual(result['sent'], [
+                    [{'id': pair['unsure_old']['id'], 'service_date': '2026-09-12', 'seen': pair['unsure_old']['date_read']}],
+                    [{'id': pair['unsure']['id'], 'service_date': '2026-09-16', 'seen': pair['unsure']['date_read']}]])
+        for result in runs['gatefocus']:
+            with self.subTest(run='gatefocus', viewport=result['viewport']):
+                self.assertEqual(result['errors'], [])
+                self.assertEqual(result['kept'], {'focus': 'bulkFiles', 'off': False}, 'control: kept in use under the focus')
+                after = result['after']
+                self.assertEqual((after['off'], len(after['named']), after['said']),
+                                 (True, 2, '2 files were not taken: each is listed with why.'))
+                self.assertEqual(after['focus'], 'H2#bulkChooseTitle', 'the focus left on the page\'s body (R11-PAGE-2)')
+        for result in runs['dropzone']:
+            with self.subTest(run='dropzone', viewport=result['viewport']):
+                self.assertEqual(result['errors'], [])
+                use, out = result['inUse'], result['outOfUse']
+                # control: in use it lights up under the pointer and a drag - the measure sees both
+                self.assertNotEqual(use['hover'][:2], use['rest'][:2])
+                self.assertEqual((use['drag'][:2] != use['rest'][:2], use['drag'][3]), (True, True))
+                # out of use: as at rest, under the pointer and a drag alike (R11-PAGE-4)
+                self.assertEqual((out['hover'][:3], out['drag'][:3]), (out['rest'][:3], out['rest'][:3]),
+                                 'the drop zone out of use lit up as in use')
+                self.assertEqual(out['rest'][2], 'not-allowed')
