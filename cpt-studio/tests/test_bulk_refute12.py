@@ -51,9 +51,10 @@ from tests.test_merge_r42_bulk import KNEE_NOTE, PLAIN_STATIC, other
 
 Encounter, Job, Round = models.Encounter, models.Job, models.CodingRound
 # the words, written out (a tree without them fails on what it says, not on a missing name)
+# (restated for REFUTE-13's R13-PAGE-5: said of whoever does it - a viewer and an automated account read it too)
 HELD_WORDS = ('The date of service of this document is read again by itself, in its turn, once reading dates resumes on '
-              'this installation, and its coding starts if the readings settle it. To keep that from happening, give its '
-              'date, or choose Don\'t code it, under Needs your date.')
+              'this installation, and its coding starts if the readings settle it. To keep that from happening, a person '
+              'who reviews in this practice gives its date, or chooses Don\'t code it, under Needs your date.')
 OWN_ONE = ('Nothing of this batch was stopped, and it takes no more files. One of its files is still being read or coded, '
            'at a person\'s request on its own page: stop it there.')
 OWN_TWO = ('Nothing of this batch was stopped, and it takes no more files. 2 of its files are still being read or coded, '
@@ -63,8 +64,12 @@ NOTHING = 'Nothing of this batch was being read or coded, and it takes no more f
 
 
 def back(batch, minutes):
-    """Every file of ``batch`` stored ``minutes`` earlier than it was: the clock moved on, without waiting for it."""
+    """Every file of ``batch`` stored - and sent (repair 13, REFUTE-13's R13S-1: bulk.SENT_EVENT) - ``minutes`` earlier
+    than it was: the clock moved on, without waiting for it (the audit rows, written once, moved by this test alone
+    through the table's base manager)."""
     Encounter.objects.filter(**{f'user_values__{bulk.BATCH_KEY}': str(batch)}).update(
+        created_at=F('created_at') - timedelta(minutes=minutes))
+    models.AuditEvent._base_manager.filter(event='bulk.file_sent', data__batch=str(batch)).update(
         created_at=F('created_at') - timedelta(minutes=minutes))
 
 

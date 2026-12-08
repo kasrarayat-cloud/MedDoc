@@ -307,8 +307,11 @@ not start: `stopped`, `hold`, `busy`, `ceiling`, `unavailable`, `unknown`, `fail
 `unknown`, `sent_before`, and a read not made for one of these beside the reason it waits for - REFUTE-5's R5-READS-3;
 `hold` is read again by itself once no hold stands, in its turn - one batch of its uploader's at a time, the newest
 first, never while another batch of theirs runs nor while a newer batch of theirs may still be sent: one not stopped,
-not full, not of a closed practice or one where they no longer upload, a file of which was stored within the last 15
-minutes (`SESSION_IDLE_MEMBER_SECONDS`, a member's idle limit - longer than any wait the page tells its person); so an
+not full, not of a closed practice or one where they no longer upload, a file of which was sent within the last 15
+minutes - stored, or refused on its own: one the practice already holds (its "Upload these again anyway" still to
+choose), one not a PDF; every file of a batch sent is noted as it comes, an audit row `bulk.file_sent` naming the batch
+(REFUTE-13's R13S-1: a batch nothing of which was stored was not seen) - (`SESSION_IDLE_MEMBER_SECONDS`, a member's
+idle limit - longer than any wait the page tells its person); so an
 upload paused part-way goes on when its person goes on, and one left longer holds it no longer, a file of it sent
 after that being refused while the older batch is read (REFUTE-12's R12S-1) - the rule read for every file, under
 their account lock (REFUTE-11's R11S-1, REFUTE-10's R10S-3, REFUTE-12's R12S-2; a file whose reads a person asked
@@ -334,7 +337,10 @@ could not settle); its Stops are taken as any client's (REFUTE-6's R6-READS-4).
 out or a Read again may add `"seen"`: the document's `date_read` as its card was drawn from it - compared with the
 document's own under its row lock, the act is refused `{"outcome": "refused", "reason": "changed", "error"}` when they
 differ: a read's end, a Stop, a hold or a closed practice since - the lead's D643, refused truthfully on the next press;
-my own attack on repair 10, R10A-2) -> `200 {"results": [{"id", "outcome":
+my own attack on repair 10, R10A-2); an act on a document that waits for no date any more - its reading resumed, its
+date given or it left out elsewhere - is refused `{"outcome": "refused", "reason": "not_waiting", "error"}`, so the
+card's page reads the document again and draws it as it stands, its reading and that reading's Stop with it
+(REFUTE-13's R13-CARD-3) -> `200 {"results": [{"id", "outcome":
 "started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "reason"?, "error"?, "note"?, "billing"?} |
 {"batch", "outcome": "refused", "reason": "nothing_to_stop" | "own_work" | "batch_access" | "batch_person", "error"}],
 "workspace"}` - a batch's
@@ -357,9 +363,12 @@ are refused at intake; one result a file of the batch a Stop still reaches - its
 asked of one file since, which that file's own Stop reaches (the lead's D652 (2)); a batch with none, one result for the
 batch, `{"batch", "outcome": "refused", "reason", "error"}`: "Nothing of this batch was being read or coded, and it
 takes no more files." (`nothing_to_stop`), or - its files read or coded at a person's request on their own pages, a
-card's act, a colleague's round, a Resume - "Nothing of this batch was stopped, and it takes no more files. 2 of its
-files are still being read or coded, at a person's request on their own pages: stop each there." (`own_work`,
-REFUTE-12's R12S-3: the first sentence was said of them), or - its files running in a practice where the person is no
+card's act, a colleague's round, a Resume, or held for a paused reading once a person took it over from its card (read
+again by itself once reading resumes: REFUTE-13's R13S-2) - "Nothing of this batch was stopped, and it takes no more
+files. 2 of its files are still being read or coded, at a person's request on their own pages: stop each there."
+(`own_work`, REFUTE-12's R12S-3: the first sentence was said of them; where the person's role in their practice no
+longer stops them, "...; your role in <practice> no longer lets you stop them." - REFUTE-13's R13S-3: "stop each
+there" was refused there), or - its files running in a practice where the person is no
 longer a member - that sentence (`batch_access`); beside the files it stopped, a result for the batch naming how many
 it did not reach (`own_work`, "One more of its files is ..."; R12-PAGE-2); my own attack on repair 5, R5A-4: it
 answered nothing, and the page said nothing of the Stop pressed) and the document's own
@@ -451,7 +460,9 @@ round).
   `id` is the answer's own (a found answer's id for a found one); `can_change` is true for a found answer, in force or
   withdrawn, while no job of the document runs.
 - `service_date_corrected`: the date of service a member corrected with ICD-10 on (`context.service_date` stays the
-  date entered at upload), who and when - shown while ICD-10 is on, or while the round shown was coded with it on;
+  document's first date: entered at upload, or a batch file's read from the note or entered by a person on its card -
+  `date_read.source`; REFUTE-13's R13-MERGE-2), who and when - shown while ICD-10 is on, or while the round shown was
+  coded with it on;
   `can_correct_date`: an owner or reviewer, ICD-10 on now, a coding round to code again (never an earlier review: the
   correction goes into the next round, which codes the latest round's revision, D-X-64), no job running.
 - `round.automatic`: the coding review started by itself because every question of the round before it was answered

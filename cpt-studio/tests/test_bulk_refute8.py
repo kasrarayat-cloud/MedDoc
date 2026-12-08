@@ -28,8 +28,9 @@ Encounter, Job = models.Encounter, models.Job
 # the sentences, written out (a tree without them fails on what it says, not on a missing name)
 NEEDS_DATE_PAGE = ('The date of service could not be read from this note for certain. A person who reviews in this '
                    'practice gives it on this page, under Needs your date; coding starts once they do.')
-STOPPED_PAGE = ('Reading the date of service of this note was stopped. Read it again, or give its date, under Needs your '
-                'date; coding starts once a date is given.')
+# (restated for REFUTE-13's R13-PAGE-5: said of whoever does it)
+STOPPED_PAGE = ('Reading the date of service of this note was stopped. A person who reviews in this practice has it '
+                'read again, or gives its date, under Needs your date; coding starts once a date is given.')
 BATCH_PERSON = 'This batch is another person\'s, so nothing of it was stopped.'
 
 

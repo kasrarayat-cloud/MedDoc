@@ -290,11 +290,9 @@ def _corrected(encounter, round_):
     out = {'date': date, 'typed': typed if isinstance(typed, str) and typed.strip() else None,
            'by': customer.act_by(event, members) if event is not None else customer.OPERATOR,
            'at': event.created_at if event is not None else None}
-    values = getattr(encounter, 'user_values', None)
-    if isinstance(values, dict) and isinstance(values.get(bulk.BATCH_KEY), str):  # a batch file (bulk.is_bulk)
-        read = values.get(bulk.DATE_READ_KEY)
-        person = isinstance(read, dict) and read.get('source') == bulk.PERSON
-        out['how'] = 'entered by a person' if person else 'read from the note'
+    how = bulk.first_words(encounter)  # a batch file's (the console's reader too: REFUTE-13's R13-MERGE-2)
+    if how:
+        out['how'] = how
     return out
 
 

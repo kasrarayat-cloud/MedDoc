@@ -409,6 +409,9 @@ def encounters(request):
         if batch is None:
             raise ApiError(400, BATCH_FORM)
         membership = _batch_membership(request.user, request.POST.get('workspace'), batch)
+        # every file of a batch its person sends is noted before anything of it is read, stored or not: the hold's
+        # release waits for a batch that may still be sent though nothing of it is stored (REFUTE-13's R13S-1)
+        bulk.note_sent(request.user, membership.workspace, batch)
     _require_reviewer(membership)
     again = batch is not None and request.POST.get('again') == 'yes'  # a file the practice holds, sent again (MONEY-1)
     if request.POST.get('synthetic_attestation') not in ('yes', 'true', 'on'):

@@ -176,10 +176,13 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being read,
   coded, or held for a paused reading as its batch's own work (never what a person asked of one file since: that file's
   own Stop reaches it), and says how many it stopped and what it could not - and how many of its files are read or coded
-  at a person's request on their own pages, each stopped there (REFUTE-12's R12S-3, R12-PAGE-2: "Nothing of this batch was
+  at a person's request on their own pages, each stopped there - or held, taken over from their cards (REFUTE-13's
+  R13S-2) -, and never "stopped there" where the person's role no longer lets them, which it says instead (R13S-3)
+  (REFUTE-12's R12S-3, R12-PAGE-2: "Nothing of this batch was
   being read or coded" was said of them). A file held for a paused reading says so in its row and its card - read again
   by itself in its turn once reading resumes (its batch's own once no other batch of its person's runs and no newer one
-  may still be sent - one not stopped, not full, a file of which was stored within the last 15 minutes, a member's idle
+  may still be sent - one not stopped, not full, a file of which was sent within the last 15 minutes (stored, or refused
+  on its own: its "Upload these again anyway" still to choose - REFUTE-13's R13S-1), a member's idle
   limit and longer than any wait this page tells its person: so an upload paused part-way goes on when its person goes
   on, and one left longer holds it no longer; one a person took over from its card at once - REFUTE-12's R12-PAGE-4,
   R12S-1), coded if its date is settled - its row's words no longer than they were before repair 11, so its three lines
@@ -271,7 +274,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   it the date's correction, which goes into the next round. "Correct the date of service" is offered to an owner
   or a reviewer with ICD-10 on, on a document with a coding round (never an earlier review), while no job runs; the
   corrected date reads "Date of service corrected by {who} on
-  {date}: {corrected} (entered at upload: {typed})."
+  {date}: {corrected} ({how}: {typed})." - {how} "entered at upload", or a batch file's "read from the note" or
+  "entered by a person" (its `date_read.source`), as the reports and the operator console say it (REFUTE-12's
+  R12-MERGE-3, REFUTE-13's R13-MERGE-2).
 - Decisions: Approve opens the review dialog with the attestation; Reject asks for an optional note; Undo revokes. A
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose

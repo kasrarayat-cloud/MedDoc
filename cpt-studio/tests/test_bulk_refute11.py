@@ -305,9 +305,13 @@ class HoldReleaseTests(Case):
         maintenance.bulk_sweep()  # the worker's next tick
 
     def left(self, batch, bounds):
-        """Every file of ``batch`` stored ``bounds`` times the release's bound earlier (repair 12, REFUTE-12's R12S-1: a
-        newer batch may still be sent until no file of it has been stored for bulk.SENDING_SECONDS)."""
+        """Every file of ``batch`` stored - and sent (repair 13, REFUTE-13's R13S-1: bulk.SENT_EVENT) - ``bounds`` times
+        the release's bound earlier (repair 12, REFUTE-12's R12S-1: a newer batch may still be sent until no file of it
+        has been stored or sent for bulk.SENDING_SECONDS; the audit rows, written once, moved by this test alone through
+        the table's base manager)."""
         Encounter.objects.filter(**{f'user_values__{bulk.BATCH_KEY}': str(batch)}).update(
+            created_at=F('created_at') - timedelta(seconds=bounds * settings.SESSION_IDLE_MEMBER_SECONDS))
+        models.AuditEvent._base_manager.filter(event='bulk.file_sent', data__batch=str(batch)).update(
             created_at=F('created_at') - timedelta(seconds=bounds * settings.SESSION_IDLE_MEMBER_SECONDS))
 
     def test_r11s_1_p7_a_hold_s_release_never_cuts_the_batch_being_uploaded(self):

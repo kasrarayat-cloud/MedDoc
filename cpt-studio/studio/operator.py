@@ -427,6 +427,9 @@ def round_view(round_, *, content=False) -> dict:
     done = round_.state == models.CodingRound.DONE
     return {**view, 'service_date': context.get('service_date'),
             'service_date_corrected': context.get(jobs.CORRECTED_DATE_KEY), 'insurance': context.get('insurance'),
+            # where that first date came from: entered at upload, or a batch file's read from the note or entered by
+            # a person - as the page and the reports say it (bulk.first_words; REFUTE-13's R13-MERGE-2)
+            'first_how': bulk.first_words(round_.encounter) or 'entered at upload',
             'answers': answers,
             # modifiers the coding review did not give stay None (shown "not given", FIX-SPEC 2), never read as none
             'codes': [{**code, 'modifiers': code.get('modifiers') if isinstance(code.get('modifiers'), list) else None}

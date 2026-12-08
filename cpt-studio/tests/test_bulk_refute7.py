@@ -26,8 +26,9 @@ BATCH_STOPPED_SENTENCE = ('This batch was stopped, so this file was not uploaded
                           'as a new batch.')
 NOTHING_RUNNING = 'Nothing of this batch was being read or coded, and it takes no more files.'
 BATCH_ACCESS = 'This batch is in a practice where you are no longer a member, so it could not be stopped from here.'
-STOPPED_PAGE = ('Reading the date of service of this note was stopped. Read it again, or give its date, under Needs your '
-                'date; coding starts once a date is given.')  # (the lead's D630: given on its own page)
+# (restated for REFUTE-13's R13-PAGE-5: said of whoever does it)
+STOPPED_PAGE = ('Reading the date of service of this note was stopped. A person who reviews in this practice has it '
+                'read again, or gives its date, under Needs your date; coding starts once a date is given.')  # (the lead's D630: given on its own page)
 CLOSED_PAGE = 'This practice is closed, so no coding can be started. Its documents can still be read.'
 
 
