@@ -52,6 +52,11 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    answer as the minimal valid JSON, an EMPTY note (in about 20-40% of sends, at every effort and with every
    instruction tried; without the format 16 of 16 sends wrote the full note). The first send is unchanged; the ceiling
    the write again must fit at its queueing is its own text-form request's, counted as any send's.
+   Not a resend either (the lead's D777): Auto mode's second read of a dictation's note type
+   (`dictation/note/pick.py`) is a read planned before any send - its own `pick_type` job and its own request (the
+   types listed in reverse order) - queued by the first read's job only after that read succeeded, was settled and
+   named one type with its quote found in the dictation; never after an unknown, failed or unread first read, and
+   never a third. Each read meets every guard of a send, sends once and counts in the dictation's spend.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
 4. **Credentials are read from the file settings names, by path**, at send time; never printed, logged, stored in a row
