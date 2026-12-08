@@ -3073,11 +3073,6 @@ test('R10-CARD-4: what a person typed is never carried into a later visit - a pa
   assert.equal(news(card()), '');
 });
 
-test('R10-CARD-5: a file held for a paused reading is said held in its row - read again when reading resumes, coded if its date is settled', () => {
-  const words = date => bulk.entryWords({ id: ID(1), status: 'uploaded' }, new Map([[ID(1), bulk.readRow(row(1, { date }))]]));
-  assert.equal(words({ reason: 'hold' }), 'Held: read again when reading resumes, coded if its date is settled');
-});
-
 test('R10-PAGE-1 and R10-PAGE-2: files chosen or dropped while another batch of the person\'s runs are each named with why, and a press of Upload, Try again or Upload these again then is said - never lost', async () => {
   const runningBatch = { batch: BATCH(97), since: '2026-12-05T01:00:00Z', files: 3, reading: 3, coding: 0, held: 0, total: 3, workspace: WORKSPACE, practice: 'Synthetic practice' };
   let running = null;
@@ -3236,4 +3231,11 @@ test('R11S-2 (D652 (3)): a card drawn anew carries only what the person typed or
   await pause();
   view.doc.slot.innerHTML = view.page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
   assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '', 'a stopped reading\'s card filled with the old suggestion');
+});
+
+test('R10-CARD-5, restated for one batch at a time: a file held for a paused reading is said held in its row and its card - read again once reading resumes and no other batch of its uploader\'s runs, coded if its date is settled', () => {
+  const words = date => bulk.entryWords({ id: ID(1), status: 'uploaded' }, new Map([[ID(1), bulk.readRow(row(1, { date }))]]));
+  assert.equal(words({ reason: 'hold' }), 'Held: read again once reading resumes and no other batch of yours runs, coded if its date is settled');
+  const { card } = cardView(() => ({ status: 200, body: { results: [] } }), cardDoc({}, { reason: 'hold', again: false }));
+  assert.ok(card().text.includes('This date is read again by itself once reading dates resumes and no other batch of its uploader\'s is being read or coded, and coding starts if the readings settle it; you can give it now, or choose not to code the file.'), card().text);
 });

@@ -22,7 +22,8 @@ Encounter, Job = models.Encounter, models.Job
 # the sentences, written out (a tree without them fails on what it says, not on a missing name)
 BATCH_STOPPED_SENTENCE = ('This batch was stopped, so this file was not uploaded. Choose the files again to upload them '
                           'as a new batch.')
-PAUSED_HELD = 'Reading dates is paused on this installation. They are read again by themselves once it resumes.'
+PAUSED_HELD = ('Reading dates is paused on this installation. They are read again by themselves once it resumes, one batch of '
+               'a person\'s at a time.')  # repair 11: the release reads one batch of a person's at a time
 PAUSED_AGAIN = ('Reading dates is paused on this installation, so this date was not read again. Press Read again once '
                 'reading resumes, or enter the date.')
 # repair 7: what becomes of the batch's files is not this Stop's to say (REFUTE-7's R7-READS-4)

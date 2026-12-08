@@ -174,7 +174,7 @@ NAMED_TESTS = (
     "R10-CARD-1: an answer that did not come in time ends nothing - its read is a poll's, the card kept as drawn under the typing, never drawn anew",
     "D643: a read that is not the person's act is said in the card's own place - what changed, the server not reached, a new build - and the card is never drawn anew by it",
     'R10-CARD-4: what a person typed is never carried into a later visit - a page drawn anew draws the document as it stands',
-    'R10-CARD-5: a file held for a paused reading is said held in its row - read again when reading resumes, coded if its date is settled',
+    "R10-CARD-5, restated for one batch at a time: a file held for a paused reading is said held in its row and its card - read again once reading resumes and no other batch of its uploader's runs, coded if its date is settled",
     "R10-PAGE-1 and R10-PAGE-2: files chosen or dropped while another batch of the person's runs are each named with why, and a press of Upload, Try again or Upload these again then is said - never lost",
     "R10-PAGE-6: the page's own batch still read never stops its own files - Try again and a kept batch go on in it; another batch of the person's does",
     'R10-PAGE-3: an act that takes away its own control leads the focus past a control out of use - Choose other files while another batch runs',

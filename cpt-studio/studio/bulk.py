@@ -169,7 +169,9 @@ ERRORS = {
     'shape': 'Send each item as {"id", "service_date"} or {"id", "leave_out": true}.',
     'closed': jobs.CLOSED_MESSAGE,
     'not_again': 'This date cannot be read again: enter it, or choose Don\'t code it.',
-    'paused': 'Reading dates is paused on this installation. They are read again by themselves once it resumes.',
+    # (one batch of a person's at a time, the newest first: read_held_again)
+    'paused': ('Reading dates is paused on this installation. They are read again by themselves once it resumes, one batch '
+               'of a person\'s at a time.'),
     # Read again while a hold stands, of a document the release does not read (stopped, busy, any reason but a hold):
     # nothing reads it by itself (REFUTE-6's R6-READS-1, R6-MONEY-3: the sentence above was said of them)
     'paused_again': ('Reading dates is paused on this installation, so this date was not read again. Press Read again '

@@ -133,8 +133,8 @@
     billing: 'The date was read, but coding could not start for billing. Code it once billing allows it.',
     not_started: 'The date was read, but coding could not start. Code it to start coding.',
     // a held date is read again by itself once reading resumes, and coding then starts with no one's word if the
-    // readings settle it: said so (REFUTE-4's R4-MONEY-1)
-    hold: 'Reading dates is paused on this installation. Once it resumes this date is read again, and coding starts if the readings settle it; you can give it now, or choose not to code the file.',
+    // readings settle it: said so (REFUTE-4's R4-MONEY-1) - one batch of a person's at a time (repair 11's release)
+    hold: 'This date is read again by itself once reading dates resumes and no other batch of its uploader\'s is being read or coded, and coding starts if the readings settle it; you can give it now, or choose not to code the file.',
     // a closed practice's: nothing reads it again there (REFUTE-8's R8-READS-4)
     closed: 'This practice is closed, so no coding can be started. Its documents can still be read.',
     unknown: 'A reading of this date was sent, but whether it was answered is not known.',
@@ -410,8 +410,8 @@
     not_uploaded: 'Not uploaded' };
   // R9-PAGE-6: a file the person stopped is said stopped, never as if it waited for the date that codes it
   const WAITING_WORDS = { stopped: 'Stopped: open it to read it again or give its date', closed: 'Not coded: this practice is closed',
-    // R10-CARD-5 (R4-MONEY-1)
-    hold: 'Held: read again when reading resumes, coded if its date is settled' };
+    // R10-CARD-5 (R4-MONEY-1); one batch of a person's at a time (repair 11's release)
+    hold: 'Held: read again once reading resumes and no other batch of yours runs, coded if its date is settled' };
 
   // A file's state in a few words, shown whole in a place whose size never changes (D626 (A), D629 (10), (11)): its
   // document's state and date - one whose date waits for a person is given it on its own page - or why it was not
