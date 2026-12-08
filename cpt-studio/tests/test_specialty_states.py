@@ -11,7 +11,7 @@ from pathlib import Path
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from studio import audit, customer, jobs, models, paging, state
+from studio import audit, bulk, customer, jobs, models, paging, state
 from tests.support import coding as f
 from tests.support import rounds as r
 
@@ -51,7 +51,10 @@ class DeriveTests(SimpleTestCase):
         contract = json.loads((ROOT / 'ops' / 'verification' / 'customer-contract.json').read_text(encoding='utf-8'))
         vocabulary = contract['vocabulary']['states']
         self.assertEqual(list(vocabulary.items()), list(customer.STATE_LABELS.items()))
-        self.assertEqual(contract['types']['state']['enum'], list(customer.COUNT_STATES))
+        # the merge with the bulk upload: the enum is the counted states, in their order, then the bulk upload's three -
+        # a batch's document before its round 1 shows one, counted with no round (tests/test_bulk_flow ContractTests,
+        # ops/verification/test_contract_v2)
+        self.assertEqual(contract['types']['state']['enum'], list(customer.COUNT_STATES) + list(bulk.STATES))
         self.assertEqual(list(contract['session']['keys']['counts']['keys']['states']['keys']),
                          list(customer.COUNT_STATES))
         self.assertEqual(set(contract['session']['keys']['counts']['keys']['states']['keys'].values()), {'integer'})

@@ -756,7 +756,8 @@ class ContractTests(BulkCase):
         contract = r.scan_customer().CONTRACT
         self.assertEqual(contract['vocabulary']['bulk_states'], bulk.LABELS)
         self.assertEqual(contract['types']['state']['enum'][-3:], list(bulk.STATES))
-        self.assertEqual(list(customer.COUNT_STATES), list(contract['vocabulary']['states']))  # the counts keep nine
+        # the counts keep the contract's own states (nine, and D572's two since the merge with main's release 4.2)
+        self.assertEqual(list(customer.COUNT_STATES), list(contract['vocabulary']['states']))
 
     def test_a_waiting_document_and_its_row_hold_to_the_contract(self):
         sc = r.scan_customer()
