@@ -209,6 +209,11 @@ NAMED_TESTS = (
     "R13-PAGE-1: a card's act whose answer lands while its card is not shown - the person on another page - is said where they are, its document named: never written into a card no longer on the page alone",
     "R13-CARD-3: a press on a card whose document waits no more - a held file's reading resumed - reads it again and draws it as it stands: its reading, and that reading's Stop; never the card left in use over a file being read",
     "R13-PAGE-3 and R13-PAGE-4 (static): a place a read writes keeps the room its longest words need at an 18 or 20 px minimum font - the going batch's counts two lines at every width; the card's news three lines in a card under 380 px wide, and the room the late words take at the press six lines there",
+    # refutation 14 (repair 14; the class R14-CARD-1..3 is tests/test_press_guard_browser.py's, in real Chromium)
+    "R14-CARD-4: a card's act whose own read lands after the person left and came back never puts the card drawn for another act back in use, nor writes in it - that act's own read draws the document as it stands",
+    "R14-PAGE-1: a press refused because its document waits no more is said where its card was, until the person moves on - the document drawn as it stands below it, its date entered by a person never this press's",
+    "R14-PAGE-2: card acts whose ends land while neither card is shown are said together where the person is - never the first replaced unsaid by the second",
+    "R14-PAGE-3: a card act's answer that did not come in time, said where the person is away from its card, promises no read the page does not make",
 )
 
 

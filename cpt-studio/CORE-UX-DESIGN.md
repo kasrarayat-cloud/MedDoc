@@ -233,8 +233,12 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   /api/bulk/dates, its locks, rules, sentences and access), every control of the card out of use until it is answered,
   its outcome said whole in the card's status place (`#needStatus`), the page reading the document again once it moved
   on - a refusal because it waits for no date any more (`not_waiting`: its reading resumed, say) too, so the page shows
-  it as it stands, its reading and that reading's Stop (REFUTE-13's R13-CARD-3); an end landing while the person is on
-  another page is said where they are, its document named (the page's toast: R13-PAGE-1). No read of
+  it as it stands, its reading and that reading's Stop (REFUTE-13's R13-CARD-3), the refusal said where the card was
+  (`[data-date-note]`, the focus on it) on every draw until the person moves on (REFUTE-14's R14-PAGE-1: it was said for
+  11 ms, the colleague's date then shown "entered by a person" with nothing of the refusal); an end landing while the
+  person is on another page is said where they are, its document named (the page's toast: R13-PAGE-1), ends landing
+  together said together, never the first replaced unsaid (R14-PAGE-2), and a late one there promising no read the page
+  does not make there (R14-PAGE-3). No read of
   the document takes the card away or changes it (a held file's poll that finds its reading resumed, say):
   a card in sight is drawn again as it was until the person's own act - the page keeps its element as it is
   (`[data-keep]`), with what is typed in part and the focus (every control of the card has an id) - and a press then
@@ -250,7 +254,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   act's own read drew the card anew under a correction's keys); so the card's act keeps its controls out of use until
   its own read has drawn the document as it stands, or 45 seconds have passed - in use again then, its news saying to
   reload; a read that lands later is told to it, drawing nothing - and one overtaken by a newer read told to the card
-  draws what that read found (R13-PAGE-2). A card drawn anew carries only what the person typed or picked - never the reading's date its box was
+  draws what that read found (R13-PAGE-2). A card's act puts in use and writes in its own card alone - the one drawn
+  anew while it goes - never a card a route drew after its answer, for the person's next act (R14-CARD-4: the first
+  act's end put the second's card back in use while the second went). A card drawn anew carries only what the person typed or picked - never the reading's date its box was
   filled with (D652 (3); R11S-2). Every place a read or a late answer writes in keeps its room in lines (lh), so the room
   grows with the text at any minimum font size (R11-CARD-2) - each holding its longest words at an 18 or 20 px minimum
   font where the page's own sweeps reach: a going batch's counts two lines at every width (R13-PAGE-3), a card under

@@ -169,6 +169,11 @@
       failed: 'It was not read again:', late: 'whether it is read again' },
   };
   const LATE_TEXT = 'The server did not answer within {s} seconds, so {what} is not known. It is read again: check it before you act again.';
+  // ... said away from its card, where nothing reads it again (R14-PAGE-3)
+  const LATE_AWAY = 'The server did not answer within {s} seconds, so {what} is not known. Open it to check it before you act again.';
+  // a press refused as its document waits no more, said where the card was until the person moves on (R14-PAGE-1)
+  const NO_LONGER_WAITS = 'This document no longer waits for its date of service. It is shown below as it stands now.';
+  const AWAY_MS = 4200;  // the page's toast time (app.js): ends landing away within it are said together (R14-PAGE-2)
   // the going card's words for a batch drawn there that the person's Stop reaches nothing of any more (it ended, or the
   // person may stop it no longer: REFUTE-7's R7-MONEY-4), its Stop out of use (REFUTE-8's R8-READS-5); and for one it
   // does not show yet (said in the status place: D626 (A))
@@ -666,9 +671,9 @@
 
   // Why an act came to nothing, in its own words (D621's sixth principle): no answer in time, the server not reached, its
   // refusal ({status, body}: status -1 for no answer within ACT_MS)
-  function failureText(kind, answer) {
+  function failureText(kind, answer, away = false) {
     const words = ACTS[kind];
-    if (answer?.status === -1) return LATE_TEXT.replace('{s}', String(ACT_MS / 1000)).replace('{what}', words.late);
+    if (answer?.status === -1) return (away ? LATE_AWAY : LATE_TEXT).replace('{s}', String(ACT_MS / 1000)).replace('{what}', words.late);
     if (!answer || answer.status === 0) return words.offline;
     return `${words.failed} ${text(answer.body?.error) || UNKNOWN_TEXT}`;
   }
@@ -678,7 +683,8 @@
     for (const item of isObject(body) && Array.isArray(body.results) ? body.results : []) {
       if (!isObject(item) || typeof item.id !== 'string') continue;
       const words = RESULT_WORDS[item.outcome] || text(item.error) || UNKNOWN_TEXT;
-      out.set(item.id, { outcome: Object.hasOwn(RESULT_WORDS, item.outcome) ? item.outcome : 'refused', text: words, changed: ['changed', 'not_waiting'].includes(item.reason) });  // R13-CARD-3
+      out.set(item.id, { outcome: Object.hasOwn(RESULT_WORDS, item.outcome) ? item.outcome : 'refused', text: words, changed: ['changed', 'not_waiting'].includes(item.reason),  // R13-CARD-3
+        waits: item.reason === 'not_waiting' });
     }
     return out;
   }
@@ -1405,6 +1411,10 @@
       const id = text(doc?.id);
       const memo = state.cards.get(id);
       const shown = view.find?.(`[data-date-card="${id}"]`);
+      // R14-PAGE-1: its press refused as it waits no more, said where the card was, on every draw of this visit
+      if (memo?.note && doc?.state !== WAITING && (shown || view.find?.(`[data-date-note="${id}"]`))) {
+        return `<p class="bulk-card" id="needStatus" role="status" tabindex="-1" data-date-note="${escapeHtml(id)}">${escapeHtml(memo.note)}</p>${cardMarkup(doc)}`;
+      }
       // R10A-3: kept only while it shows the document drawn - else drawn anew, what was typed carried (R10-CARD-4: shown)
       const kept = !memo?.ended && cardShape(doc) === cardShape(memo?.drawn);
       const carry = Boolean(shown);
@@ -1418,7 +1428,7 @@
       // after its own act
       const fresh = { drawn: doc, keep: state.keeps, ...(carry ? { date: memo?.date, status: memo?.ended ? memo.status : '' } : {}),
         // D652 (1): its act in flight keeps it out of use, drawn anew after a route too (R11-CARD-1), its date (R12-CARD-2)
-        ...(memo?.busy ? { busy: true, status: memo.status, sent: memo.sent, date: memo.date } : {}) };
+        ...(memo?.busy ? { busy: true, status: memo.status, sent: memo.sent, date: memo.date, act: memo.act } : {}) };
       state.cards.set(id, fresh);
       return cardMarkup(doc, fresh);
     }
@@ -1430,12 +1440,15 @@
       const id = card.getAttribute('data-date-card');
       const memo = state.cards.get(id) || {};
       if (memo.busy || !UUID.test(text(id))) return undefined;
-      // the card as the page shows it now: the document page may draw its column again while the act goes (a held
-      // file's poll), the card drawn anew from its memory
-      const now = () => (card.isConnected === false ? view.find?.(`[data-date-card="${id}"]`) || card : card);
+      // R14-CARD-4: its own mark, carried by a card drawn anew while it goes; a card drawn after it (a route back) is not its
+      const act = {};
+      memo.act = act;
+      const mine = () => state.cards.get(id)?.act === act;
+      // the card as the page shows it now, while it is this act's (a poll, a route: drawn anew from its memory)
+      const now = () => (card.isConnected === false ? (mine() && view.find?.(`[data-date-card="${id}"]`)) || card : card);
       const controls = () => ['button', 'input'].flatMap(selector => [...now().querySelectorAll(selector)]);
-      // its memory, and that of the card drawn anew meanwhile (R11-CARD-1)
-      const memos = () => new Set([memo, state.cards.get(id) || memo]);
+      // its memory, and that of the card drawn anew meanwhile for it (R11-CARD-1)
+      const memos = () => new Set([memo, ...(mine() ? [state.cards.get(id)] : [])]);
       const tell = words => { for (const each of memos()) each.status = words; const status = now().querySelector('#needStatus'); if (status) status.textContent = words; };
       const box = card.querySelector('#needDate');
       // the box's date is sent, never kept as typed: a card drawn anew carries what the person typed alone (D652 (3); R11S-2)
@@ -1455,15 +1468,21 @@
       const answer = await within(state.registry.api(DATES_URL, { method: 'POST', json: { items } }), ACT_MS);
       for (const each of memos()) Object.assign(each, { busy: false, sent: undefined });
       const result = answer.status === 200 ? readResults(answer.body).get(id) : null;
-      const said = answer.status === 200 ? (result ? result.text : UNKNOWN_TEXT) : failureText(kind, answer);
+      // its document read again only while the page shows the card: another document's page is not its to draw (R11A-1)
+      const shown = Boolean(view.find?.(`[data-date-card="${id}"]`)), here = shown && typeof state.registry.refresh === 'function';
+      const said = answer.status === 200 ? (result ? result.text : UNKNOWN_TEXT) : failureText(kind, answer, !shown);  // R14-PAGE-3
       tell(said);
+      if (result?.waits) for (const each of memos()) each.note = `${ACTS[kind].failed} ${NO_LONGER_WAITS}`;
       // (R12-CARD-2)
       const rest = state.cards.get(id), restBox = now().querySelector?.('#needDate');
       if (now() !== card && restBox && typeof rest?.date !== 'string') restBox.value = filledDate(rest?.drawn?.date_read);
-      // its document read again only while the page shows the card: another document's page is not its to draw (R11A-1)
-      const shown = Boolean(view.find?.(`[data-date-card="${id}"]`)), here = shown && typeof state.registry.refresh === 'function';
-      // R13-PAGE-1: its card not on the page, its end is said where the person is, its document named
-      if (!shown) state.registry.toast(`${text(memo.drawn?.title) || 'A document'}: ${said}`);
+      // R13-PAGE-1: its card not on the page, its end is said where the person is, its document named - with any other
+      // said there within the toast's time (R14-PAGE-2)
+      if (!shown) {
+        const at = nowMs();
+        state.away = [...(state.away || []).filter(item => at - item.at < AWAY_MS), { at, words: `${text(memo.drawn?.title) || 'A document'}: ${said}` }];
+        state.registry.toast(state.away.map(item => item.words).join(' '));
+      }
       if (result && (result.outcome !== 'refused' || result.changed)) for (const each of memos()) each.ended = true;
       if (result && (result.outcome !== 'refused' || result.changed) && here) {
         // the person's own act: the page draws the document as it now stands - its controls out of use until that read
@@ -1471,9 +1490,11 @@
         const drawn = now();
         await within(state.registry.refresh(result.changed ? { force: true } : undefined), ACT_MS);  // R10A-3
         if (now() === drawn && drawn.isConnected !== false) cardNews(null, 'gone');
-        // the card gone with the state it was for: the focus never left on the page's body (D612's first principle)
+        // the card gone with the state it was for: the focus never left on the page's body (D612's first principle) - on
+        // the refusal said in its place (R14-PAGE-1)
         const gone = now().isConnected === false;
-        if (gone && (!active() || active() === view.body?.())) view.main?.()?.focus?.({ preventScroll: true });
+        const note = view.find?.(`[data-date-note="${id}"]`);
+        if (gone && (!active() || active() === view.body?.())) (note || view.main?.())?.focus?.({ preventScroll: true });
       }
       for (const el of controls()) el.disabled = false;
       if (answer.status === -1 && here) {

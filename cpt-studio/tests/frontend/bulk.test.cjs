@@ -3951,3 +3951,116 @@ test('R13-PAGE-3 and R13-PAGE-4 (static): a place a read writes keeps the room i
   assert.match(css, /\.bulk-card-news\s*\{\s*min-height:\s*3lh;/, 'the card\'s news room under 380 px (R13-PAGE-4: three lines at 20 px)');
   assert.match(css, /@container \(min-width: 380px\) \{[^@]*\.bulk-card-news \{ min-height: 2lh; \}/, 'the card\'s news room from 380 px');
 });
+
+// --- refutation 14 (repair 14) ----------------------------------------------------------------------------------------
+// R14-CARD-4: a card's act whose own read is due when the person leaves and comes back - the route drawing the card anew
+// for the document as it stands, in use, and the person's second act sent from it - put "its" controls back in use on
+// that card while the second act went, and its own read then lands held over a document being coded. R14-PAGE-1: a press
+// refused because its document waits no more was said 11 ms, the card then gone - the page saying the colleague's date
+// "entered by a person" below and nothing of the refusal. R14-PAGE-2: two acts' ends landing while the person is on
+// neither card - the second's toast replaced the first's within a frame. R14-PAGE-3: a late answer, said where the person
+// is, promised a read the page does not make there.
+
+const B = ID(73);
+
+test('R14-CARD-4: a card\'s act whose own read lands after the person left and came back never puts the card drawn for another act back in use, nor writes in it - that act\'s own read draws the document as it stands', async t => {
+  await withCardPage(t, served(A), async h => {
+    h.focusBox();
+    h.key(TYPED);
+    const now = served(A, { read: { suggested: { ...SUGGESTED, date: '2026-09-16' } } });  // another reading ended meanwhile
+    h.docs.set(A, now);
+    h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+    const first = h.hold(call => call.method === 'GET' && call.url === `/api/encounters/${A}` && !call.poll);
+    await h.press('needCode');  // act 1: refused as changed, its forced read held
+    assert.equal(h.inUse(), false, 'control: act 1 keeps its card out of use while its own read is due');
+    await h.route('#documents');
+    await h.route(`#doc/${A}`);  // the route draws the card as the document stands: in use
+    assert.equal(h.inUse(), true, 'control: the card the route drew is in use');
+    const post = h.hold(call => call.url === bulk.DATES_URL);
+    h.dates.push({ id: A, outcome: 'started' });
+    await h.press('needCode');  // act 2, from the card the route drew: its answer held
+    assert.equal(h.inUse(), false, 'control: act 2 keeps its card out of use while it goes');
+    first.open();  // act 1's read lands: another route's, drawing nothing
+    await settle();
+    await settle();
+    assert.equal(h.inUse(), false, 'act 1\'s end put the card of act 2 back in use while act 2 went');
+    assert.equal(h.status(), bulk.ACTS.code.sending, 'act 1 wrote in the card of act 2');
+    h.docs.set(A, codingDoc('2026-09-16'));
+    post.open();  // act 2 started: its own read draws the document being coded
+    await settle();
+    await settle();
+    await settle();
+    assert.ok(h.card() === null, 'act 2\'s own read was held: its card stayed in use over a document being coded');
+    assert.deepEqual(h.sent().map(items => items[0].service_date), [TYPED, '2026-09-16']);
+  });
+});
+
+test('R14-PAGE-1: a press refused because its document waits no more is said where its card was, until the person moves on - the document drawn as it stands below it, its date entered by a person never this press\'s', async t => {
+  for (const [kind, id] of [['code', 'needCode'], ['skip', 'needSkip']]) {
+    await t.test(kind, async st => {
+      await withCardPage(st, served(A), async h => {
+        h.focusBox();
+        h.key(TYPED);
+        h.docs.set(A, codingDoc('2026-09-12'));  // a colleague gave its date meanwhile, from the same card
+        h.dates.push({ id: A, outcome: 'refused', reason: 'not_waiting', error: NOT_WAITING_WORDS });
+        const button = h.q(`#${id}`);
+        button.focus();
+        await h.press(id);
+        const words = `${bulk.ACTS[kind].failed} This document no longer waits for its date of service. It is shown below as it stands now.`;
+        assert.ok(h.card() === null, `${kind}: control - the card is gone with the waiting it was for`);
+        assert.equal(h.q('[data-date-note]')?.text ?? null, words, `${kind}: the refusal is said nowhere`);
+        assert.ok(h.page.active === h.q('[data-date-note]'), `${kind}: the focus is not on the refusal`);
+        assert.equal(h.q('.bulk-source')?.text, 'Date of service: Sep 12, 2026, entered by a person.', `${kind}: control - the colleague's date, as it stands`);
+        assert.ok(!h.q('.bulk-source').text.includes('Nov 14'), `${kind}: the date this press sent shown as entered`);
+        h.docs.set(A, { ...codingDoc('2026-09-12'), progress: { ...BUSY, message: 'Coding.', server_time: '2026-12-08T07:41:47Z', phase: 'reading' } });
+        await h.tick(60000);  // a poll draws the page again: the refusal stays said
+        assert.equal(h.q('[data-date-note]')?.text ?? null, words, `${kind}: a poll took the refusal away`);
+        await h.route('#documents');  // the person moves on, and comes back: nothing of it
+        await h.route(`#doc/${A}`);
+        assert.equal(h.q('[data-date-note]'), null, `${kind}: the refusal was carried into a later visit`);
+      });
+    });
+  }
+});
+
+test('R14-PAGE-2: card acts whose ends land while neither card is shown are said together where the person is - never the first replaced unsaid by the second', async t => {
+  await withCardPage(t, served(A), async h => {
+    h.docs.set(B, served(B));
+    h.focusBox();
+    h.key(TYPED);
+    const first = h.hold(call => call.url === bulk.DATES_URL);
+    await h.press('needCode');  // A's Code it, its answer held
+    await h.route(`#doc/${B}`);
+    const second = h.hold(call => call.url === bulk.DATES_URL);
+    await h.press('needSkip');  // B's Don't code it, its answer held
+    await h.route('#documents');
+    first.open(true);
+    second.open(true);  // both fail together: the server not reached
+    await settle();
+    await settle();
+    await settle();
+    const said = h.fakes.get('#toast')?.textContent ?? '';
+    assert.ok(said.includes(`Synthetic note 70: ${bulk.ACTS.code.offline}`), `A's end was replaced unsaid: ${said}`);
+    assert.ok(said.includes(`Synthetic note 73: ${bulk.ACTS.skip.offline}`), `B's end is not said: ${said}`);
+  });
+});
+
+test('R14-PAGE-3: a card act\'s answer that did not come in time, said where the person is away from its card, promises no read the page does not make', async t => {
+  await withCardPage(t, served(A), async h => {
+    h.focusBox();
+    h.key(TYPED);
+    h.hold(call => call.url === bulk.DATES_URL);  // never answered
+    await h.press('needCode');
+    const late = h.timers.at(-1);
+    await h.route('#documents');
+    const reads = h.calls.length;
+    late();  // ACT_MS passed
+    await settle();
+    await settle();
+    const said = h.fakes.get('#toast')?.textContent ?? '';
+    assert.ok(said.startsWith('Synthetic note 70: The server did not answer within 45 seconds, so whether it is coded is not known.'), said);
+    assert.ok(!said.includes('It is read again'), `the words promise a read away from the card: ${said}`);
+    assert.equal(h.calls.slice(reads).filter(call => call.method === 'GET' && call.url === `/api/encounters/${A}`).length, 0,
+      'control: nothing reads it there (R11A-1)');
+  });
+});
