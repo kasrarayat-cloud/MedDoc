@@ -542,3 +542,178 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
             cell('reflux', 'S4', 'no reflux.')]], [ONE_PERFORATOR]), split).evaluation()
         self.assertEqual(row_lines(evaluation)[1],
                          'Vein and segment: Below knee; Diameter: four point two millimeters,; Reflux: no reflux.')
+
+
+# --- D792 (3): MERGE-2 - a self-correction's kept words are the occurrence that FOLLOWS its corrected words ----------
+
+from tests import dictation_note_support as ns  # noqa: E402 (beside the round-2 classes that use it)
+from tests.test_dictation_checks import digest  # noqa: E402
+
+# A table note (vein.duplex@3): "seven millimeters" said for row 1, then row 2's "four, I mean, seven millimeters"
+KEPT_S3 = ('Great saphenous vein at the junction seven millimeters with reflux, above knee four, I mean, seven millimeters '
+           'no reflux.')  # S3 [17-35]: row 1's "seven millimeters" 23-24, "four," 29, "I mean," 30-31, row 2's copy 32-33
+KEPT_TEXTS = ONE[:2] + (KEPT_S3, ONE[4], ONE[5])
+
+
+def kept_table_answer():
+    sections = {'study': [[sentence('S1', ONE[0])]], 'deep': [[sentence('S2', ONE[1])]],
+                'impression': [[sentence('S5', ONE[5])]]}
+    return duplex_answer(KEPT_TEXTS, sections, [
+        [cell('vein', 'S3', 'Great saphenous vein at the junction'), cell('diameter', 'S3', 'seven millimeters'),
+         cell('reflux', 'S3', 'with reflux,')],
+        [cell('vein', 'S3', 'above knee'), cell('diameter', 'S3', 'seven millimeters'), cell('reflux', 'S3', 'no reflux.')]],
+        [[cell('perforator', 'S4', 'Perforator at the lower calf'), cell('diameter', 'S4', 'three millimeters'),
+          cell('reflux', 'S4', 'with reflux.')]],
+        set_aside=[aside('S3', 'four,', 'self_correction') | {'kept_as': [src('S3', 'seven millimeters')]},
+                   aside('S3', 'I mean,')])
+
+
+# A note without a table (lane N's PLAIN template): the same defect, on release 4.2 too
+PROSE = 'A polyp of seven millimeters in the sigmoid colon and a polyp of four, I mean, seven millimeters in the rectum.'
+# [0-20]: item 1's "seven millimeters" 3-4, "and" 9, "four," 13, "I mean," 14-15, item 2's copy 16-17
+
+
+def prose_session(text=PROSE, findings=None, set_aside=None):
+    findings = findings if findings is not None else [
+        [ns.sentence(ns.src('S1', 'A polyp of seven millimeters in the sigmoid colon'))],
+        [ns.sentence(ns.src('S1', 'a polyp of'), ns.src('S1', 'seven millimeters in the rectum.'))]]
+    set_aside = set_aside if set_aside is not None else [
+        ns.aside('S1', 'and'), ns.aside('S1', 'four,', why='self_correction', kept_as=[ns.src('S1', 'seven millimeters')]),
+        ns.aside('S1', 'I mean,')]
+    return ns.Session(ns.answer({'findings': findings}, set_aside=set_aside), [text])
+
+
+def decided(work, start, end, choice, sentence_id=None):
+    op = {'op': 'decide', 'start': start, 'end': end, 'choice': choice}
+    if sentence_id:
+        op['sentence'] = sentence_id
+    return work.do(op)
+
+
+class TheKeptWordsFollowTheCorrectionTests(SimpleTestCase):
+    """D792 (3), MERGE-2 (HIGH, and on release 4.2 too): a self-correction's kept words were located at the first
+    occurrence any sentence printed, anywhere in the segment, and Keep this one replaced them in whichever sentence or
+    row printed that - row 2's "four, I mean, seven millimeters" kept as "four," replaced ROW 1's dictated seven
+    millimeters. Now the kept words are the occurrence that FOLLOWS the corrected words in their own segment (positions
+    only, never meaning); when that occurrence is not printed the entry links nothing and keeps its other choices; and
+    the page names where they print (its row and column, or the sentence's section and item)."""
+    maxDiff = None
+
+    def setUp(self):
+        self.addCleanup(library._loaded.clear)
+
+    def test_merge_2_in_a_table_keep_this_one_replaces_the_copy_said_after_the_correction_in_its_own_row(self):
+        work = session(kept_table_answer(), KEPT_TEXTS)
+        evaluation = work.evaluation()
+        entry = next(each for each in evaluation.review()['not_in_note'] if each['words'] == 'four,')
+        self.assertEqual((entry['kept_as'], entry['kept_as_words']), ([32, 33], 'seven millimeters'))
+        self.assertIn('keep_this_one', [choice['choice'] for choice in entry['choices']])
+        kept = decided(work, 29, 30, 'keep_this_one')
+        self.assertEqual(row_lines(kept)[:2], [
+            'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: with reflux,',
+            'Vein and segment: above knee; Diameter: four,; Reflux: no reflux.'])
+        not_kept = next(each for each in kept.review()['not_in_note'] if each['reason'] == 'not_kept')
+        self.assertEqual(not_kept['positions'], [32, 33], 'the copy not kept is row 2\'s own')
+
+    def test_merge_2_in_a_note_without_a_table_keep_this_one_replaces_the_copy_said_after_the_correction(self):
+        """The same rule for every note: on release 4.2's code (and ad0b752ad's) the link was item 1's copy, and Keep
+        this one printed "four," inside finding 1."""
+        work = prose_session()
+        evaluation = work.evaluation()
+        self.assertEqual(ns.entry(evaluation, 13, 14).kept_as, (16, 17))
+        kept = decided(work, 13, 14, 'keep_this_one')
+        self.assertEqual(ns.texts_of(kept, 'findings'), ['1. A polyp of seven millimeters in the sigmoid colon.',
+                                                         '2. A polyp of four, in the rectum.'])
+
+    def test_no_occurrence_of_the_kept_words_printed_after_the_correction_links_nothing(self):
+        """When no occurrence follows the corrected words in their segment and prints - the kept words said only
+        before them, said after them but left out of the note, or named in another segment - the entry links nothing:
+        no Keep this one, no kept words named; Put it back and Leave it out stay."""
+        cases = {
+            'said only before the correction': prose_session(
+                'A polyp of seven millimeters, uh, four, in the rectum.',
+                [[ns.sentence(ns.src('S1', 'A polyp of seven millimeters,'), ns.src('S1', 'in the rectum.'))]],
+                [ns.aside('S1', 'uh,'), ns.aside('S1', 'four,', why='self_correction',
+                                                 kept_as=[ns.src('S1', 'seven millimeters')])]),
+            'said after the correction and left out of the note': prose_session(
+                'A polyp of four, I mean, seven millimeters in the rectum.',
+                [[ns.sentence(ns.src('S1', 'A polyp of'), ns.src('S1', 'in the rectum.'))]],
+                [ns.aside('S1', 'four,', why='self_correction', kept_as=[ns.src('S1', 'seven millimeters')]),
+                 ns.aside('S1', 'I mean,')]),
+        }
+        for name, work in cases.items():
+            with self.subTest(name):
+                evaluation = work.evaluation()
+                entry = next(each for each in evaluation.review()['not_in_note'] if each['words'] == 'four,')
+                self.assertEqual((entry['kept_as'], entry['kept_as_words']), ([], ''))
+                self.assertEqual([choice['choice'] for choice in entry['choices']], ['put_back', 'leave_out'])
+                self.assertEqual(work.refused({'op': 'decide', 'start': entry['start'], 'end': entry['end'],
+                                               'choice': 'keep_this_one'}), 'choice')
+        other = ns.Session(ns.answer({'findings': [[ns.sentence(ns.src('S1', 'A polyp of')),
+                                                    ns.sentence(ns.src('S2', ''))]]},
+                                     set_aside=[ns.aside('S1', 'four,', why='self_correction',
+                                                         kept_as=[ns.src('S2', 'seven millimeters')]),
+                                                ns.aside('S1', 'I mean,')]),
+                           ['A polyp of four, I mean,', 'seven millimeters in the rectum.'])
+        self.assertIsNone(ns.entry(other.evaluation(), 3, 4).kept_as, 'named in another segment')
+
+
+# A self-correction whose kept words occur once, after the corrected words ("four, I mean, seven millimeters"): a note
+# without a table, and a table note. Their compositions and review payloads - as read, after Keep this one, after
+# Keep both and after Keep the printed one - measured on ad0b752ad's code (repair-b1/r2/logs/green/i3-pins-*.log).
+ONCE_PROSE = 'A polyp of four, I mean, seven millimeters was removed from the rectum.'  # "four," 3, "I mean," 4-5
+ONCE_S3 = 'Great saphenous vein at the junction four, I mean, seven millimeters with reflux of three seconds.'
+ONCE_PINS = {'a table': ('e4ca036fe263bd6e5a0a6f18101a5cb0a0d70c0bc43cb9960b016b4d72f7df3c',
+                         'd953781ab9284987519521a2fb7f1deb107cff0728f22b385ee1a02c14e0e94e'),
+             'without a table': ('23d10300b5403324b283cb37d9bdaf4f4ccbca5f31bb32f13544e7e7c2f4f95e',
+                                 '2f3e677e6477d297f7f09bb6c0368d7541eebdc8be06994203f4e0920c73a1b7')}
+# MERGE-2's own change, pinned on purpose: the note without a table whose kept words occur twice (PROSE) after Keep
+# this one - ad0b752ad's (and release 4.2's) composition replaced finding 1's copy; this one replaces finding 2's
+TWICE_BEFORE = 'a1e4da56366996ac07d6a48f6e9a8428f5db1be144c9ba8553daf2716534dd24'  # ad0b752ad's, measured
+TWICE_PINS = {'prose kept': '00ac26980c995ada1da02bb8523b379c43a263c14efcd00bac1b1427c79b6d53'}  # this repair's
+
+
+def once_sessions():
+    """{name: (a fresh session's maker, the self-correction entry's [start, end))} of the two notes above."""
+    texts = ONE[:2] + (ONCE_S3,) + ONE[3:]
+    table = duplex_answer(texts, ONE_SECTIONS, [
+        [cell('vein', 'S3', 'Great saphenous vein at the junction'), cell('diameter', 'S3', 'seven millimeters'),
+         cell('reflux', 'S3', 'with reflux of three seconds.')],
+        [cell('vein', 'S4', 'Below knee'), cell('diameter', 'S4', 'four point two millimeters'),
+         cell('reflux', 'S4', 'no reflux.')]], [ONE_PERFORATOR],
+        set_aside=[aside('S3', 'four,', 'self_correction') | {'kept_as': [src('S3', 'seven millimeters')]},
+                   aside('S3', 'I mean,')])
+    findings = [[ns.sentence(ns.src('S1', 'A polyp of'), ns.src('S1', 'seven millimeters was removed from the rectum.'))]]
+    set_aside = [ns.aside('S1', 'four,', why='self_correction', kept_as=[ns.src('S1', 'seven millimeters')]),
+                 ns.aside('S1', 'I mean,')]
+    return {'without a table': (lambda: prose_session(ONCE_PROSE, findings, set_aside), (3, 4)),
+            'a table': (lambda: session(table, texts), (23, 24))}
+
+
+class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
+    """D792 (3)'s bound: MERGE-2's rule changes only a note whose kept words occur more than once in their segment - a
+    self-correction whose kept words are said once, after the corrected words, composes and reviews byte for byte as
+    on ad0b752ad (and release 4.2) in every state of its entry; and the note whose kept words occur twice changes, on
+    purpose, pinned here by name."""
+    maxDiff = None
+
+    def setUp(self):
+        self.addCleanup(library._loaded.clear)
+
+    def test_a_kept_word_said_once_after_the_correction_composes_and_reviews_as_before(self):
+        measured = {}
+        for name, (made, (start, end)) in once_sessions().items():
+            states = [made().evaluation()]
+            work = made()
+            first = work.evaluation()
+            offer = next(each for each in first.review()['not_in_note'] if each['start'] == start)['offers'][0]['sentence']
+            for choice, sentence_id in (('keep_this_one', None), ('put_back', offer), ('leave_out', None)):
+                states.append(decided(made(), start, end, choice, sentence_id))
+            measured[name] = (digest([state.composition for state in states]),
+                              digest([state.review() for state in states]))
+        self.assertEqual(measured, ONCE_PINS)
+
+    def test_merge_2s_change_is_pinned_by_name_the_copy_after_the_correction_is_the_one_replaced(self):
+        kept = decided(prose_session(), 13, 14, 'keep_this_one')
+        self.assertEqual({'prose kept': digest(kept.composition)}, TWICE_PINS)
+        self.assertNotEqual(TWICE_PINS['prose kept'], TWICE_BEFORE)

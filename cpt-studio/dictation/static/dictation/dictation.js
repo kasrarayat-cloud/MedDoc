@@ -1657,6 +1657,22 @@ function aroundEntry(words, positions) {
   return { before: join(before), after: join(after) };
 }
 
+// D792 (3), B1's second repair (MERGE-2): where the kept words of a self-correction or a repetition print - the sentence
+// printing the first of them, which lane N's Keep this one changes (its holder): a table's cell by its row and column,
+// a sentence by its section and item number; '' when nothing prints them
+function keptIn(review, kept) {
+  for (const section of items(review?.sections)) {
+    for (const item of items(section.items)) {
+      const sentence = items(item.sentences).find(each => kept.length && Array.isArray(each.positions) && each.positions.includes(kept[0]));
+      if (!sentence) continue;
+      const cell = cellPlace(review, sentence.id);
+      return [text(section.title), cell ? `row ${cell.row}` : Number.isSafeInteger(item.number) && item.number > 0
+        ? `item ${item.number}` : '', cell ? cell.title : ''].filter(Boolean).join(', ');
+    }
+  }
+  return '';
+}
+
 // "Not in the note" (V1-D-20), read from lane N's payload: every entry of `not_in_note` and of `used_and_set_aside`
 // (words set aside and also printed, their own act), each with its words, the line of transcript around it, its
 // decision ('' while undecided), whether an edit of the doctor's decided it, the sentences its Put it back offers and
@@ -1668,6 +1684,7 @@ function reviewEntries(review) {
     .map(entry => {
       const positions = (Array.isArray(entry.positions) ? entry.positions : []).filter(Number.isSafeInteger).sort((a, b) => a - b);
       const byEdit = entry.reason === 'edit' || entry.reason === 'not_kept';
+      const kept = (Array.isArray(entry.kept_as) ? entry.kept_as : []).filter(Number.isSafeInteger).sort((a, b) => a - b);
       return {
         id: entry.id, start: entry.start, end: entry.end, reason: text(entry.reason), reason_label: text(entry.reason_label),
         words: text(entry.words), positions, ...aroundEntry(words, positions), by_edit: byEdit,
@@ -1676,9 +1693,8 @@ function reviewEntries(review) {
           sentence: offer.sentence, section: text(offer.section_title), item: offer.item_number, words: text(offer.text),
           cell: cellPlace(review, offer.sentence) })),
         choices: items(entry.choices),
-        // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them
-        kept: (Array.isArray(entry.kept_as) ? entry.kept_as : []).filter(Number.isSafeInteger).sort((a, b) => a - b),
-        kept_words: text(entry.kept_as_words),
+        // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them, and where it prints
+        kept, kept_words: text(entry.kept_as_words), kept_in: keptIn(review, kept),
       };
     });
 }
@@ -1761,7 +1777,8 @@ function entryView(entry) {
   // a self-correction or a repetition: the kept words and the set-aside words side by side, each with play, so Keep
   // this one is chosen seeing both copies (N7; V1-D-20 point 2; FID-3)
   const pair = (entry.reason === 'self_correction' || entry.reason === 'repetition') && text(entry.kept_words);
-  const kept = pair ? `<p class="entry-kept"><span class="entry-copy">Kept: “${escapeHtml(text(entry.kept_words))}”</span> `
+  const where = text(entry.kept_in) ? `, in ${escapeHtml(entry.kept_in)}` : '';
+  const kept = pair ? `<p class="entry-kept"><span class="entry-copy">Kept: “${escapeHtml(text(entry.kept_words))}”${where}</span> `
     + `<button type="button" class="link" data-action="play-kept" data-entry="${escapeHtml(entry.id)}">Play</button> `
     + `<span class="entry-copy">Set aside: “${escapeHtml(text(entry.words))}”</span></p>` : '';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`

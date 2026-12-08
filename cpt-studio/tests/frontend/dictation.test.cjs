@@ -5999,6 +5999,29 @@ test('D792 (B1 second repair): a cell that prints nothing offers Type it - a box
   D.endAll('test');
 });
 
+test('D792 (3) (B1 second repair, MERGE-2): a kept copy is named where it prints - a cell by its table, row and column, a sentence by its section and item - which is what Keep this one changes', () => {
+  const table = TABLE_REVIEW();
+  Object.assign(table.not_in_note[0], { reason: 'self_correction', reason_label: 'Self-correction', kept_as: [41, 42],
+    kept_as_words: 'five millimeters', choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' },
+      { choice: 'keep_this_one', label: 'Keep this one' }] });
+  table.sections[0].items = [
+    { id: 'i3', number: null, sentences: [{ id: 's4', kind: 'dictated', text: 'six millimeters', positions: [26, 27] }] },
+    { id: 'i4', number: null, sentences: [{ id: 's6', kind: 'dictated', text: 'Mid thigh', positions: [38, 39] },
+      { id: 's7', kind: 'dictated', text: 'five millimeters', positions: [41, 42] }] }];
+  assert.equal(D.reviewEntries(table)[0].kept_in, 'Superficial veins, row 2, Diameter');
+  assert.match(D.notInNoteView(table), /<span class="entry-copy">Kept: “five millimeters”, in Superficial veins, row 2, Diameter<\/span>/);
+  const prose = REVIEW();
+  prose.sections = [{ key: 'findings', title: 'Findings', shape: 'numbered', items: [{ id: 'i1', number: 1, sentences: [
+    { id: 's1', kind: 'dictated', text: 'There was perforation.', positions: [10, 11, 13] },
+    { id: 's2', kind: 'dictated', text: 'The polyp was removed.', positions: [18, 19, 21, 22] }] }] }];
+  assert.equal(D.reviewEntries(prose).find(entry => entry.id === '20:21').kept_in, 'Findings, item 1');
+  const html = D.notInNoteView(prose);
+  assert.match(html.slice(html.indexOf('id="entry-20:21"')), /Kept: “fourteen”, in Findings, item 1</);
+  prose.sections[0].items[0].sentences[1].positions = [18, 21, 22];  // nothing drawn prints the kept copy: nothing named
+  assert.equal(D.reviewEntries(prose).find(entry => entry.id === '20:21').kept_in, '');
+  assert.match(D.notInNoteView(prose), /Kept: “fourteen”<\/span>/);
+});
+
 test('D784 (B1 repair): the check\'s sentences name the table rows for a note whose template has a table, and read as before for every other note', async () => {
   const table = TABLE_REVIEW();
   const plain = { sections: [{ key: 'findings', shape: 'numbered' }] };

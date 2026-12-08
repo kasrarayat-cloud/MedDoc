@@ -390,11 +390,22 @@ class ListPlantTests(PartitionMixin, SimpleTestCase):
                     [ns.aside('S1', 'no', why=why, kept_as=[src('S1', 'no')])])
                 evaluation = session.evaluation()
                 entry = ns.entry(evaluation, 4, 5)
-                self.assertEqual(entry.kept_as, (2,))
-                self.assertTrue(evaluation.valid_link(entry))
-                self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out', 'keep_this_one'])
-                self.assertEqual(evaluation.choice_labels(entry)['put_back'], 'Keep both')
-                self.assertEqual(evaluation.choice_labels(entry)['leave_out'], 'Keep the printed one')
+                if why == 'self_correction':
+                    # MERGE-2 of B1's second refutation (the lead's D792 (3)), changed on purpose: a self-correction's
+                    # kept words are the occurrence FOLLOWING the corrected words in their segment, and the only other
+                    # "no" here is said before them - so the entry links nothing (release 4.2 linked that earlier "no",
+                    # and its Keep this one would have moved the "no" from "bleeding" to "perforation")
+                    self.assertIsNone(entry.kept_as)
+                    self.assertFalse(evaluation.valid_link(entry))
+                    self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out'])
+                    self.assertEqual(evaluation.choice_labels(entry)['put_back'], 'Put it back')
+                    self.assertEqual(evaluation.choice_labels(entry)['leave_out'], 'Leave it out')
+                else:  # a repetition's kept copy is located as release 4.2 locates it
+                    self.assertEqual(entry.kept_as, (2,))
+                    self.assertTrue(evaluation.valid_link(entry))
+                    self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out', 'keep_this_one'])
+                    self.assertEqual(evaluation.choice_labels(entry)['put_back'], 'Keep both')
+                    self.assertEqual(evaluation.choice_labels(entry)['leave_out'], 'Keep the printed one')
                 self.assertIn('entry:4:5', [item['id'] for item in evaluation.open])  # never passive (N7)
                 both = session.do({'op': 'decide', 'start': 4, 'end': 5, 'choice': 'put_back', 'sentence': 's1'})
                 self.assertEqual(ns.texts_of(both, 'findings'), ['1. There was no bleeding, no perforation.'])

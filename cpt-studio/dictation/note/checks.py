@@ -54,6 +54,9 @@ covers it (its reason; must-act, one by one); else a run of unclaimed words in o
 N6; must-act). An undecided entry holds the sentences its Put it back would offer - the one printing the nearest printed
 dictated word before it and the one printing the nearest after it, in transcript order - and any sentence printing one
 of its own words: an edit, a delete or a keep-as-own of a held sentence is refused (V1-D-20 point 4). No Seen (V1-D-27).
+A self-correction's kept words - what its Keep this one replaces - are the occurrence that follows its corrected words
+in their own segment (the lead's D792 (3), MERGE-2: positions only); when that occurrence is not printed, the entry
+links nothing and keeps its other choices. A repetition's kept copy is located as release 4.2 locates it.
 
 **Acts.** The doctor's edits (NoteEdit.op) and decisions (NoteDecision, stored by the entry's positions [start, end))
 are replayed in the order they were made: an edit by its id, a decision after the edit whose id it recorded
@@ -86,7 +89,8 @@ from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, STORED_SCHEMA_TABLES, TA
 DICTATED, TYPED = 'dictated', 'typed'
 PUT_BACK, LEAVE_OUT, KEEP_THIS_ONE = 'put_back', 'leave_out', 'keep_this_one'  # dictation.models.NoteDecision's
 SET_ASIDE, UNPLACED, EDITED, NOT_KEPT = 'set_aside', 'unplaced', 'edit', 'not_kept'
-CORRECTIONS = ('self_correction', 'repetition')
+SELF_CORRECTION = 'self_correction'
+CORRECTIONS = (SELF_CORRECTION, 'repetition')
 IDENTIFIER = 'identifier'
 SENTENCE_ENDS = '.?!'
 NOT_DOCUMENTED = 'Not documented.'
@@ -869,9 +873,19 @@ class Evaluation:
             if entry.kind != SET_ASIDE or entry.reason not in CORRECTIONS or not entry.raw_kept_as:
                 continue
             own = set(entry.positions)
-            runs = [_ranked(occurrences(self.transcript, source),
-                            [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
-                    for source in entry.raw_kept_as]
+            if entry.reason == SELF_CORRECTION:
+                # D792 (3), the lead's, after B1's second refutation (MERGE-2, on release 4.2 too): the words that
+                # replaced a self-correction are the occurrence that FOLLOWS the corrected words in their own segment -
+                # positions only, never meaning - so Keep this one replaces them where he said them, never a copy of
+                # the same words another sentence or row prints earlier; none follows, the entry links nothing
+                segment = self.transcript.words[entry.positions[0]].segment
+                runs = [next((run for run in occurrences(self.transcript, source)
+                              if run[0] >= entry.key[1] and self.transcript.words[run[0]].segment == segment), None)
+                        for source in entry.raw_kept_as]
+            else:
+                runs = [_ranked(occurrences(self.transcript, source),
+                                [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
+                        for source in entry.raw_kept_as]
             if runs and all(run is not None for run in runs):
                 entry.kept_as = tuple(sorted(set().union(*runs)))
         self.writer_facts = []
