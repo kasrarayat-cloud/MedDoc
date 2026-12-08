@@ -1037,8 +1037,10 @@ def choose_type(request, dictation_id):
     dictation `writing`, and ONE write_note job queued with them, his, the params Confirm gives a type he chose at the
     start; audited dictation.type_chosen {dictation, job, template, version, named: whether the reads named it}.
     Refused, writing nothing: any other body (400 type_unreadable), a type not offered (400 template_unavailable), a
-    dictation not waiting for his choice - another state, a type stored, no confirmed words, a run of it in flight
-    (409 type_not_now) - and while a send of it waits for an operator (409, DS-D-12)."""
+    dictation not waiting for his choice - another state, a type stored, no confirmed words, a job of it queued or
+    running, a run of it in flight (409 type_not_now; as Write it again and Try again: the read's end moves the
+    dictation to `choosing` and the loop marks its job ended just after, so a choice never meets the stale sweep's
+    end of that job, dictation.worker.mark_stale) - and while a send of it waits for an operator (409, DS-D-12)."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='choose-type')
     data = house_api._payload(request)
@@ -1051,6 +1053,8 @@ def choose_type(request, dictation_id):
         locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
         if (locked.state != Dictation.CHOOSING or locked.choose_mode != Dictation.AUTO or locked.template_id != ''
                 or not TranscriptVersion.objects.filter(dictation=locked, kind=TranscriptVersion.DOCTOR).exists()
+                or DictationJob.objects.filter(dictation=locked, state__in=(DictationJob.QUEUED,
+                                                                            DictationJob.RUNNING)).exists()
                 or DictationRun.objects.filter(dictation=locked, state__in=(DictationRun.RESERVED,
                                                                             DictationRun.SENDING)).exists()):
             _refuse(409, 'type_not_now')

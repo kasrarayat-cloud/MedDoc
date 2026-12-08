@@ -910,6 +910,7 @@ class ChooseTypeTests(DictationCase):
     def setUp(self):
         super().setUp()
         self.dictation = auto_dictation(self.membership, offered=(EGD['id'],))
+        self.planted = []  # jobs a test made itself, never a choice's
 
     def choose(self, template, dictation=None, client=None, body=None):
         dictation = dictation or self.dictation
@@ -923,8 +924,10 @@ class ChooseTypeTests(DictationCase):
 
     def assertNothingWritten(self, dictation, before):
         self.assertEqual(self.written(dictation), before)
-        self.assertFalse(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE).exists())
-        self.assertFalse(models.AuditEvent.objects.filter(event='dictation.type_chosen').exists())
+        self.assertFalse(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                                        state=dm.DictationJob.QUEUED).exclude(pk__in=self.planted).exists())
+        self.assertFalse(models.AuditEvent.objects.filter(event='dictation.type_chosen',
+                                                          data__dictation=str(dictation.pk)).exists())
 
     def test_his_choice_stores_the_type_and_queues_its_note_once(self):
         response = self.choose(EGD['id'])
@@ -1005,6 +1008,24 @@ class ChooseTypeTests(DictationCase):
         self.assertNothingWritten(dictation, before)
         dm.DictationRun.objects.filter(pk=unknown.pk).update(reconciled_at=unknown.created_at, reconciled_by=ds.OPERATOR)
         self.assertEqual(self.choose(EGD['id'], dictation=dictation).status_code, 200, 'settled by an operator')
+
+    def test_never_while_a_job_of_it_is_queued_or_running(self):
+        """As Write it again and Try again: the read's end moves the dictation to `choosing` in its own transaction and the
+        loop marks its job ended just after - a choice taken between the two (or past a worker that died there) would
+        be failed by the stale sweep's end of that job (dictation.worker.mark_stale), so it waits for it."""
+        for kind, state in ((dm.DictationJob.PICK_TYPE, dm.DictationJob.RUNNING),
+                            (dm.DictationJob.PICK_TYPE, dm.DictationJob.QUEUED),
+                            (dm.DictationJob.WRITE_NOTE, dm.DictationJob.QUEUED)):
+            with self.subTest(job=kind, state=state):
+                dictation = auto_dictation(self.membership, offered=(EGD['id'],))
+                job = dm.DictationJob.objects.create(dictation=dictation, kind=kind, state=state,
+                                                     requested_by=self.user)
+                self.planted.append(job.pk)
+                before = self.written(dictation)
+                self.assertRefusedWith(self.choose(EGD['id'], dictation=dictation), 409, 'type_not_now')
+                self.assertNothingWritten(dictation, before)
+                dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.FAILED)  # it ended
+                self.assertEqual(self.choose(EGD['id'], dictation=dictation).status_code, 200)
 
     def test_another_doctors_or_practices_dictation_is_the_missing_ones_404_with_a_refused_row(self):
         colleague, _ = ds.reviewer(self.ws, name_to_print='Dr Colleague Synthetic')
