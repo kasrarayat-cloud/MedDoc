@@ -179,9 +179,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   at a person's request on their own pages, each stopped there (REFUTE-12's R12S-3, R12-PAGE-2: "Nothing of this batch was
   being read or coded" was said of them). A file held for a paused reading says so in its row and its card - read again
   by itself in its turn once reading resumes (its batch's own once no other batch of its person's runs and no newer one
-  may still be sent; one a person took over from its card at once - REFUTE-12's R12-PAGE-4, R12S-1), coded if its date
-  is settled - its row's words no longer than they were before repair 11, so its three lines hold them at Chrome's Large
-  font size (R12-PAGE-1). The status place's foot holds
+  may still be sent - one not stopped, not full, a file of which was stored within the last 15 minutes, a member's idle
+  limit and longer than any wait this page tells its person: so an upload paused part-way goes on when its person goes
+  on, and one left longer holds it no longer; one a person took over from its card at once - REFUTE-12's R12-PAGE-4,
+  R12S-1), coded if its date is settled - its row's words no longer than they were before repair 11, so its three lines
+  hold them at Chrome's Large font size (R12-PAGE-1). The status place's foot holds
   the last act's outcome whole (`#bulkStatus`: only an act writes it), a read's news in a line of its own (`#bulkNews`:
   one short sentence, written only when it changed), how many of the practice's files wait for a person's date
   (`#bulkNeed`: the way to the documents list showing just those, at its Need your date status) and Show the new list
