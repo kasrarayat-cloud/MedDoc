@@ -229,8 +229,8 @@
       "name": "discard", "method": "POST", "path": "/api/dictations/<id>/discard", "view": "dictation.views.discard", "owner": "A", "contract": true,
       "request": {"content_type": "application/json or none", "keys": {}},
       "answer": {"status": [200], "keys": {"id": "string", "discarded": "boolean"}},
-      "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"], [409, "discard_while_writing"], [409, "discard_while_checking"], [409, "discard_while_check_sends"]],
-      "writes": "under the dictation's lock (select_for_update): refused, writing nothing, while a transcribe run of it is reserved or sending (V1-D-22: discard_while_sending) or a note run is (lane F2's sending: discard_while_writing; ACC-3, every refusal its own sentence); else dictation.sweeps.discard(dictation, user) (lane F2) and the act's one AuditEvent dictation.discarded {dictation} (ACC-4: F2 writes none). A dictation one of whose runs set a vendor hold that still stands is discarded too: its runs, scrubbed to ids, counts and hashes, and its holds move to a hold anchor until the hold is released (FAIL-4; dictation.sweeps.keep_holds)"
+      "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"], [409, "discard_while_writing"], [409, "discard_while_checking"], [409, "discard_while_check_sends"], [409, "discard_while_picking"]],
+      "writes": "under the dictation's lock (select_for_update): refused, writing nothing, while a transcribe run of it is reserved or sending (V1-D-22: discard_while_sending) or a note run is (lane F2's sending: discard_while_writing; ACC-3, every refusal its own sentence), or a read of an Auto dictation's note type (lane B's B2: a pick_type run - discard_while_picking, never the speech words); else dictation.sweeps.discard(dictation, user) (lane F2) and the act's one AuditEvent dictation.discarded {dictation} (ACC-4: F2 writes none). A dictation one of whose runs set a vendor hold that still stands is discarded too: its runs, scrubbed to ids, counts and hashes, and its holds move to a hold anchor until the hold is released (FAIL-4; dictation.sweeps.keep_holds)"
     },
     {
       "name": "print_name", "method": "POST", "path": "/api/dictation-print-name", "view": "dictation.views.print_name", "owner": "A", "contract": true,
@@ -296,6 +296,7 @@
     "discard_while_writing": "Writing the note. You can discard it when this ends.",
     "discard_while_checking": "The lines you chose are being checked. You can discard it when this ends.",
     "discard_while_check_sends": "The check of your lines ended, but its send has not finished. You can discard it when that send ends.",
+    "discard_while_picking": "The note type is being chosen from what you said. You can discard it when this ends.",
     "start_key_required": "The recording must name the dictation it was made for. Reload the page.",
     "start_key_other": "This recording was made for another dictation, so it was not stored. Reload the page.",
     "transcribe_again_not_now": "This recording cannot be transcribed again now.",

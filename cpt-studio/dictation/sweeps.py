@@ -16,13 +16,16 @@ V1-D-11's grants; V1-D-22's queue rows and the Discard lock).
   reserved or sending - a speech run, as V1-D-22 writes, and a note run too, whose ledger row a deletion would take away
   - for a signed dictation (it became a document) and for anyone but its author; else it deletes the dictation at once,
   which cancels a queued send (its job row goes with it). The act's one dictation.discarded audit row is lane A's (the
-  contract; ACC-4 of the review repair).
+  contract; ACC-4 of the review repair). Each send in flight refuses in its own words (ACC-3): a read of an Auto
+  dictation's note type (lane B's B2: a pick_type run, dictation.note.pick) as PICKING, never the speech words.
 - keep_holds (the review repair, FAIL-4 and ACC-1): a dictation one of whose runs set a vendor hold that still stands
   is deleted like any other - at once by Discard, by the unsigned sweep at its window - never kept past it: first its
   runs, scrubbed to ids, states, counts and hashes, move with their holds to a hold anchor of its practice (a Dictation
   of no author, no typed field, no audio and no text, state HELD_ANCHOR, which no route answers), so the account's hold
   stands until an operator releases it (DS-D-11), and the anchor goes at the unsigned sweep once none of its holds
-  stands.
+  stands. An Auto dictation (lane B's B2) stores template '' / 0 / '' until its type is read or chosen, as an anchor
+  does: its mode (choose_mode auto; an anchor is made in the doctor's) and its state (never HELD_ANCHOR) tell them
+  apart - it is discarded and swept like any other.
 
 Every deletion writes, in the deleting transaction, one VendorCopyDeletion row per speech run that holds a
 transcription_id (V1-D-22; queue_vendor_copies) and none for a run without one - the worker alone writes the no_id rows.
@@ -76,11 +79,13 @@ SENDING, HELD, SIGNED, NOT_AUTHOR, GONE = 'sending', 'held', 'signed', 'not_auth
 WRITING = 'writing'  # a note run in flight (ACC-3: never answered "Transcribing")
 CHECKING = 'checking'  # repair 3's attack, LC5-A: a check of the chosen lines in flight (D609), never "Transcribing"
 CHECK_SENDING = 'check_sending'  # D5FAIL-1 of round 5 (D627): its check already ended for this Sign, its send still out
+PICKING = 'picking'  # lane B's B2 (D777): a read of an Auto dictation's note type in flight, never "Transcribing"
 DISCARD_REFUSALS = {
     SENDING: 'Transcribing. You can discard it when this ends.',
     WRITING: 'Writing the note. You can discard it when this ends.',
     CHECKING: 'The lines you chose are being checked. You can discard it when this ends.',
     CHECK_SENDING: 'The check of your lines ended, but its send has not finished. You can discard it when that send ends.',
+    PICKING: 'The note type is being chosen from what you said. You can discard it when this ends.',
     HELD: 'This dictation cannot be discarded until the speech service is available again.',
     SIGNED: 'A signed note cannot be discarded.',
     NOT_AUTHOR: 'Not found.',
@@ -178,6 +183,7 @@ def keep_holds(locked, now) -> int:
     anchor = dm.Dictation.objects.create(
         workspace_id=locked.workspace_id, author=None, client_key=uuid.uuid4(), attested_at=now, attested_by=None,
         template_id='', template_version=0, template_sha256='', typed={}, state=HELD_ANCHOR, failure_kind='hold',
+        choose_mode=dm.Dictation.DOCTOR,  # B2: never an Auto dictation waiting for its type (dictation.note.pick)
         mic_settings={}, last_change_at=now)
     return dm.DictationRun.objects.filter(dictation_id=locked.pk).update(dictation=anchor, **_SCRUBBED)
 
@@ -209,7 +215,8 @@ def discard(dictation, by):
             purposes = set(dm.DictationRun.objects.filter(dictation_id=locked.pk, state__in=IN_FLIGHT)
                            .values_list('purpose', flat=True))
             raise DiscardRefused(WRITING if dm.DictationRun.WRITE_NOTE in purposes
-                                 else check_refusal(locked.pk) if dm.DictationRun.CHECK_LINES in purposes else SENDING)
+                                 else check_refusal(locked.pk) if dm.DictationRun.CHECK_LINES in purposes
+                                 else PICKING if dm.DictationRun.PICK_TYPE in purposes else SENDING)
         if locked.state == HELD_ANCHOR:
             raise DiscardRefused(GONE)
         cancelled = dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.QUEUED).count()

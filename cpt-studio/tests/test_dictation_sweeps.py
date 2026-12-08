@@ -6,7 +6,9 @@ window or deleted inside it (mutation F-8: the audio sweep at 29 days); a sweep 
 practice switched off, closed, or a doctor whose access was turned off keeps his data (F-9); a queue row for a run with
 no transcription_id, none for one with an id, or two for one run (F-10); a Discard that meets a send in flight (F-11);
 an orphan swept too young, or a named file swept; a record holding more than ids and counts; and Discard and the sweeps
-refused to the app's database role without Dictation's DELETE grant (the control) and allowed with it.
+refused to the app's database role without Dictation's DELETE grant (the control) and allowed with it. Lane B's B2,
+step A6 (AutoSweepTests): a Discard while a read of an Auto dictation's type is out refused in its own words, never
+the speech words; an Auto dictation - whose type '' and version 0 a hold anchor holds too - never taken for one.
 """
 import ast
 import os
@@ -376,6 +378,94 @@ class DiscardTests(SweepCase):
         with self.assertRaises(sweeps.DiscardRefused) as refused:
             self.discard(mine)
         self.assertEqual(refused.exception.reason, sweeps.GONE)
+
+
+class AutoSweepTests(SweepCase):
+    """Lane B's B2, step A6 (Auto mode: the lead's D777; BUILD-PLAN 4.6). A read of an Auto dictation's note type in
+    flight (a pick_type run reserved or sending, dictation.note.pick) refuses Discard as every send in flight does - in
+    words of its own, never the speech words that are said for a transcription alone (ACC-3) - and once it has ended
+    Discard takes the dictation at once. An Auto dictation stores template '' / 0 / '' until its type is read or chosen,
+    which a hold anchor stores too (keep_holds): its mode and its state tell them apart, so it is never taken for one -
+    discarded at once and swept at its window like any other, a hold its own read set moving to a NEW anchor, in the
+    doctor's mode, `held`, nobody's, which no read of a type ever reads. Each test names the bad shape it fails on: the
+    speech words for a read of a type; an Auto dictation refused or skipped as an anchor, kept past its window, or its
+    hold lost; an anchor made in Auto's mode. Fails first on b8e3c0c12 (A5): the speech words."""
+
+    def auto(self, state=dm.Dictation.WRITING, *, now=NOW - DAY):
+        made = ds.dictation(self.membership, state=state, template_id='', template_version=0, now=now)
+        dm.Dictation.objects.filter(pk=made.pk).update(template_sha256='', choose_mode=dm.Dictation.AUTO)
+        made.refresh_from_db()
+        return made
+
+    def pick_run(self, dictation, state):
+        return dm.DictationRun.objects.create(
+            dictation=dictation, purpose=dm.DictationRun.PICK_TYPE, account=dm.DictationRun.ANTHROPIC, state=state,
+            sent=state not in (dm.DictationRun.RESERVED, dm.DictationRun.NOT_SENT), request_sha256=ds.sha(uuid.uuid4().hex),
+            requested_by=self.doctor, started_at=NOW - DAY, finished_at=NOW - DAY if state in dm.DictationRun.TERMINAL else None)
+
+    def discard(self, dictation):
+        with self.captureOnCommitCallbacks(execute=True):
+            return sweeps.discard(dictation, self.doctor)
+
+    def test_a_discard_while_a_read_of_its_type_is_out_is_refused_in_its_own_words_and_after_it_is_taken(self):
+        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+            with self.subTest(run=state):
+                dictation = self.auto()
+                self.with_audio(dictation)
+                job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.PICK_TYPE,
+                                                     state=dm.DictationJob.RUNNING, requested_by=self.doctor)
+                run = self.pick_run(dictation, state)
+                dm.DictationRun.objects.filter(pk=run.pk).update(job=job)
+                files = self.files(dictation)
+                with self.assertRaises(sweeps.DiscardRefused) as refused:
+                    self.discard(dictation)
+                self.assertEqual(refused.exception.message,
+                                 'The note type is being chosen from what you said. You can discard it when this ends.')
+                self.assertEqual(refused.exception.reason, sweeps.PICKING)
+                for other in (sweeps.SENDING, sweeps.WRITING, sweeps.CHECKING, sweeps.CHECK_SENDING):
+                    self.assertNotEqual(refused.exception.message, sweeps.DISCARD_REFUSALS[other])
+                self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+                self.assertEqual(self.files(dictation), files)
+                self.assertTrue(dm.DictationRun.objects.filter(pk=run.pk, state=state).exists())
+                # the read ended: Discard takes the dictation at once, its job and its run with it
+                dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.SUCCEEDED, finished_at=NOW)
+                answer = self.discard(dictation)
+                self.assertEqual(answer['runs_kept_for_holds'], 0)
+                self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+                self.assertFalse(dm.DictationRun.objects.filter(pk=run.pk).exists())
+                self.assertFalse(self.folder(dictation).exists())
+
+    def test_an_auto_dictation_is_never_taken_for_a_hold_anchor(self):
+        from dictation.note import pick
+        for state in (dm.Dictation.WRITING, dm.Dictation.CHOOSING):
+            with self.subTest(dictation=state):
+                dictation = self.auto(state)
+                refused = self.pick_run(dictation, dm.DictationRun.FAILED)  # its read refused with a hold
+                hold = dm.DictationHold.objects.create(account=dm.DictationRun.ANTHROPIC, reason='auth',
+                                                       http_status=401, run=refused)
+                answer = self.discard(dictation)
+                self.assertEqual(answer['runs_kept_for_holds'], 1)
+                self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists(), 'discarded at once')
+                anchor = dm.Dictation.objects.get(runs=refused)
+                self.assertNotEqual(anchor.pk, dictation.pk)
+                self.assertEqual((anchor.author_id, anchor.state, anchor.choose_mode, anchor.template_id,
+                                  anchor.template_version, anchor.typed),
+                                 (None, sweeps.HELD_ANCHOR, dm.Dictation.DOCTOR, '', 0, {}))
+                self.assertTrue(jobs.standing_holds(dm.DictationRun.ANTHROPIC).filter(pk=hold.pk).exists())
+                self.assertFalse(pick._waiting(anchor), 'no read of a type ever reads an anchor')
+
+    def test_an_auto_dictation_at_its_window_is_swept_never_skipped_as_an_anchor(self):
+        due = self.auto(dm.Dictation.CHOOSING, now=NOW - 31 * DAY)
+        self.with_audio(due)
+        refused = self.pick_run(due, dm.DictationRun.FAILED)
+        dm.DictationHold.objects.create(account=dm.DictationRun.ANTHROPIC, reason='quota', http_status=402, run=refused)
+        counts = self.sweep()
+        self.assertEqual((counts['expired'], counts['skipped_held']), (1, 0))
+        self.assertFalse(dm.Dictation.objects.filter(pk=due.pk).exists())
+        self.assertFalse(self.folder(due).exists())
+        anchor = dm.Dictation.objects.get(runs=refused)
+        self.assertEqual((anchor.state, anchor.choose_mode, anchor.author_id), (sweeps.HELD_ANCHOR, dm.Dictation.DOCTOR,
+                                                                                None))
 
 
 class AppRoleTests(SweepCase):

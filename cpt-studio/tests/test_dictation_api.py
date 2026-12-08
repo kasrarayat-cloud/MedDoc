@@ -40,6 +40,7 @@ COLONOSCOPY = {'id': 'gi.colonoscopy', 'version': 1, 'sha256': '1' * 64, 'title'
 EGD = {'id': 'gi.egd', 'version': 1, 'sha256': '2' * 64, 'title': 'Upper endoscopy'}
 REVIEW_MARK = 'synthetic review payload'
 NOT_FOUND = {'error': 'Not found.'}
+REAL_DISCARD = sweeps.discard  # lane F2's own Discard (DictationCase records a stand-in in its place)
 
 
 def sha(data) -> str:
@@ -1149,3 +1150,37 @@ class AutoFlowTests(TestCase):
         event = models.AuditEvent.objects.get(event='dictation.type_chosen')
         self.assertEqual(event.data, {'dictation': str(dictation.pk), 'job': write.pk, 'template': 'general.procedure',
                                       'version': 2, 'named': True})
+
+
+class AutoDiscardTests(DictationCase):
+    """Lane B's B2, step A6 (BUILD-PLAN 4.6): lane F2's own Discard behind lane A's route (not DictationCase's stand-in).
+    A Discard while a read of an Auto dictation's note type is out (a pick_type run reserved or sending) is refused, in
+    the route's own sentence for it - discard_while_picking, the words dictation.sweeps refuses it with - never the
+    speech words 'Transcribing' (ACC-3); once the read has ended the dictation is discarded at once, with its one audit
+    row. Fails first on b8e3c0c12 (A5): the speech words."""
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.object(sweeps, 'discard', REAL_DISCARD))
+
+    def test_a_discard_while_a_read_of_its_type_is_out_is_refused_in_its_own_words(self):
+        dictation = auto_dictation(self.membership, state=dm.Dictation.WRITING)
+        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+            with self.subTest(run=state):
+                run = dm.DictationRun.objects.create(
+                    dictation=dictation, purpose=dm.DictationRun.PICK_TYPE, account=dm.DictationRun.ANTHROPIC,
+                    state=state, sent=state == dm.DictationRun.SENDING, request_sha256=sha(str(uuid.uuid4())))
+                response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
+                self.assertEqual((response.status_code, response.json()['error']),
+                                 (409, 'The note type is being chosen from what you said. You can discard it when '
+                                       'this ends.'))
+                self.assertRefusedWith(response, 409, 'discard_while_picking')
+                self.assertEqual(views.SENTENCES['discard_while_picking'], sweeps.DISCARD_REFUSALS[sweeps.PICKING])
+                self.assertNotEqual(views.SENTENCES['discard_while_picking'], views.SENTENCES['discard_while_sending'])
+                self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+                self.assertFalse(models.AuditEvent.objects.filter(event='dictation.discarded').exists())
+                dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.SUCCEEDED)
+        response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
+        self.assertEqual((response.status_code, response.json()), (200, {'id': str(dictation.pk), 'discarded': True}))
+        self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+        self.assertEqual(models.AuditEvent.objects.filter(event='dictation.discarded').count(), 1)
