@@ -5920,19 +5920,28 @@ const clock = () => globalThis.performance?.now?.() ?? Date.now();
 const pressControls = () => (state.route?.name === 'doc' ? $$(`#main :is(${PRESSED}), dialog[open] :is(${PRESSED})`) : []);
 
 // What a control is and where the person sees it: its name, its act, its words, and its box on the screen as laid out
-function controlSig(el) {
-  let x = 0;
-  let y = 0;
-  let root = el;
-  for (let node = el; node; node = node.offsetParent) {
-    x += node.offsetLeft + node.clientLeft;
-    y += node.offsetTop + node.clientTop;
-    root = node;
-  }
-  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
-    x -= node.scrollLeft;
-    y -= node.scrollTop;
-  }
+// (``cache``: one scan's reads of each ancestor, its offset and its scroll, shared by every control under it)
+function controlSig(el, cache = { offsets: new Map(), scrolls: new Map() }) {
+  const offset = node => {
+    if (!node) return [0, 0, null];
+    if (!cache.offsets.has(node)) {
+      const [x, y, root] = offset(node.offsetParent);
+      cache.offsets.set(node, [x + node.offsetLeft + node.clientLeft, y + node.offsetTop + node.clientTop, root || node]);
+    }
+    return cache.offsets.get(node);
+  };
+  const scrolled = node => {
+    if (!node || node === document.body) return [0, 0];
+    if (!cache.scrolls.has(node)) {
+      const [x, y] = scrolled(node.parentElement);
+      cache.scrolls.set(node, [x + node.scrollLeft, y + node.scrollTop]);
+    }
+    return cache.scrolls.get(node);
+  };
+  const [ox, oy, root] = offset(el);
+  const [sx, sy] = scrolled(el.parentElement);
+  let x = ox - sx;
+  let y = oy - sy;
   if (root === document.body || root === document.documentElement) {  // in the page's flow: the window's scroll moves it
     x -= window.scrollX;
     y -= window.scrollY;
@@ -5946,8 +5955,9 @@ function controlSig(el) {
 function notePlaces(person = false) {
   const at = clock();
   const sigs = new Map();
+  const cache = { offsets: new Map(), scrolls: new Map() };
   for (const el of pressControls()) {
-    const sig = controlSig(el);
+    const sig = controlSig(el, cache);
     const was = press.seen.get(el);
     const since = was && (person || was.sig === sig) ? was.since : press.sigs.get(sig) ?? at;
     press.seen.set(el, { sig, since });
