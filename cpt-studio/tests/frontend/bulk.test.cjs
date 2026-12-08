@@ -3196,3 +3196,44 @@ test('R11-CARD-1 (D652 (1)): a card\'s act in flight keeps the card out of use w
     }
   }
 });
+
+test('R11S-2 (D652 (3)): a card drawn anew carries only what the person typed or picked - never the reading\'s date its box was filled with - so the next press sends what the card shows', async () => {
+  const changed = 'It changed since this card was drawn, so nothing was done. Check it again before you act.';
+  const now = cardDoc({}, { again: true, suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } });
+  const refusedThenStarted = () => {
+    let n = 0;
+    return () => { n += 1; return { status: 200, body: { results: [n === 1 ? { id: ID(60), outcome: 'refused', reason: 'changed', error: changed } : { id: ID(60), outcome: 'started' }] } }; };
+  };
+  for (const kind of ['code', 'skip', 'again']) {
+    const view = cardView(refusedThenStarted());
+    assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '2026-09-12', 'control: filled with the reading\'s date');
+    view.page.onClick({ target: view.card().querySelector(`[data-card="${kind}"]`) });  // nothing typed
+    await pause();
+    view.doc.slot.innerHTML = view.page.cardPart(now);  // the page draws the document as it now stands
+    assert.match(view.card().text, /Sep 16, 2026/);
+    assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '2026-09-16', `${kind}: the old card's suggestion was carried as typed`);
+    view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+    await pause();
+    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items).at(-1),
+      [{ id: ID(60), service_date: '2026-09-16', seen: now.date_read }], `${kind}: the second press sent another date than the card shows`);
+  }
+  // a date typed, or a reading's date picked, is the person's own: carried into the card drawn anew
+  for (const [how, date] of [['typed', '2026-10-14'], ['picked', '2026-07-11']]) {
+    const view = cardView(refusedThenStarted());
+    if (how === 'typed') {
+      const box = view.card().querySelector('#needDate');
+      box.value = date;
+      view.page.onChange({ target: box });
+    } else view.page.onClick({ target: view.card().querySelector(`[data-card="pick"][data-date="${date}"]`) });
+    view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+    await pause();
+    view.doc.slot.innerHTML = view.page.cardPart(now);
+    assert.equal(view.card().querySelector('#needDate').getAttribute('value'), date, `the date ${how} was lost`);
+  }
+  // a reading the person stopped is filled in with nothing (R7-MONEY-1): nothing carried there either
+  const view = cardView(refusedThenStarted());
+  view.page.onClick({ target: view.card().querySelector('[data-card="skip"]') });
+  await pause();
+  view.doc.slot.innerHTML = view.page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
+  assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '', 'a stopped reading\'s card filled with the old suggestion');
+});

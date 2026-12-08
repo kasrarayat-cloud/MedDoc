@@ -1429,12 +1429,13 @@
       const memos = () => new Set([memo, state.cards.get(id) || memo]);
       const tell = words => { for (const each of memos()) each.status = words; const status = now().querySelector('#needStatus'); if (status) status.textContent = words; };
       const box = card.querySelector('#needDate');
-      memo.date = text(box?.value);
+      // the box's date is sent, never kept as typed: a card drawn anew carries what the person typed alone (D652 (3); R11S-2)
+      const date = text(box?.value);
       state.cards.set(id, memo);
-      if (kind === 'code' && (box?.validity?.badInput === true || !dayText(memo.date))) { tell(CARD_DATE_TEXT); return undefined; }
+      if (kind === 'code' && (box?.validity?.badInput === true || !dayText(date))) { tell(CARD_DATE_TEXT); return undefined; }
       // R10A-2: what it was drawn from - refused if the document changed under it since (D643)
       const seen = isObject(memo.drawn?.date_read) ? { seen: memo.drawn.date_read } : {};
-      const items = [kind === 'code' ? { id, service_date: memo.date, ...seen } : kind === 'skip' ? { id, leave_out: true, ...seen } : { id, read_again: true, ...seen }];
+      const items = [kind === 'code' ? { id, service_date: date, ...seen } : kind === 'skip' ? { id, leave_out: true, ...seen } : { id, read_again: true, ...seen }];
       if (controls().includes(active())) card.querySelector('#needStatus')?.focus?.({ preventScroll: true });
       // D643: the room its late words take, given at the press
       card.querySelector('#needStatus')?.setAttribute?.('data-wait', '');

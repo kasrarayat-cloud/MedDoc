@@ -183,6 +183,7 @@ NAMED_TESTS = (
     'R10A-3: a card is kept through a draw only while it shows the document drawn, so a press sends what it shows; a press refused as changed asks a read that draws whatever it reads',
     # refutation 11 (the lead's D652): the card's rules (1) and (3), the held words, the page's LOWs
     "R11-CARD-1 (D652 (1)): a card's act in flight keeps the card out of use wherever the page draws it anew - a route away and back - its words with it; its answer is said there, and no second act is sent beside it",
+    "R11S-2 (D652 (3)): a card drawn anew carries only what the person typed or picked - never the reading's date its box was filled with - so the next press sends what the card shows",
 )
 
 
