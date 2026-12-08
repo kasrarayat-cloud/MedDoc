@@ -3,10 +3,12 @@ REPAIR-B1.md, the lead's direction after refute-b1/RESULT.json). Each class hold
 to fail on B1's head 72c838b70 first. Made-up words only; no provider call (answers replayed).
 
 - CELL-1 and B1-FALSE-1 (one class): whatever prints as one cell is held as ONE sentence by every guard (N2, N6, N15,
-  N17) and prints its words in transcript order. Two cells the writer gave one column of a row are read as one cell,
-  its sources all of theirs in the order given (dictation.note.schema), so N15 sees a splice ("no" taken from another
-  row, a value split and stored out of the order spoken) exactly as it sees one in a single cell; a stored answer, or a
-  composition, that gives one column of a row two cells is refused (checks._stored_answer, checks._compose).
+  N17) and prints its words in transcript order. As the lead's D792 settles it after B1's second refutation, the cells
+  the writer gave one column of a row are stored as given and claim their words as B1 claimed them, then the checks
+  merge them into one cell (checks.Evaluation._one_cell_a_column), held one run (N15) when the words it prints stand
+  together in the transcript - so a splice ("no" taken from another row) is joined, and a value given out of the
+  order spoken prints in that order with nothing to ask; a composition that gives one column of a row two sentences
+  is refused (checks._compose).
 """
 import copy
 import json
@@ -109,7 +111,9 @@ def joined(evaluation, sentence_id):
 class OneCellAColumnTests(SimpleTestCase):
     """CELL-1 and B1-FALSE-1 (HIGH, one class): a column's words in a row print as one cell, so they are one cell to
     every guard. On B1 (72c838b70) each attack below printed a changed value with no must-act item, while the very same
-    words given as ONE cell of the same sources opened N15's "Joined from two places in your dictation"."""
+    words given as ONE cell of the same sources opened N15's "Joined from two places in your dictation". Now a splice
+    is joined, and a value given out of the order spoken prints in that order (D792 (2): the order of a cell's
+    sources is no test, for a cell prints in transcript order)."""
     maxDiff = None
 
     def setUp(self):
@@ -165,24 +169,32 @@ class OneCellAColumnTests(SimpleTestCase):
         raw['sections'][0]['items'][0]['sentences'][0] = sentence('S1', LEGS[0])
         self.assertOneJoinedCell(session(raw, LEGS).evaluation(), 3, 'vein', 'Left leg. Mid thigh')
 
-    def test_b1_false_1_a_value_split_into_two_cells_out_of_the_order_spoken_prints_as_spoken_and_is_held_joined(self):
+    def assertOneCellAsSpoken(self, evaluation, row_number, column, prints):
+        """Row ``row_number``'s ``column`` is one sentence printing ``prints`` - its words in transcript order, one run -
+        and nothing is asked of it."""
+        held = cells_of(evaluation, row_number, column)
+        self.assertEqual([evaluation.sentence_text(each) for each in held], [prints])
+        self.assertFalse(joined(evaluation, held[0].id))
+        self.assertNotIn(held[0].id, {item.get('sentence') for item in evaluation.open})
+
+    def test_b1_false_1_a_value_split_into_two_cells_out_of_the_order_spoken_prints_as_spoken(self):
         """B1-FALSE-1: "five point five millimeters," stored as Diameter cells "point five millimeters," then "five":
-        one cell printing the words as spoken, and joined (its sources out of the order spoken) - B1 printed "point five
-        millimeters, five" with no must-act item."""
+        one cell printing the words as spoken, one run, so nothing to ask (D792 (2)) - B1 printed "point five
+        millimeters, five" with no must-act item; the first repair held it joined by the order of its sources."""
         two = {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'point five millimeters,'),
                          cell('diameter', 'S4', 'five'), cell('reflux', 'S4', 'reflux 2.5 seconds.')]}
         evaluation = session(answer([copy.deepcopy(self.ROW_1), two], texts=SPLIT), SPLIT).evaluation()
-        self.assertOneJoinedCell(evaluation, 2, 'diameter', 'five point five millimeters,')
+        self.assertOneCellAsSpoken(evaluation, 2, 'diameter', 'five point five millimeters,')
         self.assertNotIn('point five millimeters, five', '\n'.join(row_lines(evaluation)))
 
-    def test_b1_false_1s_variant_no_reflux_stored_as_reflux_then_no_prints_as_spoken_and_is_held_joined(self):
+    def test_b1_false_1s_variant_no_reflux_stored_as_reflux_then_no_prints_as_spoken(self):
         reversed_no = {'cells': [cell('vein', 'S3', 'Great saphenous vein at the junction'),
                                  cell('diameter', 'S3', 'six millimeters'), cell('reflux', 'S3', 'reflux.'),
                                  cell('reflux', 'S3', 'no')]}
         row_2 = {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
                            cell('reflux', 'S4', 'reflux of two seconds.')]}
         evaluation = session(answer([reversed_no, row_2])).evaluation()
-        self.assertOneJoinedCell(evaluation, 1, 'reflux', 'no reflux.')
+        self.assertOneCellAsSpoken(evaluation, 1, 'reflux', 'no reflux.')
         self.assertNotIn('reflux. no', '\n'.join(row_lines(evaluation)))
 
     def test_b1_false_1s_control_a_value_split_in_the_order_spoken_is_one_cell_and_nothing_is_asked(self):
@@ -195,18 +207,19 @@ class OneCellAColumnTests(SimpleTestCase):
         self.assertNotIn(held[0].id, {item.get('sentence') for item in evaluation.open})
 
 
-class TheReaderReadsOneCellAColumnTests(SimpleTestCase):
-    """The class at its source (dictation.note.schema): the writer's cells of one column in a row are read and stored
-    as ONE cell - where the first of them stands, its text theirs joined by one space, its sources all of theirs in the
-    order given - read alone (the stage's first send) or with the template alike; cells of other columns untouched."""
+class TheReaderStoresTheWritersCellsAsGivenTests(SimpleTestCase):
+    """The class at its source, as the lead's D792 (2) settles it: the reader stores a row's cells exactly as the writer
+    gave them (B1's note-answer@2), read alone (the stage's first send) or with the template alike, so each cell claims
+    its words as B1 claimed them; then the checks hold a column's cells as ONE cell - the first's id, its positions all
+    of theirs (printed in transcript order), its sources and the writer's text theirs in the order given."""
 
     def setUp(self):
         self.addCleanup(library._loaded.clear)
 
-    def test_two_cells_of_one_column_are_stored_as_one_cell_with_every_source_in_the_order_given(self):
-        raw = answer([{'cells': [cell('reflux', 'S4', 'reflux of'), cell('vein', 'S4', 'Mid thigh'),
-                                 cell('reflux', 'S3', 'no'), cell('diameter', 'S4', 'five millimeters'),
-                                 cell('reflux', 'S4', 'two seconds.')]}])
+    def test_two_cells_of_one_column_are_stored_as_given_and_held_as_one_cell(self):
+        given = [cell('reflux', 'S4', 'reflux of'), cell('vein', 'S4', 'Mid thigh'), cell('reflux', 'S3', 'no'),
+                 cell('diameter', 'S4', 'five millimeters'), cell('reflux', 'S4', 'two seconds.')]
+        raw = answer([{'cells': given}])
         for template in (None, duplex()):
             with self.subTest(with_template=template is not None):
                 stored = schema.read_answer(json.dumps(raw), template=template,
@@ -214,21 +227,26 @@ class TheReaderReadsOneCellAColumnTests(SimpleTestCase):
                 superficial = next(s for s in stored['sections'] if s['section'] == 'superficial')
                 first = superficial['items'][0]
                 self.assertTrue(first['row'])
-                self.assertEqual([(s['column'], s['text'], s['sources']) for s in first['sentences']], [
-                    ('reflux', 'reflux of no two seconds.',
-                     [src('S4', 'reflux of'), src('S3', 'no'), src('S4', 'two seconds.')]),
-                    ('vein', 'Mid thigh', [src('S4', 'Mid thigh')]),
-                    ('diameter', 'five millimeters', [src('S4', 'five millimeters')])])
+                self.assertEqual([(s['column'], s['text'], s['sources']) for s in first['sentences']],
+                                 [(each['column'], each['text'], each['sources']) for each in given])
+        evaluation = session(raw).evaluation()
+        row = rows(evaluation)[0]
+        self.assertEqual([each.column for each in row.sentences], ['reflux', 'vein', 'diameter'])
+        reflux = row.sentences[0]
+        self.assertEqual((reflux.writer_text, reflux.raw_sources),
+                         ('reflux of no two seconds.', [src('S4', 'reflux of'), src('S3', 'no'), src('S4', 'two seconds.')]))
+        self.assertEqual(evaluation.sentence_text(reflux), 'no reflux of two seconds.')
+        self.assertTrue(joined(evaluation, reflux.id), 'S3\'s "no" is joined across row 1\'s words: a must-act item')
 
 
-class AStoredAnswerOfTwoCellsAColumnIsRefusedTests(SimpleTestCase):
-    """checks._stored_answer mirrors the reader: a note-answer@2 whose row gives one column two cells is no answer the
-    reader stores, so the draft is unreadable (Try again or Discard) - never read with a column's words held apart."""
+class AStoredRowGivingOneColumnTwoCellsIsHeldAsOneTests(SimpleTestCase):
+    """checks._stored_answer reads what the reader stores: a note-answer@2 whose row gives one column two cells (as B1's
+    reader, and this one again, store them) is read, and held as one cell - never read with a column's words apart."""
 
     def setUp(self):
         self.addCleanup(library._loaded.clear)
 
-    def test_a_stored_row_giving_one_column_two_cells_is_unreadable(self):
+    def test_a_stored_row_giving_one_column_two_cells_is_read_and_held_as_one_cell(self):
         template = duplex()
         raw = answer([{'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
                                  cell('reflux', 'S4', 'reflux of two seconds.')]}])
@@ -240,16 +258,20 @@ class AStoredAnswerOfTwoCellsAColumnIsRefusedTests(SimpleTestCase):
         made = copy.deepcopy(superficial['items'][0]['sentences'][2])
         made.update(id='s99', text='no', sources=[src('S3', 'no')])
         superficial['items'][0]['sentences'].append(made)  # a second Reflux cell of the row, stored by hand
-        bad = checks.evaluate(template, stored, ns.segs(*TEXTS), typed=ns.ds.TYPED, name_to_print=ns.NAME,
-                              username=ns.USERNAME, practice_name=ns.PRACTICE)
-        self.assertEqual((bad.readable, bad.reason), (False, 'answer'))
+        held = checks.evaluate(template, stored, ns.segs(*TEXTS), typed=ns.ds.TYPED, name_to_print=ns.NAME,
+                               username=ns.USERNAME, practice_name=ns.PRACTICE)
+        self.assertTrue(held.readable, held.reason)
+        row = next(item for item in held.sections['superficial'] if item.row)
+        self.assertEqual([each.column for each in row.sentences], ['vein', 'diameter', 'reflux'], 'one cell a column')
+        self.assertEqual(held.sentence_text(row.sentences[2]), 'no reflux of two seconds.')
 
 
 class ARowIsNeverComposedWithTwoCellsAColumnTests(SimpleTestCase):
     """Lane N composes a row one cell a column (checks._compose): should a row ever hold two sentences of one column -
-    no stored answer may (above), and no act makes one (each that places words into a cell puts them into the column's
-    one sentence, or makes it when the column has none) - the draft is unreadable, never composed with a column's words
-    held apart while they print as one cell. Unreachable by any input, so it is proved on the state itself."""
+    the checks merge a stored row's cells of one column into one (above), and no act makes a second (Put it back adds
+    words to a sentence there is, and Type it fills the column's one sentence, or makes it when the column has none) -
+    the draft is unreadable, never composed with a column's words held apart while they print as one cell.
+    Unreachable by any input, so it is proved on the state itself."""
 
     def setUp(self):
         self.addCleanup(library._loaded.clear)
@@ -630,7 +652,8 @@ class ACellsItemNamesItsRowAndColumnTests(SimpleTestCase):
         rows_[0]['cells'][2] = {'column': 'reflux', 'text': 'with reflux of 2 seconds.',
                                 'sources': [src('S3', 'with reflux of 2 seconds.')]}  # not found as dictated
         rows_[1]['cells'][0] = cell('vein', 'S4', 'Mid​ thigh')
-        rows_[1]['cells'][2] = multi('reflux', ('S4', 'reflux.'), ('S4', 'no'))  # out of the order spoken: joined
+        rows_[1]['cells'][1] = cell('diameter', 'S4', 'millimeters')
+        rows_[1]['cells'][2] = multi('reflux', ('S4', 'five'), ('S4', 'no reflux.'))  # across the Diameter: joined
         evaluation = tables.TableSession(raw, texts).evaluation()
         [missing] = self.items_of(evaluation, 'not_found')
         self.assertEqual(missing['detail'], 'Superficial veins, row 1, Reflux - The writer wrote: with reflux of 2 seconds.')

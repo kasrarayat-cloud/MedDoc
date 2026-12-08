@@ -298,16 +298,27 @@ class EachGuardHoldsEachCellTests(TablePartitionMixin, TableCase):
         after = session.do({'op': 'keep_own', 'sentence': cell.id})  # N2's resolution: the writer's words, his own
         self.assertEqual(ns.texts_of(after, 'superficial')[0], ROW_1.replace('six millimeters', 'sixty millimeters'))
 
-    def test_n15_a_cell_whose_words_are_out_of_his_order_is_joined_and_must_be_acted_on(self):
-        raw = tables.table_answer(tables=with_tables(superficial=[
-            row(tables.cell('vein', 'S3', 'Great saphenous vein at the junction'),
-                tables.cell('diameter', 'S3', 'six millimeters'),
-                tables.cell('reflux', 'S3', 'with reflux of two seconds.')),
-            row({'column': 'vein', 'text': 'Mid thigh', 'sources': [src('S4', 'thigh'), src('S4', 'Mid')]},
-                tables.cell('diameter', 'S4', 'five millimeters'), tables.cell('reflux', 'S4', 'no reflux.'))]))
+    def test_n15_a_cell_joined_across_a_word_it_does_not_print_must_be_acted_on_and_prints_in_his_order(self):
+        """N15 for a cell, as the lead's D792 (2) settles it after B1's second refutation (B1 held the order of a
+        cell's sources): a cell's printed words are one run of the transcript or it is joined, a must-act item - here
+        row 2's Vein takes "no" across the Diameter's words; a cell prints its words in transcript order, so the order
+        of its sources is no test - "thigh" then "Mid" prints "Mid thigh", nothing asked."""
+        first = row(tables.cell('vein', 'S3', 'Great saphenous vein at the junction'),
+                    tables.cell('diameter', 'S3', 'six millimeters'), tables.cell('reflux', 'S3', 'with reflux of two seconds.'))
+        raw = tables.table_answer(tables=with_tables(superficial=[first, row(
+            {'column': 'vein', 'text': 'Mid thigh no', 'sources': [src('S4', 'Mid thigh'), src('S4', 'no')]},
+            tables.cell('diameter', 'S4', 'five millimeters'), tables.cell('reflux', 'S4', 'reflux.'))]))
         evaluation = tables.TableSession(raw).evaluation()
         cell = cell_of(evaluation, 'superficial', 2, 'vein')
         self.assertIn({'id': f'n15:{cell.id}', 'kind': 'joined', 'sentence': cell.id}, evaluation.open)
+        self.assertPartition(evaluation)
+        raw = tables.table_answer(tables=with_tables(superficial=[first, row(
+            {'column': 'vein', 'text': 'Mid thigh', 'sources': [src('S4', 'thigh'), src('S4', 'Mid')]},
+            tables.cell('diameter', 'S4', 'five millimeters'), tables.cell('reflux', 'S4', 'no reflux.'))]))
+        evaluation = tables.TableSession(raw).evaluation()
+        cell = cell_of(evaluation, 'superficial', 2, 'vein')
+        self.assertEqual(evaluation.sentence_text(cell), 'Mid thigh')
+        self.assertNotIn(f'n15:{cell.id}', {item['id'] for item in evaluation.open})
         self.assertPartition(evaluation)
 
     def test_n6_a_vein_name_used_for_two_rows_is_used_twice_and_named_by_its_row_and_column(self):

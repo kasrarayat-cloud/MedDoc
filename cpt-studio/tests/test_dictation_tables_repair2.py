@@ -9,6 +9,10 @@ on the first repair's head ad0b752ad first. Made-up words only (none of the refu
   meaning: the sentences printing the words just before and just after the listed ones, a cell among them named by its
   row and column. Each finding the removed acts bred (ACTS-1 to ACTS-7, FALSE-R2-1, FALSE-R2-3, FALSE-R2-4) is shown,
   on its own input, to reach no wrong and no unanswerable state now.
+- D792 (2), the cell's join (MERGE-1, FALSE-R2-2, MERGE-3): the reader stores the writer's cells as given and each
+  claims its words as B1 claimed them; the checks then merge a row's cells of one column into ONE cell printing in
+  transcript order, held by N15 as one run of the transcript - any word between its words that it does not print
+  breaks the run, so no act on another sentence releases a join; the order of a cell's sources is no test.
 """
 import copy
 
@@ -324,3 +328,217 @@ class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
         after = work.do(type_it(rows(evaluation)[1], 'diameter', 'four point two millimeters'))
         self.assertEqual({sentence_id: after.sentence_text(after.find_sentence(sentence_id)[2]) for sentence_id in held}, held)
         self.assertEqual(set(after.holds), set(held), 'still held, its entry still undecided')
+
+
+# --- D792 (2): the cell's join - claimed per cell as B1 claimed, merged a column at a time, held as one run -----------
+
+def joined(evaluation, sentence_id):
+    return f'n15:{sentence_id}' in {item['id'] for item in evaluation.open}
+
+
+JOIN_S3 = 'Great saphenous vein at the junction seven millimeters no reflux.'  # S3 [17-26]: "no" 25, "reflux." 26
+JOIN_ROW_1 = [cell('vein', 'S3', 'Great saphenous vein at the junction'), cell('diameter', 'S3', 'seven millimeters'),
+              cell('reflux', 'S3', 'reflux.')]  # its "no" given to row 2 (the writer breaking TABLE_RULES)
+
+
+def join_texts(s4):
+    return ONE[:2] + (JOIN_S3, s4) + ONE[4:]
+
+
+def join_answer(s4, row_2, *, set_aside=(), row_1=JOIN_ROW_1):
+    texts = join_texts(s4)
+    return duplex_answer(texts, ONE_SECTIONS, [row_1, row_2], [ONE_PERFORATOR], set_aside=set_aside), texts
+
+
+def aside(segment, words, why='filler'):
+    return {'segment': segment, 'words': words, 'why': why, 'kept_as': []}
+
+
+class TheCellsJoinIsOneRunTests(SimpleTestCase):
+    """D792 (2): MERGE-1 (HIGH), FALSE-R2-2 and MERGE-3. Each cell the writer gave claims its words as B1 claimed them -
+    per cell, in the stored order - then a row's cells of one column are merged into ONE cell printing its words in
+    transcript order (checks.Evaluation._one_cell_a_column); N15 holds that cell as one run of the transcript, and any
+    word between its words that it does not print (another sentence's, now or once, one his edit took out, one on the
+    list) breaks the run - so no act on another sentence can release a join (MERGE-1: on ad0b752ad his natural Edit of
+    row 1's Reflux released row 2's join, and "no" signed in row 2), a cell printing one run is never held joined by
+    the order its sources were given in (FALSE-R2-2), and an interleaved split claims as B1 claimed (MERGE-3). Each
+    shape in the two forms the writer can give it - two cells of one column, or one cell of two sources - alike."""
+    maxDiff = None
+
+    def setUp(self):
+        self.addCleanup(library._loaded.clear)
+
+    def forms(self, row_2_two_cells):
+        """The row given as written (a column's words as two cells), and the same words as ONE cell of their sources."""
+        reflux = [each for each in row_2_two_cells if each['column'] == 'reflux']
+        others = [each for each in row_2_two_cells if each['column'] != 'reflux']
+        one = multi('reflux', *[(each['sources'][0]['segment'], each['sources'][0]['words']) for each in reflux])
+        return {'two cells': row_2_two_cells, 'one cell': [one] + others}
+
+    def assertStaysJoined(self, work, *acts):
+        """Row 2's Reflux is joined, and stays joined after each of ``acts`` (callables of the evaluation giving an op),
+        after every other part is answered and after a check of every row that agrees: Sign is never offered."""
+        evaluation = work.evaluation()
+        reflux = cells_of(evaluation, 2, 'reflux')[0]
+        self.assertTrue(joined(evaluation, reflux.id), [item['id'] for item in evaluation.open])
+        for act in acts:
+            evaluation = work.do(act(evaluation))
+            self.assertTrue(joined(evaluation, reflux.id), 'an act on another sentence released the join')
+        answered(work)
+        checked = rows_checked(work)
+        self.assertTrue(joined(checked, reflux.id))
+        self.assertFalse(checked.can_sign())
+        return checked
+
+    def test_merge_1_shape_a_his_edit_of_row_1s_reflux_never_releases_row_2s_join(self):
+        """MERGE-1, shape A (made-up words): row 1's "no" (S3) given to row 2's Reflux before S4's "reflux of two
+        seconds", "And" set aside; he leaves "And" out, then edits row 1's Reflux to "no reflux." - the natural fix of
+        its visibly wrong "reflux.". On ad0b752ad the edit released the join and the note signed row 2 "no reflux of
+        two seconds"."""
+        s4 = 'And reflux of two seconds at mid thigh five millimeters.'  # S4 [27-36]
+        row_2 = [cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of two seconds'), cell('vein', 'S4', 'at mid thigh'),
+                 cell('diameter', 'S4', 'five millimeters.')]
+        for form, cells in self.forms(row_2).items():
+            with self.subTest(form):
+                raw, texts = join_answer(s4, cells, set_aside=[aside('S4', 'And')])
+                work = session(raw, texts)
+                self.assertEqual(work.evaluation().sentence_text(cells_of(work.evaluation(), 2, 'reflux')[0]),
+                                 'no reflux of two seconds')
+                self.assertStaysJoined(
+                    work, lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'},
+                    lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
+
+    def test_merge_1_its_no_reflux_of_three_seconds_variant_with_a_filler_below_the_knee(self):
+        """MERGE-1's verifier's variant (made-up words: a filler "Uh", "below the knee", "three seconds")."""
+        s4 = 'Uh reflux of three seconds below the knee four millimeters.'  # S4 [27-36]
+        row_2 = [cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of three seconds'),
+                 cell('vein', 'S4', 'below the knee'), cell('diameter', 'S4', 'four millimeters.')]
+        for form, cells in self.forms(row_2).items():
+            with self.subTest(form):
+                raw, texts = join_answer(s4, cells, set_aside=[aside('S4', 'Uh')])
+                work = session(raw, texts)
+                self.assertStaysJoined(
+                    work, lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'},
+                    lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
+
+    def test_merge_1_shape_b_three_ordinary_edits_of_other_cells_never_release_the_join(self):
+        """MERGE-1, shape B, in the template's own spoken order: S4's vein and diameter misheard; he corrects row 2's
+        Vein, row 2's Diameter and row 1's Reflux, none of them the joined cell - on ad0b752ad the third released it."""
+        s4 = 'Below the nee for millimeters reflux of three seconds.'  # S4 [27-35]
+        row_2 = [cell('vein', 'S4', 'Below the nee'), cell('diameter', 'S4', 'for millimeters'), cell('reflux', 'S3', 'no'),
+                 cell('reflux', 'S4', 'reflux of three seconds.')]
+        for form, cells in self.forms(row_2).items():
+            with self.subTest(form):
+                raw, texts = join_answer(s4, cells)
+                work = session(raw, texts)
+                self.assertStaysJoined(
+                    work, lambda e: {'op': 'edit', 'sentence': cells_of(e, 2, 'vein')[0].id, 'text': 'Below the knee'},
+                    lambda e: {'op': 'edit', 'sentence': cells_of(e, 2, 'diameter')[0].id, 'text': 'four millimeters'},
+                    lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
+
+    def test_merge_1s_pure_path_a_word_between_left_unplaced_breaks_the_run_from_the_start(self):
+        """MERGE-1's variant: the writer leaves row 1's "reflux." in no cell at all (a run no sentence claims): on
+        ad0b752ad N15 was silent from the start, and after Leave it out the note signed row 2 "no reflux of three
+        seconds"; an unplaced word between a cell's words breaks its run, decided or not."""
+        s4 = 'Uh reflux of three seconds below the knee four millimeters.'
+        row_1 = JOIN_ROW_1[:2]
+        row_2 = [cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of three seconds'),
+                 cell('vein', 'S4', 'below the knee'), cell('diameter', 'S4', 'four millimeters.')]
+        for form, cells in self.forms(row_2).items():
+            with self.subTest(form):
+                raw, texts = join_answer(s4, cells, set_aside=[aside('S4', 'Uh')], row_1=row_1)
+                work = session(raw, texts)
+                self.assertStaysJoined(work, lambda e: {'op': 'decide', 'start': 26, 'end': 27, 'choice': 'leave_out'},
+                                       lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'})
+
+    def test_merge_1_no_act_on_another_sentence_releases_a_join(self):
+        """Every edit and every delete of each other dictated sentence of shape A's note, one at a time from its first
+        state (once "And" is decided): row 2's Reflux stays joined, as long as it prints what it printed."""
+        s4 = 'And reflux of two seconds at mid thigh five millimeters.'
+        row_2 = [cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of two seconds'), cell('vein', 'S4', 'at mid thigh'),
+                 cell('diameter', 'S4', 'five millimeters.')]
+        raw, texts = join_answer(s4, row_2, set_aside=[aside('S4', 'And')])
+        first = session(raw, texts)
+        first.do({'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'})
+        evaluation = first.evaluation()
+        reflux = cells_of(evaluation, 2, 'reflux')[0]
+        others = [sentence.id for sentence in evaluation.dictated() if sentence.id != reflux.id]
+        self.assertGreater(len(others), 8)
+        tried = 0
+        for other in others:
+            for op in ({'op': 'edit', 'sentence': other, 'text': 'Typed words.'}, {'op': 'delete', 'sentence': other}):
+                work = session(raw, texts)
+                work.do({'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'})
+                after = work.do(op)
+                self.assertEqual(after.sentence_text(after.find_sentence(reflux.id)[2]), 'no reflux of two seconds')
+                self.assertTrue(joined(after, reflux.id), op)
+                tried += 1
+        self.assertEqual(tried, 2 * len(others))
+
+    def test_merge_3_an_interleaved_split_claims_as_b1_claimed_and_prints_as_dictated(self):
+        """MERGE-3: "four" said twice in one segment and the row's cells given one word at a time, interleaved across
+        Diameter and Reflux in the order spoken. Claimed per cell as B1 claimed them, Diameter prints "four millimeters"
+        and Reflux "reflux four seconds.", one run each, nothing asked - on ad0b752ad the merge claimed first and the row
+        printed "millimeters four" and "four reflux seconds.", both held joined."""
+        s4 = 'Above knee four millimeters reflux four seconds.'  # S4 [27-33]: "four" 29 and 32
+        row_2 = [cell('vein', 'S4', 'Above knee'), cell('reflux', 'S4', 'reflux'), cell('diameter', 'S4', 'four'),
+                 cell('reflux', 'S4', 'four'), cell('diameter', 'S4', 'millimeters'), cell('reflux', 'S4', 'seconds.')]
+        raw, texts = join_answer(s4, row_2, row_1=[cell('vein', 'S3', 'Great saphenous vein at the junction'),
+                                                   cell('diameter', 'S3', 'seven millimeters'),
+                                                   cell('reflux', 'S3', 'no reflux.')])
+        evaluation = session(raw, texts).evaluation()
+        self.assertEqual(row_lines(evaluation)[1],
+                         'Vein and segment: Above knee; Diameter: four millimeters; Reflux: reflux four seconds.')
+        for column in ('vein', 'diameter', 'reflux'):
+            self.assertFalse(joined(evaluation, cells_of(evaluation, 2, column)[0].id), column)
+
+    def test_false_r2_2_a_merged_cell_that_prints_one_run_is_never_held_joined_by_its_sources_order(self):
+        """FALSE-R2-2: a diameter written under Reflux as three Reflux cells out of the order spoken ("point two
+        millimeters", "four", "no reflux."): the one Reflux cell prints "four point two millimeters no reflux." - one run,
+        in the order spoken - so nothing holds it joined (on ad0b752ad its stale source order did, and once emptied it
+        was an item with no act); the value under another column is the check over each row's to doubt and his to
+        answer (Edit or Delete, Type it in the empty Diameter)."""
+        evaluation = session(duplex_answer(ONE, ONE_SECTIONS, [ONE_ROW_1, [
+            cell('vein', 'S4', 'Below knee'), cell('reflux', 'S4', 'point two millimeters'), cell('reflux', 'S4', 'four'),
+            cell('reflux', 'S4', 'no reflux.')]], [ONE_PERFORATOR]), ONE).evaluation()
+        reflux = cells_of(evaluation, 2, 'reflux')[0]
+        self.assertEqual(evaluation.sentence_text(reflux), 'four point two millimeters no reflux.')
+        self.assertFalse(joined(evaluation, reflux.id))
+        self.assertEqual(unanswerable(evaluation), [])
+
+    def test_false_r2_2s_c2_a_cell_emptied_by_any_act_left_is_never_an_item_without_an_act(self):
+        """FALSE-R2-2's C2 and ACTS-1's dead end: a cell every word of which another act took (here his Keep it in the
+        section's sentence, which printed the same words) prints nothing and is no item - its Type it is drawn - never a
+        "joined" item no button answers (on ad0b752ad the emptied cell's stale sources kept one open)."""
+        raw = duplex_answer(ONE, ONE_SECTIONS, [ONE_ROW_1, [
+            cell('vein', 'S4', 'Below knee'), cell('reflux', 'S4', 'point two millimeters no reflux.'),
+            cell('reflux', 'S4', 'four')]], [ONE_PERFORATOR])
+        raw['sections'].append({'section': 'superficial', 'items': [{'sentences': [sentence('S4', 'four point two millimeters no reflux.')]}]})
+        work = session(raw, ONE)
+        evaluation = work.evaluation()
+        used = next(item for item in evaluation.review()['items'] if item['kind'] == 'used_twice')
+        said = evaluation.sections['superficial'][-1].sentences[0]
+        emptied = work.do(next(choice['op'] for choice in used['choices'] if choice['op']['sentence'] == said.id))
+        reflux = cells_of(emptied, 2, 'reflux')[0]
+        self.assertEqual(emptied.sentence_text(reflux), '')
+        self.assertEqual([item['id'] for item in emptied.open if item.get('sentence') == reflux.id], [])
+        self.assertEqual(unanswerable(emptied), [])
+
+    def test_round_1s_cell_1_and_b1_false_1_are_still_held(self):
+        """Round 1's inputs (refute-b1/RESULT.json), in made-up words: CELL-1's "no" given to the next row's Reflux is
+        joined, and stays joined through his edit of every other cell of both rows; B1-FALSE-1's value split into two
+        Diameter cells out of the order spoken prints in the order spoken, never "point two millimeters, four"."""
+        s4 = 'Below knee four millimeters reflux of three seconds.'  # S4 [27-34]
+        raw, texts = join_answer(s4, [cell('vein', 'S4', 'Below knee'), cell('diameter', 'S4', 'four millimeters'),
+                                      cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of three seconds.')])
+        work = session(raw, texts)
+        self.assertStaysJoined(
+            work, *[lambda e, row=row, column=column: {'op': 'edit', 'sentence': cells_of(e, row, column)[0].id,
+                                                       'text': 'Typed.'}
+                    for row, column in ((1, 'vein'), (1, 'diameter'), (1, 'reflux'), (2, 'vein'), (2, 'diameter'))])
+        split = ONE[:3] + ('Below knee four point two millimeters, no reflux.',) + ONE[4:]
+        evaluation = session(duplex_answer(split, ONE_SECTIONS, [ONE_ROW_1, [
+            cell('vein', 'S4', 'Below knee'), cell('diameter', 'S4', 'point two millimeters,'), cell('diameter', 'S4', 'four'),
+            cell('reflux', 'S4', 'no reflux.')]], [ONE_PERFORATOR]), split).evaluation()
+        self.assertEqual(row_lines(evaluation)[1],
+                         'Vein and segment: Below knee; Diameter: four point two millimeters,; Reflux: no reflux.')

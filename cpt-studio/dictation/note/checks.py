@@ -33,13 +33,19 @@ cells). A required table with nothing in it is a gap as any required section is;
 Sign, D609's check reads each row as it prints too (BP-10: dictation.note.linecheck): a row it doubts, or could not
 check, is a must-act item - answered Keep the row (`keep_row`, on that check's finding of that row's exact text, as
 `line_keep` answers a line's), Delete the row, or an edit of a cell, after which the row as it then reads is checked
-again (a row is current for Sign by its id and exact text, and so is a finding of it). The repair of B1's refutation:
-a row holds one cell a column (schema.one_cell_a_column: whatever prints as one cell is one sentence to every check).
-The repair of its second refutation (the lead's D792): an empty cell of a row - one that prints nothing - takes his own
-typed words (TYPE_CELL), which print as an Edit's do, and the row as it then reads is checked again; so every value of
-a table can be put into its right cell by his typing it there. Put it back keeps release 4.2's meaning (the sentences
-printing the words just before and just after the listed ones), a cell among them named by its row and column; no act
-moves dictated words into another cell or makes a row.
+again (a row is current for Sign by its id and exact text, and so is a finding of it). Whatever prints as one cell is
+one sentence to every check (the repair of B1's refutation, CELL-1 and B1-FALSE-1), and its join is settled after the
+claim (the lead's D792, after its second refutation): each cell the writer gave claims its words as any sentence does,
+in the stored order, then a row's cells of one column are merged into ONE cell (Evaluation._one_cell_a_column) that
+prints its claimed words in transcript order; a cell is one run (N15) when the words it prints stand together in the
+transcript - any word between them that it does not print (another sentence's, now or once, one his edit took out, one
+on the list) breaks the run, so no act on another sentence can ever release a join; and the writer's order of a cell's
+sources is no test, for a cell prints in transcript order. A sentence that is no cell keeps N15 as release 4.2 holds it.
+By the same decision an empty cell of a row - one that prints nothing - takes his own typed words (TYPE_CELL), which
+print as an Edit's do, and the row as it then reads is checked again; so every value of a table can be put into its
+right cell by his typing it there. Put it back keeps release 4.2's meaning (the sentences printing the words just before
+and just after the listed ones), a cell among them named by its row and column; no act moves dictated words into another
+cell or makes a row.
 
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
@@ -739,6 +745,7 @@ class Evaluation:
                                 if key != self.template.id}
         self._build_note()
         self._claim()
+        self._one_cell_a_column()
         self._locate_links_and_facts()
         acts = list(acts)
         self.last_edit = max([act[1] for act in acts if act[0] == 'edit'], default=0)
@@ -826,6 +833,29 @@ class Evaluation:
                     self.entries.append(made)
                     self.entry_by_key[made.key] = made
                     run = []
+
+    def _one_cell_a_column(self):
+        """D792 (2), the lead's, after B1's second refutation: the cells the writer gave one column of a row print as ONE
+        cell (lane R joins a column's words, note_document.row_cells), so after each of them claimed its words as B1 did
+        - per cell, in the stored order (_claim) - they are merged into the first of them: its positions all of theirs,
+        printed in transcript order (sentence_text), its sources and the writer's text theirs in the order given. Every
+        check then holds what prints as one cell as one sentence, and N15 holds it as one run (_joined). A row whose
+        column the writer gave one cell is unchanged; nothing that is no cell is touched."""
+        for key in self.template.section_keys:
+            for item in self.sections[key]:
+                if not item.row:
+                    continue
+                kept, merged = {}, []
+                for sentence in item.sentences:
+                    first = kept.setdefault(sentence.column, sentence)
+                    if first is sentence:
+                        merged.append(sentence)
+                        continue
+                    first.writer_text = ' '.join(text for text in (first.writer_text, sentence.writer_text) if text)
+                    first.raw_sources += sentence.raw_sources
+                    first.sources += sentence.sources
+                    first.positions |= sentence.positions
+                item.sentences = merged
 
     def _locate_links_and_facts(self):
         claimed = self.claimed_by_sentence
@@ -1161,8 +1191,8 @@ class Evaluation:
                     if item.row:  # BP-11: one line of its cells, each column's text in column order, with its title
                         given = [part['column'] for part in parts]
                         if len(given) != len(set(given)):
-                            # one cell a column (schema.one_cell_a_column): what prints as one cell is one sentence to
-                            # every check, so a row whose column two sentences print in is never composed
+                            # one cell a column (Evaluation._one_cell_a_column): what prints as one cell is one sentence
+                            # to every check, so a row whose column two sentences print in is never composed
                             raise Unreadable('composition')
                         texts = note_document.row_cells([column for column, _ in columns], parts)
                         block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell}
@@ -1436,8 +1466,14 @@ class Evaluation:
 
     def _joined(self, sentence) -> bool:
         """N15: the sentence's printed words, in transcript order, are one run, skipping only words on the list; and its
-        located sources come in transcript order."""
+        located sources come in transcript order. A table's cell (D792 (2), the lead's, after B1's second refutation):
+        the words it prints are ONE run of the transcript - every word between its first and its last is one it prints;
+        any other (another sentence's word, now or once, one his edit took out, one on the list) breaks the run, so no
+        act on another sentence can release it. A cell prints in transcript order, so the order of its sources is no
+        test (_one_cell_a_column merges a column's cells in the writer's order)."""
         positions = sorted(sentence.positions)
+        if sentence.column:
+            return bool(positions) and positions[-1] - positions[0] + 1 != len(positions)
         for low, high in zip(positions, positions[1:]):
             if any(between in self.printed for between in range(low + 1, high)):
                 return True
@@ -1795,9 +1831,9 @@ def _stored_answer(answer, template: TemplateView) -> dict:
     note-answer@1 (or a record naming no schema) is read as it always was. A note-answer@2 is a table template's answer
     (dictation.note.schema; the lead's D777), and only a table template's, as the reader stores one: each item says
     whether it is a row (`row`, true or false); a row stands only in a table section, before that section's other items,
-    and holds at least one cell, one a column (a column's words print as one cell, so they are one sentence to every
-    check: schema.one_cell_a_column); each sentence names its `column` - a row's one of its section's columns, every
-    other sentence's NOT_A_CELL. No other schema is read."""
+    and holds at least one cell; each sentence names its `column` - a row's one of its section's columns, every other
+    sentence's NOT_A_CELL. A row may give one column more than one cell, as the writer gave them (the reader stores them
+    so); Evaluation._one_cell_a_column holds them as one, after they claimed their words. No other schema is read."""
     def need(condition):
         if not condition:
             raise Unreadable('answer')
@@ -1833,7 +1869,6 @@ def _stored_answer(answer, template: TemplateView) -> dict:
                 need(type(row) is bool)
                 need(not row or (not sentences_begun and bool(item['sentences'])))
                 sentences_begun = sentences_begun or not row
-            given = set()  # a row's columns: one cell a column, as the reader stores a row (schema.one_cell_a_column)
             for sentence in item['sentences']:
                 need(isinstance(sentence, Mapping) and isinstance(sentence.get('id'), str))
                 need(sentence['id'] not in seen_ids and isinstance(sentence.get('text'), str))
@@ -1843,8 +1878,6 @@ def _stored_answer(answer, template: TemplateView) -> dict:
                 if tabled:
                     column = sentence.get('column')
                     need(isinstance(column, str) and (column in columns if row else column == NOT_A_CELL))
-                    need(not row or column not in given)
-                    given.add(column)
     need(isinstance(answer['facts'], list))
     for fact in answer['facts']:
         need(isinstance(fact, Mapping) and fact.get('fact') in template.fact and fact.get('status') in STATUS)
