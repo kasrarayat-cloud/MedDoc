@@ -139,7 +139,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   one it keeps, goes on (R10-PAGE-6) - files chosen or dropped then are each named with why, and a press then is said
   (R10-PAGE-1, R10-PAGE-2); the status place's news line says one fixed sentence ("The next batch can be uploaded once
   yours is read and coded." - as short as the line's other sentences, so it fits its two lines at every font size:
-  R10-PAGE-4); the page reads every 5 s meanwhile, and once it has finished they are in use again and the sentence goes -
+  R10-PAGE-4 - or, for the page's own batch or the one it keeps, a file of it uploaded, "This batch goes on once your
+  other batch is read and coded.", said too at a press on its files, and a kept batch is offered to go on "once no other
+  batch of yours is being read or coded": REFUTE-11's R11-PAGE-3; the drop zone out of use keeps its look at rest under
+  the pointer and a drag, R11-PAGE-4, and a choice that draws the chooser out of use leads the focus to its heading,
+  R11-PAGE-2); the page reads every 5 s meanwhile, and once it has finished they are in use again and the sentence goes -
   only their in-use states and the line's words change (D626 (A)). Insurance is the same for all (`select[name=bulkInsurance]`) or chosen per file (`radio[name=bulkMode]`;
   Not sure allowed); the attestation (`#bulkAttest`) is required. Upload (`[data-bulk=upload]`) posts the files one at
   a time, at most one a second, each under its own attempt key and naming the practice the batch was started in; a
@@ -216,7 +220,13 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   on. No read of the document takes the card away or changes it (a held file's poll that finds its reading resumed, say):
   a card in sight is drawn again as it was until the person's own act - the page keeps its element as it is
   (`[data-keep]`), with what is typed in part and the focus (every control of the card has an id) - and a press then
-  meets the server's own answer; a page drawn anew draws the document as it stands. One document at a time, never a
+  meets the server's own answer; a page drawn anew draws the document as it stands. While the card is shown the page
+  offers no other act (the lead's D652 (1); REFUTE-11's R11-CARD-1): no Stop, Resume or Retry is drawn beside it - Don't
+  code it is a held file's stop - and an answer of one pressed before the card was drawn is read as a poll's, drawing
+  nothing; a card's act in flight keeps the card out of use, with its words, wherever the page draws it anew (a route
+  away and back). A card drawn anew carries only what the person typed or picked - never the reading's date its box was
+  filled with (D652 (3); R11S-2). Every place a read or a late answer writes in keeps its room in lines (lh), so the room
+  grows with the text at any minimum font size (R11-CARD-2). One document at a time, never a
   list: the documents list filters to them (Need your date). These hooks are drawn
   by `bulk.js` at run time (its markup is run by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not
   part of section 8's contract, which `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
