@@ -3,7 +3,11 @@ upload: where the two sides meet, which neither side's own tests could reach (th
 
 - D572's build specification (DESIGN.md 9.3) names the integration test the bulk upload's merge adds: a batch file whose
   round 1 the specialty check stops shows "Other specialty?" in its batch's list, is never charged, and its hold ends -
-  and, under the owner's one batch at a time a person (D636), a stopped file is no batch work left.
+  and, under the owner's one batch at a time a person (D636), a stopped file is no batch work left. Billing's settle runs
+  on its commit (state.refresh registers it with transaction.on_commit), so the test runs each commit's callbacks as
+  production's commits do and reads what the settle writes - one $0 not-charged row, then one charge only once Code it's
+  round is coded (REFUTE-12's R12-MERGE-1: inside a TestCase nothing commits, so "never charged" was read before any
+  settle had run, and a billing that charged the stopped round passed it).
 - operator.RUN_LABELS: both sides defined it and git's merge kept both definitions; the later one, main's, replaced the
   first at import, so every date read would have been labelled by its raw purpose. One map holds all three sides'.
 - spend: SPENDING_PURPOSES holds both sides' purposes, and the average document cost counts a document once it has a
@@ -67,11 +71,17 @@ class StoppedBatchFileTests(r.CustomerCase, TestCase):
         job = jobs.claim_next()
         self.assertIsNotNone(job, 'no job was queued')
         self.assertEqual(job.kind, kind)
-        return jobs.run_job(job)
+        with self.captureOnCommitCallbacks(execute=True):  # the stage's commit: billing's settle runs
+            return jobs.run_job(job)
+
+    def ledger(self, enc):
+        return list(models.LedgerEntry.objects.filter(encounter=enc).order_by('created_at', 'pk')
+                    .values_list('kind', 'amount_cents', 'reason', 'round_number', 'idem_key'))
 
     def test_a_batch_file_whose_round_1_is_stopped_shows_other_specialty_is_never_charged_and_its_hold_ends(self):
         batch = uuid.uuid4()
-        response = b.upload(self.client, KNEE_NOTE, batch=batch, workspace=self.ws.pk)
+        with self.captureOnCommitCallbacks(execute=True):  # the upload's commit
+            response = b.upload(self.client, KNEE_NOTE, batch=batch, workspace=self.ws.pk)
         self.assertEqual(response.status_code, 201, response.content[:300])
         enc = models.Encounter.objects.get(pk=response.json()['id'])
         self.assertEqual((enc.state, self.held()), (bulk.READING, 800))  # held from its upload, with no round yet
@@ -92,11 +102,25 @@ class StoppedBatchFileTests(r.CustomerCase, TestCase):
         self.assertEqual(listed.status_code, 200, listed.content[:300])
         row = next(item for item in listed.json()['documents'] if item['id'] == str(enc.pk))
         self.assertEqual((row['state'], row['state_label']), (state.OTHER_SPECIALTY, 'Other specialty?'))
-        # never charged, and its hold ended
-        self.assertFalse(models.LedgerEntry.objects.filter(encounter=enc).exists())
-        self.assertEqual(self.held(), 0)
+        # never charged, and its hold ended: the settle wrote one $0 row for the failed round, and the sweep (billing's
+        # safety net) changes nothing
+        stopped = [(billing.NOT_CHARGED, 0, billing.FAILED_ENDING, 1, f'nocharge:{enc.pk}:1:failed')]
+        self.assertEqual((self.ledger(enc), self.held()), (stopped, 0))
+        with self.captureOnCommitCallbacks(execute=True):
+            billing.sweep()
+        self.assertEqual((self.ledger(enc), self.held()), (stopped, 0))
         # no batch work is left: the person may start the next batch (D636)
         self.assertIsNone(bulk.running(self.reviewer))
+        # Code it (D572): the practice codes it after all - held again from that round, charged once it is coded
+        with self.captureOnCommitCallbacks(execute=True):
+            code_it = self.client.post(f'/api/encounters/{enc.pk}/retry', data='{}', content_type='application/json')
+        self.assertEqual(code_it.status_code, 201, code_it.content[:300])
+        self.assertEqual((self.ledger(enc), self.held()), (stopped, 800))
+        self.use(f.FakeCoder(reader=f.succeeded(r.reader_message(r.READER)), checker=f.succeeded(r.checker_message(r.CHECKER))))
+        self.run_stage(jobs.CODE)
+        self.assertEqual((state.latest_round(enc).number, state.latest_round(enc).state), (2, Round.DONE))
+        self.assertEqual((self.ledger(enc), self.held()),
+                         (stopped + [(billing.DOCUMENT_CHARGE, -800, '', 2, f'charge:{enc.pk}')], 0))
 
 
 class RunLabelsTests(SimpleTestCase):
