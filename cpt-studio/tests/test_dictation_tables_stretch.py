@@ -22,7 +22,12 @@ what a word means (D568, D679): meaning stays the row check's (Fable's) and the 
 The named cases are the reference program's 29 (Fable 5.2's stretch_rule.py), ported to this model: each case's whole
 dictation one segment, a heading's words the opener of the first row under it (BP-7: no heading rows - in 15a-15d the
 side said in that row's anchor), the doctor's typed cell (case 17) his Edit after the draft. The rows each case breaks
-are the list-free copy's (stretch_rule_nolists.py, D807) on these same inputs - run once and recorded in BUILD-LOG.md B4.
+are the list-free copy's (stretch_rule_nolists.py, D807) on these same inputs - run once and recorded in BUILD-LOG.md B4 -
+but for the six the lead's D811 (1) changes (BOTH ROWS MARKED: a value traced to another row's window whose words sit
+unprinted there marks that row too, in one item with the row that took them): 6 [2, 3, 4] -> [2, 3, 4, 5] (row 5 lost
+its value to row 4), 7b and 7c [4] -> [3, 4] (row 3's 'reflux no.' / 'no.' given to row 4), 8b [3] -> [2, 3] (row 3's
+diameter, said first, sits in row 2's part), 8c [4] -> [3, 4] (row 4's 'no reflux', said first, sits in row 3's part),
+10a [1] -> [1, 5] (the go-back value sits in row 5's part). BUILD-LOG.md B5 records why.
 """
 import copy
 
@@ -119,7 +124,7 @@ def case_inputs():
         'four millimeters', 'three millimeters', 'six millimeters')
     del skipped[4]['diameter']
     case('6 skipped diameter, column pulled up by one',
-         BASE.replace('great saphenous vein thigh five millimeters', 'great saphenous vein thigh'), skipped, [2, 3, 4])
+         BASE.replace('great saphenous vein thigh five millimeters', 'great saphenous vein thigh'), skipped, [2, 3, 4, 5])
     no_reflux = BASE.replace('small saphenous vein calf three millimeters reflux yes',
                              'small saphenous vein calf three millimeters')
     plain = base()
@@ -128,22 +133,22 @@ def case_inputs():
     slipped = base()
     slipped[3]['reflux'] = 'reflux no.'
     del slipped[2]['reflux']
-    case("7b the row above's trailing 'reflux no' slips down a row", no_reflux, slipped, [4])
+    case("7b the row above's trailing 'reflux no' slips down a row", no_reflux, slipped, [3, 4])
     trailing = base()
     trailing[2]['reflux'], trailing[3]['reflux'] = 'reflux', 'no.'
-    case("7c the original bug: a trailing 'no' attached to the next row", no_reflux, trailing, [4])
+    case("7c the original bug: a trailing 'no' attached to the next row", no_reflux, trailing, [3, 4])
     case('8a reflux said before diameter', BASE.replace('great saphenous vein knee four millimeters reflux no',
                                                        'great saphenous vein knee reflux no four millimeters'),
          [dict(row, reflux='reflux no') if at == 2 else row for at, row in enumerate(base())], [])
     case('8b diameter said before the vein name', BASE.replace('great saphenous vein knee four millimeters reflux no',
                                                               'four millimeters great saphenous vein knee reflux no'),
-         base(), [3])
+         base(), [2, 3])
     first = base()
     first[3]['reflux'] = 'no reflux'
     case("8c 'no reflux in the small saphenous vein...'",
          BASE.replace('small saphenous vein calf three millimeters reflux yes',
                       'no reflux in the small saphenous vein calf three millimeters'),
-         [dict(row, diameter='three millimeters.') if at == 3 else row for at, row in enumerate(first)], [4])
+         [dict(row, diameter='three millimeters.') if at == 3 else row for at, row in enumerate(first)], [3, 4])
     corrected = base()
     corrected[2]['diameter'] = 'six millimeters'
     case("9 self-correction 'four, I mean, six millimeters'",
@@ -157,7 +162,7 @@ def case_inputs():
     case("9b qualifiers the writer left out of the cells ('about', 'mild')",
          BASE.replace('great saphenous vein knee four millimeters reflux no',
                       'great saphenous vein knee about four millimeters with mild reflux'), qualified, [])
-    case('10a go-back value filled into the earlier row', GO_BACK, base(), [1])
+    case('10a go-back value filled into the earlier row', GO_BACK, base(), [1, 5])
     unfilled = base()
     del unfilled[0]['diameter']
     case('10b go-back printed as a sentence under the table', GO_BACK, unfilled, [],
@@ -222,6 +227,19 @@ class TheNamedCasesTests(SimpleTestCase):
     def setUp(self):
         self.addCleanup(library._loaded.clear)
 
+    def test_the_29_named_cases_row_items(self):
+        """The lead's D811 (2), on the named cases: the rows whose part holds words left out of the note - each such row
+        ONE row item (a traced value is its marked item's, never a row item too)."""
+        expected = {'8c': [3], '9': [3], '9b': [3], '10a': [5], '10c': [5, 6], '11': [3], '12': [5], '15c': [1],
+                    '19': [2, 3]}
+        for name, raw, texts, acts, _broken in case_inputs():
+            with self.subTest(name):
+                _work, evaluation = run_case(raw, texts, acts)
+                stored = [item.id for item in evaluation.sections['superficial'] if item.row]
+                parts = [item['row'] for item in evaluation.open if item['kind'] == 'left_out']
+                self.assertNotIn('', parts, 'no part before a first row here')
+                self.assertEqual(sorted(stored.index(row) + 1 for row in parts), expected.get(name.split()[0], []))
+
     def test_the_29_named_cases_break_exactly_the_reference_rows(self):
         made = case_inputs()
         self.assertEqual(len(made), 29)
@@ -236,8 +254,8 @@ class TheNamedCasesTests(SimpleTestCase):
         """(e): a swap's two rows (each holding a value said with the other) are ONE item naming both; a row broken alone
         is one item; no item names a row twice."""
         made = {name.split()[0]: (raw, texts, acts) for name, raw, texts, acts, _ in case_inputs()}
-        for name, pairs in (('2', [[1, 4]]), ('3', [[2, 3]]), ('5', [[2, 4]]), ('15b', [[1, 3]]), ('7c', [[4]]),
-                            ('12', [[5]]), ('13', [[1], [5]])):
+        for name, pairs in (('2', [[1, 4]]), ('3', [[2, 3]]), ('5', [[2, 4]]), ('15b', [[1, 3]]), ('7c', [[3, 4]]),
+                            ('12', [[5]]), ('13', [[1], [5]]), ('6', [[2, 3, 4, 5]])):
             with self.subTest(name):
                 _work, evaluation = run_case(*made[name])
                 stored = [item.id for item in evaluation.sections['superficial'] if item.row]
@@ -373,29 +391,44 @@ class TheItemTests(SimpleTestCase):
         self.addCleanup(library._loaded.clear)
 
     def test_7c_the_items_words_and_choices_are_these(self):
+        """7c (the original bug: a trailing 'no' attached to the next row): row 4 holds row 3's 'no.', which sits unprinted
+        in row 3's part - the lead's D811 (1): ONE item for both rows, each row's words and answers (B4 named row 4
+        alone). Fixed words, pinned."""
         work = single('7c')
         evaluation = work.evaluation()
-        opened = stretch_items(evaluation)
-        self.assertEqual(len(opened), 1)
-        row_4 = rows(evaluation)[3]
-        reflux = cell_of(evaluation, 4, 'reflux')
-        item = shown(evaluation, opened[0]['id'])
-        self.assertEqual(item['label'], "This row's values are not one stretch of your dictation.")
+        (opened,) = stretch_items(evaluation)
+        row_3, row_4 = rows(evaluation)[2], rows(evaluation)[3]
+        item = shown(evaluation, opened['id'])
+        self.assertEqual((item['id'], item['label']), (f'stretch:{row_3.id}+{row_4.id}', checks.STRETCH_GROUP_LABEL))
+        self.assertEqual(item['label'], "A value said in one of these rows' part of your dictation was given to another "
+                                        'of them.')
         self.assertEqual(item['detail'], (
+            "Superficial veins, row 3: you dictated 'great saphenous vein knee four millimeters reflux no.'. "
+            "Its part of your dictation holds 'no.', which the note writer gave to Superficial veins, row 4. "
+            "It prints now: 'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: reflux'. "
+            "Keep the row prints: 'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: "
+            "reflux'. "
+            "Delete the row takes 'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: "
+            "reflux' out of the note. "
             "Superficial veins, row 4: you dictated 'small saphenous vein calf three millimeters.'. "
             "Reflux 'no.' was said with Superficial veins, row 3. "
             "It prints now: 'Vein and segment: small saphenous vein calf; Diameter: three millimeters.'. "
-            "Keep the row prints: 'Vein and segment: small saphenous vein calf; Diameter: three millimeters.; "
-            "Reflux: no.'. "
+            "Keep the row prints: 'Vein and segment: small saphenous vein calf; Diameter: three millimeters.; Reflux: "
+            "no.'. "
             "Delete the row takes 'Vein and segment: small saphenous vein calf; Diameter: three millimeters.' out of the "
             "note."))
+        reflux_3, reflux_4 = cell_of(evaluation, 3, 'reflux'), cell_of(evaluation, 4, 'reflux')
         self.assertEqual([(choice['label'], choice['text'], choice['op']) for choice in item['choices']], [
-            ('Keep the row', '', {'op': 'keep_stretch', 'row': row_4.id, 'text': (
+            ('Keep Superficial veins, row 3', '', {'op': 'keep_stretch', 'row': row_3.id, 'text': (
+                'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: reflux')}),
+            ('Type Superficial veins, row 3, Reflux', 'text', {'op': 'edit', 'sentence': reflux_3.id}),
+            ('Delete Superficial veins, row 3', '', {'op': 'delete_item', 'item': row_3.id}),
+            ('Keep Superficial veins, row 4', '', {'op': 'keep_stretch', 'row': row_4.id, 'text': (
                 'Vein and segment: small saphenous vein calf; Diameter: three millimeters.; Reflux: no.')}),
-            ('Type Reflux', 'text', {'op': 'type_cell', 'item': row_4.id, 'column': 'reflux'}),
-            ('Delete Reflux', '', {'op': 'delete', 'sentence': reflux.id}),
-            ('Delete the row', '', {'op': 'delete_item', 'item': row_4.id})])
-        self.assertEqual(len({choice['choice'] for choice in item['choices']}), 4, 'each choice its own id')
+            ('Type Superficial veins, row 4, Reflux', 'text', {'op': 'type_cell', 'item': row_4.id, 'column': 'reflux'}),
+            ('Delete Superficial veins, row 4, Reflux', '', {'op': 'delete', 'sentence': reflux_4.id}),
+            ('Delete Superficial veins, row 4', '', {'op': 'delete_item', 'item': row_4.id})])
+        self.assertEqual(len({choice['choice'] for choice in item['choices']}), 7, 'each choice its own id')
         self.assertNotIn('default', str(item), 'no answer pre-selected')
 
     def test_2_a_swaps_two_rows_are_one_item_with_each_rows_answers(self):
@@ -414,21 +447,23 @@ class TheItemTests(SimpleTestCase):
 
     def test_keep_the_row_claims_the_words_where_they_were_said_and_holds_only_that_exact_row(self):
         """Keep the row (10a): row 1's diameter, said after the femoral row, is claimed where it was said and prints in
-        row 1; the item is answered, nothing else changes; then any change of row 1 - his Edit of its Reflux - reopens
-        it, and Keep the row is offered again for the row as it now reads."""
+        row 1; row 1's part of the item is answered and nothing else changes - but the femoral row, whose part held the
+        words (the lead's D811 (1): one item with row 1), stays marked until its own answer; then any change of row 1 -
+        his Edit of its Reflux - reopens it, and Keep the row is offered again for the row as it now reads."""
         work = single('10a')
         before = work.evaluation()
         item = shown(before, stretch_items(before)[0]['id'])
         keep = next(choice['op'] for choice in item['choices'] if choice['op']['op'] == checks.KEEP_STRETCH)
+        self.assertEqual(keep['row'], rows(before)[0].id)
         others = {s.id: before.sentence_text(s) for row in rows(before)[1:] for s in row.sentences}
         kept = work.do(keep)
-        self.assertEqual(stretch_items(kept), [])
+        self.assertEqual(broken(kept), [5], "the femoral row: its part's words print in row 1 now")
         self.assertEqual(row_lines(kept)[0], keep['text'])
         self.assertEqual(kept.sentence_text(cell_of(kept, 1, 'diameter')), 'seven millimeters.')
         self.assertEqual({s.id: kept.sentence_text(s) for row in rows(kept)[1:] for s in row.sentences}, others)
-        self.assertEqual(work.refused(keep), 'missing', 'pressed twice: the item is answered')
+        self.assertEqual(work.refused(keep), 'missing', 'pressed twice: row 1 is answered')
         changed = work.do({'op': 'edit', 'sentence': cell_of(kept, 1, 'reflux').id, 'text': 'reflux yes'})
-        self.assertEqual(broken(changed), [1], 'a change of the kept row reopens it')
+        self.assertEqual(broken(changed), [1, 5], 'a change of the kept row reopens it')
         again = shown(changed, stretch_items(changed)[0]['id'])
         self.assertIn(checks.KEEP_STRETCH, [choice['op']['op'] for choice in again['choices']])
 
@@ -563,7 +598,8 @@ class TheItemTests(SimpleTestCase):
         work = session(*port(spoken, made, sections={'deep': [['reflux no.']]}))
         evaluation = work.evaluation()
         deep = evaluation.sections['deep'][0].sentences[0]
-        self.assertEqual((deep.positions, broken(evaluation)), ({8, 9}, [1]))
+        # D811 (1): row 1's Reflux is traced to the copy said in row 2's part, unprinted there - row 2 is marked too
+        self.assertEqual((deep.positions, broken(evaluation)), ({8, 9}, [1, 2]))
         evaluation = work.do({'op': 'delete', 'sentence': deep.id})
         row_id = rows(evaluation)[0].id
         keep = next(choice['op'] for item in stretch_items(evaluation) for choice in shown(evaluation, item['id'])[
@@ -715,20 +751,20 @@ class TheRulesEdgesTests(SimpleTestCase):
         self.assertEqual(broken(session(segmented(texts, different), texts).evaluation()), [2, 4])
 
     def test_his_keep_of_a_row_claiming_a_word_inside_another_rows_stretch_breaks_that_row(self):
-        """Row 1 given row 3's 'four millimeters' (row 3 given no diameter: its value said and left on the list inside
-        its stretch): row 1 breaks, row 3 does not. His Keep of row 1 claims the words where they were said - inside row
-        3's stretch - so row 3 breaks now (a word another row prints inside its stretch, D805 (d)); its own words
-        unchanged."""
+        """Row 1 given row 3's 'four millimeters' (row 3 given no diameter: its value said and left out inside its
+        stretch): row 1 breaks, and - the lead's D811 (1) - row 3 is marked with it, one item. His Keep of row 1 claims
+        the words where they were said - inside row 3's stretch - so row 3 breaks still (a word another row prints inside
+        its stretch, D805 (d)); its own words unchanged."""
         shifted = base()
         shifted[0]['diameter'] = 'four millimeters'
         del shifted[2]['diameter']
         raw, texts = port(BASE.replace('junction seven millimeters', 'junction'), shifted)
         work = session(raw, texts)
         evaluation = work.evaluation()
-        self.assertEqual(broken(evaluation), [1])
+        self.assertEqual(broken(evaluation), [1, 3])
         row_3 = {s.id: evaluation.sentence_text(s) for s in rows(evaluation)[2].sentences}
         keep = next(choice['op'] for choice in shown(evaluation, stretch_items(evaluation)[0]['id'])['choices']
-                    if choice['op']['op'] == checks.KEEP_STRETCH)
+                    if choice['op']['op'] == checks.KEEP_STRETCH and choice['op']['row'] == rows(evaluation)[0].id)
         kept = work.do(keep)
         self.assertEqual(broken(kept), [3])
         self.assertEqual({s.id: kept.sentence_text(s) for s in rows(kept)[2].sentences}, row_3)
@@ -736,16 +772,21 @@ class TheRulesEdgesTests(SimpleTestCase):
         self.assertIn("Inside this row's part of your dictation the note prints other words: 'four millimeters'.",
                       item['detail'])
 
-    def test_an_entry_inside_a_rows_stretch_names_that_row(self):
-        """(d): the set-aside and unclaimed words inside a row's stretch break nothing - each is its own entry - and each
-        such entry names the row it sits in (`within`, positions only); an entry outside every row names none."""
+    def test_an_entry_inside_a_rows_part_names_that_rows_item(self):
+        """(d): the set-aside and unclaimed words inside a row's stretch break nothing - and since the lead's D811 (2)
+        they are no entries of their own: each such entry names the row item that answers it (`within`, the item's id,
+        positions only - B4's "Said inside <row>" superseded), and so does a word left out after the row's last cell,
+        inside its window; an entry outside every row's part names none."""
         evaluation = single('9').evaluation()
         named = {entry['words']: entry['within'] for entry in evaluation.review()['not_in_note']}
-        self.assertEqual(named['uh'], 'Superficial veins, row 3')
-        self.assertEqual(named['measures four i mean'], 'Superficial veins, row 3')
-        missing = single('15c').evaluation()  # the calf row the writer left out: said after row 1's stretch
+        self.assertEqual(named['uh'], f'left_out:{rows(evaluation)[2].id}')
+        self.assertEqual(named['measures four i mean'], f'left_out:{rows(evaluation)[2].id}')
+        missing = single('15c').evaluation()  # the calf row the writer left out: said after row 1's last cell
         after = [entry for entry in missing.review()['not_in_note'] if entry['words'].startswith('small saphenous')]
-        self.assertEqual([entry['within'] for entry in after], [''], 'after a row, inside none')
+        self.assertEqual([entry['within'] for entry in after], [f'left_out:{rows(missing)[0].id}'],
+                         "in row 1's window: its item's")
+        sixteen = single('16').evaluation()  # words after the remark that cuts the knee row's window: in no part
+        self.assertEqual({entry['within'] for entry in sixteen.review()['not_in_note']}, {''})
 
     def test_the_item_and_its_act_hold_to_lane_as_contract(self):
         import json

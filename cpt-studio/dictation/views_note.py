@@ -14,7 +14,8 @@ counts and sha256 values only (DS-D-41).
   keep_row, his Keep the row of the check's finding of that row's exact text - Delete the row is delete_item, and an Edit
   or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty cell of a row; D796's
   add_row, a row of his typed words at a table's end; D805's keep_stretch, his Keep the row of a row the anchored row
-  rule breaks - its exact line, its cells' words claimed where they were said) or a
+  rule breaks - its exact line, its cells' words claimed where they were said; D811's keep_printed, his Keep the row as
+  printed of a row item - its exact line, the words its part leaves out, which stay out, and the marks it showed) or a
   decision on an entry of the list (NoteDecision, by the entry's
   positions: put_back, leave_out - the lead's D800 (1) removed keep_this_one, and one stored before it is read as not
   made), validated on the current state by dictation.note.checks.validate_op -

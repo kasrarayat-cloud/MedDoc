@@ -15,6 +15,12 @@ call: every check answer is built here and read by the check's own reader).
   CHECK_REQUEST_PINS, ONCE_PINS, the render goldens).
 
 Each test names the bad shape it fails on; written to fail first on the merge of the tables' repairs into B2.
+
+Since the lead's D811 (2) (lane B's B5) a word left out inside a row's part - a filler, a row the writer left out, a
+cell's value said after a cut - is its row item's (or, before a table's first row, that part's item's): one item, not a
+one-by-one entry. So here a filler "costs no second item" still, and is answered with its row item's Keep the row as
+printed; Put it back of such a word is no longer offered (his Edit of the cell types it). D796 (2)'s join rule is
+unchanged.
 """
 import json
 
@@ -54,6 +60,20 @@ def open_ids(evaluation):
     return {item['id'] for item in evaluation.open}
 
 
+def keep_printed(work, row_number=None):
+    """D811 (2): his Keep the row as printed of the row item of the row at ``row_number`` (1-based, as stored) - or, with
+    None, of the first row item there is - on the note as it stands: the state after."""
+    evaluation = work.evaluation()
+    wanted = rows(evaluation)[row_number - 1].id if row_number else None
+    item = next(item for item in evaluation.open if item['kind'] == checks.LEFT_OUT
+                and (wanted is None or item['row'] == wanted))
+    return work.do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
+
+
+def left_out_parts(evaluation):
+    return {item['id']: item['positions'] for item in evaluation.open if item['kind'] == checks.LEFT_OUT}
+
+
 def broken_rows(evaluation):
     """The rows the lead's D805 breaks (the anchored row rule's items), by their ids."""
     return {row for item in evaluation.open if item['kind'] == checks.STRETCH for row in item['rows']}
@@ -79,18 +99,18 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
                 diameter = cells_of(evaluation, 2, 'diameter')[0]
                 self.assertEqual(evaluation.sentence_text(diameter), 'four point, two millimeters')
                 self.assertFalse(joined(evaluation, diameter.id), 'a set-aside word between its words')
-                self.assertIn('entry:34:35', open_ids(evaluation), 'the filler: its own must-act entry')
+                # D811 (2): the filler is row 2's item's - one item, no one-by-one answer
+                self.assertEqual(left_out_parts(evaluation), {f'left_out:{rows(evaluation)[1].id}': [34]})
+                self.assertNotIn('entry:34:35', open_ids(evaluation))
                 self.assertEqual(unanswerable(evaluation), [])
-                left = work.do({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'leave_out'})
+                left = keep_printed(work, 2)
                 self.assertFalse(joined(left, diameter.id))
                 self.assertNotIn(diameter.id, {item.get('sentence') for item in left.open})
                 self.assertEqual(row_lines(left)[1],
                                  'Vein and segment: Below knee; Diameter: four point, two millimeters; Reflux: no reflux.')
                 back = session(raw, FILLER_TEXTS)
-                back.do({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'put_back', 'sentence': diameter.id})
-                put = back.evaluation()
-                self.assertEqual(put.sentence_text(cells_of(put, 2, 'diameter')[0]), 'four point, uh, two millimeters')
-                self.assertFalse(joined(put, diameter.id))
+                self.assertEqual(back.refused({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'put_back',
+                                               'sentence': diameter.id}), 'choice', 'no one-by-one answer')
 
     def test_a_filler_between_the_leg_opener_and_its_rows_first_words_is_its_own_entry(self):
         """D796 (2), BP-7's leg opener: "Left leg. Uh, great saphenous vein at the junction" given as row 1's Vein with
@@ -106,8 +126,8 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
         vein = cells_of(evaluation, 1, 'vein')[0]
         self.assertEqual(evaluation.sentence_text(vein), 'Left leg. great saphenous vein at the junction')
         self.assertFalse(joined(evaluation, vein.id))
-        self.assertIn('entry:19:20', open_ids(evaluation))
-        left = work.do({'op': 'decide', 'start': 19, 'end': 20, 'choice': 'leave_out'})
+        self.assertEqual(left_out_parts(evaluation), {f'left_out:{rows(evaluation)[0].id}': [19]})  # D811 (2)
+        left = keep_printed(work, 1)
         self.assertFalse(joined(left, vein.id))
         self.assertNotIn(vein.id, {item.get('sentence') for item in left.open})
 
@@ -172,11 +192,11 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
         self.assertNotIn(checks.KEEP_STRETCH, [choice['op']['op'] for choice in item['choices']])
         self.assertIn("Diameter 'four point,' was said only where the note already prints it, in Superficial veins.",
                       item['detail'])
-        put = work.do({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'put_back', 'sentence': said.id})
-        self.assertEqual(put.printed.get(34), [said.id])
-        self.assertIn(row_2, broken_rows(put))
-        rest = next(entry for entry in put.review()['not_in_note'] if entry['words'] == 'two millimeters no reflux.')
-        work.do({'op': 'decide', 'start': rest['start'], 'end': rest['end'], 'choice': 'leave_out'})  # it holds the sentence
+        # D811 (2): the words after the sentence's are the perforator table's words before its first row - the filler
+        # one item there (row 2's values, said after it, its broken row's item's); kept out, the row is still broken
+        self.assertEqual(left_out_parts(evaluation), {'left_out:before:perforators': [34]})
+        kept = keep_printed(work)
+        self.assertIn(row_2, broken_rows(kept))
         edited = work.do({'op': 'edit', 'sentence': said.id, 'text': 'Typed words.'})
         self.assertNotIn(34, edited.printed)
         self.assertIn(row_2, broken_rows(edited), 'an edit of another sentence released nothing')
@@ -207,7 +227,7 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
         work = session(raw, FILLER_TEXTS)
         diameter = cells_of(work.evaluation(), 2, 'diameter')[0]
         self.assertTrue(joined(work.evaluation(), diameter.id))
-        self.assertTrue(joined(work.do({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'leave_out'}), diameter.id))
+        self.assertTrue(joined(keep_printed(work, 2), diameter.id), 'its row item answered: still joined')
 
     def test_a_sentence_that_is_no_cell_keeps_4_2s_n15_byte_for_byte(self):
         """Notes without a table: a sentence's N15 is release 4.2's, untouched by D796 - a sentence spliced across a
@@ -244,7 +264,9 @@ class HisRowIsAddedAtItsTablesEndTests(SimpleTestCase):
         he leaves the listed words out, then adds the row typed - it prints as the table's last row, the check over
         each row reads it, and no dictated word moved. On the merge there was no act to add a row (`shape`)."""
         work = session(ROW_LEFT_OUT, ONE)
-        work.do({'op': 'decide', 'start': 30, 'end': 38, 'choice': 'leave_out'})
+        # D811 (2): the row left out lies in row 1's part - its row item, kept as printed (the words stay out)
+        self.assertEqual(left_out_parts(work.evaluation()), {f'left_out:{rows(work.evaluation())[0].id}': list(range(30, 38))})
+        keep_printed(work, 1)
         answered(work)
         before = rows_checked(work)
         self.assertTrue(before.can_sign(), [item['id'] for item in before.open])
@@ -292,7 +314,7 @@ class HisRowIsAddedAtItsTablesEndTests(SimpleTestCase):
         """His row's cells are his typed sentences: each Edit and Delete is a sentence's, Type it fills a column he
         left empty, Delete the row takes it out - each the row's acts, and the row is checked again after each."""
         work = session(ROW_LEFT_OUT, ONE)
-        work.do({'op': 'decide', 'start': 30, 'end': 38, 'choice': 'leave_out'})
+        keep_printed(work, 1)  # D811 (2): the row left out is row 1's item's
         added = work.do(add_row('superficial', vein='Below knee', diameter='  ', reflux='no reflux.'))
         row_2 = rows(added)[1]
         self.assertEqual([cell_.column for cell_ in row_2.sentences], ['vein', 'reflux'], 'a blank column is no cell')

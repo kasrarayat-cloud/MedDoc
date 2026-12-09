@@ -13,6 +13,11 @@ on the first repair's head ad0b752ad first. Made-up words only (none of the refu
   claims its words as B1 claimed them; the checks then merge a row's cells of one column into ONE cell printing in
   transcript order, held by N15 as one run of the transcript - any word between its words that it does not print
   breaks the run, so no act on another sentence releases a join; the order of a cell's sources is no test.
+
+Since the lead's D811 (2) (lane B's B5) words left out inside a row's part - a filler, a value left out, a row the writer
+left out - are that row's item's: one item, answered Keep the row as printed, Edit a cell, Delete the row or Add a row,
+never decided one by one and holding no cell. The tests here that decided such words one by one act on them through
+words_act: the entry's own decision where one is still offered, else the row item's Keep the row as printed.
 """
 import copy
 
@@ -80,6 +85,30 @@ def offers_of(evaluation, start, end):
 
 def type_it(row, column, text):
     return {'op': 'type_cell', 'item': row.id, 'column': column, 'text': text}
+
+
+def words_act(evaluation, start, end, choice='leave_out', sentence_id=None):
+    """The act on the left-out words [start, end) as the review offers one now: the entry's own decision when it is
+    answered one by one; for words a row item answers (the lead's D811 (2)), that item's Keep the row as printed; None for
+    words a marked item carries (a broken row's value said there: its own answers are that row's)."""
+    entry = evaluation.entry_by_key.get((start, end))
+    if entry is not None and entry.key not in evaluation.absorbed:
+        return {'op': 'decide', 'start': start, 'end': end, 'choice': choice, **({'sentence': sentence_id} if sentence_id
+                                                                                  else {})}
+    item = next((item for item in evaluation.open if item['kind'] == checks.LEFT_OUT
+                 and set(range(start, end)) & set(item['positions'])), None)
+    return {'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']} if item is not None else None
+
+
+def keep_rows_as_printed(work):
+    """Every open row item answered Keep the row as printed (D811 (2)), one at a time: the state after."""
+    evaluation = work.evaluation()
+    for _ in range(20):
+        item = next((item for item in evaluation.open if item['kind'] == checks.LEFT_OUT), None)
+        if item is None:
+            return evaluation
+        evaluation = work.do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
+    raise AssertionError('the row items do not end')
 
 
 def unanswerable(evaluation):
@@ -191,13 +220,20 @@ class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
         work = session(raw, LEGS)
         evaluation = work.evaluation()
         row_2_reflux = cells_of(evaluation, 2, 'reflux')[0]
-        left_deep = evaluation.sections['deep'][1].sentences[0]
-        self.assertEqual(offers_of(evaluation, 38, 48), [row_2_reflux.id, left_deep.id])
+        # the lead's D811 (2): the left-out perforator lies in row 2's part (its window, to the left leg's deep sentence):
+        # its row item's - no one-by-one Put it back; its answers make no row and move no dictated word
+        item = next(item for item in evaluation.open if item['kind'] == checks.LEFT_OUT)
+        self.assertEqual((item['row'], item['positions']), (rows(evaluation)[1].id, list(range(38, 48))))
+        self.assertEqual(offers_of(evaluation, 38, 48), [])
+        self.assertEqual(work.refused({'op': 'decide', 'start': 38, 'end': 48, 'choice': 'put_back',
+                                       'sentence': row_2_reflux.id}), 'choice')
         self.assertEqual(unanswerable(evaluation), [])
-        for offer in (row_2_reflux.id, left_deep.id):
-            after = session(raw, LEGS).do({'op': 'decide', 'start': 38, 'end': 48, 'choice': 'put_back', 'sentence': offer})
-            self.assertEqual((len(rows(after)), len(rows(after, 'perforators'))), (3, 1), 'no row is made')
-            self.assertTrue(set(range(38, 48)) <= after.find_sentence(offer)[2].positions)
+        kept = session(raw, LEGS).do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
+        self.assertEqual((len(rows(kept)), len(rows(kept, 'perforators'))), (3, 1), 'no row is made')
+        self.assertEqual(row_lines(kept), row_lines(evaluation))
+        added = session(raw, LEGS).do({'op': 'add_row', 'section': 'perforators', 'cells': [
+            {'column': 'perforator', 'text': 'Right perforator at the lower calf'}]})
+        self.assertEqual(len(rows(added, 'perforators')), 2, 'his own typed row, at its table\'s end')
 
     def test_acts_3_d2_a_run_holding_two_rows_values_is_typed_into_both_cells(self):
         """ACTS-3 (D2): 'no reflux above knee' (row 1's reflux, then row 2's vein) left out as one run of one segment.
@@ -220,11 +256,11 @@ class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
                     for choice in item['choices'] if choice['op']['op'] == checks.KEEP_STRETCH)
         evaluation = work.do(keep)
         self.assertNotIn(row_2.id, stretched(evaluation))
-        # the run left on the list (its entry keyed as the claim made it, 25-35; Keep the row printed 29-34)
-        self.assertEqual(offers_of(evaluation, 25, 35), [cells_of(evaluation, 1, 'diameter')[0].id,
-                                                          cells_of(evaluation, 2, 'diameter')[0].id])
-        work.do({'op': 'decide', 'start': 25, 'end': 35, 'choice': 'leave_out'})
-        after = work.do(type_it(row_1, 'reflux', 'no reflux'))
+        # the run left out (its entry keyed as the claim made it, 25-35; Keep the row printed 29-34) lies in row 1's part:
+        # since the lead's D811 (2) its row item's - no one-by-one places
+        self.assertEqual(offers_of(evaluation, 25, 35), [])
+        work.do(type_it(row_1, 'reflux', 'no reflux'))
+        after = keep_rows_as_printed(work)
         self.assertEqual(row_lines(after)[:2], [
             'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: no reflux',
             'Vein and segment: above knee; Diameter: four millimeters; Reflux: reflux of three seconds.'])
@@ -288,15 +324,18 @@ class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
         evaluation = work.evaluation()
         vein, diameter, reflux = (cells_of(evaluation, 2, column)[0] for column in ('vein', 'diameter', 'reflux'))
         self.assertIn(f'n2:{diameter.id}', {item['id'] for item in evaluation.open})
-        self.assertEqual(offers_of(evaluation, 32, 36), [vein.id, reflux.id])
+        # the lead's D811 (2): the dictated words left out are row 2's item's - no one-by-one places
+        self.assertEqual(offers_of(evaluation, 32, 36), [])
         deleted = session(raw, ONE).do({'op': 'delete', 'sentence': diameter.id})  # the item's Delete it, at once
         self.assertEqual(next(entry for entry in deleted.review()['not_in_note'] if entry['start'] == 32)['decided'], False,
                          'the dictated words were never in the deleted sentence: still his to decide')
+        self.assertIn(32, next(item for item in deleted.open if item['kind'] == checks.LEFT_OUT)['positions'],
+                      'asked by row 2\'s item')
         typed = work.do(type_it(rows(evaluation)[1], 'diameter', 'four point two millimeters'))
         self.assertNotIn(f'n2:{diameter.id}', {item['id'] for item in typed.open})
         self.assertEqual([(each.kind, each.text) for each in cells_of(typed, 2, 'diameter')],
                          [(checks.TYPED, 'four point two millimeters')])
-        work.do({'op': 'decide', 'start': 32, 'end': 36, 'choice': 'leave_out'})
+        keep_rows_as_printed(work)  # D811 (2): the dictated words kept out by row 2's item
         answered(work)
         self.assertTrue(rows_checked(work).can_sign())
 
@@ -328,12 +367,14 @@ class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
                                                             cell('reflux', 'S4', 'no reflux.')]], [ONE_PERFORATOR])
         work = session(raw, ONE)
         evaluation = work.evaluation()
-        held = {sentence_id: evaluation.sentence_text(evaluation.find_sentence(sentence_id)[2])
-                for sentence_id in evaluation.holds}
-        self.assertEqual(set(held), {cells_of(evaluation, 2, 'vein')[0].id, cells_of(evaluation, 2, 'reflux')[0].id})
+        # the lead's D811 (2): the diameter left out inside row 2's part is its row item's - it holds no cell
+        self.assertEqual(evaluation.holds, {})
+        texts_before = {s.id: evaluation.sentence_text(s) for s in evaluation.dictated()}
         after = work.do(type_it(rows(evaluation)[1], 'diameter', 'four point two millimeters'))
-        self.assertEqual({sentence_id: after.sentence_text(after.find_sentence(sentence_id)[2]) for sentence_id in held}, held)
-        self.assertEqual(set(after.holds), set(held), 'still held, its entry still undecided')
+        self.assertEqual({s.id: after.sentence_text(s) for s in after.dictated()}, texts_before,
+                         'Type it changed only the empty cell it filled')
+        self.assertEqual([item['positions'] for item in after.open if item['kind'] == checks.LEFT_OUT],
+                         [list(range(32, 36))], 'the dictated words: still his row item\'s to answer')
 
 
 # --- D792 (2): the cell's join - claimed per cell as B1 claimed, merged a column at a time, held as one run -----------
@@ -366,9 +407,10 @@ def stretched(evaluation):
 
 
 def leave(evaluation, words):
-    """Leave it out, of the entry of the list whose words are ``words``."""
+    """Leave it out, of the entry of the list whose words are ``words`` (words_act: its row item's Keep the row as
+    printed when a row item answers it - the lead's D811 (2))."""
     entry = next(each for each in evaluation.review()['not_in_note'] if each['words'] == words)
-    return {'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': 'leave_out'}
+    return words_act(evaluation, entry['start'], entry['end'])
 
 
 class TheCellsJoinIsOneRunTests(SimpleTestCase):
@@ -409,7 +451,10 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
             self.assertNotIn(self.NO, printed, "row 1's 'no' printed in row 2")
         held(evaluation, [item['id'] for item in evaluation.open])
         for act in acts:
-            evaluation = work.do(act(evaluation))
+            op = act(evaluation)
+            if op is None:
+                continue  # D811: words a marked item carries - no act of their own
+            evaluation = work.do(op)
             held(evaluation, 'an act on another sentence released the break')
         answered(work)
         checked = rows_checked(work)
@@ -432,10 +477,9 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
                 work = session(raw, texts)
                 self.assertEqual(work.evaluation().sentence_text(cells_of(work.evaluation(), 2, 'reflux')[0]), '')
                 self.assertStaysBroken(
-                    work, lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'},
-                    lambda e: {'op': 'decide', 'start': 25, 'end': 26, 'choice': 'put_back',
-                               'sentence': cells_of(e, 1, 'reflux')[0].id},
-                    lambda e: {'op': 'decide', 'start': 28, 'end': 32, 'choice': 'leave_out'},  # row 2's own reflux
+                    work, lambda e: words_act(e, 27, 28),
+                    lambda e: words_act(e, 25, 26, 'put_back', cells_of(e, 1, 'reflux')[0].id),
+                    lambda e: words_act(e, 28, 32),  # row 2's own reflux
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
 
     def test_merge_1_its_no_reflux_of_three_seconds_variant_with_a_filler_below_the_knee(self):
@@ -448,10 +492,9 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
                 raw, texts = join_answer(s4, cells, set_aside=[aside('S4', 'Uh')])
                 work = session(raw, texts)
                 self.assertStaysBroken(
-                    work, lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'},
-                    lambda e: {'op': 'decide', 'start': 25, 'end': 26, 'choice': 'put_back',
-                               'sentence': cells_of(e, 1, 'reflux')[0].id},
-                    lambda e: {'op': 'decide', 'start': 28, 'end': 32, 'choice': 'leave_out'},  # row 2's own reflux
+                    work, lambda e: words_act(e, 27, 28),
+                    lambda e: words_act(e, 25, 26, 'put_back', cells_of(e, 1, 'reflux')[0].id),
+                    lambda e: words_act(e, 28, 32),  # row 2's own reflux
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
 
     def test_merge_1_shape_b_three_ordinary_edits_of_other_cells_never_release_the_break(self):
@@ -470,7 +513,7 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
                 self.assertStaysBroken(
                     work, lambda e: {'op': 'edit', 'sentence': cells_of(e, 2, 'vein')[0].id, 'text': 'Below the knee'},
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 2, 'diameter')[0].id, 'text': 'four millimeters'},
-                    lambda e: {'op': 'decide', 'start': 25, 'end': 26, 'choice': 'leave_out'},
+                    lambda e: words_act(e, 25, 26),
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
 
     def test_merge_1s_pure_path_a_word_between_left_unplaced_breaks_the_row_from_the_start(self):
@@ -486,8 +529,7 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
             with self.subTest(form):
                 raw, texts = join_answer(s4, cells, set_aside=[aside('S4', 'Uh')], row_1=row_1)
                 work = session(raw, texts)
-                self.assertStaysBroken(work, lambda e: leave(e, 'no reflux.'),
-                                       lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'})
+                self.assertStaysBroken(work, lambda e: leave(e, 'no reflux.'), lambda e: words_act(e, 27, 28))
 
     def test_merge_1_no_act_on_another_sentence_releases_the_break(self):
         """Every edit and every delete of each other dictated sentence of shape A's note, one at a time from its first
@@ -497,9 +539,10 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
                  cell('diameter', 'S4', 'five millimeters.')]
         raw, texts = join_answer(s4, row_2, set_aside=[aside('S4', 'And')])
         first = session(raw, texts)
-        first.do({'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'})
-        first.do({'op': 'decide', 'start': 25, 'end': 26, 'choice': 'leave_out'})  # row 1's "no", on the list (D805)
-        first.do({'op': 'decide', 'start': 28, 'end': 32, 'choice': 'leave_out'})  # row 2's reflux, said with row 1
+        for start, end in ((27, 28), (25, 26), (28, 32)):  # "And"; row 1's "no" (D805); row 2's reflux, said with row 1
+            op = words_act(first.evaluation(), start, end)  # D811 (2): a row item's Keep the row as printed, if one asks
+            if op is not None:
+                first.do(op)
         evaluation = first.evaluation()
         reflux = cells_of(evaluation, 2, 'reflux')[0]
         others = [sentence.id for sentence in evaluation.dictated() if sentence.id != reflux.id]
@@ -509,7 +552,9 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
             for op in ({'op': 'edit', 'sentence': other, 'text': 'Typed words.'}, {'op': 'delete', 'sentence': other}):
                 work = session(raw, texts)
                 for start, end in ((27, 28), (25, 26), (28, 32)):
-                    work.do({'op': 'decide', 'start': start, 'end': end, 'choice': 'leave_out'})
+                    words_op = words_act(work.evaluation(), start, end)
+                    if words_op is not None:
+                        work.do(words_op)
                 after = work.do(op)
                 self.assertEqual(after.sentence_text(after.find_sentence(reflux.id)[2]), '')
                 self.assertIn(rows(after)[1].id, stretched(after), op)
@@ -582,7 +627,7 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
                                       cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of three seconds.')])
         work = session(raw, texts)
         self.assertStaysBroken(
-            work, lambda e: {'op': 'decide', 'start': 25, 'end': 26, 'choice': 'leave_out'},  # row 1's "no" (D805)
+            work, lambda e: words_act(e, 25, 26),  # row 1's "no" (D805), its row item's since D811 (2)
             *[lambda e, row=row, column=column: {'op': 'edit', 'sentence': cells_of(e, row, column)[0].id,
                                                  'text': 'Typed.'}
               for row, column in ((1, 'vein'), (1, 'diameter'), (1, 'reflux'), (2, 'vein'), (2, 'diameter'))])
@@ -660,9 +705,10 @@ class TheKeptWordsFollowTheCorrectionTests(SimpleTestCase):
         evaluation = work.evaluation()
         entry = next(each for each in evaluation.review()['not_in_note'] if each['words'] == 'four,')
         self.assertEqual((entry['kept_as'], entry['kept_as_words']), ([32, 33], 'seven millimeters'))
-        self.assertEqual([choice['choice'] for choice in entry['choices']], ['put_back', 'leave_out'])
+        # the lead's D811 (2): inside row 2's part - its row item's, no choice of its own
+        self.assertEqual((entry['choices'], entry['within']), ([], f'left_out:{rows(evaluation)[1].id}'))
         self.assertEqual(work.refused({'op': 'decide', 'start': 29, 'end': 30, 'choice': 'keep_this_one'}), 'choice')
-        kept = decided(work, 29, 30, 'leave_out')
+        kept = work.do(words_act(evaluation, 29, 30))
         self.assertEqual(row_lines(kept)[:2], [
             'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: with reflux,',
             'Vein and segment: above knee; Diameter: seven millimeters; Reflux: no reflux.'])
@@ -715,11 +761,13 @@ class TheKeptWordsFollowTheCorrectionTests(SimpleTestCase):
 # without a table, and a table note. Their compositions and review payloads in the three states the lead's D800 (1)
 # leaves - as read, after Keep both (the first place offered) and after Keep the printed one - measured on 731cb2be9's
 # code, before D800 (final-suite/logs/m2/probe-once-pins.log): D792 (3)'s four-state pins, measured on ad0b752ad,
-# held a state Keep this one made, which no act makes now.
+# held a state Keep this one made, which no act makes now. The table note's pin MOVED with the lead's D811 (2) (lane B's
+# B5): its correction is its row item's - the states it reaches are as read and his Keep the row as printed, and its
+# review holds that item - measured at B5 by this test itself; the note without a table is pinned as it was.
 ONCE_PROSE = 'A polyp of four, I mean, seven millimeters was removed from the rectum.'  # "four," 3, "I mean," 4-5
 ONCE_S3 = 'Great saphenous vein at the junction four, I mean, seven millimeters with reflux of three seconds.'
-ONCE_PINS = {'a table': ('11564c28b11298397708839402732ba7755ffd86e59fc8f16d1eacd56b1d6fa7',
-                         'c0293036293372057776626caa149321607b1fd65a41e89871cc58eea7253f5a'),
+ONCE_PINS = {'a table': ('9f6b1c21a176cd86f099d30d9a8e17706285b955f96210603dc4b4f2de227d4b',
+                         '31b1a7b593577f9d21775cce0a97672816ee40036bc41246e68fb5730b43883e'),
              'without a table': ('0b260ecd3a113ed23e1868376c88f6c9714fc286e82db1e999154a633fcd2a9d',
                                  '5e2002aba682f5035f0bdaca85e9e1a228ad8b2a671c212cc650f33551202f44')}
 # The note without a table whose kept words occur twice (PROSE), after Keep the printed one: 731cb2be9's composition,
@@ -766,8 +814,9 @@ class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
         tabled = any(section['shape'] == checks.TABLE for section in evaluation.template.sections)
         for entry in review['not_in_note'] + review['used_and_set_aside']:
             within = entry.pop('within')
-            self.assertEqual(within, 'Superficial veins, row 1' if tabled and entry['words'] in ('four,', 'I mean,') else '',
-                             entry['words'])
+            # since the lead's D811 (2) `within` names the row item answering the entry (B4's row naming superseded)
+            self.assertEqual(within, f'left_out:{rows(evaluation)[0].id}' if tabled and entry['words'] in ('four,', 'I mean,')
+                             else '', entry['words'])
         self.assertEqual(review.pop('note_type'), {'title': evaluation.composition['template']['title'],
                                                    'print_title': evaluation.composition['template']['print_title'],
                                                    'choose_mode': 'doctor', 'chosen_by': 'doctor'})
@@ -785,11 +834,18 @@ class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
             states = [made().evaluation()]
             work = made()
             first = work.evaluation()
-            offer = next(each for each in first.review()['not_in_note'] if each['start'] == start)['offers'][0]['sentence']
-            for choice, sentence_id in (('put_back', offer), ('leave_out', None)):
-                states.append(decided(made(), start, end, choice, sentence_id))
+            item = next((item for item in first.open if item['kind'] == checks.LEFT_OUT and start in item['positions']),
+                        None)
+            if item is not None:  # D811 (2): the table note's correction is its row item's
+                states.append(made().do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']}))
+            else:
+                offer = next(each for each in first.review()['not_in_note'] if each['start'] == start)['offers'][0][
+                    'sentence']
+                for choice, sentence_id in (('put_back', offer), ('leave_out', None)):
+                    states.append(decided(made(), start, end, choice, sentence_id))
             measured[name] = (digest([state.composition for state in states]),
                               digest([with_keep_this_one(self.review_by_hand(state)) for state in states]))
+        print('\nONCE_PINS measured:', measured)
         self.assertEqual(measured, ONCE_PINS)
 
     def test_the_twice_said_note_composes_as_before_after_keep_the_printed_one_and_takes_no_keep_this_one(self):

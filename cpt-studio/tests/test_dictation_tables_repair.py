@@ -395,7 +395,8 @@ class TheWalkHoldsOneCellAColumnTests(ReplayedTableWalk):
         self.assertEqual(len(stretch), 1, f'row 2 broken, one must-act item: {sorted(items)}')
         self.assertEqual((reflux['text'], len(reflux['sentences'])), ('reflux of two seconds.', 1))
         sentence_id = reflux['sentences'][0]['id']
-        self.assertEqual(stretch[0]['label'], checks.STRETCH_LABEL)
+        # the lead's D811 (1): row 1's "no", given to row 2, sits unprinted in row 1's part - both rows, one item
+        self.assertEqual(stretch[0]['label'], checks.STRETCH_GROUP_LABEL)
         self.assertIn(sentence_id, stretch[0]['sentences'])
         acts = [button['dataset'] for button in page['buttons'] if button['dataset'].get('sentence') == sentence_id]
         self.assertEqual(sorted(each['action'] for each in acts), ['delete-sentence', 'edit-sentence'],
@@ -408,14 +409,15 @@ class TheWalkHoldsOneCellAColumnTests(ReplayedTableWalk):
         self.assertRefused(self.send(by_hand), 409, 'open')
         self.assertNothingSigned(dictation)
         # he types row 2's reflux as he dictated it (its row's item then answered: a typed cell is never matched), and
-        # puts row 1's "no" - left on the list where it was said (D805) - back into row 1's Reflux
+        # types row 1's Reflux as he dictated it - its "no", left out in row 1's part, is row 1's item's since the lead's
+        # D811 (2): no one-by-one Put it back; the walk then keeps that item as the row prints
         target = self.reflux_cell(self.detail(dictation)['review'], 2)['sentences'][0]['id']
         response = self.send(self.click(self.detail(dictation), {'action': 'edit-sentence', 'sentence': target},
                                         'reflux of two seconds.'))
         self.assertEqual(response.status_code, 200, response.content[:300])
         row_1 = self.reflux_cell(self.detail(dictation)['review'], 1)['sentences'][0]['id']
-        response = self.send(self.click(self.detail(dictation), {'action': 'decide', 'entry': '25:26', 'choice': 'put_back',
-                                                                 'sentence': row_1}))
+        response = self.send(self.click(self.detail(dictation), {'action': 'edit-sentence', 'sentence': row_1},
+                                        'no reflux.'))
         self.assertEqual(response.status_code, 200, response.content[:300])
         detail, page, _acts = self.resolve(dictation)
         detail, page = self.checked(dictation, detail, page)
@@ -487,15 +489,15 @@ class EveryTableValueGoesIntoItsOwnCellTests(SimpleTestCase):
         work = table_session([ROW_1_CELLS, [cell('vein', 'S4', 'Mid thigh'), cell('reflux', 'S4', 'no reflux.')]])
         evaluation = work.evaluation()
         row_2 = rows(evaluation)[1]
-        vein, reflux = cells_of(evaluation, 2, 'vein')[0], cells_of(evaluation, 2, 'reflux')[0]
-        self.assertEqual(sentence_ids(offers_of(evaluation, 35, 37)), [vein.id, reflux.id],
-                         "4.2's places: the cells printing the words just before and just after")
+        # the lead's D811 (2): the diameter left out inside row 2's part is its row item's - no one-by-one places
+        self.assertEqual(sentence_ids(offers_of(evaluation, 35, 37)), [])
         after = work.do(type_it(row_2, 'diameter', 'five millimeters'))
         self.assertEqual(row_lines(after)[1], ROW_2_LINE)
         typed = cells_of(after, 2, 'diameter')
         self.assertEqual([(each.kind, each.origin, each.text) for each in typed], [(checks.TYPED, 'typed', 'five millimeters')])
-        self.assertIn('entry:35:37', {item['id'] for item in after.open}, 'the dictated words are still his to decide')
-        work.do({'op': 'decide', 'start': 35, 'end': 37, 'choice': 'leave_out'})
+        item = next(item for item in after.open if item['kind'] == checks.LEFT_OUT)
+        self.assertEqual(item['positions'], [35, 36], 'the dictated words are still his to decide - his row item asks')
+        work.do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
         answered(work)
         self.assertEqual(work.evaluation().line_check['state'], 'needed', 'the row as it now reads is checked before Sign')
         checked = rows_checked(work)
@@ -546,6 +548,20 @@ class EveryTableValueGoesIntoItsOwnCellTests(SimpleTestCase):
             'variant B: before the next table': (lambda: table_session([ROW_1_CELLS], sections=no_sentence), (33, 39)),
             "A1: a table's only row between sections": (lambda: table_session(perforators=[]), (46, 55)),
         }
+        for name in ('variant A: row 2 left out', 'variant B: before the next table'):
+            with self.subTest(name, rule='D811 (2)'):
+                # the lead's D811 (2): a row left out whole inside row 1's part is row 1's item's - no one-by-one places;
+                # its answers make no row: Keep the row as printed, or his own typed row (Add a row)
+                made, (start, end) = cases.pop(name)
+                evaluation = made().evaluation()
+                self.assertEqual(offers_of(evaluation, start, end), [])
+                item = next(item for item in evaluation.open if item['kind'] == checks.LEFT_OUT)
+                # variant B: with no section sentence after it, row 1's part runs on through S5's words too
+                self.assertEqual(item['positions'][:end - start], list(range(start, end)))
+                count = len(rows(evaluation)) + len(rows(evaluation, 'perforators'))
+                kept = made().do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
+                self.assertEqual(len(rows(kept)) + len(rows(kept, 'perforators')), count, 'no row is made')
+                self.assertEqual(row_lines(kept), row_lines(evaluation))
         for name, (made, (start, end)) in cases.items():
             with self.subTest(name):
                 evaluation = made().evaluation()
@@ -618,8 +634,13 @@ class TheWalkTypesEachTableValueIntoItsOwnCellTests(ReplayedTableWalk):
         row_2 = self.row_lines_of(detail['review'])[1]
         labels = sorted(button['label'] for button in page['buttons'] if button['dataset'].get('action') == 'decide'
                         and button['dataset'].get('entry') == '35:37')
-        self.assertEqual(labels, ['Leave it out', 'Put it back into Superficial veins, row 2, Reflux: “no reflux.”',
-                                  'Put it back into Superficial veins, row 2, Vein and segment: “Mid thigh”'])
+        # the lead's D811 (2): the diameter left out inside row 2's part is its row item's - no one-by-one choice drawn;
+        # the item's own answers are
+        self.assertEqual(labels, [])
+        answers = sorted(button['label'] for button in page['buttons'] if button['dataset'].get('action') == 'answer'
+                         and button['dataset'].get('item', '').startswith('left_out:'))
+        self.assertEqual(answers, ['Delete the row', 'Edit Diameter', 'Edit Reflux', 'Edit Vein and segment',
+                                   'Keep the row as printed'])
         type_its = [button['dataset'] for button in page['buttons'] if button['dataset'].get('action') == 'type-cell']
         self.assertIn({'action': 'type-cell', 'item': row_2['item'], 'column': 'diameter'}, type_its)
         request = self.click(detail, {'action': 'type-cell', 'item': row_2['item'], 'column': 'diameter'},
@@ -790,22 +811,27 @@ class ARowsDoubtQuotesHisDictationTests(SimpleTestCase):
 # new request on the clinical path and its own refutation: never a re-pin alone.
 ROW_TEXT_PINS = {'ROWS_TITLE': '2e0254914c9395ca2c08ee47ef179ce13861225d3ff89d4288ac50e2c6c178a4',
                  'ROWS_INSTRUCTION': 'a74337e12076dafc57e6886c7aa6bcb00f5f0ee4bf2d6f0264a4700b9d5072ce',
-                 'ROWS_PARAGRAPH': '8bc7ee4c7d1652d7e4148d70ac2c7acab932607a48908a7b8c2b5121e580d825'}
-TABLE_CHECK_REQUEST_PINS = {'rows': 'd78ced32f8dfbc95b2bc6e9d13e26a5520b9529a43a60467ef0da1934a910683',
-                            'lines and rows': '12c8d7525b066fccac9a5d0b05a8bc9733a1c743b904a80a322657c92f860de1'}
+                 # re-keyed by the lead's D811 (3) (lane B's B5): D807's clause replaced by the content question
+                 'ROWS_PARAGRAPH': '28ee2d668879e6aa199dc9e24f87af81363edeb55fa7cf7ee9aef3e0dc7a82c1'}
+# re-keyed by the lead's D811 (3) (lane B's B5): ROWS_PARAGRAPH's D807 clause replaced (this fixture has no row item, so
+# no content question is asked of it: the only change is that paragraph's), measured by the test below
+TABLE_CHECK_REQUEST_PINS = {'rows': 'e43a2adf55610bd2aa7c6e48214e81b0737bd00da832bd7473f0b7c29944c738',
+                            'lines and rows': 'e5c2849ebb6eca467f3bac3833fbb248e23493053521d109af0b8a99d16d83c7'}
 
 
 # The lead's D803 (2) (B4): ONE sentence added to the check's row paragraph, word for word as the lead wrote it - pinned
-# here and above (ROW_TEXT_PINS' ROWS_PARAGRAPH and TABLE_CHECK_REQUEST_PINS re-keyed on it, measured)
+# here and above (ROW_TEXT_PINS' ROWS_PARAGRAPH and TABLE_CHECK_REQUEST_PINS re-keyed on it, measured). The lead's D811
+# (3) (B5) REPLACED the clause D807 added to it ("and at words said inside a row but left out of it that hold a finding
+# (a measurement, a yes or no, another segment's name)") by the content question asked of each row item
+# (tests/test_dictation_tables_reads.py); the rest of the sentence stays, word for word
 D803_SENTENCE = ("Look especially at a word at the start or end of a row that belongs to the neighbouring row (a 'no', a side, "
-                 "a unit), at a row whose parts break the pattern the other rows follow, and at words said inside a row but "
-                 "left out of it that hold a finding (a measurement, a yes or no, another segment's name).")
+                 "a unit), and at a row whose parts break the pattern the other rows follow.")
 
 
 class TheRowCheckLooksAtARowsEdgesTests(SimpleTestCase):
     """D803 (2): the check over each row is told to look especially at a word at a row's start or end that belongs to
-    its neighbour, at a row whose parts break its table's pattern, and at words said inside a row but left out of it
-    that hold a finding - one sentence, at the end of the paragraph a check that lists rows sends, and nowhere else."""
+    its neighbour, and at a row whose parts break its table's pattern - one sentence, at the end of the paragraph a check
+    that lists rows sends, and nowhere else (the left-out words' clause D807 added: replaced by D811 (3)'s question)."""
 
     def test_the_rows_paragraph_ends_with_the_leads_sentence_once_and_only_rows_are_told_it(self):
         from dictation.note import linecheck
@@ -835,6 +861,7 @@ class TheRowCheckWordsArePinnedTests(SimpleTestCase):
                     'lines and rows': asked_now(row_session({'op': 'fact', 'fact': 'clot_notified', 'item': '',
                                                              'answer': 'not_done'}))[0]}
         sent = {name: request.sha256 for name, request in requests.items()}
+        print('\nrow check pins measured:', measured, sent)
         self.assertEqual(measured, ROW_TEXT_PINS)
         self.assertEqual(sent, TABLE_CHECK_REQUEST_PINS)
         for request in requests.values():  # what the pins hold is what is sent

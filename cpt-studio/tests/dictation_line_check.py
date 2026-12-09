@@ -29,9 +29,11 @@ def message(answer) -> dict:
             'usage': {'input_tokens': 0, 'output_tokens': 0}}
 
 
-def answer_for(lines, contradicted=None, rows=()) -> dict:
+def answer_for(lines, contradicted=None, rows=(), parts=()) -> dict:
     """Every line and every table row agrees, but those ``contradicted`` names ({line or row id, or its text: the
-    quote}): `lines` when lines are asked, `rows` when rows are (a check of a note with no row asks for `lines` alone)."""
+    quote}): `lines` when lines are asked, `rows` when rows are (a check of a note with no row asks for `lines` alone);
+    and - the lead's D811 (3) - `parts` when row items are (linecheck.asked_parts), each answered "no" (no mark) but
+    those ``contradicted`` names by the part's id, whose value is the answer ('yes' or 'unsure')."""
     contradicted = contradicted or {}
 
     def quoted(asked):
@@ -43,13 +45,16 @@ def answer_for(lines, contradicted=None, rows=()) -> dict:
     if rows:
         answer['rows'] = [{'id': f'R{at}', 'wrong': quoted(row) is not None, 'quote': quoted(row) or ''}
                           for at, row in enumerate(rows, 1)]
+    if parts:
+        answer['parts'] = [{'id': f'P{at}', 'says': contradicted.get(part['id'], 'no')} for at, part in enumerate(parts, 1)]
     return answer
 
 
 def store_answer(dictation, contradicted=None, *, answer=None, directory=None):
     """The answer to the check the loop will send now, stored for the replay writer; (request, lines)."""
     request, lines, rows, _ = request_now(dictation)
-    body = message(answer_for(lines, contradicted, rows) if answer is None else answer)
+    parts = linecheck.asked_parts(compose.load(dictation).evaluation)  # D811 (3): the row items it asks of
+    body = message(answer_for(lines, contradicted, rows, parts) if answer is None else answer)
     folder = Path(directory or settings.NOTE_REPLAY_DIR)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f'{request.sha256}.json').write_text(json.dumps(body, ensure_ascii=False), encoding='utf-8')

@@ -20,6 +20,13 @@ decides that entry again (Sign refuses while it is open). The decision row itsel
 
 Each test fails on 731cb2be9 (the branch before D800). Made-up words only, every shape the refuters named in words of
 my own; no provider call (pure checks, and lane N's routes with replayed answers).
+
+Since the lead's D811 (2) (lane B's B5) a correction said inside a table row's part is no entry answered one by one: its
+words are the row item's - one item for the row's left-out words, answered Keep the row as printed, Edit a cell (typed),
+Delete the row or Add a row - and it holds no cell. So in the table shapes the entry shows no choice and the acts that
+answer it are the row item's; what D800 (1) holds stays held on them: no Keep this one, no act changes a value but the
+one it names, a stored Keep this one read as not made (its row item open again). The note-without-a-table shapes and the
+repetition are as they were.
 """
 import copy
 import json
@@ -175,6 +182,32 @@ def every_act(shown) -> list:
     return acts
 
 
+def row_item_of(evaluation, start, end):
+    """D811 (2): the open row item whose part holds the entry [start, end), or None (an entry of a note without a
+    table)."""
+    return next((item for item in evaluation.open if item['kind'] == checks.LEFT_OUT
+                 and set(range(start, end)) & set(item['left_out'])), None)
+
+
+def answers(evaluation, start, end) -> list:
+    """(op, what it names: a sentence id, a row id, or None) for every act that answers the entry [start, end): its own
+    choices (every_act: Put it back once a place offered, Leave it out) - or, for words a row item answers (D811 (2)),
+    that item's: Keep the row as printed, each Edit of a cell (a typed value), Delete the row."""
+    item = row_item_of(evaluation, start, end)
+    if item is None:
+        return [({'op': 'decide', 'start': start, 'end': end, 'choice': choice, **({'sentence': named} if named else {})},
+                 named) for choice, named in every_act(entry_shown(evaluation, start, end))]
+    shown = next(each for each in evaluation.review()['items'] if each['id'] == item['id'])
+    out = []
+    for choice in shown['choices']:
+        op = dict(choice['op'], **({choice['text']: 'typed value'} if choice['text'] else {}))
+        if op['op'] == 'add_row':
+            continue  # the table's own Add a row: a row of his typed words, changing no word printed
+        out.append((op, op.get('sentence') or op.get('item')))
+    assert out and any(op['op'] == checks.KEEP_PRINTED for op, _ in out), shown
+    return out
+
+
 def entry_shown(evaluation, start, end):
     return next(shown for shown in evaluation.review()['not_in_note'] + evaluation.review()['used_and_set_aside']
                 if (shown['start'], shown['end']) == (start, end))
@@ -195,10 +228,16 @@ class KeepThisOneIsNoChoiceTests(SimpleTestCase):
                 evaluation = made().evaluation()
                 shown = entry_shown(evaluation, start, end)
                 self.assertEqual(shown['words'], words)
+                self.assertEqual(shown['kept_as_words'], kept, 'the kept words are still shown, as words')
+                item = row_item_of(evaluation, start, end)
+                if item is not None:  # D811 (2): inside a table row's part, its row item's - no choice of its own
+                    self.assertEqual((shown['choices'], shown['within']), ([], item['id']))
+                    self.assertEqual(evaluation.choices(ns.entry(evaluation, start, end)), [])
+                    self.assertIn(item['id'], [opened['id'] for opened in evaluation.open], 'must act, as its row item')
+                    continue
                 self.assertEqual(shown['choices'], [{'choice': 'put_back', 'label': 'Keep both'},
                                                     {'choice': 'leave_out', 'label': 'Keep the printed one'}])
                 self.assertEqual(evaluation.choices(ns.entry(evaluation, start, end)), ['put_back', 'leave_out'])
-                self.assertEqual(shown['kept_as_words'], kept, 'the kept words are still shown, as words')
                 self.assertIn(f'entry:{start}:{end}', [item['id'] for item in evaluation.open], 'must act, as before')
 
     def test_keep_this_one_is_refused_as_a_choice_not_offered_and_nothing_is_appended(self):
@@ -225,12 +264,13 @@ class NoActChangesAValueButTheOneHeNamesTests(SimpleTestCase):
         for name, (made, (start, end), _words, _kept) in CASES.items():
             as_read = made().evaluation()
             before = texts(as_read)
-            for choice, named in every_act(entry_shown(as_read, start, end)):
-                with self.subTest(name, choice=choice, named=named):
-                    after = decide(made(), start, end, choice, named)
+            for op, named in answers(as_read, start, end):
+                with self.subTest(name, op=op['op'], named=named):
+                    after = made().do(op)
                     changed = {sid for sid, words in texts(after).items() if before.get(sid) != words}
-                    self.assertEqual(changed, {named} if named else set(), (before, texts(after)))
-                    if named:  # Keep both: the corrected words print in the sentence its button named
+                    row = as_read.find_item(named) if op['op'] == 'delete_item' else None
+                    self.assertEqual(changed, {named} if named and row is None else set(), (before, texts(after)))
+                    if op['op'] == 'decide' and named:  # Keep both: the corrected words print in the sentence named
                         self.assertTrue(set(range(start, end)) <= after.find_sentence(named)[2].positions)
                     self.assertEqual(unanswerable(after), [])
 
@@ -248,14 +288,20 @@ class NoActChangesAValueButTheOneHeNamesTests(SimpleTestCase):
         for name, (made, (start, end), read, expected) in cases.items():
             evaluation = made().evaluation()
             self.assertTrue(read(evaluation).endswith(expected), name)
-            for choice, named in every_act(entry_shown(evaluation, start, end)):
-                with self.subTest(name, choice=choice, named=named):
-                    self.assertTrue(read(decide(made(), start, end, choice, named)).endswith(expected))
+            for op, named in answers(evaluation, start, end):
+                if op['op'] == 'delete_item':
+                    continue  # D811 (2): the row item's Delete the row takes the row it names, as its button says
+                if op['op'] == 'edit' and name == 'Reflux keeps its words' \
+                        and evaluation.find_sentence(named)[2].column == 'reflux':
+                    continue  # the row item's Edit of Reflux changes Reflux, as its button says
+                with self.subTest(name, op=op['op'], named=named):
+                    after = made().do(op)
+                    self.assertTrue(read(after).endswith(expected), (op, read(after)))
 
     def test_his_edit_of_the_value_is_how_the_first_version_is_kept_and_it_changes_that_value_alone(self):
         work = session(filler_table(), FILLER_TEXTS)
-        for start, end in ((29, 30), (30, 32), (33, 34)):  # Keep the printed one, then the two fillers left out
-            decided = decide(work, start, end, 'leave_out')
+        item = row_item_of(work.evaluation(), 29, 30)  # D811 (2): the correction and the two fillers are row 2's item's
+        decided = work.do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
         diameter = next(each for each in decided.sections['superficial'][1].sentences if each.column == 'diameter')
         before = texts(decided)
         edited = work.do({'op': 'edit', 'sentence': diameter.id, 'text': 'four millimeters'})
@@ -275,7 +321,8 @@ class NoActChangesAValueButTheOneHeNamesTests(SimpleTestCase):
         """SELFCORR-4: with Keep the printed one the cell prints its dictated words as one run, no joined item opens,
         and once the rest is answered and the rows are checked the note can be signed."""
         work = session(inside_table(), INSIDE_TEXTS)
-        decided = decide(work, 23, 24, 'leave_out')
+        item = row_item_of(work.evaluation(), 23, 24)  # D811 (2): row 1's item: its left-out words kept out
+        decided = work.do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
         self.assertEqual(row_lines(decided)[0], 'Vein and segment: Great saphenous vein at the junction; Diameter: eight '
                                                 'millimeters; Reflux: with reflux of one second.')
         self.assertNotIn('joined', [item['kind'] for item in decided.open])
@@ -312,7 +359,11 @@ class AKeepThisOneStoredBeforeTheUpgradeIsReadAsNotMadeTests(SimpleTestCase):
                 self.assertIsNone(ns.entry(evaluation, start, end).decision)
                 self.assertEqual(texts(evaluation), texts(as_read))
                 self.assertEqual(evaluation.composition, as_read.composition)
-                self.assertIn(f'entry:{start}:{end}', [item['id'] for item in evaluation.open])
+                item = row_item_of(evaluation, start, end)  # D811 (2): in a table, asked again as its row item's
+                self.assertIn(item['id'] if item is not None else f'entry:{start}:{end}',
+                              [opened['id'] for opened in evaluation.open])
+                if item is not None:
+                    self.assertIn(start, item['positions'])
                 self.assertEqual(entry_shown(evaluation, start, end)['choices'],
                                  entry_shown(as_read, start, end)['choices'])
                 self.assertNotIn('not_kept', [shown['reason'] for shown in evaluation.review()['not_in_note']])
@@ -329,11 +380,14 @@ class AKeepThisOneStoredBeforeTheUpgradeIsReadAsNotMadeTests(SimpleTestCase):
                          ['1. Two polyps were seen, one of five, millimeters and one of five millimeters.'])
         table = session(filler_table(), FILLER_TEXTS)
         stored_keep_this_one(table, 29, 30)
-        row_2 = next(each for each in table.evaluation().sections['superficial'][1].sentences if each.column == 'vein')
-        self.assertEqual(table.refused({'op': 'edit', 'sentence': row_2.id, 'text': 'Above the knee'}), 'held',
-                         'the entry holds its places again')
-        after = decide(table, 29, 30, 'put_back', row_2.id)
-        self.assertEqual(row_lines(after)[1], 'Vein and segment: above knee four,; Diameter: nine, millimeters; Reflux: '
+        # D811 (2): in a table the entry is its row item's again - asked, never decided one by one, holding no cell
+        item = row_item_of(table.evaluation(), 29, 30)
+        self.assertIn(29, item['positions'])
+        self.assertEqual(table.refused({'op': 'decide', 'start': 29, 'end': 30, 'choice': 'put_back',
+                                        'sentence': item['sentences'][0]}), 'choice')
+        after = table.do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
+        self.assertNotIn(item['id'], [opened['id'] for opened in after.open])
+        self.assertEqual(row_lines(after)[1], 'Vein and segment: above knee; Diameter: nine, millimeters; Reflux: '
                                               'no reflux,')
         self.assertEqual(row_lines(after)[2], 'Vein and segment: below knee; Diameter: nine millimeters; Reflux: with '
                                               'reflux of three seconds.')

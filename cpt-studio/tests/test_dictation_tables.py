@@ -81,6 +81,12 @@ class TablePartitionMixin:
         open_ids = {item['id'] for item in evaluation.open}
         for entry in evaluation.entries:
             if entry.listed or entry.used:
+                if entry.key in evaluation.absorbed and entry.decision is None:
+                    # the lead's D811 (2): words inside a row's part are its row item's - asked by it (open, or answered
+                    # by his Keep the row as printed), or carried by a marked item (a broken row's value said there)
+                    state = evaluation.part_states.get(evaluation.absorbed[entry.key]) or {'undecided': []}
+                    self.assertTrue(all(p in state['undecided'] or p in evaluation.traced for p in entry.listed), entry.id)
+                    continue
                 self.assertTrue(entry.decision is not None or f'entry:{entry.id}' in open_ids, entry.id)
         review = evaluation.review()
         self.assertEqual(sorted(p for shown in review['not_in_note'] for p in shown['positions']), sorted(listed))
@@ -382,11 +388,16 @@ class EachGuardHoldsEachCellTests(TablePartitionMixin, TableCase):
         evaluation = session.evaluation()
         vein, reflux = cell_of(evaluation, 'superficial', 2, 'vein'), cell_of(evaluation, 'superficial', 2, 'reflux')
         entry = ns.entry(evaluation, 35, 37)  # "five millimeters"
-        self.assertEqual((entry.kind, entry.offers), (checks.UNPLACED, [vein.id, reflux.id]))
-        self.assertIn('entry:35:37', {item['id'] for item in evaluation.open})
-        self.assertEqual(evaluation.holds.get(vein.id), ['35:37'])
+        self.assertEqual(entry.kind, checks.UNPLACED)
+        # the lead's D811 (2): inside row 2's part, the row item's - on the list in one entry, asked by row 2's item, no
+        # one-by-one answer and no hold; his Edit of the cell types the words where he wants them
+        self.assertEqual([item['positions'] for item in evaluation.open if item['kind'] == checks.LEFT_OUT], [[35, 36]])
+        self.assertNotIn('entry:35:37', {item['id'] for item in evaluation.open})
+        self.assertEqual(evaluation.holds.get(vein.id), None)
         self.assertPartition(evaluation)
-        after = session.do({'op': 'decide', 'start': 35, 'end': 37, 'choice': 'put_back', 'sentence': reflux.id})
+        self.assertEqual(session.refused({'op': 'decide', 'start': 35, 'end': 37, 'choice': 'put_back',
+                                          'sentence': reflux.id}), 'choice')
+        after = session.do({'op': 'edit', 'sentence': reflux.id, 'text': 'five millimeters no reflux.'})
         self.assertEqual(ns.texts_of(after, 'superficial')[1],
                          'Vein and segment: Mid thigh; Reflux: five millimeters no reflux.')
         self.assertPartition(after)

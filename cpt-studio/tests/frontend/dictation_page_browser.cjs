@@ -462,6 +462,15 @@ const scenarios = {
       titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
       rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
     })));
+    // the lead's D811 (2): a row item asked again once the row reads otherwise (his typed words are never matched) -
+    // its Keep the row as printed pressed
+    let kept = null;
+    if (INPUT.keep) {
+      const answered = tab.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+      await tab.click(`[data-action="answer"][data-item="${INPUT.keep}"][data-choice="keep_printed:${INPUT.keep}"]`);
+      kept = (await answered).status();
+      await tab.waitForTimeout(500);
+    }
     await tab.click('#signButton');
     await tab.waitForFunction(() => /Checking the table rows/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
       { timeout: WAIT_MS });
@@ -471,7 +480,7 @@ const scenarios = {
     await tab.click('[data-action="sign-go"]');
     const body = (await sent).postData();
     await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
-    return { focus, label, in_cell: inCell, status, tables, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
+    return { focus, label, in_cell: inCell, status, kept, tables, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
       posts: postsSeen(log) };
   },
 

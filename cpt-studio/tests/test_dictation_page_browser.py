@@ -144,8 +144,11 @@ class PageBrowserTests(walk.DictationWalkTests):
             if op is None:
                 item = review['items'][0]
                 choices = {choice['choice']: choice for choice in item['choices']}
-                pick = next((choices[name] for name in ('not_done', 'not_applicable', 'leave_out', 'sedation_elsewhere')
-                             if name in choices), None) or choices['typed']
+                # the lead's D811 (2): a row item (a row's left-out words) kept as the row prints
+                keep = next((choice for name, choice in choices.items() if name.startswith('keep_printed:')), None)
+                pick = keep or next((choices[name] for name in ('not_done', 'not_applicable', 'leave_out',
+                                                                'sedation_elsewhere') if name in choices), None) \
+                    or choices['typed']
                 op = dict(pick['op'])
                 if pick['text']:
                     op[pick['text']] = 'Synthetic answer typed by the doctor.'
@@ -530,7 +533,9 @@ class PageBrowserTests(walk.DictationWalkTests):
         """D792 (B1's second repair, in place of the first repair's Move box and places; ACTS-4 to ACTS-7 had no Chromium
         test): the writer left row 2's Diameter out (its dictated words left out of the note); the page's Type it in that
         empty cell, pressed by keyboard - its box drawn in the cell, taking the focus - the value typed and saved; the
-        row then reads it, Sign checks the row as it now reads, and the signature is exactly the drawn note."""
+        row then reads it, Sign checks the row as it now reads, and the signature is exactly the drawn note. Since the
+        lead's D811 (2) the left-out words are row 2's row item's, kept as printed before; his typed words are never
+        matched, so once the row reads otherwise the item asks again and the page's Keep the row as printed answers it."""
         from tests import dictation_table_support as tables
         raw = tables.table_answer()
         second = raw['tables']['superficial']['rows'][1]
@@ -541,7 +546,8 @@ class PageBrowserTests(walk.DictationWalkTests):
         row_2 = [line for line in review['lines'] if line['kind'] == 'row'][1]
         self.assertEqual([each['text'] for each in row_2['cells']], ['Mid thigh', '', 'no reflux.'])
         result = self.scenario('typeit', user, id=str(dictation.pk), item=row_2['item'], column='diameter',
-                               value='five millimeters')
+                               value='five millimeters', keep=f"left_out:{row_2['item']}")
+        self.assertEqual(result['kept'], 200, 'the row item asked again after Type it: kept as the row now prints')
         self.assertEqual((result['focus'], result['label'], result['in_cell'], result['status']),
                          ('lineEdit', 'Type this cell', True, 200), result)
         self.assertEqual(result['tables'][0]['rows'][1], ['Mid thigh', 'five millimeters', 'no reflux.'])
@@ -659,9 +665,21 @@ class PageBrowserTests(walk.DictationWalkTests):
         client = Client()
         client.force_login(user)
         for entry in compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))['not_in_note']:
+            if entry['within']:
+                continue  # the lead's D811 (2): words a row item answers - that item kept as printed, below
             review = compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
             body = {'draft': review['draft'], 'revision': review['revision'],
                     'op': {'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': 'leave_out'}}
+            response = client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps(body),
+                                   content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
+            self.assertEqual(response.status_code, 200, response.content[:300])
+        while True:  # D811 (2): each row item kept as the row prints
+            review = compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
+            keep = next((choice['op'] for item in review['items'] if item['kind'] == 'left_out'
+                         for choice in item['choices'] if choice['choice'].startswith('keep_printed:')), None)
+            if keep is None:
+                break
+            body = {'draft': review['draft'], 'revision': review['revision'], 'op': keep}
             response = client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps(body),
                                    content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
             self.assertEqual(response.status_code, 200, response.content[:300])

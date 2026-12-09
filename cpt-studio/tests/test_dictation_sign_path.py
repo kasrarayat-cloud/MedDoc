@@ -240,6 +240,9 @@ class SignPathTests(TestCase):
         for item in review['items']:
             mine = {dataset['choice']: dataset for dataset in answer if dataset.get('item') == item['id']}
             self.assertTrue(mine, f'the page draws no choice for the open item {item["id"]}')
+            keep = next((dataset for choice, dataset in mine.items() if choice.startswith('keep_printed:')), None)
+            if keep is not None:  # the lead's D811 (2): a row item - a row's left-out words - kept as the row prints
+                return keep, None
             if 'sedation_elsewhere' in mine:
                 return mine['sedation_elsewhere'], None
             if 'typed' in mine and (item['kind'] == 'gap' or not chosen.get('typed')):

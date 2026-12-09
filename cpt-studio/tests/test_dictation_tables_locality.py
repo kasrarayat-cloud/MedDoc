@@ -9,11 +9,16 @@ sent twice and a second tab acting on a drawing the note has moved past. After e
 - every cell it does not name prints byte for byte what it printed, from the same words;
 - no check is cleared without running again: every must-act item of a row the act does not name stays open (an act
   may add one - his Keep of a row can break the row whose part it claims from - never take one away), and a check of
-  the rows that was not done is not done until a check runs.
+  the rows that was not done is not done until a check runs - or until the note returns to exactly a note a check ran
+  on (its text and what its row items leave out: a typed cell typed then deleted, say), which that check still covers,
+  as D609 covers a note by the text it read (B5's walk found the return; 346bc02ea's checks cover it alike). Since the
+  lead's D811 a row's words carried by a marked
+  item (a value another row took from its part) go back to its row item when that other row is answered, so for a
+  row the act does not name its marked item and its row item are one: the row keeps one of them, never neither.
 
-What an act names: its sentence's cell (Edit, Delete, Type it), its row (Delete the row, Keep the row, Type it's row),
-the cell it puts words back into (Put it back), the cells printing the words a Leave it out takes out (a used entry),
-and the row it adds (Add a row).
+What an act names: its sentence's cell (Edit, Delete, Type it), its row (Delete the row, Keep the row, Type it's row,
+and D811's Keep the row as printed), the cell it puts words back into (Put it back), the cells printing the words a
+Leave it out takes out (a used entry), and the row it adds (Add a row - the row item's own Add a row among them).
 """
 import copy
 import random
@@ -27,7 +32,7 @@ from tests.test_dictation_line_check_principles import asked_now, record, rows_c
 from tests.test_dictation_tables_repair2 import session
 from tests.test_dictation_tables_seeded import answer, errors, segments, worksheet
 
-ROW_KINDS = ('stretch', 'row')  # the must-act items of a row as a whole
+ROW_KINDS = ('stretch', 'row', 'left_out')  # the must-act items of a row as a whole
 CELL_KINDS = ('not_found', 'joined', 'unprintable', 'too_wide')  # a cell's own
 
 
@@ -50,7 +55,9 @@ def row_items(evaluation):
     for item in evaluation.open:
         if item['kind'] == 'stretch':  # a swap's item may part when one of its rows is answered: each row's own
             for row in item['rows']:
-                rows[f'stretch@{row}'] = row
+                rows[f'marked-or-words@{row}'] = row
+        elif item['kind'] == 'left_out' and item['row']:  # D811: a row's item of its left-out words (see the module)
+            rows[f'marked-or-words@{item["row"]}'] = item['row']
         elif item['kind'] == 'row':
             rows[item['id']] = item['row']
         elif item['kind'] in CELL_KINDS:
@@ -71,6 +78,9 @@ def named(evaluation, op) -> set:
         out.add(op['item'])
     elif kind in (checks.KEEP_STRETCH, checks.KEEP_ROW):
         out.add(op['row'])
+    elif kind == checks.KEEP_PRINTED:  # D811: Keep the row as printed names its row (a part before a table's first
+        found = evaluation.find_item(op['part'].split(':', 1)[1]) if op['part'].count(':') == 1 else None  # row: none
+        out |= {found[2].id} if found is not None else set()
     elif kind == 'decide':
         if op.get('sentence'):
             found = evaluation.find_sentence(op['sentence'])
@@ -81,6 +91,11 @@ def named(evaluation, op) -> set:
                 found = evaluation.find_sentence(sentence_id)
                 out |= {sentence_id, found[0].id} if found is not None else set()
     return out
+
+
+def snapshot(evaluation):
+    """What a check reads of a note: its text and, for each row item, the words it asks about."""
+    return evaluation.text, tuple((part, tuple(state['undecided'])) for part, state in evaluation.part_states.items())
 
 
 def offered(evaluation, rng):
@@ -99,6 +114,8 @@ def offered(evaluation, rng):
             op = dict(choice['op'])
             if choice['text']:
                 op[choice['text']] = rng.choice(('typed value', 'four millimeters', 'reflux no'))
+            if op['op'] == 'add_row' and 'cells' not in op:  # D811: a row item's Add a row opens the table's row box
+                op['cells'] = [{'column': 'vein', 'text': 'typed value'}, {'column': 'reflux', 'text': 'reflux no'}]
             ops.append(op)
     for line in review['lines']:
         for cell in line['cells']:
@@ -126,6 +143,8 @@ class TheActsAreLocalTests(SimpleTestCase):
     def setUp(self):
         self.addCleanup(library._loaded.clear)
 
+    checked = {}  # each check's context: the note it read (snapshot), by the sequence's checks recorded
+
     def assertLocal(self, before, after, op, why):
         names = named(before, op)
         old, new = cells(before), cells(after)
@@ -139,8 +158,9 @@ class TheActsAreLocalTests(SimpleTestCase):
             if row in names:
                 continue
             self.assertIn(item_id, new_items, (why, op, 'a check of a row it does not name cleared'))
-        if before.line_check['state'] != 'done' and op.get('op') != checks.LINE_CHECK:
-            self.assertNotEqual(after.line_check['state'], 'done', (why, op, 'a check done without running'))
+        if before.line_check['state'] != 'done' and after.line_check['state'] == 'done':
+            # done again only by a return to exactly a note a check ran on (see the module)
+            self.assertEqual(self.checked.get(after.line_context), snapshot(after), (why, op, 'a check done without running'))
 
     def test_random_sequences_of_his_acts_change_only_what_they_name(self):
         rng = random.Random(self.SEED)
@@ -151,6 +171,7 @@ class TheActsAreLocalTests(SimpleTestCase):
             kinds = errors(rows, label_of, rng)
             _kind, table_rows, _affected, _allowed = rng.choice(kinds)
             work = session(answer(texts, table_rows, label_of, rows), texts)
+            self.checked = {}
             for step in range(self.STEPS):
                 before = work.evaluation()
                 self.assertTrue(before.readable, before.reason)
@@ -159,6 +180,7 @@ class TheActsAreLocalTests(SimpleTestCase):
                     doubted = {row['id']: texts[1 + rng.randrange(len(texts) - 2)]
                                for row in before.table_rows if rng.random() < 0.3}
                     rows_checked(work, doubted)
+                    self.checked[before.line_context] = snapshot(before)
                     continue
                 choices = offered(before, rng)
                 if not choices:
@@ -180,6 +202,7 @@ class TheActsAreLocalTests(SimpleTestCase):
                                 for row in check_rows]
                     lines_ = [dict(line, verdict=checks.AGREES, quote='', source='') for line in lines]
                     late = record(work, lines_, verdicts, context=context)
+                    self.checked[context] = snapshot(before)
                     if after.line_context != context:
                         self.assertNotEqual(late.line_check['state'], 'done', 'a check of the note before his act')
                 if rng.random() < 0.3:  # the same press again, on the note it left

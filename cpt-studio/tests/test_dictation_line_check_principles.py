@@ -1079,7 +1079,9 @@ class KeepTheRowTests(SimpleTestCase):
         evaluation = session.do({'op': 'delete_item', 'item': 'i3'})
         self.assertEqual([row['id'] for row in evaluation.table_rows][:1], ['i4'])
         self.assertNotIn(ROW_1, [line.text for line in evaluation.shown_lines])
-        # a word left between two cells (tests/test_dictation_tables.py, N17): both cells held until it is decided
+        # a word left between two cells (tests/test_dictation_tables.py, N17): since the lead's D811 (2) it is its row's
+        # item's - the row's left-out words, one item - so no entry holds a cell: each act on the row is taken, the item
+        # asks about the word, and Keep the row (the check's) still changes no word
         raw = tables.table_answer(tables={
             'superficial': {'rows': [
                 {'cells': [tables.cell('vein', 'S3', 'Great saphenous vein at the junction'),
@@ -1090,11 +1092,14 @@ class KeepTheRowTests(SimpleTestCase):
         session = tables.TableSession(raw)
         evaluation = rows_checked(session, {'i4': self.QUOTE})
         vein = row_cell(evaluation, 'i4', 'vein').id
-        self.assertEqual(evaluation.holds.get(vein), ['35:37'])
+        self.assertEqual(evaluation.holds.get(vein), None)
+        self.assertEqual([item['positions'] for item in evaluation.open if item['kind'] == 'left_out'], [[35, 36]])
         for op in ({'op': 'edit', 'sentence': vein, 'text': 'Mid thigh'}, {'op': 'delete', 'sentence': vein},
                    {'op': 'delete_item', 'item': 'i4'}):
             with self.subTest(op=op['op']):
-                self.assertEqual(session.refused(op), 'held')
+                fresh = tables.TableSession(raw)
+                rows_checked(fresh, {'i4': self.QUOTE})
+                self.assertTrue(fresh.do(op).readable)
         evaluation = session.do(self.keep(evaluation, 'i4'))
         self.assertNotIn('i4', row_items(evaluation), 'Keep changes no word: no entry holds it back')
 
