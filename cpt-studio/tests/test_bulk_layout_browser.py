@@ -36,8 +36,9 @@ typed across the poll was sent as 2026-02-01).
   Repair 11 (the lead's D652; REFUTE-11): rule (1) - no Stop, Resume or Retry of the page beside the card, at the card's
 first draw, after its poll and at every CARDSTILL step; CARDROUTE - Code it pressed, its answer slow, the person away to
 the documents list and back: the card drawn anew is out of use and says the act, a press on it sends nothing, the answer
-is said there, one act sent (R11-CARD-1). Rule (3) - CARRY: a card's untouched suggestion, Code it refused as changed:
-the card drawn anew holds the document's new suggestion and the next press sends it (R11S-2). MINFONT - CARDSTILL and the
+is said there, one act sent (R11-CARD-1). Rule (3) - CARRY, restated for the lead's D799: the box empty, Code it sends
+nothing and says so; the suggestion picked, Code it refused as changed: the card drawn anew holds the person's own pick,
+never the document's new suggestion, and the next press sends it (R11S-2). MINFONT - CARDSTILL and the
 page's layout run under Chrome's minimum font size of 16 px, and of 18 px where a sentence's lines hold (the full Chromium
 build): nothing moves (R11-CARD-2).
 GATEFOCUS - files chosen with the focus on the chooser while another batch runs: the focus on the chooser's heading
@@ -366,11 +367,13 @@ class BulkLayoutBrowserTests(BulkCase):
         for result in runs['carry']:
             with self.subTest(run='carry', viewport=result['viewport']):
                 self.assertEqual(result['errors'], [])
-                self.assertEqual((result['first'], result['anew']), ('2026-09-12', '2026-09-16'),
-                                 'the card drawn anew carried the old card\'s suggestion as typed (R11S-2)')
+                # D799: the box empty, Code it sending nothing; the person's pick carried into the card drawn anew (R11S-2)
+                self.assertEqual((result['first'], result['empty'], result['picked'], result['anew']),
+                                 ('', {'sent': 0, 'focus': 'needDate'}, '2026-09-12', '2026-09-12'),
+                                 'a date the person never chose in the box, or their own pick not carried')
                 self.assertEqual(result['sent'], [
                     [{'id': pair['unsure_old']['id'], 'service_date': '2026-09-12', 'seen': pair['unsure_old']['date_read']}],
-                    [{'id': pair['unsure']['id'], 'service_date': '2026-09-16', 'seen': pair['unsure']['date_read']}]])
+                    [{'id': pair['unsure']['id'], 'service_date': '2026-09-12', 'seen': pair['unsure']['date_read']}]])
         for result in runs['gatefocus']:
             with self.subTest(run='gatefocus', viewport=result['viewport']):
                 self.assertEqual(result['errors'], [])

@@ -346,9 +346,6 @@
   // A file's name as the server titles its document: without its last extension, 160 characters at most (api.py)
   const stem = name => text(name).replace(/\.[^.]*$/, '').slice(0, 160);
 
-  // a card's box filled with: not a stopped reading's (R7-MONEY-1)
-  const filledDate = read => (!['stopped', 'closed'].includes(text(read?.reason)) && isObject(read?.suggested) && dayText(read.suggested.date) ? read.suggested.date : '');
-
   // what of a waiting document its card is drawn from (D643)
   const cardShape = doc => JSON.stringify([doc?.state, doc?.permissions?.can_review, doc?.date_read]);  // the server's seen too
 
@@ -706,10 +703,11 @@
   }
 
   // The "Needs your date" card of a document waiting for a person's date, on its own page, for a person who reviews in
-  // its practice - one document at a time, never a list (the lead's D630): why it waits, the date a reading suggests
-  // filled in with the note's words (nothing for a reading the person stopped: REFUTE-7's R7-MONEY-1 - its suggestion is
-  // a date to pick), the readings' own dates to pick with one click, each named by its reading, a date box named by its
-  // visible label, Code it, Don't code it (never charged) and Read again where a reading could not be made; its own
+  // its practice - one document at a time, never a list (the lead's D630): why it waits, the date a reading suggests with
+  // the note's words, the readings' own dates to pick with one click - the suggestion the first of them - each named by
+  // its reading, a date box named by its visible label and EMPTY but for the person's own date (the lead's D799: a box
+  // filled with the suggestion - the third reading's unsure pick - let one press send a date the person never chose,
+  // rounds 10-15), Code it, Don't code it (never charged) and Read again where a reading could not be made; its own
   // status place. ``memo``: what the person typed and what the card's last act said, kept across the page's redraws, and
   // ``keep``, the mark under which the page keeps the card's element as it is when it draws its column again (data-keep:
   // what is typed in part and the focus stay - my attack's R8A-1). Every control has an id: the page puts the focus back
@@ -725,10 +723,12 @@
     const pick = open && isObject(read.suggested) && dayText(read.suggested.date) ? read.suggested : null;
     const found = (open && Array.isArray(read.found) ? read.found : []).filter(item => isObject(item) && dayText(item.date) && typeof item.quote === 'string'
       && item.date !== pick?.date);
-    const offer = reason === 'stopped' && pick ? [pick] : [];
+    const offer = pick ? [pick] : [];  // the suggestion: a date to pick, never one filled in (D799)
     const chips = [...offer, ...found].map(item => ({ date: item.date,
       words: `${READS[item.read] ? `${READS[item.read]}: ` : ''}${dayText(item.date)}, “${text(item.quote)}”${text(item.event) ? ` (the pages say: ${text(item.event)}${item.this_encounter === false ? ', not the visit of this note' : ''})` : ''}` }));
-    const filled = memo.busy && typeof memo.sent === 'string' ? memo.sent : typeof memo.date === 'string' ? memo.date : filledDate(read);  // (R12-CARD-2)
+    // the person's own date alone: the one being sent while its act goes (R12-CARD-2), else the one they typed or picked
+    // on this card (D652 (3)) - never the suggestion (D799)
+    const filled = memo.busy && typeof memo.sent === 'string' ? memo.sent : typeof memo.date === 'string' ? memo.date : '';
     const off = memo.busy ? ' disabled' : '';
     const again = open && read.again === true;
     const keep = Number.isInteger(memo.keep) ? ` data-keep="date-card-${escapeHtml(doc.id)}-${memo.keep}"` : '';
@@ -736,7 +736,7 @@
       + `<p>${escapeHtml(reasonText(reason))}${again ? ` ${escapeHtml(AGAIN_NOTE)}` : ''}${read.checking === true ? ` ${escapeHtml(CHECK_NOTE)}` : ''}</p>`
       + (pick ? `<p class="bulk-read">Suggested by ${pick.read === 'ab' ? 'both readings' : 'a third reading'}: <strong>${escapeHtml(dayText(pick.date))}</strong>`
         + `${text(pick.quote) ? ` from <q>${escapeHtml(text(pick.quote))}</q>` : ''}${text(pick.why) ? `<small>${escapeHtml(text(pick.why))}</small>` : ''}</p>` : '')
-      + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${pick && !offer.length ? 'Other readings:' : 'The readings:'}</span>${chips.map((chip, n) => `<button type="button" class="chip" id="needPick${n + 1}" data-card="pick" data-date="${escapeHtml(chip.date)}"${off}>${escapeHtml(chip.words)}</button>`).join('')}</div>` : '')
+      + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">The readings:</span>${chips.map((chip, n) => `<button type="button" class="chip" id="needPick${n + 1}" data-card="pick" data-date="${escapeHtml(chip.date)}"${off}>${escapeHtml(chip.words)}</button>`).join('')}</div>` : '')
       + (open ? `<label class="bulk-card-date"><span>Date of service</span><input type="date" id="needDate" value="${escapeHtml(filled)}"${off}></label>` : '')
       + `<div class="bulk-actions">${open ? `<button type="button" class="button primary" id="needCode" data-card="code"${off}>Code it</button>` : ''}<button type="button" class="button secondary" id="needSkip" data-card="skip"${off}>Don't code it</button>`
       + (again ? `<button type="button" class="button secondary" id="needAgain" data-card="again"${off}>Read again</button>` : '') + '</div>'
@@ -1417,7 +1417,9 @@
       }
       // R10A-3: kept only while it shows the document drawn - else drawn anew, what was typed carried (R10-CARD-4: shown)
       const kept = !memo?.ended && cardShape(doc) === cardShape(memo?.drawn);
-      const carry = Boolean(shown);
+      // ... carried where the card was shown, or its refusal said in its place (REFUTE-15's R15-CARD-1: the card drawn
+      // when the document waited again had lost the date typed, its box filled with the suggestion)
+      const carry = Boolean(shown || view.find?.(`[data-date-note="${id}"]`));
       if (memo?.drawn && kept && UUID.test(id) && shown) return cardMarkup(memo.drawn, memo);
       state.cards.delete(id);
       // R9-CARD-5: no card for an automated account - a person confirms these dates
@@ -1454,7 +1456,12 @@
       // the box's date is sent, never kept as typed: a card drawn anew carries what the person typed alone (D652 (3); R11S-2)
       const date = text(box?.value);
       state.cards.set(id, memo);
-      if (kind === 'code' && (box?.validity?.badInput === true || !dayText(date))) { tell(CARD_DATE_TEXT); return undefined; }
+      if (kind === 'code' && (box?.validity?.badInput === true || !dayText(date))) {
+        // nothing sent: said to choose or type the date first, the focus put in the box (D799)
+        tell(CARD_DATE_TEXT);
+        box?.focus?.({ preventScroll: true });
+        return undefined;
+      }
       // R10A-2: what it was drawn from - refused if the document changed under it since (D643)
       const seen = isObject(memo.drawn?.date_read) ? { seen: memo.drawn.date_read } : {};
       const items = [kind === 'code' ? { id, service_date: date, ...seen } : kind === 'skip' ? { id, leave_out: true, ...seen } : { id, read_again: true, ...seen }];
@@ -1475,7 +1482,7 @@
       if (result?.waits) for (const each of memos()) each.note = `${ACTS[kind].failed} ${NO_LONGER_WAITS}`;
       // (R12-CARD-2)
       const rest = state.cards.get(id), restBox = now().querySelector?.('#needDate');
-      if (now() !== card && restBox && typeof rest?.date !== 'string') restBox.value = filledDate(rest?.drawn?.date_read);
+      if (now() !== card && restBox && typeof rest?.date !== 'string') restBox.value = '';
       // R13-PAGE-1: its card not on the page, its end is said where the person is, its document named - with any other
       // said there within the toast's time (R14-PAGE-2)
       if (!shown) {
@@ -1525,7 +1532,9 @@
       const button = UUID.test(id) ? event.target.closest('[data-card]') : null;
       const action = text(button?.getAttribute?.('data-card'));
       if (!button || !['pick', 'code', 'skip', 'again'].includes(action)) return false;
-      if (button.disabled) return true;
+      // the second (or third) click of one gesture - a double click - is not a choice of its own (the house's rule, as
+      // app.js's exports and billing.js have it: the lead's D799)
+      if (button.disabled || event.detail > 1) return true;
       if (action === 'pick') {
         const box = card.querySelector('#needDate');
         const date = button.getAttribute('data-date');

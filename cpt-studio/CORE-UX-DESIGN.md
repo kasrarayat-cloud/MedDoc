@@ -225,9 +225,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   words, or entered by a person - and is corrected there at no charge; one they could not settle (the third reading
   unsure, or a reading that could not be made) waits there, for a person who reviews in its practice, in a "Needs your
   date" card (`[data-date-card]`, which `bulk.js` draws first in the review column through the registry's part, so
-  nothing a read redraws sits above it): why it waits; the date a reading suggests filled in with the note's words
-  (nothing for a reading the person stopped: its date is one to pick); the readings' other dates to pick in one click
-  (`[data-card=pick]`), each named by its reading and with what the pages said of its event; a date box (`#needDate`);
+  nothing a read redraws sits above it): why it waits; the date a reading suggests with the note's words, the first of
+  the readings' dates to pick in one click (`[data-card=pick]`), each named by its reading and with what the pages said
+  of its event; a date box (`#needDate`), empty on every draw but for the date the person typed or picked on this card
+  (the lead's D799: filled with the suggestion - the third reading's unsure pick - one press sent a date the person never
+  chose, on path after path of refutation rounds 10-15; an unsure date is the one a person must choose);
   Code it (`[data-card=code]`), Don't code it (`[data-card=skip]`, never charged) and, where a reading can be made
   again, Read again (`[data-card=again]`) - each the server's own confirm, leave out or read again (POST
   /api/bulk/dates, its locks, rules, sentences and access), every control of the card out of use until it is answered,
@@ -256,30 +258,24 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   reload; a read that lands later is told to it, drawing nothing - and one overtaken by a newer read told to the card
   draws what that read found (R13-PAGE-2). A card's act puts in use and writes in its own card alone - the one drawn
   anew while it goes - never a card a route drew after its answer, for the person's next act (R14-CARD-4: the first
-  act's end put the second's card back in use while the second went). A card drawn anew carries only what the person typed or picked - never the reading's date its box was
-  filled with (D652 (3); R11S-2). Every place a read or a late answer writes in keeps its room in lines (lh), so the room
+  act's end put the second's card back in use while the second went). A card drawn anew carries only what the person typed or picked - never the reading's date (D652
+  (3); R11S-2) - on every path, the card drawn when its document waits again after a press refused as it waited no more
+  included (REFUTE-15's R15-CARD-1: the date typed was lost there, the box filled with the suggestion). Code it with the
+  box empty sends nothing: it says to choose or type the date of service first and puts the focus in the box (D799) - so
+  no date reaches the server that the person did not put in the box, whatever draws the card under a press or when; the
+  second click of one gesture (`event.detail` > 1) is no choice on the card's four acts (the house's rule, as the
+  exports' and billing's). A stray press on Don't code it or a page's Stop stays what it was on release 4.2: recoverable
+  (upload it again; Resume). `tests/test_empty_box_browser.py` meets every path that can put Code it under a pointer, a
+  finger or the focus - a route from the list, the card's own read, a poll, a hold released, online again, another tab,
+  an export ending, a failure, a session warning closing, a dialog's second opening, the card drawn after its press was
+  refused as it waited no more - with a double click, two quick taps, a held key and a later press, at 16 and 18 px
+  minimum fonts too: nothing is sent unless the person picked or typed a date on that card. Every place a read or a late answer writes in keeps its room in lines (lh), so the room
   grows with the text at any minimum font size (R11-CARD-2) - each holding its longest words at an 18 or 20 px minimum
   font where the page's own sweeps reach: a going batch's counts two lines at every width (R13-PAGE-3), a card under
   380 px wide its news three lines and its late words six (R13-PAGE-4). One document at a time, never a
   list: the documents list filters to them (Need your date). These hooks are drawn
   by `bulk.js` at run time (its markup is run by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not
   part of section 8's contract, which `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
-- A press is the person's choice only on a control they could see where it is (the lead's D794; REFUTE-14's
-  R14-CARD-1, R14-CARD-2, R14-CARD-3: the second click of a double click on a list row coded the referee's unsure pick
-  as the person's date on the card it drew; Code it pressed twice stopped the coding its first press started; a press
-  aimed at Stop coded the file on the Code it a poll drew there). Decided at one place, `app.js`'s press guard, for every
-  control of the document page - its own, the card's, the dialogs it opens: the second or later click of one gesture
-  (`event.detail` > 1), or a held key's repeat, is never a choice; nor is a press whose gesture began - its pointerdown,
-  touchstart or keydown, a held key's first - before its control was drawn or moved where it is, or within 500 ms of
-  that (`SETTLE_MS`: the double-click time systems keep, so a second press of one gesture falls within it whatever
-  count it is given; and less than a person takes to see a control appear, read it and choose it). "Where it is": what
-  it is (its name, its act, its words) and its box on the screen as laid out - a control drawn again the same is the
-  one that was there, a scroll the person makes moves none, a scroll the page makes, a resize or the tab shown again
-  moves all; a press no gesture was seen to begin (an assistive technology's) begins at itself. A press dropped does
-  nothing and says nothing. The page's own tests and walks press as a member does: seen first, still
-  (`ops/walk.cjs` `steady`). `tests/test_press_guard_browser.py` meets every path that draws under a press - a route
-  from the list, the card's own read, a poll, a hold released, online again, another tab, an export ending, a failure -
-  with a double click, two quick taps and a held key, at 16 and 18 px minimum fonts too.
 - Processing: the page polls the encounter; the member may leave and come back. Stop, Resume and Retry appear only when
   the server offers them (`progress.can_stop`, `can_resume`, `can_retry`).
 - Questions: answering sends every answer at once and starts a new round, which reads the document again with every

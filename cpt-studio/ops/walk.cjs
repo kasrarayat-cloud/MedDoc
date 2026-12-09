@@ -126,30 +126,6 @@ const EVIDENCE_SCHEMA = 'cpt-studio-walk-evidence@2';
 const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-04' };
 const VIEWPORTS = { desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 } };
 const UI_TIMEOUT_MS = 30000;
-// The lead's D794 (app.js's press guard): a press on the document page is a choice only on a control drawn, and still
-// where it is, 500 ms before the press began. The walk, as a member, sees a control before pressing it (steady): scrolled
-// into view, then the same control - its name, its act, its words, its box on the screen - for STEADY_MS. A stand-in
-// page that cannot be measured (ops/test_walk.cjs's) is pressed at once.
-const STEADY_MS = 700;
-async function steady(page, target, timeout = UI_TIMEOUT_MS) {
-  if (typeof page?.evaluate !== 'function' || typeof page?.locator !== 'function') return;
-  const locator = typeof target === 'string' ? page.locator(target) : target;
-  if (typeof locator?.evaluate !== 'function' || typeof locator?.scrollIntoViewIfNeeded !== 'function') return;
-  await locator.scrollIntoViewIfNeeded({ timeout }).catch(() => {});
-  const read = () => locator.evaluate(el => {
-    const box = el.getBoundingClientRect();
-    const acts = [...el.attributes].filter(({ name }) => name.startsWith('data-')).map(({ name, value }) => `${name}=${value}`);
-    return `${el.tagName} ${el.id} ${acts.join(' ')} ${Math.round(box.x)},${Math.round(box.y)},${Math.round(box.width)},${Math.round(box.height)} ${(el.textContent || '').replace(/\s+/g, ' ').trim()}`;
-  }, null, { timeout }).catch(() => null);
-  let last = await read();
-  let since = Date.now();
-  for (const end = Date.now() + timeout; Date.now() < end;) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-    const now = await read();
-    if (now !== last) [last, since] = [now, Date.now()];
-    else if (now !== null && Date.now() - since >= STEADY_MS) return;
-  }
-}
 // round 2 of lane RL (RL-r2-0-2): how long a step waits for the price line, or a Billing view with no document to name,
 // to be seen before it reads what is there
 const VIEW_SEEN_MS = 5000;
@@ -2646,9 +2622,7 @@ async function redrawChecks(page, chosen) {
   const steps = [];
   const marked = await page.evaluate(() => document.querySelector('#documentViewer')?.getAttribute('data-marked') || '');
   if (marked !== last.key) {
-    const quote = page.locator(`#quotesPanel .quote[data-quote="${String(last.key).replace(/"/g, '\\"')}"]`);
-    await steady(page, quote);
-    await quote.click();
+    await page.locator(`#quotesPanel .quote[data-quote="${String(last.key).replace(/"/g, '\\"')}"]`).click();
     await page.waitForFunction(key => document.querySelector('#documentViewer')?.getAttribute('data-marked') === key, last.key,
       { timeout: UI_TIMEOUT_MS }).catch(() => null);
     await settleViewer(page);
@@ -2658,7 +2632,6 @@ async function redrawChecks(page, chosen) {
     const before = await page.evaluate(pageScale, target);
     const button = page.locator(`#viewerZoom [data-zoom="${action}"]`);
     try {
-      await steady(page, button);
       await button.click({ timeout: UI_TIMEOUT_MS });
     } catch (error) {
       steps.push({ step, quote: last.quote, key: last.key, page: target, error: `the viewer's ${step} could not be pressed` });
@@ -2693,7 +2666,6 @@ async function chooseQuotes(page, enc, options = {}) {
     const key = await button.getAttribute('data-quote');
     const quote = served[index] || null;
     const before = await frameState(page);
-    await steady(page, button);
     await button.click();
     const ready = await page.waitForFunction(wanted => {
       const viewer = document.querySelector('#documentViewer');
@@ -3839,7 +3811,6 @@ async function uploadDocument(page, ctx, doc) {
 // #idleStay, as a member who is there would; ctx.idleStays counts the answers (the evidence's idle_stays).
 async function stayIfAsked(page, ctx) {
   if (!(await page.locator('#idleDialog').isVisible().catch(() => false))) return false;
-  await steady(page, '#idleStay');
   await page.locator('#idleStay').click({ timeout: UI_TIMEOUT_MS });
   ctx.idleStays = (ctx.idleStays || 0) + 1;
   return true;
@@ -3918,13 +3889,8 @@ async function answerFirstQuestion(page, ctx, enc) {
   const row = page.locator(`section#questionsPanel .question-row[data-question="${id}"]`);
   // release 3 (R3-16): a conflict offered as options takes his own words only after "Other"; a found answer he leaves
   // alone is neither used nor rejected (D-F-35), so the walk's typed answer goes alone, as release 2's did
-  if (offersOptions(foundOf(question))) {
-    const other = row.locator(`input[data-found-choice="${id}"][value="other"]`);
-    await steady(page, other);
-    await other.check();
-  }
+  if (offersOptions(foundOf(question))) await row.locator(`input[data-found-choice="${id}"][value="other"]`).check();
   await row.locator('textarea').fill(WALK_ANSWER);
-  await steady(page, '#sendAnswers');
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/answers`, { timeout: 60000 }),
     page.click('#sendAnswers'),
@@ -3942,18 +3908,14 @@ async function approve(page, ctx, enc, code, list = 'ol#codesList >') {
   const row = typeof code.line === 'string'
     ? `${list} li.code-row[data-line="${selector(code.line)}"]`
     : `${list} li.code-row[data-code="${selector(code.code)}"]`;
-  const approveButton = page.locator(`${row} button[data-decision="approve"][data-code="${selector(code.code)}"]`);
-  await steady(page, approveButton);
-  await approveButton.click();
+  await page.locator(`${row} button[data-decision="approve"][data-code="${selector(code.code)}"]`).click();
   await page.locator(`${REVIEW_DIALOG.dialog}[open]`).waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
   const box = page.locator(`${REVIEW_DIALOG.dialog} ${REVIEW_DIALOG.box}`);
   const kind = await box.evaluate(el => (el.tagName === 'INPUT' ? el.type : el.tagName.toLowerCase()));
   if (kind !== 'checkbox') throw new Error(`${REVIEW_DIALOG.box} is ${kind}, not the acknowledgement checkbox the page draws`);
   const shown = collapse(await page.locator(`${REVIEW_DIALOG.dialog} ${REVIEW_DIALOG.label}`).textContent());
-  await steady(page, box);
   await box.check();
   await page.fill(REVIEW_DIALOG.note, WALK_NOTE);
-  await steady(page, REVIEW_DIALOG.save);
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/decisions`, { timeout: 60000 }),
     page.click(REVIEW_DIALOG.save),
@@ -4016,11 +3978,9 @@ function approvalProblems(before, after, code) {
 async function undo(page, ctx, enc, code, list = 'ol#codesList >') {
   const selector = value => String(value).replace(/"/g, '\\"');
   const row = `${list} li.code-row[data-line="${selector(code.line)}"]`;
-  const revoke = page.locator(`${row} button[data-decision="revoke"][data-code="${selector(code.code)}"]`);
-  await steady(page, revoke);
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/decisions`, { timeout: 60000 }),
-    revoke.click(),
+    page.locator(`${row} button[data-decision="revoke"][data-code="${selector(code.code)}"]`).click(),
   ]);
   let body = null;
   try {
@@ -4170,7 +4130,6 @@ async function keepDownload(download, file) {
 // report's Excel file is exportXlsx's), the request the page posted, the file saved and read by the walk's own PDF
 // reading, page by page, and the stored copy fetched again.
 async function exportPdf(page, ctx, enc, kind, outDir) {
-  await steady(page, page.locator('[data-action="export"]').first());
   await page.locator('[data-action="export"]').first().click();
   await page.locator('#exportDialog[open]').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
   const options = await page.locator('#exportDialog').evaluate(dialog => {
@@ -4186,7 +4145,6 @@ async function exportPdf(page, ctx, enc, kind, outDir) {
     await page.keyboard.press('Escape');
     return { kind, error: 'the export option is disabled' };
   }
-  await steady(page, option);
   const [download, response] = await Promise.all([
     page.waitForEvent('download', { timeout: 120000 }),
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/reports`, { timeout: 120000 }),
@@ -4349,7 +4307,6 @@ function xlsxSkip(documents, made, pdfPassed) {
 // the page posted, the file kept beside the PDFs (a filled export by posture, reaped with them: EXCEL-SPEC 2.9), read by
 // xlsxProblems, and the stored copy fetched again.
 async function exportXlsx(page, ctx, enc, outDir) {
-  await steady(page, page.locator('[data-action="export"]').first());
   await page.locator('[data-action="export"]').first().click();
   await page.locator('#exportDialog[open]').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
   const option = page.locator('#exportOptions .export-xlsx[data-export-kind="approved"][data-export-fmt="xlsx"]');
@@ -4357,7 +4314,6 @@ async function exportXlsx(page, ctx, enc, outDir) {
     await page.keyboard.press('Escape');
     return { kind: 'approved', fmt: 'xlsx', error: 'the Excel option is disabled' };
   }
-  await steady(page, option);
   const [download, response] = await Promise.all([
     page.waitForEvent('download', { timeout: 120000 }),
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/reports`, { timeout: 120000 }),
@@ -4742,14 +4698,11 @@ async function sendAnswersFile(page, ctx, enc, file) {
   if (file.use_all_found && found.length) {
     const all = page.locator('section#questionsPanel [data-action="use-all"]');
     if (await all.count()) {
-      await steady(page, all.first());
       await all.first().click();
       done.use_all = true;
     } else {
       for (const question of found) {
-        const pick = page.locator(`section#questionsPanel [data-found-pick="use"][data-question="${selector(question.id)}"]`);
-        await steady(page, pick);
-        await pick.click();
+        await page.locator(`section#questionsPanel [data-found-pick="use"][data-question="${selector(question.id)}"]`).click();
       }
     }
     done.used = found.map(question => String(question.id));
@@ -4765,16 +4718,11 @@ async function sendAnswersFile(page, ctx, enc, file) {
       continue;
     }
     const row = page.locator(`section#questionsPanel .question-row[data-question="${selector(question.id)}"]`);
-    if (offersOptions(foundOf(question))) {
-      const other = row.locator(`input[data-found-choice="${selector(question.id)}"][value="other"]`);
-      await steady(page, other);
-      await other.check();
-    }
+    if (offersOptions(foundOf(question))) await row.locator(`input[data-found-choice="${selector(question.id)}"][value="other"]`).check();
     await row.locator('textarea[data-answer]').fill(item.text.trim());
     done.typed.push(String(question.id));
   }
   if (file.service_date) {
-    await steady(page, '[data-action="correct-date"]');
     await page.locator('[data-action="correct-date"]').click();
     await page.locator('#correctDate').fill(file.service_date);
     done.date = true;
@@ -4783,7 +4731,6 @@ async function sendAnswersFile(page, ctx, enc, file) {
   const typed = questions.length > 0;
   done.button = typed ? 'send-answers' : 'send-changes';
   const button = typed ? page.locator('#sendAnswers') : page.locator('[data-action="send-changes"][data-place="date"]');
-  await steady(page, button);
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/answers`, { timeout: 60000 }),
     button.click(),
@@ -4864,10 +4811,8 @@ function foundToChange(enc) {
 // "Send changes". {status, body}.
 async function changeFoundAnswer(page, ctx, enc, item) {
   const id = String(item.id).replace(/"/g, '\\"');
-  await steady(page, `section#answersPanel [data-answer-change="${id}"]`);
   await page.locator(`section#answersPanel [data-answer-change="${id}"]`).click();
   await page.locator(`section#answersPanel textarea[data-change="${id}"]`).fill(WALK_CHANGE);
-  await steady(page, 'section#answersPanel [data-action="send-changes"][data-place="changes"]');
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/answers`, { timeout: 60000 }),
     page.locator('section#answersPanel [data-action="send-changes"][data-place="changes"]').click(),
@@ -6059,7 +6004,6 @@ async function main(argv) {
 }
 
 module.exports = {
-  steady, STEADY_MS,
   EVIDENCE_SCHEMA, CLIENT_HEADERS, PLAYWRIGHT, REVIEW_DIALOG, UsageError, parseArgs, serviceDateOf, documentsOf,
   readPrivate, loadCredentials, debugMayLog, secretForms, scrubSecret, compileDenylist, denylist, contract, shapeProblems,
   contractFor, etagHits, API_ETAG, scanContext, addQuotes, ownWording, NEVER_QUOTED, scanText, scanJson, scanFile, scanHeaders, checkScan,

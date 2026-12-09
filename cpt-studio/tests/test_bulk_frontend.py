@@ -158,7 +158,7 @@ NAMED_TESTS = (
     'R8-READS-5: a going batch whose files a Stop reaches no more has its Stop out of use with its words - and any Stop of it names the batch as drawn',
     "D630: a file's own Stop is drawn with each file, in use only while a Stop reaches the file, named by the file - and sends the server's one Stop of its document",
     "D630: the status place says how many files need a date, written in place - and its way to them is the documents list's own filter",
-    "D630: the document's card - why it waits, the suggested date filled in with the note's words, the readings' other dates to pick, a date box, Code it and Don't code it, Read again only where a reading can be made; none for a viewer; a settled date says where it came from",
+    "D630, restated for the lead's D799: the document's card - why it waits, the suggested date with the note's words, the first of the readings' dates to pick (never filled in), a date box, Code it and Don't code it, Read again only where a reading can be made; none for a viewer; a settled date says where it came from",
     'D630 (R7-MONEY-1, moved): a reading the person stopped is filled in with nothing on its card - its suggested date is one to pick',
     "D630: the card's acts send its one document - its date, Don't code it, Read again - every control of it out of use until the answer, said whole in the card; a document that moved on is read again by the page",
     "D630: the card keeps what the person typed across the page's redraws, picks a reading's date into its box, and never sends a date that is not whole (A1, A4, R4-PAGE-7, moved)",
@@ -199,7 +199,7 @@ NAMED_TESTS = (
     "R11A-1 (my own attack, R11-CARD-1's class): a card's answer that lands while the person is on another document's page reads nothing - that page is not its to draw - and the card is drawn as its document stands when they come back",
     # refutation 12 (repair 12)
     "R12-CARD-2 (D652 (3)): a card drawn anew while its Code it goes - a route away and back - shows the date being sent, the person's own; a failed answer leaves it in the box, and the next press sends it",
-    "R12-CARD-2: a card drawn anew while its act goes, from a document changed meanwhile, shows the date being sent while it goes - and once it failed, nothing the person typed being there, the card's own suggestion; refused as changed, the date typed is carried into the card drawn anew",
+    "R12-CARD-2, restated for the lead's D799: a card drawn anew while its act goes, from a document changed meanwhile, shows the date being sent while it goes - and once it failed, the person's own date, never the card's new suggestion; refused as changed, the date typed is carried into the card drawn anew",
     "R12-CARD-3 (D643): a card drawn anew while its act goes keeps the room its late words take - given at the press - so the late answer writes words into a room that does not grow",
     "R12-PAGE-1 and R12-PAGE-4: a held file's words, in its row and on its card, are true of every held file - read again in its turn once reading resumes, coded if its date is settled - and its row's words are no longer than they were before repair 11 (3 lines at the Large font size)",
     "R12-PAGE-3: the page's own batch with nothing of it left to go on - every file uploaded, stopped by its person, full, its practice closed - is \"the next batch\" while another batch of the person's runs; only a batch that can go on is told it goes on",
@@ -209,11 +209,17 @@ NAMED_TESTS = (
     "R13-PAGE-1: a card's act whose answer lands while its card is not shown - the person on another page - is said where they are, its document named: never written into a card no longer on the page alone",
     "R13-CARD-3: a press on a card whose document waits no more - a held file's reading resumed - reads it again and draws it as it stands: its reading, and that reading's Stop; never the card left in use over a file being read",
     "R13-PAGE-3 and R13-PAGE-4 (static): a place a read writes keeps the room its longest words need at an 18 or 20 px minimum font - the going batch's counts two lines at every width; the card's news three lines in a card under 380 px wide, and the room the late words take at the press six lines there",
-    # refutation 14 (repair 14; the class R14-CARD-1..3 is tests/test_press_guard_browser.py's, in real Chromium)
+    # refutation 14 (repair 14; the class R14-CARD-1..3 is now the lead's D799's - the box empty - met in real Chromium by
+    # tests/test_empty_box_browser.py, which restates repair 14's guard test, removed with the guard)
     "R14-CARD-4: a card's act whose own read lands after the person left and came back never puts the card drawn for another act back in use, nor writes in it - that act's own read draws the document as it stands",
     "R14-PAGE-1: a press refused because its document waits no more is said where its card was, until the person moves on - the document drawn as it stands below it, its date entered by a person never this press's",
     "R14-PAGE-2: card acts whose ends land while neither card is shown are said together where the person is - never the first replaced unsaid by the second",
     "R14-PAGE-3: a card act's answer that did not come in time, said where the person is away from its card, promises no read the page does not make",
+    # repair 15 (the lead's D799: the card's box empty on every draw, the press guard removed; REFUTE-15's R15-CARD-1)
+    "D799 (1): the card's box starts empty whatever the card is drawn for - the date a reading suggests is the first of the readings' dates to pick, with its words; a pick fills the box; Code it with the box empty sends nothing, says to choose or type the date first and puts the focus in the box",
+    "D799 (1), R15-CARD-1: after a press refused as its document waits no more, the card drawn when it waits again carries the date the person typed or picked on it, with what was said - never the readings' suggestion; nothing typed, its box is empty",
+    "D799 (1), every path that draws the card: a route, a poll, online again or the tab shown again, a hold released, a press refused as changed, the route back - its box empty unless the person typed or picked a date on it, and Code it then sends nothing",
+    "D799 (2): the second click of one gesture is not a choice on the card's four acts - Code it, Don't code it, Read again and a reading's date (event.detail > 1)",
 )
 
 

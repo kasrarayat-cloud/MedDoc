@@ -14,7 +14,9 @@ it says it pins what held there too:
   R14-MERGE-1: the operator console's Activity names every event the bulk upload writes in plain words - kept on the
           page, whose every audit event it shows (ARCHITECTURE.md), the row a file of a batch sent among them: what the
           release's rule reads (it showed bulk.file_sent, and six more of the upload's events, by their raw names).
-The page's findings are tests/frontend/'s and tests/test_press_guard_browser.py's. Synthetic notes; DateCoder and
+The page's findings are tests/frontend/'s (the class R14-CARD-1..3 closed by the lead's D799 since - the card's box
+empty - met in real Chromium by tests/test_empty_box_browser.py, restating repair 14's guard test, removed with the guard
+- and the release reaching every held file bounded a tick by tests/test_bulk_refute15.py). Synthetic notes; DateCoder and
 FakeCoder fakes only - no provider is called; a worker's stage runs only where a test says so."""
 import ast
 import html

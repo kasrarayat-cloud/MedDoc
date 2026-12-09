@@ -39,9 +39,10 @@
 //   Repair 11 (the lead's D652; REFUTE-11): rule (1) - the held file's page draws no Stop, Resume or Retry beside its card,
 // at its first draw, after its poll and at every CARDSTILL step (``acts``); CARDROUTE: Code it pressed, its answer slow,
 // the person away to the documents list and back - the card drawn anew is out of use and says the act, a press on it
-// sends nothing, the answer is said there, one act sent (R11-CARD-1). Rule (3) - CARRY: a card's untouched suggestion,
-// Code it refused as changed, the card drawn anew - its box holds the document's new suggestion, and the next press sends
-// it (R11S-2). MINFONT: CARDSTILL, and the page's layout run, under a profile whose minimum font size is 16 or 18 px (the
+// sends nothing, the answer is said there, one act sent (R11-CARD-1). Rule (3) - CARRY, restated for the lead's D799: the
+// box empty, Code it sends nothing and says to choose or type the date first; the suggestion picked, Code it refused as
+// changed, the card drawn anew - its box holds the person's own pick, never the document's new suggestion, and the next
+// press sends it (R11S-2). MINFONT: CARDSTILL, and the page's layout run, under a profile whose minimum font size is 16 or 18 px (the
 // full Chromium build: the headless shell ignores the preference) - nothing moves (R11-CARD-2: rooms counted in em).
 // GATEFOCUS: files chosen with the focus on the chooser while another batch runs - the focus on the chooser's heading,
 // never the page's body (R11-PAGE-2). DROPZONE: the drop zone out of use looks as at rest under the pointer and a file
@@ -81,21 +82,6 @@ const MINFONT = { 16: [[320, 568, true, 1], [390, 844, true, 1], [1090, 800, fal
   18: [[390, 844, true, 1], [1090, 800, false, 1], [1280, 800, false, 1]] };
 const MINLAYOUT = { 16: [[390, 844, true, 1], [1280, 800, false, 1]], 18: [[1280, 800, false, 1]] };
 const PROGRESS_ACTS = '[data-action="stop"], [data-action="resume"], [data-action="retry"]';
-// the lead's D794 (app.js's press guard): a press on the document page counts only on a control drawn, and still where it
-// is, SETTLE_MS (500 ms) before it began (the tab shown again, too) - so the driver, as a person, looks at a control
-// before pressing it: scrolled into view first (a scroll moves it), then still for SEEN_MS
-const SEEN_MS = 700;
-async function look(page, selector) {
-  await page.locator(selector).first().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(SEEN_MS);
-}
-// ... then pressed at its centre (Playwright's own click scrolls again before it presses where the visual viewport is
-// panned - a minimum font at 320 px - which moves the control under the press)
-async function press(page, selector) {
-  await look(page, selector);
-  const box = await page.locator(selector).first().boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-}
 // a busy server's answer to a Stop (the finding's own)
 const BUSY = 'The server is busy just now. Try again in a moment.';
 const ID = n => `9d2c1f0e-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -452,8 +438,8 @@ async function card(browser, viewport, doc) {
     const before = await boxes(page, sel, true);
     // a reading's date picked, then Code it pressed: refused, the card's own words alone change (its status place grows;
     // what is below it on the page - the activity - moves with it, by the person's own act)
-    await press(page, '[data-date-card] [data-card="pick"]');
-    await press(page, '[data-date-card] [data-card="code"]');
+    await page.click('[data-date-card] [data-card="pick"]');
+    await page.click('[data-date-card] [data-card="code"]');
     await page.waitForFunction(() => document.querySelector('#needStatus')?.textContent.length > 20, null, { timeout: 20000 });
     await page.waitForTimeout(150);
     const moved = (await changes(page, before, sel)).filter(words => !/#needStatus|bulk-card|SECTION|activity-log|DETAILS/.test(words));
@@ -514,7 +500,7 @@ async function held(ctx, errors) {
       state: document.querySelector('.bulk-card')?.isConnected === true })));
     await page.keyboard.type('2012026');  // 12/01/2026, the rest of it: typed after the poll, never page.fill
     out.value = await page.evaluate(() => document.querySelector('#needDate').value);
-    await press(page, '#needCode');
+    await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.not_waiting, { timeout: 20000 });
     out.said = true;
   } catch (error) {
@@ -580,7 +566,7 @@ async function cardStill(browser, viewport, minimum = 0) {
     // the rest of the date typed after every read, then Code it - the person's act; its answer never comes
     await page.keyboard.type('2012026');
     result.typed = await page.evaluate(() => document.querySelector('#needDate')?.value ?? null);
-    await press(page, '#needCode');  // the tab came back just now: the person sees the card again first
+    await page.click('#needCode');
     await page.waitForTimeout(200);
     const pressed = await boxes(page, sel, true);
     const count = gets;
@@ -631,7 +617,7 @@ async function cardRoute(browser, viewport) {
     await page.focus('#needDate');
     await page.keyboard.type('12012026');
     await page.evaluate(() => { document.querySelector('[data-date-card]').dataset.route = 'before'; });
-    await press(page, '#needCode');
+    await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, bulk.ACTS.code.sending, { timeout: 20000 });
     result.pressed = await card();
     await page.evaluate(() => { window.location.hash = '#documents'; });
@@ -688,7 +674,7 @@ async function cardAway(browser, viewport) {
     await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
     await page.focus('#needDate');
     await page.keyboard.type('12012026');
-    await press(page, '#needCode');
+    await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, bulk.ACTS.code.sending, { timeout: 20000 });
     await page.evaluate(innerId => { window.location.hash = `#doc/${innerId}`; }, other);
     await page.waitForSelector(`[data-date-card="${other}"] #needDate`, { timeout: 20000 });
@@ -712,9 +698,11 @@ async function cardAway(browser, viewport) {
   return result;
 }
 
-// CARRY (rule (3), R11S-2): the waiting file with the readings' suggestion filled in (HELD.unsure_old), nothing typed;
-// Code it refused as changed (another tab's Read again ended with another suggestion: HELD.unsure); the card drawn anew
-// as the document stands - its box holds the new suggestion - and the next press sends what it shows
+// CARRY (rule (3), R11S-2; restated for the lead's D799): the waiting file (HELD.unsure_old), nothing typed - its box
+// empty, Code it sends nothing, says to choose or type the date first and puts the focus in the box; the readings'
+// suggestion picked, Code it refused as changed (another tab's Read again ended with another suggestion: HELD.unsure); the
+// card drawn anew as the document stands - its box holds the person's own pick, never the new suggestion - and the next
+// press sends what it shows
 async function carry(browser, viewport) {
   const ctx = await context(browser, viewport);
   const page = await ctx.newPage();
@@ -734,11 +722,16 @@ async function carry(browser, viewport) {
     await page.goto(`${BASE}/#doc/${id}`);
     await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
     result.first = await page.evaluate(() => document.querySelector('#needDate').value);
-    await press(page, '#needCode');
+    await page.click('#needCode');  // the box empty: nothing is sent (D799)
+    await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, bulk.CARD_DATE_TEXT, { timeout: 20000 });
+    result.empty = { sent: sent.length, focus: await page.evaluate(() => document.activeElement?.id || null) };
+    await page.click('[data-date-card] [data-card="pick"]');  // the suggestion: the first of the readings' dates to pick
+    result.picked = await page.evaluate(() => document.querySelector('#needDate').value);
+    await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.changed, { timeout: 20000 });
     await page.waitForFunction(() => document.querySelector('[data-date-card]')?.textContent.includes('Sep 16, 2026'), null, { timeout: 20000 });
     result.anew = await page.evaluate(() => document.querySelector('#needDate').value);
-    await press(page, '#needCode');  // the card drawn anew
+    await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.not_waiting, { timeout: 20000 });
     result.sent = sent;
   } catch (error) {

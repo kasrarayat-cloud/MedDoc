@@ -2356,6 +2356,7 @@ test('R8-READS-1 and R8-READS-2, impossible now (D630; D629 (12) structural): no
   // the card: each of its acts sends one item, of its own document
   for (const kind of ['code', 'skip', 'again']) {
     const card = cardView((path, init) => ({ status: 200, body: { results: [{ id: init.json.items[0].id, outcome: 'started' }] } }));
+    if (kind === 'code') card.page.onClick({ target: card.card().querySelector('[data-card="pick"]') });  // D799: the person's own date first - the suggestion picked
     card.page.onClick({ target: card.card().querySelector(`[data-card="${kind}"]`) });
     await pause();
     const items = card.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items);
@@ -2484,17 +2485,18 @@ test('D630: the status place says how many files need a date, written in place -
   assert.equal(app.FILTER_LABELS[bulk.NEED_TILE], 'Need your date');
 });
 
-test('D630: the document\'s card - why it waits, the suggested date filled in with the note\'s words, the readings\' other dates to pick, a date box, Code it and Don\'t code it, Read again only where a reading can be made; none for a viewer; a settled date says where it came from', () => {
+test('D630, restated for the lead\'s D799: the document\'s card - why it waits, the suggested date with the note\'s words, the first of the readings\' dates to pick (never filled in), a date box, Code it and Don\'t code it, Read again only where a reading can be made; none for a viewer; a settled date says where it came from', () => {
   const card = dom(bulk.cardMarkup(cardDoc()));
   assert.equal(card.one('h2').text, bulk.CARD_TITLE);
   assert.equal(card.one('p').text, bulk.REASONS.unsure);
-  assert.equal(card.one('input#needDate').attr('value'), '2026-09-12', 'the date a reading suggests, filled in');
+  assert.equal(card.one('input#needDate').attr('value'), '', 'the date a reading suggests filled in (D799: a date to pick)');
   assert.ok(card.one('.bulk-read').text.startsWith('Suggested by a third reading: Sep 12, 2026 from Seen in clinic 09/12/2026'));
   // (F6, moved: the suggested date never offered twice; PAGE-6, moved: a date's event said with it)
   assert.deepEqual(card.all('button[data-card="pick"]').map(el => [el.attr('data-date'), el.text]), [
+    ['2026-09-12', 'A third reading: Sep 12, 2026, “Seen in clinic 09/12/2026”'],
     ['2026-07-11', 'The note\'s text: Jul 11, 2026, “Visit 07/11/2026”'],
     ['2026-08-01', 'The pages as printed: Aug 1, 2026, “Follow-up 08/01/2026” (the pages say: a follow-up, not the visit of this note)']]);
-  assert.equal(card.one('.bulk-chips-label').text, 'Other readings:');
+  assert.equal(card.one('.bulk-chips-label').text, 'The readings:');
   assert.deepEqual(card.all('button[data-card]').filter(el => el.attr('data-card') !== 'pick').map(el => el.text), ['Code it', 'Don\'t code it']);
   // a reading that can be made again: Read again; one whose outcome is not known says so (DATE4-2, moved)
   const again = dom(bulk.cardMarkup(cardDoc({}, { reason: 'busy', again: true, checking: true })));
@@ -2528,6 +2530,7 @@ test('D630: the card\'s acts send its one document - its date, Don\'t code it, R
     const view = cardView(async () => { await gate.promise; return { status: 200, body: { results: [{ id: ID(60), outcome }] } }; });
     const card = view.card();
     const button = card.querySelector(`[data-card="${kind}"]`);
+    if (kind === 'code') view.page.onClick({ target: card.querySelector('[data-card="pick"]') });  // D799: the person's own date first - the suggestion picked
     view.doc.active = button;
     view.page.onClick({ target: button });
     assert.ok(['button', 'input'].flatMap(selector => card.querySelectorAll(selector)).every(el => el.disabled), `${kind}: a control of the card is in use while its act goes`);
@@ -2542,6 +2545,7 @@ test('D630: the card\'s acts send its one document - its date, Don\'t code it, R
   // refused: said whole in the card, nothing read again, its controls back in use; the server not reached; no answer in time
   const closed = 'This practice is closed, so no coding can be started. Its documents can still be read.';
   const refused = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'refused', error: closed }] } }));
+  refused.page.onClick({ target: refused.card().querySelector('[data-card="pick"]') });  // D799: the person's own date first - the suggestion picked
   refused.page.onClick({ target: refused.card().querySelector('[data-card="code"]') });
   await pause();
   assert.equal(refused.card().querySelector('#needStatus').text, closed);
@@ -2595,7 +2599,7 @@ test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the
   const keep = view.card().getAttribute('data-keep');
   assert.match(keep || '', /^date-card-[0-9a-f-]{36}-\d+$/, 'the card is not marked for the page to keep');
   const ids = ['button', 'input'].flatMap(selector => view.card().querySelectorAll(selector)).map(el => el.getAttribute('id'));
-  assert.ok(ids.length === 5 && ids.every(Boolean) && new Set(ids).size === ids.length, `a control the page cannot put the focus back on: ${ids}`);
+  assert.ok(ids.length === 6 && ids.every(Boolean) && new Set(ids).size === ids.length, `a control the page cannot put the focus back on: ${ids}`);
   // its reading resumed (the hold released): a poll's read never reaches the card - the page holds itself while it is
   // shown (D643: app.js's own test, and the browser's CARDSTILL); a draw by the person's own act with the document as
   // drawn keeps it as it was, the date typed with it
@@ -2616,11 +2620,12 @@ test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the
   assert.equal(view.page.cardPart(resumed), '');
   assert.equal(view.page.state.cards.has(ID(60)), false);
   view.doc.slot.innerHTML = view.page.cardPart(held);
-  assert.equal(box().value, '2026-09-12', 'an earlier visit\'s typing drawn on a page drawn anew');
+  assert.equal(box().value, '', 'an earlier visit\'s typing drawn on a page drawn anew (D799: nothing but the person\'s own)');
   assert.equal(view.card().querySelector('#needStatus').text, '', 'an earlier visit\'s words drawn on a page drawn anew');
   assert.notEqual(view.card().getAttribute('data-keep'), keep, 'drawn anew under the old mark: the page would keep the old card');
   // the person's own act, taken by the server: the page reads the document again and draws it as it now stands
   answer = { status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } };
+  view.page.onClick({ target: view.card().querySelector('[data-card="pick"]') });  // D799: the person's own date first - the suggestion picked
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
   await pause();
   assert.deepEqual(view.refreshed, [ID(60)]);
@@ -3069,7 +3074,7 @@ test('R10-CARD-4: what a person typed is never carried into a later visit - a pa
   doc.slot.innerHTML = '';
   const again = cardDoc({}, { reason: 'unsure', suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } });
   doc.slot.innerHTML = page.cardPart(again);
-  assert.equal(card().querySelector('#needDate').getAttribute('value'), '2026-09-16', 'an earlier visit\'s typing carried into a new one');
+  assert.equal(card().querySelector('#needDate').getAttribute('value'), '', 'an earlier visit\'s typing carried into a new one (D799: the box empty)');
   assert.equal(news(card()), '');
 });
 
@@ -3201,16 +3206,16 @@ test('R11S-2 (D652 (3)): a card drawn anew carries only what the person typed or
   };
   for (const kind of ['code', 'skip', 'again']) {
     const view = cardView(refusedThenStarted());
-    assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '2026-09-12', 'control: filled with the reading\'s date');
+    assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '', 'control: the box empty (D799)');
     view.page.onClick({ target: view.card().querySelector(`[data-card="${kind}"]`) });  // nothing typed
     await pause();
     view.doc.slot.innerHTML = view.page.cardPart(now);  // the page draws the document as it now stands
     assert.match(view.card().text, /Sep 16, 2026/);
-    assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '2026-09-16', `${kind}: the old card's suggestion was carried as typed`);
+    assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '', `${kind}: a date the person never typed or picked in the card drawn anew`);
     view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
     await pause();
-    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items).at(-1),
-      [{ id: ID(60), service_date: '2026-09-16', seen: now.date_read }], `${kind}: the second press sent another date than the card shows`);
+    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).flatMap(call => call.json.items)
+      .filter(item => 'service_date' in item), [], `${kind}: a press sent a date the card does not show as the person's`);
   }
   // a date typed, or a reading's date picked, is the person's own: carried into the card drawn anew
   for (const [how, date] of [['typed', '2026-10-14'], ['picked', '2026-07-11']]) {
@@ -3362,8 +3367,8 @@ test('R12-CARD-2 (D652 (3)): a card drawn anew while its Code it goes - a route 
       return { status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } };
     }, cardDoc());
     const box = () => view.card().querySelector('#needDate');
-    assert.equal(box().getAttribute('value'), '2026-09-12', 'control: filled with the reading\'s date');
-    box().value = '2026-11-14';  // the person's own date over the suggestion
+    assert.equal(box().getAttribute('value'), '', 'control: the box empty (D799)');
+    box().value = '2026-11-14';  // the person's own date
     view.page.onChange({ target: box() });
     view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
     await pause();
@@ -3382,12 +3387,13 @@ test('R12-CARD-2 (D652 (3)): a card drawn anew while its Code it goes - a route 
   }
 });
 
-test('R12-CARD-2: a card drawn anew while its act goes, from a document changed meanwhile, shows the date being sent while it goes - and once it failed, nothing the person typed being there, the card\'s own suggestion; refused as changed, the date typed is carried into the card drawn anew', async () => {
+test('R12-CARD-2, restated for the lead\'s D799: a card drawn anew while its act goes, from a document changed meanwhile, shows the date being sent while it goes - and once it failed, the person\'s own date, never the card\'s new suggestion; refused as changed, the date typed is carried into the card drawn anew', async () => {
   const now = cardDoc({}, { suggested: { date: '2026-09-16', quote: 'DOS 09/16/2026', page: 1, read: 'c' } });
-  // nothing typed: the suggestion sent; the document's suggestion changed meanwhile
+  // the suggestion picked and sent; the document's suggestion changed meanwhile
   const gate = later();
   const view = cardView(async () => { await gate.promise; throw new TypeError('Failed to fetch'); }, cardDoc());
   const box = () => view.card().querySelector('#needDate');
+  view.page.onClick({ target: view.card().querySelector('[data-card="pick"]') });  // (D799: the person's pick)
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
   await pause();
   assert.deepEqual(lastSent(view.reg), [{ id: ID(60), service_date: '2026-09-12', seen: cardDoc().date_read }]);
@@ -3397,7 +3403,7 @@ test('R12-CARD-2: a card drawn anew while its act goes, from a document changed 
   gate.resolve();
   await pause();
   await pause();
-  assert.equal(box().value, '2026-09-16', 'a suggestion the person never typed was carried into the card drawn anew');
+  assert.equal(box().value, '2026-09-12', 'the person\'s own pick was replaced in the card drawn anew');
   // typed, then refused as changed after a route: the date typed carried into the card the page draws as it now stands
   const changed = 'It changed since this card was drawn, so nothing was done. Check it again before you act.';
   const held = later();
@@ -3420,6 +3426,7 @@ test('R12-CARD-2: a card drawn anew while its act goes, from a document changed 
 test('R12-CARD-3 (D643): a card drawn anew while its act goes keeps the room its late words take - given at the press - so the late answer writes words into a room that does not grow', async () => {
   const gate = later();
   const view = cardView(async () => { await gate.promise; return { status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }; }, cardDoc());
+  view.page.onClick({ target: view.card().querySelector('[data-card="pick"]') });  // D799: the person's own date first - the suggestion picked
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
   await pause();
   assert.notEqual(view.card().querySelector('#needStatus').getAttribute('data-wait'), null, 'control: the pressed card has the room');
@@ -3978,6 +3985,7 @@ test('R14-CARD-4: a card\'s act whose own read lands after the person left and c
     assert.equal(h.inUse(), true, 'control: the card the route drew is in use');
     const post = h.hold(call => call.url === bulk.DATES_URL);
     h.dates.push({ id: A, outcome: 'started' });
+    await h.press('needPick1');  // the new suggestion picked (D799: the card the route drew holds no date of its own)
     await h.press('needCode');  // act 2, from the card the route drew: its answer held
     assert.equal(h.inUse(), false, 'control: act 2 keeps its card out of use while it goes');
     first.open();  // act 1's read lands: another route's, drawing nothing
@@ -4063,4 +4071,146 @@ test('R14-PAGE-3: a card act\'s answer that did not come in time, said where the
     assert.equal(h.calls.slice(reads).filter(call => call.method === 'GET' && call.url === `/api/encounters/${A}`).length, 0,
       'control: nothing reads it there (R11A-1)');
   });
+});
+
+// --- repair 15: the lead's D799 - the card's box empty on every draw, the press guard removed ------------------------
+// Rounds 10-15 found one harm again and again: a single press sent a date the person never chose, because the card's box
+// was filled with the readings' suggestion - the third reading's unsure pick (D630). D799 withdraws it: the box starts
+// empty on every draw unless the person typed or picked a date on this card (D652 (3), on every path - the refusal as
+// its document waits no more included: REFUTE-15's R15-CARD-1); the suggestion, with its words, is the first of the
+// readings' dates to pick; Code it with the box empty sends nothing, says to choose or type the date first and puts
+// the focus in the box. The page's press guard (repair 14) is removed; the house's rule that the second click of one
+// gesture is not a choice stays on the card's four acts. Every path in real Chromium: tests/test_empty_box_browser.py.
+
+const REASONS_DRAWN = ['unsure', 'no_date', 'old', 'stopped', 'billing', 'not_started', 'hold', 'unknown', 'busy'];
+
+test('D799 (1): the card\'s box starts empty whatever the card is drawn for - the date a reading suggests is the first of the readings\' dates to pick, with its words; a pick fills the box; Code it with the box empty sends nothing, says to choose or type the date first and puts the focus in the box', async () => {
+  for (const reason of REASONS_DRAWN) {
+    const card = dom(bulk.cardMarkup(cardDoc({}, { reason, again: reason === 'busy' })));
+    assert.equal(card.one('input#needDate').attr('value'), '', `${reason}: the box filled with a date the person never chose`);
+    assert.deepEqual(card.all('button[data-card="pick"]').map(el => el.attr('data-date')), ['2026-09-12', '2026-07-11', '2026-08-01'],
+      `${reason}: the suggestion is not the first date to pick`);
+  }
+  const card = dom(bulk.cardMarkup(cardDoc()));
+  assert.equal(card.one('button[data-card="pick"]').text, 'A third reading: Sep 12, 2026, “Seen in clinic 09/12/2026”');
+  assert.equal(card.one('.bulk-chips-label').text, 'The readings:');
+  // a busy card (its act going) shows the date being sent - the person's own - and none other
+  assert.equal(dom(bulk.cardMarkup(cardDoc(), { busy: true, sent: '2026-11-14' })).one('input#needDate').attr('value'), '2026-11-14');
+  assert.equal(dom(bulk.cardMarkup(cardDoc(), { busy: true })).one('input#needDate').attr('value'), '');
+  // the person presses Code it, the box empty
+  const view = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), cardDoc());
+  const box = () => view.card().querySelector('#needDate');
+  const sent = () => view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items[0].service_date);
+  view.doc.active = view.card().querySelector('#needCode');
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.deepEqual(sent(), [], 'Code it sent a date with the box empty');
+  assert.equal(view.card().querySelector('#needStatus').text, bulk.CARD_DATE_TEXT, 'nothing said to choose or type the date first');
+  assert.ok(view.doc.active === box(), 'the focus was not put in the box');
+  assert.equal(view.doc.focuses.at(-1).options?.preventScroll, true, 'the focus moved the page');
+  assert.ok(['button', 'input'].flatMap(selector => view.card().querySelectorAll(selector)).every(el => !el.disabled), 'the card left out of use');
+  // the suggestion picked: in the box; Code it sends the date the person picked
+  view.page.onClick({ target: view.card().querySelector('[data-card="pick"]') });
+  assert.equal(box().value, '2026-09-12', 'the suggestion picked is not in the box');
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.deepEqual(sent(), ['2026-09-12']);
+  // and a date typed is sent as typed
+  const typed = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), cardDoc());
+  typed.card().querySelector('#needDate').value = '2026-11-14';
+  typed.page.onChange({ target: typed.card().querySelector('#needDate') });
+  typed.page.onClick({ target: typed.card().querySelector('[data-card="code"]') });
+  await pause();
+  assert.deepEqual(typed.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items[0].service_date), ['2026-11-14']);
+});
+
+test('D799 (1), R15-CARD-1: after a press refused as its document waits no more, the card drawn when it waits again carries the date the person typed or picked on it, with what was said - never the readings\' suggestion; nothing typed, its box is empty', async t => {
+  for (const [kind, id, mine] of [['code', 'needCode', TYPED], ['picked', 'needCode', '2026-07-11'], ['skip', 'needSkip', null]]) {
+    await t.test(kind, async st => {
+      await withCardPage(st, served(A), async h => {
+        if (kind === 'picked') {  // a reading's date picked
+          h.made.onClick({ target: h.q('[data-card="pick"][data-date="2026-07-11"]') });
+          await settle();
+        } else if (mine) { h.focusBox(); h.key(mine); }
+        assert.equal(h.box().value, mine || '', `${kind}: control - the box holds what the person put there`);
+        h.docs.set(A, readingDoc());  // a colleague's Read again: the document is read again
+        h.dates.push({ id: A, outcome: 'refused', reason: 'not_waiting', error: NOT_WAITING_WORDS });
+        await h.press(id);
+        assert.ok(h.card() === null && h.q('[data-date-note]'), `${kind}: control - the refusal said where the card was (R14-PAGE-1)`);
+        const now = served(A, { read: { found: [{ date: '2026-09-16', quote: 'DOS 09/16/2026', read: 'b' }] } });  // the readings ended unsure
+        h.docs.set(A, now);
+        await h.tick(60000);  // the reading's poll: it waits again - the card drawn anew
+        assert.ok(h.card() !== null, `${kind}: control - the card is drawn again once it waits`);
+        assert.equal(h.box().value, mine || '', `${kind}: the card drawn anew holds another date than the person's own`);
+        if (mine) assert.equal(h.status(), NOT_WAITING_WORDS, `${kind}: what was said of the press is lost`);
+        const before = h.sent().length;
+        await h.press('needCode');
+        if (mine) {
+          assert.deepEqual(h.sent().slice(before).map(items => [items[0].service_date, items[0].seen]), [[mine, now.date_read]],
+            `${kind}: the press sent another date than the person's own`);
+        } else {
+          assert.equal(h.sent().length, before, `${kind}: Code it sent a date the person never chose`);
+          assert.equal(h.status(), bulk.CARD_DATE_TEXT);
+        }
+      });
+    });
+  }
+});
+
+test('D799 (1), every path that draws the card: a route, a poll, online again or the tab shown again, a hold released, a press refused as changed, the route back - its box empty unless the person typed or picked a date on it, and Code it then sends nothing', async t => {
+  const empty = async (h, what) => {
+    assert.ok(h.card() !== null, `${what}: control - the path drew the card`);
+    assert.equal(h.box().value, '', `${what}: the box drawn with a date the person never chose`);
+    const before = h.sent().length;
+    await h.press('needCode');
+    assert.equal(h.sent().length, before, `${what}: Code it sent a date the person never chose`);
+    assert.equal(h.status(), bulk.CARD_DATE_TEXT, `${what}: nothing said to choose or type the date first`);
+    assert.ok(h.page.active === h.box(), `${what}: the focus was not put in the box`);
+  };
+  const reading = () => readingDoc();
+  const paths = {
+    'a route': [served(A), h => empty(h, 'a route')],
+    'a poll': [reading(), async h => { h.docs.set(A, served(A)); await h.tick(60000); await empty(h, 'a poll'); }],
+    // online again and the tab shown again: the page's one reader of both (refreshIfWaiting)
+    'online again': [reading(), async h => { h.docs.set(A, served(A)); await app.refreshIfWaiting(); await settle(); await settle(); await empty(h, 'online again'); }],
+    'a hold released': [heldDoc(), async h => {
+      h.docs.set(A, served(A));  // read again by itself once the hold was released, its readings ended unsure
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      await h.press('needSkip');  // the person's Don't code it, from the held card: refused as changed, drawn anew
+      await empty(h, 'a hold released');
+    }],
+    'refused as changed': [served(A), async h => {
+      h.docs.set(A, served(A, { read: { suggested: { ...SUGGESTED, date: '2026-09-16' } } }));
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      await h.press('needAgain');
+      await empty(h, 'refused as changed');
+    }],
+    'the route back': [served(A), async h => {
+      await h.route('#documents');
+      h.docs.set(A, served(A, { read: { suggested: { ...SUGGESTED, date: '2026-09-16' } } }));
+      await h.route(`#doc/${A}`);
+      await empty(h, 'the route back');
+    }],
+  };
+  for (const [name, [first, run]] of Object.entries(paths)) {
+    await t.test(name, async st => { await withCardPage(st, first.date_read.reason === 'unsure' ? { ...first, date_read: { ...first.date_read, again: true } } : first, run); });
+  }
+});
+
+test('D799 (2): the second click of one gesture is not a choice on the card\'s four acts - Code it, Don\'t code it, Read again and a reading\'s date (event.detail > 1)', async () => {
+  for (const kind of ['code', 'skip', 'again', 'pick']) {
+    const view = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }));
+    const box = view.card().querySelector('#needDate');
+    box.value = '2026-11-14';
+    view.page.onChange({ target: box });
+    const button = view.card().querySelector(`[data-card="${kind}"]`);
+    view.page.onClick({ target: button, detail: 2 });
+    await pause();
+    assert.equal(view.reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, `${kind}: a double click's second click sent an act`);
+    assert.equal(view.card().querySelector('#needDate').value, '2026-11-14', `${kind}: a double click's second click picked a date`);
+    view.page.onClick({ target: button, detail: 1 });  // control: the click of a gesture of its own acts
+    await pause();
+    if (kind === 'pick') assert.equal(view.card().querySelector('#needDate').value, '2026-09-12', 'control: a pick');
+    else assert.equal(view.reg.calls.filter(call => call.path === bulk.DATES_URL).length, 1, `control: ${kind}`);
+  }
 });
