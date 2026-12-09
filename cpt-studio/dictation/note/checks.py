@@ -53,7 +53,8 @@ row the writer never made then has its own row - and the check over each row rea
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
 that edit); else the first set-aside entry of the writer that covers it (its reason; must-act, one by one); else a run of
-unclaimed words in one segment ("not placed in the note", N6; must-act). An undecided entry holds the sentences its Put it back would offer - the one printing the nearest printed
+unclaimed words in one segment ("not placed in the note", N6; must-act). An undecided entry holds the sentences its Put it
+back would offer - the one printing the nearest printed
 dictated word before it and the one printing the nearest after it, in transcript order - and any sentence printing one
 of its own words: an edit, a delete or a keep-as-own of a held sentence is refused (V1-D-20 point 4). No Seen (V1-D-27).
 A self-correction's or a repetition's entry offers Keep both (Put it back, into release 4.2's places) and Keep the
