@@ -62,14 +62,16 @@ class HoldRouteTests(NoteRouteCase):
                        {'op': 'delete', 'sentence': sentence}, {'op': 'keep_own', 'sentence': sentence},
                        {'op': 'delete_item', 'item': 'i4' if sentence == 's4' else 'i5'}):
                 with self.subTest(op=op):
-                    response = self.post(self.dictation, 'note', {'draft': self.draft.pk, 'op': op})
+                    response = self.post(self.dictation, 'note', {'draft': self.draft.pk,
+                                                                  'revision': self.revision(self.dictation), 'op': op})
                     self.assertEqual(response.status_code, 409)
                     self.assertEqual(self.refusal(response), 'held')
                     self.assertEqual(self.counts(), before)
 
     def test_a_sentence_held_by_two_entries_stays_held_after_one_is_decided(self):
         self.act(self.dictation, {'op': 'decide', 'start': 23, 'end': 24, 'choice': 'leave_out'})
-        response = self.post(self.dictation, 'note', {'draft': self.draft.pk, 'op': {'op': 'delete', 'sentence': 's5'}})
+        response = self.post(self.dictation, 'note', {'draft': self.draft.pk, 'revision': self.revision(self.dictation),
+                                                      'op': {'op': 'delete', 'sentence': 's5'}})
         self.assertEqual((response.status_code, self.refusal(response)), (409, 'held'))
         self.act(self.dictation, {'op': 'decide', 'start': 24, 'end': 25, 'choice': 'leave_out'})
         self.act(self.dictation, {'op': 'edit', 'sentence': 's5', 'text': 'It was removed with a cold snare.'})
@@ -109,20 +111,23 @@ class HoldRouteTests(NoteRouteCase):
                          ({'op': 'decide', 'start': 23, 'end': 24, 'choice': 'put_back'}, 'choice'),
                          ({'op': 'decide', 'start': 23, 'end': 24, 'choice': 'keep_this_one'}, 'choice'),
                          ({'op': 'decide', 'start': 22, 'end': 24, 'choice': 'leave_out'}, 'missing')):
-            response = self.post(self.dictation, 'note', {'draft': self.draft.pk, 'op': op})
+            response = self.post(self.dictation, 'note', {'draft': self.draft.pk,
+                                                          'revision': self.revision(self.dictation), 'op': op})
             self.assertEqual((response.status_code, self.refusal(response)), (409, code), op)
         self.act(self.dictation, {'op': 'decide', 'start': 23, 'end': 24, 'choice': 'leave_out'})
-        response = self.post(self.dictation, 'note', {'draft': self.draft.pk, 'op': {
-            'op': 'decide', 'start': 23, 'end': 24, 'choice': 'put_back', 'sentence': 's4'}})
+        response = self.post(self.dictation, 'note', {'draft': self.draft.pk, 'revision': self.revision(self.dictation),
+                                                      'op': {'op': 'decide', 'start': 23, 'end': 24, 'choice': 'put_back',
+                                                             'sentence': 's4'}})
         self.assertEqual((response.status_code, self.refusal(response)), (409, 'decided'))
 
     def test_only_his_own_dictation_and_only_the_draft_the_page_loaded(self):
         other_user, other = ds.reviewer(self.workspace, name_to_print='Dr Other Synthetic')
         theirs, their_draft = ns.review_dictation(other, held_answer(), TEXTS)
-        response = self.post(theirs, 'note', {'draft': their_draft.pk, 'op': {'op': 'delete', 'sentence': 's1'}})
+        response = self.post(theirs, 'note', {'draft': their_draft.pk, 'revision': 0,
+                                              'op': {'op': 'delete', 'sentence': 's1'}})
         self.assertEqual(response.status_code, 404)
-        response = self.post(self.dictation, 'note', {'draft': self.draft.pk + 1000, 'op': {'op': 'delete',
-                                                                                          'sentence': 's1'}})
+        response = self.post(self.dictation, 'note', {'draft': self.draft.pk + 1000, 'revision': self.revision(self.dictation),
+                                                      'op': {'op': 'delete', 'sentence': 's1'}})
         self.assertEqual((response.status_code, self.refusal(response)), (409, 'draft'))
         for body in ({'draft': self.draft.pk}, {'draft': str(self.draft.pk), 'op': {}},
                      {'draft': self.draft.pk, 'op': {'op': 'delete', 'sentence': 's1', 'extra': 1}}):

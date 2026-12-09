@@ -153,8 +153,10 @@ class ReplayedCheckTests(LineCheckCase):
         [item] = self.line_items(dictation)
         keep = next(choice['op'] for choice in item['choices'] if choice['choice'] == 'line_keep')
         self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': self.payload(dictation)['draft'],
+                                                                     'revision': self.revision(dictation),
                                                                      'op': dict(keep, text='Another line.')})), 'choice')
         self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': self.payload(dictation)['draft'],
+                                                                     'revision': self.revision(dictation),
                                                                      'op': {'op': 'line_check', 'state': 'checked',
                                                                             'context': '', 'lines': []}})), 'shape')
         self.act(dictation, {'op': 'line_remove', 'line': 'fact:sedation_time:'})
@@ -162,7 +164,9 @@ class ReplayedCheckTests(LineCheckCase):
         self.assertNotIn(SEDATION_LINE, payload['shown_text'])
         self.assertEqual(payload['line_check']['state'], 'none')
         self.assertTrue(any(item['kind'] == 'flag' and item['id'] == 'fact:sedation_time:' for item in payload['items']))
-        self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': payload['draft'], 'op': keep})), 'missing')
+        self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': payload['draft'],
+                                                                     'revision': payload['revision'], 'op': keep})),
+                         'missing')
         # chosen again: the same line, already checked against this note - its finding is asked again, no new check
         self.act(dictation, {'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'})
         self.assertEqual(self.payload(dictation)['line_check']['state'], 'done')

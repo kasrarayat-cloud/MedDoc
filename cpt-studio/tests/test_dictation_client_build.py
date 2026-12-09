@@ -48,7 +48,8 @@ class AStalePageOfTheBuildBeforeIsToldToReloadTests(NoteRouteCase):
             'the sign': lambda: self.client.post(f'/api/dictations/{dictation.pk}/sign', data=json.dumps(
                 {'shown_sha256': review['shown_sha256']}), **posted),
             'a note act': lambda: self.client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps(
-                {'draft': review['draft'], 'op': {'op': 'edit', 'sentence': 's1', 'text': 'Typed in a stale tab.'}}),
+                {'draft': review['draft'], 'revision': review['revision'],
+                 'op': {'op': 'edit', 'sentence': 's1', 'text': 'Typed in a stale tab.'}}),
                 **posted),
             'write it again': lambda: self.client.post(f'/api/dictations/{dictation.pk}/write-again', data=json.dumps(
                 {'template': ns.EGD['id']}), **posted),

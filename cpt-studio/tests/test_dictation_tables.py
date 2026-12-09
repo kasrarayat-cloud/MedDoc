@@ -172,7 +172,8 @@ class TheTablePrintsTests(TablePartitionMixin, TableCase):
 
     def test_the_review_of_a_table_draft_holds_to_lane_a_contract(self):
         payload = tables.TableSession().evaluation().review()
-        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'signed': False})
+        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'revision': 0,
+                        'signed': False})
         self.assertIn('row', [line['kind'] for line in payload['lines']])
         self.assertEqual(r.scan_customer().shape_problems(payload, {'ref': 'review'}, types=CONTRACT['types']), [])
 

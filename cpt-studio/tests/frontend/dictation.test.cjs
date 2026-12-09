@@ -250,7 +250,8 @@ function reset() {
     acting: 0, late: [], discarding: null, drawnNav: 0, signing: null, signingNow: false, notice: '', refused: new Map(),
     // repair 4's own fields, clean for every test (its attack's lens B: a press left over could open a box in the next one)
     lineCheck: null, editingDrawn: null, checkSaid: null, discardsOut: 0, reads: 0, drawnRead: 0, givenBack: new Set(),
-    finishingKeys: new Set(), more: null });  // lane B's A7: what is open of a screen (a page before it ignores the key)
+    finishingKeys: new Set(), more: null,  // lane B's A7: what is open of a screen (a page before it ignores the key)
+    noteActOut: null });  // D800 (2): no note act left in flight by a test before (a page before it ignores the key)
   timers.list = [];
   requests.length = 0;
   held.length = 0;
@@ -1045,7 +1046,7 @@ const REVIEW = () => {
   ];
   const shown = lines.map(each => each.text).join('\n');
   return {
-    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 7, signed: false, readable: true, reason: '',
+    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 7, revision: 4, signed: false, readable: true, reason: '',
     template: { id: 'gi.colonoscopy', version: 1, title: 'Colonoscopy', print_title: 'Colonoscopy Report' },
     identity_lines: ['Patient: ZZPATIENTZZ Synthetic', 'Date of birth: 1 Jan 1970'],
     header_lines: ['Colonoscopy Report', 'Date of service: 14 Jan 2027', 'Endoscopist: Dr Synthetic Signer'],
@@ -1175,7 +1176,7 @@ test('the page\'s digest is the standard one for any text', () => {
   for (const sample of samples) assert.equal(D.textDigest(sample), crypto.createHash('sha256').update(sample, 'utf8').digest('hex'), JSON.stringify(sample.slice(0, 20)));
 });
 
-test("every act the page sends is lane N's: {draft, op}, a choice's op exactly as the server gave it", async () => {
+test("every act the page sends is lane N's: {draft, revision, op}, a choice's op exactly as the server gave it", async () => {
   reset();
   const review = REVIEW();
   D.page.dictation = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review };
@@ -1201,23 +1202,27 @@ test("every act the page sends is lane N's: {draft, op}, a choice's op exactly a
     return JSON.parse(posts[0].body);
   };
   assert.deepEqual(await sent({ action: 'decide', entry: '12:13', choice: 'put_back', sentence: 's1' }),
-    { draft: 7, op: { op: 'decide', start: 12, end: 13, choice: 'put_back', sentence: 's1' } });
+    { draft: 7, revision: 4, op: { op: 'decide', start: 12, end: 13, choice: 'put_back', sentence: 's1' } });
   assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'leave_out' }),
-    { draft: 7, op: { op: 'decide', start: 20, end: 21, choice: 'leave_out' } });
+    { draft: 7, revision: 4, op: { op: 'decide', start: 20, end: 21, choice: 'leave_out' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' }),
-    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
+    { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'sedation_elsewhere' }),
-    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'sedation_elsewhere' } });
+    { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'sedation_elsewhere' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' }, 'From 9:02 to 9:20.'),
-    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: 'From 9:02 to 9:20.' } });
+    { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: 'From 9:02 to 9:20.' } });
   assert.deepEqual(await sent({ action: 'edit-typed', field: 'date_of_service' }, '2027-01-15'),
-    { draft: 7, op: { op: 'field', field: 'date_of_service', value: '2027-01-15' } });
+    { draft: 7, revision: 4, op: { op: 'field', field: 'date_of_service', value: '2027-01-15' } });
   Object.assign(review.not_in_note[0], { decided: true, decision: 'leave_out', choices: [], offers: [] });  // s1, s2 free
-  assert.deepEqual(await sent({ action: 'delete-sentence', sentence: 's1' }), { draft: 7, op: { op: 'delete', sentence: 's1' } });
+  assert.deepEqual(await sent({ action: 'delete-sentence', sentence: 's1' }), { draft: 7, revision: 4, op: { op: 'delete', sentence: 's1' } });
   assert.deepEqual(await sent({ action: 'edit-sentence', sentence: 's2' }, 'The polyp was taken out.'),
-    { draft: 7, op: { op: 'edit', sentence: 's2', text: 'The polyp was taken out.' } });
+    { draft: 7, revision: 4, op: { op: 'edit', sentence: 's2', text: 'The polyp was taken out.' } });
   requests.length = 0;
   review.draft = null;  // a review with no draft id: nothing is sent
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(requests.filter(request => request.method === 'POST').length, 0);
+  Object.assign(review, { draft: 7, revision: null });  // D800 (2): nor one with no revision - the server would refuse it
   click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
   await settle();
   assert.equal(requests.filter(request => request.method === 'POST').length, 0);
@@ -2020,7 +2025,7 @@ test('PAGE-1: a start that answers after its screen was left binds nothing, and 
 test('PAGE-3: an act that answers after the doctor went on draws nothing, and letting go always ends a take', async () => {
   reset();
   const noteA = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
-    review: { draft: 3, lines: [reviewLine('title', 'Colonoscopy Report')], not_in_note: [{ id: '5:6', start: 5, end: 6,
+    review: { draft: 3, revision: 1, lines: [reviewLine('title', 'Colonoscopy Report')], not_in_note: [{ id: '5:6', start: 5, end: 6,
       positions: [5], words: 'um', reason: 'filler', decision: '', choices: [{ choice: 'leave_out', label: 'Leave it out' }], offers: [] }],
     used_and_set_aside: [], items: [], fit: { misfit: false }, open_count: 1, sign_box: {} } };
   const recordingB = { id: SECOND_ID, client_key: START_KEY, state: 'recording', template: { id: 'gi.egd', version: 1 },
@@ -2318,7 +2323,7 @@ test('FID-2: the facts the writer judged from the doctor\'s words are listed wit
   click({ action: 'answer-fact', fact: 'fact:lesion_action:i1', choice: 'not_done' });
   await settle();
   const sent = requests.find(request => request.url.endsWith('/note'));
-  assert.deepEqual(JSON.parse(sent.body), { draft: 7, op: { op: 'fact', fact: 'lesion_action', item: 'i1', answer: 'not_done' } });
+  assert.deepEqual(JSON.parse(sent.body), { draft: 7, revision: 4, op: { op: 'fact', fact: 'lesion_action', item: 'i1', answer: 'not_done' } });
 });
 
 test('FID-3: a self-correction shows the kept words beside the words set aside, each with its own play', () => {
@@ -2846,7 +2851,7 @@ test('SG-3: his own one-click answer is listed with the question\'s other answer
   click({ action: 'answer-fact', fact: 'fact:sedation_time:', choice: 'not_done' });
   await settle();
   const sent = requests.find(request => request.url.endsWith('/note'));
-  assert.deepEqual(JSON.parse(sent.body), { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
+  assert.deepEqual(JSON.parse(sent.body), { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
 });
 
 // === the templates merge (laneINT2/MERGE-TEMPLATES.md): the page hunks both branches changed, held to both ===========
@@ -3721,7 +3726,7 @@ test('D609-3: a check that finds a line contradicted draws its item quoting both
   click({ action: 'answer', item: item.id, choice: 'line_remove' });
   await settle(20);
   const sent = requests.filter(request => request.url.endsWith('/note')).map(request => JSON.parse(request.body));
-  assert.deepEqual(sent, [{ draft: 7, op: { op: 'line_remove', line: 'fact:retrieval:i1' } }], 'Remove sends its own act');
+  assert.deepEqual(sent, [{ draft: 7, revision: 4, op: { op: 'line_remove', line: 'fact:retrieval:i1' } }], 'Remove sends its own act');
   D.endAll('test');
 });
 
@@ -5714,7 +5719,7 @@ const TABLE_REVIEW = () => {
       reviewChoice('keep_row', 'Keep the row', { op: 'keep_row', row: 'i4', text: ROW_LINES[1], check: 'c1' }),
       reviewChoice('delete_item', 'Delete the row', { op: 'delete_item', item: 'i4' })] };
   return {
-    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 9, signed: false, readable: true, reason: '',
+    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 9, revision: 6, signed: false, readable: true, reason: '',
     template: { id: 'vein.duplex_tables', version: 1, title: 'Venous duplex tables', print_title: 'Venous Duplex Tables Report' },
     identity_lines: lines.slice(0, 2).map(each => each.text), header_lines: lines.slice(2, 4).map(each => each.text), lines,
     transcript: [{ label: 'S4', words: [reviewWord(38, 'Mid'), reviewWord(39, 'thigh'), reviewWord(40, 'about', '40:41'),
@@ -5869,7 +5874,7 @@ test('T8: a cell\'s Edit and Delete act on its own sentence, and its open box hi
   requests.length = 0;
   click({ action: 'delete-sentence', sentence: 's7' });
   await settle();
-  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'delete', sentence: 's7' } }]);
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'delete', sentence: 's7' } }]);
   requests.length = 0;
   click({ action: 'edit-sentence', sentence: 's7' });
   await settle();
@@ -5887,7 +5892,7 @@ test('T8: a cell\'s Edit and Delete act on its own sentence, and its open box hi
   assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, 'nothing is signed');
   click({ action: 'save-line' });
   await settle();
-  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'edit', sentence: 's7', text: 'five millimeters' } }], 'Save sends the cell\'s edit');
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'edit', sentence: 's7', text: 'five millimeters' } }], 'Save sends the cell\'s edit');
   D.endAll('test');
 });
 
@@ -5925,7 +5930,7 @@ test('T8 (BP-10): a row\'s Delete - the grid\'s, or the Delete the row of the ch
   requests.length = 0;
   click({ action: 'answer', item: 'row:i4', choice: 'keep_row' });
   await settle();
-  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'keep_row', row: 'i4', text: ROW_LINES[1], check: 'c1' } }],
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'keep_row', row: 'i4', text: ROW_LINES[1], check: 'c1' } }],
     'Keep the row changes no word: sent as the server gave it');
   // nothing held: the row's Delete is lane N's delete_item of its item, from the grid and from the item alike
   const free = resolvedTable(TABLE_REVIEW());
@@ -5935,7 +5940,7 @@ test('T8 (BP-10): a row\'s Delete - the grid\'s, or the Delete the row of the ch
     requests.length = 0;
     click(dataset);
     await settle();
-    assert.deepEqual(posted(), [{ draft: 9, op: { op: 'delete_item', item: 'i4' } }], dataset.action);
+    assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'delete_item', item: 'i4' } }], dataset.action);
   }
   D.endAll('test');
 });
@@ -6321,7 +6326,7 @@ test('D792 (B1 second repair): a cell that prints nothing offers Type it - a box
   screen.find('#lineEdit')[0].attrs.value = 'with reflux.';  // what he typed (the box reads it as a browser does)
   click({ action: 'save-line' });
   await settle();
-  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'type_cell', item: 'i7', column: 'reflux', text: 'with reflux.' } }]);
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'type_cell', item: 'i7', column: 'reflux', text: 'with reflux.' } }]);
   requests.length = 0;
   click({ action: 'type-cell', item: 'i7', column: 'reflux' });
   await settle();
@@ -6481,7 +6486,7 @@ test('D796 (1): each table offers Add a row after its rows; its box - one labell
   assert.deepEqual(screen.find('#addRow input').map(input => input.attr('value')), ['Perforator at the lower calf', '', 'no reflux.']);
   click({ action: 'save-row' });
   await settle();
-  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'add_row', section: 'perforators', cells: [
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'add_row', section: 'perforators', cells: [
     { column: 'perforator', text: 'Perforator at the lower calf' }, { column: 'reflux', text: 'no reflux.' }] } }]);
   // a row with no words is not sent: the box says so and stays open
   requests.length = 0;
@@ -6517,4 +6522,137 @@ test('D796 (1): a table that prints no row offers Add a row too, after the note\
   const plain = REVIEW();
   const drawn = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: plain }, D.page);
   assert.doesNotMatch(drawn, /add-row|Add a row/);
+});
+
+// --- D800 (2), the lead's, after lane B's combined refutation (ACTS-R3-1; release 4.2's question Type it sent twice):
+// every note act made once - each act carries the revision of the review the page drew (above); the page sends none while
+// one is in flight and none on the second click of a gesture; a refusal that the note changed since is drawn and said
+const CHANGED_SINCE_TEXT = 'The note changed after this page drew it, so this change was not made. Check the note as it is drawn now, then make the change again.';
+const NOTE_ANSWER = { status: 200, body: { dictation: DICTATION_ID, draft: 7, edits: 1, decisions: 0, open: 2 } };
+const SECOND_CLICK = dataset => D.onClick({ detail: 2, target: { closest: () => ({ dataset }) } });
+// the review on the note screen, in a document whose boxes the test types into (a box, and Add a row's three)
+function onTheNote(review) {
+  reset();
+  Object.assign(D.page, { dictation: { id: DICTATION_ID, state: 'review', template: { id: review.template.id, version: 1 }, review },
+    dictationId: DICTATION_ID, screen: 'note' });
+  const box = { value: '', focus() {} };
+  const cells = [{ value: '' }, { value: '' }, { value: '' }];
+  const said = [];
+  doc = { cookie: '', querySelectorAll: () => [], querySelector: selector => (selector === '#lineEdit' ? box
+    : /^#rowCell[0-2]$/.test(selector) ? cells[Number(selector.slice(-1))]
+      : selector === '#noteError' ? { set textContent(value) { said.push(value); }, set hidden(value) {} } : null) };
+  return { box, cells, said };
+}
+
+test('D800 (2): while an act is in flight the page sends no other - the same press again, Enter again, another act, any path - and once its answer is drawn his next press acts', async () => {
+  onTheNote(REVIEW());
+  respond = (url, init) => (init.method === 'POST' ? { hold: true } : { status: 200, body: D.page.dictation });
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(posted().length, 1);
+  assert.equal(D.page.acting, 1, 'one act in flight');
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });  // the same press again (a key's click: detail 0)
+  D.onClick({ detail: 0, target: { closest: () => ({ dataset: { action: 'decide', entry: '12:13', choice: 'leave_out' } }) } });
+  D.noteAct({ op: 'delete', sentence: 's1' });  // an act by any path
+  await settle();
+  assert.equal(posted().length, 1, 'nothing more is sent while the first is out');
+  respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { hold: true });  // its own read of the note: slow
+  held.shift().release(NOTE_ANSWER);
+  await settle(30);
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });  // answered, not yet drawn
+  await settle();
+  assert.equal(posted().length, 1, 'nor between its answer and its drawing');
+  held.shift().release({ status: 200, body: D.page.dictation });
+  await settle(30);
+  assert.equal(D.page.acting, 0, 'its answer drawn');
+  requests.length = 0;
+  respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle(30);
+  assert.equal(posted().length, 1, 'his next press, on the note drawn again, acts');
+  D.endAll('test');
+});
+
+test('D800 (2): the second click of one gesture is no act - for every act the note screen offers, its click with detail 2 sends nothing and opens no box, and its first click acts', async () => {
+  const prose = () => {
+    const review = REVIEW();
+    Object.assign(review.not_in_note[0], { decided: true, decision: 'leave_out', choices: [], offers: [] });  // s1, s2 free
+    review.facts = [{ id: 'fact:sedation_time:', fact: 'sedation_time', item: '', label: 'Sedation time',
+      question: 'Start and stop time of sedation?', state: 'open', reason: 'not_dictated', words: '', missing: '',
+      choices: ['typed', 'not_done'], elsewhere_choice: '', elsewhere_line: '' }];
+    return review;
+  };
+  const immediate = [
+    [prose, { action: 'decide', entry: '20:21', choice: 'leave_out' }],
+    [prose, { action: 'decide', entry: '20:21', choice: 'put_back', sentence: 's2' }],
+    [prose, { action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' }],
+    [prose, { action: 'answer-fact', fact: 'fact:sedation_time:', choice: 'not_done' }],
+    [prose, { action: 'delete-sentence', sentence: 's1' }],
+    [() => resolvedTable(TABLE_REVIEW()), { action: 'delete-row', item: 'i4' }],
+    [TABLE_REVIEW, { action: 'answer', item: 'row:i4', choice: 'keep_row' }],
+  ];
+  for (const [made, dataset] of immediate) {
+    onTheNote(made());
+    respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+    SECOND_CLICK(dataset);
+    await settle(20);
+    assert.deepEqual(posted(), [], `${JSON.stringify(dataset)}: its second click sends nothing`);
+    click(dataset);
+    await settle(30);
+    assert.equal(posted().length, 1, `${JSON.stringify(dataset)}: its first click acts`);
+  }
+  const boxes = [  // each opens a box whose Save sends the act
+    [prose, { action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' }, 'save-line'],
+    [prose, { action: 'answer-fact', fact: 'fact:sedation_time:', choice: 'typed', text: '1' }, 'save-line'],
+    [prose, { action: 'edit-sentence', sentence: 's2' }, 'save-line'],
+    [prose, { action: 'edit-typed', field: 'date_of_service' }, 'save-line'],
+    [() => resolvedTable(TABLE_REVIEW()), { action: 'type-cell', item: 'i7', column: 'reflux' }, 'save-line'],
+    [() => withColumns(resolvedTable(TABLE_REVIEW())), { action: 'add-row', section: 'perforators' }, 'save-row'],
+  ];
+  for (const [made, dataset, save] of boxes) {
+    const { box, cells } = onTheNote(made());
+    respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+    SECOND_CLICK(dataset);
+    await settle(20);
+    assert.equal(D.page.editing, null, `${dataset.action}: its second click opens no box`);
+    click(dataset);
+    await settle(20);
+    assert.notEqual(D.page.editing, null, `${dataset.action}: its first click opens the box`);
+    box.value = dataset.action === 'edit-typed' ? '2027-01-15' : 'Synthetic words typed once.';
+    cells[0].value = 'Perforator at the ankle';
+    SECOND_CLICK({ action: save });
+    await settle(20);
+    assert.deepEqual(posted(), [], `${dataset.action}: the second click on ${save} sends nothing`);
+    click({ action: save });
+    await settle(30);
+    assert.equal(posted().length, 1, `${dataset.action}: the first click on ${save} acts`);
+  }
+  D.endAll('test');
+});
+
+test('D800 (2): an act refused because the note changed since the page drew it - another tab\'s act, or the check\'s result - draws the note as the server now holds it and says so, his box kept open with his words', async () => {
+  const note = CONTRACT.routes.find(item => item.name === 'note');
+  assert.ok(note.refused.includes(CHANGED_SINCE_TEXT), 'the sentence is the contract\'s');
+  const later = REVIEW();
+  later.revision = 5;  // the note as the server holds it now
+  const { box, said } = onTheNote(REVIEW());
+  let reads = 0;
+  respond = (url, init) => {
+    if (init.method === 'POST') return { status: 409, body: { error: CHANGED_SINCE_TEXT, details: { refusal: 'changed' } } };
+    reads += 1;
+    return { status: 200, body: { ...D.page.dictation, review: later } };
+  };
+  Object.assign(D.page.dictation.review.not_in_note[0], { decided: true, decision: 'leave_out', choices: [], offers: [] });
+  click({ action: 'edit-sentence', sentence: 's2' });
+  await settle();
+  box.value = 'The polyp was taken out, typed in this tab.';
+  click({ action: 'save-line' });
+  await settle(30);
+  assert.equal(posted().length, 1);
+  assert.ok(reads >= 1, 'the note is read again');
+  assert.equal(D.page.dictation.review.revision, 5, 'and drawn as the server holds it now');
+  assert.ok(said.includes(CHANGED_SINCE_TEXT), 'and it says so');
+  assert.notEqual(D.page.editing, null, 'his box stays open');
+  assert.equal(box.value, 'The polyp was taken out, typed in this tab.', 'with his words in it');
+  D.endAll('test');
 });

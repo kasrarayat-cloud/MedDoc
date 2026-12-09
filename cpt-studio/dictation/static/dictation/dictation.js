@@ -2241,6 +2241,7 @@ const page = {
   leaving: false, outdated: false, poll: 0, editing: null, ask: null, startKey: '', starting: null, editingName: false,
   printName: '', chosen: '', plays: 0, onCap: null, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
   acting: 0, late: [], drawnNav: 0, signing: null, discarding: null,
+  noteActOut: null,  // D800 (2): the one note act in flight, from its press until its answer is drawn (noteAct)
   signingNow: new Set(), notice: '', refused: new Map(),  // the notes whose Sign answers; a loss to say; refused ones
   reads: 0, finishingKeys: new Set(),  // R3AP-2: the latest detail read; R3AP-5: the dictations whose Finish is out
   lineCheck: null,  // D609: the check his Sign asked for ({nav, id, draft, pressed}): its end opens the Sign box
@@ -2337,6 +2338,7 @@ function endAll(reason, { pauses = true } = {}) {
   }
   page.form = null;
   page.acting = 0;
+  page.noteActOut = null;
   page.signing = null;
   page.discarding = null;
   dropPlayer();
@@ -2473,6 +2475,7 @@ function leaveScreen() {
   page.editing = null;
   page.ask = null;
   page.acting = 0;  // an act of the screen left holds no Sign of the next one
+  page.noteActOut = null;  // nor any act of it (D800 (2): the server refuses one made on a drawing it moved past)
   // a box asked on the screen being left closes: its Sign or its Discard would act on whatever is drawn next (PA-8)
   closeActs();
   quietRecorder('left-screen');
@@ -3452,14 +3455,18 @@ function showNote(detail) {
     && !discardOut(detail.id) && textDigest(drawnNote(detail.review) ?? '') === asked.pressed) signNote();
 }
 
-// One act of the doctor's on the draft the page drew, as lane N's note route takes it: {draft, op} (the draft's id
-// from the review payload, so an act on a draft replaced in another tab is refused rather than applied to the new one).
+// One act of the doctor's on the draft the page drew, as lane N's note route takes it: {draft, revision, op} (the draft's
+// id from the review payload, so an act on a draft replaced in another tab is refused rather than applied to the new
+// one; and the review's revision, so one made against a drawing the draft has since moved past is refused too - the
+// lead's D800 (2): one act pressed twice lands once). The page sends no act while one is in flight - from its press until
+// its answer is drawn (`acting`) - and none on the second click of a gesture (onClick).
 async function noteAct(op, { fromBox = false } = {}) {
   const id = page.dictationId;
   const box = page.editing;  // the box open when this act was sent
   const draft = page.dictation?.review?.draft;
+  const revision = page.dictation?.review?.revision;
   const nav = page.nav;
-  if (!id || !Number.isSafeInteger(draft)) return;
+  if (!id || !Number.isSafeInteger(draft) || !Number.isSafeInteger(revision)) return;
   if (signingNote(id)) {  // SIGN2-2, SIGN3-1: nothing of this note is sent while its Sign answers, and that is said
     showError(ERROR_BOXES[page.screen] || 'noteError', SIGNING_TEXT);
     return;
@@ -3468,6 +3475,9 @@ async function noteAct(op, { fromBox = false } = {}) {
     showError('noteError', checkWords(page.dictation?.review, CHECKING_TEXT));
     return;
   }
+  if (page.noteActOut) return;  // D800 (2): a note act in flight - from its press until its answer is drawn - no second
+  const out = {};
+  page.noteActOut = out;
   // an act in flight: Sign waits for its answer AND its redraw (ID-1, PAGE-2; SG-1: a box still drawn meanwhile - its
   // Cancel redraws the note as it was - never offers Sign over a note the server has already changed)
   page.acting += 1;
@@ -3476,7 +3486,7 @@ async function noteAct(op, { fromBox = false } = {}) {
   let refused = null;
   try {
     try {
-      await api(`${API}/${id}/note`, { method: 'POST', json: { draft, op } });
+      await api(`${API}/${id}/note`, { method: 'POST', json: { draft, revision, op } });
     } catch (error) {
       refused = error;
     }
@@ -3488,6 +3498,7 @@ async function noteAct(op, { fromBox = false } = {}) {
     page.ask = null;
     await openDictation(id);
   } finally {
+    if (page.noteActOut === out) page.noteActOut = null;
     if (page.nav === nav) {
       page.acting = Math.max(0, page.acting - 1);
       offerSign();
@@ -3915,6 +3926,11 @@ const ANY_TIME_ACTS = new Set(['new', 'list', 'open', 'discard-go', 'discard-can
 // listening to his dictation, and the idle warning's own buttons. Every other click cancels the pending Sign.
 const KEEPS_SIGN = new Set(['sign', 'sign-go', 'sign-cancel', 'play-all', 'hear', 'play-entry', 'play-kept',
   'stay-signed-in', 'idle-close']);
+// D800 (2): the clicks of the note's acts and their boxes - each sends lane N's act, or opens or closes the box whose Save
+// sends one; the second (or third) click of one gesture - a double click - is no choice of its own on any of them (as
+// app.js's exports and billing.js hold it), so it acts on nothing and opens or closes nothing
+const NOTE_CLICKS = new Set(['decide', 'answer', 'answer-fact', 'edit-sentence', 'delete-sentence', 'type-cell', 'add-row',
+  'save-row', 'delete-row', 'edit-typed', 'save-line', 'cancel-line', 'cancel-ask']);
 
 function onClick(event) {
   const button = event.target?.closest?.('[data-action]');
@@ -3930,6 +3946,7 @@ function onClick(event) {
     return;
   }
   if (!ANY_TIME_ACTS.has(action) && page.drawnNav !== page.nav) return;  // a screen being left acts on nothing (PA-1)
+  if ((event.detail || 0) > 1 && NOTE_CLICKS.has(action)) return;  // D800 (2): a gesture's second click is no act
   // D619 (3), the lead's decision after round 4 (R4B-PG-1, R4B-PG-2, R4B-PG-8): any act of his after his Sign press -
   // Discard pressed (answered or refused, or its box kept), an edit, an answer, leaving - cancels that press: the
   // check's end then opens no Sign box (Sign is pressed again). Listening, and the Sign box's own buttons, do not.

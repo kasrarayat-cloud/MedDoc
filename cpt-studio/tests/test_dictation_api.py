@@ -782,7 +782,8 @@ class RowItemContractTests(SimpleTestCase):
         session = principles.row_session()
         evaluation = principles.rows_checked(session, {'i4': 'Mid thigh five millimeters no reflux.'})
         payload = evaluation.review()
-        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'signed': False})
+        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'revision': 0,
+                        'signed': False})
         [item] = [item for item in payload['items'] if item['kind'] == 'row']
         self.assertEqual(shape_problems(payload, {'ref': 'review'}), [])
         self.assertEqual([choice['choice'] for choice in item['choices']], [checks.KEEP_ROW, 'delete_item'])
@@ -827,7 +828,8 @@ class TableGridContractTests(SimpleTestCase):
                          ('Diameter: five', '; '))
         # a table draft's review: every key the contract lists for it, and nothing else - its row lines and their cells
         payload = tables.TableSession().evaluation().review()
-        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'signed': False})
+        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'revision': 0,
+                        'signed': False})
         self.assertEqual(shape_problems(payload, {'ref': 'review'}), [])
         rows = [line for line in payload['lines'] if line['kind'] == 'row']
         self.assertEqual(len(rows), 3)

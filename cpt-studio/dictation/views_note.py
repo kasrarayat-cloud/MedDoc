@@ -6,7 +6,10 @@ api_view answers errors as JSON sentences. Each view names only the doctor's own
 viewer's or another practice's id answers the same 404 as a missing one: DS-D-36), locks it, and answers ids, states,
 counts and sha256 values only (DS-D-41).
 
-- note_edit: POST /api/dictations/<id>/note {draft, op}. One act of the doctor's on the draft the page loaded: an edit
+- note_edit: POST /api/dictations/<id>/note {draft, revision, op}. One act of the doctor's on the draft the page loaded,
+  as the page drew it - the review's `revision` (the lead's D800 (2), after lane B's combined refutation, ACTS-R3-1):
+  an act made against a draft whose log has changed since (his other act, another tab's, a check result the dictation
+  loop appended) is refused 409 `changed`, appending nothing, so one act pressed twice lands once: an edit
   (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
   keep_row, his Keep the row of the check's finding of that row's exact text - Delete the row is delete_item, and an Edit
   or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty cell of a row; D796's
@@ -72,6 +75,10 @@ _SHA256 = re.compile(r'[0-9a-f]{64}')
 NOTE_NOT_WRITTEN = checks.REFUSALS['unreadable']  # V1-D-9, verbatim
 NOT_NOW = 'This note cannot be changed now. Reload the page.'
 CHANGED = 'The note changed since this page loaded. Reload the page and check it again.'
+# D800 (2): an act made against the note as it was drawn before another act or a check result changed it - the page then
+# draws the note as it now stands (it reads it again after every act) and says this
+CHANGED_SINCE = ('The note changed after this page drew it, so this change was not made. Check the note as it is drawn '
+                 'now, then make the change again.')
 OPEN_ITEMS = 'Something in the note still needs your choice before you sign. Reload the page to see it.'
 NAME_TO_PRINT = 'Set the name to print on your notes before you sign.'
 ATTESTATION = 'This dictation has no synthetic-data confirmation of yours, so it cannot be signed.'
@@ -152,7 +159,8 @@ def note_edit(request, dictation_id):
     """The doctor's edits and resolutions of the current draft, appended; answers ids and counts only."""
     _probe_recorded(request, dictation_id, 'note')
     data = house_api._payload(request)
-    if set(data) != {'draft', 'op'} or type(data['draft']) is not int or not isinstance(data['op'], dict):
+    if set(data) != {'draft', 'revision', 'op'} or type(data['draft']) is not int or type(data['revision']) is not int \
+            or not isinstance(data['op'], dict):
         raise _shape_error()
     membership = request.dictation_membership
     with transaction.atomic():
@@ -162,6 +170,8 @@ def note_edit(request, dictation_id):
         loaded = compose.load(dictation)
         if loaded is None or loaded.draft.pk != data['draft']:
             raise house_api.ApiError(409, CHANGED, refusal='draft')
+        if loaded.revision != data['revision']:  # D800 (2): made against a drawing the draft has moved past
+            raise house_api.ApiError(409, CHANGED_SINCE, refusal='changed')
         try:
             kind, stored = checks.validate_op(loaded.evaluation, data['op'])
         except checks.OpRefused as refused:

@@ -75,6 +75,7 @@ class ComposeTests(NoteRouteCase):
         for field, value in (('date_of_birth', '1971-2-3'), ('date_of_birth', '1971-02-30'), ('insurance', 'gold'),
                              ('patient', ''), ('patient', 'ZZ\u202ePATIENT'), ('place_of_service', 'x' * 201)):
             response = self.post(self.dictation, 'note', {'draft': self.draft.pk,
+                                                          'revision': self.revision(self.dictation),
                                                           'op': {'op': 'field', 'field': field, 'value': value}})
             self.assertEqual((response.status_code, self.refusal(response)), (409, 'field'), (field, value))
 
@@ -103,7 +104,7 @@ class ComposeTests(NoteRouteCase):
     def test_the_review_payload_lane_p_draws(self):
         payload = self.payload(self.dictation)
         self.assertEqual(set(payload), {
-            'schema', 'dictation', 'draft', 'signed', 'readable', 'reason', 'template', 'identity_lines',
+            'schema', 'dictation', 'draft', 'revision', 'signed', 'readable', 'reason', 'template', 'identity_lines',
             'header_lines', 'lines', 'items', 'sections', 'transcript', 'not_in_note', 'not_in_note_count',
             'used_and_set_aside', 'facts', 'fit', 'open', 'open_count', 'line_check', 'can_sign', 'shown_text',
             'shown_sha256',
@@ -145,7 +146,8 @@ class ComposeTests(NoteRouteCase):
         payload = self.payload(self.dictation)
         self.assertEqual((payload['readable'], payload['refusal'], payload['can_sign']),
                          (False, 'The note could not be written from this dictation. Try again, or discard it.', False))
-        response = self.post(self.dictation, 'note', {'draft': self.draft.pk, 'op': {'op': 'delete', 'sentence': 's1'}})
+        response = self.post(self.dictation, 'note', {'draft': self.draft.pk, 'revision': payload['revision'],
+                                                      'op': {'op': 'delete', 'sentence': 's1'}})
         self.assertEqual((response.status_code, self.refusal(response)), (409, 'unreadable'))
 
 
@@ -245,10 +247,10 @@ BY_HAND_ASIDE_SHA256 = '7647e713214882129f4ce1b66a94943f79644a8e6a7aae44f9a1157d
 
 
 def review_rest_sha256(payload) -> str:
-    """The sha256 of a review payload's canonical JSON less its ids (dictation, draft) and lane B's B2 keys (note_type,
-    and the Sign box's note_type and printed_as): what a dictation chosen by hand draws, which B2 leaves exactly as it
-    was."""
-    rest = {key: value for key, value in payload.items() if key not in ('dictation', 'draft', 'note_type')}
+    """The sha256 of a review payload's canonical JSON less its ids (dictation, draft, and since the lead's D800 (2) the
+    revision of the draft's log) and lane B's B2 keys (note_type, and the Sign box's note_type and printed_as): what a
+    dictation chosen by hand draws, which B2 leaves exactly as it was."""
+    rest = {key: value for key, value in payload.items() if key not in ('dictation', 'draft', 'revision', 'note_type')}
     if isinstance(rest.get('sign_box'), dict):
         rest['sign_box'] = {key: value for key, value in rest['sign_box'].items()
                             if key not in ('note_type', 'printed_as')}
@@ -413,12 +415,13 @@ class NoteTypeTests(NoteRouteCase):
                 self.assertEqual(payload['note_type'], {'title': 'Colonoscopy', 'print_title': 'Colonoscopy Report',
                                                         'choose_mode': 'doctor', 'chosen_by': 'doctor'})
                 self.assertEqual((payload['sign_box']['note_type'], payload['sign_box']['printed_as']), ('', ''))
-        # an unreadable draft's review and a signed note's are as they were: no key of B2's
+        # an unreadable draft's review and a signed note's are as they were: no key of B2's (an unreadable draft's names
+        # its draft's revision beside its draft since the lead's D800 (2): the contract's review_unreadable)
         broken = schema.read_answer(json.dumps(ns.clean_answer()))
         broken['sections'][0]['section'] = 'organs'
         dm.NoteDraft.objects.filter(dictation=clean).update(answer=broken)
-        self.assertEqual(set(self.payload(clean)), {'schema', 'dictation', 'draft', 'signed', 'readable', 'reason',
-                                                    'refusal', 'open_count', 'can_sign'})
+        self.assertEqual(set(self.payload(clean)), {'schema', 'dictation', 'draft', 'revision', 'signed', 'readable',
+                                                    'reason', 'refusal', 'open_count', 'can_sign'})
         signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
         self.assertEqual(set(compose.review_payload(signed)), {'schema', 'dictation', 'signed', 'signature'})
 

@@ -323,9 +323,13 @@ def make_route_case():
         def payload(self, dictation):
             return compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
 
+        def revision(self, dictation):
+            """The review's revision, as the page reads it and sends it back with each act (the lead's D800 (2))."""
+            return self.payload(dictation)['revision']
+
         def act(self, dictation, op, *, status=200):
-            draft = self.payload(dictation)['draft']
-            response = self.post(dictation, 'note', {'draft': draft, 'op': op})
+            payload = self.payload(dictation)
+            response = self.post(dictation, 'note', {'draft': payload['draft'], 'revision': payload['revision'], 'op': op})
             self.assertEqual(response.status_code, status, response.content)
             return response.json()
 

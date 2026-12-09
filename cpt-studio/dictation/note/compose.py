@@ -19,7 +19,10 @@ V1-D-20, V1-D-21, V1-D-26).
   Sign request carries back as {shown_sha256}: DICT-R-5), with the ids the page's acts name; `items`, every must-act
   item but the list's entries and the fit, each choice with the exact act it sends; the list unfolded, each entry with
   its positions, reason, choices and the sentences its Put it back offers; the held sentences; every flag and gap; the
-  fit mark and its sentence; the identity and header lines as they print; the Sign box's three values. Lane B's B2
+  fit mark and its sentence; the identity and header lines as they print; the Sign box's three values; and the
+  review's `revision` (the lead's D800 (2), after lane B's combined refutation, ACTS-R3-1): the number of acts its
+  draft's log holds - his edits and decisions and the dictation loop's check results, each row append-only - which every
+  act the page sends carries back, so the note route refuses an act made against a draft that has changed since. Lane B's B2
   (Auto mode, the lead's D777; BUILD-PLAN 4.4): the note type it is written in and how it was chosen (`note_type`:
   title - the picker's - print_title, choose_mode, chosen_by - chosen_by(), read from the records), and the Sign box's
   fourth and fifth, the type of an Auto pick by its picker title and its printed title when that differs (B2's repair
@@ -56,6 +59,7 @@ class Loaded:
     evaluation: checks.Evaluation
     print_name: object      # the PrintName row in force, or None
     membership: object
+    revision: int = 0       # D800 (2): the acts the draft's log held when it was read (acts_of: edits and decisions)
 
 
 def live_draft(dictation):
@@ -136,9 +140,10 @@ def load(dictation, *, draft=None):
     checking = dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_LINES,
                                               state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING),
                                               params__draft=draft.pk).exists()
+    acts = acts_of(draft)
     evaluation = checks.evaluate(
         template_record(draft.template_id, draft.template_version), draft.answer, transcript.segments,
-        acts=acts_of(draft), typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
+        acts=acts, typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
         username=author.get_username() if author is not None else '',
         other_templates=other_templates(draft.template_id, access.specialties(workspace)), practice_name=workspace.name,
         checking=checking)
@@ -146,7 +151,7 @@ def load(dictation, *, draft=None):
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
     elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author):
         evaluation.note_too_long()  # LOSS-2: told before Sign, never a refusal at it
-    return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership)
+    return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership, revision=len(acts))
 
 
 def _over_cap(dictation, draft, evaluation, name_row, author) -> bool:
@@ -214,5 +219,5 @@ def review_payload(dictation):
     payload = loaded.evaluation.review(choose_mode=dictation.choose_mode,
                                        chosen_by=chosen_by(dictation, loaded.draft.template_id))
     payload.update({'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'draft': loaded.draft.pk,
-                    'signed': False})
+                    'revision': loaded.revision, 'signed': False})
     return payload

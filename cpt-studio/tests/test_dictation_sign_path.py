@@ -265,8 +265,8 @@ class SignPathTests(TestCase):
             request = self.click(detail, dataset, typed)
             self.assertEqual((request['method'], request['url']), ('POST', f'/api/dictations/{dictation.pk}/note'))
             body = json.loads(request['body'])
-            self.assertEqual(set(body), {'draft', 'op'})
-            self.assertEqual(body['draft'], detail['review']['draft'])
+            self.assertEqual(set(body), {'draft', 'revision', 'op'})  # the lead's D800 (2): the review's revision too
+            self.assertEqual((body['draft'], body['revision']), (detail['review']['draft'], detail['review']['revision']))
             response = self.send(request)
             self.assertEqual(response.status_code, 200, (dataset, request['body'], response.content[:400]))
             self.assertEqual(r.scan_customer().shape_problems(response.json(), {'keys': self.route('note')['answer']['keys']},

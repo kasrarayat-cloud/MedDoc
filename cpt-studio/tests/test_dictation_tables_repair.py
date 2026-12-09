@@ -613,7 +613,8 @@ class TheContractNamesTypeItTests(SimpleTestCase):
             self.assertNotIn(gone, named)
         work = table_session([ROW_1_CELLS])
         payload = work.evaluation().review()
-        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'signed': False})
+        payload.update({'schema': 'dictation-review@1', 'dictation': 'synthetic', 'draft': 1, 'revision': 0,
+                        'signed': False})
         self.assertEqual(shape_problems(payload, {'ref': 'review'}), [])
 
     def test_a_found_contradiction_of_a_fixed_line_stays_open_through_a_type_it(self):

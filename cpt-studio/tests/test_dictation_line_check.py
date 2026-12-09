@@ -231,7 +231,8 @@ class LineCheckWalkTests(template_sign.TemplateSignTests):
         keep = next(choice for choice in item['choices'] if choice['choice'] == 'line_keep')
         stale = dict(keep['op'], check=keep['op']['check'] - 1)
         refused = self.client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps(
-            {'draft': detail['review']['draft'], 'op': stale}), content_type='application/json',
+            {'draft': detail['review']['draft'], 'revision': detail['review']['revision'], 'op': stale}),
+            content_type='application/json',
             HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
         self.assertRefused(refused, 409, 'choice')
         detail = self.answer_item(dictation, detail, item, 'line_keep')
@@ -391,9 +392,14 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
         return self.client.post(f'/api/dictations/{dictation.pk}/{route}', data=json.dumps(body),
                                 content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
 
-    def act(self, dictation, op):
+    def note_body(self, dictation, op):
+        """The page's body for ``op`` (the lead's D800 (2)): the review's draft and revision, as the page reads them."""
         from dictation.note import compose
-        response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+        review = compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
+        return {'draft': review['draft'], 'revision': review['revision'], 'op': op}
+
+    def act(self, dictation, op):
+        response = self.post(dictation, 'note', self.note_body(dictation, op))
         self.assertEqual(response.status_code, 200, (op, response.content[:300]))
 
     def findings(self, dictation):
@@ -421,7 +427,7 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
         self.act(dictation, {'op': 'delete', 'sentence': c1})
         self.assertEqual(self.checked(dictation)['line_check']['state'], 'done')
         for op in ({'op': 'move', 'sentence': b1, 'item': c}, {'op': 'move', 'sentence': a1, 'item': b}):
-            response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+            response = self.post(dictation, 'note', self.note_body(dictation, op))
             self.assertEqual((response.status_code, response.json()['details']['refusal']), (409, 'shape'))
         self.assertEqual(self.findings(dictation), [(a, [a1]), (b, [b1]), (c, [])], 'nothing moved')
         self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done')
@@ -432,7 +438,7 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
         (a, [a1]), (b, _), _ = self.findings(dictation)
         before = dm.NoteEdit.objects.filter(draft__dictation=dictation).count()
         for op in ({'op': 'move', 'sentence': a1, 'item': b}, {'op': 'move', 'sentence': a1, 'section': 'ebl'}):
-            response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+            response = self.post(dictation, 'note', self.note_body(dictation, op))
             self.assertEqual(response.status_code, 409, response.content[:300])
             self.assertEqual(response.json()['details']['refusal'], 'shape')
         self.assertEqual(dm.NoteEdit.objects.filter(draft__dictation=dictation).count(), before, 'no edit written')

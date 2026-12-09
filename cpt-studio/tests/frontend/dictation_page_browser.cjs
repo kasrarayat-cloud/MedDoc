@@ -510,7 +510,120 @@ const scenarios = {
     return { focus, labels, status, tables, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
       posts: postsSeen(log) };
   },
+
+  // D800 (2), the lead's, after lane B's combined refutation (ACTS-R3-1): each act pressed twice, every way a press can
+  // come twice - a double click, Enter twice on the focused button, two taps, and a second press during a slow round trip
+  // (every POST /note held 600 ms at Playwright's route layer, the second press 250 ms after the first) - each run's POSTs
+  // as the server answered them, the acts the server holds before and after (asked), what the page said, and every click
+  // the page received (its action, detail and time)
+  async twice(tab, log) {
+    await openNote(tab);
+    await clicksSeen(tab);
+    const runs = [];
+    for (const run of INPUT.runs) {
+      const before = posts(log, '/note').length;
+      const { acts } = await ask({ ask: 'acts', id: INPUT.id });
+      if (run.opener) {
+        await tab.click(run.opener);
+        for (const [selector, value] of Object.entries(run.fill || {})) await tab.fill(selector, value);
+      }
+      await pressTwice(tab, run.gesture, run.press);
+      await quiet(tab, log);
+      const after = await ask({ ask: 'acts', id: INPUT.id });
+      runs.push({ name: run.name, gesture: run.gesture, posts: posts(log, '/note').slice(before).map(entry => entry.status),
+        acts: after.acts - acts, said: await boxes(tab), clicks: await tab.evaluate(() => window.__d800clicks.splice(0)) });
+    }
+    return { runs, tables: await tab.$$eval('#noteLines table', elements => elements.map(table => [...table.querySelectorAll('tbody tr')]
+      .map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)))),
+    lines: await tab.$$eval('#noteLines .line-text', spans => spans.map(span => span.textContent)) };
+  },
+
+  // D800 (2): two tabs drew the same note; the first acts; the second, still showing the note as it was, saves an edit -
+  // refused `changed`, the note drawn again as the server holds it and said, his box kept with his words - then saves again
+  async stale(tab, log) {
+    await openNote(tab);
+    const other = await tab.context().newPage();
+    const seen = [];
+    other.on('response', response => { if (response.request().method() === 'POST' && response.url().endsWith('/note')) seen.push(response.status()); });
+    await other.goto(`${base}/dictation/#d/${INPUT.id}`);
+    await other.waitForSelector('#noteTitle', { timeout: WAIT_MS });
+    await other.click(`[data-action="edit-sentence"][data-sentence="${INPUT.edit}"]`);
+    await other.fill('#lineEdit', INPUT.typed);
+    const first = tab.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await tab.click(`[data-action="delete-sentence"][data-sentence="${INPUT.deleted}"]`);
+    const firstStatus = (await first).status();
+    await quiet(tab, log);
+    const { acts } = await ask({ ask: 'acts', id: INPUT.id });
+    const refused = other.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await other.click('[data-action="save-line"]');
+    const refusedStatus = (await refused).status();
+    await other.waitForFunction(text => document.querySelector('#noteError')?.textContent === text, INPUT.changed, { timeout: WAIT_MS });
+    await other.waitForTimeout(500);
+    const redrawn = { said: await other.$eval('#noteError', element => element.textContent),
+      box: await other.$eval('#lineEdit', element => element.value).catch(() => null),
+      deleted_still_drawn: await other.$$eval(`[data-sentence="${INPUT.deleted}"]`, elements => elements.length) };
+    const afterRefusal = await ask({ ask: 'acts', id: INPUT.id });
+    const saved = other.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await other.click('[data-action="save-line"]');
+    const savedStatus = (await saved).status();
+    await other.waitForFunction(() => !document.querySelector('#lineEdit'), null, { timeout: WAIT_MS });
+    const end = await ask({ ask: 'acts', id: INPUT.id });
+    return { first: firstStatus, refused: refusedStatus, saved: savedStatus, statuses: seen, redrawn,
+      acts_after_refusal: afterRefusal.acts - acts, acts_after_save: end.acts - acts,
+      lines: await other.$$eval('#noteLines .line-text', spans => spans.map(span => span.textContent)) };
+  },
 };
+
+// D800 (2): every click the page receives, in the capture phase - its action, its detail, and when
+async function clicksSeen(tab) {
+  await tab.evaluate(() => {
+    window.__d800clicks = [];
+    document.addEventListener('click', event => {
+      const button = event.target?.closest?.('[data-action]');
+      window.__d800clicks.push(`${button?.dataset?.action || event.target?.tagName}:${event.detail}:${Math.round(performance.now())}`);
+    }, true);
+  });
+}
+// one press made twice, each way it can come twice (see the twice scenario)
+async function pressTwice(tab, gesture, selector) {
+  if (gesture === 'double') {
+    await tab.dblclick(selector);
+  } else if (gesture === 'enter') {
+    await tab.focus(selector);
+    await tab.keyboard.press('Enter');
+    await tab.keyboard.press('Enter');
+  } else if (gesture === 'taps') {
+    await tab.tap(selector);
+    await tab.tap(selector, { timeout: 1500 }).catch(() => {});
+  } else if (gesture === 'slow') {
+    await tab.route('**/api/dictations/*/note', async route => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      await route.continue();
+    });
+    await tab.click(selector);
+    await tab.waitForTimeout(250);
+    await tab.click(selector, { timeout: 1500 }).catch(() => {});
+    await tab.waitForTimeout(800);
+    await tab.unroute('**/api/dictations/*/note');
+  } else {
+    throw new Error(`no such gesture: ${gesture}`);
+  }
+}
+// every request of the page answered, and nothing more asked for 700 ms
+async function quiet(tab, log) {
+  const t0 = Date.now();
+  let since = Date.now();
+  let count = log.length;
+  while (Date.now() - t0 < WAIT_MS) {
+    if (log.length !== count || log.some(entry => entry.status === null)) {
+      count = log.length;
+      since = Date.now();
+    } else if (Date.now() - since > 700) {
+      return;
+    }
+    await tab.waitForTimeout(50);
+  }
+}
 
 async function openNote(tab) {
   await tab.goto(`${base}/dictation/#d/${INPUT.id}`);
@@ -569,7 +682,7 @@ async function main() {
   const errors = [];
   const log = [];
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, hasTouch: Boolean(INPUT.touch) });
     const tab = await context.newPage();
     tab.on('pageerror', error => errors.push(String(error)));
     tab.on('request', request => {
