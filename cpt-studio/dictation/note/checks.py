@@ -76,8 +76,11 @@ other's part, one item): it names the row and the cell, quotes the dictation fro
 each value was said (with which row, outside any row, after words the note prints elsewhere, or only where the note
 already prints it), what prints now, what Keep the row would print and what Delete the row takes out; its answers are
 Keep the row (KEEP_STRETCH: his override, tied to the row's exact line and positions - any change reopens it - its
-cells' words claimed where they were said; not offered when a word of it prints elsewhere), Type a cell (typed, never
-matched), Delete a cell (its words stay on the list where they were said) and Delete the row; no answer pre-selected.
+cells' words claimed where they were said, a copy said in the row's own part before any other, so it never takes an
+identical copy said for another row off the list; not offered when a word of it prints elsewhere), Type a cell (typed,
+never matched), Delete a cell (its words stay on the list where they were said) and Delete the row; no answer
+pre-selected. A row the chain does not hold was said in its own part, which its item quotes; its item says where a word
+of it was said only when that is elsewhere.
 Typed cells, typed rows (Add a row) and a row his Keep holds are never matched; the claim is made once, before the acts,
 so an act changes only the rows it names.
 
