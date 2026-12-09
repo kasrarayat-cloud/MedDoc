@@ -6674,3 +6674,65 @@ test('D800 (3) (WT2-CASE-1): an Auto note\'s banner names a type once when its p
   assert.equal(banner('Colonoscopy', 'Colonoscopy Report'), 'Written as Colonoscopy (printed as Colonoscopy Report) - Change');
   assert.equal(banner('', 'Procedure Note'), 'Written as Procedure Note - Change', 'no picker title: the printed one');
 });
+// --- the lead's B4 brief (lane B): repair 3's two small left items, and D805 (d)'s naming of the row an entry sits in --
+test('B4: an undecided self-correction\'s or repetition\'s entry says how to keep the first version - fixed words, nowhere else - and an entry inside a table row names that row', () => {
+  const prose = REVIEW();
+  prose.not_in_note.push({ id: '24:26', start: 24, end: 26, positions: [24, 25], words: 'five, I', kind: 'set_aside',
+    reason: 'self_correction', reason_label: 'Self-correction', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [], within: 'Superficial veins, row 2' });
+  const html = D.notInNoteView(prose);
+  const part = (from, to) => html.slice(html.indexOf(`id="entry-${from}"`), to ? html.indexOf(`id="entry-${to}"`) : undefined);
+  const first = '<p class="entry-first">To keep the first version instead, edit that value.</p>';
+  assert.equal(D.FIRST_VERSION_TEXT, 'To keep the first version instead, edit that value.');
+  assert.ok(part('20:21', '30:33').includes(first), 'the repetition says it');
+  assert.ok(part('24:26').includes(first), 'the self-correction says it');
+  assert.ok(!part('12:13', '20:21').includes(first), 'a filler does not');
+  assert.ok(!part('30:33', '24:26').includes(first), 'words his edit took out do not');
+  assert.ok(part('24:26').includes('<span class="entry-within">Said inside Superficial veins, row 2.</span>'));
+  assert.ok(!part('12:13', '24:26').includes('entry-within'), 'an entry inside no row names none (an older payload: no key)');
+  prose.not_in_note[1] = { ...prose.not_in_note[1], decided: true, decision: 'leave_out', choices: [] };
+  assert.ok(!D.notInNoteView(prose).slice(0, D.notInNoteView(prose).indexOf('id="entry-30:33"')).includes(first),
+    'once decided it is not said');
+});
+
+test('B4: while one note act is out, the note\'s other acts are drawn busy - out of use, the screen aria-busy - and given back when its answer is drawn; a note read only stays so', async () => {
+  const main = { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; } };
+  const control = action => ({ disabled: false, dataset: { action } });
+  let controls = [control('answer'), control('decide'), control('edit-sentence'), control('play-all'), control('add-row')];
+  controls[2].disabled = true;  // out of use already (another rule's): never given back by this one
+  const screen = onTheNote(REVIEW());
+  doc.querySelectorAll = selector => (selector === '#main [data-action]' ? controls : []);
+  const before = doc.querySelector;
+  doc.querySelector = selector => (selector === '#main' ? main : before(selector));
+  respond = (url, init) => (init.method === 'POST' ? { hold: true } : { status: 200, body: D.page.dictation });
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(posted().length, 1);
+  assert.equal(main.attributes['aria-busy'], 'true', 'the screen marked busy');
+  assert.deepEqual(controls.map(each => each.disabled), [true, true, true, false, true], 'every note act out of use, play not');
+  assert.deepEqual(controls.map(each => each.dataset.busy), ['1', '1', undefined, undefined, '1']);
+  // drawn again while it is out (a fresh drawing's controls): they are drawn busy too - but for one another rule
+  // drew out of use, which this one never takes nor gives back
+  controls = [control('answer'), control('decide'), control('play-all'), { disabled: true, dataset: { action: 'delete-sentence' } }];
+  D.showNote(D.page.dictation);
+  assert.deepEqual(controls.map(each => each.disabled), [true, true, false, true], 'a drawing while it is out: busy');
+  respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+  held.shift().release(NOTE_ANSWER);
+  await settle(30);
+  assert.equal(D.page.noteActOut, null);
+  assert.equal(main.attributes['aria-busy'], undefined, 'no longer busy');
+  assert.deepEqual(controls.map(each => each.disabled), [false, false, false, true], 'given back - only what it took');
+  assert.equal(screen.said.length >= 0, true);
+  // a note read only meanwhile (a check out): its controls are not given back by the act's end
+  controls = [control('answer'), control('decide')];
+  respond = (url, init) => (init.method === 'POST' ? { hold: true } : { status: 200, body: D.page.dictation });
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  D.page.dictation.review.line_check = { state: 'checking', lines: 1, checked: 0 };
+  held.shift().release(NOTE_ANSWER);
+  await settle(30);
+  assert.deepEqual(controls.map(each => each.disabled), [true, true], 'read only while the check is out');
+  D.endAll('test');
+});

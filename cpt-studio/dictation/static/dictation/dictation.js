@@ -174,6 +174,11 @@ const REASON_LABELS = {
   filler: 'Filler', spoken_command: 'Spoken command', not_for_the_note: 'Not for the note',
   self_correction: 'Self-correction', repetition: 'Repetition', identifier: 'The patient\'s identity', other: 'Other',
 };
+// The lead's B4 brief (repair 3's left item, after D800 (1) removed Keep this one): a self-correction's or a
+// repetition's entry says, in fixed words, how to keep the first version
+const FIRST_VERSION_TEXT = 'To keep the first version instead, edit that value.';
+// The lead's D805 (d): an entry whose words sit inside a table row's stretch names that row (the review's `within`)
+const WITHIN_TEXT = 'Said inside {row}.';
 const MACHINE_WORD = /^[a-z][a-z0-9_]*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const OFFSETS = /^[0-9]+(?:,[0-9]+)*$/;
@@ -1689,6 +1694,7 @@ function reviewEntries(review) {
         // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them - shown as words,
         // naming no place (D800 (1): the link may have chosen another copy of the same words)
         kept, kept_words: text(entry.kept_as_words),
+        within: text(entry.within),  // D805 (d): the table row its words sit inside, by the server's positions ('' none)
       };
     });
 }
@@ -1773,11 +1779,15 @@ function entryView(entry) {
   const kept = pair ? `<p class="entry-kept"><span class="entry-copy">Kept: “${escapeHtml(text(entry.kept_words))}”</span> `
     + `<button type="button" class="link" data-action="play-kept" data-entry="${escapeHtml(entry.id)}">Play</button> `
     + `<span class="entry-copy">Set aside: “${escapeHtml(text(entry.words))}”</span></p>` : '';
+  // B4: an undecided self-correction or repetition says how to keep the first version - his Edit of that value
+  const first = (entry.reason === 'self_correction' || entry.reason === 'repetition') && !entry.by_edit && !decided
+    ? `<p class="entry-first">${escapeHtml(FIRST_VERSION_TEXT)}</p>` : '';
+  const within = text(entry.within) ? ` <span class="entry-within">${escapeHtml(WITHIN_TEXT.replace('{row}', text(entry.within)))}</span>` : '';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
     + `<p class="entry-line">${escapeHtml(text(entry.before))}${text(entry.before) ? ' ' : ''}<s class="set-aside">${escapeHtml(text(entry.words))}</s>`
     + `${text(entry.after) ? ' ' : ''}${escapeHtml(text(entry.after))}</p>`
-    + kept
-    + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span> ${state} `
+    + kept + first
+    + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span>${within} ${state} `
     + `<button type="button" class="link" data-action="play-entry" data-entry="${escapeHtml(entry.id)}">Play</button></p>`
     + (entry.by_edit || decided ? '' : `<div class="choices">${entryChoices(entry)}</div>`)
     + '</li>';
@@ -3419,6 +3429,7 @@ function showNote(detail) {
   page.words = machineWords(detail);
   draw(noteView(page.shell, detail, page));
   page.editingDrawn = page.editing;
+  if (page.noteActOut) noteBusy(true);  // B4: drawn while a note act is out - its other acts drawn busy
   if (signingNote(detail.id)) {
     // SIGN3-1: this note's Sign is answering (asked on an earlier screen of it): drawn read only, its answer redraws it
     for (const control of $$('#main button, #main textarea')) control.disabled = true;
@@ -3456,6 +3467,30 @@ function showNote(detail) {
     && !discardOut(detail.id) && textDigest(drawnNote(detail.review) ?? '') === asked.pressed) signNote();
 }
 
+// The lead's B4 brief (repair 3's left item): while one note act is out (D800 (2) sends no other), the note's other acts
+// are drawn busy - each control of a note act out of use, the screen marked aria-busy - so a press is never dropped
+// unseen; its answer's drawing (or the act's end) draws them back. Only the controls it took out of use are given back.
+function noteBusy(on) {
+  const main = $('#main');
+  if (main?.setAttribute) {
+    if (on) main.setAttribute('aria-busy', 'true');
+    else main.removeAttribute?.('aria-busy');
+  }
+  // drawn read only meanwhile (a check out, D609; this note's Sign answering): nothing given back now - its own drawing
+  // gives each control back
+  const readOnly = !on && (lineCheckOf(page.dictation?.review) === 'checking' || signingNote(page.dictationId));
+  for (const control of $$('#main [data-action]')) {
+    if (!NOTE_CLICKS.has(control?.dataset?.action)) continue;
+    if (on && !control.disabled) {
+      control.disabled = true;
+      control.dataset.busy = '1';
+    } else if (!on && control.dataset.busy) {
+      delete control.dataset.busy;
+      if (!readOnly) control.disabled = false;
+    }
+  }
+}
+
 // One act of the doctor's on the draft the page drew, as lane N's note route takes it: {draft, revision, op} (the draft's
 // id from the review payload, so an act on a draft replaced in another tab is refused rather than applied to the new
 // one; and the review's revision, so one made against a drawing the draft has since moved past is refused too - the
@@ -3479,6 +3514,7 @@ async function noteAct(op, { fromBox = false } = {}) {
   if (page.noteActOut) return;  // D800 (2): a note act in flight - from its press until its answer is drawn - no second
   const out = {};
   page.noteActOut = out;
+  noteBusy(true);  // B4: the other acts drawn busy meanwhile, never a press dropped unseen
   // an act in flight: Sign waits for its answer AND its redraw (ID-1, PAGE-2; SG-1: a box still drawn meanwhile - its
   // Cancel redraws the note as it was - never offers Sign over a note the server has already changed)
   page.acting += 1;
@@ -3499,7 +3535,10 @@ async function noteAct(op, { fromBox = false } = {}) {
     page.ask = null;
     await openDictation(id);
   } finally {
-    if (page.noteActOut === out) page.noteActOut = null;
+    if (page.noteActOut === out) {
+      page.noteActOut = null;
+      noteBusy(false);
+    }
     if (page.nav === nav) {
       page.acting = Math.max(0, page.acting - 1);
       offerSign();
@@ -4206,6 +4245,8 @@ if (typeof module === 'object' && module.exports) {
     checkWords, CHECK_ROWS,
     // D796 (1): Add a row
     ROW_EMPTY_TEXT, tableSections, addRowView,
+    // B4: a correction's first version, the row an entry sits in (D805 (d)), the note's acts busy while one is out
+    FIRST_VERSION_TEXT, WITHIN_TEXT, noteBusy,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();
