@@ -76,8 +76,14 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # writes in and puts in use its own card alone - R14-CARD-4 - a refusal as its document waits no more said where the card
 # was until the person moves on - R14-PAGE-1 - ends landing away said together, the late words there promising no read
 # - R14-PAGE-2, R14-PAGE-3) - 33,222 B at its page's edit, from 32,629 B at 15569d6ec (111,201 B raw from 109,421 B);
-# bulk.css keeps its 2,000 B (1,995 B, unchanged).
-BUDGETS = {'bulk.js': 33500, 'bulk.css': 2000}
+# bulk.css keeps its 2,000 B (1,995 B, unchanged). 33,500 -> 35,500 B with repair 16 (the lead's D809, REFUTE-16: no
+# draw of the card makes a sendable box - the person's typed date its first chip, "Your date"; a chip's change said in a
+# live region, the chip pressed, Code it naming its date; the box a text box of the person's typing, month/day/year;
+# the empty-box words right for the card, cleared once met; the focus after a double press; how the date was chosen
+# sent) - 34,862 B at its page's edit, from 33,487 B at 46087c798 (115,959 B raw from 111,827 B), 638 B left for the
+# next round; and bulk.css 2,000 -> 2,300 B - 2,170 B, from 1,995 B: a pressed chip's look at its own size, Code it's
+# room for the longest date it names (in line heights), the empty-box words' room kept once met.
+BUDGETS = {'bulk.js': 35500, 'bulk.css': 2300}
 # the tests of the page's findings and principles that must be declared and pass (repair 8, the lead's D630: those of
 # the former list of dates dropped or moved to the document's card - each named in REPAIR-8.md)
 NAMED_TESTS = (
