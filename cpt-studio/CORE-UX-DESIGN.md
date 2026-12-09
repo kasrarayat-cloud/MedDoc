@@ -227,8 +227,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   date" card (`[data-date-card]`, which `bulk.js` draws first in the review column through the registry's part, so
   nothing a read redraws sits above it): why it waits; the date a reading suggests with the note's words, the first of
   the readings' dates to pick in one click (`[data-card=pick]`), each named by its reading and with what the pages said
-  of its event - the person's own date typed on the card before it was drawn anew the first of them, "Your date"
-  (`[data-chosen=own]`); a date box (`#needDate`) - a text box of the person's typing alone, month/day/year, a whole date
+  of its event - the person's own date, a whole date typed on that document's card before the page drew it anew,
+  on a line of its own below the card's acts (`#needOwnLine`, kept on every card that takes a date, so nothing moves when
+  it is drawn and the readings' dates keep their places), saying what it is ("You typed 11/14/2026 before this file
+  changed.", `#needOwn`, `[data-chosen=own]`), put back exactly as typed by one press that leaves the focus on it - never a
+  pressed suggestion, nor another document's (the lead's D813 (2)); a date box (`#needDate`) - a text box of the person's typing alone, month/day/year, a whole date
   or nothing, a number pad on a phone, nothing remembered: no picker, no default - empty on every draw (the lead's D799:
   filled with the suggestion - the third reading's unsure pick - one press sent a date the person never chose, on path
   after path of refutation rounds 10-15; the lead's D809: filled with the person's own date carried into a card the page
@@ -270,7 +273,20 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   choose only where one is offered - and puts the focus in the box, after a double press too (D799; D809 (3), (4)); those
   words are cleared once met, their room kept, so nothing moves on a pick - so no date reaches the server that the person
   did not put in the box, and no draw of the card puts one there, whatever draws it under a press or when; the server
-  records how the date was chosen. The second click of one gesture (`event.detail` > 1) is no choice on the card's four
+  records how the date was chosen, with the record of the press that sent it - the drawing of the card it was sent from
+  and the one the date entered the box in, the time since the page last drew the card anew (none where a route drew it)
+  and since a chip last filled the box, the input and its
+  repeat flag, Code it's words - and refuses one whose Code it did not name its date or whose date entered the box in
+  another drawing (the lead's D813 (4)). A date later than today where the person is sends nothing either: Code it names
+  none, and says the server's sentence (D813 (5)). When the page draws the card anew - a poll, its act's own read, after
+  any refusal, another document - nothing of it has the focus: the focus lands on its note, or its heading
+  (`[data-land]`; `app.js` never puts it back into a part's kept element), so a held Enter, a key's repeat or typing in
+  flight acts on nothing of it (D813 (1)); and around every such draw, a chip's fill and the card's words, no control that
+  fills or sends stands where a control of another kind stood a moment before: the page keeps a room
+  (`[data-room]`) above the card's controls, or below what it drew in the card's place - the coding page's Stop is drawn
+  away from where Code it stood - grown as far as that needs and kept while the person stays on the page (taking no
+  place until it is grown), the browser's scroll anchoring off there (D813 (3); `tests/test_redraw_browser.py` measures it at phone and desktop sizes, 200% zoom
+  and 16 and 18 px minimum fonts, and meets every gesture against a redraw). The second click of one gesture (`event.detail` > 1) is no choice on the card's four
   acts, nor on the coding page's Stop the card's act draws in its place (the house's rule, as the exports' and billing's;
   D809 (5)). A stray press on Don't code it or a page's Stop stays what it was on release 4.2: recoverable
   (upload it again; Resume). `tests/test_empty_box_browser.py` meets every path that can put Code it under a pointer, a

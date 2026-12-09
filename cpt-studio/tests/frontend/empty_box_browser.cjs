@@ -89,7 +89,7 @@ async function stage(ctx, [width, height], warn = null) {
       if (event.isTrusted) window.__keys.push(document.activeElement?.id || document.activeElement?.tagName || null);
     }, true);
   });
-  const s = { page, acts: [], codes: [], reads: 0, errors: [], gates: [], serve: () => ({ status: 404, body: { error: 'Not found.' } }),
+  const s = { page, acts: [], codes: [], records: [], reads: 0, errors: [], gates: [], serve: () => ({ status: 404, body: { error: 'Not found.' } }),
     dates: null, delay: 0, size: [width, height], loaded: Date.now(), stay: false };
   page.on('pageerror', error => s.errors.push(String(error)));
   if (warn) {
@@ -130,7 +130,7 @@ async function stage(ctx, [width, height], warn = null) {
   await page.route(u => new URL(u).pathname === '/api/bulk/dates', async route => {
     const item = JSON.parse(route.request().postData()).items[0];
     s.acts.push(item.service_date ? 'code' : item.leave_out ? 'skip' : item.read_again ? 'again' : 'other');
-    if (item.service_date) s.codes.push(item.service_date);
+    if (item.service_date) { s.codes.push(item.service_date); s.records.push(item.press || null); }  // its record (D813 (4))
     const answer = s.dates ? await s.dates(item) : { results: [{ id: item.id, outcome: 'refused', error: 'Synthetic.' }] };
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) });
   });
@@ -174,7 +174,16 @@ const cardState = page => page.evaluate(() => ({ said: document.querySelector('[
   focus: document.activeElement?.id || document.activeElement?.tagName || null,
   box: document.querySelector('[data-date-card] #needDate')?.value ?? null }));
 
+// the kind of control under a point - a card's act, its box, the page's own act, any other control - or null: noted for
+// each press of a gesture (D813 (3): a page-made redraw puts no control of another kind that fills or sends where one
+// stood)
+const kindAt = (page, x, y) => page.evaluate(([px, py]) => {
+  const el = document.elementFromPoint(px, py)?.closest('[data-card], #needDate, [data-action], button, input, select, a[href]');
+  return el ? el.getAttribute('data-card') || (el.id === 'needDate' ? 'box' : el.getAttribute('data-action') || el.tagName.toLowerCase()) : null;
+}, [x, y]);
+const noted = async (page, x, y) => { (page.__kinds ||= []).push(await kindAt(page, x, y)); };
 async function first(page, device, [x, y]) {
+  await noted(page, x, y);
   if (device === 'phone') await page.touchscreen.tap(x, y);
   else {
     await page.mouse.move(x, y);
@@ -184,6 +193,7 @@ async function first(page, device, [x, y]) {
 }
 // the second press of the gesture: a double click's second click (its count the browser's, two), a tap's second tap
 async function second(page, device, [x, y]) {
+  await noted(page, x, y);
   if (device === 'phone') await page.touchscreen.tap(x, y);
   else {
     await page.mouse.move(x, y);
@@ -192,6 +202,7 @@ async function second(page, device, [x, y]) {
   }
 }
 async function once(page, device, [x, y]) {
+  await noted(page, x, y);
   if (device === 'phone') await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
 }
@@ -717,6 +728,12 @@ async function mine(s, device, how) {
   } else await seen(s.page, device, PICK);
 }
 // the card drawn anew, in use: its Code it in use and its suggestion the fresh read's
+// where the focus is: the card's own place for it (data-land) or a control of it (D813 (1))
+const focusNow = page => page.evaluate(() => {
+  const at = document.activeElement;
+  return { id: at?.id || at?.tagName || null, land: Boolean(at?.hasAttribute?.('data-land')),
+    control: Boolean(at?.closest?.('[data-date-card]')) && ['BUTTON', 'INPUT'].includes(at.tagName) };
+});
 const isFresh = (s, words) => s.page.evaluate(text => {
   const card = document.querySelector('[data-date-card]');
   return Boolean(card && card.querySelector('#needCode:not([disabled])') && card.querySelector('.bulk-read')?.textContent.includes(text));
@@ -772,6 +789,7 @@ function anew(refusal, how) {
     doc = next();  // the readings ended: it waits again
     poll.open();
     if (!(await freshCard(s, nextWords()))) throw new Error('the poll drew no card');
+    s.focusAfter = await focusNow(s.page);
     return { stop };
   }
   return {
@@ -811,6 +829,7 @@ function anew(refusal, how) {
       const pressed = Date.now();
       await first(s.page, device, point);  // Code it: sent, and refused as changed
       if (!(await freshCard(s, nextWords()))) throw new Error('the act\'s own read drew no card');
+      s.focusAfter = await focusNow(s.page);
       if (gesture === 'slow') await sleep(Math.max(0, (device === 'phone' ? 450 : 600) - (Date.now() - pressed)));
       const landed = await under(s.page, ...point, FRESH);
       if (gesture === 'slow') await once(s.page, device, point);
@@ -870,11 +889,14 @@ async function main() {
                 await sleep(900);
                 Object.assign(out, await cardState(s.page));
                 if (s.carried !== undefined) out.carried = s.carried;
+                if (s.focusAfter) out.focusAfter = s.focusAfter;
               } catch (error) {
                 s.errors.push(String(error && error.stack || error));
               }
               out.acts = s.acts;
               out.codes = s.codes;
+              out.records = s.records;
+              out.kinds = s.page.__kinds || [];
               out.errors = s.errors;
               console.log('RESULT', JSON.stringify(out));
               await s.page.close();

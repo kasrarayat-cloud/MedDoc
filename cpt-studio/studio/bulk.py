@@ -135,6 +135,24 @@ SOURCES = (AGREED, REFEREE, PERSON)
 # the box, their own typed date picked again (the card's "Your date"), the readings' suggestion, a reading's date -
 # recorded with the date beside the person and the version of the read it was chosen against (settle)
 CHOSEN = ('typed', 'own', 'suggested', 'reading')
+# The record of the press that sends a person's date, which the card sends beside it (the lead's D813 (4)): the draw of
+# the card it was sent from and the draw the date entered the box in - a draw is one drawing of the card into the
+# document page, numbered by the page from 1 in each page load: every card it draws, anew or again, takes the next number
+# (bulk.js cardPart, the card's data-draw) - the milliseconds since the page last drew the card anew where it was shown
+# (a page-made redraw; null: a route drew the card) and since a chip last filled the box (null: none did), the input that
+# pressed (PRESS_EVENTS: a pointer's pointerup, Enter's keydown, Space's keyup, or a click with
+# none of them - an assistive technology's or a script's), the pointer's kind, the key's repeat flag, and Code it's own
+# text. Recorded beside how the date was chosen (settle); a send whose Code it did not name the date sent, whose date
+# entered the box in another draw than the one it was sent from, or which came without its record (or how the date was
+# chosen) is refused - UNCHECKED_ANSWER, nothing settled - and recorded (CHECK_EVENT: the record's numbers and words,
+# never the date nor Code it's text, which names it), listed and counted by the operator console
+PRESS_KEYS = ('drawn', 'entered', 'since_redraw_ms', 'since_fill_ms', 'event', 'pointer', 'repeat', 'text')
+PRESS_EVENTS = ('pointerup', 'keydown', 'keyup', 'click')
+PRESS_POINTERS = ('mouse', 'touch', 'pen', '')
+PRESS_LIMIT = 2 ** 31 - 1  # the largest number a press's record holds
+PRESS_TEXT_CHARS = 120
+CHECK_EVENT = 'bulk.date_send_refused'
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 LEFT_OUT_EVENT = billing.LEFT_OUT_EVENT  # read by studio.billing's hold (_held_documents): it ends the hold
 READ_EVENT, NEEDED_EVENT, QUEUED_EVENT = 'encounter.service_date_read', 'encounter.service_date_needed', 'bulk.date_queued'
 AGAIN_EVENT = 'bulk.date_read_again'  # a document's date read again: a person's request, or a hold released
@@ -175,6 +193,9 @@ ERRORS = {
     'not_waiting': 'This document is not waiting for its date of service any more. Reload the page.',
     # a press on a card the document has changed under since it was drawn (R10A-2; the page then draws it as it stands)
     'changed': 'It changed since this card was drawn, so nothing was done. Check it again before you act.',
+    # a date sent by a press its card's record cannot show as the person's choice of it on that card (D813 (4))
+    'unchecked': ('Nothing was done: the card did not show this date as chosen on it when Code it was pressed. Check the '
+                  'date, then press Code it again.'),
     'date': 'Enter the date of service as a date (YYYY-MM-DD).',
     'future': 'A date of service cannot be later than today.',
     'early': 'A date of service before 2000 is not one this service codes. Check the date.',
@@ -219,6 +240,7 @@ CHANGED_ANSWER = {'outcome': 'refused', 'reason': 'changed', 'error': ERRORS['ch
 # and that reading's Stop with it (REFUTE-13's R13-CARD-3: the page read nothing, and the file was coded after its
 # person chose Don't code it)
 NOT_WAITING_ANSWER = {'outcome': 'refused', 'reason': 'not_waiting', 'error': ERRORS['not_waiting']}
+UNCHECKED_ANSWER = {'outcome': 'refused', 'reason': 'unchecked', 'error': ERRORS['unchecked']}  # D813 (4)
 # the files of a batch its Stop does not reach because a person asked for them on their own pages since - a card's act,
 # a colleague's round, a Resume (the lead's D652 (2)) - and still read or coded: said, with how many, beside what the
 # Stop did (REFUTE-12's R12S-3 and R12-PAGE-2: "Nothing of this batch was being read or coded" was said while they
@@ -467,7 +489,7 @@ class StopKept(Exception):
 
 
 def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING, membership=None, seen=None,
-           chosen=None):
+           chosen=None, press=None):
     """Write the document's date of service and where it came from, and start its round 1 (trigger upload), in one
     transaction inside billing.restart_guard: the account first (while billing is on), then the document. ``job``: the
     date job doing it, marked succeeded first - its work ends where the round begins, so studio.jobs.start_round finds
@@ -479,7 +501,8 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
     written) when the start is refused, Changed when the person's card no longer shows the document (``seen``).
     ``chosen``: how a person chose the date on the card (CHOSEN) - recorded with it, beside the person, the reading
     a picked date came from and the version of the read it was chosen against (its waiting record's time); a pick the
-    read does not offer is Changed, nothing written (the lead's D809 (3))."""
+    read does not offer is Changed, nothing written (the lead's D809 (3)). ``press``: the record of the press that sent it
+    (PRESS_KEYS, D813 (4)) - kept beside how it was chosen, its numbers on the audit row."""
     with transaction.atomic():
         if membership is not None and not _reviewer_now(membership.pk):
             raise AccessEnded()
@@ -498,7 +521,8 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
                 if chosen is not None and job is None:  # a person's, from the card: how, against which read
                     waited = values.get(DATE_READ_KEY) if isinstance(values.get(DATE_READ_KEY), dict) else {}
                     how = {'chosen': chosen, 'read': _chosen_read(waited, value, chosen),
-                           'version': waited.get('at') if isinstance(waited.get('at'), str) else None}
+                           'version': waited.get('at') if isinstance(waited.get('at'), str) else None,
+                           'press': press if isinstance(press, dict) else None}
                 values['service_date'] = value
                 values[DATE_READ_KEY] = {**{key: item for key, item in {**source, **how}.items()
                                             if item not in (None, '', [], {})},
@@ -511,9 +535,52 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
                     Job.objects.filter(pk=job.pk).update(state=Job.SUCCEEDED, finished_at=timezone.now())
                 audit.record(locked.workspace, READ_EVENT, encounter=locked, actor=by, source=source['source'],
                              reads=source.get('reads') or [], runs=sorted((source.get('runs') or {}).values()),
-                             **({'chosen': chosen} if how else {}))  # a fixed word, never the date
+                             **({'chosen': chosen, **press_numbers(press)} if how else {}))  # never the date
                 jobs.start_round(locked, locked.current_revision, Round.UPLOAD, by)
                 _keep_in_queue(locked.pk)
+
+
+def code_text(value: str) -> str:
+    """What the card's Code it says for the date ``value`` (YYYY-MM-DD), as bulk.js writes it (codeText(dayText(day))):
+    'Code it for Nov 14, 2026'."""
+    day = dt_date.fromisoformat(value)
+    return f'Code it for {MONTHS[day.month - 1]} {day.day}, {day.year}'
+
+
+def press_shape(value) -> bool:
+    """Whether ``value`` is a press's record as the card sends it (PRESS_KEYS, each of its own type and range) - else the
+    body's shape is refused before anything is read or written (D813 (4))."""
+    def number(item, least=0, empty=False):
+        return (empty and item is None) or (type(item) is int and least <= item <= PRESS_LIMIT)
+    return (isinstance(value, dict) and sorted(value) == sorted(PRESS_KEYS) and number(value['drawn'], 1)
+            and number(value['entered'], 1, True) and number(value['since_redraw_ms'], 0, True) and number(value['since_fill_ms'], 0, True)
+            and isinstance(value['event'], str) and value['event'] in PRESS_EVENTS and isinstance(value['pointer'], str)
+            and value['pointer'] in PRESS_POINTERS and type(value['repeat']) is bool and isinstance(value['text'], str)
+            and len(value['text']) <= PRESS_TEXT_CHARS)
+
+
+def press_check(item, value):
+    """Why a person's date ``value`` (a real one) cannot be taken as chosen on the card that sent it (D813 (4)): 'record'
+    - sent without how it was chosen or its press's record; 'text' - Code it did not name it; 'draw' - it entered the box
+    in another draw of the card than the one it was sent from; else None."""
+    press = item.get('press')
+    if not isinstance(press, dict) or item.get('chosen') is None:
+        return 'record'
+    if press['text'] != code_text(value):
+        return 'text'
+    if press['entered'] != press['drawn']:
+        return 'draw'
+    return None
+
+
+def press_numbers(press) -> dict:
+    """A press's record as an audit row holds it: its numbers and fixed words (the input as 'input'), never Code it's
+    text, which names the date."""
+    if not isinstance(press, dict):
+        return {}
+    return {'drawn': press['drawn'], 'entered': press['entered'], 'since_redraw_ms': press['since_redraw_ms'],
+            'since_fill_ms': press['since_fill_ms'], 'input': press['event'], 'pointer': press['pointer'],
+            'repeat': press['repeat']}
 
 
 def _chosen_read(waited, value, chosen):
@@ -753,8 +820,10 @@ def confirm(membership, user, items) -> list:
     own practice, as every other act on a document is (studio.access.scoped_encounter; REFUTE-4's R4-ACCESS-1: a person
     whose session's practice moved could not confirm their own batch's waiting document, told it waited no more), and
     only while the person is still an active owner or reviewer of that practice, read again for each item under the
-    membership's row lock (``membership``: the session's, for a document of its practice). A date's item may say how
-    it was chosen on the card (``chosen``, CHOSEN): recorded with it (settle; the lead's D809 (3))."""
+    membership's row lock (``membership``: the session's, for a document of its practice). A date's item says how it
+    was chosen on the card (``chosen``, CHOSEN) and the record of the press that sent it (``press``): recorded with it
+    (settle; the lead's D809 (3)) - a send that record cannot show as chosen on its card (press_check) is refused
+    (UNCHECKED_ANSWER), nothing settled, and recorded (CHECK_EVENT; the lead's D813 (4))."""
     practices = list(models.Membership.objects.filter(user=user, active=True).values_list('workspace_id', flat=True))
     out = []
     for item in items:
@@ -791,9 +860,16 @@ def confirm(membership, user, items) -> list:
         if jobs.practice_closed(encounter.workspace_id):
             out.append({**outcome, 'outcome': 'refused', 'error': ERRORS['closed']})
             continue
+        check = press_check(item, value)  # D813 (4): taken only as the person's choice on the card that sent it
+        if check:
+            audit.record(encounter.workspace, CHECK_EVENT, encounter=encounter, actor=user, check=check,
+                         **({'chosen': item['chosen']} if isinstance(item.get('chosen'), str) else {}),
+                         **press_numbers(item.get('press')))
+            out.append({**outcome, **UNCHECKED_ANSWER})
+            continue
         try:
             settle(encounter, value, {'source': PERSON, 'by': str(user.pk)}, by=user, expect=NEEDS_DATE,
-                   membership=member, seen=item.get('seen'), chosen=item.get('chosen'))
+                   membership=member, seen=item.get('seen'), chosen=item.get('chosen'), press=item.get('press'))
         except Changed:
             out.append({**outcome, **CHANGED_ANSWER})
         except NotWaiting:

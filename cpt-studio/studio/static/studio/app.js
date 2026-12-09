@@ -3031,12 +3031,13 @@ function focusTarget() {
   return target.id || target.line ? target : null;
 }
 
-// Focus goes back to the same element, or to its row; never onto another code that a new coding review put on that line.
+// Focus goes back to the same element, or to its row; never onto another code that a new coding review put on that line,
+// nor into a part's kept element drawn anew (D813 (1): land() puts it on the place that element marks).
 function restoreFocus(target) {
   if (!target) return;
   let element = target.id ? document.getElementById(target.id) : null;
   if (!element && target.line) element = document.getElementById(`code-${rowKey(target.line)}`);
-  if (!element || element === document.activeElement) return;  // kept: never focused again (R9-CARD-1)
+  if (!element || element === document.activeElement || element.closest?.('[data-keep]')) return;  // kept: never focused again (R9-CARD-1)
   const row = element.closest?.('.code-row');
   if (target.code && row && row.dataset.code !== target.code) return;
   element.focus({ preventScroll: true });
@@ -3102,8 +3103,16 @@ function renderDocument(doc, fresh, force = false) {
     window.scrollTo({ top: keep.window, behavior: 'instant' });
     restoreFocus(keep.focus);
   }
+  land();
   markSelectedQuote();
   tick();
+}
+
+// D813 (1): a focus a draw lost - to the page's body, its main region, or an element no longer on the page - lands on the
+// place a part's kept element marks (data-land: the date card's note or heading), never on a control of it.
+function land() {
+  const at = document.activeElement;
+  if (!at || at === document.body || at === $('#main') || at.isConnected === false) $('#reviewColumn [data-keep] [data-land]')?.focus({ preventScroll: true });
 }
 
 // Elapsed time on the page: one timer that rewrites only the [data-elapsed] text, while the document is busy.
@@ -4772,6 +4781,7 @@ function redrawColumn() {
   column.innerHTML = reviewColumn(state.doc, uiState());
   markSelectedQuote();
   restoreFocus(keep);
+  land();
 }
 
 function pickFound(question, pick) {

@@ -135,12 +135,19 @@ class ChosenTests(Case):
         self.assertEqual(enc.state, bulk.NEEDS_DATE)
 
     def test_a_date_sent_without_a_way_is_recorded_as_before(self):
-        """Pins what held on 46087c798 too: an item with no way (an API client, a page of an earlier build within its
-        reload) is taken as before - its date the person's - with no way recorded rather than a guessed one."""
+        """Restated for the lead's D813 (4) (it pinned that an item with no way - an API client, a page of an earlier
+        build within its reload - was taken as before, its date the person's): a date sent without how it was chosen
+        cannot be checked as the person's choice on the card, so it is refused as unchecked - nothing settled, no way
+        guessed (tests/test_bulk_refute16b.py holds the rest of D813 (4))."""
         enc, seen, _version = self.waiting()
-        self.assertEqual(self.code(enc, seen, TYPED, None)['outcome'], 'started')
-        read, row = self.recorded(enc)
-        self.assertEqual((read['source'], read.get('chosen'), row.get('chosen')), (bulk.PERSON, None, None))
+        item = {'id': str(enc.pk), 'service_date': TYPED, 'seen': seen, 'press': b.press(TYPED)}  # no way: as it was sent
+        answer = self.client.post('/api/bulk/dates', data=json.dumps({'items': [item]}), content_type='application/json')
+        self.assertEqual(answer.status_code, 200, answer.content[:300])
+        self.assertEqual((answer.json()['results'][0]['outcome'], answer.json()['results'][0].get('reason')),
+                         ('refused', 'unchecked'))
+        enc.refresh_from_db()
+        self.assertEqual((enc.state, enc.user_values.get('service_date'), bulk.READ_EVENT in set(
+            models.AuditEvent.objects.filter(encounter=enc).values_list('event', flat=True))), (bulk.NEEDS_DATE, None, False))
 
 
 # --- R16S-2: the release takes held files oldest first, practices taking turns, then uploaders -------------------------

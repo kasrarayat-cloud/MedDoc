@@ -238,6 +238,14 @@ NAMED_TESTS = (
     "D809 (2), R16-CARD-3 and R16-PAGEMERGE-2: the box takes only what the person types - a text box with month/day/year, a whole date or nothing, a number pad on a phone, nothing remembered; never a date field, its picker or its default",
     "D809 (3), R16-CARD-4 and R16-PAGEMERGE-1: the empty-box words are right for every card - a reading's date to choose only where one is offered, the person's own where it is, neither on a card with none - and cleared once met by a pick or a whole date typed; the room they took stays, so nothing moves on a pick",
     "D809 (4), R16-CARD-5: a double press on Code it with the box empty leaves the focus in the box, as a single press does - the second click's own press took it back to Code it",
+    # repair 16b (the lead's D813: the focus after a page-made redraw, the person's own date, the record of each press, a
+    # future date refused on the page)
+    "D813 (1): after a page-made redraw nothing on the card has focus - the poll after a press refused as it waits no more (the focus on the reading's Stop, on the refusal said, or lost), the act's own read after one refused as changed, another document, the route back while its act goes - the focus is on the card's note or heading, never a control or the box; a key in flight then reaches nothing of the card",
+    "D813 (1) (static): the card marks the one place the page lands the focus on when it draws it anew - its note when it says something, else its heading, which takes the focus",
+    "D813 (2): the person's own date - only a whole date they typed on this document, restored exactly as typed, on a line of its own kept on every card so the readings' dates keep their places, its words saying what it is, the focus left on it when pressed",
+    "D813 (2) (static): the line for the person's own date is kept on every card that takes a date, empty until they typed one - so nothing moves when it is drawn; a closed practice's card has none",
+    "D813 (4): Code it sends the record of its press beside the date - the draw it is sent from and the draw the date entered the box in, the time since the page last drew the card anew (none for a card a route drew) and since a chip last filled the box, the input that pressed and its repeat flag, and its own text",
+    "D813 (5): a future date is refused on the page too - Code it names no date later than today and sends nothing for one, saying so; today's is named and sent",
 )
 
 

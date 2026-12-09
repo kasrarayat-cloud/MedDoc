@@ -132,7 +132,8 @@ class DrawnFromTests(LimitCase):
         Encounter.objects.filter(pk=enc.pk).update(user_values=values)
 
     def send(self, **item):
-        answer = self.client.post('/api/bulk/dates', data=json.dumps({'items': [item]}), content_type='application/json')
+        # a date as the card sends it, with its press's record (the lead's D813 (4): b.pressed)
+        answer = self.client.post('/api/bulk/dates', data=json.dumps({'items': [b.pressed(item)]}), content_type='application/json')
         return answer.status_code, (answer.json().get('results') or [None])[0] if answer.status_code == 200 else answer.json()
 
     def unmoved(self, enc):

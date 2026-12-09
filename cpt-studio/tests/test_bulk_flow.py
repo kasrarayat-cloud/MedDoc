@@ -87,7 +87,8 @@ class BulkCase(r.CustomerCase, TestCase):
         return self.read(encounter).user_values.get(bulk.DATE_READ_KEY)
 
     def confirm(self, items, client=None):
-        return (client or self.client).post('/api/bulk/dates', data=json.dumps({'items': items}),
+        # each date as the card sends it, with its press's record (the lead's D813 (4): b.pressed)
+        return (client or self.client).post('/api/bulk/dates', data=json.dumps({'items': [b.pressed(item) for item in items]}),
                                             content_type='application/json')
 
 

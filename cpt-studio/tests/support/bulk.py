@@ -14,6 +14,35 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from studio import bulk as bulk_module, dates
 from studio.fable import client as fable_client
 
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def code_words(day) -> str:
+    """Code it's words for ``day`` (YYYY-MM-DD) as the card writes them - bulk.js codeText(dayText(day)), written out
+    here, never the server's own: 'Code it for Nov 14, 2026'; 'Code it' for what is no date."""
+    try:
+        year, month, number = (int(part) for part in str(day).split('-'))
+        return f'Code it for {MONTHS[month - 1]} {number}, {year}'
+    except (ValueError, IndexError):
+        return 'Code it'
+
+
+def press(day, **changes) -> dict:
+    """The record of a press of Code it as the card sends it beside ``day`` (the lead's D813 (4); bulk.js pressOf): its
+    first draw, the date entered there, a mouse's press 5 s after the draw, no chip filled - and Code it naming the date."""
+    return {'drawn': 1, 'entered': 1, 'since_redraw_ms': None, 'since_fill_ms': None, 'event': 'pointerup', 'pointer': 'mouse',
+            'repeat': False, 'text': code_words(day), **changes}
+
+
+def pressed(item):
+    """``item`` as the document's card sends a date (the lead's D813 (4)): a date sent without the record of the press that
+    sent it gains one (press: Code it naming that date, entered in the draw it is sent from), and how it was chosen
+    (typed) unless it says - so a test of another rule sends what the card sends; any other item, or a date that carries
+    its record, is sent as it is."""
+    if not isinstance(item, dict) or 'service_date' not in item or 'press' in item:
+        return item
+    return {'chosen': 'typed', **item, 'press': press(item['service_date'])}
+
 
 def draw(rows, how='cells') -> bytes:
     """A synthetic PDF: ``rows`` is [[(x, text), ...], ...], one row a baseline 16 pt below the last; '\\f' starts a

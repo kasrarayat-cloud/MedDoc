@@ -146,6 +146,24 @@ def refusals() -> list:
     return sorted(out)
 
 
+def checked(sent):
+    """What the card sent, each date's press record held to its rule - Code it naming the date, the date entered the box
+    in the draw it was sent from (the lead's D813 (4)) - and then left out, so the claims below compare what they always
+    compared."""
+    out = []
+    for items in sent:
+        rows = []
+        for item in items:
+            item = dict(item)
+            if 'service_date' in item:
+                press = item.pop('press', None)
+                assert press and press['entered'] == press['drawn'] and press['text'] == b.code_words(item['service_date']), \
+                    f'a date sent without a checkable record of its press: {press}'
+            rows.append(item)
+        out.append(rows)
+    return out
+
+
 def _playwright() -> str:
     return os.environ.get('CPT_VERIFY_PLAYWRIGHT') or '/opt/meddoc-pro/node_modules/playwright'  # as ops/walk.cjs reads it
 
@@ -223,8 +241,8 @@ class BulkLayoutBrowserTests(BulkCase):
         self.assertEqual((stopped['date_read']['reason'], unsure['date_read']['reason']), ('stopped', 'unsure'))
         self.assertEqual((unsure_old['date_read']['suggested']['date'], unsure['date_read']['suggested']['date']),
                          ('2026-09-12', '2026-09-16'))
-        given = self.client.post('/api/bulk/dates', data=json.dumps({'items': [{'id': str(enc.pk), 'service_date': '2026-09-16'}]}),
-                                 content_type='application/json').json()
+        given = self.client.post('/api/bulk/dates', data=json.dumps({'items': [b.pressed({'id': str(enc.pk), 'service_date': '2026-09-16'})]}),
+                                 content_type='application/json').json()  # as the card sends it (the lead's D813 (4))
         self.assertEqual(given['results'][0]['outcome'], 'started')
         coded = self.client.get(f'/api/encounters/{enc.pk}').json()
         self.assertEqual((coded['state'], coded['progress']['busy']), ('processing', True))
@@ -339,7 +357,7 @@ class BulkLayoutBrowserTests(BulkCase):
                 self.assertEqual(result['held']['value'], '2026-12-01', 'the poll changed the date under the typing')
                 # R10A-2: with what the card was drawn from - the held file as first read
                 drawn = pair['held']['date_read']
-                self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
+                self.assertEqual(checked(result['held']['sent']), [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
                                                              'seen': drawn}]])
                 # the lead's D652 (1) (R11-CARD-1): no act of the page beside the card - the held file's Stop with it (my
                 # attack's R9A-1 pressed it there; the page draws it no more)
@@ -364,7 +382,7 @@ class BulkLayoutBrowserTests(BulkCase):
                 late = result['late']
                 self.assertEqual((late['read'], late['changes'], late['same'], late['status'], late['news']),
                                  (True, [], True, LATE_CODE, CHANGED))
-                self.assertEqual(late['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
+                self.assertEqual(checked(late['sent']), [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
                                                   'seen': pair['held']['date_read']}]])
         sending = CODING
         for result in runs['cardroute']:
@@ -378,7 +396,7 @@ class BulkLayoutBrowserTests(BulkCase):
                                  'the card drawn anew while its act went was in use (R11-CARD-1)')
                 self.assertEqual(result['sentBefore'], 1, 'a second act was sent beside the first')
                 self.assertEqual({key: result['answered'][key] for key in ('on', 'status')}, {'on': True, 'status': pair['not_waiting']})
-                self.assertEqual(result['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
+                self.assertEqual(checked(result['sent']), [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
                                                     'seen': pair['held']['date_read']}]])
         for result in runs['carry']:
             with self.subTest(run='carry', viewport=result['viewport']):
@@ -388,16 +406,17 @@ class BulkLayoutBrowserTests(BulkCase):
                 self.assertEqual((result['first'], result['empty'], result['picked'], result['anew']['box'], result['anew']['own']),
                                  ('', {'sent': 0, 'focus': 'needDate'}, '2026-09-12', '', None),
                                  'a date the person never chose in the box, or a pick carried into the card drawn anew')
-                self.assertEqual(result['sent'], [
+                self.assertEqual(checked(result['sent']), [
                     [{'id': pair['unsure_old']['id'], 'service_date': '2026-09-12', 'chosen': 'suggested',
                       'seen': pair['unsure_old']['date_read']}]])
                 # D809 (1): typed, refused as changed - the card drawn anew holds it as its first chip, its box empty;
                 # one press puts it back, said and named on Code it, and the next press sends it as the person's own
                 typed = result['typed']
                 self.assertEqual((typed['anew']['box'], typed['anew']['own'], typed['anew']['code']), ('', '2026-10-14', 'Code it'))
+                # (restated for the lead's D813 (2): put back exactly as typed - the number pad's 10142026)
                 self.assertEqual((typed['put']['box'], typed['put']['said'], typed['put']['code']),
-                                 ('10/14/2026', 'Date set to Oct 14, 2026.', 'Code it for Oct 14, 2026'))
-                self.assertEqual(typed['sent'], [
+                                 ('10142026', 'Date set to Oct 14, 2026.', 'Code it for Oct 14, 2026'))
+                self.assertEqual(checked(typed['sent']), [
                     [{'id': pair['unsure_old']['id'], 'service_date': '2026-10-14', 'chosen': 'typed',
                       'seen': pair['unsure_old']['date_read']}],
                     [{'id': pair['unsure']['id'], 'service_date': '2026-10-14', 'chosen': 'own', 'seen': pair['unsure']['date_read']}]])

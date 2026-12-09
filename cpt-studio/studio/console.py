@@ -139,13 +139,18 @@ KINDS = {
     'billing': ('Billing', 'billing.'),
     # the bulk upload (REFUTE-14's R14-MERGE-1): each event its files and dates write, the files of a batch sent with them
     'bulk': ('Upload many', ('bulk.file_sent', 'bulk.batch_stopped', 'bulk.date_queued', 'encounter.service_date_read',
-                             'encounter.service_date_needed', 'bulk.date_read_again', 'encounter.left_out')),
+                             'encounter.service_date_needed', 'bulk.date_read_again', 'encounter.left_out',
+                             'bulk.date_send_refused')),
     # ... and the reads of its files' dates: the provider rows they write (DATE_READS), a kind of their own - never the
     # coding reviews' (REFUTE-15's R15-PAGEMERGE-3: each read listed there as a "Coding request"), an operator's
     # reconciliation of one of unknown outcome with them (REFUTE-16's R16-PAGEMERGE-4: its row names the run's purpose)
     'dates': ('Date reads', ('provider.counting', 'provider.sending', 'provider.finished', 'provider.count_failed',
                              'provider.reconciled')),
+    # ... and the dates a card sent that its press's record could not show as chosen there, refused (the lead's D813 (4))
+    'sends': ('Date sends refused', ('bulk.date_send_refused',)),
 }
+# the kinds whose page counts those refusals beside its rows (D813 (4): the console counts them)
+COUNTS_SENDS = ('bulk', 'sends')
 # A date read's provider rows (studio.bulk._send: the coding path's own events, their purpose a date read's -
 # dates.PURPOSES), told apart by that purpose: listed under 'dates' alone, in words of their own (DATE_READ_LABELS)
 DATE_READS = Q(event__in=KINDS['dates'][1], data__purpose__in=list(dates.PURPOSES))
@@ -254,6 +259,7 @@ EVENT_LABELS = {
     'encounter.service_date_needed': 'Date of service needed from a person',
     'bulk.date_read_again': 'Date of service read again',
     'encounter.left_out': 'Left out: not coded',
+    'bulk.date_send_refused': 'A date send refused: its card could not show it chosen there',
 }
 DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.REJECT: 'Rejected',
                    models.CodeDecision.REVOKE: 'Decision undone'}
@@ -262,7 +268,9 @@ DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.
 # version's answered detail's code - are the document's content, which its own page shows only with a content grant
 # (studio.operator, C2), and this list is every practice's, read with no reason.
 DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username', 'role', 'from', 'to', 'name', 'category',
-               'view', 'scope', 'sessions_ended', 'requested_by', 'by')
+               'view', 'scope', 'sessions_ended', 'requested_by', 'by',
+               # a card's send (D813 (4)): why it was refused, how its date was chosen, its press's numbers and words
+               'check', 'chosen', 'drawn', 'entered', 'since_redraw_ms', 'since_fill_ms', 'input', 'pointer', 'repeat')
 # Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events
 # only, so no other event's data shows anything it did not before.
@@ -1294,6 +1302,8 @@ def activity(request):
             events = events.exclude(pk__in=models.AuditEvent.objects.filter(DATE_READS).values('pk'))
     else:
         kind = ''
+    # the sends refused by their card's record among what is shown, counted (D813 (4))
+    refused_sends = events.filter(event='bulk.date_send_refused').count() if kind in COUNTS_SENDS else None
     events, before = _older_than(events, request)
     window = list(events.order_by('-created_at', '-pk')[:PAGE_SIZE + 1]) if events is not None else []
     query = '&'.join(part for part in (f'workspace={chosen_workspace.pk}' if chosen_workspace else '',
@@ -1315,7 +1325,7 @@ def activity(request):
         earlier=bool(before), unreadable=events is None,
         older=cursor_of(rows[-1]) if len(window) > PAGE_SIZE else '', query=query,
         kinds=[(key, label) for key, (label, _names) in KINDS.items()], kind=kind, chosen_workspace=chosen_workspace,
-        workspaces=list(Workspace.objects.order_by('name', 'pk')), tab='actions'))
+        workspaces=list(Workspace.objects.order_by('name', 'pk')), tab='actions', refused_sends=refused_sends))
 
 
 @operator_view

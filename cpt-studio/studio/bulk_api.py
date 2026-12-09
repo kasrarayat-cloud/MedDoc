@@ -18,8 +18,10 @@ every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_
     POST /api/bulk/dates            an owner or reviewer, a person (an automated account is refused 403: these are
                                     the dates the reads could not settle): {items: [{id, service_date: "YYYY-MM-DD"} | {id,
                                     leave_out: true} | {id, read_again: true} | {id, stop: true}]}, each on its own - a
-                                    date may say how its card chose it (chosen: typed, own, suggested or reading:
-                                    recorded with it, the lead's D809 (3))
+                                    date says how its card chose it (chosen: typed, own, suggested or reading: recorded
+                                    with it, the lead's D809 (3)) and the record of the press that sent it (press:
+                                    bulk.PRESS_KEYS - a date its record cannot show as chosen on its card, or one sent
+                                    without it, is refused 'unchecked': the lead's D813 (4))
                                     (bulk.confirm; the person's role read again for each) -> 200 {results: [{id, outcome:
                                     started | left_out | reading | stopped | refused, error?, billing?}]}; the body's
                                     shape is refused 400 before anything is read or written.
@@ -41,7 +43,9 @@ BULK_LIST = 'bulk'  # the list a member.list record of GET /api/bulk names (filt
 BATCH_UNREADABLE = 'That batch could not be read. Open Upload many again.'
 ITEMS_REQUIRED = ('Send items: a list of {"id", "service_date"}, {"id", "leave_out": true}, {"id", "read_again": true}, '
                   '{"id", "stop": true} or {"batch", "stop": true}; a date, a leave out or a read again may add "seen", '
-                  'the date_read its card was drawn from; a date may add "chosen": typed, own, suggested or reading.')
+                  'the date_read its card was drawn from; a date adds "chosen" - typed, own, suggested or reading - and '
+                  '"press", the record of the press that sent it: drawn, entered, since_redraw_ms, since_fill_ms, event, '
+                  'pointer, repeat and text.')
 FLAGS = ('leave_out', 'read_again', 'stop')  # an item's one act besides a date (REFUTE-3's R3-DATE-2 and Q3-S1)
 
 
@@ -134,10 +138,11 @@ def _items(data) -> list:
         keys = set(item) - {'id', 'seen'}
         if len(keys) == 1 and next(iter(keys)) in FLAGS and item[next(iter(keys))] is True:
             out.append({'id': ident, next(iter(keys)): True, **drawn})
-        elif keys - {'chosen'} == {'service_date'} and isinstance(item['service_date'], str) and (
-                'chosen' not in keys or item['chosen'] in bulk.CHOSEN):  # how the card chose it (D809 (3))
+        elif keys - {'chosen', 'press'} == {'service_date'} and isinstance(item['service_date'], str) and (
+                'chosen' not in keys or (isinstance(item['chosen'], str) and item['chosen'] in bulk.CHOSEN)) and (
+                'press' not in keys or bulk.press_shape(item['press'])):  # how the card chose it (D809 (3)), its press (D813 (4))
             out.append({'id': ident, 'service_date': item['service_date'], **drawn,
-                        **({'chosen': item['chosen']} if 'chosen' in keys else {})})
+                        **{key: item[key] for key in ('chosen', 'press') if key in keys}})
         else:
             raise ApiError(400, ITEMS_REQUIRED)
     return out

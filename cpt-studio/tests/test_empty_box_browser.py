@@ -71,6 +71,17 @@ SUGGESTED_AGAIN = '2026-09-16'  # the driver's readings ended anew: the referee'
 FIRST_CODES = {'changed, typed': [TYPED], 'changed, picked': [SUGGESTED]}
 # a held key that goes down on the fresh card's Code it (on D809's changed paths its first press is the path's own act)
 HELD_ON_CODE_LATER = ('changed, typed', 'changed, picked')
+# the lead's D813 (3): the paths whose card the page draws anew where it (or what stood in its place) was - a press aimed
+# at what stood there lands on no control of another kind that fills or sends: Code it again, nothing, or the box (the room
+# the page keeps); D813 (1):
+# on D809's paths the focus right after that redraw is the card's note or heading
+DRAWN_IN_PLACE = ('own read', 'hold released', 'not waiting', 'not waiting, typed', 'not waiting, picked', 'changed, typed',
+                  'changed, picked')
+D809_PATHS = ('not waiting, typed', 'not waiting, picked', 'changed, typed', 'changed, picked')
+SAME_POINT = ('not waiting', 'changed, typed', 'changed, picked')  # each press of the gesture at one point
+# the kinds of control that fill the box or send (the driver's kindAt): D813 (3) keeps these from where a control of another
+# kind stood - the box itself neither fills nor sends (a press puts the caret in it), so it may stand there
+FILLS_OR_SENDS = ('pick', 'code', 'skip', 'again', 'stop', 'resume', 'retry')
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 
@@ -119,7 +130,9 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
         return answer.json()
 
     def post(self, *items):
-        answer = self.client.post('/api/bulk/dates', data=json.dumps({'items': list(items)}), content_type='application/json')
+        # each date as the card sends it, with its press's record (the lead's D813 (4): b.pressed)
+        answer = self.client.post('/api/bulk/dates', data=json.dumps({'items': [b.pressed(item) for item in items]}),
+                                  content_type='application/json')
         self.assertEqual(answer.status_code, 200, answer.content[:300])
         return answer.json()
 
@@ -202,6 +215,15 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
         for (path, device, gesture, font), item in sorted(runs.items()):
             with self.subTest(path=path, device=device, gesture=gesture, font=font, viewport=item.get('viewport')):
                 self.assertEqual(item['errors'], [])
+                # every date sent carries its press's record, held to its rule: Code it named it, and it entered the box in
+                # the draw it was sent from (the lead's D813 (4))
+                for date, press in zip(item['codes'], item['records']):
+                    self.assertTrue(press and press['entered'] == press['drawn'] and press['text'] == f'Code it for {shown_day(f"{date[5:7]}/{date[8:]}/{date[:4]}")}',
+                                    f'a date sent without a checkable record of its press: {item}')
+                if path in D809_PATHS and gesture != 'control' and 'focusAfter' in item:
+                    focus = item['focusAfter']
+                    self.assertTrue(focus['land'] and not focus['control'] and focus['id'] in ('needStatus', 'needDateTitle'),
+                                    f'after the page-made redraw the focus is not on the card\'s note or heading (D813 (1)): {item}')
                 if gesture == 'control':
                     # the person's own date - the suggestion picked, or (the refusal's path) a date typed before it - sent
                     # as it is, and nothing else
@@ -223,6 +245,21 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
                 # a Code it with its box empty (the double click's second click is no choice: the house's rule)
                 if gesture == 'held':
                     self.assertTrue(item.get('onCode'), f'no key went down on Code it: {item}')
+                elif path in DRAWN_IN_PLACE and gesture != 'later':
+                    # (restated for the lead's D813 (3)) the gesture's last press, made once the page drew the card anew
+                    # (the driver waits for it): where it was aimed at what stood there - the reading's Stop, or the control
+                    # the gesture's first press pressed (its last two presses: the path's own presses come before) - it
+                    # lands on no control of another kind that fills or sends: that one again, nothing, or the box; where
+                    # it was aimed at where Code it would be (own read, hold released), the room the page keeps may move
+                    # Code it away - whatever is there, nothing is sent and a date put in the box is said (below)
+                    self.assertTrue(item['kinds'], f'no press was made: {item}')
+                    last = item['kinds'][-1]
+                    if gesture == 'aimed':
+                        self.assertNotIn(last, FILLS_OR_SENDS, f'a control of the card drawn anew that fills or sends stands where the Stop stood: {item}')
+                    elif path in SAME_POINT:
+                        self.assertGreaterEqual(len(item['kinds']), 2, f'the gesture made no second press: {item}')
+                        self.assertTrue(last in (None, item['kinds'][-2]) or last not in FILLS_OR_SENDS,
+                                        f'a press landed on a control of another kind than the one it was aimed at: {item}')
                 else:
                     self.assertTrue(item.get('landed'), f'the path drew no Code it under the press: {item}')
                 if gesture == 'later' or (gesture == 'held' and path not in HELD_ON_CODE_LATER):

@@ -159,7 +159,12 @@
   const CARD_DATE_ONLY = 'Enter the whole date of service (month, day and full year) first.';
   const CARD_DATE_OWN = 'Enter the whole date of service (month, day and full year), or choose your date, first.';
   const EMPTY_WORDS = [CARD_DATE_TEXT, CARD_DATE_ONLY, CARD_DATE_OWN];
-  const OWN_WORDS = 'Your date';  // the person's typed date, a card drawn anew's first chip (D809 (1))
+  // the person's typed date on a card drawn anew, on its own line, saying what it is - exactly as they typed it (D813 (2)):
+  // after the file changed (a press refused as changed or as it waited no more, the readings ended), or after a route
+  // while its act went
+  const ownText = (typed, why) => `You typed ${typed} before ${why === 'drawn' ? 'this card was drawn again' : 'this file changed'}.`;
+  // a date later than today where the person is, refused on the page too (D813 (5)): the server's own sentence
+  const FUTURE_TEXT = 'A date of service cannot be later than today.';
   // never silent: Code it names the date it sends, a chip's change is said (D809 (1))
   const codeText = day => (day ? `Code it for ${day}` : 'Code it');
   const dateSetText = day => `Date set to ${day}.`;
@@ -229,6 +234,12 @@
     const mdy = /^(\d{1,2})\s*[/.\- ]\s*(\d{1,2})\s*[/.\- ]\s*(\d{4})$/.exec(raw) || /^(\d{2})(\d{2})(\d{4})$/.exec(raw);
     const iso = mdy ? `${mdy[3]}-${mdy[1].padStart(2, '0')}-${mdy[2].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
     return dayText(iso) ? iso : '';
+  }
+
+  // Today's date where the person is (their computer's clock at ``ms``), as YYYY-MM-DD (D813 (5))
+  function localDay(ms) {
+    const at = new Date(ms);
+    return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
   }
 
   // A chip's date as the box writes it
@@ -755,23 +766,33 @@
     const found = (open && Array.isArray(read.found) ? read.found : []).filter(item => isObject(item) && dayText(item.date) && typeof item.quote === 'string'
       && item.date !== pick?.date);
     const offer = pick ? [pick] : [];  // the suggestion: a date to pick, never one filled in (D799)
-    const own = open && dayText(memo.typed) ? [{ date: memo.typed, chosen: 'own', words: `${OWN_WORDS}: ${dayText(memo.typed)}` }] : [];
-    const chips = [...own, ...[...offer, ...found].map((item, n) => ({ date: item.date, chosen: n < offer.length ? 'suggested' : 'reading',
-      words: `${READS[item.read] ? `${READS[item.read]}: ` : ''}${dayText(item.date)}, “${text(item.quote)}”${text(item.event) ? ` (the pages say: ${text(item.event)}${item.this_encounter === false ? ', not the visit of this note' : ''})` : ''}` }))];
+    // the person's own date: a whole date they typed on this card, as typed, on its own line (D813 (2))
+    const own = open && isObject(memo.typed) && dayText(memo.typed.day) ? memo.typed : null;
+    const chips = [...offer, ...found].map((item, n) => ({ date: item.date, chosen: n < offer.length ? 'suggested' : 'reading',
+      words: `${READS[item.read] ? `${READS[item.read]}: ` : ''}${dayText(item.date)}, “${text(item.quote)}”${text(item.event) ? ` (the pages say: ${text(item.event)}${item.this_encounter === false ? ', not the visit of this note' : ''})` : ''}` }));
     // (no draw fills the box: D809 (1); while its act goes, the date being sent: R12-CARD-2)
     const sending = memo.busy && dayText(memo.sent) ? memo.sent : '';
     const off = memo.busy ? ' disabled' : '';
     const again = open && read.again === true;
     const keep = Number.isInteger(memo.keep) ? ` data-keep="date-card-${escapeHtml(doc.id)}-${memo.keep}"` : '';
-    return `<section class="bulk-card" aria-labelledby="needDateTitle" data-date-card="${escapeHtml(doc.id)}"${keep}><h2 id="needDateTitle">${escapeHtml(CARD_TITLE)}</h2>`
+    // D813 (4): which drawing of the card this is; D813 (1): where the page lands the focus when it draws the card anew -
+    // its note when it says something, else its heading
+    const draw = Number.isInteger(memo.draw) ? ` data-draw="${memo.draw}"` : '';
+    const said = text(memo.status) ? ' data-land' : '';
+    return `<section class="bulk-card" aria-labelledby="needDateTitle" data-date-card="${escapeHtml(doc.id)}"${keep}${draw}><h2 id="needDateTitle" tabindex="-1"${said ? '' : ' data-land'}>${escapeHtml(CARD_TITLE)}</h2>`
       + `<p>${escapeHtml(reasonText(reason))}${again ? ` ${escapeHtml(AGAIN_NOTE)}` : ''}${read.checking === true ? ` ${escapeHtml(CHECK_NOTE)}` : ''}</p>`
       + (pick ? `<p class="bulk-read">Suggested by ${pick.read === 'ab' ? 'both readings' : 'a third reading'}: <strong>${escapeHtml(dayText(pick.date))}</strong>`
         + `${text(pick.quote) ? ` from <q>${escapeHtml(text(pick.quote))}</q>` : ''}${text(pick.why) ? `<small>${escapeHtml(text(pick.why))}</small>` : ''}</p>` : '')
-      + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">${own.length ? 'Dates to choose:' : 'The readings:'}</span>${chips.map((chip, n) => `<button type="button" class="chip" id="needPick${n + 1}" data-card="pick" data-chosen="${chip.chosen}" data-date="${escapeHtml(chip.date)}" aria-pressed="false"${off}>${escapeHtml(chip.words)}</button>`).join('')}</div>` : '')
+      // D813 (3): the room the page keeps above the card's controls when it draws it anew
+      + `<div class="bulk-room" data-room="${escapeHtml(doc.id)}" aria-hidden="true"></div>`
+      + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">The readings:</span>${chips.map((chip, n) => `<button type="button" class="chip" id="needPick${n + 1}" data-card="pick" data-chosen="${chip.chosen}" data-date="${escapeHtml(chip.date)}" aria-pressed="false"${off}>${escapeHtml(chip.words)}</button>`).join('')}</div>` : '')
       + (open ? `<label class="bulk-card-date"><span>Date of service (month/day/year)</span><input type="text" id="needDate" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY" value="${escapeHtml(boxText(sending))}"${off}></label>` : '')
       + `<div class="bulk-actions">${open ? `<button type="button" class="button primary" id="needCode" data-card="code"${off}>${escapeHtml(codeText(dayText(sending)))}</button>` : ''}<button type="button" class="button secondary" id="needSkip" data-card="skip"${off}>Don't code it</button>`
       + (again ? `<button type="button" class="button secondary" id="needAgain" data-card="again"${off}>Read again</button>` : '') + '</div>'
-      + `<p class="bulk-card-status" id="needStatus" role="status" tabindex="-1"${memo.busy ? ' data-wait' : ''}>${escapeHtml(text(memo.status))}</p>`
+      // D813 (2): the person's own date's line, below the card's acts, kept on every card that takes a date - so nothing
+      // moves when it is drawn, and the readings' dates keep their places
+      + (open ? `<p class="bulk-own" id="needOwnLine">${own ? `<button type="button" class="chip" id="needOwn" data-card="pick" data-chosen="own" data-date="${escapeHtml(own.day)}" data-typed="${escapeHtml(own.text)}" aria-pressed="false"${off}>${escapeHtml(ownText(own.text, memo.why))}</button>` : ''}</p>` : '')
+      + `<p class="bulk-card-status" id="needStatus" role="status" tabindex="-1"${memo.busy ? ' data-wait' : ''}${said}>${escapeHtml(text(memo.status))}</p>`
       + `<p class="bulk-card-news" id="needNews" role="status">${escapeHtml(text(memo.news))}</p><p class="bulk-sr" id="needSaid" role="status"></p></section>`;
   }
 
@@ -828,7 +849,10 @@
       reads: 0, registered: false, lastPost: null, drawn: new Map(), lost: null, dropped: false, going: new Map(),
       // ``act``: the person's act being sent, one at a time, and ``off`` the controls it put out of use (D621's fifth
       // principle); ``cards``: each document card's memory, by its document, ``keeps`` the marks given them
-      act: null, off: [], cards: new Map(), keeps: 0 };
+      act: null, off: [], cards: new Map(), keeps: 0,
+      // D813: each drawing of a card numbered (draws), when a chip last filled a document's box (fills), the room kept on a
+      // document's page (rooms), the input that last pressed a control (input)
+      draws: 0, fills: new Map(), rooms: new Map(), input: null };
     const ui = () => state.ui;
     const shown = () => Boolean(state.slot) && state.slot.isConnected !== false && address?.hash === VIEW_HASH;
     const session = () => {
@@ -1442,34 +1466,104 @@
       const id = text(doc?.id);
       const memo = state.cards.get(id);
       const shown = view.find?.(`[data-date-card="${id}"]`);
+      // D813 (3): this document's card on the page, or what the page drew in its place - what stood there a moment
+      // before this draw, so that, once drawn, nothing that fills or sends stands where a control of another kind stood
+      const stood = UUID.test(id) && (shown || view.find?.(`[data-date-note="${id}"]`) || view.find?.(`[data-room="${id}"]`)) ? standing() : null;
+      if (stood) queueMicrotask(() => place(id, stood));
+      else state.rooms.delete(id);  // a visit begins: no room of an earlier one
+      const room = stood ? `<div class="bulk-room" data-room="${escapeHtml(id)}" aria-hidden="true"></div>` : '';
       // R14-PAGE-1: its press refused as it waits no more, said where the card was, on every draw of this visit
       if (memo?.note && doc?.state !== WAITING && (shown || view.find?.(`[data-date-note="${id}"]`))) {
-        return `<p class="bulk-card" id="needStatus" role="status" tabindex="-1" data-date-note="${escapeHtml(id)}">${escapeHtml(memo.note)}</p>${cardMarkup(doc)}`;
+        return `<p class="bulk-card" id="needStatus" role="status" tabindex="-1" data-date-note="${escapeHtml(id)}">${escapeHtml(memo.note)}</p>${cardMarkup(doc)}${room}`;
       }
       // R10A-3: kept only while it shows the document drawn - else drawn anew, what was typed carried (R10-CARD-4: shown)
       const kept = !memo?.ended && cardShape(doc) === cardShape(memo?.drawn);
       // ... carried where the card was shown, or its refusal said in its place (REFUTE-15's R15-CARD-1: the card drawn
       // when the document waited again had lost the date typed) - as its first chip, never into its box; a pick never (D809)
       const carry = Boolean(shown || view.find?.(`[data-date-note="${id}"]`));
-      if (memo?.drawn && kept && UUID.test(id) && shown) return cardMarkup(memo.drawn, memo);
+      if (memo?.drawn && kept && UUID.test(id) && shown) return cardMarkup(memo.drawn, drew(memo, true));
       state.cards.delete(id);
       // R9-CARD-5: no card for an automated account - a person confirms these dates
-      if (doc?.state === WAITING && session()?.user?.actor_kind === 'agent') return '';  // R10-CARD-3
-      if (!UUID.test(id) || doc?.state !== WAITING || doc?.permissions?.can_review !== true) return cardMarkup(doc);
+      if (doc?.state === WAITING && session()?.user?.actor_kind === 'agent') return room;  // R10-CARD-3
+      if (!UUID.test(id) || doc?.state !== WAITING || doc?.permissions?.can_review !== true) return `${cardMarkup(doc)}${room}`;
       state.keeps += 1;
       // R9-CARD-2, R9-CARD-4: drawn anew after the person's act, what they typed comes with it - and what the card said,
       // after its own act
-      const fresh = { drawn: doc, keep: state.keeps, ...(carry ? { typed: memo?.typed, status: memo?.ended ? memo.status : '' } : {}),
+      const fresh = { drawn: doc, keep: state.keeps, ...(carry ? { typed: memo?.typed, why: 'changed', status: memo?.ended ? memo.status : '' } : {}),
         // D652 (1): its act in flight keeps it out of use, drawn anew after a route too (R11-CARD-1), its date (R12-CARD-2)
-        ...(memo?.busy ? { busy: true, status: memo.status, sent: memo.sent, typed: memo.typed, act: memo.act } : {}) };
+        ...(memo?.busy ? { busy: true, status: memo.status, sent: memo.sent, typed: memo.typed, why: 'drawn', act: memo.act } : {}) };
       state.cards.set(id, fresh);
-      return cardMarkup(doc, fresh);
+      return cardMarkup(doc, drew(fresh, Boolean(stood)));
+    }
+
+    // A card's memory as it is drawn into the page once more: the drawing's number and time, and whether the page drew
+    // it anew where it (or what stood in its place) was shown - a page-made redraw - or a route drew it (D813 (4))
+    function drew(memo, redrawn) {
+      state.draws += 1;
+      // its box drawn empty (but while its act goes): nothing picked, filled or entered in it yet
+      return Object.assign(memo, { draw: state.draws, drawnAt: nowMs(), redrawn: redrawn === true, pick: null, fill: null, entered: null });
+    }
+
+    // D813 (3): every control shown on the document page, with its kind - the card's act (a reading's date, the person's
+    // own, Code it, Don't code it, Read again), its box, the page's own act (data-action), or the control itself - and its
+    // place on the screen
+    const SENDS = new Set(['pick', 'own', 'code', 'skip', 'again', 'stop', 'resume', 'retry']);
+    function standing() {
+      return (view.all?.('#main button, #main input, #main select, #main textarea, #main a[href]') || []).map(el => {
+        const act = text(el.getAttribute('data-card'));
+        const kind = act === 'pick' && el.getAttribute('data-chosen') === 'own' ? 'own' : act || (el.id === 'needDate' ? 'box' : '')
+          || text(el.getAttribute('data-action')) || el.id || el.tagName;
+        return { kind, box: el.getBoundingClientRect() };
+      }).filter(item => item.box.width > 0 && item.box.height > 0);
+    }
+
+    // D813 (3): once a page-made draw has landed, the room above the card's controls - or below what the page drew in
+    // the card's place - grown until no control below it that fills or sends stands where a control of another kind
+    // stood a moment before (``stood``); the room kept while the person stays on the document's page
+    function place(id, stood) {
+      const room = view.find?.(`[data-room="${id}"]`);
+      if (!room?.style) return;
+      const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+      let height = state.rooms.get(id) || 0;
+      for (let n = 0; n < 12; n += 1) {
+        room.style.height = `${height}px`;
+        room.toggleAttribute?.('data-grown', height > 0);  // in the flow once grown: empty, it takes no place (bulk.css)
+        const below = room.getBoundingClientRect().bottom - 1;
+        const push = standing().filter(item => SENDS.has(item.kind) && item.box.top >= below)
+          .flatMap(item => stood.filter(old => old.kind !== item.kind && meets(old.box, item.box)).map(old => old.box.bottom - item.box.top + 4));
+        if (!push.length) break;
+        height += Math.ceil(Math.max(...push));
+      }
+      state.rooms.set(id, height);
+    }
+
+    // D813 (4): the input that last pressed a control - a pointer's pointerup, Enter's keydown or Space's keyup - and the
+    // control it pressed, for the record a press of Code it sends
+    function onInput(event) {
+      if (event?.type === 'keydown' ? event.key !== 'Enter' : event?.type === 'keyup' && event.key !== ' ') return;
+      state.input = { type: text(event?.type), target: event?.target?.closest?.('button') || event?.target?.closest?.('input') || event?.target || null,
+        pointer: text(event?.pointerType), repeat: event?.repeat === true };
+    }
+
+    // The record of a press of Code it (``button``) on ``card`` (D813 (4)): the drawing it is sent from and the one the
+    // date entered the box in, the time since the page last drew the card anew (null: a route drew it) and since a chip
+    // last filled the box, the input that pressed and its repeat flag, and Code it's own text
+    function pressOf(card, memo, id, event, button) {
+      const at = nowMs();
+      const input = state.input?.target === button ? state.input : null;
+      state.input = null;
+      const heard = input && (input.type === 'pointerup') === ((event?.detail || 0) > 0) ? input : null;
+      return { drawn: Number(card.getAttribute('data-draw')) || 0, entered: Number.isInteger(memo.entered) ? memo.entered : null,
+        since_redraw_ms: memo.redrawn === true && Number.isFinite(memo.drawnAt) ? Math.max(0, Math.round(at - memo.drawnAt)) : null,
+        since_fill_ms: state.fills.has(id) ? Math.max(0, Math.round(at - state.fills.get(id))) : null,
+        event: heard ? heard.type : 'click', pointer: heard?.type === 'pointerup' && ['mouse', 'touch', 'pen'].includes(heard.pointer) ? heard.pointer : '',
+        repeat: Boolean(heard?.repeat), text: text(button?.textContent) };
     }
 
     // The card's act (``kind``: 'code', 'skip', 'again'): one at a time, every control of the card out of use until the
     // server answers - the focus on one led to the card's status place - its outcome said there, whole, in the act's own
     // words; a document whose state moved on is read again by the page, which draws it as it now stands
-    async function cardAct(card, kind) {
+    async function cardAct(card, kind, event) {
       const id = card.getAttribute('data-date-card');
       const memo = state.cards.get(id) || {};
       if (memo.busy || !UUID.test(text(id))) return undefined;
@@ -1487,18 +1581,20 @@
       // the box's whole date is sent, never kept as typed (D652 (3); R11S-2; D809)
       const date = boxDay(box?.value);
       state.cards.set(id, memo);
-      if (kind === 'code' && !date) {
-        // nothing sent: said in words right for the card, their room kept, the focus put in the box (D799; D809 (3))
-        tell(emptyWords(card));
+      if (kind === 'code' && (!date || date > localDay(nowMs()))) {
+        // nothing sent: said in words right for the card - a future date in the server's own (D813 (5)) - their room
+        // kept, the focus put in the box (D799; D809 (3))
+        tell(date ? FUTURE_TEXT : emptyWords(card));
         card.querySelector('#needStatus')?.setAttribute?.('data-said', '');
         box?.focus?.({ preventScroll: true });
         return undefined;
       }
-      // how the date was chosen, recorded by the server (D809 (3))
+      // how the date was chosen, recorded by the server (D809 (3)), and the record of the press (D813 (4))
       const chosen = memo.pick?.date === date ? memo.pick.chosen : 'typed';
+      const press = kind === 'code' ? pressOf(card, memo, id, event, card.querySelector('#needCode')) : null;
       // R10A-2: what it was drawn from - refused if the document changed under it since (D643)
       const seen = isObject(memo.drawn?.date_read) ? { seen: memo.drawn.date_read } : {};
-      const items = [kind === 'code' ? { id, service_date: date, chosen, ...seen } : kind === 'skip' ? { id, leave_out: true, ...seen } : { id, read_again: true, ...seen }];
+      const items = [kind === 'code' ? { id, service_date: date, chosen, press, ...seen } : kind === 'skip' ? { id, leave_out: true, ...seen } : { id, read_again: true, ...seen }];
       if (controls().includes(active())) card.querySelector('#needStatus')?.focus?.({ preventScroll: true });
       // D643: the room its late words take, given at the press
       card.querySelector('#needStatus')?.setAttribute?.('data-wait', '');
@@ -1552,10 +1648,11 @@
     function showBox(card, button, day) {
       for (const chip of card.querySelectorAll('[data-card="pick"]')) chip.setAttribute('aria-pressed', String(chip === button));
       const code = card.querySelector('#needCode');
-      if (code) code.textContent = codeText(dayText(day));
+      // Code it names a date it sends - never one later than today (D813 (5))
+      if (code) code.textContent = codeText(dayText(day > localDay(nowMs()) ? '' : day));
       const memo = state.cards.get(text(card.getAttribute('data-date-card')));
       const status = card.querySelector('#needStatus');
-      if (day && memo && EMPTY_WORDS.includes(memo.status)) {
+      if (day && memo && [...EMPTY_WORDS, FUTURE_TEXT].includes(memo.status)) {
         memo.status = '';
         if (status) status.textContent = '';
       }
@@ -1593,17 +1690,22 @@
       if (action === 'pick') {
         const box = card.querySelector('#needDate');
         const date = button.getAttribute('data-date');
-        if (box && dayText(date)) {  // in place, the focus where it was - shown and said (D809 (1))
+        if (box && dayText(date)) {  // in place - shown and said (D809 (1)), the focus left on the chip pressed (D813 (2))
           const before = boxDay(box.value);
-          box.value = boxText(date);
+          const own = button.getAttribute('data-chosen') === 'own';
+          box.value = own ? text(button.getAttribute('data-typed')) : boxText(date);  // the person's own exactly as typed
           const memo = state.cards.get(id) || {};
           memo.pick = { date, chosen: text(button.getAttribute('data-chosen')) || 'reading' };
+          memo.fill = own ? null : box.value;  // a reading's date in the box: never the person's typing (D813 (2))
+          memo.entered = Number(card.getAttribute('data-draw')) || null;  // D813 (4)
+          state.fills.set(id, nowMs());
           state.cards.set(id, memo);
           showBox(card, button, date);
           const live = card.querySelector('#needSaid');
           if (live) live.textContent = before && before !== date ? dateChangedText(dayText(before), dayText(date)) : dateSetText(dayText(date));
+          if (active() !== button) button.focus?.({ preventScroll: true });
         }
-      } else cardAct(card, action);
+      } else cardAct(card, action, event);
       return true;
     }
 
@@ -1645,10 +1747,13 @@
         if (card) {
           const memo = state.cards.get(card.getAttribute('data-date-card')) || {};
           const day = boxDay(target.value);
-          memo.pick = null;
-          if (day) memo.typed = day;
+          if (!text(target.value).trim()) memo.fill = null;  // emptied by the person: what they type next is theirs alone
+          const kept = Boolean(memo.fill) && day !== '' && day === boxDay(memo.fill);  // a chip's date edited back to itself
+          if (!kept) memo.pick = null;
+          if (day && !memo.fill) memo.typed = { text: target.value, day };  // a whole date they typed, as typed (D813 (2))
+          memo.entered = day ? Number(card.getAttribute('data-draw')) || null : null;  // D813 (4)
           state.cards.set(card.getAttribute('data-date-card'), memo);
-          showBox(card, null, day);
+          showBox(card, kept ? card.querySelector('[data-card="pick"][aria-pressed="true"]') : null, day);
         }
         return;
       }
@@ -1704,12 +1809,14 @@
         page.addEventListener('drop', onDrop);
         page.addEventListener('dragover', event => { if (event.target.closest?.('.bulk-drop')) event.preventDefault?.(); });
         page.addEventListener('focusout', onFocusOut);
+        // D813 (4): the input that presses a control, heard before its click
+        for (const type of ['pointerup', 'keydown', 'keyup']) page.addEventListener(type, onInput, true);
       }
       return true;
     }
 
     return { state, start, renderView, refresh, upload, retry, uploadAgain, stopReads, stopBatch, stopFile, show,
-      chooseFiles, onClick, onChange, onDrop, onFocusOut, cardPart, cardAct };
+      chooseFiles, onClick, onChange, onDrop, onFocusOut, onInput, cardPart, cardAct };
   }
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -1724,7 +1831,7 @@
       LIST_FAILED, NEWS_OUTDATED, OTHER_PRACTICE, OTHER_PRACTICE_BUSY, OTHER_KEPT, NOT_MATCHED_TEXT, AGAIN_NOTE,
       CHECK_NOTE, SOURCES, READS, topMarkup, topParts, toSend, goingMarkup, goingName, goingCounts, RESULT_WORDS, ACT_MS,
       UPLOAD_MS, ACTS, GOING_ENDED, GOING_NEW, DROP_WAIT, DROP_AFTER, OPEN_TEXT, GONE_TEXT, outcomeText, failureText,
-      statusMarkup, NEED_TILE, CARD_TITLE, CARD_DATE_TEXT, CARD_DATE_ONLY, CARD_DATE_OWN, OWN_WORDS, boxDay, boxText, codeText,
+      statusMarkup, NEED_TILE, CARD_TITLE, CARD_DATE_TEXT, CARD_DATE_ONLY, CARD_DATE_OWN, ownText, FUTURE_TEXT, localDay, boxDay, boxText, codeText,
       UNKNOWN_TEXT, WAITING_WORDS, overText, LIMIT_WHY, notTakenText,
       stem, stopTaken, LATE_TEXT, CARD_CHANGED, CARD_OFFLINE, gated, cardShape,
     };
@@ -1739,6 +1846,6 @@
       store: { get: key => tab().getItem(key), set: (key, value) => tab().setItem(key, value), remove: key => tab().removeItem(key) },
       wait: ms => new Promise(resolve => window.setTimeout(resolve, ms)), clock: () => Date.now(),
       screen: { active: () => document.activeElement, body: () => document.body, main: () => document.getElementById('main'),
-        find: selector => document.querySelector(selector) } }).start(document);
+        find: selector => document.querySelector(selector), all: selector => [...document.querySelectorAll(selector)] } }).start(document);
   }
 }

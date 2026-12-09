@@ -124,7 +124,8 @@ class Case(r.CustomerCase, TestCase):
         return answer.status_code, details.get('bulk'), self.names.get(details.get('batch'), details.get('batch'))
 
     def confirm(self, client=None, **item):
-        answer = (client or self.client).post('/api/bulk/dates', data=json.dumps({'items': [item]}),
+        # a date as the card sends it, with its press's record (the lead's D813 (4): b.pressed)
+        answer = (client or self.client).post('/api/bulk/dates', data=json.dumps({'items': [b.pressed(item)]}),
                                               content_type='application/json')
         self.assertEqual(answer.status_code, 200, answer.content[:300])
         return answer.json()['results'][0]

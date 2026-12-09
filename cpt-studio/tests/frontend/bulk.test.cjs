@@ -970,7 +970,8 @@ test('Q3-S1 (page): the reads of a batch\'s dates are stopped in one act from th
 
 // --- refutation 4 (wf on 56b3c1a36): the page's findings ---------------------------------------------------------
 const pause = () => new Promise(resolve => setTimeout(resolve, 10));
-const lastSent = reg => reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items).at(-1);
+// (each date with its press's record held to its rule, then compared without it: checked - the lead's D813 (4))
+const lastSent = reg => reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => checked(call.json.items)).at(-1);
 const processing = n => row(n, { state: 'processing', state_label: 'Processing', service_date: '2026-09-14',
   date: { source: 'agreed', quote: 'DOS 09/14/2026', reads: ['a', 'b'] } });
 const held = n => row(n, { date: { source: null, reason: 'hold', found: [], suggested: null } });
@@ -2190,6 +2191,20 @@ test('R7A-2: the view opened while its own read fails says so - it never says "L
 // batch's, a file's - and nothing else; a date the readings could not settle is given on its document's own page, in
 // a "Needs your date" card bulk.js draws there. Each finding's test fails on 5ea62c208.
 const fs = require('node:fs');
+// (the lead's D813 (4), repair 16b: every date Code it sends carries the record of its press - the tests below compare
+// what is sent without it, each record held to its own rule: Code it naming the date, the date entered the box in the
+// drawing of the card it is sent from - and a card drawn again from its memory is another drawing of it, compared but for
+// that drawing's number)
+const checked = items => items.map(item => {
+  if (!Object.hasOwn(item, 'service_date')) return item;
+  const { press, ...rest } = item;
+  assert.ok(isCheckable(press, item.service_date), `a date sent without a checkable record of its press: ${JSON.stringify(press)}`);
+  return rest;
+});
+function isCheckable(press, date) {
+  return Boolean(press) && press.text === bulk.codeText(bulk.dayText(date)) && Number.isInteger(press.drawn) && press.entered === press.drawn;
+}
+const drawless = html => String(html).replace(/ data-draw="\d+"/g, '');
 const goingRow = (n, reading) => ({ batch: BATCH(n), since: '2026-12-04', files: reading, reading, coding: 0, held: 0 });
 // a document waiting for a person's date, as GET /api/encounters/<id> serves it to a reviewer (customer.encounter_json's
 // date_read: studio.bulk.date_read_json)
@@ -2538,7 +2553,7 @@ test('D630: the card\'s acts send its one document - its date, Don\'t code it, R
     assert.equal(card.querySelector('#needStatus').text, bulk.ACTS[kind].sending);
     gate.resolve();
     await pause();
-    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(60), ...item, seen: cardDoc({}, { again: true }).date_read }]]);
+    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => checked(call.json.items)), [[{ id: ID(60), ...item, seen: cardDoc({}, { again: true }).date_read }]]);
     assert.equal(card.querySelector('#needStatus').text, words);
     assert.deepEqual(view.refreshed, [ID(60)], `${kind}: the page did not read the document again`);
   }
@@ -2610,7 +2625,7 @@ test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the
   assert.equal(view.card()?.getAttribute('data-keep'), keep, 'the card was drawn as another the page would not keep');
   assert.equal(box().value, '', 'a draw put a date in the box (restated for the lead\'s D809 (1))');
   assert.equal(view.card().querySelector('[data-card="pick"][data-chosen="own"]')?.getAttribute('data-date'), '2026-10-14', 'the date typed was lost to the draw');
-  assert.equal(view.page.cardPart(held), drawn, 'a later draw drew the card otherwise');
+  assert.equal(drawless(view.page.cardPart(held)), drawless(drawn), 'a later draw drew the card otherwise');
   // a press - the person's date put back by its chip first (D809 (1)): the server's own answer, said whole in the card;
   // nothing read again
   view.page.onClick({ target: view.card().querySelector('[data-card="pick"][data-chosen="own"]') });
@@ -2618,7 +2633,7 @@ test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the
   await pause();
   assert.equal(view.card().querySelector('#needStatus').text, notWaiting);
   assert.deepEqual(view.refreshed, []);
-  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items), [[{ id: ID(60), service_date: '2026-10-14', chosen: 'own', seen: held.date_read }]], 'what the card was drawn from not sent (R10A-2)');
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => checked(call.json.items)), [[{ id: ID(60), service_date: '2026-10-14', chosen: 'own', seen: held.date_read }]], 'what the card was drawn from not sent (R10A-2)');
   // a page drawn anew (no card in sight): the document as it stands, nothing of the earlier visit's
   view.doc.slot.innerHTML = '';
   assert.equal(view.page.cardPart(resumed), '');
@@ -2633,7 +2648,11 @@ test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
   await pause();
   assert.deepEqual(view.refreshed, [ID(60)]);
-  assert.equal(view.page.cardPart(cardDoc({ state: 'processing' }, { source: 'person' })), '', 'the card kept after the person\'s own act');
+  // (restated for the lead's D813 (3): no card, only the room the page keeps where it stood - so the coding page's Stop is
+  // drawn away from where Code it stood)
+  const after = view.page.cardPart(cardDoc({ state: 'processing' }, { source: 'person' }));
+  assert.doesNotMatch(after, /data-date-card=/, 'the card kept after the person\'s own act');
+  assert.match(after, /^<div class="bulk-room" data-room="[0-9a-f-]{36}" aria-hidden="true"><\/div>$/, 'no room kept where the card stood');
 });
 
 test('D629 (11) (static): no layout width comes from a text - every grid column can shrink to nothing, every text wraps, no word is cut short or left to a tooltip', () => {
@@ -2892,13 +2911,13 @@ test('R9-CARD-2, restated for the lead\'s D652 (1): no Stop, Resume or Retry of 
   const under = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
   doc.slot.innerHTML = under;
   doc.active = card().querySelector('#needDate');
-  assert.equal(page.cardPart(cardDoc({}, { reason: 'stopped', again: true })), under, 'the card was drawn anew under the person');
+  assert.equal(drawless(page.cardPart(cardDoc({}, { reason: 'stopped', again: true }))), drawless(under), 'the card was drawn anew under the person');
   // the person uses the card again: kept as drawn once more (R8A-1)
   const box = card().querySelector('#needDate');
   box.value = '2026-09-1';
   page.onChange({ target: box });
   const drawn = page.cardPart(cardDoc({}, { reason: 'stopped', again: true }));
-  assert.equal(page.cardPart(cardDoc({}, { reason: 'stopped', again: true })), drawn, 'a draw drew the card otherwise under the person\'s typing');
+  assert.equal(drawless(page.cardPart(cardDoc({}, { reason: 'stopped', again: true }))), drawless(drawn), 'a draw drew the card otherwise under the person\'s typing');
 });
 
 test('R9-CARD-3: a closed practice\'s waiting document offers Don\'t code it alone - no date to give, no Code it, no Read again', () => {
@@ -2973,7 +2992,7 @@ test('R10-CARD-1: an answer that did not come in time ends nothing - its read is
   doc.active = card().querySelector('#needDate');
   const drawn = page.cardPart(held);
   assert.match(drawn, /data-date-card=/);
-  assert.equal(page.cardPart(held), drawn, 'the card was drawn anew under the typing');
+  assert.equal(drawless(page.cardPart(held)), drawless(drawn), 'the card was drawn anew under the typing');
   const anew = page.cardPart(cardDoc({}, { reason: 'unsure' }));
   assert.notEqual(anew, drawn, 'a card kept that shows the document no more (R10A-3)');
   assert.match(anew, /id="needDate"[^>]* value=""/, 'a draw put a date in the box (restated for the lead\'s D809 (1))');
@@ -3033,7 +3052,7 @@ test('R10A-2: a press sends what its card was drawn from, never what a read foun
   assert.equal(news(view.card()), 'It has changed since this card was drawn: reload to see it.');
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
   await pause();
-  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items),
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => checked(call.json.items)),
     [[{ id: ID(60), service_date: '2026-10-14', chosen: 'typed', seen: drawn.date_read }]]);
   assert.deepEqual(view.refreshed, [ID(60)], 'refused as changed: the document not read again (the person\'s own act)');
   // the page draws the document as it now stands: the card drawn anew from it, the date typed and the sentence with it
@@ -3069,7 +3088,7 @@ test('R10A-3: a card is kept through a draw only while it shows the document dra
   view.page.onClick({ target: view.card().querySelector('[data-card="pick"][data-chosen="own"]') });  // one press puts it back
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
   await pause();
-  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items),
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => checked(call.json.items)),
     [[{ id: ID(60), service_date: '2026-10-14', chosen: 'own', seen: stopped.date_read }]]);
   assert.deepEqual(asked, [{ force: true }], 'refused as changed: a read that draws nothing if the page drew that document last');
 });
@@ -3223,7 +3242,7 @@ test('R11S-2 (D652 (3)): a card drawn anew carries only what the person typed or
     assert.equal(view.card().querySelector('#needDate').getAttribute('value'), '', `${kind}: a date the person never typed or picked in the card drawn anew`);
     view.page.onClick({ target: view.card().querySelector('[data-card="code"]') });
     await pause();
-    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).flatMap(call => call.json.items)
+    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).flatMap(call => checked(call.json.items))
       .filter(item => 'service_date' in item), [], `${kind}: a press sent a date the card does not show as the person's`);
   }
   // a date typed is the person's own: carried into the card drawn anew as its first chip, never into its box; a reading's
@@ -4282,7 +4301,9 @@ test('D809 (1), R16-CARD-1 and R16-CARD-2: no draw of the card makes a sendable 
           assert.equal(codeLabel(h.q('#main')), 'Code it', 'Code it names a date the box does not hold');
           const chips = chipsOf(h);
           if (how === 'typed') {
-            assert.deepEqual(chips[0], ['own', TYPED, 'Your date: Nov 14, 2026'], 'the person\'s typed date is not the first chip, marked as theirs');
+            // (restated for the lead's D813 (2): on a line of its own below the card's acts, its words saying what it is)
+            assert.deepEqual(chips.find(([chosen]) => chosen === 'own'), ['own', TYPED, 'You typed 11/14/2026 before this file changed.'], 'the person\'s typed date is not a chip of its own, marked as theirs');
+            assert.ok(h.q('#needOwnLine')?.contains?.(h.q('[data-card="pick"][data-chosen="own"]')), 'the person\'s date is not on its own line');
           } else {
             assert.ok(!chips.some(([chosen]) => chosen === 'own'), 'a pick carried as the person\'s own date');
           }
@@ -4446,4 +4467,291 @@ test('D809 (4), R16-CARD-5: a double press on Code it with the box empty leaves 
   await pause();
   assert.ok(view.doc.active === code, 'control: a second click moved the focus with a whole date in the box');
   assert.equal(view.reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, 'control: the second click sent a date');
+});
+
+// --- the lead's D813 (repair 16b; a second opinion on repair 16's card, checked against its code at dcad71d61) ----------
+// (1) after a page-made redraw nothing on the card has focus - the focus goes to the card's note or heading (the place
+// it marks data-land), never a control or the box, so a held Enter, a key's repeat or typing in flight never acts on it;
+// (2) the "Your date" chip: the same document only, only a whole date the person typed on it, restored exactly as typed,
+// a pressed suggestion never coming back as theirs, on its own reserved line so the readings' dates keep their places,
+// its words saying what it is, the focus left on it when pressed; (4) a checkable send: each date with the record of the
+// press that sent it; (5) a future date refused on the page too
+const D813_READ = { found: [{ date: '2026-09-16', quote: 'DOS 09/16/2026', read: 'b' }] };
+const landedOn = h => {
+  const at = h.page.active?.isConnected ? h.page.active : null;  // an element no longer on the page holds no focus (a browser's body)
+  return { id: at?.id || null, land: Boolean(at?.hasAttribute?.('data-land')), inCard: Boolean(at && h.card()?.contains?.(at)),
+    control: ['button', 'input', 'select', 'textarea'].includes(at?.tag) };
+};
+const readingChips = h => h.card().querySelectorAll('.bulk-chips [data-card="pick"]').map(el => [el.id, el.getAttribute('data-date')]);
+
+test('D813 (1): after a page-made redraw nothing on the card has focus - the poll after a press refused as it waits no more (the focus on the reading\'s Stop, on the refusal said, or lost), the act\'s own read after one refused as changed, another document, the route back while its act goes - the focus is on the card\'s note or heading, never a control or the box; a key in flight then reaches nothing of the card', async t => {
+  const notWaiting = async (h, focus) => {
+    h.focusBox();
+    h.key(OWN_TYPED);
+    h.docs.set(A, readingDoc());
+    h.dates.push({ id: A, outcome: 'refused', reason: 'not_waiting', error: NOT_WAITING_WORDS });
+    await h.press('needSkip');
+    const stop = h.q('[data-action="stop"]');
+    assert.ok(h.card() === null && stop && h.q('[data-date-note]'), 'control: the refusal said where the card was, the reading\'s Stop drawn');
+    if (focus === 'stop') stop.focus();  // the person takes the reading's Stop
+    else if (focus === 'note') h.q('[data-date-note]').focus();
+    else h.page.active = null;
+    h.docs.set(A, served(A, { read: D813_READ }));
+    await h.tick(60000);  // the reading's poll: it waits again - the card drawn anew by the page
+    return 'needStatus';  // the card's note: it says what came of the press
+  };
+  const paths = {
+    'not waiting, the poll, the focus on the reading\'s Stop': h => notWaiting(h, 'stop'),
+    'not waiting, the poll, the focus on the refusal said': h => notWaiting(h, 'note'),
+    'not waiting, the poll, the focus lost': h => notWaiting(h, 'lost'),
+    'changed, its own read': async h => {
+      h.focusBox();
+      h.key(OWN_TYPED);
+      h.docs.set(A, served(A, { read: D813_READ }));
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      await h.press('needCode');
+      return 'needStatus';
+    },
+    // ... and with the focus left on the control pressed, as the card was drawn (a focus the page would put back by its
+    // id): never on the card drawn anew's own Code it
+    'changed, its own read, the focus left on Code it': async h => {
+      h.focusBox();
+      h.key(OWN_TYPED);
+      h.docs.set(A, served(A, { read: D813_READ }));
+      const post = h.hold(call => call.url === bulk.DATES_URL);
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      h.made.onClick({ target: h.q('#needCode') });
+      await settle();
+      h.page.active = h.q('#needCode');  // (out of use while its act goes: a focus the draw would put back by id)
+      post.open();
+      await settle(); await settle(); await settle(); await settle();
+      return 'needStatus';
+    },
+    'another document': async h => {
+      h.focusBox();
+      h.key(OWN_TYPED);
+      h.docs.set(B, served(B));
+      h.page.active = h.q('#needCode');  // the person's last press, on this card
+      await h.route(`#doc/${B}`);
+      assert.equal(h.card()?.getAttribute('data-date-card'), B, 'control: the other document\'s card drawn');
+      return 'needDateTitle';  // a card with nothing said: its heading
+    },
+    'the route back while its act goes': async h => {
+      h.focusBox();
+      h.key(OWN_TYPED);
+      h.hold(call => call.url === bulk.DATES_URL);
+      h.dates.push({ id: A, outcome: 'started' });
+      h.made.onClick({ target: h.q('#needCode') });
+      await settle();
+      await h.route('#documents');
+      await h.route(`#doc/${A}`);
+      assert.ok(h.card() !== null && !h.inUse(), 'control: the card drawn anew while its act goes');
+      return 'needStatus';
+    },
+  };
+  for (const [name, run] of Object.entries(paths)) {
+    await t.test(name, async st => {
+      await withCardPage(st, served(A), async h => {
+        const want = await run(h);
+        assert.ok(h.card() !== null, 'control: a card drawn');
+        const at = landedOn(h);
+        assert.equal(at.control, false, `${name}: a control of the card drawn anew has the focus (${at.id})`);
+        assert.deepEqual([at.id, at.land, at.inCard], [want, true, true], `${name}: the focus is not on the card's own place for it`);
+        assert.equal(h.page.focuses.at(-1)?.options?.preventScroll, true, `${name}: the focus moved the page`);
+        const before = h.sent().length;
+        assert.equal(h.key('1'), false, `${name}: a key in flight reached the card's box`);
+        assert.equal(h.sent().length, before, `${name}: a key in flight sent something`);
+        if (h.inUse()) assert.equal(h.box().value, '', `${name}: the card drawn anew holds a date`);
+      });
+    });
+  }
+});
+
+test('D813 (1) (static): the card marks the one place the page lands the focus on when it draws it anew - its note when it says something, else its heading, which takes the focus', () => {
+  const fresh = dom(bulk.cardMarkup(cardDoc(), { keep: 1 }));
+  assert.deepEqual(fresh.all('[data-land]').map(el => el.attr('id')), ['needDateTitle'], 'a card with nothing said lands on its heading');
+  assert.equal(fresh.one('#needDateTitle').attr('tabindex'), '-1', 'the heading takes no focus');
+  const said = dom(bulk.cardMarkup(cardDoc(), { keep: 1, status: CHANGED_WORDS }));
+  assert.deepEqual(said.all('[data-land]').map(el => el.attr('id')), ['needStatus'], 'a card that says something lands on its note');
+});
+
+test('D813 (2): the person\'s own date - only a whole date they typed on this document, restored exactly as typed, on a line of its own kept on every card so the readings\' dates keep their places, its words saying what it is, the focus left on it when pressed', async t => {
+  for (const typed of ['11/14/2026', '11142026', '11-14-2026', '2026-11-14', ' 11 / 14 / 2026']) {
+    await t.test(`typed ${JSON.stringify(typed)}`, async st => {
+      await withCardPage(st, served(A, { read: D813_READ }), async h => {
+        const line = () => h.q('[data-date-card] #needOwnLine');
+        assert.ok(line() && line().querySelectorAll('button').length === 0, 'no line kept for the person\'s date on the first draw');
+        const chips = readingChips(h);
+        assert.deepEqual(chips.map(([id]) => id), ['needPick1', 'needPick2'], 'control: the readings\' dates numbered among themselves');
+        h.focusBox();
+        h.key(typed);
+        h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+        await h.press('needCode');  // refused as changed: the act's own read draws the card anew
+        const own = h.q('[data-date-card] #needOwn');
+        assert.ok(own && line()?.contains?.(own), 'the person\'s date is not on its own line');
+        assert.equal(own.text, `You typed ${typed} before this file changed.`, 'the person\'s date does not say what it is');
+        assert.deepEqual(readingChips(h), chips, 'the readings\' dates moved, or were renumbered, beside the person\'s');
+        assert.equal(h.q('.bulk-chips-label')?.text, 'The readings:');
+        assert.equal(h.box().value, '', 'control: the card drawn anew holds a date');
+        h.made.onClick({ target: own });
+        assert.equal(h.box().value, typed, 'the person\'s date was not put back exactly as typed');
+        assert.ok(h.page.active === own, 'the focus did not stay on the person\'s date pressed');
+        assert.equal(own.getAttribute('aria-pressed'), 'true');
+        await h.press('needCode');
+        assert.deepEqual(h.sent().at(-1).map(item => [item.service_date, item.chosen]), [[TYPED, 'own']]);
+      });
+    });
+  }
+  // a pressed suggestion never comes back as the person's own: picked; picked and edited back to itself; picked and
+  // edited into another date (the person's keys over a chip's words: no date they typed whole); and typed, then a
+  // suggestion picked over it - the typed one comes back
+  for (const [how, own] of [['picked', null], ['picked, edited back to itself', null], ['picked, edited into another date', null],
+    ['typed, then the suggestion picked over it', '11/14/2026'], ['picked, the box emptied, then typed whole', '11/14/2026']]) {
+    await t.test(how, async st => {
+      await withCardPage(st, served(A, { read: D813_READ }), async h => {
+        const pick = () => h.made.onClick({ target: h.q('[data-card="pick"][data-chosen="suggested"]') });
+        if (how.startsWith('typed')) { h.focusBox(); h.key(OWN_TYPED); }
+        pick();
+        assert.equal(h.box().value, '09/12/2026', 'control: the suggestion picked');
+        h.focusBox();
+        if (how === 'picked, edited back to itself') { h.key('09/12/202'); h.key('09/12/2026'); }
+        if (how === 'picked, edited into another date') { h.key('09/12/202'); h.key('09/12/2027'); }
+        if (how === 'picked, the box emptied, then typed whole') { h.key(''); h.key(OWN_TYPED); }
+        h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+        await h.press('needCode');
+        const chip = h.q('[data-date-card] #needOwn');
+        assert.equal(chip ? chip.text : null, own === null ? null : `You typed ${own} before this file changed.`,
+          `${how}: a date the person did not type whole came back as theirs, or theirs was lost`);
+      });
+    });
+  }
+  // drawn again while its act goes - after the route back, or by a route to it where it stands (its memory drawn again
+  // in place) - with nothing of the file changed: its words say the card was drawn again (my own attack's A16b-4)
+  for (const how of ['the route back', 'a route to it where it stands']) {
+    await t.test(`drawn again while its act goes: ${how}`, async st => {
+      await withCardPage(st, served(A, { read: D813_READ }), async h => {
+        h.focusBox();
+        h.key(OWN_TYPED);
+        const post = h.hold(call => call.url === bulk.DATES_URL);
+        h.dates.push({ id: A, outcome: 'refused', reason: 'unchecked', error: 'Nothing was done: the card did not show this date as chosen on it when Code it was pressed. Check the date, then press Code it again.' });
+        h.made.onClick({ target: h.q('#needCode') });
+        await settle();
+        const first = h.card();
+        if (how === 'the route back') await h.route('#documents');
+        await h.route(`#doc/${A}`);
+        assert.ok(h.card() !== null && h.card() !== first && !h.inUse(), 'control: the card drawn again while its act goes');
+        post.open();
+        await settle(); await settle(); await settle();
+        assert.ok(h.inUse() && h.box().value === '', 'control: the card in use again, its box empty');
+        const chip = h.q('[data-date-card] #needOwn');
+        assert.equal(chip ? chip.text : null, `You typed ${OWN_TYPED} before this card was drawn again.`,
+          `${how}: the person's date does not say what happened to the card`);
+      });
+    });
+  }
+  // the same document only: never on another document's card, nor on a later visit of this one
+  await t.test('another document, and a later visit', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      h.focusBox();
+      h.key(OWN_TYPED);
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      await h.press('needCode');
+      assert.ok(h.q('#needOwn'), 'control: the person\'s date on this document\'s card drawn anew');
+      h.docs.set(B, served(B));
+      await h.route(`#doc/${B}`);
+      assert.equal(h.card()?.getAttribute('data-date-card'), B);
+      // (the page's elements never handed to assert.equal: a failure's report would print the whole page - REPAIR-13)
+      assert.equal(Boolean(h.q('#needOwn')), false, 'the person\'s date followed the card to another file');
+      await h.route(`#doc/${A}`);
+      assert.equal(Boolean(h.q('#needOwn')), false, 'the person\'s date came back on a later visit');
+    });
+  });
+});
+
+test('D813 (2) (static): the line for the person\'s own date is kept on every card that takes a date, empty until they typed one - so nothing moves when it is drawn; a closed practice\'s card has none', () => {
+  const open = dom(bulk.cardMarkup(cardDoc(), { keep: 1 }));
+  assert.ok(open.one('#needOwnLine') && open.all('#needOwnLine button').length === 0);
+  const closed = dom(bulk.cardMarkup(cardDoc({}, { reason: 'closed', suggested: null, found: [] }), { keep: 1 }));
+  assert.equal(closed.one('#needOwnLine'), null, 'a card that takes no date keeps a line for one');
+  const css = fs.readFileSync(require('node:path').join(__dirname, '..', '..', 'studio', 'static', 'studio', 'bulk.css'), 'utf8');
+  assert.match(css, /\.bulk-own\s*\{[^}]*min-height:/, 'the person\'s date has no room kept');
+});
+
+test('D813 (4): Code it sends the record of its press beside the date - the draw it is sent from and the draw the date entered the box in, the time since the page last drew the card anew (none for a card a route drew) and since a chip last filled the box, the input that pressed and its repeat flag, and its own text', async t => {
+  await withCardPage(t, served(A, { read: D813_READ }), async h => {
+    const draw = () => Number(h.card().getAttribute('data-draw'));
+    const first = draw();
+    assert.ok(Number.isInteger(first) && first >= 1, 'the card carries no draw number');
+    h.focusBox();
+    h.key(OWN_TYPED);
+    let code = h.q('#needCode');
+    h.made.onInput({ type: 'pointerup', target: code, pointerType: 'touch', repeat: false });
+    h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+    h.made.onClick({ target: code, detail: 1 });
+    await settle(); await settle(); await settle();
+    const [one] = h.sent().at(-1);
+    assert.deepEqual([one.service_date, one.chosen, Object.keys(one.press).sort()],
+      [TYPED, 'typed', ['drawn', 'entered', 'event', 'pointer', 'repeat', 'since_fill_ms', 'since_redraw_ms', 'text']]);
+    assert.deepEqual([one.press.drawn, one.press.entered, one.press.event, one.press.pointer, one.press.repeat, one.press.since_fill_ms, one.press.text],
+      [first, first, 'pointerup', 'touch', false, null, 'Code it for Nov 14, 2026']);
+    assert.equal(one.press.since_redraw_ms, null, 'a card a route drew is timed as one the page drew anew');
+    // refused as changed: the card drawn anew is another draw; the person's own date put back by its chip, then Code it
+    // by Enter held - its repeat
+    const second = draw();
+    assert.ok(second > first, 'the card drawn anew kept its draw number');
+    h.made.onClick({ target: h.q('#needOwn'), detail: 1 });
+    code = h.q('#needCode');
+    h.made.onInput({ type: 'keydown', target: code, key: 'Enter', repeat: true });
+    h.dates.push({ id: A, outcome: 'started' });
+    h.made.onClick({ target: code, detail: 0 });
+    await settle(); await settle(); await settle();
+    const [two] = h.sent().at(-1);
+    assert.deepEqual([two.chosen, two.press.drawn, two.press.entered, two.press.event, two.press.pointer, two.press.repeat, two.press.text],
+      ['own', second, second, 'keydown', '', true, 'Code it for Nov 14, 2026']);
+    assert.ok(Number.isInteger(two.press.since_fill_ms) && two.press.since_fill_ms >= 0, 'the chip\'s fill is not timed');
+    assert.ok(Number.isInteger(two.press.since_redraw_ms) && two.press.since_redraw_ms >= 0, 'the page\'s redraw is not timed');
+  });
+  // an activation with no key or pointer before it (an assistive technology's, a script's): a click; a date in the box
+  // that entered it in no draw of the person's: no draw named - the server refuses it
+  const view = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), cardDoc());
+  const box = view.card().querySelector('#needDate');
+  box.value = OWN_TYPED;
+  view.page.onChange({ target: box });
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]'), detail: 0 });
+  await pause();
+  const other = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), cardDoc());
+  const unwritten = other.card().querySelector('#needDate');
+  unwritten.value = OWN_TYPED;  // in the box with no input of the person's
+  other.page.onClick({ target: other.card().querySelector('[data-card="code"]'), detail: 1 });
+  await pause();
+  const sent = call => call.json.items[0].press;
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => [sent(call).event, sent(call).entered === sent(call).drawn]),
+    [['click', true]]);
+  assert.deepEqual(other.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => [sent(call).entered, sent(call).text]),
+    [[null, 'Code it']], 'a date the person never entered is sent as entered, or Code it named it');
+});
+
+test('D813 (5): a future date is refused on the page too - Code it names no date later than today and sends nothing for one, saying so; today\'s is named and sent', async () => {
+  const pad = n => String(n).padStart(2, '0');
+  const local = days => {
+    const at = new Date();
+    at.setDate(at.getDate() + days);
+    return { iso: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, typed: `${pad(at.getMonth() + 1)}/${pad(at.getDate())}/${at.getFullYear()}` };
+  };
+  const view = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), cardDoc());
+  const box = view.card().querySelector('#needDate');
+  box.value = local(1).typed;
+  view.page.onChange({ target: box });
+  assert.equal(codeLabel(view.card()), 'Code it', 'Code it names a date later than today');
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]'), detail: 1 });
+  await pause();
+  assert.equal(view.reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, 'a future date was sent');
+  assert.equal(view.card().querySelector('#needStatus').text, 'A date of service cannot be later than today.');
+  assert.ok(view.doc.active === view.card().querySelector('#needDate'), 'the focus was not put in the box');
+  box.value = local(0).typed;
+  view.page.onChange({ target: box });
+  assert.match(codeLabel(view.card()), /^Code it for /, 'Code it does not name today');
+  view.page.onClick({ target: view.card().querySelector('[data-card="code"]'), detail: 1 });
+  await pause();
+  assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items[0].service_date), [local(0).iso]);
 });
