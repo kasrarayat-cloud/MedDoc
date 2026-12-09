@@ -55,8 +55,9 @@ row the writer never made then has its own row - and the check over each row rea
 class; where a value belongs is the row check's (Fable's) and the doctor's to judge. THE CLAIM ORDER: (1) every sentence
 that is no cell and every set-aside entry, exactly as above (release 4.2's order); (2) the ANCHORS - each row's
 first-column cell, with any opener the writer put there (BP-7: no heading rows) - of every table in template order:
-each placed on a copy of its words no sentence prints and no earlier table's anchor stands on (in any segment: a row
-belongs where it was said), as the longest chain of the table's rows, in table order, whose anchors were said in spoken
+each placed on a copy of its words, in the segment its source names, that no sentence prints and no earlier table's
+anchor stands on (a name said in both legs is placed where the writer says this row was), as the longest chain of the
+table's rows, in table order, whose anchors were said in spoken
 order, each ending before the next begins (ties to the earliest; a name said twice takes the copy right before its row's
 values) - a row outside that chain, or with no first cell said, places nothing; (3) the WINDOWS - a chained row's runs
 from its anchor's first word to the first word of another anchor or of any sentence (another section's, or its own
@@ -1043,14 +1044,16 @@ class Evaluation:
             claimed_ids[position].add(sentence.id)
 
     def _anchor_placings(self, parts, blocked) -> list:
-        """D805 (a): where a row's anchor - its first-column cell's sources, ``parts`` - can stand: one copy of each part
-        that has a copy none of whose words ``blocked`` holds (a sentence prints it, an earlier table's anchor stands
-        there), the copies apart; each placing (start, end, positions, {part: run}), in transcript order. A part whose
-        words are not said is N2's, and one whose every copy is blocked is no part of a placing; none at all, or more than
-        ANCHOR_PLACINGS, and the row is placed nowhere."""
+        """D805 (a): where a row's anchor - its first-column cell's sources, ``parts`` - can stand: one copy of each part,
+        in the segment it names, that has a copy none of whose words ``blocked`` holds (a sentence prints it, an earlier
+        table's anchor stands there), the copies apart; each placing (start, end, positions, {part: run}), in transcript
+        order. A part whose words are not said there is N2's, and one whose every copy is blocked is no part of a placing;
+        none at all, or more than ANCHOR_PLACINGS, and the row is placed nowhere."""
         free = []
         for number, (_, _, source) in enumerate(parts):
-            runs = [run for run in said_anywhere(self.transcript, source) if not blocked.intersection(run)]
+            # in the segment the writer names: a name said in both legs is placed where he said this row (the seeded
+            # property's reorders, B4: placed anywhere, a moved row took the copy of a twin row of the other leg)
+            runs = [run for run in occurrences(self.transcript, source) if not blocked.intersection(run)]
             if runs:
                 free.append((number, runs))
         if not free:
