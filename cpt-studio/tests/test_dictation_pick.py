@@ -7,7 +7,8 @@ dictation's $3 ceiling; marked sending, sent once, settled once; audit rows). Th
 output_config.format, the answer schema in the system text after D734's lead), its answer one text block with at most
 one code fence stripped, read strictly: exactly {first, second, quote}, each a string; first and second an offered id or
 ""; a named second never without a first and never the first again; a named first needs its quote found character for
-character in one segment of the confirmed words, else the read picks nothing. Two reads must agree (BUILD-PLAN 4.3):
+character, as whole words, in one segment of the confirmed words, else the read picks nothing. Two reads must agree
+(BUILD-PLAN 4.3):
 
 | read 1                              | read 2                             | the end                           |
 |-------------------------------------|------------------------------------|-----------------------------------|
@@ -21,8 +22,9 @@ character in one segment of the confirmed words, else the read picks nothing. Tw
 | an unknown outcome                  | -                                  | waits for an operator             |
 
 Read 2 is its own pick_type job, queued by read 1's job only after read 1 succeeded, was settled and gave a clean pick
-(D777), and lists the types in reverse order. Records hold ids, kinds, states, counts and booleans, never a dictated
-word.
+(D777), and lists the types rotated by half the list (B2's repair, HOLLOW-2: every type at another place). A named
+type's quote is found only as whole words of one segment (B2's repair, HOLLOW-1). Records hold ids, kinds, states,
+counts and booleans, never a dictated word.
 
 Each test names the bad shape it fails on: a request carrying the format, a typed value, a name to print or another
 practice's type; read 2's order the same as read 1's; a type picked on one read, on two that disagree, on a quote not
@@ -232,17 +234,22 @@ class TheRequestTests(PickCase):
         self.assertEqual((again.params, again.sha256), (params, request.sha256),
                          'pure: the same words, the same request')
 
-    def test_read_two_lists_the_types_in_reverse_order_and_its_enums_too(self):
+    def test_read_two_lists_the_types_rotated_by_half_the_list_and_its_enums_too(self):
+        """B2's repair, HOLLOW-2 (the lead's D795): read 2 lists read 1's candidates ROTATED by half the list - the
+        first half after the second - and its enums too, so every candidate stands at another place (read 2 reversed
+        kept the middle candidate of an odd list in its place, line and enum: GI's general.follow_up)."""
         first, types = pick.for_pick(self.dictation, self.transcript, 1)
-        second, reversed_types = pick.for_pick(self.dictation, self.transcript, 2)
-        self.assertEqual(reversed_types, tuple(reversed(types)))
-        ids = tuple(template.id for template in reversed_types)
+        second, rotated = pick.for_pick(self.dictation, self.transcript, 2)
+        half = len(types) // 2
+        self.assertEqual(rotated, types[half:] + types[:half])
+        ids = tuple(template.id for template in rotated)
         system, schema_json = second.params['system'].split('\n\n' + TEXT_LEAD + '\n')
         self.assertEqual(system, pick.PICK_SYSTEM)
-        self.assertEqual(json.loads(schema_json), expected_schema(ids), '"" still first, then the reversed order')
+        self.assertEqual(json.loads(schema_json), expected_schema(ids), '"" still first, then the rotated order')
         listed = second.params['messages'][0]['content'][0]['text'].split('\n')
-        self.assertEqual(listed[1:], [type_line(template) for template in reversed_types])
-        self.assertEqual(listed[1:], list(reversed(first.params['messages'][0]['content'][0]['text'].split('\n')[1:])))
+        self.assertEqual(listed[1:], [type_line(template) for template in rotated])
+        lines_one = first.params['messages'][0]['content'][0]['text'].split('\n')[1:]
+        self.assertEqual(listed[1:], lines_one[half:] + lines_one[:half])
         self.assertEqual(second.params['messages'][0]['content'][1:], first.params['messages'][0]['content'][1:])
         self.assertNotEqual(second.sha256, first.sha256)
 
@@ -355,11 +362,12 @@ class TheTwoReadsTests(PickCase):
         self.assertEqual((write.state, write.requested_by_id, write.params),
                          (dm.DictationJob.QUEUED, self.user.pk, {'template_id': COLON, 'template_version': 2}))
         self.assertEqual(self.queued_reads(), [], 'never a third read')
-        # read 2's request: its own, the types in reverse order
+        # read 2's request: its own, the types rotated by half the list (B2's repair, HOLLOW-2)
         [read_one], [read_two] = writer.sends, second_writer.sends
-        reversed_ids = tuple(reversed(offered_ids()))
+        ids = offered_ids()
+        rotated_ids = ids[len(ids) // 2:] + ids[:len(ids) // 2]
         self.assertEqual(json.loads(read_two.params['system'].rsplit('\n', 1)[1])['properties']['first']['enum'],
-                         ['', *reversed_ids])
+                         ['', *rotated_ids])
         self.assertNotEqual(read_one.sha256, read_two.sha256)
         events = list(AuditEvent.objects.filter(event__startswith='dictation.type_').order_by('created_at')
                       .values_list('event', flat=True))
@@ -643,3 +651,155 @@ class TheSendDisciplineTests(PickCase):
                                            pick.OUTCOME, pick.KIND, pick.OFFERED})
             self.assertIs(type(record[pick.QUOTE_FOUND]), bool)
             self.assertTrue(all(name in offered_ids() for name in record[pick.OFFERED]))
+
+
+# --- B2's repairs (the lead's D795, after refute-b2/RESULT.json) -------------------------------------------------------
+
+def places(request) -> dict:
+    """{id: (its line's index among the type lines, its index in `first`'s enum, in `second`'s)} of a pick request, read
+    back from the request itself: the lines after TYPES_TITLE and the schema in the system text."""
+    lines = request.params['messages'][0]['content'][0]['text'].split('\n')[1:]
+    schema = json.loads(request.params['system'].split('\n\n' + TEXT_LEAD + '\n')[1])
+    first, second = schema['properties']['first']['enum'], schema['properties']['second']['enum']
+    return {line.split(' | ')[0]: (at, first.index(line.split(' | ')[0]), second.index(line.split(' | ')[0]))
+            for at, line in enumerate(lines)}
+
+
+class EveryCandidateMovesInReadTwoTests(PickCase):
+    """B2's repair, HOLLOW-2 (the lead's D795; refute-b2's HOLLOW-2, confirmed LOW): read 2 lists the candidates ROTATED
+    by half the list, its enums too, so NO candidate stands where it stood in read 1 - read 2 reversed kept the middle
+    candidate of every odd list in its place, line and enum alike (GI 7: general.follow_up; neurosurgery 9; vein 11;
+    GI with vein added, 13). A read biased toward a fixed place never meets the same type there twice. Fails on a
+    request whose candidate keeps its line or its enum index in both reads."""
+
+    def test_no_candidate_keeps_its_line_or_its_enum_place_in_both_reads(self):
+        practices = {'gastroenterology': ds.practice(slug=GI), 'vascular-surgery-vein': ds.practice(slug=VEIN),
+                     'neurosurgery': ds.practice(slug='neurosurgery'),
+                     'orthopedic-surgery': ds.practice(slug='orthopedic-surgery')}
+        both = ds.practice(slug=GI)
+        both.added_specialties = [VEIN]
+        both.save(update_fields=['added_specialties'])
+        practices['gastroenterology with vein'] = both
+        sizes = {}
+        for name, practice in practices.items():
+            with self.subTest(practice=name):
+                _user, doctor = ds.reviewer(practice, name_to_print='Dr Places Synthetic')
+                dictation = self.auto_dictation(doctor)
+                transcript = self.confirm(dictation)
+                one, two = (places(pick.for_pick(dictation, transcript, read)[0]) for read in (1, 2))
+                self.assertEqual(set(one), set(two), 'the same candidates in both reads')
+                sizes[name] = len(one)
+                kept = sorted(template_id for template_id in one if one[template_id] == two[template_id])
+                self.assertEqual(kept, [], f'{name}: {len(one)} types; the same place in both reads')
+                partly = sorted(template_id for template_id in one
+                                if any(a == b for a, b in zip(one[template_id], two[template_id])))
+                self.assertEqual(partly, [], 'no line index and no enum index kept either')
+        self.assertTrue(any(size % 2 for size in sizes.values()), ('an odd list was measured', sizes))
+
+
+class TheQuoteIsWholeWordsOfOneSegmentTests(PickCase):
+    """B2's repair, HOLLOW-1 (the lead's D795; refute-b2's HOLLOW-1, graded LOW): a named type's quote is found only as
+    WHOLE WORDS of one segment, character for character - its first and last words never cut (a word's leading or
+    trailing punctuation aside, as dictation.note.checks.word_key reads a word) and at least one letter or digit in it.
+    A quote of one character ('.', 'e', ','), or a piece of a word, no longer confirms a type: the read picks nothing
+    (UNQUOTED) and the doctor chooses. Characters only - nothing here reads what a word means, so a whole common word
+    ('the', 'was', 'a') still passes the guard: the defence against a wrong type is then read 2, the writer's fit
+    judgment, the banner and the Sign box naming the type (the records' rule; refute-b2's HOLLOW-1 verdict)."""
+
+    def test_a_quote_is_found_only_as_whole_words_of_one_segment(self):
+        segments = self.transcript.segments
+        for quote in (QUOTE, ' Colonoscopy for screening ', 'No complications.', 'with a cold snare',
+                      'Colonoscopy for screening,', 'screening, average risk.', 'snare.', 'the', 'was', 'a'):
+            with self.subTest(found=quote):
+                self.assertTrue(pick.quoted(quote, segments))
+        for quote in ('.', 'e', ',', ' . ', 'olonoscopy', 'Colon', 'screen', 'snar', 'he colonoscope',
+                      'colonoscope was advanc', ', average risk', 'ee', 'cecu', '..'):
+            with self.subTest(not_found=quote):
+                self.assertFalse(pick.quoted(quote, segments))
+        # a run of punctuation standing between spaces is no word: a letter or a digit is needed
+        spaced = [{'label': 'S1', 'text': 'Colonoscopy - screening ; average risk 2 polyps'}]
+        for quote, found in (('-', False), (';', False), ('- screening', True), ('2', True), ('Colonoscopy -', True)):
+            with self.subTest(spaced=quote):
+                self.assertEqual(pick.quoted(quote, spaced), found)
+
+    def test_two_reads_naming_a_type_on_a_one_character_quote_never_pick_it(self):
+        """HOLLOW-1's input in made-up words: a colonoscopy dictated, and read 1 names gi.egd quoting '.': it picks
+        nothing (UNQUOTED), so no read 2, no type stored and no write - the doctor chooses from the full list."""
+        for quote in ('.', 'e', 'Colon'):
+            with self.subTest(quote=quote):
+                self.dictation = self.auto_dictation()
+                self.transcript = self.confirm(self.dictation)
+                job = self.job()
+                ended = self.read_with(Writer(self.dictation, [said(answer(EGD, quote=quote))]), job)
+                self.assertEqual((ended.state, ended.failure_kind), (dm.DictationJob.FAILED, pick.UNQUOTED), ended)
+                record = self.record(job)
+                self.assertEqual((record[pick.OUTCOME], record[pick.FIRST], record[pick.QUOTE_FOUND], record[pick.OFFERED]),
+                                 (pick.CHOOSING, EGD, False, []))
+                self.assertEqual(self.state(), (dm.Dictation.CHOOSING, '', '', 0, ''))
+                self.assertEqual((self.queued_reads(), self.writes()), ([], []))
+
+
+class AReadSentAndRefusedSaysItWasSentTests(PickCase):
+    """B2's repair, MONEY-2 (the lead's D795; refute-b2's MONEY-2, confirmed LOW): a read that WAS counted, reserved and
+    sent, and that the vendor refused - busy (HTTP 429 or 529) or refused in a way that sets a hold (HTTP 401) - says
+    so: the job's words never say "nothing was sent" for it. The kinds stay (busy, hold: the doctor chooses), and the
+    two ways those kinds end with nothing sent keep their words: a count that failed, a hold that stood before."""
+
+    def refused(self, status, kind, hold=''):
+        return fable_client.Outcome(state='failed', sent=True, failure_kind=kind, http_status=status,
+                                    error_type='rate_limit_error' if kind == 'busy' else 'authentication_error',
+                                    hold=hold, error=f'synthetic refusal (HTTP {status})')
+
+    def test_a_read_sent_and_refused_never_says_nothing_was_sent(self):
+        for name, outcome in (('busy 429', self.refused(429, 'busy')), ('busy 529', self.refused(529, 'busy')),
+                              ('hold 401', self.refused(401, 'hold', hold='auth'))):
+            with self.subTest(refused=name):
+                self.dictation = self.auto_dictation()
+                self.transcript = self.confirm(self.dictation)
+                job = self.job()
+                writer = Writer(self.dictation, [outcome])
+                ended = self.read_with(writer, job)
+                self.assertEqual(len(writer.sends), 1, 'counted, reserved and sent')
+                [run] = dm.DictationRun.objects.filter(job=job)
+                self.assertTrue(run.sent)
+                self.assertEqual((ended.state, ended.failure_kind), (dm.DictationJob.FAILED, outcome.failure_kind))
+                self.assertNotIn('nothing was sent', ended.error)
+                self.assertIn('was sent', ended.error)
+                self.assertEqual(ended.error, pick.SENT_ERRORS[outcome.failure_kind])
+                self.assertEqual(self.state(), (dm.Dictation.CHOOSING, '', '', 0, ''), 'the doctor chooses')
+
+    def test_the_two_ways_those_kinds_end_with_nothing_sent_keep_their_words(self):
+        for name in ('busy', 'hold'):
+            with self.subTest(not_sent=name):
+                self.dictation = self.auto_dictation()
+                self.transcript = self.confirm(self.dictation)
+                job = self.job()
+                writer = Writer(self.dictation, [said(answer(COLON))], counted=None if name == 'busy' else 5_000)
+                with mock.patch.object(note_stage, 'note_hold_stands', return_value=name == 'hold'):
+                    ended = self.read_with(writer, job)
+                self.assertEqual(writer.sends, [])
+                self.assertEqual((ended.failure_kind, ended.error), (name, pick.ERRORS[name]))
+                self.assertIn('nothing was sent', ended.error)
+
+    def test_the_sweep_ends_a_dead_workers_busy_or_hold_read_in_the_same_words(self):
+        """MONEY-1's sweep (pick.applied_end, which lane W's mark_stale ends a dead worker's pick job by) says what the
+        read said: a read sent and refused says it was sent, and a count that failed or a hold that stood before says
+        nothing was sent - read from the job's own record and its run. (Added when the mutant that gave every busy or
+        hold end the sent words survived the first run: no test read the sweep's words.)"""
+        for name, outcome, counted, hold in (('busy 429, sent', self.refused(429, 'busy'), 5_000, False),
+                                             ('hold 401, sent', self.refused(401, 'hold', hold='auth'), 5_000, False),
+                                             ('busy, the count failed', said(answer(COLON)), None, False),
+                                             ('hold, it stood before', said(answer(COLON)), 5_000, True)):
+            with self.subTest(end=name):
+                self.dictation = self.auto_dictation()
+                self.transcript = self.confirm(self.dictation)
+                job = self.job()
+                writer = Writer(self.dictation, [outcome], counted=counted)
+                with mock.patch.object(note_stage, 'note_hold_stands', return_value=hold):
+                    ended = self.read_with(writer, job)
+                job.refresh_from_db()
+                self.assertEqual(job.state, dm.DictationJob.RUNNING, 'the loop has not marked it: the worker died')
+                kind = ended.failure_kind
+                words = pick.SENT_ERRORS[kind] if writer.sends else pick.ERRORS[kind]
+                self.assertEqual(pick.applied_end(job), (dm.DictationJob.FAILED, words))
+                self.assertEqual(ended.error, words, 'the read itself said the same')

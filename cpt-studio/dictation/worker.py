@@ -23,8 +23,10 @@ AUTO'S PICK READ (lane B's B2: the lead's D777; BUILD-PLAN 4.6). A `pick_type` j
 dictation's note type (dictation.note.pick), run here as the other stages are; its record (the read, its run, the types
 it named, its outcome, the ids offered the doctor) is the job's result, and every other job's result is what it was.
 The dictation is `writing` throughout its reads (STAGE_STATE), so a pick job that dies, or that the stale sweep settles,
-fails its dictation as a dead note job does, never leaving it writing; the sweep settles a pick run as a note run (a
-note send: never a speech copy). A queued pick is claimed after a queued check of a doctor's lines and ahead of the
+fails its dictation as a dead note job does, never leaving it writing - unless its read's end was already applied with
+its record (B2's repair, MONEY-1: dictation.note.pick.applied_end), when the sweep ends the job as that end ended it
+and leaves the dictation as the end left it; the sweep settles a pick run as a note run (a note send: never a speech
+copy). A queued pick is claimed after a queued check of a doctor's lines and ahead of the
 rest: its doctor waits at "Writing the note" for one short read.
 
 THE TRANSCRIPTION JOB (SPEC 3.4's send discipline, step by step): the dictation read; the live gate (a live engine
@@ -616,6 +618,16 @@ def mark_stale(*, now=None, startup=False) -> dict:
                 # never resent and never failed (the coder's MONEY-2 rule: a stage whose sends succeeded is resumed)
                 if Job.objects.filter(pk=job.pk, state=Job.RUNNING).update(state=Job.QUEUED, started_at=None,
                                                                          beat_at=None):
+                    swept += 1
+                continue
+            ended = pick.applied_end(job) if job.kind == Job.PICK_TYPE and not sending else None
+            if ended is not None:
+                # MONEY-1 (B2's repair, the lead's D795): the read's end was applied with its record in one transaction
+                # (dictation.note.pick._apply) before the loop could mark the job - read 2 queued, the type stored and
+                # its write queued, the doctor asked, or the send waiting for an operator: the job is ended as that end
+                # ended it, and its dictation is left as the end left it, never failed here
+                if Job.objects.filter(pk=job.pk, state=Job.RUNNING).update(state=ended[0], error=ended[1],
+                                                                         finished_at=now):
                     swept += 1
                 continue
             changed = Job.objects.filter(pk=job.pk, state=Job.RUNNING).update(

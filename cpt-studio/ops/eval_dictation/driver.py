@@ -35,8 +35,9 @@ never printed, logged or stored.
 **An Auto script** (lane B's B2, A8 - the checkout's half; BUILD-PLAN 5.2; the lead's D777) names no type: its
 `template` is `auto`, beside its `category` (the specialty whose practice it is dictated in) and its expected `pick`
 (`{first}`: the type the two reads must agree on, or '' when the doctor is to choose). Its type is read as the product
-reads it (dictation.note.pick): read 1 over the types the category is offered today (D777's Q3), read 2 - the types in
-reverse - only after a clean read 1 (one type, its quote found), each the product's own request in the text form, read
+reads it (dictation.note.pick): read 1 over the types the category is offered today (D777's Q3), read 2 - the types
+rotated by half the list (B2's repair, HOLLOW-2) - only after a clean read 1 (one type, its quote found), each the
+product's own request in the text form, read
 strictly; its note is written - the product's own request, told of the category's other types - only in the type the two
 agree on, else no note (the doctor would choose). A criteria file naming one is format @2: @1's keys and
 `pick_reserve_usd`, the reserve of one read; a step's reserve then holds two reads of each Auto script, each read's
@@ -546,8 +547,8 @@ def run_next(criteria: Criteria, *, scripts_dir, run, writer, authorization_ref:
 
 def _prepare_auto(criteria: Criteria, writer, script_id, script, segments) -> tuple:
     """Lane B's A8: an Auto script made ready to send, as run_next makes a note ready - nothing sent: the types its
-    category is offered today (D777's Q3), its two reads (dictation.note.pick's own requests; read 2 the types in
-    reverse), and every type's note (the product's own request, told of the category's others), each counted and its
+    category is offered today (D777's Q3), its two reads (dictation.note.pick's own requests; read 2 the types
+    rotated), and every type's note (the product's own request, told of the category's others), each counted and its
     worst case within its reserve. (AUTO, script id, script, types, segments, [(request, counted, worst)] x 2,
     {type id: (template, request, counted, worst)}); Refused otherwise."""
     library, note_request, note_schema, pricing = _product()
@@ -594,7 +595,8 @@ def _prepare_auto(criteria: Criteria, writer, script_id, script, segments) -> tu
 def _read_pick(outcome, types, read, segments) -> dict:
     """What read ``read`` answered, as the product reads it (dictation.note.pick: its one text block, one fence at
     most, read strictly against the types it listed; a named type's quote found character for character in one
-    segment): readable, the types named, whether the quote was found - ids and booleans, never the quote."""
+    segment, as whole words - B2's repair HOLLOW-1, pick.quoted): readable, the types named, whether the quote was
+    found - ids and booleans, never the quote."""
     _, note_request, _, _ = _product()
     pick = _pick()
     none = {'readable': False, 'first': '', 'second': '', 'quote_found': False}

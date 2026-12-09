@@ -3,7 +3,7 @@ agents first, D568 and D679). An Auto dictation starts with no note type: once t
 reads which of the practice's offered note types covers exactly what he dictated - two reads that must agree - and the
 doctor chooses whenever they do not, name two types or none, or cannot be made. The agent decides which type; nothing
 here reads a word for its meaning: code is plumbing, storage, access and small guards on Fable's answer (exact keys,
-offered ids, a quote found character for character).
+offered ids, a quote found character for character as whole words).
 
 Through the house's note-writer provider path, with the line check's request discipline (dictation.note.linecheck,
 copied step for step): the writer of NOTE_MODE (dictation.note.request.writer: the live SDK client the coder's own
@@ -21,7 +21,9 @@ titled "Dictation", `S12 | words`); and the instruction. The candidates are toda
 set). D777's Q2 - one of the practice's own specialty types wins over a general type that also covers the dictation -
 is ONE sentence of PICK_SYSTEM that Fable reads, never code. Never sent: audio, the machine transcript, the typed fields
 (patient, dates, place, insurance, the referring clinician), the name to print, the practice, a template's questions.
-Read 2 lists the candidates in reverse order, its schema's enums too, so the two reads share no order.
+Read 2 lists the candidates ROTATED by half the list - its second half first - its schema's enums too, so no candidate
+stands at the same place in both reads (B2's repair, HOLLOW-2: read 2 reversed kept an odd list's middle candidate in
+its place); the two reads' relative order is kept but across the cut.
 
 The TEXT FORM (BP-14; D734's: dictation.note.request.text_form): no output_config.format, the answer schema written
 into the system text after D734's lead - under the json_schema format a send can end right after thinking and close as
@@ -30,9 +32,11 @@ in the order listed - "" FIRST, so any such collapse reads "none" and the doctor
 answer is its one text block with at most one surrounding code fence stripped (text_form_answer), read strictly
 (read_answer): exactly those three keys, each a string, no key twice; `first` and `second` "" or an id this read
 offered (as given: no case is folded); a named `second` never without a `first` and never the `first` again. A named
-`first` needs its `quote` found character for character inside one segment of the confirmed transcript (quoted, the
-line check's rule) - else the read picks nothing (UNQUOTED): a type named without the words that show it is never
-confirmed, and never offered first.
+`first` needs its `quote` found character for character, as WHOLE WORDS, inside one segment of the confirmed
+transcript (quoted; B2's repair, HOLLOW-1) - else the read picks nothing (UNQUOTED), and the type it named is never
+offered first. The guard proves where the quote's words stand in the dictation, never that they show the type: a
+whole common word passes it, so the defence against a wrong type is read 2, the writer's own fit judgment, and the
+type named to the doctor before he signs (the review's "Written as" and the Sign box).
 
 Two reads that must agree (BUILD-PLAN 4.3; the lead's D777):
 
@@ -73,6 +77,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import unicodedata
+import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Optional
@@ -157,7 +163,8 @@ ERRORS = {
     BUSY: 'The note type was not read: its request could not be counted; nothing was sent. The doctor chooses the '
           'type.',
     UNREADABLE: 'The note type read\'s answer could not be read; the doctor chooses the type.',
-    UNQUOTED: 'The note type read named a type without the dictated words that show it; the doctor chooses the type.',
+    UNQUOTED: 'The note type read named a type with a quote that is not whole words of one segment of the dictation; '
+              'the doctor chooses the type.',
     DECLINED: 'The note type read was declined; the doctor chooses the type.',
     TOO_LONG: 'The note type read could not be finished: the answer reached its length limit; the doctor chooses the '
               'type.',
@@ -170,6 +177,14 @@ IN_FLIGHT = 'Another send of this dictation is in flight; nothing was sent.'
 ALREADY_RAN = 'This job already made a send; it is never sent again.'
 NOT_RESERVED = 'The pick run could not be reserved; nothing was sent.'
 NOT_STARTED = 'The pick run could not be marked sending; nothing was sent.'
+# B2's repair, MONEY-2 (the lead's D795): a read that WAS counted, reserved and sent, and then refused - busy (HTTP 429,
+# 529, an overload) or in a way that sets a hold (HTTP 401 to 404, a quota) - says it was sent; ERRORS' busy and hold
+# words are those of the two ways those kinds end with nothing sent (a count that failed; a hold that stood before)
+SENT_ERRORS = {
+    BUSY: 'The note type read was sent and refused: the service was busy. The doctor chooses the type.',
+    HOLD: 'The note type read was sent and refused, and the refusal set a hold on note sends. The doctor chooses the '
+          'type.',
+}
 # A failed send's kinds the record keeps as they are; any other is FAILED (an unknown outcome has its own end)
 FAILURE_KINDS = frozenset((DECLINED, TOO_LONG, BUSY, HOLD, FAILED, UNAVAILABLE))
 
@@ -255,8 +270,14 @@ def candidates(dictation) -> tuple:
 
 
 def ordered(types, read) -> tuple:
-    """``types`` as read ``read`` lists them: read 2 in reverse order, so the two reads share no order."""
-    return tuple(reversed(tuple(types))) if read == 2 else tuple(types)
+    """``types`` as read ``read`` lists them: read 2 ROTATED by half the list - its second half, then its first (B2's
+    repair, HOLLOW-2; the lead's D795) - so every candidate stands at another place than in read 1, in the lines and in
+    the enums alike (one candidate alone has no other place)."""
+    types = tuple(types)
+    if read != 2:
+        return types
+    half = len(types) // 2
+    return types[half:] + types[:half]
 
 
 def for_pick(dictation, transcript, read):
@@ -310,10 +331,37 @@ def read_answer(raw, ids) -> tuple:
 
 def quoted(quote, segments) -> bool:
     """Whether ``quote``, its surrounding white space aside, is found character for character inside one segment of the
-    confirmed transcript (the line check's rule, dictation.note.linecheck._quoted); an empty quote is found nowhere.
-    Characters only: nothing here reads what a word means."""
+    confirmed transcript as WHOLE WORDS (B2's repair, HOLLOW-1; the lead's D795): it begins where a word of the segment
+    begins and ends where one ends - a word being a run of characters between spaces, its leading and trailing
+    punctuation no part of it, as dictation.note.checks.word_key reads a word - and it holds a letter or a digit. An
+    empty quote, a piece of a word or punctuation alone is found nowhere. Characters only: nothing here reads what a
+    word means, so a whole common word is found wherever it was said (see the module)."""
     quote = quote.strip()
-    return bool(quote) and any(quote in text for text in note_request.segment_texts(segments))
+    if not any(_wordlike(character) for character in quote):
+        return False
+    for text in note_request.segment_texts(segments):
+        at = text.find(quote)
+        while at >= 0:
+            if _whole(text, at, at + len(quote)):
+                return True
+            at = text.find(quote, at + 1)
+    return False
+
+
+def _wordlike(character) -> bool:
+    """A letter or a digit (Unicode categories L and N)."""
+    return unicodedata.category(character)[0] in 'LN'
+
+
+def _whole(text, start, end) -> bool:
+    """Whether text[start:end] begins and ends on a word's edge: what its first word holds before ``start``, and its
+    last word after ``end``, is punctuation only (a word: a run of characters between spaces)."""
+    head, tail = start, end
+    while head > 0 and not text[head - 1].isspace():
+        head -= 1
+    while tail < len(text) and not text[tail].isspace():
+        tail += 1
+    return all(unicodedata.category(character).startswith('P') for character in text[head:start] + text[end:tail])
 
 
 # --- the ends (under the dictation's lock) ----------------------------------------------------------------------------
@@ -341,6 +389,34 @@ def _unique(ids) -> tuple:
 def _record(read, outcome, *, kind='', run=None, first='', second='', found=False, offered=()) -> dict:
     return {READ: read, RUN: str(run.pk) if run is not None else '', FIRST: first, SECOND: second,
             QUOTE_FOUND: bool(found), OUTCOME: outcome, KIND: kind, OFFERED: list(offered)}
+
+
+def _error_of(kind, sent) -> str:
+    """The job's words for a read that ended ``kind`` without a pick: a read that was ``sent`` and refused busy or by a
+    hold says it was sent (SENT_ERRORS, MONEY-2); every other end says its own words (ERRORS)."""
+    return SENT_ERRORS[kind] if sent and kind in SENT_ERRORS else ERRORS.get(kind, ERRORS[FAILED])
+
+
+def applied_end(job):
+    """B2's repair, MONEY-1 (the lead's D795): the (state, error) a pick_type job whose end was APPLIED is ended in - its
+    record (DictationJob.result), written in the end's own transaction under the dictation's lock (_apply), names the
+    outcome: READ_AGAIN and PICKED succeeded; CHOOSING succeeded when the read was made and read (ANSWERED), else
+    failed in its kind's words; WAITS unknown when its run was sent, else failed. None when the record names no end:
+    the job died before one was applied. Lane W's stale sweep (worker.mark_stale) ends a dead worker's pick job so,
+    and never fails the dictation its read already moved on - read 2 queued, the type stored and its write queued."""
+    record = job.result if isinstance(job.result, dict) else {}
+    outcome, kind, run = record.get(OUTCOME), record.get(KIND), record.get(RUN)
+    try:
+        sent = bool(run) and DictationRun.objects.filter(pk=uuid.UUID(str(run)), sent=True).exists()
+    except ValueError:  # a run that is no id: no run of it was sent
+        sent = False
+    if outcome in (READ_AGAIN, PICKED) or (outcome == CHOOSING and kind in ANSWERED):
+        return DictationJob.SUCCEEDED, ''
+    if outcome == CHOOSING:
+        return DictationJob.FAILED, _error_of(kind, sent)
+    if outcome == WAITS:
+        return (DictationJob.UNKNOWN if sent else DictationJob.FAILED), ERRORS[UNKNOWN]
+    return None
 
 
 def _late(run) -> PickOutcome:
@@ -610,4 +686,4 @@ def pick_type(job, *, now):
     if outcome.state == 'not_sent':
         return _asked(dictation, job, read, UNAVAILABLE, offered=kept, run=run)
     kind = outcome.failure_kind if outcome.failure_kind in FAILURE_KINDS else FAILED
-    return _asked(dictation, job, read, kind, offered=kept, run=run)
+    return _asked(dictation, job, read, kind, offered=kept, run=run, error=_error_of(kind, outcome.sent))

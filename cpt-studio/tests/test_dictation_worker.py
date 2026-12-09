@@ -1303,3 +1303,121 @@ class AutoPickInTheLoopTests(WorkerCase):
                     self.assertEqual(worker.run_job(again, now=self.now), Job.FAILED)
                 again.refresh_from_db()
                 self.assertEqual((again.state, again.error, again.result), (Job.FAILED, linecheck.ERRORS['busy'], {}))
+
+
+@override_settings(NOTE_MODE='replay')
+class APickEndAppliedOutlivesADeadWorkerTests(WorkerCase):
+    """B2's repair, MONEY-1 (the lead's D795; refute-b2's MONEY-1, confirmed MEDIUM). A read of an Auto dictation's note
+    type applies its end - read 2 queued, or the type stored and its write queued, or the doctor asked - in ONE
+    transaction that also writes the job's record (dictation.note.pick._apply); the loop marks the job just after. A
+    worker that dies between the two leaves the job `running` with its record, and the restart's stale sweep then failed
+    the dictation (worker._abandon): a read paid for and its clean pick thrown away, the doctor sent to Try again. Now a
+    pick job whose record holds its end is ended as that end ended it, and its dictation is left as the end left it;
+    a pick job that died before its end (no record) still fails its dictation, as a dead note job does. Each test names
+    the bad shape it fails on: the dictation failed although its read ended (read 2 never runs, or the stored type's
+    write is cancelled), or a dead read with no end left `writing` for ever. Replayed answers only; synthetic data."""
+    TEXTS = AutoPickInTheLoopTests.TEXTS
+    QUOTE = AutoPickInTheLoopTests.QUOTE
+    auto = AutoPickInTheLoopTests.auto
+    queued = AutoPickInTheLoopTests.queued
+    answer = AutoPickInTheLoopTests.answer
+
+    def setUp(self):
+        super().setUp()
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(NOTE_REPLAY_DIR=folder))
+        self.folder = Path(folder)
+
+    def dies_after_its_end(self, outcome):
+        """The loop claims the next job - a pick - and runs its stage alone: the end is applied with its record, and the
+        worker is gone before run_job marks the job, so the job is left `running` (nothing of this test's is live)."""
+        from dictation.note import pick
+        claimed = worker.claim_next(self.now)
+        self.assertEqual(claimed.kind, Job.PICK_TYPE)
+        pick.pick_type(claimed, now=self.now)
+        claimed.refresh_from_db()
+        self.assertEqual((claimed.state, claimed.result.get(pick.OUTCOME)), (Job.RUNNING, outcome))
+        return claimed
+
+    def restart(self):
+        """The worker's restart: its startup sweep, the loop's own first pass (no job of this test's is live)."""
+        self.assertEqual(worker._live_ids(), set())
+        return worker.mark_stale(now=self.now, startup=True)
+
+    def test_m1_read_ones_clean_pick_then_a_dead_worker_read_two_still_runs_and_picks(self):
+        from dictation.note import pick
+        dictation = self.auto()
+        self.answer(dictation, 1, 'gi.colonoscopy')
+        self.answer(dictation, 2, 'gi.colonoscopy')
+        self.queued(dictation, Job.PICK_TYPE)
+        first = self.dies_after_its_end(pick.READ_AGAIN)
+        self.assertEqual(self.restart()['jobs'], 1)
+        first.refresh_from_db()
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.failure_kind, dictation.template_id), (dm.Dictation.WRITING, '', ''),
+                         'read 1 ended cleanly: its dictation is never failed')
+        self.assertEqual((first.state, first.error, first.result[pick.OUTCOME]), (Job.SUCCEEDED, '', pick.READ_AGAIN),
+                         'the job ends as its end ended it, its record kept')
+        second = worker.claim_next(self.now)
+        self.assertEqual((second.kind, second.params[pick.READ], second.params[pick.NAMED]),
+                         (Job.PICK_TYPE, 2, 'gi.colonoscopy'), 'read 2, which read 1 queued, runs')
+        self.assertEqual(worker.run_job(second, now=self.now), Job.SUCCEEDED)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.template_id, dictation.template_version),
+                         (dm.Dictation.WRITING, 'gi.colonoscopy', 2))
+        write = worker.claim_next(self.now)
+        self.assertEqual((write.kind, write.params), (Job.WRITE_NOTE, {'template_id': 'gi.colonoscopy',
+                                                                        'template_version': 2}))
+        self.assertEqual(Run.objects.filter(dictation=dictation, purpose=Run.PICK_TYPE).count(), 2,
+                         'two reads, each sent once: nothing read again')
+
+    def test_m2_two_reads_agreed_then_a_dead_worker_the_stored_types_write_still_runs(self):
+        from dictation.note import pick
+        dictation = self.auto()
+        self.answer(dictation, 1, 'gi.colonoscopy')
+        self.answer(dictation, 2, 'gi.colonoscopy')
+        self.queued(dictation, Job.PICK_TYPE)
+        self.assertEqual(worker.run_job(worker.claim_next(self.now), now=self.now), Job.SUCCEEDED)
+        second = self.dies_after_its_end(pick.PICKED)
+        self.assertEqual(self.restart()['jobs'], 1)
+        second.refresh_from_db()
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.failure_kind, dictation.template_id, dictation.template_version),
+                         (dm.Dictation.WRITING, '', 'gi.colonoscopy', 2), 'the two reads agreed: nothing failed')
+        self.assertEqual((second.state, second.error, second.result[pick.OUTCOME]), (Job.SUCCEEDED, '', pick.PICKED))
+        write = worker.claim_next(self.now)
+        self.assertEqual((write.kind, write.state, write.params),
+                         (Job.WRITE_NOTE, Job.RUNNING, {'template_id': 'gi.colonoscopy', 'template_version': 2}),
+                         'the write the pick queued is claimed, never cancelled')
+
+    def test_a_read_that_put_the_choice_to_him_then_a_dead_worker_is_ended_and_he_chooses(self):
+        """The doctor asked (read 1 named none), then the worker died: the job is ended as the read ended it, the
+        dictation waits at "Choose the note type" and his choice is not refused by a job left running. (A pin: the
+        sweep failed nothing here before either - the dictation is not `writing` - but a job left running would keep
+        Choose the note type refused for ever.)"""
+        from dictation.note import pick
+        dictation = self.auto()
+        self.answer(dictation, 1, '')
+        self.queued(dictation, Job.PICK_TYPE)
+        first = self.dies_after_its_end(pick.CHOOSING)
+        self.assertEqual(self.restart()['jobs'], 1)
+        first.refresh_from_db()
+        dictation.refresh_from_db()
+        self.assertNotEqual(first.state, Job.RUNNING)
+        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.CHOOSING, ''))
+        self.assertFalse(Job.objects.filter(dictation=dictation, state__in=(Job.QUEUED, Job.RUNNING)).exists())
+
+    def test_the_control_a_pick_job_that_died_before_its_end_still_fails_its_dictation(self):
+        """A pick job claimed and never ended (no record: the worker died before the read's end was applied) fails its
+        dictation at the restart, as a dead note job does - never left `writing` with nothing queued."""
+        from dictation.note import pick
+        dictation = self.auto()
+        self.queued(dictation, Job.PICK_TYPE)
+        claimed = worker.claim_next(self.now)
+        self.assertEqual(claimed.result, {})
+        self.assertEqual(self.restart()['jobs'], 1)
+        claimed.refresh_from_db()
+        dictation.refresh_from_db()
+        self.assertEqual(claimed.state, Job.FAILED)
+        self.assertNotIn(pick.OUTCOME, claimed.result)
+        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.FAILED, jobs.FAILED_KIND))

@@ -512,7 +512,7 @@ class AutoScriptTests(DriverCase):
             _length, text, expected, _quote = AUTO_SCRIPTS[script_id]
             segments = driver.segments_of(text)
             with self.subTest(script=script_id):
-                # the reads: the product's own requests (read 2 lists the types in reverse), in the text form
+                # the reads: the product's own requests (read 2 lists the types rotated: pick.ordered), in the text form
                 self.assertEqual([writer.sends[at].sha256, writer.sends[at + 1].sha256],
                                  [pick.build(pick.ordered(types, read), segments).sha256 for read in (1, 2)])
                 self.assertNotIn('format', writer.sends[at].params['output_config'])

@@ -11170,3 +11170,7 @@ meets every guard of a send (the holds, an unknown run, one send in flight, the 
 `DICTATION_CEILING_USD`), sends once and counts in the dictation's spend. The doctor chooses the type whenever the
 reads do not agree, name two types or none, or cannot be made; an unknown outcome of either read waits for an
 operator, as DS-D-12 says.
+
+2026-12-09 (the lead's D795, after B2's refutation: HOLLOW-2): the second read's own request lists the types
+ROTATED by half the list, not in reverse order - so no type stands at the same place in both reads (reversed, an
+odd list kept its middle type in its place). Every word of the line above stands but that one.
