@@ -2041,11 +2041,14 @@ class Evaluation:
     def _said_copies(self, item) -> list:
         """D805 (c), (e): for each source of ``item``'s dictated cells that claimed nothing (OUTSIDE), in the row's order,
         (sentence, index, copy, new): where its words were said - the copy that cell prints already (``new`` False: a Keep
-        made before), else the first copy no sentence prints now, preferring one the draft claimed for nothing and his
-        edits took nothing out of, then one they took nothing out of - each copy one source's; ``copy`` None when every
-        copy prints elsewhere. What his Keep the row claims, and what the item says of each."""
+        made before), else the first copy no sentence prints now, preferring one said in the row's own part (its anchor
+        to the next anchor; for a row that could not be placed, the part its item quotes - so his Keep never claims an
+        identical copy said for another row, which may be that row's word left on the list for him to decide: B4's
+        attack), then one his edits took nothing out of, then one the draft claimed for nothing - each copy one source's;
+        ``copy`` None when every copy prints elsewhere. What his Keep the row claims, and what the item says of each."""
         printed_by = self.printed_map()
         taken = set().union(*self.removed.values())
+        span = self.territories.get(item.id) or self.loose.get(item.id)
         pending, out = set(), []
         for sentence in item.sentences:
             if sentence.kind != DICTATED:
@@ -2059,8 +2062,9 @@ class Evaluation:
                     out.append((sentence, index, mine, False))
                     continue
                 free = [each for each in found if not any(printed_by.get(p) or p in pending for p in each)]
-                copy = next((each for each in free if not any(p in taken or self.claims.get(p) for p in each)), None) \
-                    or next((each for each in free if not taken.intersection(each)), None) or (free[0] if free else None)
+                copy = min(free, key=lambda each: (not (span is not None and span[0] <= each[0] < span[1]),
+                                                   bool(taken.intersection(each)),
+                                                   any(self.claims.get(p) for p in each))) if free else None
                 if copy is not None:
                     pending.update(copy)
                 out.append((sentence, index, copy, copy is not None))

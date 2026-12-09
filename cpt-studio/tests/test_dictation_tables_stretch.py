@@ -518,6 +518,62 @@ class TheItemTests(SimpleTestCase):
         self.assertNotIn("'femoral vein' was said", detail)
         self.assertNotIn("'six millimeters' was said", detail)
 
+    def test_keep_the_row_of_an_unplaced_row_claims_the_copy_said_in_its_own_part(self):
+        """(e) "claims the words where said", for rows that could not be placed (B4's attack): the rows given in the
+        reverse of the order he said them - only the femoral row, said first, is placed; the four others break, and
+        'reflux no.' and 'reflux yes.' are each said in more than one of their parts. Each item says nothing of where its
+        own words were said (they are in its quoted part), and each Keep the row claims the copy said in that row's own
+        part - never an identical copy said for another row - so after his four Keeps every row prints from its own
+        part, nothing breaks, and nothing is left on the list."""
+        spoken = ('femoral vein six millimeters reflux no. small saphenous vein calf three millimeters reflux yes. '
+                  'great saphenous vein knee four millimeters reflux no. great saphenous vein thigh five millimeters '
+                  'reflux no. right leg. great saphenous vein junction seven millimeters reflux yes.')
+        work = session(*port(spoken, base()))
+        evaluation = work.evaluation()
+        self.assertEqual(broken(evaluation), [1, 2, 3, 4])
+        for item in stretch_items(evaluation):
+            self.assertNotIn('was said', shown(evaluation, item['id'])['detail'])
+        parts = {0: range(30, 40), 1: range(22, 30), 2: range(14, 22), 3: range(6, 14)}  # junction, thigh, knee, calf
+        for place in (0, 1, 2, 3):
+            row_id = rows(evaluation)[place].id
+            keep = next(choice['op'] for item in stretch_items(evaluation) for choice in shown(evaluation, item['id'])[
+                'choices'] if choice['op'].get('op') == checks.KEEP_STRETCH and choice['op']['row'] == row_id)
+            evaluation = work.do(keep)
+            row = next(item for item in rows(evaluation) if item.id == row_id)
+            self.assertEqual(set().union(*(s.positions for s in row.sentences)), set(parts[place]), place)
+        self.assertEqual(broken(evaluation), [])
+        self.assertEqual(evaluation.review()['not_in_note'], [])
+        self.assertEqual(row_lines(evaluation), [
+            'Vein and segment: right leg. great saphenous vein junction; Diameter: seven millimeters; Reflux: reflux yes.',
+            'Vein and segment: great saphenous vein thigh; Diameter: five millimeters; Reflux: reflux no.',
+            'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: reflux no.',
+            'Vein and segment: small saphenous vein calf; Diameter: three millimeters; Reflux: reflux yes.',
+            'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no.'])
+
+    def test_keep_the_row_claims_its_own_parts_copy_before_one_said_for_another_row(self):
+        """(e) "where said" first (B4's attack): row 1's 'reflux no.' was also given to a sentence, which claims first -
+        row 1's Reflux claims nothing and the row breaks. He deletes that sentence (its words are his delete's now) and
+        keeps row 1: the Keep claims the 'reflux no.' said in row 1's own part - not the identical words said in row 2's
+        part, which the writer left out of row 2 and which stay on the list for him to decide."""
+        spoken = ('right leg. great saphenous vein junction seven millimeters reflux no. '
+                  'great saphenous vein thigh five millimeters reflux no.')
+        made = base()[:2]
+        made[0]['reflux'] = 'reflux no.'
+        del made[1]['reflux']
+        work = session(*port(spoken, made, sections={'deep': [['reflux no.']]}))
+        evaluation = work.evaluation()
+        deep = evaluation.sections['deep'][0].sentences[0]
+        self.assertEqual((deep.positions, broken(evaluation)), ({8, 9}, [1]))
+        evaluation = work.do({'op': 'delete', 'sentence': deep.id})
+        row_id = rows(evaluation)[0].id
+        keep = next(choice['op'] for item in stretch_items(evaluation) for choice in shown(evaluation, item['id'])[
+            'choices'] if choice['op'].get('op') == checks.KEEP_STRETCH and choice['op']['row'] == row_id)
+        evaluation = work.do(keep)
+        self.assertEqual(cell_of(evaluation, 1, 'reflux').positions, {8, 9})
+        self.assertEqual([(entry['start'], entry['end'], entry['words']) for entry in evaluation.review()['not_in_note']],
+                         [(16, 18, 'reflux no.')])
+        self.assertEqual(broken(evaluation), [])
+
     def test_a_word_a_sentence_prints_inside_a_rows_stretch_breaks_it_and_a_set_aside_one_does_not(self):
         """(d): a remark printed by another section's sentence inside the knee row's stretch breaks it (case 16); a
         filler set aside, a self-correction set aside, and words nothing claims inside a stretch do not (cases 9, 9b) -
