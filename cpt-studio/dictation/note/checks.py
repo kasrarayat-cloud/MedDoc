@@ -2162,7 +2162,9 @@ class Evaluation:
         """The words and the choices of one row of a D805 item: the row named, the dictation quoted from its anchor to the
         next, where each cell's words were said, what prints now, what Keep the row prints, what Delete the row takes
         out; then Keep the row (only when every word it claims is free), Type and Delete each broken cell, Delete the
-        row - no answer pre-selected."""
+        row - no answer pre-selected. A row that could not be placed was said in its own part, which the item quotes:
+        a word of it said there gets no line (it is not "said with" the placed row whose part it falls in, nor "outside
+        any row"); a word of it said elsewhere does (B4's attack)."""
         state = self.stretches[row_id]
         section, item = state['section'], state['item']
         titles = dict(section['columns'])
@@ -2179,6 +2181,7 @@ class Evaluation:
             said.append(STRETCH_WORDS['loose'].format(quote=quoted(self.loose[row_id])))
         else:
             said.append(STRETCH_WORDS['no_anchor'].format(place=place, column=titles[section['columns'][0][0]]))
+        own = self.loose.get(row_id) if row_id not in self.windows else None
         for sentence, index, copy, _ in state['copies']:
             column = titles.get(sentence.column, '')
             if copy is None:
@@ -2186,6 +2189,8 @@ class Evaluation:
                 said.append(STRETCH_WORDS['printed'].format(column=column, words=self.words_of(found[0]),
                                                             other=self._printer_place(found[0], numbering)))
                 continue
+            if own is not None and own[0] <= copy[0] < own[1]:
+                continue  # said in this unplaced row's own part, quoted above
             home = self._home(copy)
             if home == row_id:
                 said.append(STRETCH_WORDS['after'].format(column=column, words=self.words_of(copy)))

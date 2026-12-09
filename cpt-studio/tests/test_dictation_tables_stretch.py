@@ -489,6 +489,35 @@ class TheItemTests(SimpleTestCase):
         self.assertEqual(broken(kept), [5])
         self.assertEqual(row_lines(kept)[0], 'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no.')
 
+    def test_an_out_of_order_rows_item_never_says_its_own_words_were_said_with_another_row(self):
+        """13, the item's words (B4's attack): a row that could not be placed was said in its own part, which the item
+        quotes - its words are not "said with" the placed row whose part they happen to fall in (the femoral row, said
+        last, falls in the calf row's part; the junction row, said first, before any placed row's), nor "outside any
+        row". Only a word of it said outside its own part gets a line of its own."""
+        evaluation = single('13').evaluation()
+        details = {item['rows'][0]: shown(evaluation, item['id'])['detail'] for item in stretch_items(evaluation)}
+        femoral, junction = rows(evaluation)[0].id, rows(evaluation)[4].id
+        self.assertEqual(details[femoral], (
+            "Superficial veins, a row that prints nothing now: its Vein and segment could not be placed in the order of "
+            "this table's rows. You dictated 'femoral vein six millimeters reflux no.'. It prints nothing now. Keep the "
+            "row prints: 'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no.'. Delete the row "
+            "takes nothing out of the note."))
+        self.assertEqual(details[junction], (
+            "Superficial veins, a row that prints nothing now: its Vein and segment could not be placed in the order of "
+            "this table's rows. You dictated 'right leg. great saphenous vein junction seven millimeters reflux yes.'. It "
+            "prints nothing now. Keep the row prints: 'Vein and segment: right leg. great saphenous vein junction; "
+            "Diameter: seven millimeters; Reflux: reflux yes.'. Delete the row takes nothing out of the note."))
+        # the control: the femoral row given the junction's 'reflux yes.' - said outside its own part - keeps that line
+        traded = base()
+        traded[0], traded[4] = traded[4], traded[0]
+        traded[0]['reflux'] = 'reflux yes.'
+        evaluation = session(*port(BASE, traded)).evaluation()
+        item = next(item for item in stretch_items(evaluation) if rows(evaluation)[0].id in item['rows'])
+        detail = shown(evaluation, item['id'])['detail']
+        self.assertIn("Reflux 'reflux yes.' was said outside any row.", detail)
+        self.assertNotIn("'femoral vein' was said", detail)
+        self.assertNotIn("'six millimeters' was said", detail)
+
     def test_a_word_a_sentence_prints_inside_a_rows_stretch_breaks_it_and_a_set_aside_one_does_not(self):
         """(d): a remark printed by another section's sentence inside the knee row's stretch breaks it (case 16); a
         filler set aside, a self-correction set aside, and words nothing claims inside a stretch do not (cases 9, 9b) -
