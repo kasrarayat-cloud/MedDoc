@@ -574,6 +574,29 @@ class TheItemTests(SimpleTestCase):
                          [(16, 18, 'reflux no.')])
         self.assertEqual(broken(evaluation), [])
 
+    def test_keep_the_row_claims_the_copy_the_writer_set_aside_last(self):
+        """(e), the last tie of the copy his Keep claims (B4's mutant mz19 survived without it): two copies said in the
+        row's own part, neither his edits took out - the first set aside by the writer as a repetition, the second
+        claimed by nothing. A sentence said right after the anchor ends row 1's window, so its values claim nothing and
+        the row breaks; his Keep claims the copy the writer did not set aside, and the repetition stays his to decide."""
+        spoken = ('right leg. great saphenous vein junction the study was limited seven millimeters seven millimeters '
+                  'reflux yes. great saphenous vein thigh five millimeters reflux no.')
+        made = base()[:2]
+        made[0]['diameter'] = 'seven millimeters'
+        work = session(*port(spoken, made, sections={'technique': [['the study was limited']]}, set_aside=(
+            {'segment': 'S1', 'words': 'seven millimeters', 'why': 'repetition',
+             'kept_as': [src('S1', 'seven millimeters')]},)))
+        evaluation = work.evaluation()
+        self.assertEqual(broken(evaluation), [1])
+        row_id = rows(evaluation)[0].id
+        keep = next(choice['op'] for item in stretch_items(evaluation) for choice in shown(evaluation, item['id'])[
+            'choices'] if choice['op'].get('op') == checks.KEEP_STRETCH and choice['op']['row'] == row_id)
+        evaluation = work.do(keep)
+        self.assertEqual(cell_of(evaluation, 1, 'diameter').positions, {12, 13})
+        self.assertEqual([(entry['start'], entry['end'], entry['reason']) for entry in
+                          evaluation.review()['not_in_note']], [(10, 12, 'repetition')])
+        self.assertEqual(broken(evaluation), [])
+
     def test_a_word_a_sentence_prints_inside_a_rows_stretch_breaks_it_and_a_set_aside_one_does_not(self):
         """(d): a remark printed by another section's sentence inside the knee row's stretch breaks it (case 16); a
         filler set aside, a self-correction set aside, and words nothing claims inside a stretch do not (cases 9, 9b) -
