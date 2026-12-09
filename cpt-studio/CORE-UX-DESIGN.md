@@ -10,7 +10,7 @@ so the numbering is kept; sections that described the removed pipeline say so in
 1. Synthetic data only: every upload carries the synthetic attestation; banners say so; exports say SYNTHETIC at both
    ends.
 2. Plain English for a physician's office.
-3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-03`) and
+3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-09`) and
    asks the member to reload when the server is newer.
 4. No inline script, handler or style attribute from server text; same-origin script tags only, each listed in the
    page's template (release 4, lane S0's amendment of the plan's R4-5: `app.js`, then lane CB's `billing.js`; for a

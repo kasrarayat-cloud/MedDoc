@@ -90,7 +90,7 @@ async function tabState(tab) {
 }
 
 async function sessionAnswer(context) {
-  return (await context.request.get(`${base}/api/session`, { headers: { 'X-CPT-Studio-Client': 'customer-2026-12-03' }, maxRedirects: 0 })).status();
+  return (await context.request.get(`${base}/api/session`, { headers: { 'X-CPT-Studio-Client': 'customer-2026-12-09' }, maxRedirects: 0 })).status();
 }
 
 async function run(browser, experiment) {
