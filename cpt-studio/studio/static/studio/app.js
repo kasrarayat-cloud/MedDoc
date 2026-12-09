@@ -5824,7 +5824,8 @@ function onClick(event) {
       state.dateOpen = !state.dateOpen;
       redrawColumn();
     },
-    stop: () => progressAction('stop', action),
+    // a double click's second click is no choice: drawn where Code it was, it never stops what that started (D809 (5))
+    stop: () => (event.detail > 1 ? undefined : progressAction('stop', action)),
     resume: () => progressAction('resume', action),
     retry: () => progressAction('retry', action),
     'not-coded': async () => { if (await confirmAsk(NOT_CODED_ASK, "Don't code it")) progressAction('not-coded', action); },

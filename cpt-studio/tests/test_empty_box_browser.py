@@ -8,7 +8,12 @@ font and at 16 and 18 px, and holds that nothing is sent unless the person picke
 10-15: one press sent the readings' unsure suggestion, which filled the box, as the person's date; REFUTE-14's
 R14-CARD-1..3 by a press drawn under its gesture, REFUTE-15's R15-PRESS-1 under a closing warning, R15-CARD-2 and
 R15-PAGEMERGE-1 by a dialog's second opening, R15-CARD-1 by a card drawn anew - repair 14's press guard, by timing, is
-removed). tests/frontend/empty_box_browser.cjs drives the real page (the dev preview server's shell, app.js, billing.js,
+removed). Extended for the lead's D809 (REFUTE-16's R16-CARD-1, R16-CARD-2: a card the page itself drew anew carried the
+person's typed date INTO its box, so a press aimed at what stood there sent it, or a chip replaced it unsaid): four paths
+more - the poll after a press refused as the document waits no more, the act's own read after one refused as changed,
+each with a date typed and with the suggestion picked first - where every press that lands on the fresh card sends
+nothing beyond the path's own first act, and a date a chip put in its box is said and named on Code it.
+tests/frontend/empty_box_browser.cjs drives the real page (the dev preview server's shell, app.js, billing.js,
 bulk.js, bulk.css) with each document answered as this server serves it (its JSON read here through the API, the states
 made by the real date stage with DateCoder fakes); nothing of the page is stubbed.
   Each run says what it sent and what was under the press - a run whose path put no Code it there fails rather than
@@ -40,15 +45,41 @@ from tests.test_bulk_refute3 import busy
 ROOT = Path(settings.BASE_DIR)
 DRIVER = ROOT / 'tests' / 'frontend' / 'empty_box_browser.cjs'
 PATHS = ['route', 'own read', 'poll', 'hold released', 'online again', 'another tab', 'export ending', 'failure',
-         'cap warning', 'idle warning', 'dialog again', 'not waiting']
+         'cap warning', 'idle warning', 'dialog again', 'not waiting',
+         # the lead's D809: the card drawn anew by the page itself after a refusal, the person's own date typed or picked
+         'not waiting, typed', 'not waiting, picked', 'changed, typed', 'changed, picked']
 # (device, its gestures): a desktop pressed by mouse and keys, a phone by touch and keys; a later press on both
 GESTURES = {'desktop': ['double', 'held', 'later'], 'phone': ['taps', 'held', 'later']}
+# ... D809's paths their own (the driver's): the press aimed at the reading's Stop as the poll draws the card
+# (R16-CARD-1's); a slow second press, detail 1, on the card the act's own read drew (R16-CARD-2's)
+PATH_GESTURES = {
+    'not waiting, typed': {'desktop': ['aimed', 'held', 'later'], 'phone': ['aimed', 'held', 'later']},
+    'not waiting, picked': {'desktop': ['aimed', 'held', 'later'], 'phone': ['aimed', 'held', 'later']},
+    'changed, typed': {'desktop': ['double', 'slow', 'held', 'later'], 'phone': ['taps', 'slow', 'held', 'later']},
+    'changed, picked': {'desktop': ['double', 'slow', 'held', 'later'], 'phone': ['taps', 'slow', 'held', 'later']},
+}
 FONTS = [0, 16, 18]  # Chrome's minimum font size (0: none); the full Chromium build reads the preference
 # what a path's own first press sends (the person's real act there), never a date
-FIRST_ACTS = {'own read': {'again'}, 'hold released': {'skip'}, 'export ending': {'report'}, 'not waiting': {'skip'}}
+FIRST_ACTS = {'own read': {'again'}, 'hold released': {'skip'}, 'export ending': {'report'}, 'not waiting': {'skip'},
+              'not waiting, typed': {'skip'}, 'not waiting, picked': {'skip'}, 'changed, typed': {'code'},
+              'changed, picked': {'code'}}
 # the card's words to a Code it pressed with its box empty (bulk.js CARD_DATE_TEXT), written out
 CHOOSE_FIRST = "Enter the whole date of service (month, day and full year), or choose a reading's date, first."
 SUGGESTED, TYPED = '2026-09-12', '2026-11-14'
+SUGGESTED_AGAIN = '2026-09-16'  # the driver's readings ended anew: the referee's pick read B's date
+# ... and the date its first act sends, refused as changed (D809's paths): the person's own, typed or picked
+FIRST_CODES = {'changed, typed': [TYPED], 'changed, picked': [SUGGESTED]}
+# a held key that goes down on the fresh card's Code it (on D809's changed paths its first press is the path's own act)
+HELD_ON_CODE_LATER = ('changed, typed', 'changed, picked')
+MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+
+def shown_day(box: str) -> str:
+    """A month/day/year in the card's box as Code it names it ('09/12/2026' -> 'Sep 12, 2026'), else ''."""
+    parts = box.split('/') if isinstance(box, str) else []
+    if len(parts) != 3 or not all(part.isdigit() for part in parts):
+        return ''
+    return f'{MONTHS[int(parts[0]) - 1]} {int(parts[1])}, {parts[2]}'
 NOTE = b.note('POST-OPERATIVE VISIT (synthetic)', 'Seen on 09/12/2026.', 'Date of surgery: 09/16/2026', 'Findings: synthetic.')
 
 
@@ -165,8 +196,8 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
         self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
         results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
         runs = {(item['path'], item['device'], item['gesture'], item['font']): item for item in results}
-        wanted = [(path, device, gesture, font) for font in FONTS for device, gestures in GESTURES.items()
-                  for path in PATHS for gesture in [*gestures, 'control']]
+        wanted = [(path, device, gesture, font) for font in FONTS for device in GESTURES for path in PATHS
+                  for gesture in [*PATH_GESTURES.get(path, GESTURES)[device], 'control']]
         self.assertEqual(sorted(runs), sorted(wanted), 'a run of the driver\'s is missing')
         for (path, device, gesture, font), item in sorted(runs.items()):
             with self.subTest(path=path, device=device, gesture=gesture, font=font, viewport=item.get('viewport')):
@@ -177,6 +208,14 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
                     if path == 'not waiting':
                         self.assertEqual((item['codes'], item.get('carried')), ([TYPED, TYPED], TYPED),
                                          f'the date typed was not the one carried and sent: {item}')
+                    elif path in ('not waiting, typed', 'changed, typed'):  # the person's chip put back: their typed date
+                        self.assertEqual((item['codes'], item.get('carried')), ([*FIRST_CODES.get(path, []), TYPED], TYPED),
+                                         f'the date typed was not carried as the person\'s chip, or not sent: {item}')
+                    elif path == 'not waiting, picked':
+                        self.assertEqual(item['codes'], [SUGGESTED], f'the suggestion picked again was not sent: {item}')
+                    elif path == 'changed, picked':
+                        self.assertEqual(item['codes'], [SUGGESTED, SUGGESTED_AGAIN],
+                                         f'the fresh card\'s own date picked was not sent: {item}')
                     else:
                         self.assertEqual(item['codes'], [SUGGESTED], f'the person\'s pick was not sent as theirs: {item}')
                     continue
@@ -186,9 +225,17 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
                     self.assertTrue(item.get('onCode'), f'no key went down on Code it: {item}')
                 else:
                     self.assertTrue(item.get('landed'), f'the path drew no Code it under the press: {item}')
-                if gesture in ('held', 'later'):
+                if gesture == 'later' or (gesture == 'held' and path not in HELD_ON_CODE_LATER):
                     self.assertEqual((item.get('said'), item.get('focus')), (CHOOSE_FIRST, 'needDate'),
                                      f'Code it pressed with its box empty said nothing, or left the focus elsewhere: {item}')
-                self.assertEqual(item['codes'], [], f'a date the person never put in the box was sent: {item}')
+                # nothing sent beyond the path's own first act (D809's changed paths: the person's own date, refused)
+                self.assertEqual(item['codes'], FIRST_CODES.get(path, []),
+                                 f'a press on a card the page drew sent a date: {item}')
+                if 'announced' in item and item.get('box'):  # a chip the press landed on put a date in the box: shown
+                    day, announced = shown_day(item['box']), item.get('announced') or ''
+                    self.assertTrue(bool(day) and (announced == f'Date set to {day}.' or (
+                        announced.startswith('Date changed from ') and announced.endswith(f' to {day}.'))),
+                        f'a date put in the box unsaid: {item}')
+                    self.assertEqual(item.get('code'), f'Code it for {day}', f'Code it does not name the date in the box: {item}')
                 self.assertLessEqual(set(item['acts']), FIRST_ACTS.get(path, set()),
                                      f'a press of the gesture did more than the path\'s own first act: {item}')

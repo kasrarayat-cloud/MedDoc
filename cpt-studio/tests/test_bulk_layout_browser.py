@@ -36,9 +36,11 @@ typed across the poll was sent as 2026-02-01).
   Repair 11 (the lead's D652; REFUTE-11): rule (1) - no Stop, Resume or Retry of the page beside the card, at the card's
 first draw, after its poll and at every CARDSTILL step; CARDROUTE - Code it pressed, its answer slow, the person away to
 the documents list and back: the card drawn anew is out of use and says the act, a press on it sends nothing, the answer
-is said there, one act sent (R11-CARD-1). Rule (3) - CARRY, restated for the lead's D799: the box empty, Code it sends
-nothing and says so; the suggestion picked, Code it refused as changed: the card drawn anew holds the person's own pick,
-never the document's new suggestion, and the next press sends it (R11S-2). MINFONT - CARDSTILL and the
+is said there, one act sent (R11-CARD-1). Rule (3) - CARRY, restated for the lead's D799 and D809: the box empty, Code it
+sends nothing and says so; the suggestion picked, Code it refused as changed: the card drawn anew holds an empty box -
+never the document's new suggestion, nor the pick of the read it no longer shows - and Code it sends nothing; a date
+typed, refused as changed: the card drawn anew holds it as its first chip, "Your date", put back by one press, said
+and named on Code it, then sent (R11S-2). MINFONT - CARDSTILL and the
 page's layout run under Chrome's minimum font size of 16 px, and of 18 px where a sentence's lines hold (the full Chromium
 build): nothing moves (R11-CARD-2).
 GATEFOCUS - files chosen with the focus on the chooser while another batch runs: the focus on the chooser's heading
@@ -88,6 +90,10 @@ MINLAYOUT = [(16, '390x844x1'), (16, '1280x800x1'), (18, '1280x800x1')]
 GATEFOCUS = ['1280x800x1', '390x844x1', '427x267x3']
 DROPZONE = ['1280x800x1', '427x267x3']
 CARDAWAY = ['1280x800x1', '390x844x1']  # my attack on repair 11, R11A-1
+# the lead's D809 (3), my attack on repair 16: the waiting card's geometry frozen on a pick, by minimum font
+PICKGEO = [(font, size) for font in (0, 16, 18) for size in ('360x740x1', '390x844x1', '430x932x1', '1024x768x1', '1280x800x1')]
+PICKGEO_STEPS = {'the suggestion picked': 'Code it for Sep 12, 2026', 'a reading\'s date picked': 'Code it for Sep 15, 2026',
+                 'a whole date typed': 'Code it for May 28, 2026'}
 # each read's step, and what the card's own place says after it (the sentences written out)
 CHANGED = 'It has changed since this card was drawn: reload to see it.'
 CARDSTILL_NEWS = {'the reading resumed': CHANGED, 'coded elsewhere': CHANGED, 'held again': '',
@@ -273,7 +279,7 @@ class BulkLayoutBrowserTests(BulkCase):
         results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
         runs = {run: [result for result in results if result['run'] == run] for run in (
             'layout', 'sight', 'card', 'cardstill', 'cardroute', 'carry', 'minfont', 'minlayout', 'gatefocus', 'dropzone',
-            'cardaway')}
+            'cardaway', 'pickgeo')}
         self.assertEqual([result['viewport'] for result in runs['layout']], LAYOUT)
         self.assertEqual([result['viewport'] for result in runs['sight']], SIGHT)
         self.assertEqual([result['viewport'] for result in runs['card']], LAYOUT)
@@ -285,6 +291,14 @@ class BulkLayoutBrowserTests(BulkCase):
         self.assertEqual([result['viewport'] for result in runs['gatefocus']], GATEFOCUS)
         self.assertEqual([result['viewport'] for result in runs['dropzone']], DROPZONE)
         self.assertEqual([result['viewport'] for result in runs['cardaway']], CARDAWAY)
+        self.assertEqual([(result['minimum'], result['viewport']) for result in runs['pickgeo']], PICKGEO)
+        for result in runs['pickgeo']:
+            with self.subTest(run='pickgeo', viewport=result['viewport'], minimum=result['minimum']):
+                self.assertEqual(result['errors'], [])
+                # D809 (3): a pick, another, a date typed - Code it names each, and no part of the card moves or grows
+                self.assertEqual({step['step']: step['code'] for step in result['steps']}, PICKGEO_STEPS)
+                self.assertEqual({step['step']: step['changes'] for step in result['steps'] if step['changes']}, {},
+                                 f'the card moved on a pick at {result["viewport"]}, minimum font {result["minimum"]}')
         for result in runs['layout'] + runs['minlayout']:
             with self.subTest(run=result['run'], viewport=result['viewport'], minimum=result.get('minimum')):
                 self.assertEqual(result['errors'], [])
@@ -325,7 +339,8 @@ class BulkLayoutBrowserTests(BulkCase):
                 self.assertEqual(result['held']['value'], '2026-12-01', 'the poll changed the date under the typing')
                 # R10A-2: with what the card was drawn from - the held file as first read
                 drawn = pair['held']['date_read']
-                self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'seen': drawn}]])
+                self.assertEqual(result['held']['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
+                                                             'seen': drawn}]])
                 # the lead's D652 (1) (R11-CARD-1): no act of the page beside the card - the held file's Stop with it (my
                 # attack's R9A-1 pressed it there; the page draws it no more)
                 self.assertEqual(result['held']['acts'], [], 'an act of the page drawn beside the card')
@@ -349,7 +364,7 @@ class BulkLayoutBrowserTests(BulkCase):
                 late = result['late']
                 self.assertEqual((late['read'], late['changes'], late['same'], late['status'], late['news']),
                                  (True, [], True, LATE_CODE, CHANGED))
-                self.assertEqual(late['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01',
+                self.assertEqual(late['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
                                                   'seen': pair['held']['date_read']}]])
         sending = CODING
         for result in runs['cardroute']:
@@ -363,17 +378,29 @@ class BulkLayoutBrowserTests(BulkCase):
                                  'the card drawn anew while its act went was in use (R11-CARD-1)')
                 self.assertEqual(result['sentBefore'], 1, 'a second act was sent beside the first')
                 self.assertEqual({key: result['answered'][key] for key in ('on', 'status')}, {'on': True, 'status': pair['not_waiting']})
-                self.assertEqual(result['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'seen': pair['held']['date_read']}]])
+                self.assertEqual(result['sent'], [[{'id': pair['held']['id'], 'service_date': '2026-12-01', 'chosen': 'typed',
+                                                    'seen': pair['held']['date_read']}]])
         for result in runs['carry']:
             with self.subTest(run='carry', viewport=result['viewport']):
                 self.assertEqual(result['errors'], [])
-                # D799: the box empty, Code it sending nothing; the person's pick carried into the card drawn anew (R11S-2)
-                self.assertEqual((result['first'], result['empty'], result['picked'], result['anew']),
-                                 ('', {'sent': 0, 'focus': 'needDate'}, '2026-09-12', '2026-09-12'),
-                                 'a date the person never chose in the box, or their own pick not carried')
+                # D799, D809: the box empty, Code it sending nothing; the pick of a read the card no longer shows not
+                # carried into the card drawn anew - its box empty again, and Code it sends nothing (R11S-2)
+                self.assertEqual((result['first'], result['empty'], result['picked'], result['anew']['box'], result['anew']['own']),
+                                 ('', {'sent': 0, 'focus': 'needDate'}, '2026-09-12', '', None),
+                                 'a date the person never chose in the box, or a pick carried into the card drawn anew')
                 self.assertEqual(result['sent'], [
-                    [{'id': pair['unsure_old']['id'], 'service_date': '2026-09-12', 'seen': pair['unsure_old']['date_read']}],
-                    [{'id': pair['unsure']['id'], 'service_date': '2026-09-12', 'seen': pair['unsure']['date_read']}]])
+                    [{'id': pair['unsure_old']['id'], 'service_date': '2026-09-12', 'chosen': 'suggested',
+                      'seen': pair['unsure_old']['date_read']}]])
+                # D809 (1): typed, refused as changed - the card drawn anew holds it as its first chip, its box empty;
+                # one press puts it back, said and named on Code it, and the next press sends it as the person's own
+                typed = result['typed']
+                self.assertEqual((typed['anew']['box'], typed['anew']['own'], typed['anew']['code']), ('', '2026-10-14', 'Code it'))
+                self.assertEqual((typed['put']['box'], typed['put']['said'], typed['put']['code']),
+                                 ('10/14/2026', 'Date set to Oct 14, 2026.', 'Code it for Oct 14, 2026'))
+                self.assertEqual(typed['sent'], [
+                    [{'id': pair['unsure_old']['id'], 'service_date': '2026-10-14', 'chosen': 'typed',
+                      'seen': pair['unsure_old']['date_read']}],
+                    [{'id': pair['unsure']['id'], 'service_date': '2026-10-14', 'chosen': 'own', 'seen': pair['unsure']['date_read']}]])
         for result in runs['gatefocus']:
             with self.subTest(run='gatefocus', viewport=result['viewport']):
                 self.assertEqual(result['errors'], [])

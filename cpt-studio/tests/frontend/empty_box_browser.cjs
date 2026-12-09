@@ -23,6 +23,10 @@
 //   dialog again   - a dialog of the page opened a second time and closed by a double press over Code it
 //   not waiting    - Don't code it refused as the document waits no more (a colleague's Read again); the readings end
 //                    and the poll draws the card anew (REFUTE-15's R15-CARD-1)
+//   not waiting, typed / picked; changed, typed / picked - the lead's D809 (REFUTE-16's R16-CARD-1, R16-CARD-2): the
+//                    person's own date on the card (typed, or the suggestion picked), a press refused - as it waits no
+//                    more, or as changed - and the card drawn anew by the page itself, the poll's or the act's own read:
+//                    its box empty, the typed date its first chip, so a press that lands on it sends nothing (below)
 // Each run says what it sent ('codes': every date sent; 'acts': every act), what was under the press ('landed'), what
 // the card said after it ('said') and where the focus was ('focus'), and for a held key whether it went down on Code it
 // ('onCode'); and a control a path: the person picks the readings' suggestion (or types a date) on the card, then presses
@@ -38,9 +42,10 @@ const BASE = process.argv[2];
 const DOCS = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const A = DOCS.waiting.id;
 const READY = 'f5000000-0000-4000-8000-000000000001';  // the preview's ready fixture: its export offered
-// each device's sizes, its own first (an 18 px minimum font puts the card's Code it below a 844 px screen)
+// each device's sizes, its own first (an 18 px minimum font puts the card's Code it below a 844 px screen - and, with
+// the room Code it keeps for the longest date it names (the lead's D809 (3)), below a 932 px one: 440x956 is a phone's too)
 const DEVICES = { desktop: { touch: false, sizes: [[1280, 800], [1024, 768], [1440, 900]] },
-  phone: { touch: true, sizes: [[390, 844], [412, 915], [430, 932]] } };
+  phone: { touch: true, sizes: [[390, 844], [412, 915], [430, 932], [440, 956]] } };
 const GESTURES = { desktop: ['double', 'held', 'later'], phone: ['taps', 'held', 'later'] };
 const FONTS = [0, 16, 18];
 const SEEN_MS = 900;  // the person has seen the control
@@ -654,8 +659,9 @@ const PATHS = {
       doc = DOCS.waiting;
       poll.open();
       await s.page.waitForSelector(CODE, { state: 'visible', timeout: 15000 });
-      if (typed) {
-        s.carried = (await cardState(s.page)).box;
+      if (typed) {  // (restated for the lead's D809: carried as the card's first chip, never into its box)
+        s.carried = await s.page.evaluate(() => document.querySelector('[data-date-card] [data-chosen="own"]')?.getAttribute('data-date') ?? null);
+        await seen(s.page, device, '[data-date-card] [data-chosen="own"]');
         await seen(s.page, device, CODE);
         return {};
       }
@@ -674,8 +680,165 @@ const PATHS = {
   },
 };
 
-// one person debugging a run alone narrows them (D799_PATHS, D799_DEVICES, D799_FONTS: comma lists); the module never does
-const only = (name, list) => (process.env[name] ? list.filter(item => process.env[name].split(',').includes(String(item))) : list);
+// D809's paths (REFUTE-16's R16-CARD-1 and R16-CARD-2): the person's own date on the card - typed (11/14/2026) or the
+// readings' suggestion picked - then a press refused, and the card drawn anew by the page itself: as it waits no more (a
+// colleague's Read again: Don't code it refused not_waiting; the readings end and the reading's poll draws the card), or
+// as changed (Code it refused changed: the hold released and the readings ended - typed on the held file's card - or the
+// readings ended anew - the suggestion picked; the act's own read draws the card). A press that lands on the fresh card
+// sends nothing - its box is empty - and a chip it lands on says what it put in the box, Code it naming the date:
+//   aimed  - (not waiting) the press aimed at the reading's Stop, landing 120 ms after the poll's draw (R16-CARD-1's input)
+//   double - (changed, desktop) Code it double-clicked: its second click (detail 2) on the card drawn anew
+//   taps   - (changed, phone) two taps: the second on the card drawn anew
+//   slow   - (changed) a slow second press at the same point, detail 1 - 450 ms on a phone, 600 ms on a desktop
+//            (R16-CARD-2's input), on whatever the card drawn anew has there
+//   held   - Enter held on Code it (the person's Tab to it): on the fresh card, or (changed) from the press on
+//   later  - Code it on the fresh card, seen and pressed once
+// The control: the person's date put back on the card drawn anew - their own chip ("Your date") or the suggestion picked
+// again - then Code it pressed once: exactly that date sent.
+const FRESH = '[data-date-card] button, [data-date-card] input';
+const OWN = '[data-date-card] [data-card="pick"][data-chosen="own"]';
+const PICK = '[data-date-card] [data-card="pick"]';
+const SUGGESTED_AGAIN = '2026-09-16';
+// the readings ended anew, the referee's pick now read B's date (the suggestion picked on the earlier card is one of a read
+// it no longer shows): the server's JSON of the waiting card with its two dates traded
+const waitingAgain = () => {
+  const read = DOCS.waiting.date_read;
+  const found = read.found.find(item => item.date === SUGGESTED_AGAIN);
+  return { ...as(DOCS.waiting, A), date_read: { ...read, suggested: { ...read.suggested, date: found.date, quote: found.quote },
+    found: [{ ...found, date: read.suggested.date, quote: read.suggested.quote }] } };
+};
+// the person's own date on the card: typed by the keys, or the suggestion (the first date to pick) picked
+async function mine(s, device, how) {
+  await s.page.waitForSelector(CODE, { state: 'visible', timeout: 15000 });
+  if (how === 'typed') {
+    await s.page.locator('[data-date-card] #needDate').scrollIntoViewIfNeeded();
+    await s.page.focus('#needDate');
+    await s.page.keyboard.type('11142026');
+  } else await seen(s.page, device, PICK);
+}
+// the card drawn anew, in use: its Code it in use and its suggestion the fresh read's
+const isFresh = (s, words) => s.page.evaluate(text => {
+  const card = document.querySelector('[data-date-card]');
+  return Boolean(card && card.querySelector('#needCode:not([disabled])') && card.querySelector('.bulk-read')?.textContent.includes(text));
+}, words);
+const freshCard = (s, words) => until(() => isFresh(s, words), 15000);
+// whether the card drawn from ``doc`` has a control at ``point`` (the page at its top, as codeAt reads it)
+async function freshAt(ctx, size, doc, point) {
+  const s = await stage(ctx, size);
+  s.serve = id => ({ status: 200, body: as(doc, id) });
+  await s.page.goto(`${BASE}/#doc/${A}`);
+  await boxOf(s.page, CODE);
+  const found = await under(s.page, ...point, FRESH);
+  await s.page.close();
+  return found;
+}
+// what the card shows after the run: its box, Code it's words, what its live region said
+const freshState = page => page.evaluate(() => ({ announced: document.querySelector('[data-date-card] #needSaid')?.textContent ?? null,
+  code: document.querySelector('[data-date-card] #needCode')?.textContent ?? null }));
+
+function anew(refusal, how) {
+  const notWaiting = refusal === 'not waiting';
+  const start = () => (notWaiting || how === 'picked' ? DOCS.waiting : DOCS.held);
+  const next = () => (notWaiting || how === 'typed' ? DOCS.waiting : waitingAgain());
+  const nextWords = () => (notWaiting || how === 'typed' ? 'Sep 12, 2026' : 'Sep 16, 2026');  // the fresh card's suggestion
+  // the page: the person's own date on the card, then the press the server refuses; the card drawn anew by the page
+  async function refused(s, device, firstPress) {
+    let doc = start();
+    s.serve = () => ({ status: 200, body: doc });
+    s.dates = async item => {
+      if (!s.refused && (notWaiting ? item.leave_out : item.service_date)) {
+        s.refused = true;
+        if (notWaiting) {
+          doc = DOCS.reading;  // a colleague's Read again: the document is read again
+          return DOCS.not_waiting;
+        }
+        await sleep(50);
+        doc = next();  // the readings ended (anew) meanwhile
+        return DOCS.changed;
+      }
+      return DOCS.started_for(item);
+    };
+    await s.page.goto(`${BASE}/#doc/${A}`);
+    await mine(s, device, how);
+    if (!notWaiting) return { doc: () => doc, setDoc: value => { doc = value; } };
+    await (firstPress ? firstPress() : seen(s.page, device, SKIP));
+    await s.page.waitForSelector('[data-date-note]', { timeout: 15000 });
+    await s.page.waitForSelector(STOP, { state: 'visible', timeout: 15000 });
+    await s.page.locator(STOP).scrollIntoViewIfNeeded();  // the person brings the reading's Stop into view, to stop it
+    await sleep(SEEN_MS);
+    const stop = centre(await boxOf(s.page, STOP));
+    const poll = hold(s);
+    if (!(await until(() => poll.arrived, 12000))) throw new Error('the reading asked no poll');
+    doc = next();  // the readings ended: it waits again
+    poll.open();
+    if (!(await freshCard(s, nextWords()))) throw new Error('the poll drew no card');
+    return { stop };
+  }
+  return {
+    gestures: notWaiting ? { desktop: ['aimed', 'held', 'later'], phone: ['aimed', 'held', 'later'] }
+      : { desktop: ['double', 'slow', 'held', 'later'], phone: ['taps', 'slow', 'held', 'later'] },
+    async where(ctx, size) {
+      const point = await codeAt(ctx, size, start());
+      // changed: a size where the card drawn anew has a control at that point - else the same-point presses press nothing
+      if (!notWaiting && onScreen(size, point) && !(await freshAt(ctx, size, next(), point))) return null;
+      return onScreen(size, point) ? { first: point, second: point } : null;
+    },
+    async run(s, device, gesture) {
+      if (notWaiting) {
+        const { stop } = await refused(s, device);
+        if (gesture === 'aimed') {
+          await sleep(120);  // R16-CARD-1: the press aimed at the Stop lands 120 ms after the card was drawn there
+          const landed = await under(s.page, ...stop, FRESH);
+          await once(s.page, device, stop);
+          return { landed, ...(await freshState(s.page)) };
+        }
+        return { ...(await onCode(s, device, gesture)), ...(await freshState(s.page)) };
+      }
+      await refused(s, device);
+      await s.page.locator(CODE).scrollIntoViewIfNeeded();
+      await sleep(SEEN_MS);
+      const point = centre(await boxOf(s.page, CODE));
+      if (gesture === 'held') {  // Enter held on Code it: its first press sent and refused, its repeats on whatever follows
+        await s.page.focus('#needCode');
+        const repeats = await held(s.page, null, () => isFresh(s, nextWords()));
+        return { repeats, onCode: (await s.page.evaluate(() => window.__keys)).includes('needCode'), ...(await freshState(s.page)) };
+      }
+      if (gesture === 'later') {
+        await once(s.page, device, point);
+        if (!(await freshCard(s, nextWords()))) throw new Error('the act\'s own read drew no card');
+        return { ...(await onCode(s, device, gesture)), ...(await freshState(s.page)) };
+      }
+      const pressed = Date.now();
+      await first(s.page, device, point);  // Code it: sent, and refused as changed
+      if (!(await freshCard(s, nextWords()))) throw new Error('the act\'s own read drew no card');
+      if (gesture === 'slow') await sleep(Math.max(0, (device === 'phone' ? 450 : 600) - (Date.now() - pressed)));
+      const landed = await under(s.page, ...point, FRESH);
+      if (gesture === 'slow') await once(s.page, device, point);
+      else await second(s.page, device, point);
+      return { landed, ...(await freshState(s.page)) };
+    },
+    async control(s, device) {
+      await refused(s, device);
+      if (!notWaiting) {
+        await seen(s.page, device, CODE);  // the person's own date sent: refused as changed, the card drawn anew
+        if (!(await freshCard(s, nextWords()))) throw new Error('the act\'s own read drew no card');
+      }
+      if (how === 'typed') {
+        s.carried = await s.page.evaluate(selector => document.querySelector(selector)?.getAttribute('data-date') ?? null, OWN);
+        await seen(s.page, device, OWN);  // one press puts the person's typed date back
+      } else await seen(s.page, device, PICK);  // the pick is the read's: picked again, the card's own first date
+      await seen(s.page, device, CODE);
+    },
+  };
+}
+PATHS['not waiting, typed'] = anew('not waiting', 'typed');
+PATHS['not waiting, picked'] = anew('not waiting', 'picked');
+PATHS['changed, typed'] = anew('changed', 'typed');
+PATHS['changed, picked'] = anew('changed', 'picked');
+
+// one person debugging a run alone narrows them (D799_PATHS, D799_DEVICES, D799_FONTS: lists split by '|' - a path's
+// name may hold a comma); the module never does
+const only = (name, list) => (process.env[name] ? list.filter(item => process.env[name].split('|').includes(String(item))) : list);
 
 async function main() {
   DOCS.started_for = item => ({ results: [{ id: item.id, ...(item.service_date ? DOCS.started.results[0] : { outcome: 'left_out' }), id: item.id }] });
@@ -693,7 +856,7 @@ async function main() {
               where = await spec.where(ctx, candidate, device).catch(() => null);
               if (where) { size = candidate; break; }
             }
-            for (const gesture of [...GESTURES[device], 'control']) {
+            for (const gesture of [...(spec.gestures?.[device] || GESTURES[device]), 'control']) {
               const out = { path: name, device, gesture, font, viewport: size ? size.join('x') : null, acts: [], codes: [], errors: [] };
               if (!where) {
                 out.errors.push('no size of the device\'s puts the path\'s presses on the screen');

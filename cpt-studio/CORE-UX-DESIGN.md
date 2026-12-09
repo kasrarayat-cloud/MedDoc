@@ -227,9 +227,14 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   date" card (`[data-date-card]`, which `bulk.js` draws first in the review column through the registry's part, so
   nothing a read redraws sits above it): why it waits; the date a reading suggests with the note's words, the first of
   the readings' dates to pick in one click (`[data-card=pick]`), each named by its reading and with what the pages said
-  of its event; a date box (`#needDate`), empty on every draw but for the date the person typed or picked on this card
-  (the lead's D799: filled with the suggestion - the third reading's unsure pick - one press sent a date the person never
-  chose, on path after path of refutation rounds 10-15; an unsure date is the one a person must choose);
+  of its event - the person's own date typed on the card before it was drawn anew the first of them, "Your date"
+  (`[data-chosen=own]`); a date box (`#needDate`) - a text box of the person's typing alone, month/day/year, a whole date
+  or nothing, a number pad on a phone, nothing remembered: no picker, no default - empty on every draw (the lead's D799:
+  filled with the suggestion - the third reading's unsure pick - one press sent a date the person never chose, on path
+  after path of refutation rounds 10-15; the lead's D809: filled with the person's own date carried into a card the page
+  drew anew, a press aimed at what stood there sent it - round 16); a chip that fills or replaces the box is never
+  silent: pressed (`aria-pressed`), said in the card's live region (`#needSaid`: "Date set to ...", "Date changed from
+  ... to ..."), and the date named on Code it ("Code it for ...");
   Code it (`[data-card=code]`), Don't code it (`[data-card=skip]`, never charged) and, where a reading can be made
   again, Read again (`[data-card=again]`) - each the server's own confirm, leave out or read again (POST
   /api/bulk/dates, its locks, rules, sentences and access), every control of the card out of use until it is answered,
@@ -258,18 +263,23 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   reload; a read that lands later is told to it, drawing nothing - and one overtaken by a newer read told to the card
   draws what that read found (R13-PAGE-2). A card's act puts in use and writes in its own card alone - the one drawn
   anew while it goes - never a card a route drew after its answer, for the person's next act (R14-CARD-4: the first
-  act's end put the second's card back in use while the second went). A card drawn anew carries only what the person typed or picked - never the reading's date (D652
-  (3); R11S-2) - on every path, the card drawn when its document waits again after a press refused as it waited no more
-  included (REFUTE-15's R15-CARD-1: the date typed was lost there, the box filled with the suggestion). Code it with the
-  box empty sends nothing: it says to choose or type the date of service first and puts the focus in the box (D799) - so
-  no date reaches the server that the person did not put in the box, whatever draws the card under a press or when; the
-  second click of one gesture (`event.detail` > 1) is no choice on the card's four acts (the house's rule, as the
-  exports' and billing's). A stray press on Don't code it or a page's Stop stays what it was on release 4.2: recoverable
+  act's end put the second's card back in use while the second went). A card drawn anew carries only what the person typed
+  - as its first chip, never into its box; never a pick, nor the reading's date (D652 (3); R11S-2; D809) - on every path,
+  the card drawn when its document waits again after a press refused as it waited no more included (REFUTE-15's
+  R15-CARD-1). Code it with the box empty sends nothing: it says to give the date of service first - a reading's date to
+  choose only where one is offered - and puts the focus in the box, after a double press too (D799; D809 (3), (4)); those
+  words are cleared once met, their room kept, so nothing moves on a pick - so no date reaches the server that the person
+  did not put in the box, and no draw of the card puts one there, whatever draws it under a press or when; the server
+  records how the date was chosen. The second click of one gesture (`event.detail` > 1) is no choice on the card's four
+  acts, nor on the coding page's Stop the card's act draws in its place (the house's rule, as the exports' and billing's;
+  D809 (5)). A stray press on Don't code it or a page's Stop stays what it was on release 4.2: recoverable
   (upload it again; Resume). `tests/test_empty_box_browser.py` meets every path that can put Code it under a pointer, a
   finger or the focus - a route from the list, the card's own read, a poll, a hold released, online again, another tab,
   an export ending, a failure, a session warning closing, a dialog's second opening, the card drawn after its press was
-  refused as it waited no more - with a double click, two quick taps, a held key and a later press, at 16 and 18 px
-  minimum fonts too: nothing is sent unless the person picked or typed a date on that card. Every place a read or a late answer writes in keeps its room in lines (lh), so the room
+  refused as it waited no more, and the card drawn anew by the page after a press refused as it waits no more or as
+  changed with a date typed or picked (D809) - with a double click, two quick taps, a slow second press, a press aimed at
+  what stood there, a held key and a later press, at 16 and 18 px minimum fonts too: nothing is sent unless the person
+  picked or typed a date on that card, and a date a chip put in the box is said and named on Code it. Every place a read or a late answer writes in keeps its room in lines (lh), so the room
   grows with the text at any minimum font size (R11-CARD-2) - each holding its longest words at an 18 or 20 px minimum
   font where the page's own sweeps reach: a going batch's counts two lines at every width (R13-PAGE-3), a card under
   380 px wide its news three lines and its late words six (R13-PAGE-4). One document at a time, never a

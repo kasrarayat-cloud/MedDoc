@@ -75,6 +75,10 @@ const GATEFOCUS = [[1280, 800, false, 1], [390, 844, true, 1], [427, 267, false,
 const DROPZONE = [[1280, 800, false, 1], [427, 267, false, 3]];
 // my attack on repair 11 (R11A-1): a card's answer landing while the person types in another document's card
 const CARDAWAY = [[1280, 800, false, 1], [390, 844, true, 1]];
+// PICKGEO (the lead's D809 (3); my attack on repair 16): the waiting card's geometry frozen on a pick - at each size,
+// with no minimum font and under profiles of 16 and 18 px (Code it's room counted in em was outgrown there)
+const PICKGEO = [[360, 740, true, 1], [390, 844, true, 1], [430, 932, true, 1], [1024, 768, false, 1], [1280, 800, false, 1]];
+const PICKGEO_FONTS = [0, 16, 18];
 // R11-CARD-2: Chrome's minimum font size (Settings > Appearance > Customize fonts), at the sizes REFUTE-11 found moving -
 // at 16 px everywhere; at 18 px where its lines hold (a sentence needs one more line than its room at the phone widths:
 // the card's news at 320 px, a file's longest refusal at 390 px - REFUTE-9's R9-PAGE-3 class, named in REPAIR-11.md)
@@ -444,7 +448,7 @@ async function card(browser, viewport, doc) {
     await page.waitForTimeout(150);
     const moved = (await changes(page, before, sel)).filter(words => !/#needStatus|bulk-card|SECTION|activity-log|DETAILS/.test(words));
     if (moved.length) result.wrong.push(...moved.map(words => `the card's act moved: ${words}`));
-    const said = [...Object.values(bulk.REASONS), bulk.CARD_DATE_TEXT, PAUSED, ...['code', 'skip', 'again'].flatMap(kind => [bulk.ACTS[kind].sending,
+    const said = [...Object.values(bulk.REASONS), bulk.CARD_DATE_TEXT, bulk.CARD_DATE_ONLY, bulk.CARD_DATE_OWN, PAUSED, ...['code', 'skip', 'again'].flatMap(kind => [bulk.ACTS[kind].sending,
       bulk.ACTS[kind].offline, `${bulk.ACTS[kind].failed} ${ROLE_ELSEWHERE}`])];
     result.wrong.push(...await holds(page, '#needStatus', said, false));
     result.wrong.push(...await wide(page, '[data-date-card]'));
@@ -499,7 +503,7 @@ async function held(ctx, errors) {
       focus: document.activeElement?.id || document.activeElement?.tagName || null,
       state: document.querySelector('.bulk-card')?.isConnected === true })));
     await page.keyboard.type('2012026');  // 12/01/2026, the rest of it: typed after the poll, never page.fill
-    out.value = await page.evaluate(() => document.querySelector('#needDate').value);
+    out.value = bulk.boxDay(await page.evaluate(() => document.querySelector('#needDate').value));  // the date the box holds (D809 (2))
     await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.not_waiting, { timeout: 20000 });
     out.said = true;
@@ -565,7 +569,7 @@ async function cardStill(browser, viewport, minimum = 0) {
     await step('the tab back, the readings ended unsure', { status: 200, body: HELD.unsure }, 'return');
     // the rest of the date typed after every read, then Code it - the person's act; its answer never comes
     await page.keyboard.type('2012026');
-    result.typed = await page.evaluate(() => document.querySelector('#needDate')?.value ?? null);
+    result.typed = bulk.boxDay(await page.evaluate(() => document.querySelector('#needDate')?.value ?? null));
     await page.click('#needCode');
     await page.waitForTimeout(200);
     const pressed = await boxes(page, sel, true);
@@ -688,7 +692,7 @@ async function cardAway(browser, viewport) {
       focus: document.activeElement?.id || document.activeElement?.tagName || null }));
     result.reread = reads[other] - before;
     await page.keyboard.type('1152026');  // 11/15/2026, the rest of it
-    result.value = await page.evaluate(() => document.querySelector('#needDate').value);
+    result.value = bulk.boxDay(await page.evaluate(() => document.querySelector('#needDate').value));
     result.sent = sent;
   } catch (error) {
     errors.push(String(error && error.stack || error));
@@ -698,11 +702,13 @@ async function cardAway(browser, viewport) {
   return result;
 }
 
-// CARRY (rule (3), R11S-2; restated for the lead's D799): the waiting file (HELD.unsure_old), nothing typed - its box
-// empty, Code it sends nothing, says to choose or type the date first and puts the focus in the box; the readings'
+// CARRY (rule (3), R11S-2; restated for the lead's D799 and D809): the waiting file (HELD.unsure_old), nothing typed - its
+// box empty, Code it sends nothing, says to choose or type the date first and puts the focus in the box; the readings'
 // suggestion picked, Code it refused as changed (another tab's Read again ended with another suggestion: HELD.unsure); the
-// card drawn anew as the document stands - its box holds the person's own pick, never the new suggestion - and the next
-// press sends what it shows
+// card drawn anew as the document stands - its box empty: never the new suggestion, nor a pick of the read it no longer
+// shows - and Code it then sends nothing. And typed: the date typed, Code it refused as changed, the card drawn anew holds
+// it as its first chip, "Your date", its box empty; one press puts it back - said, and named on Code it - and the next
+// press sends it (D809 (1))
 async function carry(browser, viewport) {
   const ctx = await context(browser, viewport);
   const page = await ctx.newPage();
@@ -710,7 +716,7 @@ async function carry(browser, viewport) {
   page.on('pageerror', error => errors.push(String(error)));
   const result = { run: 'carry', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, errors };
   const id = HELD.unsure_old.id;
-  const sent = [];
+  let sent = [];
   await page.route(u => new URL(u).pathname === `/api/encounters/${id}`, route => route.fulfill({ status: 200,
     contentType: 'application/json', body: JSON.stringify(sent.length ? HELD.unsure : HELD.unsure_old) }));
   await page.route(u => new URL(u).pathname === '/api/bulk/dates', route => {
@@ -718,22 +724,83 @@ async function carry(browser, viewport) {
     const answer = sent.length === 1 ? { id, outcome: 'refused', reason: 'changed', error: HELD.changed } : { id, outcome: 'refused', error: HELD.not_waiting };
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [answer] }) });
   });
+  const box = () => page.evaluate(() => document.querySelector('#needDate').value);
+  const shown = () => page.evaluate(() => ({ box: document.querySelector('#needDate').value,
+    own: document.querySelector('[data-date-card] [data-chosen="own"]')?.getAttribute('data-date') ?? null,
+    said: document.querySelector('#needSaid')?.textContent ?? null, code: document.querySelector('#needCode')?.textContent ?? null }));
   try {
     await page.goto(`${BASE}/#doc/${id}`);
     await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
-    result.first = await page.evaluate(() => document.querySelector('#needDate').value);
+    result.first = await box();
     await page.click('#needCode');  // the box empty: nothing is sent (D799)
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, bulk.CARD_DATE_TEXT, { timeout: 20000 });
     result.empty = { sent: sent.length, focus: await page.evaluate(() => document.activeElement?.id || null) };
     await page.click('[data-date-card] [data-card="pick"]');  // the suggestion: the first of the readings' dates to pick
-    result.picked = await page.evaluate(() => document.querySelector('#needDate').value);
+    result.picked = bulk.boxDay(await box());
     await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.changed, { timeout: 20000 });
     await page.waitForFunction(() => document.querySelector('[data-date-card]')?.textContent.includes('Sep 16, 2026'), null, { timeout: 20000 });
-    result.anew = await page.evaluate(() => document.querySelector('#needDate').value);
+    result.anew = await shown();
+    await page.click('#needCode');  // the box empty: nothing is sent
+    await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, bulk.CARD_DATE_TEXT, { timeout: 20000 });
+    result.sent = sent;
+    // typed: the date typed, refused as changed, the card drawn anew - its first chip the person's date
+    sent = [];
+    await page.goto(`${BASE}/#documents`);
+    await page.goto(`${BASE}/#doc/${id}`);
+    await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
+    await page.focus('#needDate');
+    await page.keyboard.type('10142026');
+    await page.click('#needCode');
+    await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.changed, { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector('[data-date-card]')?.textContent.includes('Sep 16, 2026'), null, { timeout: 20000 });
+    const typed = { anew: await shown() };
+    await page.click('[data-date-card] [data-chosen="own"]');  // one press puts it back
+    typed.put = await shown();
     await page.click('#needCode');
     await page.waitForFunction(words => document.querySelector('#needStatus')?.textContent === words, HELD.not_waiting, { timeout: 20000 });
-    result.sent = sent;
+    typed.sent = sent;
+    result.typed = typed;
+  } catch (error) {
+    errors.push(String(error && error.stack || error));
+  } finally {
+    await ctx.close();
+  }
+  return result;
+}
+
+// PICKGEO: the waiting card (the server's JSON of an unsure read: the suggestion and a reading's date to pick), every
+// part of it measured where it lies on the page; then the suggestion picked, the reading's date picked, and a whole
+// date typed over them - after each, every part where it was (a part moved or resized named), and what Code it names
+const CARD_PARTS = '[data-date-card], [data-date-card] h2, [data-date-card] p, [data-date-card] .bulk-chips, '
+  + '[data-date-card] button, [data-date-card] input, [data-date-card] label';
+async function pickGeo(browser, viewport, minimum = 0) {
+  const ctx = minimum ? await profiled(viewport, minimum) : await context(browser, viewport);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  const result = { run: 'pickgeo', viewport: `${viewport[0]}x${viewport[1]}x${viewport[3]}`, minimum, errors, steps: [] };
+  const id = HELD.unsure_old.id;
+  await page.route(u => new URL(u).pathname === `/api/encounters/${id}`, route => route.fulfill({ status: 200,
+    contentType: 'application/json', body: JSON.stringify(HELD.unsure_old) }));
+  try {
+    await page.goto(`${BASE}/#doc/${id}`);
+    await page.waitForSelector('[data-date-card] #needDate', { timeout: 20000 });
+    await page.waitForTimeout(300);
+    const before = await boxes(page, CARD_PARTS, true);
+    const step = async (name, act) => {
+      await act();
+      await page.waitForTimeout(200);
+      result.steps.push({ step: name, changes: await changes(page, before, CARD_PARTS),
+        code: await page.evaluate(() => document.querySelector('#needCode')?.textContent ?? null) });
+    };
+    await step('the suggestion picked', () => page.click('[data-date-card] [data-card="pick"]'));
+    await step('a reading\'s date picked', () => page.click('[data-date-card] #needPick2'));
+    await step('a whole date typed', async () => {
+      await page.fill('#needDate', '');
+      await page.focus('#needDate');
+      await page.keyboard.type('05/28/2026');  // the widest month's date Code it names (May)
+    });
   } catch (error) {
     errors.push(String(error && error.stack || error));
   } finally {
@@ -833,6 +900,9 @@ async function dropZone(browser, viewport) {
     for (const viewport of GATEFOCUS) console.log(`RESULT ${JSON.stringify(await gateFocus(browser, viewport))}`);
     for (const viewport of DROPZONE) console.log(`RESULT ${JSON.stringify(await dropZone(browser, viewport))}`);
     if (HELD && HELD.other) for (const viewport of CARDAWAY) console.log(`RESULT ${JSON.stringify(await cardAway(browser, viewport))}`);
+    for (const minimum of PICKGEO_FONTS) {
+      if (HELD && HELD.unsure_old) for (const viewport of PICKGEO) console.log(`RESULT ${JSON.stringify(await pickGeo(browser, viewport, minimum))}`);
+    }
   } finally {
     await browser.close();
   }

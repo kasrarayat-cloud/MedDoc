@@ -12243,3 +12243,27 @@ test('R13-CARD-1 (D637) and R13-PAGE-2: beside a kept element whose controls are
     }
   });
 });
+
+// --- repair 16 of the bulk upload: the lead's D809 (5) ------------------------------------------------------------------
+// REFUTE-16's R16-REMOVAL-1: Code it double-clicked on a document's "Needs your date" card - its first click started the
+// coding, and the card's own read drew the coding page with its Stop where Code it was; the gesture's second click (its
+// event.detail 2) landed on that Stop and stopped what the first had started. The house's rule - the second click of one
+// gesture is no choice (the export options, the record bundle, bulk.js's card) - covers the control the card's act draws
+// in its place: the coding page's Stop. A deliberate Stop is one click (detail 1), or a key (detail 0).
+test('D809 (5), R16-REMOVAL-1: the second click of one gesture is no choice on the coding page\'s Stop - a double click on Code it never stops what it started; one click or a key stops it', async () => {
+  const doc = fixture('encounter-failed.json');
+  const stops = calls => posted(calls).filter(call => call.url === `/api/encounters/${doc.id}/stop`);
+  await withPage({ answers: [{ status: 200, body: { stopped: 1 } }, { status: 200, body: { stopped: 1 } }] }, async ({ calls }) => {
+    Object.assign(app.state, { doc, route: null });
+    press('[data-action]', { action: 'stop' }, 2);
+    press('[data-action]', { action: 'stop' }, 3);
+    await settle(() => false);
+    assert.deepEqual(stops(calls), [], 'the second click of a gesture stopped the coding');
+    press('[data-action]', { action: 'stop' }, 1);  // control: a deliberate Stop
+    await settle(() => stops(calls).length === 1 && !app.state.pending.has('stop'));  // its act ended: one act at a time
+    assert.equal(stops(calls).length, 1, 'control: one click is a Stop');
+    press('[data-action]', { action: 'stop' }, 0);  // control: a key
+    await settle(() => stops(calls).length === 2);
+    assert.equal(stops(calls).length, 2, 'control: a key is a Stop');
+  });
+});
