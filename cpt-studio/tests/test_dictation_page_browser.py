@@ -438,8 +438,9 @@ class PageBrowserTests(walk.DictationWalkTests):
         draws one fixed sentence, the two named types by their picker titles, Another type (the rest of his list) and
         Discard; his choice is lane A's choose-type and the note is written in it. An Auto note (two reads agreed on the
         colonoscopy, written by lane T's stage, every part answered, its lines checked) says "Written as Colonoscopy
-        Report - Change"; its Sign box names the type; Change lists his other types, each Write it again, and writes it
-        again in the one he picks (lane N's write-again, its audit counting the Change of Auto's pick)."""
+        (printed as Colonoscopy Report) - Change" - the picker title he knows, then the printed title (B2's repair WT-2,
+        D795); its Sign box names the type so; Change lists his other types, each Write it again, and writes it again in
+        the one he picks (lane N's write-again, its audit counting the Change of Auto's pick)."""
         from dictation import worker
         from studio import models as house_models
         from tests import dictation_line_check as lc
@@ -480,9 +481,10 @@ class PageBrowserTests(walk.DictationWalkTests):
                               .values_list('state', 'params')),
                          [(dm.DictationJob.QUEUED, {'template_id': 'gi.egd', 'template_version': 2})])
         # the Auto note: its banner, its Sign box, its Change
-        self.assertEqual(result['note']['banner'], 'Written as Colonoscopy Report - Change')
-        self.assertTrue(result['note']['sign_box'].startswith('Sign this note, written as Colonoscopy Report, for '
-                                                              'ZZPATIENTZZ'), result['note']['sign_box'])
+        self.assertEqual(result['note']['banner'], 'Written as Colonoscopy (printed as Colonoscopy Report) - Change')
+        self.assertTrue(result['note']['sign_box'].startswith(
+            'Sign this note, written as Colonoscopy (printed as Colonoscopy Report), for ZZPATIENTZZ'),
+            result['note']['sign_box'])
         self.assertEqual(result['note']['again'], 'Writing it again is a new note: your changes to this one are lost.')
         self.assertEqual(result['note']['change'][0], ['change-type', None, 'Change'])
         self.assertEqual(result['note']['change'][-1], ['cancel-change', None, 'Cancel'])

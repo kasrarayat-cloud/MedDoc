@@ -705,9 +705,10 @@ class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
         chosen by hand - the pins were measured on ad0b752ad, before the merge with B2 (as tests/test_dictation_checks.py
         measures B1's 4.2 pins)."""
         review = copy.deepcopy(evaluation.review())
-        self.assertEqual(review.pop('note_type'), {'print_title': evaluation.composition['template']['print_title'],
+        self.assertEqual(review.pop('note_type'), {'title': evaluation.composition['template']['title'],
+                                                   'print_title': evaluation.composition['template']['print_title'],
                                                    'choose_mode': 'doctor', 'chosen_by': 'doctor'})
-        self.assertEqual(review['sign_box'].pop('note_type'), '')
+        self.assertEqual((review['sign_box'].pop('note_type'), review['sign_box'].pop('printed_as')), ('', ''))
         return review
 
     def test_a_kept_word_said_once_after_the_correction_composes_and_reviews_as_before(self):

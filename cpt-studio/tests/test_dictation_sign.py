@@ -485,8 +485,9 @@ class AutoSignTests(SignCase):
     def test_an_auto_note_signs_the_text_the_note_chosen_by_hand_signs_and_its_sign_box_names_the_type(self):
         by_hand, auto = self.draft(), self.picked()
         hand_review, auto_review = self.payload(by_hand), self.payload(auto)
-        self.assertEqual((auto_review['sign_box']['note_type'], hand_review['sign_box']['note_type']),
-                         ('Colonoscopy Report', ''))
+        self.assertEqual((auto_review['sign_box']['note_type'], auto_review['sign_box']['printed_as'],
+                          hand_review['sign_box']['note_type'], hand_review['sign_box']['printed_as']),
+                         ('Colonoscopy', 'Colonoscopy Report', '', ''))
         for key in ('lines', 'shown_text', 'shown_sha256', 'items', 'open_count', 'can_sign', 'header_lines'):
             with self.subTest(key=key):
                 self.assertEqual(auto_review[key], hand_review[key])

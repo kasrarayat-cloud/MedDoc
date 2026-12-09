@@ -1860,13 +1860,21 @@ function fitView(shell, detail, fit) {
     + '<button type="button" class="button" data-action="discard">Discard</button></div></div>';
 }
 
-// A7 (BUILD-PLAN 2.2, 4.4): an Auto dictation's note names the type it is written in - "Written as <printed title> -
-// Change" (lane N's review.note_type) - and Change opens his other types, each today's Write it again
+// B2's repair WT-2 (D795): a type named as his picker names it - its picker title, then its printed title when that
+// differs: "Colonoscopy (printed as Colonoscopy Report)" (a payload without the picker title names the printed one)
+function typeName(title, printed) {
+  const named = text(title) || text(printed);
+  return text(printed) && text(printed) !== named ? `${named} (printed as ${text(printed)})` : named;
+}
+
+// A7 (BUILD-PLAN 2.2, 4.4): an Auto dictation's note names the type it is written in - "Written as <picker title>
+// (printed as <printed title>) - Change" (lane N's review.note_type; WT-2) - and Change opens his other types, each
+// today's Write it again
 function typeView(shell, detail, page_) {
   const type = detail?.review?.note_type;
   if (type?.choose_mode !== AUTO) return '';
   const noteId = noteTemplateId(detail);
-  return `<div class="note-type" id="noteType"><p>Written as <strong>${escapeHtml(text(type.print_title))}</strong> - `
+  return `<div class="note-type" id="noteType"><p>Written as <strong>${escapeHtml(typeName(type.title, type.print_title))}</strong> - `
     + '<button type="button" class="link" data-action="change-type">Change</button></p>'
     + (page_.more === detail.review.draft ? `<p class="note">${AGAIN_TEXT}</p><div class="choices">`
       + templatesOf(shell).filter(t => t.id !== noteId).map(t => '<button type="button" class="button" data-action="write-again" '
@@ -2132,11 +2140,13 @@ function noteView(shell, detail, page_) {
 }
 
 // The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them, and the
-// note type Auto's reads agreed on (A7: its `note_type`, '' for a type he chose); a note whose template is not coded (a
-// letter: the shell's `coded` false, SPEC 3.7) is printed and never sent for coding.
+// note type Auto's reads agreed on (A7: its `note_type`, '' for a type he chose) by its picker title, the printed title
+// after it when they differ (WT-2: `printed_as`); a note whose template is not coded (a letter: the shell's `coded`
+// false, SPEC 3.7) is printed and never sent for coding.
 function signBoxText(review, coded = true) {
   const box = review?.sign_box && typeof review.sign_box === 'object' ? review.sign_box : {};
-  return `Sign this note${text(box.note_type) ? `, written as ${text(box.note_type)},` : ''} for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
+  const named = text(box.note_type) && `, written as ${text(box.note_type)}${text(box.printed_as) ? ` (printed as ${text(box.printed_as)})` : ''},`;
+  return `Sign this note${named || ''} for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
     + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.');
 }
 

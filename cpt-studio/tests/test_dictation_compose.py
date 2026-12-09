@@ -122,7 +122,7 @@ class ComposeTests(NoteRouteCase):
         self.assertEqual(payload['items'], [])  # nothing open in a clean draft
         self.assertEqual(payload['draft'], self.draft.pk)
         self.assertEqual(payload['sign_box'], {'patient': 'ZZPATIENTZZ Synthetic', 'date_of_birth': '1 Jan 1970',
-                                               'name_to_print': ns.NAME, 'note_type': ''})  # B2: chosen by hand
+                                               'name_to_print': ns.NAME, 'note_type': '', 'printed_as': ''})  # B2: by hand
         self.assertEqual(payload['shown_sha256'], compose.compose(self.dictation)['sha256'])
         self.assertTrue(payload['can_sign'])
         self.assertEqual(payload['header_lines'][0], 'Colonoscopy Report')
@@ -246,10 +246,12 @@ BY_HAND_ASIDE_SHA256 = '7647e713214882129f4ce1b66a94943f79644a8e6a7aae44f9a1157d
 
 def review_rest_sha256(payload) -> str:
     """The sha256 of a review payload's canonical JSON less its ids (dictation, draft) and lane B's B2 keys (note_type,
-    and the Sign box's note_type): what a dictation chosen by hand draws, which B2 leaves exactly as it was."""
+    and the Sign box's note_type and printed_as): what a dictation chosen by hand draws, which B2 leaves exactly as it
+    was."""
     rest = {key: value for key, value in payload.items() if key not in ('dictation', 'draft', 'note_type')}
     if isinstance(rest.get('sign_box'), dict):
-        rest['sign_box'] = {key: value for key, value in rest['sign_box'].items() if key != 'note_type'}
+        rest['sign_box'] = {key: value for key, value in rest['sign_box'].items()
+                            if key not in ('note_type', 'printed_as')}
     return hashlib.sha256(json.dumps(rest, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
                           .encode('utf-8')).hexdigest()
 
@@ -301,18 +303,23 @@ class NoteTypeTests(NoteRouteCase):
     def test_a_note_in_the_type_autos_reads_agreed_on_names_it_and_its_sign_box_names_it(self):
         dictation, _draft = self.auto()
         payload = self.payload(dictation)
-        self.assertEqual(payload['note_type'], {'print_title': 'Colonoscopy Report', 'choose_mode': 'auto',
-                                                'chosen_by': 'auto'})
+        self.assertEqual(payload['note_type'], {'title': 'Colonoscopy', 'print_title': 'Colonoscopy Report',
+                                                'choose_mode': 'auto', 'chosen_by': 'auto'})
+        # B2's repair, WT-2 (D795): the Sign box names the type by the picker title he knows, then the printed title
         self.assertEqual(payload['sign_box'], {'patient': 'ZZPATIENTZZ Synthetic', 'date_of_birth': '1 Jan 1970',
-                                               'name_to_print': ns.NAME, 'note_type': 'Colonoscopy Report'})
+                                               'name_to_print': ns.NAME, 'note_type': 'Colonoscopy',
+                                               'printed_as': 'Colonoscopy Report'})
         # a write job that names no type writes in the dictation's own (dictation.note.stage): no Change
         unnamed, _draft = self.auto()
         dm.DictationJob.objects.create(dictation=unnamed, kind=dm.DictationJob.WRITE_NOTE,
                                        state=dm.DictationJob.SUCCEEDED, requested_by=self.user, params={})
         self.assertEqual(self.payload(unnamed)['note_type']['chosen_by'], 'auto')
         egd, _draft = self.auto(template=ns.EGD)
-        self.assertEqual((self.payload(egd)['note_type']['print_title'], self.payload(egd)['sign_box']['note_type']),
-                         ('Upper Endoscopy (EGD) Report',) * 2)
+        egd_review = self.payload(egd)
+        self.assertEqual((egd_review['note_type']['title'], egd_review['note_type']['print_title'],
+                          egd_review['sign_box']['note_type'], egd_review['sign_box']['printed_as']),
+                         ('Upper endoscopy', 'Upper Endoscopy (EGD) Report', 'Upper endoscopy',
+                          'Upper Endoscopy (EGD) Report'))
         # nothing prints that Auto chose it (BUILD-PLAN 2.2): the shown text is the note chosen by hand's
         by_hand, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
         self.assertEqual((payload['shown_text'], payload['shown_sha256']),
@@ -322,7 +329,9 @@ class NoteTypeTests(NoteRouteCase):
         chosen, _draft = self.auto(outcome='choosing')
         payload = self.payload(chosen)
         self.assertEqual((payload['note_type'], payload['sign_box']['note_type']),
-                         ({'print_title': 'Colonoscopy Report', 'choose_mode': 'auto', 'chosen_by': 'doctor'}, ''))
+                         ({'title': 'Colonoscopy', 'print_title': 'Colonoscopy Report', 'choose_mode': 'auto',
+                           'chosen_by': 'doctor'}, ''))
+        self.assertEqual(payload['sign_box']['printed_as'], '')
         # read 1 named this type, read 2 another: he chose it himself among the two - his, not Auto's
         from dictation.note import pick
         disagreed, _draft = self.auto(outcome='choosing')
@@ -345,7 +354,8 @@ class NoteTypeTests(NoteRouteCase):
         by_hand, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
         payload = self.payload(by_hand)
         self.assertEqual((payload['note_type'], payload['sign_box']['note_type']),
-                         ({'print_title': 'Colonoscopy Report', 'choose_mode': 'doctor', 'chosen_by': 'doctor'}, ''))
+                         ({'title': 'Colonoscopy', 'print_title': 'Colonoscopy Report', 'choose_mode': 'doctor',
+                           'chosen_by': 'doctor'}, ''))
         # a dictation started by hand is his whatever record it holds (never made so: a read of its type)
         held, _draft = self.auto()
         dm.Dictation.objects.filter(pk=held.pk).update(choose_mode=dm.Dictation.DOCTOR)
@@ -361,8 +371,8 @@ class NoteTypeTests(NoteRouteCase):
         changed = self.rewritten(changed, ns.EGD)
         payload = self.payload(changed)
         self.assertEqual((payload['note_type'], payload['sign_box']['note_type']),
-                         ({'print_title': 'Upper Endoscopy (EGD) Report', 'choose_mode': 'auto',
-                           'chosen_by': 'doctor'}, ''))
+                         ({'title': 'Upper endoscopy', 'print_title': 'Upper Endoscopy (EGD) Report',
+                           'choose_mode': 'auto', 'chosen_by': 'doctor'}, ''))
         # and back to the type Auto picked: his now, for he chose it
         self.assertEqual(self.post(changed, 'write-again', {'template': ns.COLONOSCOPY['id']}).status_code, 200)
         back = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(changed.pk),
@@ -375,8 +385,8 @@ class NoteTypeTests(NoteRouteCase):
         event = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(again.pk))
         self.assertEqual((event.data['same_template'], event.data['auto']), (True, True))
         payload = self.payload(self.rewritten(again, ns.COLONOSCOPY))
-        self.assertEqual((payload['note_type']['chosen_by'], payload['sign_box']['note_type']),
-                         ('auto', 'Colonoscopy Report'))
+        self.assertEqual((payload['note_type']['chosen_by'], payload['sign_box']['note_type'],
+                          payload['sign_box']['printed_as']), ('auto', 'Colonoscopy', 'Colonoscopy Report'))
 
     def test_the_write_again_audit_of_a_dictation_chosen_by_hand_is_as_it_was_and_a_choice_of_his_is_not_autos(self):
         by_hand, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
@@ -400,9 +410,9 @@ class NoteTypeTests(NoteRouteCase):
             with self.subTest(review=name):
                 payload = self.payload(dictation)
                 self.assertEqual(review_rest_sha256(payload), pinned, 'the review drawn by hand before Auto')
-                self.assertEqual(payload['note_type'], {'print_title': 'Colonoscopy Report', 'choose_mode': 'doctor',
-                                                        'chosen_by': 'doctor'})
-                self.assertEqual(payload['sign_box']['note_type'], '')
+                self.assertEqual(payload['note_type'], {'title': 'Colonoscopy', 'print_title': 'Colonoscopy Report',
+                                                        'choose_mode': 'doctor', 'chosen_by': 'doctor'})
+                self.assertEqual((payload['sign_box']['note_type'], payload['sign_box']['printed_as']), ('', ''))
         # an unreadable draft's review and a signed note's are as they were: no key of B2's
         broken = schema.read_answer(json.dumps(ns.clean_answer()))
         broken['sections'][0]['section'] = 'organs'
@@ -411,3 +421,26 @@ class NoteTypeTests(NoteRouteCase):
                                                     'refusal', 'open_count', 'can_sign'})
         signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
         self.assertEqual(set(compose.review_payload(signed)), {'schema', 'dictation', 'signed', 'signature'})
+
+
+class ATypeIsNamedOnceWhenItsTitlesAgreeTests(NoteRouteCase):
+    """B2's repair, WT-2 (the lead's D795): the Sign box says the printed title after the picker title only when they
+    differ - a template whose printed title is its picker title is named once (printed_as ''), and one with no picker
+    title is named by its printed title. Pure: the review lane N's checks give for an Auto pick."""
+
+    def review_of(self, **titles):
+        import copy
+        template = {**copy.deepcopy(ns.COLONOSCOPY), **titles}
+        return ns.Session(ns.clean_answer(), ns.CLEAN_TEXTS, template=template).evaluation().review(
+            choose_mode='auto', chosen_by='auto')
+
+    def test_the_printed_title_is_said_only_when_it_differs(self):
+        differs = self.review_of()
+        self.assertEqual((differs['sign_box']['note_type'], differs['sign_box']['printed_as']),
+                         ('Colonoscopy', 'Colonoscopy Report'))
+        same = self.review_of(title='Colonoscopy Report')
+        self.assertEqual((same['note_type']['title'], same['sign_box']['note_type'], same['sign_box']['printed_as']),
+                         ('Colonoscopy Report', 'Colonoscopy Report', ''))
+        untitled = self.review_of(title='')
+        self.assertEqual((untitled['note_type']['title'], untitled['sign_box']['note_type'],
+                          untitled['sign_box']['printed_as']), ('Colonoscopy Report', 'Colonoscopy Report', ''))

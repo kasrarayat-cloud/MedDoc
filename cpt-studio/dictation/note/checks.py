@@ -1539,10 +1539,13 @@ class Evaluation:
     def review(self, *, choose_mode=CHOSEN_BY_DOCTOR, chosen_by=CHOSEN_BY_DOCTOR) -> dict:
         """Everything the review screen draws (lane P), from this state alone; no database id but the sentence, item
         and entry ids the acts name. Lane B's B2 (BUILD-PLAN 4.4): `note_type` names the type the note is written in
-        (its printed title) and how it was chosen - ``choose_mode``, the dictation's (doctor or auto), and
+        and how it was chosen - ``choose_mode``, the dictation's (doctor or auto), and
         ``chosen_by``, auto only while it is the type Auto's two reads agreed on (dictation.note.compose.chosen_by) -
-        and the Sign box names the type of an Auto pick (its printed title; '' for a type he chose), so nothing is
-        signed before he has seen it. A pure evaluation's default is a note chosen by hand."""
+        and the Sign box names the type of an Auto pick, so nothing is signed before he has seen it ('' for a type he
+        chose). B2's repair WT-2 (the lead's D795): the type is named by its PICKER title - the template's own title, as
+        the Dictate screen's picker lists it - note_type's `title` and the Sign box's `note_type`, and its printed title
+        after it when they differ (the Sign box's `printed_as`, '' when they do not). A pure evaluation's default is a
+        note chosen by hand."""
         if not self.readable:
             return {'readable': False, 'reason': self.reason, 'refusal': REFUSALS['unreadable'], 'open_count': 1,
                     'can_sign': False}
@@ -1635,6 +1638,8 @@ class Evaluation:
                           if ANSWER_ELSEWHERE in slot['choices'] else ''})
         identity = {line['key']: line['text'] for line in self.composition['identity_lines']}
         printed = self.composition['template']['print_title']
+        title = self.composition['template']['title'] or printed  # WT-2: the picker's title of the type
+        auto = chosen_by == CHOSEN_BY_AUTO
         return {
             'readable': True, 'reason': '',
             'template': dict(self.composition['template']),
@@ -1648,9 +1653,9 @@ class Evaluation:
             'line_check': {key: self.line_check[key] for key in ('state', 'lines', 'checked')},
             'can_sign': self.can_sign(), 'shown_text': self.text, 'shown_sha256': self.sha256,
             'sign_box': {'patient': identity.get('patient', ''), 'date_of_birth': identity.get('date_of_birth', ''),
-                         'name_to_print': self.name_to_print,
-                         'note_type': printed if chosen_by == CHOSEN_BY_AUTO else ''},
-            'note_type': {'print_title': printed,
+                         'name_to_print': self.name_to_print, 'note_type': title if auto else '',
+                         'printed_as': printed if auto and printed != title else ''},
+            'note_type': {'title': title, 'print_title': printed,
                           'choose_mode': CHOSEN_BY_AUTO if choose_mode == CHOSEN_BY_AUTO else CHOSEN_BY_DOCTOR,
                           'chosen_by': CHOSEN_BY_AUTO if chosen_by == CHOSEN_BY_AUTO else CHOSEN_BY_DOCTOR},
         }

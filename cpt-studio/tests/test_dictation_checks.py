@@ -1170,9 +1170,10 @@ class TheNonTableDraftIsFourTwosTests(SimpleTestCase):
         for line in review['lines']:
             self.assertEqual(line.pop('cells', []), [])
         # lane B's B2: a note chosen by hand names its type and who chose it, and its Sign box names none
-        self.assertEqual(review.pop('note_type'), {'print_title': evaluation.composition['template']['print_title'],
+        self.assertEqual(review.pop('note_type'), {'title': evaluation.composition['template']['title'],
+                                                   'print_title': evaluation.composition['template']['print_title'],
                                                    'choose_mode': 'doctor', 'chosen_by': 'doctor'})
-        self.assertEqual(review['sign_box'].pop('note_type'), '')
+        self.assertEqual((review['sign_box'].pop('note_type'), review['sign_box'].pop('printed_as')), ('', ''))
         return review
 
     def test_every_replayed_draft_without_a_table_composes_and_reviews_as_at_4_2_byte_for_byte(self):

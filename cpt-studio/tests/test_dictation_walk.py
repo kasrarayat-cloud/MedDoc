@@ -609,14 +609,15 @@ class AutoWalkTests(DictationWalkTests):
     type. The Dictate screen opens in Auto, and its microphone arms with no type chosen by hand (canArm); its start is
     lane A's Auto body. Once he confirms his words, Auto's two reads (dictation.note.pick on lane W's loop; replayed:
     both name the colonoscopy, quoting his first words) agree, the type is stored and the note written in it - the page
-    names the dictation 'Dictation' until then. The review says "Written as Colonoscopy Report - Change", the Sign box
-    names the type, and what is signed, coded, printed and downloaded is held to every claim the walk by hand is held
-    to: the note of the type written, its printed title, its clinician line - nothing prints that Auto chose it."""
+    names the dictation 'Dictation' until then. The review says "Written as Colonoscopy (printed as Colonoscopy
+    Report) - Change" (the picker title he knows, then the printed title: B2's repair WT-2, D795), the Sign box names the
+    type so, and what is signed, coded, printed and downloaded is held to every claim the walk by hand is held to: the
+    note of the type written, its printed title, its clinician line - nothing prints that Auto chose it."""
 
     CHOICE = 'auto'
     TITLE_BEFORE = 'Dictation'
-    SIGN_BOX = 'Sign this note, written as Colonoscopy Report, for ZZPATIENTZZ Synthetic'
-    BANNER = 'Written as Colonoscopy Report - Change'
+    SIGN_BOX = 'Sign this note, written as Colonoscopy (printed as Colonoscopy Report), for ZZPATIENTZZ Synthetic'
+    BANNER = 'Written as Colonoscopy (printed as Colonoscopy Report) - Change'
     START_KEYS = ['client_key', 'auto', 'typed', 'synthetic_attestation', 'mic_settings']
     RUNS = (dm.DictationRun.TRANSCRIBE, dm.DictationRun.PICK_TYPE, dm.DictationRun.PICK_TYPE,
             dm.DictationRun.WRITE_NOTE, dm.DictationRun.CHECK_LINES)

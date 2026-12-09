@@ -51,8 +51,10 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # lane B's T8's six, BUILD-PLAN 3.7 - a table section's rows drawn as one table and each row line read back from it -
 # on the 175 the file declared at the build's base - 186 run; 189 since lane B's A7's eight, BUILD-PLAN 2.2 and 4.4 -
 # Auto on the page: the Dictate screen opening in Auto, its start, "Choose the note type", the review's "Written as",
-# the Sign box naming the type, the Try again of a failed Auto dictation - 194 run)
-MIN_DECLARED = 189
+# the Sign box naming the type, the Try again of a failed Auto dictation - 194 run; 194 since the merge of the
+# tables' two repairs beside it, their five with A7's eight (MERGE-B.md) - 199 run; 195 since B2's repair WT-2's
+# one, the D795 wording of the type a review and its Sign box name - 200 run)
+MIN_DECLARED = 195
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing
@@ -108,8 +110,9 @@ NAMED_TESTS = (
     'body - auto true, no template - locked once sent; a type chosen by hand sends the start it always sent',
     'A7: with nothing chosen - neither Auto nor a type - no press is taken and no start leaves, so no dictation is ever '
     'made in a mode he did not choose',
-    "A7 (BUILD-PLAN 2.2, 4.4): an Auto note's review says \"Written as <printed title> - Change\"; Change opens his other "
-    "types, each today's Write it again, saying his changes are lost; a note chosen by hand draws exactly what it drew",
+    "A7 (BUILD-PLAN 2.2, 4.4; B2 repair WT-2, D795): an Auto note's review says \"Written as <picker title> (printed "
+    "as <printed title>) - Change\"; Change opens his other types, each today's Write it again, saying his changes are "
+    "lost; a note chosen by hand draws exactly what it drew",
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

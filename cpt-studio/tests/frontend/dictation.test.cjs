@@ -6137,12 +6137,13 @@ test('A7: his choice sends lane A\'s choose-type body - one at a time, every but
   D.endAll('test');
 });
 
-test('A7 (BUILD-PLAN 2.2, 4.4): an Auto note\'s review says "Written as <printed title> - Change"; Change opens his other types, each today\'s Write it again, saying his changes are lost; a note chosen by hand draws exactly what it drew', async () => {
+test('A7 (BUILD-PLAN 2.2, 4.4; B2 repair WT-2, D795): an Auto note\'s review says "Written as <picker title> (printed as <printed title>) - Change"; Change opens his other types, each today\'s Write it again, saying his changes are lost; a note chosen by hand draws exactly what it drew', async () => {
   reset();
   const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
   const review = REVIEW();
-  review.note_type = { print_title: 'Colonoscopy Report', choose_mode: 'auto', chosen_by: 'auto' };
-  review.sign_box.note_type = 'Colonoscopy Report';
+  review.note_type = { title: 'Colonoscopy', print_title: 'Colonoscopy Report', choose_mode: 'auto', chosen_by: 'auto' };
+  review.sign_box.note_type = 'Colonoscopy';
+  review.sign_box.printed_as = 'Colonoscopy Report';
   const detail = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, choose_mode: 'auto', review };
   respond = (url, init) => (init.method === 'POST' ? { status: 200, body: { dictation: DICTATION_ID, job: 9, state: 'writing' } }
     : { status: 200, body: detail });
@@ -6150,11 +6151,17 @@ test('A7 (BUILD-PLAN 2.2, 4.4): an Auto note\'s review says "Written as <printed
   doc = screen.doc;
   await D.openDictation(DICTATION_ID);
   const banner = () => dom(screen.main.innerHTML).one('#noteType');
-  assert.equal(banner().text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy Report - Change');
+  assert.equal(banner().text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy (printed as Colonoscopy Report) - Change');
   assert.deepEqual(actsOf(banner()), [['change-type', null, 'Change']], 'his list opens only on Change');
   // a type he chose himself (at "Choose the note type", or by a Change) is written in it too: the banner says so
   const his = D.noteView(SHELL, { ...detail, review: { ...review, note_type: { ...review.note_type, chosen_by: 'doctor' } } }, D.page);
-  assert.equal(dom(his).one('#noteType').text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy Report - Change');
+  assert.equal(dom(his).one('#noteType').text.replace(/\s+/g, ' ').trim(),
+    'Written as Colonoscopy (printed as Colonoscopy Report) - Change');
+  // one title said once when the printed title is the picker title; a payload with no picker title names the printed one
+  const same = D.noteView(SHELL, { ...detail, review: { ...review, note_type: { ...review.note_type, title: 'Colonoscopy Report' } } }, D.page);
+  assert.equal(dom(same).one('#noteType').text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy Report - Change');
+  const older = D.noteView(SHELL, { ...detail, review: { ...review, note_type: { ...review.note_type, title: undefined } } }, D.page);
+  assert.equal(dom(older).one('#noteType').text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy Report - Change');
   click({ action: 'change-type' });
   assert.equal(banner().all('p.note')[0]?.text, AGAIN_TEXT, 'Change says his changes are lost');
   assert.deepEqual(actsOf(banner()), [['change-type', null, 'Change'], ['write-again', 'gi.egd', 'Write it again as Upper endoscopy'],
@@ -6174,8 +6181,9 @@ test('A7 (BUILD-PLAN 2.2, 4.4): an Auto note\'s review says "Written as <printed
   const plain = REVIEW();
   const before = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: plain }, D.page);
   const byHand = REVIEW();
-  byHand.note_type = { print_title: 'Colonoscopy Report', choose_mode: 'doctor', chosen_by: 'doctor' };
+  byHand.note_type = { title: 'Colonoscopy', print_title: 'Colonoscopy Report', choose_mode: 'doctor', chosen_by: 'doctor' };
   byHand.sign_box.note_type = '';
+  byHand.sign_box.printed_as = '';
   assert.equal(D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
     choose_mode: 'doctor', review: byHand }, D.page), before);
   assert.doesNotMatch(before, /Written as|change-type|noteType/);
@@ -6189,22 +6197,30 @@ test('A7: the Sign box names the note type of an Auto pick beside the patient, t
   review.sign_box.note_type = '';
   assert.equal(D.signBoxText(review), plain, 'a type he chose: as it always said');
   // the box names what the server's Sign box names - never the type the note is written in, which every review carries
+  review.sign_box.printed_as = '';
   for (const [mode, by] of [['doctor', 'doctor'], ['auto', 'doctor']]) {
-    review.note_type = { print_title: 'Colonoscopy Report', choose_mode: mode, chosen_by: by };
+    review.note_type = { title: 'Colonoscopy', print_title: 'Colonoscopy Report', choose_mode: mode, chosen_by: by };
     assert.equal(D.signBoxText(review), plain, `${mode}, chosen by ${by}: as it always said`);
   }
-  review.sign_box.note_type = 'Colonoscopy Report';
-  assert.equal(D.signBoxText(review), 'Sign this note, written as Colonoscopy Report, for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as '
-    + 'Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.');
-  review.sign_box.note_type = 'Letter';
-  assert.equal(D.signBoxText(review, false), 'Sign this note, written as Letter, for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as '
-    + 'Dr Synthetic Signer? It will be printed as PDF and Word. A letter is not sent for coding.');
+  review.sign_box.note_type = 'Colonoscopy';
+  review.sign_box.printed_as = 'Colonoscopy Report';
+  assert.equal(D.signBoxText(review), 'Sign this note, written as Colonoscopy (printed as Colonoscopy Report), for ZZPATIENTZZ '
+    + 'Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.');
+  review.sign_box.printed_as = '';
+  assert.equal(D.signBoxText(review), 'Sign this note, written as Colonoscopy, for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as '
+    + 'Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.', 'one title when they do not differ');
+  review.sign_box.note_type = 'Referral or results letter';
+  review.sign_box.printed_as = 'Letter';
+  assert.equal(D.signBoxText(review, false), 'Sign this note, written as Referral or results letter (printed as Letter), for '
+    + 'ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and Word. A letter is not '
+    + 'sent for coding.');
   // the page's own Sign opens its box with it
   reset();
   const signable = resolved(REVIEW());
   signable.can_sign = true;
-  signable.note_type = { print_title: 'Colonoscopy Report', choose_mode: 'auto', chosen_by: 'auto' };
-  signable.sign_box.note_type = 'Colonoscopy Report';
+  signable.note_type = { title: 'Colonoscopy', print_title: 'Colonoscopy Report', choose_mode: 'auto', chosen_by: 'auto' };
+  signable.sign_box.note_type = 'Colonoscopy';
+  signable.sign_box.printed_as = 'Colonoscopy Report';
   const detail = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, choose_mode: 'auto', review: signable };
   respond = () => ({ status: 200, body: detail });
   const dialog = dialogElement();
@@ -6214,7 +6230,8 @@ test('A7: the Sign box names the note type of an Auto pick beside the patient, t
   await D.openDictation(DICTATION_ID);
   await D.signNote();
   assert.equal(dialog.open, true);
-  assert.match(words.textContent, /^Sign this note, written as Colonoscopy Report, for ZZPATIENTZZ Synthetic, born 1 Jan 1970,/);
+  assert.match(words.textContent,
+    /^Sign this note, written as Colonoscopy \(printed as Colonoscopy Report\), for ZZPATIENTZZ Synthetic, born 1 Jan 1970,/);
   D.endAll('test');
 });
 
@@ -6370,4 +6387,25 @@ test('IDEN-4 (B1 repair): a write in a retired version of its note type says Try
   assert.match(html, /data-action="try-again">Try again</);
   assert.doesNotMatch(html, /later/);
   assert.equal(D.NOTE_FAILURES.unavailable, 'Writing the note is not available right now. Try again later, or discard it.', 'the other way it is unavailable: as before');
+});
+
+// --- B2's repair (the lead's D795, after refute-b2): WT-2 - the type named as his picker names it ------------------------
+test('B2 repair WT-2 (D795): the banner and the Sign box name the type by the picker title he knows, then the printed title when it differs - a general type Auto picked in an orthopedic practice reads as its own picker title, never as one of his own office visits', async () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const shell = { ...SHELL, templates: [
+    { id: 'ortho.office_visit', version: 2, title: 'Office visit with musculoskeletal exam', cues: [], lines: [], coded: true },
+    { id: 'general.consultation', version: 2, title: 'Office consultation or new patient', cues: [], lines: [], coded: true }] };
+  const review = REVIEW();
+  review.note_type = { title: 'Office consultation or new patient', print_title: 'Office Visit', choose_mode: 'auto', chosen_by: 'auto' };
+  review.sign_box.note_type = 'Office consultation or new patient';
+  review.sign_box.printed_as = 'Office Visit';
+  const detail = { id: DICTATION_ID, state: 'review', template: { id: 'general.consultation', version: 2 }, choose_mode: 'auto', review };
+  const banner = dom(D.noteView(shell, detail, D.page)).one('#noteType');
+  assert.equal(banner.text.replace(/\s+/g, ' ').trim(), 'Written as Office consultation or new patient (printed as Office Visit) - Change');
+  const named = banner.text.replace(/\s+/g, ' ');
+  assert.ok(named.includes(shell.templates.find(t => t.id === detail.template.id).title), 'the picker title of the type written');
+  assert.ok(!named.includes('musculoskeletal'), 'never one of his own types');
+  assert.equal(D.signBoxText(review), 'Sign this note, written as Office consultation or new patient (printed as Office Visit), for '
+    + 'ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.');
 });

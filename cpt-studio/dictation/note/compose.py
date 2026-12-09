@@ -21,8 +21,9 @@ V1-D-20, V1-D-21, V1-D-26).
   its positions, reason, choices and the sentences its Put it back offers; the held sentences; every flag and gap; the
   fit mark and its sentence; the identity and header lines as they print; the Sign box's three values. Lane B's B2
   (Auto mode, the lead's D777; BUILD-PLAN 4.4): the note type it is written in and how it was chosen (`note_type`:
-  print_title, choose_mode, chosen_by - chosen_by(), read from the records), and the Sign box's fourth, the type of
-  an Auto pick (its printed title; '' for a type the doctor chose).
+  title - the picker's - print_title, choose_mode, chosen_by - chosen_by(), read from the records), and the Sign box's
+  fourth and fifth, the type of an Auto pick by its picker title and its printed title when that differs (B2's repair
+  WT-2, D795; each '' for a type the doctor chose).
 
 Nothing here writes a row, a log line with text, or a file; a log line names a fixed code only.
 """
