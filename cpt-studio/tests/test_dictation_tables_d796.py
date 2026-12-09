@@ -8,7 +8,7 @@ call: every check answer is built here and read by the check's own reader).
 - D796 (2), D792's join rule RELAXED in one point: a SET-ASIDE word between a cell's words no longer breaks the cell's
   run - each set-aside word is already its own must-act entry until he decides it - so a filler inside a value, or
   between BP-7's leg opener and its row's first words, costs no second item. A word another sentence claims or claimed,
-  or that an edit of another sentence (or a Keep this one) took out, still breaks it, as does a word no sentence and no
+  or that an edit of another sentence took out, still breaks it, as does a word no sentence and no
   set-aside entry claims (on the list as unplaced): MERGE-1's shapes stay held (tests/test_dictation_tables_repair2.py
   TheCellsJoinIsOneRunTests, unchanged). Positions only; nothing here reads what a word means. Every note without a
   table is byte-identical to ec1128d95's (the pins: COMPOSITION_PINS, STORED_PINS, SCHEMA_PINS, REQUEST_PINS,

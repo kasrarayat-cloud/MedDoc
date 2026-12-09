@@ -403,7 +403,8 @@ class ListPlantTests(PartitionMixin, SimpleTestCase):
                 else:  # a repetition's kept copy is located as release 4.2 locates it
                     self.assertEqual(entry.kept_as, (2,))
                     self.assertTrue(evaluation.valid_link(entry))
-                    self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out', 'keep_this_one'])
+                    # the lead's D800 (1): Keep this one removed from every entry (a repetition's shared the op)
+                    self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out'])
                     self.assertEqual(evaluation.choice_labels(entry)['put_back'], 'Keep both')
                     self.assertEqual(evaluation.choice_labels(entry)['leave_out'], 'Keep the printed one')
                 self.assertIn('entry:4:5', [item['id'] for item in evaluation.open])  # never passive (N7)
@@ -435,12 +436,15 @@ class ListPlantTests(PartitionMixin, SimpleTestCase):
                 self.assertEqual(ns.texts_of(both, 'findings'), ['1. ' + text])
                 session2 = self.session({'findings': [[S(*sources)]]}, [text],
                                         [ns.aside('S1', word, why='repetition', kept_as=[src('S1', word)])])
-                this_one = session2.do({'op': 'decide', 'start': set_aside_at, 'end': set_aside_at + 1,
-                                        'choice': 'keep_this_one'})
-                self.assertIn(set_aside_at, this_one.printed)
-                self.assertNotIn(kept_at, this_one.printed)
-                self.assertTrue(this_one.can_sign())
-                self.assertPartition(this_one)
+                # the lead's D800 (1): no Keep this one - Keep the printed one prints the same words, the copy kept
+                self.assertEqual(session2.refused({'op': 'decide', 'start': set_aside_at, 'end': set_aside_at + 1,
+                                                   'choice': 'keep_this_one'}), 'choice')
+                printed_one = session2.do({'op': 'decide', 'start': set_aside_at, 'end': set_aside_at + 1,
+                                           'choice': 'leave_out'})
+                self.assertIn(kept_at, printed_one.printed)
+                self.assertNotIn(set_aside_at, printed_one.printed)
+                self.assertTrue(printed_one.can_sign())
+                self.assertPartition(printed_one)
 
     def test_an_identifier_takes_n14s_two_choices_and_never_prints_unless_kept(self):
         session = self.session({'findings': [[S(src('S1', 'a polyp was removed.'))]]},
@@ -1090,6 +1094,18 @@ def digest(value) -> str:
     return hashlib.sha256(schema.canonical_json(value)).hexdigest()
 
 
+def with_keep_this_one(review):
+    """``review`` with the one choice the lead's D800 (1) removed put back where release 4.2 (and every release up to
+    D800) offered it - last, on each undecided entry that shows kept words - after holding that it is offered no longer:
+    so a pin measured before D800 measures everything else of the payload byte for byte. Nothing else is touched."""
+    for entry in review['not_in_note'] + review['used_and_set_aside']:
+        choices = [choice['choice'] for choice in entry['choices']]
+        assert 'keep_this_one' not in choices, entry
+        if entry['kept_as'] and not entry['decided'] and choices:
+            entry['choices'] = entry['choices'] + [{'choice': 'keep_this_one', 'label': 'Keep this one'}]
+    return review
+
+
 # The sha256 of the canonical JSON of each replayed draft's compositions, and of its review payloads, in three states -
 # its answer read alone (the stage's first send), read with its template (the text form's and the review's), and after
 # answered()'s acts - measured on release 4.2's code (dictation/note/checks.py, dictation/render and
@@ -1174,7 +1190,7 @@ class TheNonTableDraftIsFourTwosTests(SimpleTestCase):
                                                    'print_title': evaluation.composition['template']['print_title'],
                                                    'choose_mode': 'doctor', 'chosen_by': 'doctor'})
         self.assertEqual((review['sign_box'].pop('note_type'), review['sign_box'].pop('printed_as')), ('', ''))
-        return review
+        return with_keep_this_one(review)
 
     def test_every_replayed_draft_without_a_table_composes_and_reviews_as_at_4_2_byte_for_byte(self):
         measured, acted = {}, 0

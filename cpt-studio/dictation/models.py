@@ -302,9 +302,10 @@ class NoteEdit(ImmutableModel):
 class NoteDecision(ImmutableModel):
     """One of V1-D-20's acts on a set-aside entry, stored by the entry's word positions in the confirmed transcript
     (`start` and `end`, lane N's convention), so a later edit never changes it. `choice`: Put it back (Keep both for a
-    self-correction or repetition; "This is not the patient's identity: keep it" for an identifier), Leave it out (Keep
-    the printed one), or Keep this one; `data` holds the sentence chosen for Put it back (lane N)."""
-    PUT_BACK, LEAVE_OUT, KEEP_THIS_ONE = 'put_back', 'leave_out', 'keep_this_one'
+    self-correction or repetition; "This is not the patient's identity: keep it" for an identifier) or Leave it out
+    (Keep the printed one); `data` holds the sentence chosen for Put it back (lane N). A row holding keep_this_one ("Keep
+    this one", removed by the lead's D800 (1)) was stored before it and is read as not made (dictation.note.checks)."""
+    PUT_BACK, LEAVE_OUT = 'put_back', 'leave_out'
     draft = models.ForeignKey(NoteDraft, on_delete=models.PROTECT, related_name='decisions')
     start = models.PositiveIntegerField()
     end = models.PositiveIntegerField()

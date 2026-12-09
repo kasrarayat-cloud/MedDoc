@@ -12,7 +12,8 @@ counts and sha256 values only (DS-D-41).
   or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty cell of a row; D796's
   add_row, a row of his typed words at a table's end) or a
   decision on an entry of the list (NoteDecision, by the entry's
-  positions: put_back, leave_out, keep_this_one), validated on the current state by dictation.note.checks.validate_op -
+  positions: put_back, leave_out - the lead's D800 (1) removed keep_this_one, and one stored before it is read as not
+  made), validated on the current state by dictation.note.checks.validate_op -
   an edit, a delete or a keep-as-own of a sentence an undecided entry holds is refused (409, nothing appended; V1-D-20
   point 4). Audit dictation.note_edited (counts).
 - write_again: POST /api/dictations/<id>/write-again {template}. "Write it again" (V1-D-21) and "Try again" (V1-D-9): the

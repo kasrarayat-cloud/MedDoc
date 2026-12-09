@@ -21,7 +21,7 @@ from django.test import SimpleTestCase
 from dictation import library
 from dictation.note import checks
 from tests import dictation_table_support as tables
-from tests.test_dictation_checks import answered
+from tests.test_dictation_checks import answered, with_keep_this_one
 from tests.test_dictation_line_check_principles import rows_checked
 
 src, cell = tables.source, tables.cell
@@ -602,28 +602,31 @@ class TheKeptWordsFollowTheCorrectionTests(SimpleTestCase):
     def setUp(self):
         self.addCleanup(library._loaded.clear)
 
-    def test_merge_2_in_a_table_keep_this_one_replaces_the_copy_said_after_the_correction_in_its_own_row(self):
+    def test_merge_2_in_a_table_the_kept_words_shown_are_row_2s_own_copy_and_no_act_replaces_them(self):
+        """Moved to the lead's D800 (1): the link D792 (3) located - row 2's own copy (32, 33), never row 1's - now
+        labels the entry and shows the kept words as words; no act replaces them (Keep this one, which replaced them, is
+        removed: refused as a choice not offered), and Keep the printed one leaves both rows as dictated."""
         work = session(kept_table_answer(), KEPT_TEXTS)
         evaluation = work.evaluation()
         entry = next(each for each in evaluation.review()['not_in_note'] if each['words'] == 'four,')
         self.assertEqual((entry['kept_as'], entry['kept_as_words']), ([32, 33], 'seven millimeters'))
-        self.assertIn('keep_this_one', [choice['choice'] for choice in entry['choices']])
-        kept = decided(work, 29, 30, 'keep_this_one')
+        self.assertEqual([choice['choice'] for choice in entry['choices']], ['put_back', 'leave_out'])
+        self.assertEqual(work.refused({'op': 'decide', 'start': 29, 'end': 30, 'choice': 'keep_this_one'}), 'choice')
+        kept = decided(work, 29, 30, 'leave_out')
         self.assertEqual(row_lines(kept)[:2], [
             'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: with reflux,',
-            'Vein and segment: above knee; Diameter: four,; Reflux: no reflux.'])
-        not_kept = next(each for each in kept.review()['not_in_note'] if each['reason'] == 'not_kept')
-        self.assertEqual(not_kept['positions'], [32, 33], 'the copy not kept is row 2\'s own')
+            'Vein and segment: above knee; Diameter: seven millimeters; Reflux: no reflux.'])
 
-    def test_merge_2_in_a_note_without_a_table_keep_this_one_replaces_the_copy_said_after_the_correction(self):
-        """The same rule for every note: on release 4.2's code (and ad0b752ad's) the link was item 1's copy, and Keep
-        this one printed "four," inside finding 1."""
+    def test_merge_2_in_a_note_without_a_table_the_kept_words_shown_are_the_copy_said_after_the_correction(self):
+        """The same link for every note (release 4.2 linked item 1's copy), moved to the lead's D800 (1): it shows item
+        2's copy (16, 17); Keep this one is no choice; Keep the printed one prints both findings as dictated."""
         work = prose_session()
         evaluation = work.evaluation()
         self.assertEqual(ns.entry(evaluation, 13, 14).kept_as, (16, 17))
-        kept = decided(work, 13, 14, 'keep_this_one')
+        self.assertEqual(evaluation.choices(ns.entry(evaluation, 13, 14)), ['put_back', 'leave_out'])
+        kept = decided(work, 13, 14, 'leave_out')
         self.assertEqual(ns.texts_of(kept, 'findings'), ['1. A polyp of seven millimeters in the sigmoid colon.',
-                                                         '2. A polyp of four, in the rectum.'])
+                                                         '2. A polyp of seven millimeters in the rectum.'])
 
     def test_no_occurrence_of_the_kept_words_printed_after_the_correction_links_nothing(self):
         """When no occurrence follows the corrected words in their segment and prints - the kept words said only
@@ -659,18 +662,19 @@ class TheKeptWordsFollowTheCorrectionTests(SimpleTestCase):
 
 
 # A self-correction whose kept words occur once, after the corrected words ("four, I mean, seven millimeters"): a note
-# without a table, and a table note. Their compositions and review payloads - as read, after Keep this one, after
-# Keep both and after Keep the printed one - measured on ad0b752ad's code (repair-b1/r2/logs/green/i3-pins-*.log).
+# without a table, and a table note. Their compositions and review payloads in the three states the lead's D800 (1)
+# leaves - as read, after Keep both (the first place offered) and after Keep the printed one - measured on 731cb2be9's
+# code, before D800 (final-suite/logs/m2/probe-once-pins.log): D792 (3)'s four-state pins, measured on ad0b752ad,
+# held a state Keep this one made, which no act makes now.
 ONCE_PROSE = 'A polyp of four, I mean, seven millimeters was removed from the rectum.'  # "four," 3, "I mean," 4-5
 ONCE_S3 = 'Great saphenous vein at the junction four, I mean, seven millimeters with reflux of three seconds.'
-ONCE_PINS = {'a table': ('e4ca036fe263bd6e5a0a6f18101a5cb0a0d70c0bc43cb9960b016b4d72f7df3c',
-                         'd953781ab9284987519521a2fb7f1deb107cff0728f22b385ee1a02c14e0e94e'),
-             'without a table': ('23d10300b5403324b283cb37d9bdaf4f4ccbca5f31bb32f13544e7e7c2f4f95e',
-                                 '2f3e677e6477d297f7f09bb6c0368d7541eebdc8be06994203f4e0920c73a1b7')}
-# MERGE-2's own change, pinned on purpose: the note without a table whose kept words occur twice (PROSE) after Keep
-# this one - ad0b752ad's (and release 4.2's) composition replaced finding 1's copy; this one replaces finding 2's
-TWICE_BEFORE = 'a1e4da56366996ac07d6a48f6e9a8428f5db1be144c9ba8553daf2716534dd24'  # ad0b752ad's, measured
-TWICE_PINS = {'prose kept': '00ac26980c995ada1da02bb8523b379c43a263c14efcd00bac1b1427c79b6d53'}  # this repair's
+ONCE_PINS = {'a table': ('11564c28b11298397708839402732ba7755ffd86e59fc8f16d1eacd56b1d6fa7',
+                         'c0293036293372057776626caa149321607b1fd65a41e89871cc58eea7253f5a'),
+             'without a table': ('0b260ecd3a113ed23e1868376c88f6c9714fc286e82db1e999154a633fcd2a9d',
+                                 '5e2002aba682f5035f0bdaca85e9e1a228ad8b2a671c212cc650f33551202f44')}
+# The note without a table whose kept words occur twice (PROSE), after Keep the printed one: 731cb2be9's composition,
+# measured - the act D800 (1) leaves prints both findings as dictated, as it did before
+TWICE_PINS = {'prose, the printed one kept': '846dbacb02bf7b903c4aa43287252e0c591f905e5fb55c87de06bb218e96e8ca'}
 
 
 def once_sessions():
@@ -691,10 +695,11 @@ def once_sessions():
 
 
 class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
-    """D792 (3)'s bound: MERGE-2's rule changes only a note whose kept words occur more than once in their segment - a
-    self-correction whose kept words are said once, after the corrected words, composes and reviews byte for byte as
-    on ad0b752ad (and release 4.2) in every state of its entry; and the note whose kept words occur twice changes, on
-    purpose, pinned here by name."""
+    """D792 (3)'s bound, moved to the lead's D800 (1): a self-correction whose kept words are said once, after the
+    corrected words, composes and reviews byte for byte as on 731cb2be9 in every state its entry can reach now - as read,
+    Keep both, Keep the printed one - but for the one choice D800 (1) removed (with_keep_this_one puts it back where it
+    was offered, after holding it is gone); and the note whose kept words occur twice composes as before after Keep the
+    printed one, pinned by name."""
     maxDiff = None
 
     def setUp(self):
@@ -724,13 +729,14 @@ class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
             work = made()
             first = work.evaluation()
             offer = next(each for each in first.review()['not_in_note'] if each['start'] == start)['offers'][0]['sentence']
-            for choice, sentence_id in (('keep_this_one', None), ('put_back', offer), ('leave_out', None)):
+            for choice, sentence_id in (('put_back', offer), ('leave_out', None)):
                 states.append(decided(made(), start, end, choice, sentence_id))
             measured[name] = (digest([state.composition for state in states]),
-                              digest([self.review_by_hand(state) for state in states]))
+                              digest([with_keep_this_one(self.review_by_hand(state)) for state in states]))
         self.assertEqual(measured, ONCE_PINS)
 
-    def test_merge_2s_change_is_pinned_by_name_the_copy_after_the_correction_is_the_one_replaced(self):
-        kept = decided(prose_session(), 13, 14, 'keep_this_one')
-        self.assertEqual({'prose kept': digest(kept.composition)}, TWICE_PINS)
-        self.assertNotEqual(TWICE_PINS['prose kept'], TWICE_BEFORE)
+    def test_the_twice_said_note_composes_as_before_after_keep_the_printed_one_and_takes_no_keep_this_one(self):
+        work = prose_session()
+        self.assertEqual(work.refused({'op': 'decide', 'start': 13, 'end': 14, 'choice': 'keep_this_one'}), 'choice')
+        kept = decided(work, 13, 14, 'leave_out')
+        self.assertEqual({'prose, the printed one kept': digest(kept.composition)}, TWICE_PINS)

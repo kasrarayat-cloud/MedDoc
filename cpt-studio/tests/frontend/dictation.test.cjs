@@ -1062,8 +1062,8 @@ const REVIEW = () => {
           { sentence: 's2', section: 'findings', section_title: 'Findings', item: 'i1', item_number: 1, text: 'The polyp was removed.' }],
         kept_as: [], kept_as_words: '', used_positions: [] },
       { id: '20:21', start: 20, end: 21, positions: [20], words: 'fourteen', kind: 'set_aside', reason: 'repetition', reason_label: 'Repetition',
-        decided: false, decision: '', choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' },
-          { choice: 'keep_this_one', label: 'Keep this one' }],
+        // D800 (1): Keep both and Keep the printed one - the server offers no Keep this one since the lead's D800
+        decided: false, decision: '', choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' }],
         offers: [{ sentence: 's2', section: 'findings', section_title: 'Findings', item: 'i1', item_number: 1, text: 'The polyp was removed.' }],
         kept_as: [19], kept_as_words: 'fourteen', used_positions: [] },
       { id: '30:33', start: 30, end: 33, positions: [30, 31, 32], words: 'await the pathology', kind: 'edit', reason: 'edit',
@@ -1116,7 +1116,7 @@ test('"Not in the note" shows every entry struck through at its place in its lin
   // that names none)
   assert.match(e2, /data-choice="put_back" data-sentence="s2">Keep both into Findings, item 1: “The polyp was removed\.”</);
   assert.match(e2, />Keep the printed one</);
-  assert.match(e2, />Keep this one</);
+  assert.doesNotMatch(e2, /Keep this one/, 'D800 (1): no such choice');
   const e3 = html.slice(html.indexOf('id="entry-30:33"'));
   assert.match(e3, /Removed by your edit/);
   assert.doesNotMatch(e3, /data-action="decide"/, 'an edit decided it');
@@ -1202,8 +1202,8 @@ test("every act the page sends is lane N's: {draft, op}, a choice's op exactly a
   };
   assert.deepEqual(await sent({ action: 'decide', entry: '12:13', choice: 'put_back', sentence: 's1' }),
     { draft: 7, op: { op: 'decide', start: 12, end: 13, choice: 'put_back', sentence: 's1' } });
-  assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'keep_this_one' }),
-    { draft: 7, op: { op: 'decide', start: 20, end: 21, choice: 'keep_this_one' } });
+  assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'leave_out' }),
+    { draft: 7, op: { op: 'decide', start: 20, end: 21, choice: 'leave_out' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' }),
     { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'sedation_elsewhere' }),
@@ -6336,27 +6336,46 @@ test('D792 (B1 second repair): a cell that prints nothing offers Type it - a box
   D.endAll('test');
 });
 
-test('D792 (3) (B1 second repair, MERGE-2): a kept copy is named where it prints - a cell by its table, row and column, a sentence by its section and item - which is what Keep this one changes', () => {
-  const table = TABLE_REVIEW();
-  Object.assign(table.not_in_note[0], { reason: 'self_correction', reason_label: 'Self-correction', kept_as: [41, 42],
-    kept_as_words: 'five millimeters', choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' },
-      { choice: 'keep_this_one', label: 'Keep this one' }] });
-  table.sections[0].items = [
-    { id: 'i3', number: null, sentences: [{ id: 's4', kind: 'dictated', text: 'six millimeters', positions: [26, 27] }] },
-    { id: 'i4', number: null, sentences: [{ id: 's6', kind: 'dictated', text: 'Mid thigh', positions: [38, 39] },
-      { id: 's7', kind: 'dictated', text: 'five millimeters', positions: [41, 42] }] }];
-  assert.equal(D.reviewEntries(table)[0].kept_in, 'Superficial veins, row 2, Diameter');
-  assert.match(D.notInNoteView(table), /<span class="entry-copy">Kept: “five millimeters”, in Superficial veins, row 2, Diameter<\/span>/);
-  const prose = REVIEW();
+// D800 (1), the lead's, after lane B's combined refutation (SELFCORR-1 to -3), in place of D792 (3)'s place naming: "Keep
+// this one" removed from every entry of the list - the page draws, and sends, Keep both and Keep the printed one only,
+// and the kept words as words, naming no place the link may have chosen wrongly
+test('D800 (1): a self-correction\'s or a repetition\'s entry draws Keep both and Keep the printed one only - never Keep this one, even from a payload that offers it - and its kept words as words, naming no place; the page sends no Keep this one', async () => {
+  const prose = REVIEW();  // the repetition of "fourteen", Keep this one offered as the server before D800 offered it
+  prose.not_in_note[1].choices = [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' },
+    { choice: 'keep_this_one', label: 'Keep this one' }];
   prose.sections = [{ key: 'findings', title: 'Findings', shape: 'numbered', items: [{ id: 'i1', number: 1, sentences: [
     { id: 's1', kind: 'dictated', text: 'There was perforation.', positions: [10, 11, 13] },
     { id: 's2', kind: 'dictated', text: 'The polyp was removed.', positions: [18, 19, 21, 22] }] }] }];
-  assert.equal(D.reviewEntries(prose).find(entry => entry.id === '20:21').kept_in, 'Findings, item 1');
   const html = D.notInNoteView(prose);
-  assert.match(html.slice(html.indexOf('id="entry-20:21"')), /Kept: “fourteen”, in Findings, item 1</);
-  prose.sections[0].items[0].sentences[1].positions = [18, 21, 22];  // nothing drawn prints the kept copy: nothing named
-  assert.equal(D.reviewEntries(prose).find(entry => entry.id === '20:21').kept_in, '');
-  assert.match(D.notInNoteView(prose), /Kept: “fourteen”<\/span>/);
+  const entry = html.slice(html.indexOf('id="entry-20:21"'), html.indexOf('id="entry-30:33"'));
+  assert.doesNotMatch(entry, /Keep this one|keep_this_one/);
+  assert.match(entry, /data-choice="put_back" data-sentence="s2">Keep both into Findings, item 1: “The polyp was removed\.”</);
+  assert.match(entry, /data-choice="leave_out">Keep the printed one</);
+  assert.match(entry, /<span class="entry-copy">Kept: “fourteen”<\/span>/, 'the kept words, naming no place');
+  assert.match(entry, /data-action="play-kept" data-entry="20:21">Play</, 'and played, as before');
+  const table = TABLE_REVIEW();  // a self-correction whose kept copy prints in a cell of a table
+  Object.assign(table.not_in_note[0], { reason: 'self_correction', reason_label: 'Self-correction', kept_as: [41, 42],
+    kept_as_words: 'five millimeters', choices: [{ choice: 'put_back', label: 'Keep both' },
+      { choice: 'leave_out', label: 'Keep the printed one' }, { choice: 'keep_this_one', label: 'Keep this one' }] });
+  table.sections[0].items = [{ id: 'i4', number: null, sentences: [{ id: 's6', kind: 'dictated', text: 'Mid thigh', positions: [38, 39] },
+    { id: 's7', kind: 'dictated', text: 'five millimeters', positions: [41, 42] }] }];
+  const cells = D.notInNoteView(table);
+  assert.match(cells, /<span class="entry-copy">Kept: “five millimeters”<\/span>/);
+  assert.doesNotMatch(cells, /row 2, Diameter<|Keep this one/);
+  assert.equal(D.reviewEntries(table)[0].kept_in, undefined, 'no place is worked out for the kept words');
+  // the page sends none: a decide naming that choice sends nothing, and Keep the printed one is sent
+  reset();
+  Object.assign(D.page, { dictation: { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: prose },
+    dictationId: DICTATION_ID, screen: 'note' });
+  respond = url => (url.endsWith('/note') ? { status: 200, body: { dictation: DICTATION_ID, draft: 7, edits: 0, decisions: 1, open: 2 } }
+    : { status: 200, body: D.page.dictation });
+  doc = { cookie: '', querySelector: () => null, querySelectorAll: () => [] };
+  click({ action: 'decide', entry: '20:21', choice: 'keep_this_one' });
+  await settle(20);
+  assert.deepEqual(posted(), []);
+  click({ action: 'decide', entry: '20:21', choice: 'leave_out' });
+  await settle(20);
+  assert.deepEqual(posted().map(body => body.op), [{ op: 'decide', start: 20, end: 21, choice: 'leave_out' }]);
 });
 
 test('D784 (B1 repair): the check\'s sentences name the table rows for a note whose template has a table, and read as before for every other note', async () => {

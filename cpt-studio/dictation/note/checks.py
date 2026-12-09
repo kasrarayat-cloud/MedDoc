@@ -52,14 +52,19 @@ row the writer never made then has its own row - and the check over each row rea
 
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
-that edit); the copy "Keep this one" left out (decided by that act); else the first set-aside entry of the writer that
-covers it (its reason; must-act, one by one); else a run of unclaimed words in one segment ("not placed in the note",
-N6; must-act). An undecided entry holds the sentences its Put it back would offer - the one printing the nearest printed
+that edit); else the first set-aside entry of the writer that covers it (its reason; must-act, one by one); else a run of
+unclaimed words in one segment ("not placed in the note", N6; must-act). An undecided entry holds the sentences its Put it back would offer - the one printing the nearest printed
 dictated word before it and the one printing the nearest after it, in transcript order - and any sentence printing one
 of its own words: an edit, a delete or a keep-as-own of a held sentence is refused (V1-D-20 point 4). No Seen (V1-D-27).
-A self-correction's kept words - what its Keep this one replaces - are the occurrence that follows its corrected words
-in their own segment (the lead's D792 (3), MERGE-2: positions only); when that occurrence is not printed, the entry
-links nothing and keeps its other choices. A repetition's kept copy is located as release 4.2 locates it.
+A self-correction's or a repetition's entry offers Keep both (Put it back, into release 4.2's places) and Keep the
+printed one (Leave it out), and shows the kept words as words: there is no "Keep this one" (the lead's D800 (1), after
+lane B's combined refutation, SELFCORR-1 to -3: it was the one act that deleted printed words its link found by a text
+search, and three rounds of location rules each changed a value other than the one corrected) - the doctor who wants
+the first version types it, by the Edit of that value. A Keep this one stored before D800 is read as not made: its entry
+is open again and the note prints as before it (Evaluation._apply_decision; RETIRED_KEEP_THIS_ONE). The kept words a
+self-correction's entry shows are the occurrence that follows its corrected words in their own segment (the lead's
+D792 (3), MERGE-2: positions only); when that occurrence is not printed, the entry shows none. A repetition's kept copy
+is located as release 4.2 locates it.
 
 **Acts.** The doctor's edits (NoteEdit.op) and decisions (NoteDecision, stored by the entry's positions [start, end))
 are replayed in the order they were made: an edit by its id, a decision after the edit whose id it recorded
@@ -90,8 +95,10 @@ from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, STORED_SCHEMA_TABLES, TA
                      fact_item_id, field)
 
 DICTATED, TYPED = 'dictated', 'typed'
-PUT_BACK, LEAVE_OUT, KEEP_THIS_ONE = 'put_back', 'leave_out', 'keep_this_one'  # dictation.models.NoteDecision's
-SET_ASIDE, UNPLACED, EDITED, NOT_KEPT = 'set_aside', 'unplaced', 'edit', 'not_kept'
+PUT_BACK, LEAVE_OUT = 'put_back', 'leave_out'  # dictation.models.NoteDecision's
+# D800 (1): no longer a choice of any entry; a decision stored with it before D800 is read as not made (_apply_decision)
+RETIRED_KEEP_THIS_ONE = 'keep_this_one'
+SET_ASIDE, UNPLACED, EDITED = 'set_aside', 'unplaced', 'edit'
 SELF_CORRECTION = 'self_correction'
 CORRECTIONS = (SELF_CORRECTION, 'repetition')
 IDENTIFIER = 'identifier'
@@ -128,10 +135,9 @@ MISFIT_OTHER = ('The note writer found that this dictation fits {other} better t
 # The page's labels, by reason code and choice (SPEC section 1 as revision 5 amends it)
 REASON_LABELS = {'filler': 'Filler', 'spoken_command': 'Spoken command', 'self_correction': 'Self-correction',
                  'repetition': 'Repetition', 'not_for_the_note': 'Not for the note', 'identifier': 'Identifier',
-                 'other': 'Other', UNPLACED: 'Not placed in the note', EDITED: 'Removed by your edit',
-                 NOT_KEPT: 'The copy you did not keep'}
-CHOICE_LABELS = {PUT_BACK: 'Put it back', LEAVE_OUT: 'Leave it out', KEEP_THIS_ONE: 'Keep this one'}
-CORRECTION_LABELS = {PUT_BACK: 'Keep both', LEAVE_OUT: 'Keep the printed one', KEEP_THIS_ONE: 'Keep this one'}
+                 'other': 'Other', UNPLACED: 'Not placed in the note', EDITED: 'Removed by your edit'}
+CHOICE_LABELS = {PUT_BACK: 'Put it back', LEAVE_OUT: 'Leave it out'}
+CORRECTION_LABELS = {PUT_BACK: 'Keep both', LEAVE_OUT: 'Keep the printed one'}
 IDENTIFIER_LABELS = {PUT_BACK: "This is not the patient's identity: keep it", LEAVE_OUT: 'Leave out'}
 USED_LABELS = {PUT_BACK: 'Keep it in the note', LEAVE_OUT: 'Leave it out'}
 
@@ -686,10 +692,10 @@ class Evaluation:
         self.template = self.transcript = None
         self.sections = {}
         self.entries, self.entry_by_key, self.list_entries = [], {}, []
-        self.removed, self.not_kept, self.decisions = {}, {}, {}
+        self.removed, self.decisions = {}, {}
         self.doctor_answers, self.gap_answers = {}, {}
         self.printed, self.holds, self.open = {}, {}, []
-        self.taken = set()  # D796 (2): the positions an edit or a Keep this one took out of a sentence (_derive)
+        self.taken = set()  # D796 (2): the positions an edit took out of a sentence (_derive)
         self.composition, self.text, self.sha256, self.shown_lines = None, '', '', []
         self.typed, self.name_to_print, self.username, self.practice_name = {}, '', '', ''
         self.other_templates, self.writer_facts, self.slots, self.fit = {}, [], [], {}
@@ -887,8 +893,8 @@ class Evaluation:
             if entry.reason == SELF_CORRECTION:
                 # D792 (3), the lead's, after B1's second refutation (MERGE-2, on release 4.2 too): the words that
                 # replaced a self-correction are the occurrence that FOLLOWS the corrected words in their own segment -
-                # positions only, never meaning - so Keep this one replaces them where he said them, never a copy of
-                # the same words another sentence or row prints earlier; none follows, the entry links nothing
+                # positions only, never meaning; none follows, the entry links nothing. Since D800 (1) the link only
+                # labels the entry's choices and shows the kept words as words: no act replaces them
                 segment = self.transcript.words[entry.positions[0]].segment
                 runs = [next((run for run in occurrences(self.transcript, source)
                               if run[0] >= entry.key[1] and self.transcript.words[run[0]].segment == segment), None)
@@ -1037,10 +1043,16 @@ class Evaluation:
         entry = self.entry_by_key.get(key)
         if entry is None or key in self.decisions or not isinstance(data, Mapping):
             raise Unreadable('replay')
+        if choice == RETIRED_KEEP_THIS_ONE:
+            # D800 (1): a Keep this one stored before the lead's D800 is read as NOT MADE - not replayed (its link may
+            # name another copy than the one it named when he chose it, and the act is the defect SELFCORR-1 to -3
+            # found), not recorded: its entry stays undecided, a must-act item with its two choices, and the note prints
+            # as it did before that decision; he decides the entry again before Sign
+            return
         self.decisions[key] = (decision_id, choice, dict(data))
         printed = self.printed_map()
         own = set(entry.positions)
-        taken = set().union(*self.removed.values(), *self.not_kept.values())
+        taken = set().union(*self.removed.values())
         missing = [p for p in entry.positions if p not in printed and p not in taken]  # its listed words now
         if choice == PUT_BACK:
             if missing:
@@ -1054,18 +1066,6 @@ class Evaluation:
                 for sentence in self.dictated():
                     sentence.positions -= own
                     sentence.kept -= own
-        elif choice == KEEP_THIS_ONE:
-            kept = set(entry.kept_as or ())
-            if not kept or not all(p in printed for p in kept):
-                raise Unreadable('replay')
-            holder_id = printed[min(kept)][0]
-            for sentence in self.dictated():
-                sentence.positions -= kept
-                sentence.kept -= kept
-            self.not_kept[decision_id] = kept
-            holder = self.find_sentence(holder_id)[2]
-            holder.positions.update(missing)
-            holder.kept.update(missing)
         else:
             raise Unreadable('replay')
 
@@ -1073,16 +1073,12 @@ class Evaluation:
     def _derive(self):
         words = self.transcript.words
         self.printed = printed = self.printed_map()
-        self.taken = set().union(*self.removed.values(), *self.not_kept.values())
+        self.taken = set().union(*self.removed.values())
         owner = {}
         for edit_id in sorted(self.removed):
             for position in self.removed[edit_id]:
                 if position not in printed:
                     owner[position] = (EDITED, edit_id)
-        for decision_id in sorted(self.not_kept):
-            for position in self.not_kept[decision_id]:
-                if position not in printed and position not in owner:
-                    owner[position] = (NOT_KEPT, decision_id)
         for entry in self.entries:
             for position in entry.positions:
                 if position not in printed and position not in owner:
@@ -1119,11 +1115,10 @@ class Evaluation:
         for entry in self.entries:
             if entry.listed:
                 lists.append({'entry': entry, 'key': entry.key, 'positions': entry.listed})
-        for kind in (EDITED, NOT_KEPT):
-            for act_id in sorted({act for (owner_kind, act) in owned if owner_kind == kind}):
-                positions = owned[(kind, act_id)]
-                lists.append({'entry': None, 'kind': kind, 'act': act_id, 'key': (positions[0], positions[-1] + 1),
-                              'positions': positions})
+        for act_id in sorted({act for (owner_kind, act) in owned if owner_kind == EDITED}):
+            positions = owned[(EDITED, act_id)]
+            lists.append({'entry': None, 'kind': EDITED, 'act': act_id, 'key': (positions[0], positions[-1] + 1),
+                          'positions': positions})
         lists.sort(key=lambda listed: listed['positions'][0])
         self.list_entries = lists
         self._facts_and_slots()
@@ -1536,7 +1531,7 @@ class Evaluation:
     def _set_aside_between(self, position, cell) -> bool:
         """D796 (2): whether a word between ``cell``'s words leaves its run whole - a word the writer set aside (a
         set-aside entry holds it: his to decide, a must-act entry until he does), that no sentence prints now, that no
-        edit or Keep this one took out of a sentence, and that no sentence but this cell claimed in the draft. Any other
+        edit took out of a sentence, and that no sentence but this cell claimed in the draft. Any other
         word between breaks the run (MERGE-1's rule). Positions only."""
         if position in self.printed or position in self.taken:
             return False
@@ -1552,9 +1547,7 @@ class Evaluation:
         out = []
         if entry.offers or not entry.listed:
             out.append(PUT_BACK)
-        out.append(LEAVE_OUT)
-        if self.valid_link(entry):
-            out.append(KEEP_THIS_ONE)
+        out.append(LEAVE_OUT)  # D800 (1): no Keep this one, whatever the entry links
         return out
 
     def choice_labels(self, entry) -> dict:
@@ -1644,7 +1637,7 @@ class Evaluation:
             listed_id = f"{listed['key'][0]}:{listed['key'][1]}"
             shown = {'id': listed_id, 'start': listed['key'][0], 'end': listed['key'][1],
                      'positions': list(listed['positions']), 'words': self.words_of(listed['positions'])}
-            if entry is None:  # words his own edit or his Keep this one took out: decided by that act
+            if entry is None:  # words his own edit took out: decided by that edit
                 shown.update({'kind': listed['kind'], 'reason': listed['kind'],
                               'reason_label': REASON_LABELS[listed['kind']], 'decided': True,
                               'decision': listed['kind'], 'choices': [], 'offers': [], 'kept_as': [],
