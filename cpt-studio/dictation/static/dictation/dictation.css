@@ -129,3 +129,9 @@ dialog.dialog{width:min(560px,calc(100% - 32px));max-height:calc(100vh - 32px);o
   .screen{padding:18px}
   dialog.dialog{padding:18px}
 }
+/* D811 (2): a row item's part of the dictation, the words the note leaves out marked; the row it prints beside; MARKED */
+.part-words,.part-row{margin:.3rem 0}
+.part-words mark.left-out{background:#fff1b8;color:inherit;padding:0 .15em;border-radius:2px}
+.part-row-text{font-family:inherit;font-weight:600}
+.item .marked{color:#9a3412;margin-right:.35em}
+.entry-in-item{margin:.2rem 0;color:#475569}

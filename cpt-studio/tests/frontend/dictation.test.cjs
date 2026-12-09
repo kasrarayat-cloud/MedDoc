@@ -6675,12 +6675,12 @@ test('D800 (3) (WT2-CASE-1): an Auto note\'s banner names a type once when its p
   assert.equal(banner('', 'Procedure Note'), 'Written as Procedure Note - Change', 'no picker title: the printed one');
 });
 // --- the lead's B4 brief (lane B): repair 3's two small left items, and D805 (d)'s naming of the row an entry sits in --
-test('B4: an undecided self-correction\'s or repetition\'s entry says how to keep the first version - fixed words, nowhere else - and an entry inside a table row names that row', () => {
+test('B4: an undecided self-correction\'s or repetition\'s entry says how to keep the first version - fixed words, nowhere else', () => {
   const prose = REVIEW();
   prose.not_in_note.push({ id: '24:26', start: 24, end: 26, positions: [24, 25], words: 'five, I', kind: 'set_aside',
     reason: 'self_correction', reason_label: 'Self-correction', decided: false, decision: '',
     choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' }],
-    offers: [], kept_as: [], kept_as_words: '', used_positions: [], within: 'Superficial veins, row 2' });
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [], within: '' });
   const html = D.notInNoteView(prose);
   const part = (from, to) => html.slice(html.indexOf(`id="entry-${from}"`), to ? html.indexOf(`id="entry-${to}"`) : undefined);
   const first = '<p class="entry-first">To keep the first version instead, edit that value.</p>';
@@ -6689,8 +6689,6 @@ test('B4: an undecided self-correction\'s or repetition\'s entry says how to kee
   assert.ok(part('24:26').includes(first), 'the self-correction says it');
   assert.ok(!part('12:13', '20:21').includes(first), 'a filler does not');
   assert.ok(!part('30:33', '24:26').includes(first), 'words his edit took out do not');
-  assert.ok(part('24:26').includes('<span class="entry-within">Said inside Superficial veins, row 2.</span>'));
-  assert.ok(!part('12:13', '24:26').includes('entry-within'), 'an entry inside no row names none (an older payload: no key)');
   prose.not_in_note[1] = { ...prose.not_in_note[1], decided: true, decision: 'leave_out', choices: [] };
   assert.ok(!D.notInNoteView(prose).slice(0, D.notInNoteView(prose).indexOf('id="entry-30:33"')).includes(first),
     'once decided it is not said');
@@ -6735,4 +6733,75 @@ test('B4: while one note act is out, the note\'s other acts are drawn busy - out
   await settle(30);
   assert.deepEqual(controls.map(each => each.disabled), [true, true], 'read only while the check is out');
   D.endAll('test');
+});
+
+// --- the lead's D811 (lane B's B5): a row's left-out words are ONE row item; MARKED a state of its own -----------------
+const PART_ROW = ROW_LINES[1];
+// TABLE_REVIEW with the filler 'about' inside row 2's part: no entry of its own (no choice, no hold) - row 2's row item
+// answers it, which the server lists among the items and, with its part's positions, in `open`
+function partReview() {
+  const review = withColumns(TABLE_REVIEW());
+  review.not_in_note[0] = { ...review.not_in_note[0], choices: [], offers: [], within: 'left_out:i4' };
+  for (const line of review.lines) {
+    for (const sentence of [...line.sentences, ...line.cells.flatMap(cell => cell.sentences)]) sentence.held_by = [];
+  }
+  review.items = [{ id: 'left_out:i4', kind: 'left_out', label: 'Words said in this row\'s part of your dictation are not in the note.',
+    detail: `Superficial veins, row 2: you dictated 'Mid thigh about five millimeters'. Not in the note: 'about' (Filler). It prints: '${PART_ROW}'.`,
+    decided: '', sentence: '', sentences: ['s6', 's7', 's8'], choices: [
+      reviewChoice('keep_printed:left_out:i4', 'Keep the row as printed', { op: 'keep_printed', part: 'left_out:i4', text: PART_ROW }),
+      reviewChoice('edit:s6', 'Edit Vein and segment', { op: 'edit', sentence: 's6' }, 'text'),
+      reviewChoice('edit:s7', 'Edit Diameter', { op: 'edit', sentence: 's7' }, 'text'),
+      reviewChoice('edit:s8', 'Edit Reflux', { op: 'edit', sentence: 's8' }, 'text'),
+      reviewChoice('delete_item:i4', 'Delete the row', { op: 'delete_item', item: 'i4' }),
+      reviewChoice('add_row:superficial', 'Add a row', { op: 'add_row', section: 'superficial' })] }];
+  review.open = [{ id: 'left_out:i4', kind: 'left_out', part: 'left_out:i4', row: 'i4', section: 'superficial', start: 38, end: 43,
+    positions: [40], left_out: [40], marks: [], text: PART_ROW, sentences: ['s6', 's7', 's8'] }];
+  review.open_count = 1;
+  return review;
+}
+
+test('D811 (2): a row item shows its part of the dictation with the left-out words marked, beside the row it prints; its answers are buttons, none pre-selected; MARKED is drawn only when the server marks it; its Add a row opens the table\'s own row box', () => {
+  const review = partReview();
+  const html = D.itemView(review.items[0], null, '', review);
+  assert.ok(html.includes('<p class="part-words">Mid thigh <mark class="left-out">about</mark> five millimeters</p>'), html);
+  assert.ok(html.includes(`<p class="part-row">It prints: <span class="part-row-text">${PART_ROW}</span></p>`), html);
+  assert.equal(D.PART_ROW_TEXT, 'It prints:');
+  for (const label of ['Keep the row as printed', 'Edit Vein and segment', 'Edit Diameter', 'Edit Reflux', 'Delete the row']) {
+    assert.ok(html.includes(`>${label}</button>`), label);
+  }
+  assert.ok(html.includes('<button type="button" class="button" data-action="add-row" data-section="superficial">Add a row</button>'));
+  assert.ok(!/autofocus|aria-pressed="true"|checked|selected/.test(html), 'no answer pre-selected');
+  assert.ok(!html.includes('class="marked"'), 'not marked: no mark drawn');
+  review.open[0].marks = ['start:12'];
+  assert.ok(D.itemView(review.items[0], null, '', review).includes('<strong class="marked">Marked</strong> '), 'marked');
+  // two runs of left-out words, each marked, the words between them plain; a part before a table's first row has no row
+  review.open[0] = { ...review.open[0], left_out: [38, 40, 41], text: '' };
+  const runs = D.itemView(review.items[0], null, '', review);
+  assert.ok(runs.includes('<p class="part-words"><mark class="left-out">Mid</mark> thigh <mark class="left-out">about five</mark> millimeters</p>'), runs);
+  assert.ok(!runs.includes('class="part-row"'));
+  // its Keep sends the server's op as given; its Add a row is the table's own Add a row
+  assert.deepEqual(D.itemAct(review.items[0], 'keep_printed:left_out:i4', ''), { op: 'keep_printed', part: 'left_out:i4', text: PART_ROW });
+  onTheNote(partReview());
+  click({ action: 'add-row', section: 'superficial' });
+  assert.deepEqual(D.page.editing.target, { kind: 'row', section: 'superficial' });
+});
+
+test('D811 (2): an entry its row\'s item answers is drawn with no choice of its own and says so; only the item is counted; B4\'s "Said inside" is gone', () => {
+  const review = partReview();
+  const html = D.notInNoteView(review);
+  const entry = html.slice(html.indexOf('id="entry-40:41"'));
+  assert.equal(D.IN_ITEM_TEXT, 'These words are answered with their row\'s item, under Questions and gaps.');
+  assert.ok(entry.includes(`<p class="entry-in-item">${D.IN_ITEM_TEXT.replace("'", '&#x27;')}</p>`), entry);  // drawn escaped
+  assert.ok(!entry.includes('<div class="choices">'), 'no choice of its own');
+  assert.ok(!entry.includes('Needs your choice'));
+  assert.ok(!html.includes('Said inside') && !html.includes('entry-within'));
+  assert.equal(D.WITHIN_TEXT, undefined, 'superseded');
+  assert.deepEqual(D.openCount(review), { page: 1, server: 1, shown: 1, signable: false });
+  review.items = [];
+  review.open = [];
+  review.open_count = 0;
+  review.not_in_note[0] = { ...review.not_in_note[0], decided: true, decision: 'leave_out' };
+  assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true });
+  const decided = D.notInNoteView(review);
+  assert.ok(decided.includes('<span class="entry-done">Decided</span>') && !decided.includes('entry-in-item'));
 });

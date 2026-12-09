@@ -58,8 +58,11 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # one for one; 200 since D800 (2)'s three: no act while one is in flight, none on a gesture's second click, a `changed`
 # refusal drawn and said - 205 run; 201 since D800 (3)'s one, WT2-CASE-1's type named once when its titles differ in
 # capitals only - 206 run; 203 since lane B's B4 two: a correction's entry says how to keep the first version and an
-# entry names the table row it sits in (D805 (d)), and the note's other acts drawn busy while one is out - 208 run)
-MIN_DECLARED = 203
+# entry names the table row it sits in (D805 (d)), and the note's other acts drawn busy while one is out - 208 run;
+# 205 since lane B's B5 two, the lead's D811 (2): a row item drawn with its part of the dictation beside the row it
+# prints, MARKED only when the server marks it, its Add a row the table's own; and an entry a row item answers drawn
+# with no choice of its own and not counted - B4's naming of the row an entry sits inside superseded - 210 run)
+MIN_DECLARED = 205
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing

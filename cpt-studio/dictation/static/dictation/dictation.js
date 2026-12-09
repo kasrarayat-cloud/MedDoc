@@ -177,8 +177,11 @@ const REASON_LABELS = {
 // The lead's B4 brief (repair 3's left item, after D800 (1) removed Keep this one): a self-correction's or a
 // repetition's entry says, in fixed words, how to keep the first version
 const FIRST_VERSION_TEXT = 'To keep the first version instead, edit that value.';
-// The lead's D805 (d): an entry whose words sit inside a table row's stretch names that row (the review's `within`)
-const WITHIN_TEXT = 'Said inside {row}.';
+// The lead's D811 (2): words inside a table row's part (or before a table's first row) are that row's item's - one item,
+// no one-by-one answer: their entry (the review's `within`, the item's id) says so; the item shows the part beside the
+// row it prints, and is marked only when the server marks it (D811 (3): the reads only add marks)
+const IN_ITEM_TEXT = 'These words are answered with their row\'s item, under Questions and gaps.';
+const PART_ROW_TEXT = 'It prints:';
 const MACHINE_WORD = /^[a-z][a-z0-9_]*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const OFFSETS = /^[0-9]+(?:,[0-9]+)*$/;
@@ -1694,7 +1697,7 @@ function reviewEntries(review) {
         // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them - shown as words,
         // naming no place (D800 (1): the link may have chosen another copy of the same words)
         kept, kept_words: text(entry.kept_as_words),
-        within: text(entry.within),  // D805 (d): the table row its words sit inside, by the server's positions ('' none)
+        within: text(entry.within),  // D811 (2): the row item that answers it, by the server's positions ('' none)
       };
     });
 }
@@ -1719,7 +1722,8 @@ function reviewFit(review) {
 }
 
 function openCount(review) {
-  const entries = reviewEntries(review).filter(entry => !entry.by_edit && undecided(entry.decided)).length;
+  // D811 (2): words a row item answers are counted once, as that item
+  const entries = reviewEntries(review).filter(entry => !entry.by_edit && !entry.within && undecided(entry.decided)).length;
   const others = items(review?.items).filter(item => undecided(item.decided)).length;
   const fit = reviewFit(review) ? 1 : 0;
   const pageCount = entries + others + fit;
@@ -1772,7 +1776,8 @@ function entryView(entry) {
   const decided = !undecided(entry.decided);
   const reason = entry.by_edit ? (text(entry.reason_label) || 'Removed by your edit')
     : REASON_LABELS[entry.reason] || text(entry.reason_label) || 'Set aside';
-  const state = entry.by_edit ? '' : decided ? '<span class="entry-done">Decided</span>' : '<span class="entry-open">Needs your choice</span>';
+  const inItem = text(entry.within) && !decided;  // D811 (2): its row item answers it
+  const state = entry.by_edit || inItem ? '' : decided ? '<span class="entry-done">Decided</span>' : '<span class="entry-open">Needs your choice</span>';
   // a self-correction or a repetition: the kept words and the set-aside words side by side, each with play, so Keep
   // both or Keep the printed one is chosen seeing both (N7; V1-D-20 point 2; FID-3) - the kept words as words (D800 (1))
   const pair = (entry.reason === 'self_correction' || entry.reason === 'repetition') && text(entry.kept_words);
@@ -1782,14 +1787,13 @@ function entryView(entry) {
   // B4: an undecided self-correction or repetition says how to keep the first version - his Edit of that value
   const first = (entry.reason === 'self_correction' || entry.reason === 'repetition') && !entry.by_edit && !decided
     ? `<p class="entry-first">${escapeHtml(FIRST_VERSION_TEXT)}</p>` : '';
-  const within = text(entry.within) ? ` <span class="entry-within">${escapeHtml(WITHIN_TEXT.replace('{row}', text(entry.within)))}</span>` : '';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
     + `<p class="entry-line">${escapeHtml(text(entry.before))}${text(entry.before) ? ' ' : ''}<s class="set-aside">${escapeHtml(text(entry.words))}</s>`
     + `${text(entry.after) ? ' ' : ''}${escapeHtml(text(entry.after))}</p>`
-    + kept + first
-    + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span>${within} ${state} `
+    + kept + first + (inItem ? `<p class="entry-in-item">${escapeHtml(IN_ITEM_TEXT)}</p>` : '')
+    + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span> ${state} `
     + `<button type="button" class="link" data-action="play-entry" data-entry="${escapeHtml(entry.id)}">Play</button></p>`
-    + (entry.by_edit || decided ? '' : `<div class="choices">${entryChoices(entry)}</div>`)
+    + (entry.by_edit || decided || inItem ? '' : `<div class="choices">${entryChoices(entry)}</div>`)
     + '</li>';
 }
 
@@ -1801,17 +1805,40 @@ function notInNoteView(review) {
     + '</section>';
 }
 
-function itemView(item, editing = null, again = '') {
+// D811 (2): a row item's part of the dictation (the review's `open` names its positions), each run of words the note
+// leaves out marked, then the row as it prints; nothing drawn for another item, or a payload without the part
+function partView(item, review) {
+  const part = items(review?.open).find(entry => entry.id === item.id);
+  if (item.kind !== 'left_out' || !part || !Number.isSafeInteger(part.start) || !Number.isSafeInteger(part.end)) return '';
+  const out = new Set((Array.isArray(part.left_out) ? part.left_out : []).filter(Number.isSafeInteger));
+  const words = [...transcriptWords(review)].filter(([at]) => at >= part.start && at < part.end).sort((a, b) => a[0] - b[0]);
+  const runs = [];
+  for (const [at, word] of words) {
+    const left = out.has(at);
+    if (runs.length && runs[runs.length - 1].left === left) runs[runs.length - 1].words.push(word.text);
+    else runs.push({ left, words: [word.text] });
+  }
+  const drawn = runs.map(run => (run.left ? `<mark class="left-out">${escapeHtml(run.words.join(' '))}</mark>` : escapeHtml(run.words.join(' '))));
+  return `<p class="part-words">${drawn.join(' ')}</p>`
+    + (text(part.text) ? `<p class="part-row">${escapeHtml(PART_ROW_TEXT)} <span class="part-row-text">${escapeHtml(part.text)}</span></p>` : '');
+}
+
+function itemView(item, editing = null, again = '', review = null) {
   const decided = !undecided(item.decided);
   const choices = items(item.choices).filter(choice => text(choice.choice) && text(choice.label));
   const typing = editing && editing.target && editing.target.kind === 'item' && editing.target.item === item.id;
   // an item whose sentence says "Write it again" offers it here (FID-1: every must-act item has its own way out)
   const writeAgainHere = item.kind === 'empty_note' ? again : '';
-  return `<li class="item${decided ? ' done' : ''}" id="item-${escapeHtml(item.id)}"><p><strong>${escapeHtml(text(item.label))}</strong>`
-    + (text(item.detail) ? ` <span class="detail">${escapeHtml(item.detail)}</span>` : '') + '</p>'
-    + (decided ? '<p class="entry-done">Answered</p>' : `<div class="choices">${choices.map(choice => `<button type="button" class="button" `
-      + `data-action="answer" data-item="${escapeHtml(item.id)}" data-choice="${escapeHtml(choice.choice)}"`
-      + `${choice.text ? ' data-text="1"' : ''}>${escapeHtml(choice.label)}</button>`).join('')}${writeAgainHere}</div>`)
+  const marked = item.kind === 'left_out' && strings(items(review?.open).find(entry => entry.id === item.id)?.marks).length;
+  // D811 (2): a row item's Add a row is the table's own Add a row (its box of one text box a column), never a bare act
+  const button = choice => (choice.op?.op === 'add_row' ? `<button type="button" class="button" data-action="add-row" `
+    + `data-section="${escapeHtml(text(choice.op.section))}">${escapeHtml(choice.label)}</button>`
+    : `<button type="button" class="button" data-action="answer" data-item="${escapeHtml(item.id)}" data-choice="${escapeHtml(choice.choice)}"`
+      + `${choice.text ? ' data-text="1"' : ''}>${escapeHtml(choice.label)}</button>`);
+  return `<li class="item${decided ? ' done' : ''}" id="item-${escapeHtml(item.id)}"><p>${marked ? '<strong class="marked">Marked</strong> ' : ''}`
+    + `<strong>${escapeHtml(text(item.label))}</strong>`
+    + (text(item.detail) ? ` <span class="detail">${escapeHtml(item.detail)}</span>` : '') + '</p>' + partView(item, review)
+    + (decided ? '<p class="entry-done">Answered</p>' : `<div class="choices">${choices.map(button).join('')}${writeAgainHere}</div>`)
     + (typing ? `<div class="type-answer"><label for="lineEdit">Type it</label><textarea id="lineEdit" rows="2" ${inputAttrs()}>${escapeHtml(editing.value || '')}</textarea>`
       + '<button type="button" class="button primary" data-action="save-line">Save</button>'
       + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>' : '')
@@ -2153,7 +2180,7 @@ function noteView(shell, detail, page_) {
     + `<div class="note-lines" id="noteLines">${noteLinesView(review, page_.editing)}</div>`
     + notInNoteView(review)
     + (items(review.items).length ? `<section class="items" aria-labelledby="itemsTitle"><h2 id="itemsTitle">Questions and gaps</h2>`
-      + `<ul>${items(review.items).map(item => itemView(item, page_.editing, writeAgainButtons(shell, detail))).join('')}</ul></section>` : '')
+      + `<ul>${items(review.items).map(item => itemView(item, page_.editing, writeAgainButtons(shell, detail), review)).join('')}</ul></section>` : '')
     + factsView(review, page_.editing)
     + beforeSignView(review, count)
     + (check === 'checking' ? `<p class="checking" id="lineCheck" role="status">${escapeHtml(checkWords(review, CHECKING_TEXT))}</p>` + checkWaitView(detail)
@@ -4246,7 +4273,9 @@ if (typeof module === 'object' && module.exports) {
     // D796 (1): Add a row
     ROW_EMPTY_TEXT, tableSections, addRowView,
     // B4: a correction's first version, the row an entry sits in (D805 (d)), the note's acts busy while one is out
-    FIRST_VERSION_TEXT, WITHIN_TEXT, noteBusy,
+    FIRST_VERSION_TEXT, noteBusy,
+    // D811 (2): the row item - its part beside the row it prints; an entry it answers
+    IN_ITEM_TEXT, PART_ROW_TEXT, partView,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();
