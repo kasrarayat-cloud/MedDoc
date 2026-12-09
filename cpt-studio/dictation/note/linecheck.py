@@ -87,7 +87,8 @@ LINE_ID = 'L{}'
 INSTRUCTION = 'Check each listed fixed line against the dictation and the note.'
 # BP-10 (the lead's D777; BUILD-PLAN 3.6): what a check that lists table rows adds - its rows' list, their ids, the
 # instruction naming them and one paragraph after SYSTEM. Every word reaches Fable (the clinical path: refuted before
-# merge, AGENTS.md); none of it is sent for a note without a table row
+# merge, AGENTS.md); none of it is sent for a note without a table row. The lead's D803 (2) added one sentence to the
+# paragraph (Fable's second opinion: the words at a row's edges, a row breaking its table's pattern, a finding left out)
 ROWS_TITLE = "The table rows to check, cell by cell - each line a row's id, a column's title and the words in its cell:"
 ROW_ID = 'R{}'
 ROWS_INSTRUCTION = 'Check each listed fixed line and table row against the dictation and the note.'
@@ -116,7 +117,10 @@ ROWS_PARAGRAPH = (
     "a value of another row or of the other side, or a value whose meaning depends on a word the row leaves out, such as "
     "a \"no\" or a unit? If it does, the row is wrong: quote the dictated words that show it, copied exactly - the same "
     "characters in the same order - from one line of the Dictation document (without its S label). For a row that is "
-    "not wrong give an empty quote. Give one entry for every listed row, by its id.")
+    "not wrong give an empty quote. Give one entry for every listed row, by its id. Look especially at a word at the "
+    "start or end of a row that belongs to the neighbouring row (a 'no', a side, a unit), at a row whose parts break "
+    "the pattern the other rows follow, and at words said inside a row but left out of it that hold a finding (a "
+    "measurement, a yes or no, another segment's name).")
 
 # DictationJob.error: fixed words only, one sentence per way a check ends.
 ERRORS = {

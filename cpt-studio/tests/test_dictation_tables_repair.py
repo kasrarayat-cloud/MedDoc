@@ -790,9 +790,30 @@ class ARowsDoubtQuotesHisDictationTests(SimpleTestCase):
 # new request on the clinical path and its own refutation: never a re-pin alone.
 ROW_TEXT_PINS = {'ROWS_TITLE': '2e0254914c9395ca2c08ee47ef179ce13861225d3ff89d4288ac50e2c6c178a4',
                  'ROWS_INSTRUCTION': 'a74337e12076dafc57e6886c7aa6bcb00f5f0ee4bf2d6f0264a4700b9d5072ce',
-                 'ROWS_PARAGRAPH': '31315289e41e78f380deec665efac37c1ca2f5896b98e78850f5cc876f9f0f00'}
-TABLE_CHECK_REQUEST_PINS = {'rows': '6114f3f3af3d507eb2d66ce7975bce3896fec2623c215e759d59c50482ffcaf4',
-                            'lines and rows': '6219bef01e4dcd88ada9717d2f89d6795963f8609640792c4f853ad479fc59dc'}
+                 'ROWS_PARAGRAPH': '8bc7ee4c7d1652d7e4148d70ac2c7acab932607a48908a7b8c2b5121e580d825'}
+TABLE_CHECK_REQUEST_PINS = {'rows': 'd78ced32f8dfbc95b2bc6e9d13e26a5520b9529a43a60467ef0da1934a910683',
+                            'lines and rows': '12c8d7525b066fccac9a5d0b05a8bc9733a1c743b904a80a322657c92f860de1'}
+
+
+# The lead's D803 (2) (B4): ONE sentence added to the check's row paragraph, word for word as the lead wrote it - pinned
+# here and above (ROW_TEXT_PINS' ROWS_PARAGRAPH and TABLE_CHECK_REQUEST_PINS re-keyed on it, measured)
+D803_SENTENCE = ("Look especially at a word at the start or end of a row that belongs to the neighbouring row (a 'no', a side, "
+                 "a unit), at a row whose parts break the pattern the other rows follow, and at words said inside a row but "
+                 "left out of it that hold a finding (a measurement, a yes or no, another segment's name).")
+
+
+class TheRowCheckLooksAtARowsEdgesTests(SimpleTestCase):
+    """D803 (2): the check over each row is told to look especially at a word at a row's start or end that belongs to
+    its neighbour, at a row whose parts break its table's pattern, and at words said inside a row but left out of it
+    that hold a finding - one sentence, at the end of the paragraph a check that lists rows sends, and nowhere else."""
+
+    def test_the_rows_paragraph_ends_with_the_leads_sentence_once_and_only_rows_are_told_it(self):
+        from dictation.note import linecheck
+        self.assertEqual(linecheck.ROWS_PARAGRAPH.count(D803_SENTENCE), 1)
+        self.assertTrue(linecheck.ROWS_PARAGRAPH.endswith(' ' + D803_SENTENCE))
+        self.assertTrue(linecheck.ROWS_PARAGRAPH.startswith('The note may also hold tables.'))
+        for text in (linecheck.SYSTEM, linecheck.ROWS_TITLE, linecheck.ROWS_INSTRUCTION, linecheck.INSTRUCTION):
+            self.assertNotIn('Look especially', text)
 
 
 class TheRowCheckWordsArePinnedTests(SimpleTestCase):
