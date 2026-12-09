@@ -1185,6 +1185,9 @@ class TheNonTableDraftIsFourTwosTests(SimpleTestCase):
         review = copy.deepcopy(evaluation.review())
         for line in review['lines']:
             self.assertEqual(line.pop('cells', []), [])
+        # the lead's D805 (B4): an entry inside a table row's stretch names that row - none in a note without a table
+        for entry in review['not_in_note'] + review['used_and_set_aside']:
+            self.assertEqual(entry.pop('within'), '')
         # lane B's B2: a note chosen by hand names its type and who chose it, and its Sign box names none
         self.assertEqual(review.pop('note_type'), {'title': evaluation.composition['template']['title'],
                                                    'print_title': evaluation.composition['template']['print_title'],

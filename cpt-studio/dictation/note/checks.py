@@ -12,7 +12,8 @@ order: the segments in their stored order (S1..Sn), each segment's words in orde
 keys occur there as one unbroken run (empty `words`: the whole segment). Claims follow one fixed order: first every
 source that occurs exactly once claims that occurrence; then the rest - sentences (sections in template order, items,
 sentences, sources), then the set-aside entries in order - each claims its first occurrence none of whose words is
-claimed yet, else its first occurrence (a word claimed twice).
+claimed yet, else its first occurrence (a word claimed twice). A table's cells are no part of that order (the lead's
+D805, below): they claim after it, by the anchored row rule, so a note without a table claims exactly as release 4.2.
 
 **What prints** (N3, V1-D-2: every v1 section is exact). A dictated sentence prints its words - located and "kept by
 you" - in transcript order, joined by one space; the first character upper-cased when it is a lower-case letter whose
@@ -50,6 +51,35 @@ and just after the listed ones), a cell among them named by its row and column; 
 cell. His Add a row (ADD_ROW, the lead's D796 (1)) makes a row of his own typed words at a table's end - a value of a
 row the writer never made then has its own row - and the check over each row reads it.
 
+**The row is one stretch** (the lead's D805, list-free per D807; D803 (1)): positions only - no word list, no word
+class; where a value belongs is the row check's (Fable's) and the doctor's to judge. THE CLAIM ORDER: (1) every sentence
+that is no cell and every set-aside entry, exactly as above (release 4.2's order); (2) the ANCHORS - each row's
+first-column cell, with any opener the writer put there (BP-7: no heading rows) - of every table in template order:
+each placed on a copy of its words no sentence prints and no earlier table's anchor stands on (in any segment: a row
+belongs where it was said), as the longest chain of the table's rows, in table order, whose anchors were said in spoken
+order, each ending before the next begins (ties to the earliest; a name said twice takes the copy right before its row's
+values) - a row outside that chain, or with no first cell said, places nothing; (3) the WINDOWS - a chained row's runs
+from its anchor's first word to the first word of another anchor or of any sentence (another section's, or its own
+table section's, BP-6), else the end: it depends on the anchors and the sentences alone, which is why the cells claim
+last (its edge needs every word printed outside the row), and a bad row never moves a neighbour's; (4) the CELLS - each
+source of a row's other cells claims the first copy inside its row's window that nothing claims (the segment it names
+first, then any segment of the window), else one only the writer's set-aside entries claim (N6's "used and set aside"),
+never a word a sentence, an anchor or another cell claims. So a sentence never loses a word to a cell, and a cell never
+takes a word a sentence prints. A source said only outside its window - or any source of a row the chain does not hold -
+is OUTSIDE: it claims nothing, prints nothing until he answers, is no N2 (a source said nowhere is), and its words stay
+on the list where they were said. THE RULE ON POSITIONS: a row the writer made breaks when a dictated cell of it holds an
+OUTSIDE source, or when a word another row or sentence prints now, or claimed in the draft, stands inside its stretch
+(its first printed word to its last); a word set aside or claimed by nothing there breaks nothing - it is already its
+own must-act entry. A row that breaks is ONE must-act item (STRETCH; a swap's two rows, each holding a value said in the
+other's part, one item): it names the row and the cell, quotes the dictation from its anchor to the next, says where
+each value was said (with which row, outside any row, after words the note prints elsewhere, or only where the note
+already prints it), what prints now, what Keep the row would print and what Delete the row takes out; its answers are
+Keep the row (KEEP_STRETCH: his override, tied to the row's exact line and positions - any change reopens it - its
+cells' words claimed where they were said; not offered when a word of it prints elsewhere), Type a cell (typed, never
+matched), Delete a cell (its words stay on the list where they were said) and Delete the row; no answer pre-selected.
+Typed cells, typed rows (Add a row) and a row his Keep holds are never matched; the claim is made once, before the acts,
+so an act changes only the rows it names.
+
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
 that edit); else the first set-aside entry of the writer that covers it (its reason; must-act, one by one); else a run of
@@ -76,7 +106,9 @@ What the checks cannot catch is SPEC 3.6's list as revision 5 section 9 amends i
 said outside a take (in neither the transcript nor the list); a whole run placed in the wrong section; a fact marked
 `dictated` with words that do not show it (shown beside the fact); a misfit the writer calls a fit and names no other
 template; the order of whole sentences; and in a table, a value under the wrong column or in the wrong row - a judgment
-of meaning (D568), which BUILD-PLAN 3.6's check over each row and the doctor make.
+of meaning (D568), which BUILD-PLAN 3.6's check over each row and the doctor make - since the lead's D805 a value said
+with another row is caught by position (the row is one stretch), but not one said in its own row's part under the wrong
+column, nor identical words, nor two rows the writer merged whose words lie in one row's part (D807's named gap).
 """
 import bisect
 import hashlib
@@ -201,6 +233,39 @@ TYPE_CELL = 'type_cell'
 ADD_ROW = 'add_row'
 DELETE_ROW = 'delete_item'  # Delete the row: the item's own act (validate_op's delete_item)
 ROW_CHOICE_LABELS = {KEEP_ROW: 'Keep the row', DELETE_ROW: 'Delete the row'}
+# The anchored row rule (the lead's D805, list-free per D807; D803 (1), THE ROW IS ONE STRETCH): a table row whose
+# values are not one stretch of his dictation is ONE must-act item (a swap's two rows one item), answered Keep the row
+# (KEEP_STRETCH: his override for the row's exact content, its cells' words claimed where they were said), Type (a cell,
+# never matched), Delete (a cell: its words stay on the list where they were said) or Delete the row. Fixed words only:
+# what they quote is the transcript's own words, what they name the template's titles and the row's place
+STRETCH = 'stretch'
+KEEP_STRETCH = 'keep_stretch'
+STRETCH_LABEL = "This row's values are not one stretch of your dictation."
+STRETCH_PAIR_LABEL = 'These two rows each hold a value said with the other row.'
+STRETCH_WORDS = {
+    'quote': "{place}: you dictated '{quote}'.",
+    'order': "{place}: its {column} could not be placed in the order of this table's rows.",
+    'loose': "You dictated '{quote}'.",
+    'no_anchor': '{place}: no {column} of it was found in your dictation, so it cannot be placed among the rows.',
+    'with_row': "{column} '{words}' was said with {other}.",
+    'outside': "{column} '{words}' was said outside any row.",
+    'after': "{column} '{words}' was said in this row's part of your dictation, but after words the note prints "
+             'elsewhere.',
+    'printed': "{column} '{words}' was said only where the note already prints it, in {other}.",
+    'inside': "Inside this row's part of your dictation the note prints other words: {words}.",
+    'now': "It prints now: '{row}'.",
+    'nothing': 'It prints nothing now.',
+    'keep': "Keep the row prints: '{row}'.",
+    'delete': "Delete the row takes '{row}' out of the note.",
+    'delete_nothing': 'Delete the row takes nothing out of the note.',
+}
+STRETCH_CHOICES = {'keep': 'Keep the row', 'type': 'Type {column}', 'delete': 'Delete {column}',
+                   'delete_row': 'Delete the row'}
+STRETCH_PAIR_CHOICES = {'keep': 'Keep {place}', 'type': 'Type {cell}', 'delete': 'Delete {cell}',
+                        'delete_row': 'Delete {place}'}
+UNPRINTED_ROW = '{section}, a row that prints nothing now'
+GONE_ROW = 'a row no longer in the note'
+ANCHOR_PLACINGS = 512  # the placings of one row's anchor tried at most (its sources' copies combined); past it: none
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
                 'not_checked': 'Not checked', 'answered_twice': 'Answered twice by the writer',
                 'fact_not_found': 'Not found in your dictation', 'fact_not_in_note': 'Its words are not in the note',
@@ -562,6 +627,22 @@ class Word:
     key: str
 
 
+class _Outside:
+    """D805: the mark of a table cell's source whose words ARE said (it is no N2) but that claimed nothing - not inside
+    its row's window, or its row not in the chain of anchors (see the module): it holds no position, prints nothing, and
+    breaks its row until he answers. One instance, OUTSIDE."""
+    __slots__ = ()
+
+    def __contains__(self, position) -> bool:
+        return False
+
+    def __repr__(self) -> str:
+        return 'OUTSIDE'
+
+
+OUTSIDE = _Outside()
+
+
 class Transcript:
     """The confirmed transcript's segments@1, read from TranscriptVersion.segments: a list of rows, each with `label`
     ("S1"...) and `text` (no line break); anything else is Unreadable('transcript')."""
@@ -615,6 +696,23 @@ def occurrences(transcript: Transcript, source) -> list:
     return [tuple(words[start + offset].position for offset in range(size))
             for start in range(len(words) - size + 1)
             if all(words[start + offset].key == keys[offset] for offset in range(size))]
+
+
+def said_anywhere(transcript: Transcript, source) -> list:
+    """D805: every run of ``source``'s word keys in the whole transcript - the segment it names first, then every other
+    segment's, each in transcript order - as the anchored row rule locates a table's cells and anchors by position (a
+    cell, or an anchor, belongs where its row was said, whatever segment the writer named); a source naming no words is
+    its own segment's whole run, as `occurrences`."""
+    named = occurrences(transcript, source)
+    wanted = source.get('words')
+    if not isinstance(wanted, str) or not wanted.strip():
+        return named
+    keys = [word_key(token) for token in wanted.split()]
+    size = len(keys)
+    others = [tuple(words[start + offset].position for offset in range(size))
+              for words in transcript.segment_words for start in range(len(words) - size + 1)
+              if all(words[start + offset].key == keys[offset] for offset in range(size))]
+    return named + [run for run in others if run not in named]
 
 
 def _ranked(found: list, ranks) -> tuple | None:
@@ -708,6 +806,13 @@ class Evaluation:
         self.row_number = {}  # each printed row's place in its table, by its item's id (_where: "row 2")
         self.table_rows = []  # BP-10: each printed table row ({id: its item's, text: its one line, section}), as checked
         self.kept_rows = {}  # BP-10: his Keep the row acts, by (row, its exact text, the check whose finding he kept)
+        # D805, the anchored row rule: set by the claim - each chained row's window [its anchor's first word, the cut)
+        # and its part [its anchor, the next anchor), where a row outside the chain was said, the positions that cut a
+        # window, each word's claiming sentences in the draft, each row's cells as the writer gave them; by the acts -
+        # his Keep the row of a row, (the row line it printed, the positions it printed); and by _derive - each row the
+        # rule breaks now (_stretches)
+        self.windows, self.territories, self.loose, self.cut = {}, {}, {}, frozenset()
+        self.claimed_ids, self.row_cells, self.kept_stretches, self.stretches = {}, {}, {}, {}
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -798,6 +903,8 @@ class Evaluation:
         for key in self.template.section_keys:
             for item in self.sections[key]:
                 for sentence in item.sentences:
+                    if sentence.column:  # D805: a table's cells claim by the anchored row rule, after all of these
+                        continue
                     for index, source in enumerate(sentence.raw_sources):
                         order.append(('s', sentence, index, source))
         for entry in self.answer['set_aside']:
@@ -818,13 +925,17 @@ class Evaluation:
             for position in chosen[number]:
                 claims[position].append(order[number][0])
         set_aside_runs = {}
+        claimed_ids = defaultdict(set)  # D805 (d): the sentences claiming each word in the draft
         for number, (kind, owner, index, _) in enumerate(order):
             if kind == 's':
                 owner.sources[index] = chosen[number]
                 if chosen[number] is not None:
                     owner.positions.update(chosen[number])
+                    for position in chosen[number]:
+                        claimed_ids[position].add(owner.id)
             else:
                 set_aside_runs[owner['id']] = chosen[number]
+        self._claim_rows(claims, claimed_ids)
         self.claims = {p: owners for p, owners in claims.items() if owners}
         self.claimed_by_sentence = {p for p, owners in self.claims.items() if 's' in owners}
         taken = set()  # entries are disjoint: a word two set-aside entries name belongs to the first
@@ -855,6 +966,156 @@ class Evaluation:
                     self.entries.append(made)
                     self.entry_by_key[made.key] = made
                     run = []
+
+    def _claim_rows(self, claims, claimed_ids):
+        """D805 (the lead's, list-free per D807; D803 (1)): the anchored row rule's claim, made after every sentence that
+        is no cell and every set-aside entry claimed (_claim), so that a window's edge knows what prints outside its row:
+        (a) the anchors - each row's first-column cell - of every table, in template order, the longest chain of its rows
+        said in spoken order (_anchor_chain); (b) each chained row's window, from its anchor's first word to the first
+        word of another anchor or of a sentence, else the end; (c) each row's other cells, each source the first copy
+        inside its row's window that nothing claims, else one only the writer's set-aside claims - never a word a
+        sentence, an anchor or another cell claims; a source said elsewhere only, or every source of a row outside the
+        chain, is OUTSIDE. Positions only; see the module."""
+        self.claimed_ids = claimed_ids
+        tables = [section for section in self.template.sections if section['shape'] == TABLE]
+        if not tables:
+            return
+        size = len(self.transcript.words)
+        printed = {position for position, kinds in claims.items() if 's' in kinds}  # what the sentences print
+        blocked, anchors, parts_of = set(printed), {}, {}
+        for section in tables:
+            first = section['columns'][0][0]
+            rows = [item for item in self.sections[section['key']] if item.row]
+            placings, values = {}, {}
+            for item in rows:
+                self.row_cells[item.id] = frozenset(sentence.id for sentence in item.sentences)
+                parts_of[item.id] = [(sentence, index, source) for sentence in item.sentences
+                                     if sentence.column == first for index, source in enumerate(sentence.raw_sources)]
+                values[item.id] = [source for sentence in item.sentences if sentence.column != first
+                                   for source in sentence.raw_sources]
+                placings[item.id] = self._anchor_placings(parts_of[item.id], blocked)
+            chain = self._anchor_chain([item.id for item in rows], placings, values, blocked, size)
+            for item_id, placing in chain.items():
+                anchors[item_id] = placing
+                blocked.update(placing[2])
+            for item in rows:
+                if item.id not in chain and placings[item.id]:
+                    self.loose[item.id] = placings[item.id][0]
+        for item_id, placing in anchors.items():
+            for number, run in placing[3].items():
+                sentence, index, _ = parts_of[item_id][number]
+                self._claim_run(sentence, index, run, claims, claimed_ids)
+        anchor_of = {position: item_id for item_id, placing in anchors.items() for position in placing[2]}
+        self.cut = frozenset(printed | set(anchor_of))
+        starts = sorted(placing[0] for placing in anchors.values())
+
+        def cut_after(end, item_id):
+            return next((position for position in range(end, size)
+                         if position in printed or anchor_of.get(position, item_id) != item_id), size)
+        for item_id, placing in anchors.items():
+            self.windows[item_id] = (placing[0], cut_after(placing[1], item_id))
+            self.territories[item_id] = (placing[0], next((start for start in starts if start >= placing[1]), size))
+        self.loose = {item_id: (placing[0], cut_after(placing[1], item_id)) for item_id, placing in self.loose.items()}
+        for section in tables:
+            for item in (item for item in self.sections[section['key']] if item.row):
+                window = self.windows.get(item.id)
+                for sentence in item.sentences:
+                    for index, source in enumerate(sentence.raw_sources):
+                        if sentence.sources[index] is not None:
+                            continue  # its anchor's, claimed above
+                        found = said_anywhere(self.transcript, source)
+                        if not found:
+                            continue  # N2: its words are said nowhere
+                        inside = [run for run in found if window is not None and window[0] <= run[0]
+                                  and run[-1] < window[1]] if sentence.column != section['columns'][0][0] else []
+                        run = next((run for run in inside if not any(claims.get(p) for p in run)), None) or next(
+                            (run for run in inside if not any('s' in claims.get(p, ()) for p in run)), None)
+                        if run is None:
+                            sentence.sources[index] = OUTSIDE
+                        else:
+                            self._claim_run(sentence, index, run, claims, claimed_ids)
+
+    def _claim_run(self, sentence, index, run, claims, claimed_ids):
+        sentence.sources[index] = run
+        sentence.positions.update(run)
+        for position in run:
+            claims[position].append('s')
+            claimed_ids[position].add(sentence.id)
+
+    def _anchor_placings(self, parts, blocked) -> list:
+        """D805 (a): where a row's anchor - its first-column cell's sources, ``parts`` - can stand: one copy of each part
+        that has a copy none of whose words ``blocked`` holds (a sentence prints it, an earlier table's anchor stands
+        there), the copies apart; each placing (start, end, positions, {part: run}), in transcript order. A part whose
+        words are not said is N2's, and one whose every copy is blocked is no part of a placing; none at all, or more than
+        ANCHOR_PLACINGS, and the row is placed nowhere."""
+        free = []
+        for number, (_, _, source) in enumerate(parts):
+            runs = [run for run in said_anywhere(self.transcript, source) if not blocked.intersection(run)]
+            if runs:
+                free.append((number, runs))
+        if not free:
+            return []
+        placings = [{}]
+        for number, runs in free:
+            grown = []
+            for placing in placings:
+                taken = {position for run in placing.values() for position in run}
+                for run in runs:
+                    if not taken.intersection(run):
+                        made = dict(placing)
+                        made[number] = run
+                        grown.append(made)
+            placings = grown
+            if len(placings) > ANCHOR_PLACINGS:
+                return []
+        out = []
+        for placing in placings:
+            positions = tuple(sorted(position for run in placing.values() for position in run))
+            out.append((positions[0], positions[-1] + 1, positions, placing))
+        return sorted(out, key=lambda each: (each[0], each[1], each[2]))
+
+    def _anchor_chain(self, rows, placings, values, blocked, size) -> dict:
+        """D805 (a), as the reference program's anchored window chains them: the longest chain of ``rows`` (ids, in table
+        order) whose anchors stand in spoken order, each placing ending before the next begins - ties to the earliest (the
+        chain whose last anchor starts first; then the first found) - then, for a name said twice, each chained row's copy
+        right before its values: the placing between its neighbours' that leaves the fewest of its ``values`` (its other
+        cells' sources) unfound between it and the next anchor, then the nearest. {row id: placing}."""
+        held = [row for row in rows if placings[row]]
+        best = {}
+        for at, row in enumerate(held):
+            for number, placing in enumerate(placings[row]):
+                top = (1, None)
+                for earlier in held[:at]:
+                    for other, before in enumerate(placings[earlier]):
+                        if before[1] <= placing[0] and best[(earlier, other)][0] + 1 > top[0]:
+                            top = (best[(earlier, other)][0] + 1, (earlier, other))
+                best[(row, number)] = top
+        if not best:
+            return {}
+        chosen = {}
+        node = max(best, key=lambda key: (best[key][0], -placings[key[0]][key[1]][0]))
+        while node:
+            chosen[node[0]] = node[1]
+            node = best[node][1]
+        order = [row for row in held if row in chosen]
+        for at, row in enumerate(order):
+            low = placings[order[at - 1]][chosen[order[at - 1]]][1] if at else 0
+            high = placings[order[at + 1]][chosen[order[at + 1]]][0] if at + 1 < len(order) else size
+
+            def cost(number, row=row, high=high):
+                placing = placings[row][number]
+                missing, reach = 0, placing[0]
+                for source in values[row]:
+                    hit = next((run for run in sorted(said_anywhere(self.transcript, source)) if run[0] >= placing[1]
+                                and run[-1] < high and not blocked.intersection(run)), None)
+                    if hit is None:
+                        missing += 1
+                    else:
+                        reach = max(reach, hit[0])
+                return missing, reach - placing[0], placing[0]
+            options = [number for number, placing in enumerate(placings[row]) if low <= placing[0] and placing[1] <= high]
+            chosen[row] = min(options, key=cost)
+        return {row: placings[row][chosen[row]] for row in order}
 
     def _one_cell_a_column(self):
         """D792 (2), the lead's, after B1's second refutation: the cells the writer gave one column of a row print as ONE
@@ -1026,6 +1287,18 @@ class Evaluation:
                                               column=cell['column']))
             section_items = self.sections[section['key']]
             section_items.insert(max((at + 1 for at, item in enumerate(section_items) if item.row), default=0), row)
+        elif kind == KEEP_STRETCH:  # D805 (e): his Keep the row - its cells' words claimed where they were said
+            found = self.find_item(op.get('row'))
+            if found is None or not found[2].row:
+                raise Unreadable('replay')
+            copies = self._said_copies(found[2])
+            if any(copy is None for _, _, copy, _ in copies):
+                raise Unreadable('replay')  # validate_op offers it only when each has its copy
+            for sentence, _, copy, new in copies:
+                if new:
+                    sentence.positions.update(copy)
+            positions = set().union(*(s.positions for s in found[2].sentences if s.kind == DICTATED))
+            self.kept_stretches[found[2].id] = (op.get('text'), frozenset(positions))
         elif kind == REMOVE_LINE:
             # Remove it: the one-click answer that made the line is taken back - its question is asked again, or its
             # section's gap is open again - and nothing else changes
@@ -1403,6 +1676,11 @@ class Evaluation:
                 group = []
             if position is not None:
                 group.append(position)
+        self.stretches = self._stretches()
+        for rows_ in self._stretch_groups():  # D805 (e): one item a row that breaks, a swap's two rows one item
+            opened.append({'id': f"{STRETCH}:{'+'.join(rows_)}", 'kind': STRETCH, 'rows': list(rows_),
+                           'sentences': [sentence.id for row in rows_ for sentence in self.stretches[row]['item'].sentences
+                                         if sentence.kind == DICTATED]})
         for section in template.sections:
             key = section['key']
             if section['required'] and not self.section_printed[key] and \
@@ -1634,11 +1912,13 @@ class Evaluation:
                              **({'columns': [{'key': key, 'title': title} for key, title in section['columns']]}
                                 if section['shape'] == TABLE else {})})
         not_in_note = []
+        inside = self._inside_rows(numbering)  # D805 (d): an entry inside a row's stretch names that row
         for listed in self.list_entries:
             entry = listed['entry']
             listed_id = f"{listed['key'][0]}:{listed['key'][1]}"
             shown = {'id': listed_id, 'start': listed['key'][0], 'end': listed['key'][1],
-                     'positions': list(listed['positions']), 'words': self.words_of(listed['positions'])}
+                     'positions': list(listed['positions']), 'words': self.words_of(listed['positions']),
+                     'within': next((inside[p] for p in listed['positions'] if p in inside), '')}
             if entry is None:  # words his own edit took out: decided by that edit
                 shown.update({'kind': listed['kind'], 'reason': listed['kind'],
                               'reason_label': REASON_LABELS[listed['kind']], 'decided': True,
@@ -1649,7 +1929,7 @@ class Evaluation:
             not_in_note.append(shown)
         used_only = [self._entry_shown(entry, location) | {'id': entry.id, 'start': entry.key[0], 'end': entry.key[1],
                                                            'positions': list(entry.used),
-                                                           'words': self.words_of(entry.used)}
+                                                           'words': self.words_of(entry.used), 'within': ''}
                      for entry in self.entries if entry.used and not entry.listed and entry.decision is None]
         facts = []
         for slot in self.slots:
@@ -1737,6 +2017,212 @@ class Evaluation:
                                       for cell in block['cells']]
             lines.append(shown)
         return lines
+
+    # --- D805, the anchored row rule after the acts
+    def _row_line(self, section, item, extra=None) -> str:
+        """The row's one line (BP-11: note_document.printed_row, as _compose prints it) from its cells as they print now;
+        with ``extra`` ({sentence id: positions}), as they would print with those words claimed too."""
+        parts = []
+        for sentence in item.sentences:
+            if sentence.kind == DICTATED:
+                positions = sentence.positions | set((extra or {}).get(sentence.id, ()))
+                text = print_cell(self.transcript.words[p].text for p in sorted(positions))
+            else:
+                text = sentence.text
+            if text:
+                parts.append({'column': sentence.column, 'text': text})
+        columns = section['columns']
+        cells = note_document.row_cells([column for column, _ in columns], parts)
+        return note_document.printed_row(zip((title for _, title in columns), cells))
+
+    def _said_copies(self, item) -> list:
+        """D805 (c), (e): for each source of ``item``'s dictated cells that claimed nothing (OUTSIDE), in the row's order,
+        (sentence, index, copy, new): where its words were said - the copy that cell prints already (``new`` False: a Keep
+        made before), else the first copy no sentence prints now, preferring one the draft claimed for nothing and his
+        edits took nothing out of, then one they took nothing out of - each copy one source's; ``copy`` None when every
+        copy prints elsewhere. What his Keep the row claims, and what the item says of each."""
+        printed_by = self.printed_map()
+        taken = set().union(*self.removed.values())
+        pending, out = set(), []
+        for sentence in item.sentences:
+            if sentence.kind != DICTATED:
+                continue
+            for index, run in enumerate(sentence.sources):
+                if run is not OUTSIDE:
+                    continue
+                found = said_anywhere(self.transcript, sentence.raw_sources[index])
+                mine = next((each for each in found if all(sentence.id in printed_by.get(p, ()) for p in each)), None)
+                if mine is not None:
+                    out.append((sentence, index, mine, False))
+                    continue
+                free = [each for each in found if not any(printed_by.get(p) or p in pending for p in each)]
+                copy = next((each for each in free if not any(p in taken or self.claims.get(p) for p in each)), None) \
+                    or next((each for each in free if not taken.intersection(each)), None) or (free[0] if free else None)
+                if copy is not None:
+                    pending.update(copy)
+                out.append((sentence, index, copy, copy is not None))
+        return out
+
+    def _stretches(self) -> dict:
+        """D805 (d): each table row the anchored row rule breaks now, by its id - a row the writer made whose dictated
+        cells hold a source that claimed nothing (OUTSIDE: said outside its window, or its row outside the chain), or
+        whose stretch (its first printed word to its last) holds a word another sentence prints now or claimed in the
+        draft; never a row he added, a row of typed cells only, nor a row his Keep the row holds as it now reads (its line
+        and its positions). A set-aside or unclaimed word inside a stretch breaks nothing: it is its own entry."""
+        out = {}
+        for section in self.template.sections:
+            if section['shape'] != TABLE:
+                continue
+            for item in self.sections[section['key']]:
+                if not item.row or item.origin != 'writer':
+                    continue
+                cells = [sentence for sentence in item.sentences if sentence.kind == DICTATED]
+                outside = [sentence for sentence in cells if any(run is OUTSIDE for run in sentence.sources)]
+                positions = set().union(*(sentence.positions for sentence in cells))
+                own = self.row_cells.get(item.id, frozenset()) | {sentence.id for sentence in item.sentences}
+                inside = [position for position in range(min(positions), max(positions) + 1) if position not in positions
+                          and (set(self.printed.get(position, ())) - own or self.claimed_ids.get(position, set()) - own)
+                          ] if positions else []
+                if not outside and not inside:
+                    continue
+                line = self._row_line(section, item)
+                if self.kept_stretches.get(item.id) == (line, frozenset(positions)):
+                    continue
+                copies = self._said_copies(item)
+                keep = None
+                if all(copy is not None for _, _, copy, _ in copies):
+                    extra = defaultdict(set)
+                    for sentence, _, copy, new in copies:
+                        if new:
+                            extra[sentence.id].update(copy)
+                    keep = self._row_line(section, item, extra)
+                out[item.id] = {'section': section, 'item': item, 'outside': outside, 'inside': inside,
+                                'copies': copies, 'line': line, 'keep': keep}
+        return out
+
+    def _inside_rows(self, numbering) -> dict:
+        """D805 (d): each word on the list (printed by nothing) inside a table row's stretch - between the first and the
+        last word its dictated cells print - with that row's place: the list entry holding it names the row it sits in
+        (`within`, positions only; '' for every entry of a note without a table)."""
+        out = {}
+        for section in self.template.sections:
+            if section['shape'] != TABLE:
+                continue
+            for item in self.sections[section['key']]:
+                positions = set().union(*(s.positions for s in item.sentences if s.kind == DICTATED)) if item.row else ()
+                if len(positions) < 2:
+                    continue
+                place = self._row_place(item.id, numbering)
+                for position in range(min(positions) + 1, max(positions)):
+                    if position not in positions and position not in self.printed:
+                        out.setdefault(position, place)
+        return out
+
+    def _home(self, copy):
+        """The chained row whose part of the dictation (its anchor to the next anchor) holds ``copy``'s first word."""
+        return next((item_id for item_id, (start, end) in self.territories.items() if start <= copy[0] < end), None)
+
+    def _stretch_groups(self) -> list:
+        """D805 (e): the rows that break, one item each, a swap's two - each holding a value said in the other's part -
+        one item; in the note's order."""
+        homes = {row: {self._home(copy) for _, _, copy, _ in state['copies'] if copy is not None}
+                 for row, state in self.stretches.items()}
+        groups, done = [], set()
+        for row in self.stretches:
+            if row in done:
+                continue
+            partner = next((other for other in self.stretches if other not in done and other != row
+                            and other in homes[row] and row in homes[other]), None)
+            groups.append((row, partner) if partner else (row,))
+            done.update(groups[-1])
+        return groups
+
+    def _row_place(self, item_id, numbering) -> str:
+        found = self.find_item(item_id)
+        if found is None:
+            return GONE_ROW
+        if item_id in self.row_number:
+            return self._where(found[0], item_id, numbering)
+        return UNPRINTED_ROW.format(section=self.template.section[found[0]]['title'])
+
+    def _printer_place(self, positions, numbering) -> str:
+        """Where the note prints the first of ``positions`` now: a cell by its row and column, a sentence by its item."""
+        holder = next((sentence_id for position in positions for sentence_id in self.printed.get(position, ())), None)
+        found = self.find_sentence(holder) if holder else None
+        if found is None:
+            return ''
+        if found[0].row:
+            return self._cell_where(found[0], found[2], numbering)
+        return self._where(found[0].section, found[0].id, numbering)
+
+    def _stretch_row(self, row_id, pair, numbering) -> tuple:
+        """The words and the choices of one row of a D805 item: the row named, the dictation quoted from its anchor to the
+        next, where each cell's words were said, what prints now, what Keep the row prints, what Delete the row takes
+        out; then Keep the row (only when every word it claims is free), Type and Delete each broken cell, Delete the
+        row - no answer pre-selected."""
+        state = self.stretches[row_id]
+        section, item = state['section'], state['item']
+        titles = dict(section['columns'])
+        place = self._row_place(row_id, numbering)
+        words = self.transcript.words
+
+        def quoted(span):
+            return ' '.join(words[p].text for p in range(*span))
+        said = []
+        if row_id in self.windows:
+            said.append(STRETCH_WORDS['quote'].format(place=place, quote=quoted(self.windows[row_id])))
+        elif row_id in self.loose:
+            said.append(STRETCH_WORDS['order'].format(place=place, column=titles[section['columns'][0][0]]))
+            said.append(STRETCH_WORDS['loose'].format(quote=quoted(self.loose[row_id])))
+        else:
+            said.append(STRETCH_WORDS['no_anchor'].format(place=place, column=titles[section['columns'][0][0]]))
+        for sentence, index, copy, _ in state['copies']:
+            column = titles.get(sentence.column, '')
+            if copy is None:
+                found = said_anywhere(self.transcript, sentence.raw_sources[index])
+                said.append(STRETCH_WORDS['printed'].format(column=column, words=self.words_of(found[0]),
+                                                            other=self._printer_place(found[0], numbering)))
+                continue
+            home = self._home(copy)
+            if home == row_id:
+                said.append(STRETCH_WORDS['after'].format(column=column, words=self.words_of(copy)))
+            elif home is not None:
+                said.append(STRETCH_WORDS['with_row'].format(column=column, words=self.words_of(copy),
+                                                             other=self._row_place(home, numbering)))
+            else:
+                said.append(STRETCH_WORDS['outside'].format(column=column, words=self.words_of(copy)))
+        if state['inside']:
+            runs, run = [], [state['inside'][0]]
+            for position in state['inside'][1:]:
+                if position == run[-1] + 1:
+                    run.append(position)
+                else:
+                    runs.append(run)
+                    run = [position]
+            runs.append(run)
+            said.append(STRETCH_WORDS['inside'].format(words=', '.join(f"'{self.words_of(each)}'" for each in runs)))
+        said.append(STRETCH_WORDS['now'].format(row=state['line']) if state['line'] else STRETCH_WORDS['nothing'])
+        if state['keep'] is not None:
+            said.append(STRETCH_WORDS['keep'].format(row=state['keep']))
+        said.append(STRETCH_WORDS['delete'].format(row=state['line']) if state['line']
+                    else STRETCH_WORDS['delete_nothing'])
+        labels = STRETCH_PAIR_CHOICES if pair else STRETCH_CHOICES
+        choices = []
+        if state['keep'] is not None:
+            choices.append({'choice': f'{KEEP_STRETCH}:{row_id}', 'label': labels['keep'].format(place=place),
+                            'text': '', 'op': {'op': KEEP_STRETCH, 'row': row_id, 'text': state['keep']}})
+        for sentence in state['outside']:
+            column = titles.get(sentence.column, '')
+            cell = self._cell_where(item, sentence, numbering) if pair else ''
+            op = ({'op': 'edit', 'sentence': sentence.id} if self.sentence_text(sentence)
+                  else {'op': TYPE_CELL, 'item': row_id, 'column': sentence.column})
+            choices.append({'choice': f'type:{sentence.id}', 'label': labels['type'].format(column=column, cell=cell),
+                            'text': 'text', 'op': op})
+            choices.append({'choice': f'delete:{sentence.id}', 'label': labels['delete'].format(column=column, cell=cell),
+                            'text': '', 'op': {'op': 'delete', 'sentence': sentence.id}})
+        choices.append({'choice': f'delete_item:{row_id}', 'label': labels['delete_row'].format(place=place), 'text': '',
+                        'op': {'op': 'delete_item', 'item': row_id}})
+        return said, choices
 
     def _cell_where(self, item, sentence, numbering) -> str:
         """Where a cell prints (CELL-3): its row's place and its column's title, as _where names a cell; its section's and
@@ -1860,6 +2346,18 @@ class Evaluation:
                     choice(KEEP_ROW, ROW_CHOICE_LABELS[KEEP_ROW], {'op': KEEP_ROW, 'row': opened['row'],
                                                                    'text': opened['text'], 'check': opened['check']}),
                     choice(DELETE_ROW, ROW_CHOICE_LABELS[DELETE_ROW], {'op': 'delete_item', 'item': opened['row']})]
+            elif kind == STRETCH:
+                # D805 (e): the anchored row rule's item - a row whose values are not one stretch of his dictation, or a
+                # swap's two rows - each row named, quoted, its cells' words placed, what prints said, and its answers
+                pair = len(opened['rows']) > 1
+                shown['label'] = STRETCH_PAIR_LABEL if pair else STRETCH_LABEL
+                shown['sentences'] = list(opened['sentences'])
+                said = []
+                for row_id in opened['rows']:
+                    words, choices = self._stretch_row(row_id, pair, numbering)
+                    said += words
+                    shown['choices'] += choices
+                shown['detail'] = ' '.join(said)
             elif kind == 'typed_field':
                 shown['label'] = f"{FIELD_LABELS.get(opened['field'], opened['field'])}: " \
                                  f"{FIELD_REASONS.get(opened['reason'], 'cannot be used')}"
@@ -2182,6 +2680,18 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         if not cells:
             raise OpRefused('text')
         return 'edit', {'op': ADD_ROW, 'section': section['key'], 'cells': cells}
+    if kind == KEEP_STRETCH:
+        # D805 (e): a broken row's Keep the row - his override for the row as it then prints (the line the item said Keep
+        # prints), its cells' words claimed where they were said; offered only when each such word is free. Like Keep the
+        # row of the check (BP-10), never refused for a held cell: it takes no word out of any sentence - it only claims
+        # words no sentence prints, and every entry is read again from the note it leaves
+        _exact(raw, ('op', 'row', 'text'))
+        state = evaluation.stretches.get(raw['row']) if isinstance(raw['row'], str) else None
+        if state is None:
+            raise OpRefused('missing')
+        if state['keep'] is None or raw['text'] != state['keep']:
+            raise OpRefused('choice')
+        return 'edit', {'op': KEEP_STRETCH, 'row': state['item'].id, 'text': state['keep']}
     if kind == KEEP_ROW:
         # BP-10: a row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line);
         # Delete the row is delete_item, and his Edit and Delete of a cell are a sentence's

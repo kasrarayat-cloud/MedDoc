@@ -213,16 +213,17 @@ class TheTablePrintsTests(TablePartitionMixin, TableCase):
         after = session.do({'op': 'fact', 'fact': 'reflux_times', 'item': '', 'answer': 'not_applicable'})
         self.assertEqual(ns.texts_of(after, 'superficial'), [ROW_1, ROW_2, SAID_THERE, 'Reflux times: not applicable.'])
 
-    def test_rows_claim_before_their_sections_sentences_as_stored(self):
-        """The claim order unchanged in form: sections in template order, then items as stored - a table's rows
-        first."""
+    def test_a_sections_sentences_claim_before_its_rows(self):
+        """The claim order (the lead's D805, B4 - moved from "rows first"): every sentence that is no cell, and every
+        set-aside entry, claim first, as release 4.2 claims them; then the anchors; then the cells - so the section's
+        sentence takes the first "vein" and the row's anchor the one left."""
         raw = tables.table_answer(
             sections=[{'section': 'superficial', 'items': [{'sentences': [tables.sentence('S1', 'vein')]}]}],
             facts=[], set_aside=[], tables=with_tables(superficial=[row(tables.cell('vein', 'S1', 'vein'))]))
         evaluation = tables.TableSession(raw, ['vein vein']).evaluation()
-        self.assertEqual(cell_of(evaluation, 'superficial', 1, 'vein').positions, {0})
+        self.assertEqual(cell_of(evaluation, 'superficial', 1, 'vein').positions, {1})
         said = next(item for item in evaluation.sections['superficial'] if not item.row).sentences[0]
-        self.assertEqual(said.positions, {1})
+        self.assertEqual(said.positions, {0})
 
 
 # --- the census: every word printed or listed exactly once, over table drafts (N6, N17; DS-23's census) ---------------
@@ -322,7 +323,11 @@ class EachGuardHoldsEachCellTests(TablePartitionMixin, TableCase):
         self.assertNotIn(f'n15:{cell.id}', {item['id'] for item in evaluation.open})
         self.assertPartition(evaluation)
 
-    def test_n6_a_vein_name_used_for_two_rows_is_used_twice_and_named_by_its_row_and_column(self):
+    def test_n6_a_vein_name_used_for_two_rows_cannot_place_the_second_row(self):
+        """A vein name said once, given to two rows: release 4.2's claim printed it twice (N6, "used twice"). Moved to
+        the lead's D805 (B4): the second row's anchor would stand on the first's words, so the chain cannot hold it - it
+        breaks, printing nothing, its words named where they were said (its name where the first row prints it: Keep the
+        row not offered); no word prints twice, and his typed cells answer it."""
         texts = ['Great saphenous vein at the junction six millimeters mid thigh five millimeters.']
         raw = tables.table_answer(
             sections=[], facts=[], set_aside=[], tables=with_tables(superficial=[
@@ -333,21 +338,20 @@ class EachGuardHoldsEachCellTests(TablePartitionMixin, TableCase):
                     tables.cell('diameter', 'S1', 'five millimeters.'))]))
         session = tables.TableSession(raw, texts)
         evaluation = session.evaluation()
-        first, second = cell_of(evaluation, 'superficial', 1, 'vein'), cell_of(evaluation, 'superficial', 2, 'vein')
-        used = [item for item in evaluation.open if item['kind'] == 'used_twice']
-        self.assertEqual(used, [{'id': 'n6:0:3', 'kind': 'used_twice', 'start': 0, 'end': 3,
-                                 'sentences': [first.id, second.id]}])
+        second = evaluation.sections['superficial'][1]
+        self.assertEqual([item for item in evaluation.open if item['kind'] == 'used_twice'], [])
         self.assertPartition(evaluation)
-        item = next(shown for shown in evaluation.review()['items'] if shown['kind'] == 'used_twice')
-        self.assertEqual(item['label'], 'Used twice: Great saphenous vein')
-        self.assertEqual([choice['label'] for choice in item['choices']],
-                         ['Keep it in Superficial veins, row 1, Vein and segment',
-                          'Keep it in Superficial veins, row 2, Vein and segment'])
-        after = session.do(item['choices'][0]['op'])
+        item = next(shown for shown in evaluation.review()['items'] if shown['kind'] == checks.STRETCH)
+        self.assertEqual(item['id'], f'stretch:{second.id}')
+        self.assertIn("Vein and segment 'Great saphenous vein' was said only where the note already prints it, in "
+                      'Superficial veins, row 1, Vein and segment.', item['detail'])
+        self.assertNotIn(checks.KEEP_STRETCH, [choice['op']['op'] for choice in item['choices']])
+        session.do({'op': 'type_cell', 'item': second.id, 'column': 'vein', 'text': 'mid thigh'})
+        after = session.do({'op': 'type_cell', 'item': second.id, 'column': 'diameter', 'text': 'five millimeters.'})
         self.assertEqual(ns.texts_of(after, 'superficial'), [
             'Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters',
             'Vein and segment: mid thigh; Diameter: five millimeters.'])
-        self.assertNotIn('used_twice', ns.open_kinds(after))
+        self.assertNotIn(checks.STRETCH, ns.open_kinds(after))
         self.assertPartition(after)
 
     def test_n11_a_cell_the_note_cannot_print_and_a_column_title_it_cannot_print_must_be_acted_on(self):

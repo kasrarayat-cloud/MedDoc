@@ -249,11 +249,17 @@ BY_HAND_ASIDE_SHA256 = '7647e713214882129f4ce1b66a94943f79644a8e6a7aae44f9a1157d
 def review_rest_sha256(payload) -> str:
     """The sha256 of a review payload's canonical JSON less its ids (dictation, draft, and since the lead's D800 (2) the
     revision of the draft's log) and lane B's B2 keys (note_type, and the Sign box's note_type and printed_as): what a
-    dictation chosen by hand draws, which B2 leaves exactly as it was."""
+    dictation chosen by hand draws, which B2 leaves exactly as it was - and less the lead's D805 key of each list entry,
+    `within` (the table row it sits inside), only where it is '' as in every note without a table: a value there moves
+    the digest."""
     rest = {key: value for key, value in payload.items() if key not in ('dictation', 'draft', 'revision', 'note_type')}
     if isinstance(rest.get('sign_box'), dict):
         rest['sign_box'] = {key: value for key, value in rest['sign_box'].items()
                             if key not in ('note_type', 'printed_as')}
+    for listed in ('not_in_note', 'used_and_set_aside'):
+        if isinstance(rest.get(listed), list):
+            rest[listed] = [{key: value for key, value in entry.items() if (key, value) != ('within', '')}
+                            if isinstance(entry, dict) else entry for entry in rest[listed]]
     return hashlib.sha256(json.dumps(rest, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
                           .encode('utf-8')).hexdigest()
 

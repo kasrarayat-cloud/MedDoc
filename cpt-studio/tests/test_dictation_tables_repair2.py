@@ -201,8 +201,9 @@ class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
 
     def test_acts_3_d2_a_run_holding_two_rows_values_is_typed_into_both_cells(self):
         """ACTS-3 (D2): 'no reflux above knee' (row 1's reflux, then row 2's vein) left out as one run of one segment.
-        Its Put it back offers 4.2's two places; his Leave it out, then Type it in row 1's empty Reflux and row 2's
-        empty Vein cell, give both rows exactly as dictated."""
+        D805 (moved): row 2 then has no first cell of the dictation, so it cannot be placed - it breaks, printing nothing;
+        his Type it in its empty Vein and Keep the row (its words claimed where said) place it; the run's Put it back
+        offers 4.2's two places; his Leave it out, then Type it in row 1's empty Reflux, give both rows as dictated."""
         texts = ONE[:2] + ('Great saphenous vein at the junction seven millimeters no reflux above knee four millimeters '
                            'reflux of three seconds.',) + ONE[4:]
         raw = duplex_answer(texts, ONE_SECTIONS, [
@@ -212,13 +213,18 @@ class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
               cell('reflux', 'S4', 'with reflux.')]])
         raw['sections'][2]['items'][0]['sentences'][0] = sentence('S5', texts[4])
         work = session(raw, texts)
-        evaluation = work.evaluation()
-        self.assertEqual(offers_of(evaluation, 25, 29), [cells_of(evaluation, 1, 'diameter')[0].id,
-                                                          cells_of(evaluation, 2, 'diameter')[0].id])
-        work.do({'op': 'decide', 'start': 25, 'end': 29, 'choice': 'leave_out'})
         row_1, row_2 = rows(work.evaluation())
-        work.do(type_it(row_1, 'reflux', 'no reflux'))
-        after = work.do(type_it(row_2, 'vein', 'above knee'))
+        self.assertIn(row_2.id, stretched(work.evaluation()))
+        typed = work.do(type_it(row_2, 'vein', 'above knee'))
+        keep = next(choice['op'] for item in typed.review()['items'] if item['kind'] == checks.STRETCH
+                    for choice in item['choices'] if choice['op']['op'] == checks.KEEP_STRETCH)
+        evaluation = work.do(keep)
+        self.assertNotIn(row_2.id, stretched(evaluation))
+        # the run left on the list (its entry keyed as the claim made it, 25-35; Keep the row printed 29-34)
+        self.assertEqual(offers_of(evaluation, 25, 35), [cells_of(evaluation, 1, 'diameter')[0].id,
+                                                          cells_of(evaluation, 2, 'diameter')[0].id])
+        work.do({'op': 'decide', 'start': 25, 'end': 35, 'choice': 'leave_out'})
+        after = work.do(type_it(row_1, 'reflux', 'no reflux'))
         self.assertEqual(row_lines(after)[:2], [
             'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: no reflux',
             'Vein and segment: above knee; Diameter: four millimeters; Reflux: reflux of three seconds.'])
@@ -354,15 +360,29 @@ def aside(segment, words, why='filler'):
     return {'segment': segment, 'words': words, 'why': why, 'kept_as': []}
 
 
+def stretched(evaluation):
+    """The rows the lead's D805 breaks (the anchored row rule's items), by their ids."""
+    return {row for item in evaluation.open if item['kind'] == checks.STRETCH for row in item['rows']}
+
+
+def leave(evaluation, words):
+    """Leave it out, of the entry of the list whose words are ``words``."""
+    entry = next(each for each in evaluation.review()['not_in_note'] if each['words'] == words)
+    return {'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': 'leave_out'}
+
+
 class TheCellsJoinIsOneRunTests(SimpleTestCase):
-    """D792 (2): MERGE-1 (HIGH), FALSE-R2-2 and MERGE-3. Each cell the writer gave claims its words as B1 claimed them -
-    per cell, in the stored order - then a row's cells of one column are merged into ONE cell printing its words in
-    transcript order (checks.Evaluation._one_cell_a_column); N15 holds that cell as one run of the transcript, and any
-    word between its words that it does not print (another sentence's, now or once, one his edit took out, one on the
-    list) breaks the run - so no act on another sentence can release a join (MERGE-1: on ad0b752ad his natural Edit of
-    row 1's Reflux released row 2's join, and "no" signed in row 2), a cell printing one run is never held joined by
-    the order its sources were given in (FALSE-R2-2), and an interleaved split claims as B1 claimed (MERGE-3). Each
-    shape in the two forms the writer can give it - two cells of one column, or one cell of two sources - alike."""
+    """D792 (2): MERGE-1 (HIGH), FALSE-R2-2 and MERGE-3. Each cell the writer gave claims its words - since the lead's
+    D805, only inside its row's window (the anchored row rule) - then a row's cells of one column are merged into ONE
+    cell printing its words in transcript order (checks.Evaluation._one_cell_a_column); N15 holds that cell as one run
+    of the transcript, and any word between its words that it does not print (another sentence's, now or once, one his
+    edit took out, one on the list) breaks the run; a cell printing one run is never held joined by the order its
+    sources were given in (FALSE-R2-2), and an interleaved split claims as spoken (MERGE-3). MERGE-1's shapes - row 1's
+    "no" given to row 2 - are D805's now (moved, B4): the "no" lies outside row 2's window, so row 2's Reflux never
+    claims it and row 2 BREAKS - one must-act item - and no act on another sentence releases it (on ad0b752ad his
+    natural Edit of row 1's Reflux released row 2's join, and "no" signed in row 2). Each shape in the two forms the
+    writer can give it - two cells of one column, or one cell of two sources - alike."""
+    NO = 25  # row 1's "no" (S3, JOIN_S3)
     maxDiff = None
 
     def setUp(self):
@@ -375,26 +395,34 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
         one = multi('reflux', *[(each['sources'][0]['segment'], each['sources'][0]['words']) for each in reflux])
         return {'two cells': row_2_two_cells, 'one cell': [one] + others}
 
-    def assertStaysJoined(self, work, *acts):
-        """Row 2's Reflux is joined, and stays joined after each of ``acts`` (callables of the evaluation giving an op),
-        after every other part is answered and after a check of every row that agrees: Sign is never offered."""
+    def assertStaysBroken(self, work, *acts):
+        """D805 (moved from D792 (2)'s join, MERGE-1's safety kept): row 1's "no" prints nowhere in row 2, and row 2
+        breaks - and stays broken after each of ``acts`` (callables of the evaluation giving an op: acts on other
+        sentences), after every other part is answered and after a check of every row that agrees: Sign is never
+        offered until he answers row 2's own item."""
         evaluation = work.evaluation()
-        reflux = cells_of(evaluation, 2, 'reflux')[0]
-        self.assertTrue(joined(evaluation, reflux.id), [item['id'] for item in evaluation.open])
+        row_2 = rows(evaluation)[1].id
+
+        def held(evaluation, why):
+            self.assertIn(row_2, stretched(evaluation), why)
+            printed = set().union(*(s.positions for s in evaluation.find_item(row_2)[2].sentences))
+            self.assertNotIn(self.NO, printed, "row 1's 'no' printed in row 2")
+        held(evaluation, [item['id'] for item in evaluation.open])
         for act in acts:
             evaluation = work.do(act(evaluation))
-            self.assertTrue(joined(evaluation, reflux.id), 'an act on another sentence released the join')
+            held(evaluation, 'an act on another sentence released the break')
         answered(work)
         checked = rows_checked(work)
-        self.assertTrue(joined(checked, reflux.id))
+        held(checked, 'answered and checked')
         self.assertFalse(checked.can_sign())
         return checked
 
-    def test_merge_1_shape_a_his_edit_of_row_1s_reflux_never_releases_row_2s_join(self):
+    def test_merge_1_shape_a_his_edit_of_row_1s_reflux_never_releases_row_2s_break(self):
         """MERGE-1, shape A (made-up words): row 1's "no" (S3) given to row 2's Reflux before S4's "reflux of two
         seconds", "And" set aside; he leaves "And" out, then edits row 1's Reflux to "no reflux." - the natural fix of
         its visibly wrong "reflux.". On ad0b752ad the edit released the join and the note signed row 2 "no reflux of
-        two seconds"."""
+        two seconds". D805: both of the Reflux's parts were said before row 2's own first words (with row 1), so it
+        prints nothing and row 2 breaks."""
         s4 = 'And reflux of two seconds at mid thigh five millimeters.'  # S4 [27-36]
         row_2 = [cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of two seconds'), cell('vein', 'S4', 'at mid thigh'),
                  cell('diameter', 'S4', 'five millimeters.')]
@@ -402,10 +430,12 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
             with self.subTest(form):
                 raw, texts = join_answer(s4, cells, set_aside=[aside('S4', 'And')])
                 work = session(raw, texts)
-                self.assertEqual(work.evaluation().sentence_text(cells_of(work.evaluation(), 2, 'reflux')[0]),
-                                 'no reflux of two seconds')
-                self.assertStaysJoined(
+                self.assertEqual(work.evaluation().sentence_text(cells_of(work.evaluation(), 2, 'reflux')[0]), '')
+                self.assertStaysBroken(
                     work, lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'},
+                    lambda e: {'op': 'decide', 'start': 25, 'end': 26, 'choice': 'put_back',
+                               'sentence': cells_of(e, 1, 'reflux')[0].id},
+                    lambda e: {'op': 'decide', 'start': 28, 'end': 32, 'choice': 'leave_out'},  # row 2's own reflux
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
 
     def test_merge_1_its_no_reflux_of_three_seconds_variant_with_a_filler_below_the_knee(self):
@@ -417,13 +447,17 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
             with self.subTest(form):
                 raw, texts = join_answer(s4, cells, set_aside=[aside('S4', 'Uh')])
                 work = session(raw, texts)
-                self.assertStaysJoined(
+                self.assertStaysBroken(
                     work, lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'},
+                    lambda e: {'op': 'decide', 'start': 25, 'end': 26, 'choice': 'put_back',
+                               'sentence': cells_of(e, 1, 'reflux')[0].id},
+                    lambda e: {'op': 'decide', 'start': 28, 'end': 32, 'choice': 'leave_out'},  # row 2's own reflux
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
 
-    def test_merge_1_shape_b_three_ordinary_edits_of_other_cells_never_release_the_join(self):
+    def test_merge_1_shape_b_three_ordinary_edits_of_other_cells_never_release_the_break(self):
         """MERGE-1, shape B, in the template's own spoken order: S4's vein and diameter misheard; he corrects row 2's
-        Vein, row 2's Diameter and row 1's Reflux, none of them the joined cell - on ad0b752ad the third released it."""
+        Vein, row 2's Diameter and row 1's Reflux, none of them the Reflux cell - on ad0b752ad the third released its
+        join; under D805 row 2 breaks, its Reflux printing only its own "reflux of three seconds.", and stays broken."""
         s4 = 'Below the nee for millimeters reflux of three seconds.'  # S4 [27-35]
         row_2 = [cell('vein', 'S4', 'Below the nee'), cell('diameter', 'S4', 'for millimeters'), cell('reflux', 'S3', 'no'),
                  cell('reflux', 'S4', 'reflux of three seconds.')]
@@ -431,15 +465,19 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
             with self.subTest(form):
                 raw, texts = join_answer(s4, cells)
                 work = session(raw, texts)
-                self.assertStaysJoined(
+                self.assertEqual(work.evaluation().sentence_text(cells_of(work.evaluation(), 2, 'reflux')[0]),
+                                 'reflux of three seconds.')
+                self.assertStaysBroken(
                     work, lambda e: {'op': 'edit', 'sentence': cells_of(e, 2, 'vein')[0].id, 'text': 'Below the knee'},
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 2, 'diameter')[0].id, 'text': 'four millimeters'},
+                    lambda e: {'op': 'decide', 'start': 25, 'end': 26, 'choice': 'leave_out'},
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 1, 'reflux')[0].id, 'text': 'no reflux.'})
 
-    def test_merge_1s_pure_path_a_word_between_left_unplaced_breaks_the_run_from_the_start(self):
+    def test_merge_1s_pure_path_a_word_between_left_unplaced_breaks_the_row_from_the_start(self):
         """MERGE-1's variant: the writer leaves row 1's "reflux." in no cell at all (a run no sentence claims): on
         ad0b752ad N15 was silent from the start, and after Leave it out the note signed row 2 "no reflux of three
-        seconds"; an unplaced word between a cell's words breaks its run, decided or not."""
+        seconds"; under D805 row 2 breaks from the start, and his Leave it out of the words on the list releases
+        nothing."""
         s4 = 'Uh reflux of three seconds below the knee four millimeters.'
         row_1 = JOIN_ROW_1[:2]
         row_2 = [cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of three seconds'),
@@ -448,18 +486,20 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
             with self.subTest(form):
                 raw, texts = join_answer(s4, cells, set_aside=[aside('S4', 'Uh')], row_1=row_1)
                 work = session(raw, texts)
-                self.assertStaysJoined(work, lambda e: {'op': 'decide', 'start': 26, 'end': 27, 'choice': 'leave_out'},
+                self.assertStaysBroken(work, lambda e: leave(e, 'no reflux.'),
                                        lambda e: {'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'})
 
-    def test_merge_1_no_act_on_another_sentence_releases_a_join(self):
+    def test_merge_1_no_act_on_another_sentence_releases_the_break(self):
         """Every edit and every delete of each other dictated sentence of shape A's note, one at a time from its first
-        state (once "And" is decided): row 2's Reflux stays joined, as long as it prints what it printed."""
+        state (once "And" is decided): row 2 stays broken (D805), its Reflux printing nothing."""
         s4 = 'And reflux of two seconds at mid thigh five millimeters.'
         row_2 = [cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of two seconds'), cell('vein', 'S4', 'at mid thigh'),
                  cell('diameter', 'S4', 'five millimeters.')]
         raw, texts = join_answer(s4, row_2, set_aside=[aside('S4', 'And')])
         first = session(raw, texts)
         first.do({'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'})
+        first.do({'op': 'decide', 'start': 25, 'end': 26, 'choice': 'leave_out'})  # row 1's "no", on the list (D805)
+        first.do({'op': 'decide', 'start': 28, 'end': 32, 'choice': 'leave_out'})  # row 2's reflux, said with row 1
         evaluation = first.evaluation()
         reflux = cells_of(evaluation, 2, 'reflux')[0]
         others = [sentence.id for sentence in evaluation.dictated() if sentence.id != reflux.id]
@@ -468,10 +508,11 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
         for other in others:
             for op in ({'op': 'edit', 'sentence': other, 'text': 'Typed words.'}, {'op': 'delete', 'sentence': other}):
                 work = session(raw, texts)
-                work.do({'op': 'decide', 'start': 27, 'end': 28, 'choice': 'leave_out'})
+                for start, end in ((27, 28), (25, 26), (28, 32)):
+                    work.do({'op': 'decide', 'start': start, 'end': end, 'choice': 'leave_out'})
                 after = work.do(op)
-                self.assertEqual(after.sentence_text(after.find_sentence(reflux.id)[2]), 'no reflux of two seconds')
-                self.assertTrue(joined(after, reflux.id), op)
+                self.assertEqual(after.sentence_text(after.find_sentence(reflux.id)[2]), '')
+                self.assertIn(rows(after)[1].id, stretched(after), op)
                 tried += 1
         self.assertEqual(tried, 2 * len(others))
 
@@ -506,36 +547,45 @@ class TheCellsJoinIsOneRunTests(SimpleTestCase):
         self.assertFalse(joined(evaluation, reflux.id))
         self.assertEqual(unanswerable(evaluation), [])
 
-    def test_false_r2_2s_c2_a_cell_emptied_by_any_act_left_is_never_an_item_without_an_act(self):
-        """FALSE-R2-2's C2 and ACTS-1's dead end: a cell every word of which another act took (here his Keep it in the
-        section's sentence, which printed the same words) prints nothing and is no item - its Type it is drawn - never a
-        "joined" item no button answers (on ad0b752ad the emptied cell's stale sources kept one open)."""
+    def test_false_r2_2s_c2_a_cell_whose_words_another_sentence_prints_is_never_an_item_without_an_act(self):
+        """FALSE-R2-2's C2 and ACTS-1's dead end: a cell whose every word another sentence prints (here the section's
+        own sentence, which printed the same words) prints nothing and is no item of its own - never a "joined" item no
+        button answers (on ad0b752ad the emptied cell's stale sources kept one open). Moved to D805: the cell no longer
+        takes the words first (a cell never takes a word a sentence prints) - its row breaks, and that item's Type,
+        Delete and Delete the row answer it; Keep the row is not offered, for its words print in the section."""
         raw = duplex_answer(ONE, ONE_SECTIONS, [ONE_ROW_1, [
             cell('vein', 'S4', 'Below knee'), cell('reflux', 'S4', 'point two millimeters no reflux.'),
             cell('reflux', 'S4', 'four')]], [ONE_PERFORATOR])
         raw['sections'].append({'section': 'superficial', 'items': [{'sentences': [sentence('S4', 'four point two millimeters no reflux.')]}]})
         work = session(raw, ONE)
-        evaluation = work.evaluation()
-        used = next(item for item in evaluation.review()['items'] if item['kind'] == 'used_twice')
-        said = evaluation.sections['superficial'][-1].sentences[0]
-        emptied = work.do(next(choice['op'] for choice in used['choices'] if choice['op']['sentence'] == said.id))
+        emptied = work.evaluation()
+        self.assertNotIn('used_twice', {item['kind'] for item in emptied.open})
         reflux = cells_of(emptied, 2, 'reflux')[0]
         self.assertEqual(emptied.sentence_text(reflux), '')
         self.assertEqual([item['id'] for item in emptied.open if item.get('sentence') == reflux.id], [])
         self.assertEqual(unanswerable(emptied), [])
+        row_2 = rows(emptied)[1].id
+        item = next(item for item in emptied.review()['items'] if item['kind'] == checks.STRETCH)
+        self.assertEqual([choice['op'] for choice in item['choices']], [
+            {'op': 'type_cell', 'item': row_2, 'column': 'reflux'}, {'op': 'delete', 'sentence': reflux.id},
+            {'op': 'delete_item', 'item': row_2}])
+        typed = work.do({'op': 'type_cell', 'item': row_2, 'column': 'reflux', 'text': 'four point two millimeters'})
+        self.assertNotIn(row_2, stretched(typed))
 
     def test_round_1s_cell_1_and_b1_false_1_are_still_held(self):
-        """Round 1's inputs (refute-b1/RESULT.json), in made-up words: CELL-1's "no" given to the next row's Reflux is
-        joined, and stays joined through his edit of every other cell of both rows; B1-FALSE-1's value split into two
-        Diameter cells out of the order spoken prints in the order spoken, never "point two millimeters, four"."""
+        """Round 1's inputs (refute-b1/RESULT.json), in made-up words: CELL-1's "no" given to the next row's Reflux
+        breaks that row (D805, moved from its join), and it stays broken through his edit of every other cell of both
+        rows; B1-FALSE-1's value split into two Diameter cells out of the order spoken prints in the order spoken, never
+        "point two millimeters, four"."""
         s4 = 'Below knee four millimeters reflux of three seconds.'  # S4 [27-34]
         raw, texts = join_answer(s4, [cell('vein', 'S4', 'Below knee'), cell('diameter', 'S4', 'four millimeters'),
                                       cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of three seconds.')])
         work = session(raw, texts)
-        self.assertStaysJoined(
-            work, *[lambda e, row=row, column=column: {'op': 'edit', 'sentence': cells_of(e, row, column)[0].id,
-                                                       'text': 'Typed.'}
-                    for row, column in ((1, 'vein'), (1, 'diameter'), (1, 'reflux'), (2, 'vein'), (2, 'diameter'))])
+        self.assertStaysBroken(
+            work, lambda e: {'op': 'decide', 'start': 25, 'end': 26, 'choice': 'leave_out'},  # row 1's "no" (D805)
+            *[lambda e, row=row, column=column: {'op': 'edit', 'sentence': cells_of(e, row, column)[0].id,
+                                                 'text': 'Typed.'}
+              for row, column in ((1, 'vein'), (1, 'diameter'), (1, 'reflux'), (2, 'vein'), (2, 'diameter'))])
         split = ONE[:3] + ('Below knee four point two millimeters, no reflux.',) + ONE[4:]
         evaluation = session(duplex_answer(split, ONE_SECTIONS, [ONE_ROW_1, [
             cell('vein', 'S4', 'Below knee'), cell('diameter', 'S4', 'point two millimeters,'), cell('diameter', 'S4', 'four'),
@@ -711,6 +761,13 @@ class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
         measures B1's 4.2 pins) - and less a table section's `columns` (the lead's D796 (1): the boxes of his Add a row),
         held to the template's columns in their order; a section that is no table has none."""
         review = copy.deepcopy(evaluation.review())
+        # the lead's D805 (B4): an entry inside a table row's stretch names that row (`within`) - in the table note, the
+        # self-correction said inside row 1; none in the note without a table
+        tabled = any(section['shape'] == checks.TABLE for section in evaluation.template.sections)
+        for entry in review['not_in_note'] + review['used_and_set_aside']:
+            within = entry.pop('within')
+            self.assertEqual(within, 'Superficial veins, row 1' if tabled and entry['words'] in ('four,', 'I mean,') else '',
+                             entry['words'])
         self.assertEqual(review.pop('note_type'), {'title': evaluation.composition['template']['title'],
                                                    'print_title': evaluation.composition['template']['print_title'],
                                                    'choose_mode': 'doctor', 'chosen_by': 'doctor'})

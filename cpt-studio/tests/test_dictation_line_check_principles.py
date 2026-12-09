@@ -968,22 +968,26 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
     def test_a_row_is_current_only_with_its_exact_text_even_when_the_notes_words_are_the_same(self):
         """The check's context is the note's words, not which column holds them: a row whose cells' words are the same
         list under another column reads otherwise, and is checked again (mutant m16 of stage S4 survived every other
-        test). Two cells print one dictated run (used twice); kept in the first, the row is checked; the first cell
-        deleted and the second typed with the same words, the note's words are the checked ones again - its row is not."""
+        test). Two cells cite one dictated run: the anchor prints it (D805: the second cell never takes it - moved, B4,
+        from "used twice"), the second deleted, the row is checked; the first deleted and the second column typed with
+        the same words, the note's words are the checked ones again - its row is not."""
         from tests import dictation_table_support as tables
         cells = [tables.cell('vein', 'S1', 'six millimeters.'), tables.cell('diameter', 'S1', 'six millimeters.')]
         raw = tables.table_answer(sections=[], facts=[], set_aside=[],
                                   tables={'superficial': {'rows': [{'cells': cells}]}, 'perforators': {'rows': []}})
         session = tables.TableSession(raw, ['six millimeters.'])
         evaluation = session.evaluation()
-        vein, diameter = (s.id for s in evaluation.sections['superficial'][0].sentences)
-        used = next(item for item in evaluation.review()['items'] if item['kind'] == 'used_twice')
-        evaluation = session.do(next(c['op'] for c in used['choices'] if c['op']['sentence'] == vein))
+        row = evaluation.sections['superficial'][0]
+        vein, diameter = (s.id for s in row.sentences)
+        # the lead's D805 (B4, moved from "used twice"): the Diameter never takes the words its row's anchor prints - the
+        # row breaks, and his Delete of the Diameter answers it
+        stretch = next(item for item in evaluation.review()['items'] if item['kind'] == checks.STRETCH)
+        evaluation = session.do(next(c['op'] for c in stretch['choices'] if c['op'] == {'op': 'delete', 'sentence': diameter}))
         checked = rows_checked(session)
         self.assertEqual((checked.table_rows[0]['text'], checked.line_check['state']),
                          ('Vein and segment: six millimeters.', 'done'))
         session.do({'op': 'delete', 'sentence': vein})
-        evaluation = session.do({'op': 'edit', 'sentence': diameter, 'text': 'six millimeters.'})
+        evaluation = session.do({'op': 'type_cell', 'item': row.id, 'column': 'diameter', 'text': 'six millimeters.'})
         self.assertEqual(evaluation.line_context, checked.line_context, 'the note\'s words are the checked ones')
         self.assertEqual(evaluation.table_rows[0]['text'], 'Diameter: six millimeters.')
         self.assertEqual(evaluation.line_check['state'], 'needed', 'a row reading otherwise is checked again')

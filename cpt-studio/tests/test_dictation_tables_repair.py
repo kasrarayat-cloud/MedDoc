@@ -108,12 +108,18 @@ def joined(evaluation, sentence_id):
     return {'id': f'n15:{sentence_id}', 'kind': 'joined', 'sentence': sentence_id} in evaluation.open
 
 
+def stretched(evaluation):
+    """The rows the lead's D805 breaks (the anchored row rule's items), by their ids."""
+    return {row for item in evaluation.open if item['kind'] == checks.STRETCH for row in item['rows']}
+
+
 class OneCellAColumnTests(SimpleTestCase):
     """CELL-1 and B1-FALSE-1 (HIGH, one class): a column's words in a row print as one cell, so they are one cell to
     every guard. On B1 (72c838b70) each attack below printed a changed value with no must-act item, while the very same
-    words given as ONE cell of the same sources opened N15's "Joined from two places in your dictation". Now a splice
-    is joined, and a value given out of the order spoken prints in that order (D792 (2): the order of a cell's
-    sources is no test, for a cell prints in transcript order)."""
+    words given as ONE cell of the same sources opened N15's "Joined from two places in your dictation". A splice within
+    a row is joined, and a value given out of the order spoken prints in that order (D792 (2): the order of a cell's
+    sources is no test, for a cell prints in transcript order); a value said with ANOTHER row - CELL-1's "no" - is the
+    lead's D805's since B4 (moved): the cell never claims it (it lies outside its row's window), and the row breaks."""
     maxDiff = None
 
     def setUp(self):
@@ -121,6 +127,17 @@ class OneCellAColumnTests(SimpleTestCase):
 
     ROW_1 = {'cells': [cell('vein', 'S3', 'Great saphenous vein at the junction'), cell('diameter', 'S3', 'six millimeters'),
                        cell('reflux', 'S3', 'reflux.')]}  # its "no" given to row 2 (CELL-1's attack)
+
+    def assertRowBreaks(self, evaluation, row_number, column, prints):
+        """D805: row ``row_number``'s ``column`` is one cell printing ``prints`` - the words said inside its row's window
+        only, never joined across another row's words - and its row breaks: one must-act item, so nothing signs until he
+        answers it."""
+        held = cells_of(evaluation, row_number, column)
+        self.assertEqual(len(held), 1, 'one cell a column: the guards hold what prints')
+        self.assertEqual(evaluation.sentence_text(held[0]), prints)
+        self.assertFalse(joined(evaluation, held[0].id))
+        self.assertIn(rows(evaluation)[row_number - 1].id, stretched(evaluation), [item['id'] for item in evaluation.open])
+        return held[0]
 
     def assertOneJoinedCell(self, evaluation, row_number, column, prints):
         """Row ``row_number``'s ``column`` is one sentence, printing ``prints`` (its words in transcript order), and N15
@@ -136,29 +153,33 @@ class OneCellAColumnTests(SimpleTestCase):
         self.assertEqual((drawn['text'], [s['id'] for s in drawn['sentences']]), (prints, [held[0].id]))
         return held[0]
 
-    def test_cell_1_a_no_given_to_the_next_rows_reflux_as_a_cell_of_its_own_is_held_joined(self):
-        """CELL-1: "no" (row 1's, S3) given to row 2's Reflux as a second cell before "reflux of two seconds." (S4): the
-        one Reflux cell it prints in is joined across row 1's and row 2's own words, so the swap of both rows' reflux
-        is a must-act item - it stays one after every other part is answered and a check doubts no row."""
+    def test_cell_1_a_no_given_to_the_next_rows_reflux_as_a_cell_of_its_own_breaks_that_row(self):
+        """CELL-1: "no" (row 1's, S3) given to row 2's Reflux as a second cell before "reflux of two seconds." (S4).
+        Moved to the lead's D805 (B4): the "no" lies in row 1's part of the dictation, so row 2's Reflux never claims it -
+        it prints "reflux of two seconds." and the "no" stays on the list where it was said - and row 2 breaks: a
+        must-act item that stays one after every other part is answered and a check doubts no row."""
         two = {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
                          cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of two seconds.')]}
         work = session(answer([copy.deepcopy(self.ROW_1), two]))
-        reflux = self.assertOneJoinedCell(work.evaluation(), 2, 'reflux', 'no reflux of two seconds.')
+        self.assertRowBreaks(work.evaluation(), 2, 'reflux', 'reflux of two seconds.')
         evaluation = answered(work)
         evaluation = rows_checked(work)  # the check over each row doubts nothing
         self.assertEqual(evaluation.line_check['state'], 'done')
-        self.assertTrue(joined(evaluation, reflux.id))
+        self.assertIn(rows(evaluation)[1].id, stretched(evaluation))
         self.assertFalse(evaluation.can_sign())
 
-    def test_cell_1s_control_the_same_words_as_one_cell_are_held_joined_alike(self):
+    def test_cell_1s_control_the_same_words_as_one_cell_break_the_row_alike(self):
         one = {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
                          multi('reflux', ('S3', 'no'), ('S4', 'reflux of two seconds.'))]}
-        self.assertOneJoinedCell(session(answer([copy.deepcopy(self.ROW_1), one])).evaluation(), 2, 'reflux',
-                                 'no reflux of two seconds.')
+        self.assertRowBreaks(session(answer([copy.deepcopy(self.ROW_1), one])).evaluation(), 2, 'reflux',
+                             'reflux of two seconds.')
 
-    def test_cell_1_p5_the_leg_said_for_the_next_rows_given_a_row_down_as_a_cell_of_its_own_is_held_joined(self):
+    def test_cell_1_p5_the_leg_said_for_the_next_rows_given_a_row_down_is_joined_and_nothing_signs(self):
         """CELL-1's P5 (the leg opener moved a row down): "Left leg." (S5) given as a second Vein cell of the right
-        leg's mid-thigh row (S7): one Vein cell, joined across the left leg's junction row (S6)."""
+        leg's mid-thigh row (S7): one Vein cell, joined across the left leg's junction row (S6). Under the lead's D805
+        that cell is the row's anchor, said in two places around the junction row's: the chain holds one of the two
+        rows, and its tie (the earliest last anchor) keeps the mid-thigh row - still joined (N15) - and breaks the
+        junction row, which prints nothing until he answers. Both are must-act: nothing signs."""
         right = [{'cells': [multi('vein', ('S3', 'Right leg.'), ('S4', 'Great saphenous vein at the junction')),
                             cell('diameter', 'S4', 'six millimeters'), cell('reflux', 'S4', 'no reflux.')]},
                  {'cells': [cell('vein', 'S6', 'Great saphenous vein at the junction'),
@@ -167,7 +188,13 @@ class OneCellAColumnTests(SimpleTestCase):
                             cell('diameter', 'S7', 'five millimeters'), cell('reflux', 'S7', 'no reflux.')]}]
         raw = answer(right, texts=LEGS)
         raw['sections'][0]['items'][0]['sentences'][0] = sentence('S1', LEGS[0])
-        self.assertOneJoinedCell(session(raw, LEGS).evaluation(), 3, 'vein', 'Left leg. Mid thigh')
+        evaluation = session(raw, LEGS).evaluation()
+        vein = cells_of(evaluation, 3, 'vein')
+        self.assertEqual([evaluation.sentence_text(each) for each in vein], ['Left leg. Mid thigh'])
+        self.assertTrue(joined(evaluation, vein[0].id))
+        self.assertEqual(stretched(evaluation), {rows(evaluation)[1].id})
+        self.assertEqual([evaluation.sentence_text(each) for each in rows(evaluation)[1].sentences], ['', '', ''])
+        self.assertFalse(evaluation.can_sign())
 
     def assertOneCellAsSpoken(self, evaluation, row_number, column, prints):
         """Row ``row_number``'s ``column`` is one sentence printing ``prints`` - its words in transcript order, one run -
@@ -235,8 +262,9 @@ class TheReaderStoresTheWritersCellsAsGivenTests(SimpleTestCase):
         reflux = row.sentences[0]
         self.assertEqual((reflux.writer_text, reflux.raw_sources),
                          ('reflux of no two seconds.', [src('S4', 'reflux of'), src('S3', 'no'), src('S4', 'two seconds.')]))
-        self.assertEqual(evaluation.sentence_text(reflux), 'no reflux of two seconds.')
-        self.assertTrue(joined(evaluation, reflux.id), 'S3\'s "no" is joined across row 1\'s words: a must-act item')
+        # D805 (B4, moved): S3's "no" lies outside the row's window - never claimed by its Reflux; the row breaks
+        self.assertEqual(evaluation.sentence_text(reflux), 'reflux of two seconds.')
+        self.assertIn(row.id, stretched(evaluation), 'S3\'s "no" said with another row: a must-act item')
 
 
 class AStoredRowGivingOneColumnTwoCellsIsHeldAsOneTests(SimpleTestCase):
@@ -263,7 +291,10 @@ class AStoredRowGivingOneColumnTwoCellsIsHeldAsOneTests(SimpleTestCase):
         self.assertTrue(held.readable, held.reason)
         row = next(item for item in held.sections['superficial'] if item.row)
         self.assertEqual([each.column for each in row.sentences], ['vein', 'diameter', 'reflux'], 'one cell a column')
-        self.assertEqual(held.sentence_text(row.sentences[2]), 'no reflux of two seconds.')
+        # D805 (B4, moved): the second Reflux cell's "no" (S3) is said outside the row's window: never claimed, the row
+        # breaks
+        self.assertEqual(held.sentence_text(row.sentences[2]), 'reflux of two seconds.')
+        self.assertIn(row.id, stretched(held))
 
 
 class ARowIsNeverComposedWithTwoCellsAColumnTests(SimpleTestCase):
@@ -342,8 +373,9 @@ class ReplayedTableWalk(sign_path.TableSignPathTests):
 class TheWalkHoldsOneCellAColumnTests(ReplayedTableWalk):
     """CELL-1 through every real lane (lane T's stage over the replayed answer, lane A's detail, the shipped page under
     node, lane N's checks and sign, lane R's files and the hand-off): the "no" given to row 2's Reflux as a cell of its
-    own is drawn as ONE cell with one Edit and one Delete, listed as joined, and nothing signs while it stands - a Sign made
-    by hand is refused; once he types both rows' reflux as dictated, the note signs as he typed them. On B1 the
+    own is never claimed there (the lead's D805, B4: it lies outside row 2's window) - row 2's Reflux is ONE cell with
+    one Edit and one Delete, printing only its own words, and row 2 breaks: nothing signs while that item stands - a Sign
+    made by hand is refused; once he types both rows' reflux as dictated, the note signs as he typed them. On B1 the
     walk signed "Reflux: reflux." and "Reflux: no reflux of two seconds." with nothing to act on."""
     RAW = answer([copy.deepcopy(OneCellAColumnTests.ROW_1),
                   {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
@@ -353,17 +385,18 @@ class TheWalkHoldsOneCellAColumnTests(ReplayedTableWalk):
         rows = [line for line in review['lines'] if line['kind'] == 'row' and line['section'] == 'superficial']
         return next(each for each in rows[row_number - 1]['cells'] if each['column'] == 'reflux')
 
-    def test_cell_1_through_every_lane_is_one_cell_listed_as_joined_and_signs_only_as_he_resolves_it(self):
+    def test_cell_1_through_every_lane_is_one_cell_its_row_broken_and_signs_only_as_he_resolves_it(self):
         dictation, template = self.replayed('cell-1')
         detail = self.detail(dictation)
         page = self.drawn(detail)  # the page draws the payload, held to the contract
         reflux = self.reflux_cell(detail['review'], 2)
         items = {item['id']: item for item in detail['review']['items']}
-        self.assertTrue(any(f"n15:{each['id']}" in items for each in reflux['sentences']),
-                        f'the splice is a must-act item: {sorted(items)}')
-        self.assertEqual((reflux['text'], len(reflux['sentences'])), ('no reflux of two seconds.', 1))
+        stretch = [item for item in items.values() if item['kind'] == checks.STRETCH]
+        self.assertEqual(len(stretch), 1, f'row 2 broken, one must-act item: {sorted(items)}')
+        self.assertEqual((reflux['text'], len(reflux['sentences'])), ('reflux of two seconds.', 1))
         sentence_id = reflux['sentences'][0]['id']
-        self.assertEqual(items[f'n15:{sentence_id}']['label'], 'Joined from two places in your dictation')
+        self.assertEqual(stretch[0]['label'], checks.STRETCH_LABEL)
+        self.assertIn(sentence_id, stretch[0]['sentences'])
         acts = [button['dataset'] for button in page['buttons'] if button['dataset'].get('sentence') == sentence_id]
         self.assertEqual(sorted(each['action'] for each in acts), ['delete-sentence', 'edit-sentence'],
                          'one cell: one Edit, one Delete (no Move: D792)')
@@ -374,12 +407,16 @@ class TheWalkHoldsOneCellAColumnTests(ReplayedTableWalk):
                    'body': self.page(detail, {'kind': 'digest'})['body']}
         self.assertRefused(self.send(by_hand), 409, 'open')
         self.assertNothingSigned(dictation)
-        # he types each row's reflux as he dictated it: row 2's first (the joined cell), then row 1's
-        for row_number, typed in ((2, 'reflux of two seconds.'), (1, 'no reflux.')):
-            target = self.reflux_cell(self.detail(dictation)['review'], row_number)['sentences'][0]['id']
-            response = self.send(self.click(self.detail(dictation), {'action': 'edit-sentence', 'sentence': target},
-                                            typed))
-            self.assertEqual(response.status_code, 200, response.content[:300])
+        # he types row 2's reflux as he dictated it (its row's item then answered: a typed cell is never matched), and
+        # puts row 1's "no" - left on the list where it was said (D805) - back into row 1's Reflux
+        target = self.reflux_cell(self.detail(dictation)['review'], 2)['sentences'][0]['id']
+        response = self.send(self.click(self.detail(dictation), {'action': 'edit-sentence', 'sentence': target},
+                                        'reflux of two seconds.'))
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        row_1 = self.reflux_cell(self.detail(dictation)['review'], 1)['sentences'][0]['id']
+        response = self.send(self.click(self.detail(dictation), {'action': 'decide', 'entry': '25:26', 'choice': 'put_back',
+                                                                 'sentence': row_1}))
+        self.assertEqual(response.status_code, 200, response.content[:300])
         detail, page, _acts = self.resolve(dictation)
         detail, page = self.checked(dictation, detail, page)
         self.assertTrue(page['count']['signable'])

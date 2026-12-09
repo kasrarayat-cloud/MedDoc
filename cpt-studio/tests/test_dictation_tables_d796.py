@@ -54,6 +54,11 @@ def open_ids(evaluation):
     return {item['id'] for item in evaluation.open}
 
 
+def broken_rows(evaluation):
+    """The rows the lead's D805 breaks (the anchored row rule's items), by their ids."""
+    return {row for item in evaluation.open if item['kind'] == checks.STRETCH for row in item['rows']}
+
+
 class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
     maxDiff = None
 
@@ -122,10 +127,12 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
         self.assertEqual(left.sentence_text(cells_of(left, 2, 'diameter')[0]), 'four point, two millimeters')
         self.assertFalse(joined(left, diameter.id))
 
-    def test_a_set_aside_word_another_sentence_claimed_still_breaks_the_run_after_any_act(self):
+    def test_a_set_aside_word_another_sentence_claimed_still_breaks_the_row_after_any_act(self):
         """D796 (2)'s bound: a set-aside word that ANOTHER sentence claims (here the table section's own sentence prints
-        "uh,") breaks the diameter's run while it prints there - and still after his Leave it out takes it out of that
-        sentence: another sentence claimed it, so no act on another sentence releases the join (MERGE-1's rule)."""
+        "uh,") once broke the diameter's run. Moved to the lead's D805 (B4): a word a sentence prints cuts the row's
+        window, so the diameter claims only "four point," - its "two millimeters", and the Reflux, said after that word,
+        claim nothing - and row 2 BREAKS, and stays broken after his Leave it out takes "uh," out of that sentence and
+        after everything else is answered: no act on another sentence releases it (MERGE-1's rule)."""
         sections = dict(ONE_SECTIONS, superficial=[[sentence('S4', 'uh,')]])
         for form, cells in filler_forms().items():
             with self.subTest(form):
@@ -133,35 +140,46 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
                                     set_aside=[aside('S4', 'uh,')])
                 work = session(raw, FILLER_TEXTS)
                 evaluation = work.evaluation()
+                row_2 = rows(evaluation)[1].id
                 diameter = cells_of(evaluation, 2, 'diameter')[0]
-                self.assertTrue(joined(evaluation, diameter.id), 'another sentence prints the word between')
+                self.assertEqual(evaluation.sentence_text(diameter), 'four point,')
+                self.assertFalse(joined(evaluation, diameter.id))
+                self.assertIn(row_2, broken_rows(evaluation), 'another sentence prints the word after its first words')
                 left = work.do({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'leave_out'})
-                self.assertTrue(joined(left, diameter.id), 'another sentence claimed it: still joined')
+                self.assertIn(row_2, broken_rows(left), 'still broken')
                 answered(work)
-                self.assertTrue(joined(work.evaluation(), diameter.id))
+                self.assertIn(row_2, broken_rows(work.evaluation()))
                 self.assertFalse(rows_checked(work).can_sign())
 
-    def test_a_set_aside_word_put_back_into_another_sentence_breaks_the_run(self):
-        """D796 (2)'s bound, the word printed NOW by another sentence: row 2's "four point," is used twice (the table
-        section's own sentence prints it too), so Put it back of the filler offers that sentence beside the cell - put
-        back there, "uh," prints in another sentence and the diameter is joined."""
+    def test_a_cell_never_takes_a_word_another_sentence_prints_and_its_row_breaks(self):
+        """D796 (2)'s bound once held a cell sharing "four point," with the table section's own sentence (used twice),
+        joined after "uh," was put back into that sentence. Moved to the lead's D805 (B4): a cell never takes a word a
+        sentence prints, so row 2's diameter claims nothing - "four point," prints in the section's sentence only, and
+        "two millimeters", said after it, lies outside the row's window - and row 2 breaks; Keep the row is not offered
+        (its words print in the section), and no act on the filler or that sentence releases the row."""
         sections = dict(ONE_SECTIONS, superficial=[[sentence('S4', 'four point,')]])
         cells = filler_forms()['one cell']
         raw = duplex_answer(FILLER_TEXTS, sections, [ONE_ROW_1, cells], [ONE_PERFORATOR], set_aside=[aside('S4', 'uh,')])
         work = session(raw, FILLER_TEXTS)
         evaluation = work.evaluation()
+        row_2 = rows(evaluation)[1].id
         diameter = cells_of(evaluation, 2, 'diameter')[0]
         said = next(item for item in evaluation.sections['superficial'] if not item.row).sentences[0]
-        self.assertFalse(joined(evaluation, diameter.id), 'the filler alone between its words')
-        # the entry's offers: both sentences printing the word just before it
-        self.assertEqual(sorted(evaluation.entry_by_key[(34, 35)].offers), sorted([diameter.id, said.id]))
+        self.assertEqual((evaluation.sentence_text(diameter), evaluation.sentence_text(said)), ('', 'Four point,.'))
+        self.assertNotIn('used_twice', {item['kind'] for item in evaluation.open})
+        self.assertIn(row_2, broken_rows(evaluation))
+        item = next(item for item in evaluation.review()['items'] if item['kind'] == checks.STRETCH)
+        self.assertNotIn(checks.KEEP_STRETCH, [choice['op']['op'] for choice in item['choices']])
+        self.assertIn("Diameter 'four point,' was said only where the note already prints it, in Superficial veins.",
+                      item['detail'])
         put = work.do({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'put_back', 'sentence': said.id})
         self.assertEqual(put.printed.get(34), [said.id])
-        self.assertTrue(joined(put, diameter.id), 'the word between now prints in another sentence')
-        # and once his Edit of that sentence takes it out of print, an edit of another sentence removed it: still joined
+        self.assertIn(row_2, broken_rows(put))
+        rest = next(entry for entry in put.review()['not_in_note'] if entry['words'] == 'two millimeters no reflux.')
+        work.do({'op': 'decide', 'start': rest['start'], 'end': rest['end'], 'choice': 'leave_out'})  # it holds the sentence
         edited = work.do({'op': 'edit', 'sentence': said.id, 'text': 'Typed words.'})
         self.assertNotIn(34, edited.printed)
-        self.assertTrue(joined(edited, diameter.id), 'an edit of another sentence took the word between out')
+        self.assertIn(row_2, broken_rows(edited), 'an edit of another sentence released nothing')
 
     def test_a_set_aside_word_another_cell_prints_and_his_edit_takes_out_still_breaks_the_run(self):
         """D796 (2)'s bound: the filler set aside and ALSO given to row 2's Reflux cell (it prints there): he keeps it
