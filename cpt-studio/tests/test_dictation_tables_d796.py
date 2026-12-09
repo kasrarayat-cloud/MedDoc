@@ -200,3 +200,143 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
         skipped = ns.Session(ns.answer({'findings': findings}, set_aside=[ns.aside('S1', 'uh,')]), texts).evaluation()
         said = skipped.sections['findings'][0].sentences[0]
         self.assertNotIn(f'n15:{said.id}', open_ids(skipped))
+
+
+# --- D796 (1): Add a row - a table's row of his own typed words, at its end ------------------------------------------
+
+def add_row(section, **cells):
+    return {'op': 'add_row', 'section': section, 'cells': [{'column': column, 'text': words}
+                                                           for column, words in cells.items()]}
+
+
+ROW_LEFT_OUT = duplex_answer(ONE, ONE_SECTIONS, [ONE_ROW_1], [ONE_PERFORATOR])  # S4 [30-37] in no row: unplaced
+
+
+class HisRowIsAddedAtItsTablesEndTests(SimpleTestCase):
+    maxDiff = None
+
+    def setUp(self):
+        self.addCleanup(library._loaded.clear)
+
+    def positions_of(self, evaluation):
+        return {sentence.id: sorted(sentence.positions) for sentence in evaluation.dictated()}
+
+    def test_a_row_the_writer_never_made_goes_in_as_his_typed_row_and_the_row_check_reads_it(self):
+        """The writer left row 2 out whole ("Below knee four point two millimeters no reflux." on the list, unplaced):
+        he leaves the listed words out, then adds the row typed - it prints as the table's last row, the check over
+        each row reads it, and no dictated word moved. On the merge there was no act to add a row (`shape`)."""
+        work = session(ROW_LEFT_OUT, ONE)
+        work.do({'op': 'decide', 'start': 30, 'end': 38, 'choice': 'leave_out'})
+        answered(work)
+        before = rows_checked(work)
+        self.assertTrue(before.can_sign(), [item['id'] for item in before.open])
+        self.assertEqual(len(rows(before)), 1)
+        added = work.do(add_row('superficial', vein='Below knee', diameter='four point two millimeters',
+                                reflux='no reflux.'))
+        self.assertEqual(self.positions_of(added), self.positions_of(before), 'nothing dictated moved')
+        self.assertEqual(len(rows(added)), 2)
+        row_2 = rows(added)[1]
+        self.assertEqual([(cell_.column, cell_.kind, cell_.origin, added.sentence_text(cell_)) for cell_ in row_2.sentences],
+                         [('vein', checks.TYPED, 'typed', 'Below knee'),
+                          ('diameter', checks.TYPED, 'typed', 'four point two millimeters'),
+                          ('reflux', checks.TYPED, 'typed', 'no reflux.')])
+        self.assertEqual(row_lines(added),
+                         [row_lines(before)[0],
+                          'Vein and segment: Below knee; Diameter: four point two millimeters; Reflux: no reflux.',
+                          *row_lines(before)[1:]])
+        self.assertIn(row_2.id, [row['id'] for row in added.table_rows], 'the check over each row reads it')
+        # Sign checks the rows as they now read first: the route refuses Sign while the check is needed (D609), as for
+        # every changed row (tests/test_dictation_tables_repair.py) - can_sign() counts open items only
+        self.assertEqual(added.line_check['state'], 'needed', 'Sign checks it first')
+        checked = rows_checked(work)
+        self.assertTrue(checked.can_sign(), [item['id'] for item in checked.open])
+        self.assertIn('Vein and segment: Below knee; Diameter: four point two millimeters; Reflux: no reflux.',
+                      checked.text)
+
+    def test_the_row_stands_at_its_tables_end_and_an_empty_table_gets_its_first_row(self):
+        """At the END of its table: after the table's last row, before the section's own sentences; a table with no row
+        (the perforators the writer gave none) gets its first row."""
+        sections = dict(ONE_SECTIONS, superficial=[[sentence('S6', ONE[5])]])
+        sections['impression'] = []
+        raw = duplex_answer(ONE, sections, [ONE_ROW_1], [])
+        work = session(raw, ONE)
+        added = work.do(add_row('superficial', vein='Above knee', reflux='no reflux.'))
+        superficial = added.sections['superficial']
+        self.assertEqual([item.row for item in superficial], [True, True, False], 'rows first, his last of them')
+        self.assertEqual(added.sentence_text(superficial[1].sentences[0]), 'Above knee')
+        perforators = work.do(add_row('perforators', perforator='Perforator at the lower calf',
+                                      diameter='three millimeters'))
+        self.assertEqual([item.row for item in perforators.sections['perforators']], [True])
+        self.assertIn('Perforator and site: Perforator at the lower calf; Diameter: three millimeters',
+                      [line['text'] for line in perforators.review()['lines'] if line['kind'] == 'row'])
+
+    def test_his_row_is_a_row_like_any_other(self):
+        """His row's cells are his typed sentences: each Edit and Delete is a sentence's, Type it fills a column he
+        left empty, Delete the row takes it out - each the row's acts, and the row is checked again after each."""
+        work = session(ROW_LEFT_OUT, ONE)
+        work.do({'op': 'decide', 'start': 30, 'end': 38, 'choice': 'leave_out'})
+        added = work.do(add_row('superficial', vein='Below knee', diameter='  ', reflux='no reflux.'))
+        row_2 = rows(added)[1]
+        self.assertEqual([cell_.column for cell_ in row_2.sentences], ['vein', 'reflux'], 'a blank column is no cell')
+        typed = work.do({'op': 'type_cell', 'item': row_2.id, 'column': 'diameter', 'text': 'four point two millimeters'})
+        self.assertEqual(row_lines(typed)[1],
+                         'Vein and segment: Below knee; Diameter: four point two millimeters; Reflux: no reflux.')
+        vein = cells_of(typed, 2, 'vein')[0]
+        edited = work.do({'op': 'edit', 'sentence': vein.id, 'text': 'Below the knee'})
+        self.assertTrue(row_lines(edited)[1].startswith('Vein and segment: Below the knee;'))
+        gone = work.do({'op': 'delete_item', 'item': row_2.id})
+        self.assertEqual(len(rows(gone)), 1)
+
+    def test_what_add_a_row_refuses(self):
+        """Refused, each with its own code and nothing appended: a section that is no table, or no section; a column
+        of no table of that section, or one given twice; a row whose every cell is empty; typed words every box refuses;
+        any other key or shape."""
+        work = session(ROW_LEFT_OUT, ONE)
+        too_long = 'x' * (checks.TYPED_CHARS + 1)
+        for name, op, code in (
+                ('a section that is no table', add_row('impression', vein='Below knee'), 'choice'),
+                ('a section that is no table, no cell', {'op': 'add_row', 'section': 'impression', 'cells': []}, 'choice'),
+                ('no such section', add_row('organs', vein='Below knee'), 'choice'),
+                ('a column of no table of it', add_row('superficial', perforator='Below knee'), 'choice'),
+                ('a column given twice', {'op': 'add_row', 'section': 'superficial',
+                                          'cells': [{'column': 'vein', 'text': 'Below knee'},
+                                                    {'column': 'vein', 'text': 'Above knee'}]}, 'choice'),
+                ('every cell empty', add_row('superficial', vein='  ', reflux=''), 'text'),
+                ('no cell', {'op': 'add_row', 'section': 'superficial', 'cells': []}, 'text'),
+                ('typed words too long', add_row('superficial', vein=too_long), 'too_long'),
+                ('a cell not an object', {'op': 'add_row', 'section': 'superficial', 'cells': ['Below knee']}, 'shape'),
+                ('a column that is no name', {'op': 'add_row', 'section': 'superficial',
+                                              'cells': [{'column': ['vein'], 'text': 'Below knee'}]}, 'shape'),
+                ('a cell with another key', {'op': 'add_row', 'section': 'superficial',
+                                             'cells': [{'column': 'vein', 'text': 'Below knee', 'sources': []}]},
+                 'shape'),
+                ('cells not a list', {'op': 'add_row', 'section': 'superficial', 'cells': {'vein': 'Below knee'}},
+                 'shape'),
+                ('another key', dict(add_row('superficial', vein='Below knee'), item='i1'), 'shape')):
+            with self.subTest(name):
+                self.assertEqual(work.refused(op), code)
+
+    def test_a_note_without_a_table_has_no_table_to_add_a_row_to(self):
+        work = ns.Session(ns.clean_answer(), ns.CLEAN_TEXTS, template=ns.COLONOSCOPY)
+        self.assertEqual(work.refused(add_row('findings', vein='Below knee')), 'choice')
+
+    def test_the_review_names_each_tables_columns_for_his_row_and_a_note_without_a_table_is_as_it_was(self):
+        """The page's Add a row needs each table's columns even when it prints no row: a table section of the review
+        names them (key and title, in order); a section that is no table carries no such key (notes without a table
+        are byte-identical)."""
+        review = session(duplex_answer(ONE, ONE_SECTIONS, [ONE_ROW_1], []), ONE).evaluation().review()
+        shown = {section['key']: section.get('columns') for section in review['sections']}
+        self.assertEqual(shown['superficial'], [{'key': 'vein', 'title': 'Vein and segment'},
+                                                {'key': 'diameter', 'title': 'Diameter'},
+                                                {'key': 'reflux', 'title': 'Reflux'}])
+        self.assertEqual(shown['perforators'], [{'key': 'perforator', 'title': 'Perforator and site'},
+                                                {'key': 'diameter', 'title': 'Diameter'},
+                                                {'key': 'reflux', 'title': 'Reflux'}])
+        self.assertEqual({key for key, columns in shown.items() if columns is not None}, {'superficial', 'perforators'})
+        plain = ns.Session(ns.clean_answer(), ns.CLEAN_TEXTS, template=ns.COLONOSCOPY).evaluation().review()
+        self.assertFalse(any('columns' in section for section in plain['sections']))
+
+    def test_the_contract_names_add_a_row(self):
+        from tests.test_dictation_api import contract_route
+        self.assertIn('{op: add_row, section, cells: [{column, text}, ...]}', contract_route('note')['request']['keys']['op'])
+        self.assertTrue(json.dumps(contract_route('note')))

@@ -1,9 +1,9 @@
 'use strict';
 /*
  * Round 3's page findings in Chromium (laneINT2/REVIEW-REPAIR-3.md: SIGN3-1, R3PG-1 to R3PG-4; later rounds', lane
- * B's T8 table note and its second repair's Type it, and lane B's A7 Auto screens beside them), driven by
- * tests/test_dictation_page_browser.py against the live application - its own page, static files, lane A's routes and
- * the real Sign - with Chromium's fake microphone playing the test's synthetic WAV. A failure the scenario needs (a store
+ * B's T8 table note, its second repair's Type it and D796's Add a row, and lane B's A7 Auto screens beside them),
+ * driven by tests/test_dictation_page_browser.py against the live application - its own page, static files, lane A's
+ * routes and the real Sign - with Chromium's fake microphone playing the test's synthetic WAV. A failure the scenario needs (a store
  * that answers 503, a slow Sign, a refused start) is made only at Playwright's route layer; nothing else is changed.
  *   DICTATION_PAGE_INPUT={"scenario": ..., ...} node tests/frontend/dictation_page_browser.cjs <live server url>
  * Prints 'ASK <json>' for what only the test can do (move another dictation on) and reads one JSON line back; then
@@ -472,6 +472,42 @@ const scenarios = {
     const body = (await sent).postData();
     await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
     return { focus, label, in_cell: inCell, status, tables, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
+      posts: postsSeen(log) };
+  },
+
+  // D796 (1), the lead's: Add a row by keyboard - the table's button focused and pressed (Enter), its box drawn in the
+  // button's place takes the focus, his words typed column by column (Tab), saved as lane N's add_row; the row then
+  // prints at its table's end, Sign asks the check of the rows as they now read, and its box signs exactly what is drawn
+  async addrow(tab, log) {
+    await openNote(tab);
+    await tab.focus(`#noteLines [data-action="add-row"][data-section="${INPUT.section}"]`);
+    await tab.keyboard.press('Enter');
+    await tab.waitForSelector('#addRow', { timeout: WAIT_MS });
+    const focus = await tab.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || '');
+    const labels = await tab.$$eval('#addRow label', elements => elements.map(element => element.textContent));
+    for (const [at, value] of INPUT.values.entries()) {
+      if (at) await tab.keyboard.press('Tab');
+      if (value) await tab.keyboard.type(value);
+    }
+    const saved = tab.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await tab.click('[data-action="save-row"]');
+    const status = (await saved).status();
+    await tab.waitForFunction(() => !document.querySelector('#addRow'), null, { timeout: WAIT_MS });
+    await tab.waitForTimeout(500);
+    const tables = await tab.$$eval('#noteLines table', elements => elements.map(table => ({
+      titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+      rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
+    })));
+    await tab.click('#signButton');
+    await tab.waitForFunction(() => /Checking the table rows/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
+      { timeout: WAIT_MS });
+    await ask({ ask: 'run_check', id: INPUT.id });  // every row agrees
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    const sent = tab.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/sign'));
+    await tab.click('[data-action="sign-go"]');
+    const body = (await sent).postData();
+    await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
+    return { focus, labels, status, tables, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
       posts: postsSeen(log) };
   },
 };

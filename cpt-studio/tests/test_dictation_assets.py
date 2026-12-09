@@ -53,8 +53,9 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # Auto on the page: the Dictate screen opening in Auto, its start, "Choose the note type", the review's "Written as",
 # the Sign box naming the type, the Try again of a failed Auto dictation - 194 run; 194 since the merge of the
 # tables' two repairs beside it, their five with A7's eight (MERGE-B.md) - 199 run; 195 since B2's repair WT-2's
-# one, the D795 wording of the type a review and its Sign box name - 200 run)
-MIN_DECLARED = 195
+# one, the D795 wording of the type a review and its Sign box name - 200 run; 197 since D796 (1)'s two, Add a row
+# after a table's rows and after the note's lines - 202 run)
+MIN_DECLARED = 197
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing

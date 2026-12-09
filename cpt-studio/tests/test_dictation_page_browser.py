@@ -544,3 +544,33 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual(json.loads(result['body']), {'shown_sha256': signature.shown_sha256})
         self.assertIn('\nVein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.\n', signature.text)
         self.assertTrue(result['signed'].startswith('Signed'), result)
+
+    def test_d796_chromium_adds_a_row_by_keyboard_at_its_tables_end_and_signs_exactly_it(self):
+        """D796 (1), the lead's "Add a row": the writer gave the perforator table no row (its dictated words left out of
+        the note); the page's Add a row, pressed by keyboard - its box drawn in the button's place, taking the focus -
+        his words typed column by column and saved; the row prints as its table's row, Sign checks the rows as they now
+        read, and the signature is exactly the drawn note, his row in it."""
+        from tests import dictation_table_support as tables
+        raw = tables.table_answer()
+        raw['tables']['perforators']['rows'] = []
+        user, dictation = self.table_signable(raw)
+        review = compose.review_payload(dictation)
+        self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
+        self.assertEqual([line for line in review['lines'] if line['kind'] == 'row' and line['section'] == 'perforators'],
+                         [], 'no perforator row: the table prints none')
+        result = self.scenario('addrow', user, id=str(dictation.pk), section='perforators',
+                               values=['Perforator at the mid calf', 'three millimeters', 'with reflux.'])
+        self.assertEqual((result['focus'], result['labels'], result['status']),
+                         ('rowCell0', ['Perforator and site', 'Diameter', 'Reflux'], 200), result)
+        self.assertEqual(result['tables'][-1], {'titles': ['Perforator and site', 'Diameter', 'Reflux'],
+                                                'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]})
+        added = [op for op in dm.NoteEdit.objects.filter(draft__dictation=dictation).values_list('op', flat=True)
+                 if op.get('op') == 'add_row']
+        self.assertEqual(added, [{'op': 'add_row', 'section': 'perforators', 'cells': [
+            {'column': 'perforator', 'text': 'Perforator at the mid calf'}, {'column': 'diameter', 'text': 'three millimeters'},
+            {'column': 'reflux', 'text': 'with reflux.'}]}], "his one act: lane N's add_row")
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertEqual(json.loads(result['body']), {'shown_sha256': signature.shown_sha256})
+        self.assertIn('\nPerforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux.\n',
+                      signature.text)
+        self.assertTrue(result['signed'].startswith('Signed'), result)

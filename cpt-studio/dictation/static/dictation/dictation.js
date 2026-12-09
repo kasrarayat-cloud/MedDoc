@@ -2029,9 +2029,36 @@ function tableView(lines, start, end, review, editing) {
   return `<table class="note-table"><thead><tr>${head.join('')}<td></td></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
-// The note's lines as drawn: each by lineView, and each run of a table section's row lines as its one table (tableView)
+// D796 (1), the lead's: "Add a row" - a table of the note offers a row of his own typed words at its end (lane N's
+// add_row; the row check then reads it; nothing dictated moves): the table sections lane N names with their columns
+const ROW_EMPTY_TEXT = 'Type the words of at least one cell of the row.';
+function tableSections(review) {
+  return items(review?.sections).filter(section => section?.shape === 'table' && items(section.columns).length);
+}
+
+// Its button, or - while his Add a row of that table is open - its box in the button's place: one labelled text box a
+// column, holding what he typed (page.editing.cells, kept through any redraw), Save and Cancel
+function addRowView(section, editing) {
+  const key = text(section.key);
+  if (editing?.target?.kind !== 'row' || editing.target.section !== key) {
+    return `<p class="table-add"><button type="button" class="link" data-action="add-row" data-section="${escapeHtml(key)}">`
+      + `Add a row to ${escapeHtml(text(section.title))}</button></p>`;
+  }
+  const typed = editing.cells && typeof editing.cells === 'object' ? editing.cells : {};
+  return `<div class="add-row" id="addRow"><p>Add a row to ${escapeHtml(text(section.title))}</p>`
+    + items(section.columns).map((column, at) => `<label for="rowCell${at}">${escapeHtml(text(column.title))}</label>`
+      + `<input type="text" id="rowCell${at}" data-column="${escapeHtml(text(column.key))}" ${inputAttrs()} `
+      + `value="${escapeHtml(text(typed[text(column.key)]))}">`).join('')
+    + '<button type="button" class="button primary" data-action="save-row">Save</button>'
+    + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>';
+}
+
+// The note's lines as drawn: each by lineView, and each run of a table section's row lines as its one table (tableView),
+// each table's Add a row after it - and after the lines, that of each table that prints no row (D796 (1))
 function noteLinesView(review, editing) {
   const lines = noteLines(review);
+  const tables = tableSections(review);
+  const offered = new Set();
   let html = '';
   for (let at = 0; at < lines.length; at += 1) {
     if (lines[at].kind !== 'row') {
@@ -2041,8 +2068,14 @@ function noteLinesView(review, editing) {
     let end = at + 1;
     while (end < lines.length && sameTable(lines[end - 1], lines[end])) end += 1;
     html += tableView(lines, at, end, review, editing);
+    const section = tables.find(each => each.key === lines[at].section && !offered.has(each.key));
+    if (section) {
+      offered.add(section.key);
+      html += addRowView(section, editing);
+    }
     at = end - 1;
   }
+  for (const section of tables) if (!offered.has(section.key)) html += addRowView(section, editing);
   return html;
 }
 
@@ -3383,6 +3416,13 @@ function showNote(detail) {
   // check's own read - never redrawn from the words the box started from
   const box = $('#lineEdit');
   if (page.editing && page.editing === page.editingDrawn && box && typeof box.value === 'string') page.editing.value = box.value;
+  if (page.editing && page.editing === page.editingDrawn && page.editing.target?.kind === 'row') {  // D796 (1): box by box
+    const section = tableSections(detail.review).find(each => each.key === page.editing.target.section);
+    items(section?.columns).forEach((column, at) => {
+      const cell = $(`#rowCell${at}`);
+      if (cell && typeof cell.value === 'string') page.editing.cells[text(column.key)] = cell.value;
+    });
+  }
   if (page.editing) page.editing = editingStill(page.editing, detail.review);
   page.screen = 'note';
   if (!page.player || page.player.dictationId !== detail.id) {
@@ -3527,6 +3567,7 @@ function editingStill(editing, review) {
     return line >= 0 ? Object.assign(editing, { line }) : null;
   }
   if (target.kind === 'item') return items(review?.items).some(item => item.id === target.item) ? editing : null;
+  if (target.kind === 'row') return tableSections(review).some(section => section.key === target.section) ? editing : null;
   if (target.kind === 'fact') return items(review?.facts).some(fact => fact.id === target.id) ? editing : null;
   return editing;
 }
@@ -3958,6 +3999,21 @@ function onClick(event) {
     const index = lineIndexOf(review, line => line.kind === 'row' && line.item === item
       && items(line.cells).some(cell => cell.column === column && !text(cell.text)));
     if (index >= 0) startLineEdit(index, '', { kind: 'cell', item, column });
+  } else if (action === 'add-row') {
+    // D796 (1): Add a row - its box drawn in the button's place, the focus on its first text box (PG2-12)
+    const section = tableSections(review).find(each => each.key === data.section);
+    if (!section) return;
+    page.editing = { line: -1, value: '', target: { kind: 'row', section: section.key }, cells: {} };
+    showNote(page.dictation);
+    $('#rowCell0')?.focus?.();
+  } else if (action === 'save-row') {
+    const target = page.editing?.target;
+    const section = target?.kind === 'row' ? tableSections(review).find(each => each.key === target.section) : null;
+    if (!section) return;
+    const cells = items(section.columns).map((column, at) => ({ column: text(column.key), text: String($(`#rowCell${at}`)?.value ?? '') }))
+      .filter(cell => cell.text.trim());
+    if (!cells.length) showError('noteError', ROW_EMPTY_TEXT);
+    else noteAct({ op: 'add_row', section: section.key, cells }, { fromBox: true });
   } else if (action === 'delete-row') {
     if (!rowHeld(review, data.item) && noteLines(review).some(line => line.kind === 'row' && line.item === data.item)) {
       noteAct({ op: 'delete_item', item: data.item });
@@ -4145,6 +4201,8 @@ if (typeof module === 'object' && module.exports) {
     AUTO, STATE_LABELS, typeChosen, typeView, chooseView, chooseType,
     // B1's repair (REPAIR-B1.md): D784's words for a table note
     checkWords, CHECK_ROWS,
+    // D796 (1): Add a row
+    ROW_EMPTY_TEXT, tableSections, addRowView,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

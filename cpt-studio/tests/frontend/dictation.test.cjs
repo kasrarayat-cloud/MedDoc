@@ -6409,3 +6409,93 @@ test('B2 repair WT-2 (D795): the banner and the Sign box name the type by the pi
   assert.equal(D.signBoxText(review), 'Sign this note, written as Office consultation or new patient (printed as Office Visit), for '
     + 'ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.');
 });
+
+// --- D796 (1), the lead's, on the tables' second repair's open items: "Add a row" - a table offers adding a row at its
+// end, its cells his own typed words (lane N's add_row), the row check then reading it; nothing dictated moves
+const TABLE_COLUMNS = {
+  superficial: [{ key: 'vein', title: 'Vein and segment' }, { key: 'diameter', title: 'Diameter' }, { key: 'reflux', title: 'Reflux' }],
+  perforators: [{ key: 'perforator', title: 'Perforator and site' }, { key: 'diameter', title: 'Diameter' }, { key: 'reflux', title: 'Reflux' }],
+};
+// lane N's review of a table note: each table section names its columns (the payload's sections)
+function withColumns(review) {
+  review.sections = review.sections.map(section => (section.shape === 'table' ? { ...section, columns: TABLE_COLUMNS[section.key] } : section));
+  return review;
+}
+
+test('D796 (1): each table offers Add a row after its rows; its box - one labelled box a column, his words kept through a redraw - takes the focus, nothing is signed while it is open, Save sends lane N\'s add_row in column order with blank cells left out, a row with no words is not sent, and Cancel closes it', async () => {
+  const review = withColumns(resolvedTable(TABLE_REVIEW()));
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const { dialog, screen } = await drawnTable(review);
+  const adds = screen.find('#noteLines button[data-action="add-row"]');
+  assert.deepEqual(adds.map(button => [button.attr('data-section'), button.text]),
+    [['superficial', 'Add a row to Superficial veins'], ['perforators', 'Add a row to Perforator veins']]);
+  // each right after its own table's last row: the superficial table's before its section's sentence
+  const html = screen.main.innerHTML;
+  const at = words => html.indexOf(words);
+  assert.ok(at('cell-text">no reflux.<') > 0 && at('data-section="superficial"') > at('cell-text">no reflux.<'), 'after row 2');
+  assert.ok(at('data-section="superficial"') < at('The small saphenous vein is not dilated.'), 'before the section\'s sentence');
+  assert.ok(at('data-section="perforators"') > at('cell-text">Perforator at the mid calf<'), 'after the perforator row');
+  assert.equal(D.drawnNote(review), review.shown_text, 'the buttons are no part of the note drawn');
+  const focused = [];
+  const first = { value: '', focus() { focused.push('rowCell0'); } };
+  const find = screen.doc.querySelector;
+  screen.doc.querySelector = selector => (selector === '#rowCell0' ? first : find(selector));
+  requests.length = 0;
+  click({ action: 'add-row', section: 'perforators' });
+  await settle();
+  screen.doc.querySelector = find;
+  assert.deepEqual(D.page.editing?.target, { kind: 'row', section: 'perforators' });
+  assert.deepEqual(focused, ['rowCell0'], 'the box drawn takes the focus its button had (PG2-12)');
+  const box = dom(screen.main.innerHTML).one('#addRow');
+  assert.deepEqual(box.all('label').map(label => [label.attr('for'), label.text]),
+    [['rowCell0', 'Perforator and site'], ['rowCell1', 'Diameter'], ['rowCell2', 'Reflux']]);
+  assert.deepEqual(box.all('input').map(input => input.attr('data-column')), ['perforator', 'diameter', 'reflux']);
+  assert.equal(screen.find('#signButton')[0].attr('disabled') !== null, true, 'Sign is off while the box is open');
+  await D.signNote();
+  await D.signGo();
+  assert.equal(dialog.open, false);
+  assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, 'nothing is signed');
+  // what he typed (each box read as a browser does) is kept through a redraw of the note
+  screen.find('#rowCell0')[0].attrs.value = 'Perforator at the lower calf';
+  screen.find('#rowCell2')[0].attrs.value = 'no reflux.';
+  D.showNote(D.page.dictation);
+  assert.deepEqual(screen.find('#addRow input').map(input => input.attr('value')), ['Perforator at the lower calf', '', 'no reflux.']);
+  click({ action: 'save-row' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, op: { op: 'add_row', section: 'perforators', cells: [
+    { column: 'perforator', text: 'Perforator at the lower calf' }, { column: 'reflux', text: 'no reflux.' }] } }]);
+  // a row with no words is not sent: the box says so and stays open
+  requests.length = 0;
+  click({ action: 'add-row', section: 'superficial' });
+  await settle();
+  click({ action: 'save-row' });
+  await settle();
+  assert.deepEqual(posted(), []);
+  assert.equal(D.page.editing?.target?.section, 'superficial');
+  assert.equal(screen.state.error.noteError, D.ROW_EMPTY_TEXT);
+  click({ action: 'cancel-line' });
+  await settle();
+  assert.equal(D.page.editing, null, 'Cancel closes it');
+  assert.deepEqual(posted(), []);
+  D.endAll('test');
+});
+
+test('D796 (1): a table that prints no row offers Add a row too, after the note\'s lines; a note without a table offers none', async () => {
+  const review = withColumns(resolvedTable(TABLE_REVIEW()));
+  const cut = review.lines.findIndex(line => line.text === 'PERFORATOR VEINS');
+  review.lines = review.lines.slice(0, cut);  // the perforators' heading and row gone: the writer gave that table no row
+  review.shown_text = review.lines.map(line => line.text).join('\n');
+  review.shown_sha256 = crypto.createHash('sha256').update(review.shown_text, 'utf8').digest('hex');
+  const { screen } = await drawnTable(review);
+  const adds = screen.find('#noteLines button[data-action="add-row"]');
+  assert.deepEqual(adds.map(button => [button.attr('data-section'), button.text]),
+    [['superficial', 'Add a row to Superficial veins'], ['perforators', 'Add a row to Perforator veins']]);
+  const html = screen.main.innerHTML;
+  assert.ok(html.indexOf('data-section="perforators"') > html.indexOf('The small saphenous vein is not dilated.'));
+  assert.equal(D.drawnNote(review), review.shown_text);
+  D.endAll('test');
+  reset();
+  const plain = REVIEW();
+  const drawn = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: plain }, D.page);
+  assert.doesNotMatch(drawn, /add-row|Add a row/);
+});

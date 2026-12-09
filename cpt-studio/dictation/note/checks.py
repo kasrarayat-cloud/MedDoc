@@ -47,7 +47,8 @@ By the same decision an empty cell of a row - one that prints nothing - takes hi
 print as an Edit's do, and the row as it then reads is checked again; so every value of a table can be put into its
 right cell by his typing it there. Put it back keeps release 4.2's meaning (the sentences printing the words just before
 and just after the listed ones), a cell among them named by its row and column; no act moves dictated words into another
-cell or makes a row.
+cell. His Add a row (ADD_ROW, the lead's D796 (1)) makes a row of his own typed words at a table's end - a value of a
+row the writer never made then has its own row - and the check over each row reads it.
 
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
@@ -188,6 +189,9 @@ CHOSEN_BY_DOCTOR, CHOSEN_BY_AUTO = 'doctor', 'auto'
 # D792 (the lead's, after B1's second refutation, in place of the first repair's places and move_words): his own typed
 # words into an empty cell of a row - "Type it" - printed as an Edit's are
 TYPE_CELL = 'type_cell'
+# D796 (1) (the lead's, on the second repair's open items): "Add a row" - a row of his own typed words at the END of
+# a table, one cell a column he typed into, printed as Type it's words are; the row check reads it
+ADD_ROW = 'add_row'
 DELETE_ROW = 'delete_item'  # Delete the row: the item's own act (validate_op's delete_item)
 ROW_CHOICE_LABELS = {KEEP_ROW: 'Keep the row', DELETE_ROW: 'Delete the row'}
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
@@ -999,6 +1003,22 @@ class Evaluation:
                 self.removed[edit_id] = set(cell.positions)
                 cell.positions, cell.kept = set(), set()
             cell.kind, cell.text, cell.origin = TYPED, op.get('text', ''), 'typed'
+        elif kind == ADD_ROW:  # D796 (1): his typed row at the END of its table (validate_op's ADD_ROW)
+            section = self.template.section.get(op.get('section'))
+            cells = op.get('cells')
+            if section is None or section['shape'] != TABLE or not isinstance(cells, list) or not cells:
+                raise Unreadable('replay')
+            columns = dict(section['columns'])
+            row = Item(id=f'n{edit_id}', section=section['key'], sentences=[], origin='typed', row=True)
+            for at, cell in enumerate(cells, 1):
+                if not isinstance(cell, Mapping) or not isinstance(cell.get('column'), str) or cell['column'] not in columns \
+                        or any(each.column == cell.get('column') for each in row.sentences) \
+                        or not isinstance(cell.get('text'), str):
+                    raise Unreadable('replay')
+                row.sentences.append(Sentence(id=f't{edit_id}.{at}', kind=TYPED, text=cell['text'], origin='typed',
+                                              column=cell['column']))
+            section_items = self.sections[section['key']]
+            section_items.insert(max((at + 1 for at, item in enumerate(section_items) if item.row), default=0), row)
         elif kind == REMOVE_LINE:
             # Remove it: the one-click answer that made the line is taken back - its question is asked again, or its
             # section's gap is open again - and nothing else changes
@@ -1614,7 +1634,10 @@ class Evaluation:
                              'gap': f"gap:{section['key']}" if any(o['id'] == f"gap:{section['key']}"
                                                                   for o in self.open) else '',
                              'not_documented': not self.section_printed[section['key']] and section['required'] and
-                             (self.gap_answers.get(section['key']) or (None, None))[1] == LEAVE_OUT})
+                             (self.gap_answers.get(section['key']) or (None, None))[1] == LEAVE_OUT,
+                             # D796 (1): a table section names its columns, which his Add a row types into
+                             **({'columns': [{'key': key, 'title': title} for key, title in section['columns']]}
+                                if section['shape'] == TABLE else {})})
         not_in_note = []
         for listed in self.list_entries:
             entry = listed['entry']
@@ -2141,6 +2164,29 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         if any(cell.column == column and evaluation.sentence_text(cell) for cell in item.sentences):
             raise OpRefused('choice')
         return 'edit', {'op': TYPE_CELL, 'item': item.id, 'column': column, 'text': typed_text(raw['text'])}
+    if kind == ADD_ROW:
+        # D796 (1), the lead's: "Add a row" - a row of his own typed words at the END of a table of the note, one cell a
+        # column he typed into (in the table's column order; a column he left blank is no cell), printed as his Type
+        # it's words are; the check over each row then reads it (BP-10). Nothing dictated is placed or moved.
+        _exact(raw, ('op', 'section', 'cells'))
+        section = evaluation.template.section.get(raw['section']) if isinstance(raw['section'], str) else None
+        if section is None or section['shape'] != TABLE:
+            raise OpRefused('choice')
+        if not isinstance(raw['cells'], list):
+            raise OpRefused('shape')
+        columns, given = dict(section['columns']), {}
+        for cell in raw['cells']:
+            if not isinstance(cell, Mapping) or set(cell) != {'column', 'text'} or not isinstance(cell['column'], str) \
+                    or not isinstance(cell['text'], str):
+                raise OpRefused('shape')
+            if cell['column'] not in columns or cell['column'] in given:
+                raise OpRefused('choice')
+            given[cell['column']] = cell['text']
+        cells = [{'column': column, 'text': typed_text(given[column])} for column in columns
+                 if given.get(column, '').strip()]
+        if not cells:
+            raise OpRefused('text')
+        return 'edit', {'op': ADD_ROW, 'section': section['key'], 'cells': cells}
     if kind == KEEP_ROW:
         # BP-10: a row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line);
         # Delete the row is delete_item, and his Edit and Delete of a cell are a sentence's

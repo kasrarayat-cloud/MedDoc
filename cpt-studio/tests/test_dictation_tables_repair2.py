@@ -703,12 +703,18 @@ class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
     def review_by_hand(self, evaluation):
         """The review payload less the two keys lane B's B2 adds (BUILD-PLAN 4.4), each held to its value for a note
         chosen by hand - the pins were measured on ad0b752ad, before the merge with B2 (as tests/test_dictation_checks.py
-        measures B1's 4.2 pins)."""
+        measures B1's 4.2 pins) - and less a table section's `columns` (the lead's D796 (1): the boxes of his Add a row),
+        held to the template's columns in their order; a section that is no table has none."""
         review = copy.deepcopy(evaluation.review())
         self.assertEqual(review.pop('note_type'), {'title': evaluation.composition['template']['title'],
                                                    'print_title': evaluation.composition['template']['print_title'],
                                                    'choose_mode': 'doctor', 'chosen_by': 'doctor'})
         self.assertEqual((review['sign_box'].pop('note_type'), review['sign_box'].pop('printed_as')), ('', ''))
+        for section in review['sections']:
+            columns = section.pop('columns', None)
+            shaped = evaluation.template.section[section['key']]
+            self.assertEqual(columns, [{'key': key, 'title': title} for key, title in shaped['columns']]
+                             if shaped['shape'] == checks.TABLE else None, section['key'])
         return review
 
     def test_a_kept_word_said_once_after_the_correction_composes_and_reviews_as_before(self):
