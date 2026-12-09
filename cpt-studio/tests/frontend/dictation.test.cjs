@@ -6656,3 +6656,21 @@ test('D800 (2): an act refused because the note changed since the page drew it -
   assert.equal(box.value, 'The polyp was taken out, typed in this tab.', 'with his words in it');
   D.endAll('test');
 });
+
+// --- D800 (3), the lead's, on lane B's combined refutation's LOWs: WT2-CASE-1 - "printed as" compared without case
+test('D800 (3) (WT2-CASE-1): an Auto note\'s banner names a type once when its printed title differs from its picker title in capitals only, and with its printed title when they differ in words', () => {
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const banner = (title, print) => {
+    const review = REVIEW();
+    review.note_type = { title, print_title: print, choose_mode: 'auto', chosen_by: 'auto' };
+    const detail = { id: DICTATION_ID, state: 'review', template: { id: 'general.follow_up', version: 2 }, choose_mode: 'auto', review };
+    return dom(D.noteView(SHELL, detail, D.page)).one('#noteType').text.replace(/\s+/g, ' ').trim();
+  };
+  for (const [title, print] of [['Office follow-up visit', 'Office Follow-up Visit'], ['Procedure note', 'Procedure Note'],
+    ['Post-operative visit', 'Post-operative Visit'], ['Medical weight management visit', 'Medical Weight Management Visit'],
+    ['Post-bariatric follow-up visit', 'Post-bariatric Follow-up Visit']]) {
+    assert.equal(banner(title, print), `Written as ${title} - Change`, `${title}: named once`);
+  }
+  assert.equal(banner('Colonoscopy', 'Colonoscopy Report'), 'Written as Colonoscopy (printed as Colonoscopy Report) - Change');
+  assert.equal(banner('', 'Procedure Note'), 'Written as Procedure Note - Change', 'no picker title: the printed one');
+});

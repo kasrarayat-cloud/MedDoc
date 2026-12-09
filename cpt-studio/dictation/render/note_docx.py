@@ -24,13 +24,15 @@ xml.sax.saxutils.escape), so the image gains no dependency: python-docx stays a 
   no new part - so a note without a table gives version 1's bytes. A section holding no row draws no table.
 - The file is not protected: doctors edit and paste. Its own gate, problems(content), runs on every file render makes,
   before a byte is returned: this writer's parts, in its order, stored, dated, well-formed, no DTD, no field but PAGE and
-  NUMPAGES, and the house Word package gate (studio.fable.docx_package.safe_package) giving the same bytes back - it
-  removes nothing and refuses nothing (SPEC 3.8's proof). A file with a problem is never returned.
+  NUMPAGES - read from each part's XML STRUCTURE, its elements and attributes (_fields; the lead's D800 (3), after lane
+  B's combined refutation, ACTS-R3-2: a scan of the raw bytes read the note's own words as fields, so a typed "instrText"
+  made every Sign fail), never from character data, which the note's words are - and the house Word package gate
+  (studio.fable.docx_package.safe_package) giving the same bytes back - it removes nothing and refuses nothing (SPEC
+  3.8's proof). A file with a problem is never returned.
 """
 from __future__ import annotations
 
 import io
-import re
 import zipfile
 import zlib
 from xml.parsers import expat
@@ -59,7 +61,8 @@ TABLE_TWIPS = 12240 - 2 * 1080
 RULE_EIGHTHS = 4
 CELL_SIDE_TWIPS = 80
 CELL_EDGE_TWIPS = 40
-_INSTRUCTION = re.compile(rb'w:instr="([^"]*)"')
+# ACTS-R3-2 (D800 (3)): a complex field's parts, elements of any namespace - never character data
+COMPLEX_FIELD_PARTS = ('fldChar', 'instrText', 'delInstrText')
 
 
 class WordRefused(Exception):
@@ -249,6 +252,30 @@ def _well_formed(data: bytes) -> bool:
     return True
 
 
+def _fields(data: bytes) -> list | None:
+    """The fields one part's XML STRUCTURE holds (ACTS-R3-2, the lead's D800 (3)): each field instruction - an attribute
+    named `instr` (Word's w:instr) on any element, and every w:fldSimple's, '' when it names none - and, for a complex
+    field, the name of each of its parts (COMPLEX_FIELD_PARTS, in any namespace); read by expat from elements and
+    attributes alone, so the note's own words, which are character data, are never a field. None when the part does not
+    parse (the well-formedness check names that)."""
+    found = []
+    parser = expat.ParserCreate(namespace_separator=' ')
+
+    def start(name, attributes):
+        local = name.rsplit(' ', 1)[-1]
+        if local in COMPLEX_FIELD_PARTS:
+            found.append(local)
+        instruction = next((value for key, value in attributes.items() if key.rsplit(' ', 1)[-1] == 'instr'), None)
+        if instruction is not None or local == 'fldSimple':
+            found.append(instruction if instruction is not None else '')
+    parser.StartElementHandler = start
+    try:
+        parser.Parse(data, True)
+    except expat.ExpatError:
+        return None
+    return found
+
+
 def problems(content) -> list:
     """Why ``content`` is not a Word file this writer makes, as fixed phrases (never a word of the note); [] when it
     is one (the module says what is checked)."""
@@ -273,9 +300,8 @@ def problems(content) -> list:
                 continue
             if not _well_formed(data):
                 found.append('a part is not well-formed XML')
-            instructions = [match.decode('utf-8', 'replace') for match in _INSTRUCTION.findall(data)]
-            if any(field not in ALLOWED_FIELDS for field in instructions) or b'instrText' in data \
-                    or b'fldChar' in data:
+            fields = _fields(data)  # its structure (ACTS-R3-2): a part that does not parse is refused just above
+            if fields and any(field not in ALLOWED_FIELDS for field in fields):
                 found.append('a field other than PAGE and NUMPAGES')
     try:
         if docx_package.safe_package(content) != content:

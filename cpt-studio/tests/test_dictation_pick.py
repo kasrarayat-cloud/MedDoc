@@ -22,7 +22,8 @@ character, as whole words, in one segment of the confirmed words, else the read 
 | an unknown outcome                  | -                                  | waits for an operator             |
 
 Read 2 is its own pick_type job, queued by read 1's job only after read 1 succeeded, was settled and gave a clean pick
-(D777), and lists the types rotated by half the list (B2's repair, HOLLOW-2: every type at another place). A named
+(D777), and lists the types reversed, an odd list's middle type two places on (the lead's D800 (3), AUTO-ORDER-1: every
+type at another place, and no two neighbours of read 1 neighbours in the same order). A named
 type's quote is found only as whole words of one segment (B2's repair, HOLLOW-1). Records hold ids, kinds, states,
 counts and booleans, never a dictated word.
 
@@ -101,6 +102,16 @@ def type_line(template) -> str:
     """BUILD-PLAN 4.2: id | kind | title | printed as | its sections in print order."""
     return ' | '.join((template.id, template.kind, template.title, template.print_title,
                        '; '.join(section.title for section in template.sections)))
+
+
+def read_two_order(items) -> list:
+    """Read 2's order as the lead's D800 (3) states it (AUTO-ORDER-1): read 1's REVERSED, the middle of an odd list -
+    which reversal would leave in its place - moved two places on (a list of three: [C, A, B])."""
+    order = list(items)[::-1]
+    if len(order) % 2 and len(order) >= 3:
+        middle = order.pop(len(order) // 2)
+        order.insert(min(len(order) // 2 + 2, len(order)), middle)
+    return order
 
 
 def expected_schema(ids) -> dict:
@@ -234,22 +245,23 @@ class TheRequestTests(PickCase):
         self.assertEqual((again.params, again.sha256), (params, request.sha256),
                          'pure: the same words, the same request')
 
-    def test_read_two_lists_the_types_rotated_by_half_the_list_and_its_enums_too(self):
-        """B2's repair, HOLLOW-2 (the lead's D795): read 2 lists read 1's candidates ROTATED by half the list - the
-        first half after the second - and its enums too, so every candidate stands at another place (read 2 reversed
-        kept the middle candidate of an odd list in its place, line and enum: GI's general.follow_up)."""
+    def test_read_two_lists_the_types_reversed_an_odd_lists_middle_two_places_on_and_its_enums_too(self):
+        """The lead's D800 (3), after lane B's combined refutation (AUTO-ORDER-1; HOLLOW-2 and D795 before it): read 2
+        lists read 1's candidates REVERSED, the middle candidate of an odd list - which reversal would leave in its
+        place - two places on, and its enums too: every candidate stands at another place, and no two candidates on
+        adjacent lines of read 1 stand on adjacent lines in the same order (rotated by half the list, the two halves
+        kept their order: GI's colonoscopy and EGD adjacent in both reads)."""
         first, types = pick.for_pick(self.dictation, self.transcript, 1)
-        second, rotated = pick.for_pick(self.dictation, self.transcript, 2)
-        half = len(types) // 2
-        self.assertEqual(rotated, types[half:] + types[:half])
-        ids = tuple(template.id for template in rotated)
+        second, reordered = pick.for_pick(self.dictation, self.transcript, 2)
+        self.assertEqual(list(reordered), read_two_order(types))
+        ids = tuple(template.id for template in reordered)
         system, schema_json = second.params['system'].split('\n\n' + TEXT_LEAD + '\n')
         self.assertEqual(system, pick.PICK_SYSTEM)
-        self.assertEqual(json.loads(schema_json), expected_schema(ids), '"" still first, then the rotated order')
+        self.assertEqual(json.loads(schema_json), expected_schema(ids), '"" still first, then read 2\'s order')
         listed = second.params['messages'][0]['content'][0]['text'].split('\n')
-        self.assertEqual(listed[1:], [type_line(template) for template in rotated])
+        self.assertEqual(listed[1:], [type_line(template) for template in reordered])
         lines_one = first.params['messages'][0]['content'][0]['text'].split('\n')[1:]
-        self.assertEqual(listed[1:], lines_one[half:] + lines_one[:half])
+        self.assertEqual(listed[1:], read_two_order(lines_one))
         self.assertEqual(second.params['messages'][0]['content'][1:], first.params['messages'][0]['content'][1:])
         self.assertNotEqual(second.sha256, first.sha256)
 
@@ -362,12 +374,11 @@ class TheTwoReadsTests(PickCase):
         self.assertEqual((write.state, write.requested_by_id, write.params),
                          (dm.DictationJob.QUEUED, self.user.pk, {'template_id': COLON, 'template_version': 2}))
         self.assertEqual(self.queued_reads(), [], 'never a third read')
-        # read 2's request: its own, the types rotated by half the list (B2's repair, HOLLOW-2)
+        # read 2's request: its own, the types in read 2's order (the lead's D800 (3): reversed, an odd list's middle
+        # two places on)
         [read_one], [read_two] = writer.sends, second_writer.sends
-        ids = offered_ids()
-        rotated_ids = ids[len(ids) // 2:] + ids[:len(ids) // 2]
         self.assertEqual(json.loads(read_two.params['system'].rsplit('\n', 1)[1])['properties']['first']['enum'],
-                         ['', *rotated_ids])
+                         ['', *read_two_order(offered_ids())])
         self.assertNotEqual(read_one.sha256, read_two.sha256)
         events = list(AuditEvent.objects.filter(event__startswith='dictation.type_').order_by('created_at')
                       .values_list('event', flat=True))
@@ -666,11 +677,14 @@ def places(request) -> dict:
 
 
 class EveryCandidateMovesInReadTwoTests(PickCase):
-    """B2's repair, HOLLOW-2 (the lead's D795; refute-b2's HOLLOW-2, confirmed LOW): read 2 lists the candidates ROTATED
-    by half the list, its enums too, so NO candidate stands where it stood in read 1 - read 2 reversed kept the middle
-    candidate of every odd list in its place, line and enum alike (GI 7: general.follow_up; neurosurgery 9; vein 11;
-    GI with vein added, 13). A read biased toward a fixed place never meets the same type there twice. Fails on a
-    request whose candidate keeps its line or its enum index in both reads."""
+    """B2's repair, HOLLOW-2 (the lead's D795; refute-b2's HOLLOW-2, confirmed LOW), and the lead's D800 (3) (lane B's
+    combined refutation, AUTO-ORDER-1): read 2 lists the candidates so that NO candidate stands where it stood in read
+    1 - read 2 reversed kept the middle candidate of every odd list in its place, line and enum alike (GI 7:
+    general.follow_up; neurosurgery 9; vein 11; GI with vein added, 13) - and no two candidates adjacent in read 1
+    stand adjacent in the same order (rotated by half the list, the halves kept their order: GI's colonoscopy and EGD,
+    thermal and non-thermal ablation, sleeve gastrectomy and endoscopic sleeve). A read biased toward a fixed place, or
+    toward whichever of two neighbouring types is listed first, never meets the same type twice that way. Fails on a
+    request whose candidate keeps its line or its enum index in both reads, or keeps a neighbour."""
 
     def test_no_candidate_keeps_its_line_or_its_enum_place_in_both_reads(self):
         practices = {'gastroenterology': ds.practice(slug=GI), 'vascular-surgery-vein': ds.practice(slug=VEIN),
@@ -694,6 +708,13 @@ class EveryCandidateMovesInReadTwoTests(PickCase):
                 partly = sorted(template_id for template_id in one
                                 if any(a == b for a, b in zip(one[template_id], two[template_id])))
                 self.assertEqual(partly, [], 'no line index and no enum index kept either')
+                # the lead's D800 (3) (AUTO-ORDER-1): no two candidates adjacent in read 1 - on its lines, or in its
+                # enums - stand adjacent in the same order in read 2
+                for place in range(3):
+                    by_one = sorted(one, key=lambda template_id: one[template_id][place])
+                    after = {template_id: two[template_id][place] for template_id in one}
+                    adjacent = [(a, b) for a, b in zip(by_one, by_one[1:]) if after[b] == after[a] + 1]
+                    self.assertEqual(adjacent, [], f'{name}: adjacent in read 1 and in the same order in read 2')
         self.assertTrue(any(size % 2 for size in sizes.values()), ('an odd list was measured', sizes))
 
 

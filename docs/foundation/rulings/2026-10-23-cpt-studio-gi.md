@@ -11174,3 +11174,9 @@ operator, as DS-D-12 says.
 2026-12-09 (the lead's D795, after B2's refutation: HOLLOW-2): the second read's own request lists the types
 ROTATED by half the list, not in reverse order - so no type stands at the same place in both reads (reversed, an
 odd list kept its middle type in its place). Every word of the line above stands but that one.
+
+2026-12-09 (the lead's D800 (3), after lane B's combined refutation: AUTO-ORDER-1): the second read lists the types
+REVERSED, an odd list's middle type two places on - not rotated by half the list, which kept the two halves' order and
+so kept neighbouring (similar) types neighbours in the same order. No type stands at the same place in both reads, and
+no two types adjacent in the first stand adjacent in the same order in the second, for every list but one of three
+(no order of three can have both; every type moves there). Every word of the lines above stands but that one.

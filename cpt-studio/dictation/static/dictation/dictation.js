@@ -1844,10 +1844,11 @@ function fitView(shell, detail, fit) {
 }
 
 // B2's repair WT-2 (D795): a type named as his picker names it - its picker title, then its printed title when that
-// differs: "Colonoscopy (printed as Colonoscopy Report)" (a payload without the picker title names the printed one)
+// differs: "Colonoscopy (printed as Colonoscopy Report)" (a payload without the picker title names the printed one);
+// compared without case (D800 (3), WT2-CASE-1), as lane N compares them for the Sign box's printed_as
 function typeName(title, printed) {
   const named = text(title) || text(printed);
-  return text(printed) && text(printed) !== named ? `${named} (printed as ${text(printed)})` : named;
+  return text(printed) && text(printed).toLowerCase() !== named.toLowerCase() ? `${named} (printed as ${text(printed)})` : named;
 }
 
 // A7 (BUILD-PLAN 2.2, 4.4): an Auto dictation's note names the type it is written in - "Written as <picker title>

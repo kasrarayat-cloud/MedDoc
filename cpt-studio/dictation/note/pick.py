@@ -21,9 +21,13 @@ titled "Dictation", `S12 | words`); and the instruction. The candidates are toda
 set). D777's Q2 - one of the practice's own specialty types wins over a general type that also covers the dictation -
 is ONE sentence of PICK_SYSTEM that Fable reads, never code. Never sent: audio, the machine transcript, the typed fields
 (patient, dates, place, insurance, the referring clinician), the name to print, the practice, a template's questions.
-Read 2 lists the candidates ROTATED by half the list - its second half first - its schema's enums too, so no candidate
-stands at the same place in both reads (B2's repair, HOLLOW-2: read 2 reversed kept an odd list's middle candidate in
-its place); the two reads' relative order is kept but across the cut.
+Read 2 lists the candidates REVERSED, the middle candidate of an odd list - which reversal would leave in its place -
+two places on (ordered: the lead's D800 (3), after lane B's combined refutation, AUTO-ORDER-1), its schema's enums too:
+no candidate stands at the same place in both reads, and no two candidates adjacent in read 1 stand adjacent in the
+same order in read 2 - so a reader biased to a place, or to whichever of two neighbouring (similar) types is listed
+first, does not agree with itself. A list of three cannot have both (no order of three can): there every candidate
+moves and the first two stay in order, [C, A, B]. (Rotated by half the list - D795's repair of HOLLOW-2, where read 2
+reversed kept an odd list's middle candidate in its place - kept the two halves' order, neighbours included.)
 
 The TEXT FORM (BP-14; D734's: dictation.note.request.text_form): no output_config.format, the answer schema written
 into the system text after D734's lead - under the json_schema format a send can end right after thinking and close as
@@ -270,14 +274,21 @@ def candidates(dictation) -> tuple:
 
 
 def ordered(types, read) -> tuple:
-    """``types`` as read ``read`` lists them: read 2 ROTATED by half the list - its second half, then its first (B2's
-    repair, HOLLOW-2; the lead's D795) - so every candidate stands at another place than in read 1, in the lines and in
-    the enums alike (one candidate alone has no other place)."""
-    types = tuple(types)
+    """``types`` as read ``read`` lists them: read 2 REVERSED, the middle candidate of an odd list - which reversal
+    would leave in its place - moved two places on (the lead's D800 (3), AUTO-ORDER-1; after D795's rotation, B2's repair
+    of HOLLOW-2): every candidate stands at another place than in read 1, in the lines and the enums alike, and no two
+    candidates adjacent in read 1 stand adjacent in the same order - for every list but one of three, which no order can
+    give both (every candidate moves there: [C, A, B]); one candidate alone has no other place. An even list keeps no
+    pair's relative order and an odd one of five or more two pairs' (one pair kept would be two neighbours swapped back
+    into their order: the least any order meeting both keeps)."""
+    order = list(types)
     if read != 2:
-        return types
-    half = len(types) // 2
-    return types[half:] + types[:half]
+        return tuple(order)
+    order.reverse()
+    if len(order) % 2 and len(order) >= 3:
+        middle = order.pop(len(order) // 2)
+        order.insert(min(len(order) // 2 + 2, len(order)), middle)
+    return tuple(order)
 
 
 def for_pick(dictation, transcript, read):

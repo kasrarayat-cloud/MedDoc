@@ -56,8 +56,9 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # one, the D795 wording of the type a review and its Sign box name - 200 run; 197 since D796 (1)'s two, Add a row
 # after a table's rows and after the note's lines - 202 run; still 197 when D800 (1)'s replaced D792 (3)'s place naming
 # one for one; 200 since D800 (2)'s three: no act while one is in flight, none on a gesture's second click, a `changed`
-# refusal drawn and said - 205 run)
-MIN_DECLARED = 200
+# refusal drawn and said - 205 run; 201 since D800 (3)'s one, WT2-CASE-1's type named once when its titles differ in
+# capitals only - 206 run)
+MIN_DECLARED = 201
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing

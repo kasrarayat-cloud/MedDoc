@@ -36,7 +36,8 @@ never printed, logged or stored.
 `template` is `auto`, beside its `category` (the specialty whose practice it is dictated in) and its expected `pick`
 (`{first}`: the type the two reads must agree on, or '' when the doctor is to choose). Its type is read as the product
 reads it (dictation.note.pick): read 1 over the types the category is offered today (D777's Q3), read 2 - the types
-rotated by half the list (B2's repair, HOLLOW-2) - only after a clean read 1 (one type, its quote found), each the
+in pick.ordered's order (reversed, an odd list's middle type two places on: the lead's D800 (3)) - only after a clean
+read 1 (one type, its quote found), each the
 product's own request in the text form, read
 strictly; its note is written - the product's own request, told of the category's other types - only in the type the two
 agree on, else no note (the doctor would choose). A criteria file naming one is format @2: @1's keys and
@@ -547,8 +548,8 @@ def run_next(criteria: Criteria, *, scripts_dir, run, writer, authorization_ref:
 
 def _prepare_auto(criteria: Criteria, writer, script_id, script, segments) -> tuple:
     """Lane B's A8: an Auto script made ready to send, as run_next makes a note ready - nothing sent: the types its
-    category is offered today (D777's Q3), its two reads (dictation.note.pick's own requests; read 2 the types
-    rotated), and every type's note (the product's own request, told of the category's others), each counted and its
+    category is offered today (D777's Q3), its two reads (dictation.note.pick's own requests; read 2 the types in
+    pick.ordered's order), and every type's note (the product's own request, told of the category's others), each counted and its
     worst case within its reserve. (AUTO, script id, script, types, segments, [(request, counted, worst)] x 2,
     {type id: (template, request, counted, worst)}); Refused otherwise."""
     library, note_request, note_schema, pricing = _product()

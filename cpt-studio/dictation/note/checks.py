@@ -1577,7 +1577,8 @@ class Evaluation:
         and the Sign box names the type of an Auto pick, so nothing is signed before he has seen it ('' for a type he
         chose). B2's repair WT-2 (the lead's D795): the type is named by its PICKER title - the template's own title, as
         the Dictate screen's picker lists it - note_type's `title` and the Sign box's `note_type`, and its printed title
-        after it when they differ (the Sign box's `printed_as`, '' when they do not). A pure evaluation's default is a
+        after it when they differ (the Sign box's `printed_as`, '' when they do not) - compared without case (the lead's
+        D800 (3), WT2-CASE-1: "Procedure note" is not "printed as Procedure Note"). A pure evaluation's default is a
         note chosen by hand."""
         if not self.readable:
             return {'readable': False, 'reason': self.reason, 'refusal': REFUSALS['unreadable'], 'open_count': 1,
@@ -1690,7 +1691,7 @@ class Evaluation:
             'can_sign': self.can_sign(), 'shown_text': self.text, 'shown_sha256': self.sha256,
             'sign_box': {'patient': identity.get('patient', ''), 'date_of_birth': identity.get('date_of_birth', ''),
                          'name_to_print': self.name_to_print, 'note_type': title if auto else '',
-                         'printed_as': printed if auto and printed != title else ''},
+                         'printed_as': printed if auto and printed.lower() != title.lower() else ''},
             'note_type': {'title': title, 'print_title': printed,
                           'choose_mode': CHOSEN_BY_AUTO if choose_mode == CHOSEN_BY_AUTO else CHOSEN_BY_DOCTOR,
                           'chosen_by': CHOSEN_BY_AUTO if chosen_by == CHOSEN_BY_AUTO else CHOSEN_BY_DOCTOR},
