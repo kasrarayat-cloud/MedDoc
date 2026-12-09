@@ -33,9 +33,10 @@ C. The referee (DATE_REFEREE), sent only when A and B do not settle the date and
 What becomes of a document (studio.bulk.stage_date; agreed, refereed and offer here): it settles with no person - source
 'agreed' - when A and B give the same date, B names it this encounter's, and the date is plausible (inside
 plausible_window: PLAUSIBLE_YEARS before the upload to tomorrow UTC); else - source 'referee' - when C is sure of a date
-A or B gave and it is plausible; else a person confirms it (offer): C's pick prefilled with its words (or the date A and
-B both gave, when they agreed on a date that may not settle), A's and B's beside it, a typed date always, and Leave
-out. A note in which no read finds a date goes to the person with no referee. Every settled date is shown with the
+A or B gave and it is plausible; else a person gives it (offer): C's pick the first date to pick, with its words (or
+the date A and B both gave, when they agreed on a date that may not settle), A's and B's beside it - never one filled
+in for the person (the lead's D799) - a typed date always, and Don't code it. A note in which no read finds a date goes
+to the person with no referee. Every settled date is shown with the
 reads that agreed on it, and a person corrects it later on the document (release 3's date correction, a free round).
 
 The text is read here only, for read A's guard, by pypdf in a bounded child of the worker (studio.bounded:
@@ -61,7 +62,7 @@ EARLIEST = dt.date(2000, 1, 1)  # no date before it is one a person may give, or
 # The plausible window of a date settled with no person (REFUTE-1's F1): at most PLAUSIBLE_YEARS before the document's
 # upload. Why two years: a date of service is billed within a payer's timely-filing limit - Medicare's is one year
 # after the date of service, most commercial payers' 90 days to a year - so a note coded now is a recent one, and two
-# years leaves room for a late or corrected claim; an older date the agents agree on goes to a person, prefilled. A
+# years leaves room for a late or corrected claim; an older date the agents agree on goes to a person, a date to pick. A
 # person may still give a date back to EARLIEST: the window bounds only what settles without one.
 PLAUSIBLE_YEARS = 2
 QUOTE_CHARS = 200  # an agent's words as kept and shown: on one line, at most this long
@@ -615,7 +616,7 @@ def offer(a: dict, b: dict, c: Optional[dict] = None, *, reason: Optional[str] =
     """What a person is offered for a document the reads did not settle: {'suggested': the referee's pick (its guard
     passed, sure or not) - or the date A and B both gave, both their guards passed, when B did not name it another
     event's (REFUTE-3's PAGE-6: never "suggested by both readings" over B's own word that the date is not this
-    encounter's) - prefilled for one click, or None; 'found': A's and B's own dates whose guards passed, other than the
+    encounter's) - the first date to pick, one click, never filled in (the lead's D799) - or None; 'found': A's and B's own dates whose guards passed, other than the
     suggested one, each with its words and its read ('a', 'b', or 'ab' for a date both gave), B's with what B said of
     its event; 'reason': 'no_date' when no read gave a date, else ``reason`` or 'unsure'}."""
     suggested = None

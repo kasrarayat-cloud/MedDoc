@@ -537,7 +537,10 @@ def reconcile(encounter, run, user, note):
             return None
         run.reconciled_by, run.reconciled_at, run.reconciliation_note = user, timezone.now(), note
         run.save(update_fields=['reconciled_by', 'reconciled_at', 'reconciliation_note'])
-        audit.record(encounter.workspace, 'provider.reconciled', encounter=encounter, actor=user, run=str(run.pk))
+        # the run's purpose with it, so a date read's reconciliation is listed with the date reads (the bulk upload;
+        # REFUTE-16's R16-PAGEMERGE-4) and a coding run's with the coding reviews
+        audit.record(encounter.workspace, 'provider.reconciled', encounter=encounter, actor=user, run=str(run.pk),
+                     purpose=run.purpose)
     return True
 
 

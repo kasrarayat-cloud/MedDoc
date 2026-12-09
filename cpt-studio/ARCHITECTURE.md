@@ -751,17 +751,21 @@ plausible date that A or B gave settles - source `referee`. Else the document wa
 one click (`POST /api/bulk/dates`, a person's, never an automated account's, the membership read again for each item):
 the referee's pick (or the date both reads gave, both guards passed and B not naming it another event's) with its words,
 the first date to pick - never filled in (the lead's D799) - A's and B's dates beside it with what B said of their event,
-a typed date, leaving the file out
+a typed date - how the date was chosen recorded with it, beside the person and the version of the read (`chosen`: the
+lead's D809 (3)) - leaving the file out
 (`bulk.LEFT_OUT`, never coded) - or, for a document whose reads were not made or not answered (`bulk.READ_AGAIN`: a
 busy provider, a hold, a refusal, a dead worker, a Stop), Read again (`bulk.read_again`: a fresh date job; a read
 answered is read as it stands, one refused sent again at the person's request, never one of unknown outcome before an
 operator's reconcile - the others made around it, the row saying so (`checking`), and after the reconcile it too:
 REFUTE-4's DATE4-2). A hold standing when a date is read sends the document to the person, and once no hold stands
 `studio.maintenance`'s tick reads it again by itself (`bulk.read_held_again`: REFUTE-3's R3-DATE-2), the reads the hold
-refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1) - a tick going through at
-most `bulk.HELD_ROWS` held files from where the last one stopped and taking `bulk.HELD_LOOKS` looks, each uploader's
-batches read once, ending at a hold standing again (REFUTE-15's R15S-1: 30.8 s a tick at 10,001 held files reading
-nothing, 110 s once a hold stood again). A file still read
+refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1) - a tick serving the held
+files the oldest first in turns, the practice least recently served and then its uploader, one batch of theirs a turn,
+taking `bulk.HELD_LOOKS` looks and ending at a hold standing again (REFUTE-15's R15S-1: 30.8 s a tick at 10,001 held
+files reading nothing, 110 s once a hold stood again; REFUTE-16's R16S-2: newest first across practices, one practice's
+oldest file waited behind another's 2,000 newer ones), every practice with held files served within ceil(P / 4) ticks;
+a look reads which of an uploader's batches run from the work queued (`bulk._running_batches`) and whether they sent a
+file lately from a bounded counter (`bulk.SENT_SCOPE`, `note_sent`), never their history (R16S-1). A file still read
 for its date offers its Stop (Q3-S1), and so does one held for a paused reading (`bulk.held`: its page says the release
 reads and codes it by itself - REFUTE-4's R4-MONEY-1); the batch's Stop stops every file of it still read, coded or
 held (`bulk.stop_batch`, its files - the person's own alone - by `bulk._reachable`: R4-QUEUE-2, R6-ACCESS-1; a batch

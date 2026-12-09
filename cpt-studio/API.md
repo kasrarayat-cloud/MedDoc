@@ -315,9 +315,12 @@ idle limit - longer than any wait the page tells its person); so an
 upload paused part-way goes on when its person goes on, and one left longer holds it no longer, a file of it sent
 after that being refused while the older batch is read (REFUTE-12's R12S-1) - the rule read for every file, under
 their account lock (REFUTE-11's R11S-1, REFUTE-10's R10S-3, REFUTE-12's R12S-2; a file whose reads a person asked
-for from its card is read again at once); a tick goes through a bounded number of held files from where the last one
-stopped, each uploader's batches read once, and ends at a hold standing again, so every held file is reached within a
-bounded number of ticks (REFUTE-15's R15S-1) - unless the document was stopped: it then waits
+for from its card is read again in its turn); a tick serves the held files the oldest first in turns - the practice
+least recently served, then within it the uploader - takes a bounded number of looks and ends at a hold standing
+again, so a practice's oldest held file never waits behind another practice's volume and every practice with held files
+has its turn within ceil(P / 4) ticks of P such practices (REFUTE-15's R15S-1, REFUTE-16's R16S-2); no look reads an
+uploader's history - which of their batches run is read from the work queued, and the rule of a batch that may still
+be sent only once they sent a file within those 15 minutes (REFUTE-16's R16S-1) - unless the document was stopped: it then waits
 `stopped` - R5-READS-4), whether a read of it sent with no
 outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), the
 referee's pick (or the date both reads gave, both their guards
@@ -337,7 +340,10 @@ An automated account's dates, Leave out and Read again are refused `403` (REFUTE
 could not settle); its Stops are taken as any client's (REFUTE-6's R6-READS-4).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
 "stop": true} | {"batch", "stop": true}]}` (1 to `BULK_FILES_PER_BATCH` - 20 -, each id and batch once; a date, a Leave
-out or a Read again may add `"seen"`: the document's `date_read` as its card was drawn from it - compared with the
+out or a Read again may add `"seen"`: the document's `date_read` as its card was drawn from it - and a date `"chosen"`,
+how its card chose it: `typed`, `own` (the person's own typed date picked again), `suggested` or `reading` (a chip of
+the read it was drawn from - one that read does not offer is refused `changed`), recorded with the date beside the
+person and the version of the read (the lead's D809 (3)); `seen` is compared with the
 document's own under its row lock, the act is refused `{"outcome": "refused", "reason": "changed", "error"}` when they
 differ: a read's end, a Stop, a hold or a closed practice since - the lead's D643, refused truthfully on the next press;
 my own attack on repair 10, R10A-2); an act on a document that waits for no date any more - its reading resumed, its

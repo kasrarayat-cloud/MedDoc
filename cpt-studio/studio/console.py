@@ -141,14 +141,17 @@ KINDS = {
     'bulk': ('Upload many', ('bulk.file_sent', 'bulk.batch_stopped', 'bulk.date_queued', 'encounter.service_date_read',
                              'encounter.service_date_needed', 'bulk.date_read_again', 'encounter.left_out')),
     # ... and the reads of its files' dates: the provider rows they write (DATE_READS), a kind of their own - never the
-    # coding reviews' (REFUTE-15's R15-PAGEMERGE-3: each read listed there as a "Coding request")
-    'dates': ('Date reads', ('provider.counting', 'provider.sending', 'provider.finished', 'provider.count_failed')),
+    # coding reviews' (REFUTE-15's R15-PAGEMERGE-3: each read listed there as a "Coding request"), an operator's
+    # reconciliation of one of unknown outcome with them (REFUTE-16's R16-PAGEMERGE-4: its row names the run's purpose)
+    'dates': ('Date reads', ('provider.counting', 'provider.sending', 'provider.finished', 'provider.count_failed',
+                             'provider.reconciled')),
 }
 # A date read's provider rows (studio.bulk._send: the coding path's own events, their purpose a date read's -
 # dates.PURPOSES), told apart by that purpose: listed under 'dates' alone, in words of their own (DATE_READ_LABELS)
 DATE_READS = Q(event__in=KINDS['dates'][1], data__purpose__in=list(dates.PURPOSES))
 DATE_READ_LABELS = {'provider.counting': 'Date read: token count requested', 'provider.sending': 'Date read sent',
-                    'provider.finished': 'Date read ended', 'provider.count_failed': 'Date read: token count failed'}
+                    'provider.finished': 'Date read ended', 'provider.count_failed': 'Date read: token count failed',
+                    'provider.reconciled': 'Date read reconciled'}
 EVENT_LABELS = {
     'encounter.created': 'Document added',
     'coding.round_queued': 'Coding review queued',
@@ -1017,10 +1020,15 @@ def upload_figures(runs) -> dict:
     """The cost of one coding round by how it started, and of one document, from ``runs`` (the range's): each round's
     known cost is the sum of its runs' known costs, a round with a run of unknown cost left out (counted in
     ``left_out``); a first pass is a round its upload started, an answers round one that answers (or a date correction)
-    started, a retry one a retry started. One statement for the rounds' triggers."""
-    rounds, unknown, documents, unknown_documents = {}, set(), {}, set()
+    started, a retry one a retry started. One statement for the rounds' triggers. One document is a document coded, as
+    spend.document_costs reads it - the billing console's average - one with a run in the range that is not a date
+    read: a document with date reads alone (left out, or waiting for its date) is no document here either
+    (REFUTE-16's R16-PAGEMERGE-5; REFUTE-3's R3-DATE-8 for the billing console)."""
+    rounds, unknown, documents, unknown_documents, coded = {}, set(), {}, set(), set()
     for run, spent in runs:
         cost = spent[0]
+        if run.purpose not in dates.PURPOSES:
+            coded.add(run.encounter_id)
         scope = run.scope if isinstance(run.scope, dict) else {}
         key = scope.get('round') if isinstance(scope.get('round'), str) else None
         if cost is None:
@@ -1042,8 +1050,8 @@ def upload_figures(runs) -> dict:
             by[triggers[key]].append(cost)
     return {'first_pass': _figure(by[models.CodingRound.UPLOAD]), 'answers': _figure(by[models.CodingRound.ANSWERS]),
             'retry': _figure(by[models.CodingRound.RETRY]),
-            'document': _figure([cost for key, cost in documents.items() if key not in unknown_documents]),
-            'left_out': len(unknown), 'documents_left_out': len(unknown_documents)}
+            'document': _figure([cost for key, cost in documents.items() if key in coded and key not in unknown_documents]),
+            'left_out': len(unknown), 'documents_left_out': len(unknown_documents & coded)}
 
 
 def spending(now=None, range_=DEFAULT_RANGE) -> dict:
@@ -1061,7 +1069,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
             .select_related('encounter', 'encounter__workspace', 'encounter__workspace__category')
             # the document by its id alone: no title is read (release 1, C2), the page names it by its reference
             .only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at', 'encounter',
-                  'encounter__destroyed_at', 'encounter__workspace', 'encounter__workspace__name',
+                  'purpose', 'encounter__destroyed_at', 'encounter__workspace', 'encounter__workspace__name',
                   'encounter__workspace__category', 'encounter__workspace__category__name',
                   # REPAIR-1, TEN-2: what a practice's every specialty is named from, read with the row
                   'encounter__workspace__added_specialties', 'encounter__workspace__category__slug')

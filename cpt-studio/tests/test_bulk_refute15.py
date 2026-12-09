@@ -113,13 +113,15 @@ class TickTests(ReleaseCase):
     def test_r15s_1_a_hold_standing_again_while_the_tick_reads_ends_the_tick(self):
         """REFUTE-15's R15S-1 (b): the hold released too early - the first file read again meets the spend limit as the
         worker runs it, so a hold stands again: the next file's refusal ('paused') ends the tick, and the next tick once
-        that hold is released goes on from it (on 63a1e1730 the tick went on asking every held file: 5,000 refusals)."""
+        that hold is released goes on from it (on 63a1e1730 the tick went on asking every held file: 5,000 refusals).
+        Restated for the lead's D809 (6): the release takes the oldest held file first, so the first is made the oldest."""
         self.use(quota_coder())
         first = b.upload(self.client, plain('THE FIRST HELD'), batch=uuid.uuid4(), workspace=self.ws.pk)
         self.assertEqual(first.status_code, 201, first.content[:300])
         self.run_queued()
         first = Encounter.objects.get(pk=first.json()['id'])
         self.assertEqual(first.user_values[bulk.DATE_READ_KEY]['reason'], 'hold')
+        Encounter.objects.filter(pk=first.pk).update(created_at=timezone.now() - timedelta(minutes=60))  # the oldest
         rest = [pk for _ in range(11) for [pk] in self.held_batches(f.member(self.ws), self.ws, 1, 1, 30)]
         release(self.reviewer)
         real, asked = bulk.read_again, []
@@ -164,36 +166,40 @@ class TickTests(ReleaseCase):
         self.assertEqual(many, few, f'a tick read each waiting batch again: {few} statements for 6 batches, {many} for 36')
 
     def test_r15s_1_a_cursor_reaches_every_held_file_tick_by_tick_within_a_fixed_number_a_tick(self):
-        """Ten held files of ten people, none of whom has anything else going: a tick goes through at most its rows of
-        them (here four), from where the last one stopped - the newest first - so the tenth is read at the third tick;
+        """Ten held files of ten people, none of whom has anything else going: a tick takes at most its looks of them
+        (here eight: each person's rule and their file, so four), from where the last one stopped - the oldest first, the
+        lead's D809 (6), restated from repair 15's newest first and rows a tick - so the tenth is read at the third tick;
         never one twice (on 63a1e1730 every one was read at the first tick: no budget)."""
         people = [f.member(self.ws) for _ in range(10)]
         files = [self.held_batches(person, self.ws, 1, 1, 100 - n)[0][0] for n, person in enumerate(people)]
-        with mock.patch.object(bulk, 'HELD_ROWS', 4, create=True):
+        with mock.patch.object(bulk, 'HELD_LOOKS', 8):
             reached = []
-            for _ in range(4):
+            for n in range(4):
                 bulk.read_held_again()
                 reached.append(self.reading(files))
-        self.assertEqual(reached, [4, 8, 10, 10], 'a tick went beyond its rows, or a held file was not reached in its turn')
-        self.assertEqual(self.reading(files[-4:]), 4, 'the newest first')
+                if n == 0:
+                    self.assertEqual(self.reading(files[:4]), 4, 'the oldest first')
+        self.assertEqual(reached, [4, 8, 10, 10], 'a tick went beyond its looks, or a held file was not reached in its turn')
         self.assertEqual(Job.objects.filter(encounter_id__in=files, kind=jobs.DATE).count(), 10, 'a file read twice')
 
     def test_r15s_1_waiting_files_are_gone_through_on_the_way_to_a_held_file_behind_them(self):
-        """Three people whose newer batch may still be sent hold six newer files; five older files of five other people
-        behind them: a tick of three rows passes the waiting ones and the cursor reaches every older one - within four
-        ticks of three - never reading a waiting one (on 63a1e1730 every one was read at the first tick: no budget)."""
+        """Three people whose newer batch may still be sent hold six files, the oldest; five newer files of five other
+        people behind them: a tick of six looks passes the waiting ones - a look each - and reaches every other one, one
+        look for its person and one for its file, within three ticks, never reading a waiting one (on 63a1e1730 every one
+        was read at the first tick: no budget). Restated for the lead's D809 (6): the oldest first, a tick's looks."""
         busy_people = [f.member(self.ws) for _ in range(3)]
-        waiting = [pk for person in busy_people for batch in self.held_batches(person, self.ws, 1, 2, 30) for pk in batch]
+        waiting = [pk for person in busy_people for batch in self.held_batches(person, self.ws, 1, 2, 200) for pk in batch]
         for person in busy_people:
             self.still_sending(person, self.ws)
-        older = [self.held_batches(f.member(self.ws), self.ws, 1, 1, 200 - n)[0][0] for n in range(5)]
-        with mock.patch.object(bulk, 'HELD_ROWS', 3, create=True):
+        older = [self.held_batches(f.member(self.ws), self.ws, 1, 1, 100 - n)[0][0] for n in range(5)]
+        with mock.patch.object(bulk, 'HELD_LOOKS', 6):
             reached = []
             for _ in range(4):
                 bulk.read_held_again()
                 reached.append(self.reading(older))
-        # three rows a tick: the six waiting files take the first two ticks, the five older ones the next two
-        self.assertEqual(reached, [0, 0, 3, 5], 'a tick went beyond its rows, or an older held file was not reached')
+        # six looks a tick: the three waiting people a look each, then a person and their file two looks each - one the
+        # first tick (its next person's turn cut short), three the second, the last the third
+        self.assertEqual(reached, [1, 4, 5, 5], 'a tick went beyond its looks, or a held file was not reached')
         self.assertEqual(self.reading(waiting), 0, 'a file waiting for its person\'s newer batch was read again')
 
     def test_one_batch_of_a_person_s_at_a_time_whichever_batch_the_cursor_meets_first(self):
@@ -208,7 +214,7 @@ class TickTests(ReleaseCase):
             last = Encounter.objects.filter(pk__in=newer).order_by('created_at', 'pk').first()
             release_cursor['at'] = (last.created_at, last.pk)
         running = []
-        with mock.patch.object(bulk, 'HELD_ROWS', 2, create=True):
+        with mock.patch.object(bulk, 'HELD_LOOKS', 2):  # restated for D809 (6): a tick's looks, not its rows
             for _ in range(5):
                 bulk.read_held_again()
                 running.append(len(bulk._batches(self.reviewer)))
@@ -217,7 +223,7 @@ class TickTests(ReleaseCase):
         self.assertEqual(self.reading(newer), 3)
         Job.objects.filter(encounter_id__in=newer).update(state=Job.SUCCEEDED, finished_at=timezone.now())
         Encounter.objects.filter(pk__in=newer).update(state=bulk.LEFT_OUT)  # its reads ended
-        with mock.patch.object(bulk, 'HELD_ROWS', 2, create=True):
+        with mock.patch.object(bulk, 'HELD_LOOKS', 2):  # restated for D809 (6): a tick's looks, not its rows
             for _ in range(4):
                 bulk.read_held_again()
         self.assertEqual(self.reading(older), 3, 'the older batch was never read once the newer one finished')

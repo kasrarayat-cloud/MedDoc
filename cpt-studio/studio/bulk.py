@@ -70,7 +70,7 @@ from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, Max
 from django.db.models.fields.json import KT
 from django.utils import timezone
 
-from . import audit, billing, dates, jobs, models, state
+from . import audit, billing, dates, jobs, models, rate, state
 from .fable import BUSY, DECLINED, DOCUMENT, FAILED, HOLD, STORAGE, TOO_LONG, UNAVAILABLE, UNKNOWN
 from .storage import OriginalCorrupted, read_own_original
 
@@ -131,6 +131,10 @@ MAX_PAGE = 2 ** 53 - 1
 # where a settled date came from: reads A and B agreeing, the referee siding with one of them, or a person
 AGREED, REFEREE, PERSON = 'agreed', 'referee', 'person'
 SOURCES = (AGREED, REFEREE, PERSON)
+# How a person's date was chosen on the document's card, as its page sends it (the lead's D809 (3), D802): typed in
+# the box, their own typed date picked again (the card's "Your date"), the readings' suggestion, a reading's date -
+# recorded with the date beside the person and the version of the read it was chosen against (settle)
+CHOSEN = ('typed', 'own', 'suggested', 'reading')
 LEFT_OUT_EVENT = billing.LEFT_OUT_EVENT  # read by studio.billing's hold (_held_documents): it ends the hold
 READ_EVENT, NEEDED_EVENT, QUEUED_EVENT = 'encounter.service_date_read', 'encounter.service_date_needed', 'bulk.date_queued'
 AGAIN_EVENT = 'bulk.date_read_again'  # a document's date read again: a person's request, or a hold released
@@ -462,7 +466,8 @@ class StopKept(Exception):
     (studio.jobs.start_round clears a Stop), so the worker starts nothing; a person's own date still may."""
 
 
-def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING, membership=None, seen=None):
+def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING, membership=None, seen=None,
+           chosen=None):
     """Write the document's date of service and where it came from, and start its round 1 (trigger upload), in one
     transaction inside billing.restart_guard: the account first (while billing is on), then the document. ``job``: the
     date job doing it, marked succeeded first - its work ends where the round begins, so studio.jobs.start_round finds
@@ -471,7 +476,10 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
     person's, read again under its row lock before anything else (AccessEnded: REFUTE-3's R3-ACCESS-2) - the same
     order as an upload's (the membership, then the account, then the document). The round's code job keeps its place in
     the queue up to BULK_QUEUE_DEADLINE (a batch's work). Raises billing.Refused or studio.jobs.Refused (nothing
-    written) when the start is refused, Changed when the person's card no longer shows the document (``seen``)."""
+    written) when the start is refused, Changed when the person's card no longer shows the document (``seen``).
+    ``chosen``: how a person chose the date on the card (CHOSEN) - recorded with it, beside the person, the reading
+    a picked date came from and the version of the read it was chosen against (its waiting record's time); a pick the
+    read does not offer is Changed, nothing written (the lead's D809 (3))."""
     with transaction.atomic():
         if membership is not None and not _reviewer_now(membership.pk):
             raise AccessEnded()
@@ -486,8 +494,14 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
                 if job is not None and (locked.stopped_at is not None or _stop_asked(job, locked)):
                     raise StopKept()  # read under the document's lock: a Stop committed before it is never lifted
                 values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
+                how = {}
+                if chosen is not None and job is None:  # a person's, from the card: how, against which read
+                    waited = values.get(DATE_READ_KEY) if isinstance(values.get(DATE_READ_KEY), dict) else {}
+                    how = {'chosen': chosen, 'read': _chosen_read(waited, value, chosen),
+                           'version': waited.get('at') if isinstance(waited.get('at'), str) else None}
                 values['service_date'] = value
-                values[DATE_READ_KEY] = {**{key: item for key, item in source.items() if item not in (None, '', [], {})},
+                values[DATE_READ_KEY] = {**{key: item for key, item in {**source, **how}.items()
+                                            if item not in (None, '', [], {})},
                                          'at': timezone.now().isoformat(timespec='seconds')}
                 if job is None:  # a person's date, from the document's card: its coding is its own (D652 (2))
                     values[CARD_KEY] = {'act': 'date', 'by': str(by.pk) if by is not None else None,
@@ -496,9 +510,27 @@ def settle(encounter, value: str, source: dict, *, by, job=None, expect=READING,
                 if job is not None:
                     Job.objects.filter(pk=job.pk).update(state=Job.SUCCEEDED, finished_at=timezone.now())
                 audit.record(locked.workspace, READ_EVENT, encounter=locked, actor=by, source=source['source'],
-                             reads=source.get('reads') or [], runs=sorted((source.get('runs') or {}).values()))
+                             reads=source.get('reads') or [], runs=sorted((source.get('runs') or {}).values()),
+                             **({'chosen': chosen} if how else {}))  # a fixed word, never the date
                 jobs.start_round(locked, locked.current_revision, Round.UPLOAD, by)
                 _keep_in_queue(locked.pk)
+
+
+def _chosen_read(waited, value, chosen):
+    """The reading a person's picked date came from - the suggestion's (``chosen`` 'suggested') or one of the readings'
+    own dates ('reading'): its letter, from the read the card was drawn from (``waited``: the waiting record, under the
+    document's lock) - or Changed when that read offers no such date: a card that does not show the document as it
+    stands (the lead's D809 (3)). None for a date typed or the person's own picked again."""
+    if chosen == 'suggested':
+        offered = [waited.get('suggested')] if isinstance(waited.get('suggested'), dict) else []
+    elif chosen == 'reading':
+        offered = [item for item in waited.get('found') or [] if isinstance(item, dict)]
+    else:
+        return None
+    for item in offered:
+        if item.get('date') == value:
+            return item.get('read') if isinstance(item.get('read'), str) else None
+    raise Changed()
 
 
 def _needs(encounter, reason: str, *, offered=None, runs=None, not_made=None) -> dict:
@@ -721,7 +753,8 @@ def confirm(membership, user, items) -> list:
     own practice, as every other act on a document is (studio.access.scoped_encounter; REFUTE-4's R4-ACCESS-1: a person
     whose session's practice moved could not confirm their own batch's waiting document, told it waited no more), and
     only while the person is still an active owner or reviewer of that practice, read again for each item under the
-    membership's row lock (``membership``: the session's, for a document of its practice)."""
+    membership's row lock (``membership``: the session's, for a document of its practice). A date's item may say how
+    it was chosen on the card (``chosen``, CHOSEN): recorded with it (settle; the lead's D809 (3))."""
     practices = list(models.Membership.objects.filter(user=user, active=True).values_list('workspace_id', flat=True))
     out = []
     for item in items:
@@ -760,7 +793,7 @@ def confirm(membership, user, items) -> list:
             continue
         try:
             settle(encounter, value, {'source': PERSON, 'by': str(user.pk)}, by=user, expect=NEEDS_DATE,
-                   membership=member, seen=item.get('seen'))
+                   membership=member, seen=item.get('seen'), chosen=item.get('chosen'))
         except Changed:
             out.append({**outcome, **CHANGED_ANSWER})
         except NotWaiting:
@@ -904,8 +937,10 @@ def record_stop(batch, user) -> None:
 def note_sent(user, workspace, batch) -> None:
     """A file of ``batch`` sent by ``user`` to ``workspace`` (studio.api's upload, before the file is read): an audit row
     (SENT_EVENT) written outside any transaction the file's own refusal rolls back - the batch and its person, nothing
-    of the file."""
+    of the file - and a hit of the person's counter of files sent (SENT_SCOPE: what the hold's release reads to know
+    whether they sent any lately, never reading their history - REFUTE-16's R16S-1)."""
     audit.record(workspace, SENT_EVENT, actor=user, batch=str(batch))
+    rate.hit(SENT_SCOPE, user.pk, window_seconds=SENT_WINDOW)
 
 
 def batch_stopped(workspace_id, batch, user) -> bool:
@@ -1126,16 +1161,25 @@ def checking_ids(ids) -> set:
                .order_by().values_list('encounter_id', flat=True).distinct())
 
 
-# The release's work a tick, bounded (REFUTE-15's R15S-1: a tick read each held file's uploader again for every waiting
-# batch of theirs - 30.8 s and 3,922 statements a tick at 10,001 held files, reading nothing - and went on asking every
-# held file once a hold stood again: 5,000 refusals and 110 s, the worker's main thread blocked meanwhile). A tick goes
-# through HELD_ROWS held files at most, from where the last one stopped (_held_cursor: the worker's own memory, as its
-# tick's own), the newest first, round again once the oldest is passed; and it takes HELD_LOOKS looks at most - an
-# uploader's batches read once a tick (_Held), a file read again with its rule read again under its uploader's lock -
-# so a held file is reached within a bounded number of ticks however many wait, and a tick costs a bounded amount.
-HELD_ROWS = 2000
+# The release's work a tick (REFUTE-15's R15S-1; REFUTE-16's R16S-1 and R16S-2). A tick lists the held files once, the
+# oldest first, and serves them in turns: the practice least recently served first - one never served before any that
+# was, then the one whose held file is the oldest - and within it the uploader least recently served, likewise: one batch
+# of theirs a turn, their newest held one (the owner's one batch of a person's at a time, D636), and a file a person took
+# over from its card a turn of its own. A turn costs one look for its uploader's rule and one for each file read again,
+# its rule read again under the uploader's lock (REFUTE-12's R12S-2); a tick takes HELD_LOOKS looks at most and ends at a
+# hold standing again, and a turn the budget cut short is the next tick's first (_held_cursor: the worker's own memory).
+# So a practice's oldest held file is read again on its practice's first turn, never behind another practice's volume
+# (R16S-2: the newest first across practices, one practice's oldest file waited behind all of another's 2,000 newer ones,
+# tick 22), and every practice with held files has its turn within ceil(P / 4) ticks of P such practices - a turn takes
+# at most 1 + BULK_FILES_PER_BATCH looks, so a tick of 100 completes four. And no look reads an uploader's history
+# (R16S-1: each read every document and sent row of theirs, 79 s a tick at 20,000 earlier documents): which of their
+# batches run is read from the work queued (_running_batches), their newest held batch from the tick's list, and whether
+# a batch of theirs may still be sent - the whole rule, sending - only once they have sent a file lately (the counter
+# note_sent hits, _sends): a person who sent none within SENDING_SECONDS has no batch being sent.
 HELD_LOOKS = 100
-_held_cursor = {}  # 'at': (created_at, pk) of the last held file a tick went through
+SENT_SCOPE = 'bulk.sent'  # studio.rate's counter of the batch files a person sends (note_sent), a minute at a time
+SENT_WINDOW = 60
+_held_cursor = {}  # 'turn': the turns served so far; 'served': {('practice', id) or ('lane', id, lane): its last turn}
 
 
 def _held_files():
@@ -1145,40 +1189,56 @@ def _held_files():
                                     stopped_at__isnull=True, **{f'user_values__{DATE_READ_KEY}__reason': 'hold'})
 
 
-def _held_window(rows: int) -> list:
-    """The held files a tick goes through, ``rows`` at most: from the cursor on, the newest first, then from the newest
-    again up to the cursor. [(pk, uploader, batch, taken over from its card, created_at)]"""
-    found = (_held_files().annotate(batch=KT(f'user_values__{BATCH_KEY}'),
-                                    card=ExpressionWrapper(Q(user_values__has_key=CARD_KEY), output_field=BooleanField()))
-             .order_by('-created_at', '-pk'))
-    fields = ('pk', 'created_by_id', 'batch', 'card', 'created_at')
-    if _held_cursor.get('at') is None:
-        return list(found.values_list(*fields)[:rows])
-    when, pk = _held_cursor['at']
-    after = Q(created_at__lt=when) | Q(created_at=when, pk__lt=pk)
-    window = list(found.filter(after).values_list(*fields)[:rows])
-    if len(window) < rows:  # round again, from the newest up to where the last tick stopped
-        window += list(found.exclude(after).values_list(*fields)[:rows - len(window)])
-    return window
+def _held_list() -> list:
+    """Every held file, the oldest first - the work the release has, read in one statement whatever anyone's history:
+    [(pk, practice, uploader, batch, taken over from its card, created_at)]."""
+    return list(_held_files().annotate(batch=KT(f'user_values__{BATCH_KEY}'),
+                                       card=ExpressionWrapper(Q(user_values__has_key=CARD_KEY), output_field=BooleanField()))
+                .order_by('created_at', 'pk')
+                .values_list('pk', 'workspace_id', 'created_by_id', 'batch', 'card', 'created_at'))
+
+
+def _running_batches(user) -> set:
+    """``user``'s batches whose own work still runs - those running() reads (_running, _reachable): a date read queued or
+    running of a file still reading its date, or a first round queued or running (not a Resume's, no round after it), of
+    their files not taken over from a card and not destroyed - read from the work queued or running, never from the
+    person's documents: it costs what the queue holds, whatever their history (REFUTE-16's R16S-1)."""
+    live = (Job.objects.filter(state__in=(Job.QUEUED, Job.RUNNING), encounter__created_by_id=getattr(user, 'pk', None),
+                               encounter__destroyed_at__isnull=True, encounter__user_values__has_key=BATCH_KEY)
+            .exclude(encounter__user_values__has_key=CARD_KEY))
+    later = Round.objects.filter(encounter_id=OuterRef('encounter_id'), number__gt=1)
+    work = (live.filter(kind=DATE_JOB, encounter__state=READING)
+            | live.filter(kind=jobs.CODE).exclude(idempotency_key__contains=':resume:').exclude(Exists(later)))
+    return {value for value in work.order_by().values_list(f'encounter__user_values__{BATCH_KEY}', flat=True).distinct()
+            if batch_id(value)}
+
+
+def _sends(user, since) -> int:
+    """How many batch files ``user`` sent in the windows that start at or after ``since`` (note_sent's counter) - read
+    through the counter's own key, never from their history (REFUTE-16's R16S-1)."""
+    return rate.count(SENT_SCOPE, user.pk, since=since)
 
 
 class _Held:
-    """An uploader's batches as the release reads them, once a tick (REFUTE-15's R15S-1): those of theirs whose own work
-    still runs (_batches: what running reads), each of theirs by its files stored and sent (_sent_groups: what sending
-    reads), and their newest held batch - read first of theirs, the owner's one batch of a person's at a time (D636), so
-    a tick that begins among an older batch's files never reads it before the newer one. A batch of theirs waits
-    (``waits``) while another of theirs runs, a newer one may still be sent, or a newer held one of theirs is not read
-    yet; once the release reads a file of it again it runs (``reads``)."""
+    """An uploader as the release looks at them, once a tick: which of their batches run (_running_batches), their newest
+    held batch (``newest``, from the tick's list) and how many files they sent lately (_sends since ``since``) - the
+    whole rule of a batch that may still be sent (sending: their documents and sent rows) read only once they have sent
+    one (REFUTE-16's R16S-1). A batch of theirs waits (``waits``) while another of theirs runs, a newer held one of
+    theirs is not read yet, or one of theirs may still be sent; once the release reads a file of it again it runs
+    (``reads``); for every file the rule is read again (``again``), under the uploader's lock."""
 
-    def __init__(self, user):
-        self.user = user
-        self.running = {item['batch'] for item in _batches(user)}
-        self.groups = _sent_groups(user)
-        newest = (_held_files().filter(created_by_id=user.pk).exclude(user_values__has_key=CARD_KEY)
-                  .annotate(batch=KT(f'user_values__{BATCH_KEY}')).order_by('-created_at', '-pk')
-                  .values_list('batch', flat=True).first())
-        self.newest = str(newest) if newest else None
-        self.checked = {}
+    def __init__(self, user, newest, since):
+        self.user, self.newest, self.since = user, newest, since
+        self.running = _running_batches(user)
+        self.sent = _sends(user, since)
+        self.groups, self.checked = None, {}
+
+    def sends(self, batch):
+        if not self.sent:
+            return None  # none sent by them since SENDING_SECONDS: no batch of theirs is being sent (sending reads the same)
+        if self.groups is None:
+            self.groups = _sent_groups(self.user)
+        return sending(self.user, batch, groups=self.groups, checked=self.checked)
 
     def waits(self, batch) -> bool:
         batch = str(batch)
@@ -1186,7 +1246,19 @@ class _Held:
             return True
         if batch not in self.running and self.newest not in (None, batch):
             return True
-        return sending(self.user, batch, groups=self.groups, checked=self.checked) is not None
+        return self.sends(batch) is not None
+
+    def again(self, batch) -> bool:
+        """The rule read again for a file of ``batch`` (REFUTE-12's R12S-2): another batch of theirs started since runs,
+        or they sent a file since the look - the whole rule then read again."""
+        batch = str(batch)
+        if _running_batches(self.user) - {batch}:
+            return True
+        sent = _sends(self.user, self.since)
+        if sent != self.sent:
+            self.sent, self.groups, self.checked = sent, None, {}
+            return self.sends(batch) is not None
+        return False
 
     def reads(self, batch):
         self.running.add(str(batch))
@@ -1197,68 +1269,107 @@ def read_held_again(limit: int = 500) -> int:
     itself once no hold stands - at every tick of the worker's maintenance (REFUTE-3's R3-DATE-2: one practice's
     refused read ended every practice's queued date reads for good, and its release read none again) - in its turn,
     one batch of a person's at a time (the owner's D636; the lead's D652 (2)): a batch's held files only while no other
-    batch of its uploader's runs and no newer one of theirs may still be sent (sending: stopped, full, closed, its
-    person's role ended, or no file of it stored for SENDING_SECONDS - so an upload paused part-way goes on when its
-    person goes on, and one plainly left holds the older batch no longer: REFUTE-12's R12S-1), the newest batch first -
-    the one an upload may still be sending, never cut part-way (REFUTE-11's R11S-1: the release read an earlier batch
-    again, and the upload going on was refused file by file; REFUTE-10's R10S-3: every held batch of a person's was read
-    at once) - the rule read again for every file it reads again (REFUTE-12's R12S-2: once a file of a batch was read
-    again, its later files skipped it, and a batch the person started between two of them ran beside it), under the
-    uploader's account lock, the lock intake reads the rule under, so a batch they start at that moment is refused for
-    this one, or found running here (my own attack on repair 11's release). A file a person took over from its card is
-    its own work, read again at once. A tick goes through HELD_ROWS held files at most from where the last one stopped,
-    each uploader's batches read once (_Held: a batch found waiting costs nothing more), HELD_LOOKS looks and ``limit``
-    files read again at most, and ends at a 'paused' refusal - a hold stands again: the next tick once it is released
-    goes on from that file (REFUTE-15's R15S-1) - so every held file is reached in its turn within a bounded number of
-    ticks however many newer ones wait, another practice's or another person's (REFUTE-14's R14S-1: the 500 newest held
-    files of the installation were the only ones looked at). How many were read again."""
+    batch of its uploader's runs and none of theirs may still be sent (sending: stopped, full, closed, its person's role
+    ended, or no file of it stored or sent for SENDING_SECONDS - so an upload paused part-way goes on when its person goes
+    on, and one plainly left holds the older batch no longer: REFUTE-12's R12S-1), their newest held batch first - the
+    one an upload may still be sending, never cut part-way (REFUTE-11's R11S-1, REFUTE-10's R10S-3) - the rule read again
+    for every file it reads again, under the uploader's account lock, the lock intake reads the rule under (REFUTE-12's
+    R12S-2; my own attack on repair 11's release). A file a person took over from its card is its own work, read again
+    in its turn with no rule. The held files are served in turns, the oldest first - practices, then their uploaders
+    (the comment above HELD_LOOKS: REFUTE-16's R16S-2) - HELD_LOOKS looks and ``limit`` files a tick at most, a tick
+    ending at a 'paused' refusal - a hold stands again: the next tick once it is released goes on from that turn
+    (REFUTE-15's R15S-1). How many were read again."""
     from . import session_store  # here: the lock intake takes first (its lock order)
 
     if jobs.standing_holds().exists():
         return 0
-    window = _held_window(HELD_ROWS)
-    if not window:
-        _held_cursor.pop('at', None)
+    held = _held_list()
+    if not held:
+        _held_cursor.clear()
         return 0
-    people, queued, looks, last = {}, 0, 0, None
-    for pk, by, batch, card, at in window:
-        if queued >= limit or looks >= HELD_LOOKS:
+    since = timezone.now() - timedelta(seconds=SENDING_SECONDS + SENT_WINDOW)
+    newest, practices = {}, {}
+    for pk, practice, by, batch, card, at in held:
+        lane = ('file', pk) if card or by is None else ('person', by)
+        if lane[0] == 'person':
+            newest[by] = str(batch)  # the list is the oldest first: each person's last is their newest held batch
+        practices.setdefault(practice, {}).setdefault(lane, []).append((pk, str(batch), at))
+    served = _held_cursor.setdefault('served', {})
+    live = {('practice', practice) for practice in practices} | {
+        ('lane', practice, lane) for practice, lanes in practices.items() for lane in lanes}
+    for key in [key for key in served if key not in live]:  # the memory keeps only what is still held
+        del served[key]
+    turn = _held_cursor.get('turn', 0)
+    tick = {'looks': 0, 'queued': 0, 'people': {}}
+
+    def first(files):
+        return files[0][2], str(files[0][0])
+
+    while practices and tick['looks'] < HELD_LOOKS and tick['queued'] < limit:
+        practice = min(practices, key=lambda key: (served.get(('practice', key), -1),
+                                                   min(first(files) for files in practices[key].values()), str(key)))
+        lanes = practices[practice]
+        lane = min(lanes, key=lambda key: (served.get(('lane', practice, key), -1), first(lanes[key]), str(key)))
+        ended = _held_turn(lane, lanes[lane], newest, since, tick, limit, session_store)
+        if ended != 'done':  # cut short by the budget, or a hold stands again: the next tick's first
             break
-        mark = (by, str(batch)) if not card and by is not None else None
-        if mark is not None:
-            if by not in people:  # the uploader's batches, read once this tick
-                looks += 1
-                user = models.User.objects.filter(pk=by).first()
-                people[by] = _Held(user) if user is not None else None
-            if people[by] is None or people[by].waits(mark[1]):
-                last = (at, pk)
-                continue
-        looks += 1
-        encounter = Encounter.objects.select_related('created_by').filter(pk=pk).first()
+        turn += 1
+        served[('practice', practice)] = served[('lane', practice, lane)] = turn
+        del lanes[lane]
+        if not lanes:
+            del practices[practice]
+    _held_cursor['turn'] = turn
+    return tick['queued']
+
+
+def _held_turn(lane, files, newest, since, tick, limit, session_store) -> str:
+    """One turn of the release (read_held_again): a file taken over from its card read again; or an uploader's newest
+    held batch in this practice read again, file by file, while its rule lets it - 'done', 'cut' when the tick's budget
+    ran out before its last file, or 'paused' when a hold stands again."""
+    def read(encounter):
+        answer = read_again(encounter, automatic=True)
+        if answer.get('outcome') == 'reading':
+            tick['queued'] += 1
+        elif answer.get('error') in (ERRORS['paused'], ERRORS['paused_again']):
+            return 'paused'
+        return answer.get('outcome')
+
+    kind, by = lane
+    if kind == 'file':
+        tick['looks'] += 1
+        encounter = Encounter.objects.filter(pk=files[0][0]).first()
+        return 'paused' if encounter is not None and read(encounter) == 'paused' else 'done'
+    batch = newest.get(by)
+    files = [item for item in files if item[1] == batch]
+    if not files:  # their newest held batch is in another practice: this one's wait for it
+        return 'done'
+    people = tick['people']
+    if by not in people:  # the uploader's rule, looked at once a tick
+        tick['looks'] += 1
+        user = models.User.objects.filter(pk=by).first()
+        people[by] = _Held(user, batch, since) if user is not None else None
+    person = people[by]
+    if person is None or person.waits(batch):
+        people[by] = None
+        return 'done'
+    for pk, _batch, _at in files:
+        if tick['looks'] >= HELD_LOOKS or tick['queued'] >= limit:
+            return 'cut'
+        tick['looks'] += 1
+        encounter = Encounter.objects.filter(pk=pk).first()
         if encounter is None:
-            last = (at, pk)
             continue
         with transaction.atomic():
-            if mark is not None:
-                session_store.lock_accounts([by])
-                # the rule read again for this file, under the lock (R12S-2): a batch of theirs started since the tick
-                # read theirs runs - nothing more of theirs is read again this tick
-                if (running(encounter.created_by, besides=mark[1]) is not None
-                        or sending(encounter.created_by, mark[1]) is not None):
-                    people[by] = None
-                    last = (at, pk)
-                    continue
-            answer = read_again(encounter, automatic=True)
-        if answer.get('outcome') == 'reading':
-            queued += 1
-            if mark is not None:
-                people[by].reads(mark[1])
-        elif answer.get('error') in (ERRORS['paused'], ERRORS['paused_again']):
-            break  # a hold stands again: the tick ends at this file, which the next tick after its release reads first
-        last = (at, pk)
-    if last is not None:
-        _held_cursor['at'] = last
-    return queued
+            session_store.lock_accounts([by])
+            if person.again(batch):  # a batch of theirs started since runs, or may still be sent: theirs wait
+                people[by] = None
+                return 'done'
+            outcome = read(encounter)
+        if outcome == 'paused':
+            return 'paused'
+        if outcome == 'reading':
+            person.reads(batch)
+    return 'done'
 
 
 # How long after its last file a batch's page may still be sending it (sending): a member's idle limit, 15 minutes -
