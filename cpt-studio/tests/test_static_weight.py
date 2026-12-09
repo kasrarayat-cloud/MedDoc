@@ -40,7 +40,11 @@ each ancestor once, for every control under it, not once a control: +171 B by Wh
 64 B). Repair 15 (the lead's D799: the card's box empty on every draw closes by design the harm the guard chased, and the
 guard is removed) moved app.js back to 10,400 B in the open, by the measured removal: -2,161 B by WhiteNoise (94,093 B
 from 96,254 B) and -2,163 B by node's gzip-9 (94,316 B from 96,479 B) - 15569d6ec's file again, byte for byte (binding
-94,643 B, early 94,443 B). The early warning
+94,643 B, early 94,443 B). Repair 16b of the bulk upload (the lead's D813 (1): after a redraw the page puts no focus
+back into the date card drawn anew, and a focus the draw lost lands on its note or heading) moved app.js to 10,700 B in
+the open, before its page change: +227 B by WhiteNoise (94,379 B from 94,152 B) and +225 B by node's gzip-9 (94,600 B
+from 94,375 B) over dcad71d61's file, which sat 68 B under the early gate (binding 94,943 B, early 94,743 B: node's
+measure plus D782's 64 B and the rest of a round hundred). The early warning
 is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
 two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
 own file has been measured (from its blob, never from a later tree).
@@ -66,7 +70,7 @@ BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c7
 # upload's registry change, its D630 redesign, repair 8's attack, repair 9 and repair 11 (D-X-71's method: each moved in
 # the open, before the change it pays for); then the merge of main's release 4.2 into the bulk upload, both measured
 # there (the module's docstring)
-BUDGETS = {'app.js': 10400, 'styles.css': 4000}
+BUDGETS = {'app.js': 10700, 'styles.css': 4000}
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)

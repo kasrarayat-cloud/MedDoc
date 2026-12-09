@@ -82,8 +82,14 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # the empty-box words right for the card, cleared once met; the focus after a double press; how the date was chosen
 # sent) - 34,862 B at its page's edit, from 33,487 B at 46087c798 (115,959 B raw from 111,827 B), 638 B left for the
 # next round; and bulk.css 2,000 -> 2,300 B - 2,170 B, from 1,995 B: a pressed chip's look at its own size, Code it's
-# room for the longest date it names (in line heights), the empty-box words' room kept once met.
-BUDGETS = {'bulk.js': 35500, 'bulk.css': 2300}
+# room for the longest date it names (in line heights), the empty-box words' room kept once met. 35,500 -> 38,200 B with
+# repair 16b (the lead's D813: the card marks where the page lands the focus on its redraw; the person's own date on a
+# line of its own, exactly as typed, never a chip's; the room that keeps a control that fills or sends from where another
+# stood; the record of each press sent with its date; a future date refused on the page) - 37,792 B at its page's edit,
+# from 34,862 B at dcad71d61 (125,025 B raw from 115,959 B), 408 B left; and bulk.css 2,300 -> 2,600 B - 2,517 B, from
+# 2,170 B: the own line's room in lines, the room's element out of the flow until grown, the browser's scroll anchoring
+# off where the room is.
+BUDGETS = {'bulk.js': 38200, 'bulk.css': 2600}
 # the tests of the page's findings and principles that must be declared and pass (repair 8, the lead's D630: those of
 # the former list of dates dropped or moved to the document's card - each named in REPAIR-8.md)
 NAMED_TESTS = (
