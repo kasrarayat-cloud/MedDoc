@@ -38,8 +38,10 @@ one sentence to every check (the repair of B1's refutation, CELL-1 and B1-FALSE-
 claim (the lead's D792, after its second refutation): each cell the writer gave claims its words as any sentence does,
 in the stored order, then a row's cells of one column are merged into ONE cell (Evaluation._one_cell_a_column) that
 prints its claimed words in transcript order; a cell is one run (N15) when the words it prints stand together in the
-transcript - any word between them that it does not print (another sentence's, now or once, one his edit took out, one
-on the list) breaks the run, so no act on another sentence can ever release a join; and the writer's order of a cell's
+transcript - any word between them that it does not print (another sentence's, now or once, one an edit took out, one
+no sentence and no set-aside entry claims) breaks the run, so no act on another sentence can ever release a join, but
+a word the writer SET ASIDE, its own must-act entry until he decides it, does not (the lead's D796 (2)); and the
+writer's order of a cell's
 sources is no test, for a cell prints in transcript order. A sentence that is no cell keeps N15 as release 4.2 holds it.
 By the same decision an empty cell of a row - one that prints nothing - takes his own typed words (TYPE_CELL), which
 print as an Edit's do, and the row as it then reads is checked again; so every value of a table can be put into its
@@ -683,6 +685,7 @@ class Evaluation:
         self.removed, self.not_kept, self.decisions = {}, {}, {}
         self.doctor_answers, self.gap_answers = {}, {}
         self.printed, self.holds, self.open = {}, {}, []
+        self.taken = set()  # D796 (2): the positions an edit or a Keep this one took out of a sentence (_derive)
         self.composition, self.text, self.sha256, self.shown_lines = None, '', '', []
         self.typed, self.name_to_print, self.username, self.practice_name = {}, '', '', ''
         self.other_templates, self.writer_facts, self.slots, self.fit = {}, [], [], {}
@@ -1050,6 +1053,7 @@ class Evaluation:
     def _derive(self):
         words = self.transcript.words
         self.printed = printed = self.printed_map()
+        self.taken = set().union(*self.removed.values(), *self.not_kept.values())
         owner = {}
         for edit_id in sorted(self.removed):
             for position in self.removed[edit_id]:
@@ -1485,13 +1489,18 @@ class Evaluation:
     def _joined(self, sentence) -> bool:
         """N15: the sentence's printed words, in transcript order, are one run, skipping only words on the list; and its
         located sources come in transcript order. A table's cell (D792 (2), the lead's, after B1's second refutation):
-        the words it prints are ONE run of the transcript - every word between its first and its last is one it prints;
-        any other (another sentence's word, now or once, one his edit took out, one on the list) breaks the run, so no
-        act on another sentence can release it. A cell prints in transcript order, so the order of its sources is no
-        test (_one_cell_a_column merges a column's cells in the writer's order)."""
+        the words it prints are ONE run of the transcript - every word between its first and its last is one it prints,
+        or (D796 (2), the lead's) a word the writer SET ASIDE that no other sentence claims or claimed and no act took
+        out (_set_aside_between: its own must-act entry until he decides it); any other (another sentence's word, now
+        or once, one an edit took out, one no sentence and no set-aside entry claims) breaks the run, so no act on
+        another sentence can release it. A cell prints in transcript order, so the order of its sources is no test
+        (_one_cell_a_column merges a column's cells in the writer's order)."""
         positions = sorted(sentence.positions)
         if sentence.column:
-            return bool(positions) and positions[-1] - positions[0] + 1 != len(positions)
+            own = set(positions)
+            return any(not self._set_aside_between(position, sentence)
+                       for position in range(positions[0], positions[-1] + 1) if position not in own) \
+                if positions else False
         for low, high in zip(positions, positions[1:]):
             if any(between in self.printed for between in range(low + 1, high)):
                 return True
@@ -1503,6 +1512,17 @@ class Evaluation:
                 return True
             last = max(run)
         return False
+
+    def _set_aside_between(self, position, cell) -> bool:
+        """D796 (2): whether a word between ``cell``'s words leaves its run whole - a word the writer set aside (a
+        set-aside entry holds it: his to decide, a must-act entry until he does), that no sentence prints now, that no
+        edit or Keep this one took out of a sentence, and that no sentence but this cell claimed in the draft. Any other
+        word between breaks the run (MERGE-1's rule). Positions only."""
+        if position in self.printed or position in self.taken:
+            return False
+        claims = self.claims.get(position, ())
+        own = sum(1 for run in cell.sources if run is not None and position in run)
+        return 'a' in claims and claims.count('s') <= own
 
     # --- what the page and the sign check read
     def choices(self, entry) -> list:
