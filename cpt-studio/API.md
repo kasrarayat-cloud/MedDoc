@@ -315,11 +315,14 @@ idle limit - longer than any wait the page tells its person); so an
 upload paused part-way goes on when its person goes on, and one left longer holds it no longer, a file of it sent
 after that being refused while the older batch is read (REFUTE-12's R12S-1) - the rule read for every file, under
 their account lock (REFUTE-11's R11S-1, REFUTE-10's R10S-3, REFUTE-12's R12S-2; a file whose reads a person asked
-for from its card is read again at once) - unless the document was stopped: it then waits
+for from its card is read again at once); a tick goes through a bounded number of held files from where the last one
+stopped, each uploader's batches read once, and ends at a hold standing again, so every held file is reached within a
+bounded number of ticks (REFUTE-15's R15S-1) - unless the document was stopped: it then waits
 `stopped` - R5-READS-4), whether a read of it sent with no
 outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), the
 referee's pick (or the date both reads gave, both their guards
-passed, `b` not naming it another event's) to confirm with one click (`suggested`, with its words and `why`), and the
+passed, `b` not naming it another event's) to pick with one click (`suggested`, with its words and `why`: the card's first
+date to pick, never filled in for the person - the lead's D799), and the
 reads' own dates with their words (`found`: `read` `a`, `b`, or `ab` for a date both gave; `event` and
 `this_encounter`, what `b` said of its date's event); a held document of a closed practice waits `closed` (REFUTE-8's
 R8-READS-4). A batch id that is not one UUID, or a `workspace` without one, answers `400`. Recorded as `member.list`
@@ -370,7 +373,9 @@ files. 2 of its files are still being read or coded, at a person's request on th
 longer stops them, "...; your role in <practice> no longer lets you stop them." - REFUTE-13's R13S-3: "stop each
 there" was refused there), a held one said held - "One of its files is held for a paused reading, at a person's
 request on its own page: choose Don't code it there to end it." (its role's: "...; your role in <practice> no longer
-lets you end it.") - its page drawing no Stop beside its card (REFUTE-14's R14-PAGE-4), or - its files running in a
+lets you end it.") - its page drawing no Stop beside its card (REFUTE-14's R14-PAGE-4); to an automated account, whose
+page draws no card - a person gives these dates - but the file's own Stop, "...: stop it there." (REFUTE-15's R15S-2:
+it was told to choose Don't code it, refused to it), or - its files running in a
 practice where the person is no longer a member, the batch's own work or a person's request on a file's own page alike
 (REFUTE-14's R14S-2) - that sentence (`batch_access`); beside the files it stopped, a result for the batch naming how many
 it did not reach (`own_work`, "One more of its files is ..."; R12-PAGE-2); my own attack on repair 5, R5A-4: it

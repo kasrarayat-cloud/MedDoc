@@ -544,7 +544,9 @@ byte-identical copies of the report's vendored fonts):
 - Activity (`/ops/activity`): every audit event in plain words, newest first, filtered by workspace and kind; every
   sign-in attempt under Sign-ins. The bulk upload's under Upload many (REFUTE-14's R14-MERGE-1: shown by their raw
   names): each file of a batch sent - written as it arrives, before it is read, stored or refused alike, the record the
-  hold's release reads - its Stop, a date to be read, settled, needed from a person and read again, a file left out.
+  hold's release reads - its Stop, a date to be read, settled, needed from a person and read again, a file left out; and
+  the reads of a file's date - their token counts, sends and ends, the coding path's own provider rows told apart by their
+  purpose - under Date reads, in words of their own, never among the coding reviews (REFUTE-15's R15-PAGEMERGE-3).
 Every act is audited in the workspace it concerns (`operator.member_added`, `operator.role_changed`,
 `operator.password_reset`, `operator.access_off`, `operator.access_on`, `operator.workspace_created`); those rows name
 no encounter, so the customer's activity never shows them.
@@ -747,15 +749,19 @@ date, its words as one JSON string, what its guard found, and what B said of the
 did not say (R3-DATE-1, R3-DATE-3, R3-DATE-7) - gives one date, its words and place, whether it is sure, and why; a sure,
 plausible date that A or B gave settles - source `referee`. Else the document waits in `bulk.NEEDS_DATE` for a person's
 one click (`POST /api/bulk/dates`, a person's, never an automated account's, the membership read again for each item):
-the referee's pick (or the date both reads gave, both guards passed and B not naming it another event's) prefilled with
-its words, A's and B's dates beside it with what B said of their event, a typed date, leaving the file out
+the referee's pick (or the date both reads gave, both guards passed and B not naming it another event's) with its words,
+the first date to pick - never filled in (the lead's D799) - A's and B's dates beside it with what B said of their event,
+a typed date, leaving the file out
 (`bulk.LEFT_OUT`, never coded) - or, for a document whose reads were not made or not answered (`bulk.READ_AGAIN`: a
 busy provider, a hold, a refusal, a dead worker, a Stop), Read again (`bulk.read_again`: a fresh date job; a read
 answered is read as it stands, one refused sent again at the person's request, never one of unknown outcome before an
 operator's reconcile - the others made around it, the row saying so (`checking`), and after the reconcile it too:
 REFUTE-4's DATE4-2). A hold standing when a date is read sends the document to the person, and once no hold stands
 `studio.maintenance`'s tick reads it again by itself (`bulk.read_held_again`: REFUTE-3's R3-DATE-2), the reads the hold
-refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1). A file still read
+refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1) - a tick going through at
+most `bulk.HELD_ROWS` held files from where the last one stopped and taking `bulk.HELD_LOOKS` looks, each uploader's
+batches read once, ending at a hold standing again (REFUTE-15's R15S-1: 30.8 s a tick at 10,001 held files reading
+nothing, 110 s once a hold stood again). A file still read
 for its date offers its Stop (Q3-S1), and so does one held for a paused reading (`bulk.held`: its page says the release
 reads and codes it by itself - REFUTE-4's R4-MONEY-1); the batch's Stop stops every file of it still read, coded or
 held (`bulk.stop_batch`, its files - the person's own alone - by `bulk._reachable`: R4-QUEUE-2, R6-ACCESS-1; a batch

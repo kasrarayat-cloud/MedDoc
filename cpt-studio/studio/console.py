@@ -60,7 +60,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
-from . import audit, jobs, models, paging, read_audit, security_events, session_store, specialty, spend
+from . import audit, dates, jobs, models, paging, read_audit, security_events, session_store, specialty, spend
 from .fable import pricing
 from .management.commands import provision
 from .operator import _methods as methods
@@ -140,7 +140,15 @@ KINDS = {
     # the bulk upload (REFUTE-14's R14-MERGE-1): each event its files and dates write, the files of a batch sent with them
     'bulk': ('Upload many', ('bulk.file_sent', 'bulk.batch_stopped', 'bulk.date_queued', 'encounter.service_date_read',
                              'encounter.service_date_needed', 'bulk.date_read_again', 'encounter.left_out')),
+    # ... and the reads of its files' dates: the provider rows they write (DATE_READS), a kind of their own - never the
+    # coding reviews' (REFUTE-15's R15-PAGEMERGE-3: each read listed there as a "Coding request")
+    'dates': ('Date reads', ('provider.counting', 'provider.sending', 'provider.finished', 'provider.count_failed')),
 }
+# A date read's provider rows (studio.bulk._send: the coding path's own events, their purpose a date read's -
+# dates.PURPOSES), told apart by that purpose: listed under 'dates' alone, in words of their own (DATE_READ_LABELS)
+DATE_READS = Q(event__in=KINDS['dates'][1], data__purpose__in=list(dates.PURPOSES))
+DATE_READ_LABELS = {'provider.counting': 'Date read: token count requested', 'provider.sending': 'Date read sent',
+                    'provider.finished': 'Date read ended', 'provider.count_failed': 'Date read: token count failed'}
 EVENT_LABELS = {
     'encounter.created': 'Document added',
     'coding.round_queued': 'Coding review queued',
@@ -1207,6 +1215,8 @@ def describe(event) -> dict:
     action = data.get('action')
     if event.event == 'decision.recorded':
         what = DECISION_LABELS.get(action, 'Decision recorded') if isinstance(action, str) else 'Decision recorded'
+    elif event.event in DATE_READ_LABELS and data.get('purpose') in dates.PURPOSES:  # a date read's (R15-PAGEMERGE-3)
+        what = DATE_READ_LABELS[event.event]
     else:
         what = EVENT_LABELS.get(event.event, event.event)
     details = []
@@ -1269,6 +1279,11 @@ def activity(request):
     if kind in KINDS:
         names = KINDS[kind][1]
         events = events.filter(event__startswith=names) if isinstance(names, str) else events.filter(event__in=names)
+        # a date read's rows are the date reads' alone, never the coding reviews' (REFUTE-15's R15-PAGEMERGE-3)
+        if kind == 'dates':
+            events = events.filter(DATE_READS)
+        elif kind == 'coding':
+            events = events.exclude(pk__in=models.AuditEvent.objects.filter(DATE_READS).values('pk'))
     else:
         kind = ''
     events, before = _older_than(events, request)
