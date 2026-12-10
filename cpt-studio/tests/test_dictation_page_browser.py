@@ -414,9 +414,11 @@ class PageBrowserTests(walk.DictationWalkTests):
                    'content': [{'type': 'text', 'text': json.dumps(raw or tables.table_answer(), separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        from tests import dictation_label_support as label_support
         if labelled:
-            from tests import dictation_label_support as label_support
             label_support.store(template, label_support.segment_truth(tables.TABLE_SEGMENTS, raw or tables.table_answer()))
+        else:  # no read answers it: not even the answer an earlier test of this class left in the replay folder
+            (Path(settings.NOTE_REPLAY_DIR) / f'{label_support.request_for(template).sha256}.json').unlink(missing_ok=True)
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=user)
         self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
