@@ -268,3 +268,197 @@ class ThePressTwiceAndTheSecondTabAreLocalTests(ActsCase):
                     self.assertIn(item_id, row_items(after), (op, item_id))
             landed += 1
         self.assertGreater(landed, 3)
+
+
+# --- the lead's D818 (A): a row item's answers bound to what it asked (round 4's ACTS-R4-1 and ROWS-R4-2) -------------
+
+import json  # noqa: E402 (beside the class that uses them)
+
+from dictation.note import linecheck  # noqa: E402
+from tests import dictation_note_support as ns  # noqa: E402
+
+
+def bound_inputs(rng):
+    """The walk's table notes, each with row items that list words a marked item carries (a value said in the row's part
+    that the writer gave to another row) - the shape an act on the taking row moves: round 4's own inputs (ACTS-R4-1's
+    and ROWS-R4-2's, tests/test_dictation_tables_round4.py), B5's 7b with a filler in the knee row's part, and seeded
+    worksheets (their set-aside 'uh,' fillers among the values) given one shift, copy, swap or trailing 'no'."""
+    from tests import test_dictation_tables_round4 as round4
+    from tests.test_dictation_tables_stretch import BASE, base, port
+    spoken = BASE.replace('small saphenous vein calf three millimeters reflux yes',
+                          'small saphenous vein calf three millimeters').replace(
+        'great saphenous vein knee four', 'great saphenous vein knee uh four')
+    slipped = base()
+    slipped[3]['reflux'] = 'reflux no.'
+    del slipped[2]['reflux']
+    filler = [{'segment': 'S1', 'words': 'uh', 'why': 'filler', 'kept_as': []}]
+    made = [('ACTS-R4-1', lambda: tables.TableSession(*round4.acts_r4_1())),
+            ('ROWS-R4-2', lambda: session(*round4.rows_r4_2())),
+            ('7b, a filler in the knee row', lambda: session(*port(spoken, slipped, set_aside=filler)))]
+    while len(made) < 3 + BoundAnswersTests.SEEDED:
+        rows = worksheet(rng)
+        if not any(row['fillers'] for row in rows):
+            continue
+        texts, label_of, _mode = segments(rows, rng)
+        kinds = [each for each in errors(rows, label_of, rng)
+                 if each[0].split()[0] in ('shift', 'copy', 'swap', "trailing") and each[2]]
+        if kinds:
+            kind, table_rows, _affected, _allowed = rng.choice(kinds)
+            raw = answer(texts, table_rows, label_of, rows)
+            made.append((f'seeded {kind}', lambda raw=raw, texts=texts: session(raw, texts)))
+    return made
+
+
+def bound_state(evaluation):
+    """{part id: (open, the words it asks, the words it carries as marked, its content marks)} of each row item now."""
+    return {part: (state['open'], tuple(state['undecided']),
+                   tuple(position for position in state['left'] if position in evaluation.traced),
+                   frozenset(mark for mark in state['marks'] if mark.startswith('content:')))
+            for part, state in evaluation.part_states.items()}
+
+
+def part_named(evaluation, part, names, op) -> bool:
+    """Whether ``op`` (``names``: what it names, named()) is his own act on ``part``'s row: an act naming the row, or his
+    Keep the row as printed of the part; for a part before a table's first row (it keeps the table as printed), an act
+    naming any row of that table or adding one."""
+    if op is None:
+        return False
+    if op.get('op') == checks.KEEP_PRINTED and op.get('part') == part:
+        return True
+    info = evaluation.parts.get(part)
+    if info is None:
+        return False
+    if info['row']:
+        return info['row'] in names
+    if op.get('op') == 'add_row' and op.get('section') == info['section']:
+        return True
+    rows_of = {item.id for item in evaluation.sections[info['section']] if item.row}
+    return bool(rows_of & names)
+
+
+def judged(work, answers):
+    """A check the dictation loop appends now, every line and row agreeing and each row item answered as ``answers``
+    says ({part id: 'yes' | 'no' | 'unsure'}, 'no' when not named), read by the check's own reader."""
+    evaluation = work.evaluation()
+    _request, lines, rows, context = asked_now(work)
+    asked_parts = linecheck.asked_parts(evaluation)
+    answer = {}
+    if lines:
+        answer['lines'] = [{'id': f'L{at}', 'contradicted': False, 'quote': ''} for at in range(1, len(lines) + 1)]
+    if rows:
+        answer['rows'] = [{'id': f'R{at}', 'wrong': False, 'quote': ''} for at in range(1, len(rows) + 1)]
+    if asked_parts:
+        answer['parts'] = [{'id': f'P{at}', 'says': answers.get(part['id'], 'no')}
+                           for at, part in enumerate(asked_parts, 1)]
+    line_verdicts, row_verdicts, part_verdicts = linecheck.read_full(json.dumps(answer), lines, rows, asked_parts,
+                                                                    ns.segs(*work.texts), evaluation)
+    work.edits += 1
+    work.acts.append(('edit', work.edits, linecheck.result_op(context=context, lines=line_verdicts, rows=row_verdicts,
+                                                            parts=part_verdicts, state='checked', job=work.edits)))
+    return work.evaluation(), {(verdict['id'], verdict['text'], tuple(verdict['left_out'])): verdict['answer']
+                               for verdict in part_verdicts}
+
+
+class BoundAnswersTests(SimpleTestCase):
+    """The lead's D818 (A), round 4's two HIGHs (ACTS-R4-1, ROWS-R4-2) and their MEDIUM and LOW (R4-READS-2, ACTS-R4-6):
+    random sequences of his acts - every act the review offers, a row item's Keep the row as printed and a marked item's
+    answers most often - with checks whose content answers are yes, no or unsure among them, and checks that give again
+    the judgements a check already gave. After every act and every check:
+
+    - D803 (3)'s locality: every cell the act does not name is byte-identical, and every row it does not name keeps an
+      open item if it had one (a marked item or its row item, one of them);
+    - a row item he kept stays kept only while what it asked and what it carried are those he kept it with: a word moved
+      into a kept item's asking (or out of its carrying) reopens it, and no act on another row closes one;
+    - a content mark is never removed by an act on another row, nor by any check;
+    - a check that gives again, of the same row line and the same words, the judgement a check already gave reopens no
+      item kept since.
+
+    Seed 818: the round's own inputs and seeded worksheets."""
+    maxDiff = None
+    SEQUENCES, STEPS, SEED, SEEDED = 60, 14, 818, 18
+
+    def setUp(self):
+        self.addCleanup(library._loaded.clear)
+
+    def assertBound(self, before, after, op, why):
+        names = named(before, op) if op is not None else set()
+        old, new = cells(before), cells(after)
+        for cell_id, (row, text, positions) in old.items():
+            if cell_id in names or row in names:
+                continue
+            self.assertIn(cell_id, new, (why, op, 'a cell it does not name is gone'))
+            self.assertEqual(new[cell_id][1:], (text, positions), (why, op, cell_id))
+        old_items, new_items = row_items(before), row_items(after)
+        for item_id, row in old_items.items():
+            if row not in names:
+                self.assertIn(item_id, new_items, (why, op, 'a check of a row it does not name cleared'))
+        was, now = bound_state(before), bound_state(after)
+        for part, (opened, asked, carried, marks) in now.items():
+            if part not in was:
+                continue
+            was_open, was_asked, was_carried, was_marks = was[part]
+            mine = part_named(before, part, names, op)
+            if not opened and not (op is not None and op.get('op') == checks.KEEP_PRINTED and op.get('part') == part):
+                # kept now, and not by this act: it was kept before, asking and carrying exactly the same words
+                self.assertFalse(was_open and not mine, (why, op, part, 'an act on another row, or a check, closed it'))
+                if not was_open:
+                    self.assertEqual((asked, carried), (was_asked, was_carried),
+                                     (why, op, part, 'a kept item asks or carries other words, still kept'))
+            if not mine:
+                self.assertLessEqual(was_marks, marks, (why, op, part, 'a content mark removed'))
+
+    def test_his_keep_holds_only_what_it_asked_and_a_content_mark_only_his_own_act_removes(self):
+        rng = random.Random(self.SEED)
+        made, refused, checks_made, repeats, reopened_by_a_new_mark = 0, 0, 0, 0, 0
+        inputs = bound_inputs(rng)
+        for sequence in range(self.SEQUENCES):
+            name, make = inputs[sequence % len(inputs)]
+            work = make()
+            judgements = {}  # (part, row line, words) -> the answer a check gave
+            for step in range(self.STEPS):
+                before = work.evaluation()
+                self.assertTrue(before.readable, (name, before.reason))
+                roll = rng.random()
+                why = f'{name}, sequence {sequence} step {step}'
+                checkable = before.part_states and (before.fixed_lines or before.table_rows)  # a check has lines or rows
+                if roll < 0.22 and checkable:  # a check: each row item judged yes, unsure or no
+                    answers = {part: rng.choice(('yes', 'yes', 'unsure', 'no', 'no')) for part in before.part_states}
+                    after, given = judged(work, answers)
+                    checks_made += 1
+                    self.assertBound(before, after, None, why + ' (a check)')
+                    reopened_by_a_new_mark += sum(1 for part, state in bound_state(after).items()
+                                                  if state[0] and part in bound_state(before)
+                                                  and not bound_state(before)[part][0])
+                    judgements.update(given)
+                    continue
+                if roll < 0.30 and judgements and checkable:  # the same judgements given again
+                    answers = {}
+                    for part, state in before.part_states.items():
+                        key = (part, state['text'], tuple(state['undecided']))
+                        answers[part] = judgements.get(key, 'no')
+                    after, _given = judged(work, answers)
+                    repeats += 1
+                    self.assertBound(before, after, None, why + ' (the judgements given again)')
+                    for part, state in bound_state(before).items():
+                        if not state[0]:
+                            self.assertFalse(bound_state(after).get(part, (False,))[0],
+                                             (why, part, 'the same judgement again reopened a kept item'))
+                    continue
+                choices = offered(before, rng)
+                if not choices:
+                    break
+                keeps = [op for op in choices if op['op'] == checks.KEEP_PRINTED]
+                marked = [op for op in choices if op['op'] in (checks.KEEP_STRETCH, 'delete', 'type_cell', 'delete_item')]
+                pick = rng.random()
+                op = rng.choice(keeps if keeps and pick < 0.35 else marked if marked and pick < 0.7 else choices)
+                try:
+                    after = work.do(op)
+                except checks.OpRefused:
+                    refused += 1
+                    continue
+                made += 1
+                self.assertBound(before, after, op, why)
+        self.assertGreater(made, 300)
+        self.assertGreater(checks_made, 60)
+        self.assertGreater(repeats, 20)
+        self.assertGreater(reopened_by_a_new_mark, 10)

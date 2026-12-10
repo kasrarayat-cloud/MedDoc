@@ -344,14 +344,17 @@ class EachGuardHoldsEachCellTests(TablePartitionMixin, TableCase):
                     tables.cell('diameter', 'S1', 'five millimeters.'))]))
         session = tables.TableSession(raw, texts)
         evaluation = session.evaluation()
-        second = evaluation.sections['superficial'][1]
+        first, second = evaluation.sections['superficial'][0], evaluation.sections['superficial'][1]
         self.assertEqual([item for item in evaluation.open if item['kind'] == 'used_twice'], [])
         self.assertPartition(evaluation)
         item = next(shown for shown in evaluation.review()['items'] if shown['kind'] == checks.STRETCH)
-        self.assertEqual(item['id'], f'stretch:{second.id}')
+        # the lead's D818 (B) (moved): the second row has no part of its own - its only placing stands on row 1's anchor -
+        # so its values said in row 1's part mark row 1 too, in one item (no act on one row moves another's words unseen)
+        self.assertEqual(item['id'], f'stretch:{first.id}+{second.id}')
         self.assertIn("Vein and segment 'Great saphenous vein' was said only where the note already prints it, in "
                       'Superficial veins, row 1, Vein and segment.', item['detail'])
-        self.assertNotIn(checks.KEEP_STRETCH, [choice['op']['op'] for choice in item['choices']])
+        self.assertNotIn(second.id, [choice['op'].get('row') for choice in item['choices']
+                                     if choice['op']['op'] == checks.KEEP_STRETCH])
         session.do({'op': 'type_cell', 'item': second.id, 'column': 'vein', 'text': 'mid thigh'})
         after = session.do({'op': 'type_cell', 'item': second.id, 'column': 'diameter', 'text': 'five millimeters.'})
         self.assertEqual(ns.texts_of(after, 'superficial'), [

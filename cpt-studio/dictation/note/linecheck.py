@@ -61,7 +61,12 @@ removes a mark or answers an item; lane N marks by positions (dictation.note.che
   row item, while no read of this draft was made - ONE more call a table note: a second run of the job (purpose
   check_lines, adapter STARTS_VERSION) by the check's own discipline, step for step (counted, reserved under the lock
   inside the ceiling, marked sending, sent once, settled once). Recorded as the result's `starts` ({state: read or
-  not_read, kind, positions}); one that fails adds no mark - each row item says so - and is made again at the next check.
+  not_read, kind, positions}); one that fails adds no mark - each row item says so, and since the lead's D818 (D) so do
+  the review's table sections, which the page draws in the Sign box and before Sign - and Sign's check makes it ONCE
+  MORE at once, a third run of the job (a read that then succeeds and marks reopens a kept item before Sign); a read
+  still not made is made again at the next check. A check that could not be made or read makes no read beside it: the
+  same words say so (R4-READS-3). Under a worker that dies while the read is out, the check's own result is not
+  recorded (the stale sweep settles the read's run unknown - R4-READS-4, a named limit).
 
 check_lines(job, *, now) returns lane T's NoteOutcome, which lane W's loop settles the job with. Every record this
 writes beyond the result itself - DictationJob.error, audit rows, log lines - holds ids, kinds, states, counts and
@@ -218,7 +223,10 @@ NOT_STARTED = 'The check run could not be marked sending; nothing was sent.'
 # CODING_READ_TIMEOUT_SECONDS says so) - a send that keeps streaming holds its thread for as long as it streams, so a
 # check queued behind two such sends can still end at this bound as "could not be checked" while the loop responds.
 # That end is the safe one (each line his to Keep or Remove; the page's "within 22 minutes" stays true), and no
-# bound on a stream's total time is set here: the send is studio.fable's, byte-identical to main.
+# bound on a stream's total time is set here: the send is studio.fable's, byte-identical to main. Since the lead's D811
+# (3) and D818 (D) (R4-READS-4) a table check holding a row item makes its row-start read in the same job - up to two
+# more sends when the first read is not made - so one such job can hold its thread for up to three sends (3 x 1,280 s);
+# a check queued behind it then ends here too, the same safe end.
 CHECK_WAIT_SECONDS = 1320
 # D624: while the dictation loop does not respond (its beat silent, or never written: studio.jobs.worker_responding not
 # True, the detail's processing.responding) nothing will claim a queued check, so it ends once it has waited this long -
@@ -834,9 +842,12 @@ def check_lines(job, *, now):
         if read is None:
             return _ended(dictation, draft, job, UNREADABLE, context=context, lines=lines, rows=rows, parts=parts, run=run)
         verdicts, row_verdicts, part_verdicts = read
-        # D811 (3): beside the check, the row-start read - once a draft, while none is read and a row item stands
+        # D811 (3): beside the check, the row-start read - once a draft, while none is read and a row item stands; the
+        # lead's D818 (D): one not made (not sent, refused, unreadable) is made once more by Sign's check, at once
         starts = _read_starts(dictation, draft, job, writer, evaluation) if parts and evaluation.starts_read is None \
             else None
+        if starts is not None and starts['state'] != checks.STARTS_READ:
+            starts = _read_starts(dictation, draft, job, writer, evaluation)
         written = _record(dictation, draft, job, context=context, lines=verdicts, rows=row_verdicts, parts=part_verdicts,
                           starts=starts, state='checked', run=run)
         if not written:
@@ -868,8 +879,9 @@ def _read_starts(dictation, draft, job, writer, evaluation) -> dict:
     dictated part, never the note), sent by the check's discipline step for step: counted (audit row first), reserved
     under the dictation's lock inside DICTATION_CEILING_USD at its worst case before any network traffic, marked
     sending, sent once, settled once - a run of the check's job (purpose check_lines, adapter STARTS_VERSION). Answers
-    the read's record {state, kind, positions}: read, or not read with the kind of its end (no mark; the items say so,
-    and the next check makes it again). Never raises for its own end: the check's result is recorded either way."""
+    the read's record {state, kind, positions}: read, or not read with the kind of its end (no mark; the items and the
+    table sections say so; check_lines makes it once more, and the next check again). Never raises for its own end: the
+    check's result is recorded after it either way - but for a worker that dies while it is out (R4-READS-4)."""
     def not_read(kind):
         return {'state': checks.STARTS_NOT_READ, 'kind': kind, 'positions': []}
     try:

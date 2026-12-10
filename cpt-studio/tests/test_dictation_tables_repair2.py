@@ -252,14 +252,20 @@ class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
         row_1, row_2 = rows(work.evaluation())
         self.assertIn(row_2.id, stretched(work.evaluation()))
         typed = work.do(type_it(row_2, 'vein', 'above knee'))
+        # the lead's D818 (B) (moved): row 2, with no part of its own, takes its values from row 1's part - row 1 is marked
+        # with it, one item: his Keep is row 2's own; then row 1, whose part's words now print in row 2, is answered too
         keep = next(choice['op'] for item in typed.review()['items'] if item['kind'] == checks.STRETCH
-                    for choice in item['choices'] if choice['op']['op'] == checks.KEEP_STRETCH)
+                    for choice in item['choices'] if choice['op']['op'] == checks.KEEP_STRETCH
+                    and choice['op']['row'] == row_2.id)
         evaluation = work.do(keep)
         self.assertNotIn(row_2.id, stretched(evaluation))
+        self.assertEqual(stretched(evaluation), {row_1.id})
         # the run left out (its entry keyed as the claim made it, 25-35; Keep the row printed 29-34) lies in row 1's part:
         # since the lead's D811 (2) its row item's - no one-by-one places
         self.assertEqual(offers_of(evaluation, 25, 35), [])
-        work.do(type_it(row_1, 'reflux', 'no reflux'))
+        typed_1 = work.do(type_it(row_1, 'reflux', 'no reflux'))
+        work.do(next(choice['op'] for item in typed_1.review()['items'] if item['kind'] == checks.STRETCH
+                     for choice in item['choices'] if choice['op']['op'] == checks.KEEP_STRETCH))
         after = keep_rows_as_printed(work)
         self.assertEqual(row_lines(after)[:2], [
             'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: no reflux',
@@ -763,11 +769,14 @@ class TheKeptWordsFollowTheCorrectionTests(SimpleTestCase):
 # code, before D800 (final-suite/logs/m2/probe-once-pins.log): D792 (3)'s four-state pins, measured on ad0b752ad,
 # held a state Keep this one made, which no act makes now. The table note's pin MOVED with the lead's D811 (2) (lane B's
 # B5): its correction is its row item's - the states it reaches are as read and his Keep the row as printed, and its
-# review holds that item - measured at B5 by this test itself; the note without a table is pinned as it was.
+# review holds that item - measured at B5 by this test itself; the note without a table is pinned as it was. The table
+# note's review pin MOVED again with the lead's D818 (lane B's B6): its row item's words (where words of another section
+# go, what its own Delete the row leaves out), its open item's carried words and Delete words, its table sections'
+# `starts_unread` ('' here) - measured at B6 by this test itself; its composition and the note without a table unchanged.
 ONCE_PROSE = 'A polyp of four, I mean, seven millimeters was removed from the rectum.'  # "four," 3, "I mean," 4-5
 ONCE_S3 = 'Great saphenous vein at the junction four, I mean, seven millimeters with reflux of three seconds.'
 ONCE_PINS = {'a table': ('9f6b1c21a176cd86f099d30d9a8e17706285b955f96210603dc4b4f2de227d4b',
-                         '31b1a7b593577f9d21775cce0a97672816ee40036bc41246e68fb5730b43883e'),
+                         '8c5d254025e7a530ead348739dd6766d698e89d2e011d02d96ec669b85a2edaf'),
              'without a table': ('0b260ecd3a113ed23e1868376c88f6c9714fc286e82db1e999154a633fcd2a9d',
                                  '5e2002aba682f5035f0bdaca85e9e1a228ad8b2a671c212cc650f33551202f44')}
 # The note without a table whose kept words occur twice (PROSE), after Keep the printed one: 731cb2be9's composition,

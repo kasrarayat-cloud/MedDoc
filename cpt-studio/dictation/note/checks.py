@@ -79,8 +79,21 @@ Keep the row (KEEP_STRETCH: his override, tied to the row's exact line and posit
 cells' words claimed where they were said, a copy said in the row's own part before any other, so it never takes an
 identical copy said for another row off the list; not offered when a word of it prints elsewhere), Type a cell (typed,
 never matched), Delete a cell (its words stay on the list where they were said) and Delete the row; no answer
-pre-selected. A row the chain does not hold was said in its own part, which its item quotes; its item says where a word
-of it was said only when that is elsewhere.
+pre-selected. A value said outside the row's own part is the copy of the row it was taken from BY THE ROWS' ORDER (the
+lead's D818 (C), ROWS-R4-6): a copy no claim and no edit of his ever touched first (the words the writer left out), then
+the copy in the row nearest this one, then the earliest - a copy the note prints is a candidate too, and when it wins the
+row copied printed words: only the copying row is marked, its Keep not offered; so a shift marks the row that lost the
+value, never an earlier row whose part says the same words. A row the chain does not hold was said in its OWN part
+(D818 (B), ROWS-R4-8): a placing of its name (in the segment the writer names) that no chained row's anchor stands on, no
+other unplaced row took, and that is not the words of a same-named chained row the chain's tie put on this row's copy
+(swapped with that row's placing, either fits better: that row's values follow it better than they follow that row's
+own, or this row's values follow that row's better than they follow it) - of those, the one its own values follow (the
+fewest missing before its cut, then the nearest, then the earliest); never the first copy of its name, which can be
+another row's anchor in the other leg. Its part runs to its cut or to where another unplaced row's part begins. Its item
+quotes that part and says where a word of it was said only when that is elsewhere; with no such placing it has no part -
+its item says it could not be placed in the order of the table's rows and quotes nothing. A value of it said outside its
+own part marks the row whose window holds it (BOTH ROWS MARKED, below), so no act on one row moves another row's words
+through it.
 Typed cells, typed rows (Add a row) and a row his Keep holds are never matched; the claim is made once, before the acts,
 so an act changes only the rows it names.
 
@@ -93,25 +106,38 @@ copy marks only the copying row), words its own act decided, nor an unplaced row
 A row marked so answers Keep the row (as it prints), Type each column it lost, or Delete the row. (2) ROW ITEMS BY
 POSITION: the PARTS are each chained row's window and each table's words before its first anchor (after the last word
 printed before it, in no window); a part's left-out words are ONE must-act item (LEFT_OUT), not one-by-one entries - the
-entries whose words all stand in parts are its (`absorbed`: no choice, no offer, no hold) and the item quotes the part,
-names each word group with its reason, says what the row prints, and answers Keep the row as printed (KEEP_PRINTED: his
-override tied to the row's exact line, the part's left-out words - which stay out - and the marks the item showed; any
-change reopens it; a part before a table's first row keeps the table as printed), Edit each cell (typed, never matched),
-Delete the row (its part's words are that delete's, as a deleted sentence's are) and Add a row. The item asks about the
-words an entry of it holds undecided and the words an act of his on ANOTHER row took out of the note; words a marked item
-carries (a broken row's value said there) are that item's, and words his act on this row's cells took out are decided,
-shown only. A row item is no flag: (3) MARKED is a separate state with its own fixed words - a traced value (1), or a mark
-a read added (dictation.note.linecheck): the row-start read's start inside a part, after its row's anchor, its word left
-out; the content question's yes or unsure on exactly the words the item asks about of exactly that row. The reads only
-ADD marks (a later "no" removes none) and never answer an item; a mark a read adds after his Keep the row as printed
-reopens it; a read that could not be made adds none, and the items say so. A content answer marks an item only while
-its part, its row's line and the words it asks about are those the answer was given for.
+entries whose words all stand in parts are its (`absorbed`: no choice, no offer, no hold; one whose words stand in two
+parts is named by its first word's item and answered when both items are - D818 (F), ACTS-R4-5) and the item quotes the
+part, names each word group with its reason, says where words of another section go (typed there - ROWS-R4-7), says what
+the row prints, and answers Keep the row as printed (KEEP_PRINTED: his override - since the lead's D818 (A) - tied to the
+row's exact line, the words the item ASKED and the words it CARRIED as marked when he pressed it, which stay out, and the
+marks it showed, by their content; any change of any of them reopens it, carried words moving into the asking
+included; a part before a table's first row keeps the table as printed - its row lines, so any change of the table asks
+again: ROWS-R4-9), Edit each cell (typed, never matched), Delete the row and Add a row. Delete the row decides every word
+of its part nothing prints (unlike a deleted sentence in release 4.2, whose neighbours' undecided words hold it): so,
+since D818 (E) (ROWS-R4-1, disclosure; its scope is today's), while the item asks words its own Delete the row - which
+names its part, and says every word it leaves out, the asked and the carried - is the row's only Delete; the row line's,
+a marked item's and the row check's are refused 'held', pointing to the item. The item asks about the words an entry of
+it holds undecided and the words an act of his on ANOTHER row took out of the note; words a marked item carries (a broken
+row's value said there) are that item's, and words his act on this row's cells took out are decided, shown only. A row
+item is no flag: (3) MARKED is a separate state with its own fixed words - a traced value (1), or a mark a read added
+(dictation.note.linecheck): the row-start read's start inside a part, after its row's anchor, its word left out; the
+content question's yes or unsure on the words the item asks about of that row. The reads only ADD marks (a later "no"
+removes none) and never answer an item; a mark a read adds after his Keep the row as printed reopens it. Marks are named
+BY THEIR CONTENT, never by a check's id (D818 (A)): a start by its position, a content judgement by the row line and the
+words it was given for - so a judgement given again, unchanged, never reopens a Keep made after it (every judgement given
+before his latest Keep answers a later one of the same content). A content mark, once given for a part, stays on it
+until his own act on that row - a Keep made after it, his edit of that row (it then reads otherwise), Delete the row -
+never removed by another row's act nor by a later read. A read that could not be made adds
+none, and the items say so; so (D818 (D)) do the table sections of a note holding a row item - which the page draws in the
+Sign box and before Sign - and Sign's check makes it once more.
 
 **The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
 list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
 that edit); else the first set-aside entry of the writer that covers it (its reason; must-act, one by one); else a run of
 unclaimed words in one segment ("not placed in the note", N6; must-act) - but the words of a table's part are its row item's
-(D811 (2), above): one item, no one-by-one answer. An undecided entry holds the sentences its Put it
+(D811 (2), above): one item, no one-by-one answer; the entry names that item (`within`) and is drawn answered when every
+item holding a word of it is. An undecided entry holds the sentences its Put it
 back would offer - the one printing the nearest printed
 dictated word before it and the one printing the nearest after it, in transcript order - and any sentence printing one
 of its own words: an edit, a delete or a keep-as-own of a held sentence is refused (V1-D-20 point 4). No Seen (V1-D-27).
@@ -129,8 +155,11 @@ is located as release 4.2 locates it.
 are replayed in the order they were made: an edit by its id, a decision after the edit whose id it recorded
 (`after_edit`, the last edit's id when it was made, under the dictation's lock) and before any later edit. validate_op
 refuses an act on the state it would change, and the same function's state is what N16 recomputes at signing. D811's
-keep_printed records the row line, the left-out positions and the marks it answered, which validate_op takes from the
-item the page drew; a delete_item of a chained row decides its part's words.
+keep_printed records - since the lead's D818 (A) - the row line, the words the item asked, the words it carried as marked
+and the marks it answered by their content, which validate_op takes from the item the page drew (one stored before D818,
+tied to every left-out position and to marks by a check's id, is read as not made: the item is asked again); a
+delete_item of a chained row decides its part's words, and while its row item asks words only the item's own (naming
+its part) is taken (D818 (E)).
 
 What the checks cannot catch is SPEC 3.6's list as revision 5 section 9 amends it: a word the speech engine missed or one
 said outside a take (in neither the transcript nor the list); a whole run placed in the wrong section; a fact marked
@@ -222,6 +251,9 @@ REFUSALS = {
     'date': 'Type the date as year-month-day, for example 1970-01-31.',
     'answered': 'This question is already answered from your dictation.',
     'not_a_gap': 'This section already has text.',
+    # the lead's D818 (E): a Delete the row other than its row item's own, while that item asks words (code 'held')
+    'held_row': 'First answer the words this row leaves out, in its item under Questions and gaps: its own Delete the '
+                'row says every word it leaves out.',
 }
 
 # The review payload's `items` (DICT-R-4): the page's words for each must-act item and its choices. Fixed words only.
@@ -328,7 +360,16 @@ LEFT_OUT_WORDS = {
                       'does not.',
     'starts_unread': 'Where each new segment starts could not be checked: read these words yourself.',
     'content_unread': 'These words could not be checked against the row: read them yourself.',
+    # the lead's D818 (E): what the item's own Delete the row leaves out - every word of its part it asks or carries as
+    # marked, quoted - and (F, ROWS-R4-7) where words that belong to another section go
+    'delete': "Delete the row takes '{row}' out of the note and leaves out every word of its part: {words}.",
+    'delete_nothing': 'Delete the row leaves out every word of its part: {words}.',
+    'elsewhere': 'Words that belong to another section of the note are typed there.',
 }
+# the lead's D818 (D): the row-start read of a note holding a row item not made - every table section of the review says
+# so (`starts_unread`), and the page draws it in the Sign box and before Sign
+STARTS_UNREAD_NOTE = ('Where each new segment starts in the table dictation could not be checked: read the words the '
+                      'tables leave out yourself.')
 LEFT_OUT_CHOICES = {'keep': 'Keep the row as printed', 'edit': 'Edit {column}', 'delete_row': 'Delete the row',
                     'add_row': 'Add a row'}
 LEFT_OUT_BEFORE_CHOICES = {'keep': 'Keep the table as printed', 'add_row': 'Add a row'}
@@ -886,16 +927,18 @@ class Evaluation:
         # his Keep the row of a row, (the row line it printed, the positions it printed); and by _derive - each row the
         # rule breaks now (_stretches)
         self.windows, self.territories, self.loose, self.cut = {}, {}, {}, frozenset()
+        self.out_of_order = frozenset()  # D818 (B): the rows outside the chain whose name was found
         self.claimed_ids, self.row_cells, self.kept_stretches, self.stretches = {}, {}, {}, {}
         # the lead's D811: set by the claim - the parts whose left-out words are one row item each ({part id: {row,
         # section, positions}}, in the note's order), each position's part, each chained row's anchor end; by the acts -
-        # his Keep the row as printed of a part, (the row line, its left-out words, the marks it showed); by _derive -
-        # where each left-out position belongs (`owner`), the words a marked item carries (`traced`), the entries a
-        # part's item answers (`absorbed`: entry key -> part), each part's item now (`part_states`), and the reads
+        # his Keep the row as printed of a part - since the lead's D818 (A) (its act id, the row line, the words the item
+        # asked, the words it carried as marked, the marks it showed by their content); by _derive - where each
+        # left-out position belongs (`owner`), the words a marked item carries (`traced`), the entries a part's item
+        # answers (`absorbed`: entry key -> part), each part's item now (`part_states`), and the reads
         self.parts, self.part_of, self.anchor_end, self.kept_parts = {}, {}, {}, {}
         self.owner, self.traced, self.absorbed, self.part_states = {}, {}, {}, {}
         self.removed_row = {}  # D811 (2): the table row each removal of his concerned ('' a sentence that is no cell)
-        self.starts_read, self.starts_unread, self.found_parts = None, False, {}
+        self.starts_read, self.starts_unread, self.content_judged = None, False, []
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1065,7 +1108,7 @@ class Evaluation:
             return
         size = len(self.transcript.words)
         printed = {position for position, kinds in claims.items() if 's' in kinds}  # what the sentences print
-        blocked, anchors, parts_of = set(printed), {}, {}
+        blocked, anchors, parts_of, all_values = set(printed), {}, {}, {}
         for section in tables:
             first = section['columns'][0][0]
             rows = [item for item in self.sections[section['key']] if item.row]
@@ -1078,12 +1121,13 @@ class Evaluation:
                                    for source in sentence.raw_sources]
                 placings[item.id] = self._anchor_placings(parts_of[item.id], blocked)
             chain = self._anchor_chain([item.id for item in rows], placings, values, blocked, size)
+            all_values.update(values)
             for item_id, placing in chain.items():
                 anchors[item_id] = placing
                 blocked.update(placing[2])
             for item in rows:
                 if item.id not in chain and placings[item.id]:
-                    self.loose[item.id] = placings[item.id][0]
+                    self.loose[item.id] = (placings[item.id], values[item.id])  # its own placing: below (D818 (B))
         for item_id, placing in anchors.items():
             for number, run in placing[3].items():
                 sentence, index, _ = parts_of[item_id][number]
@@ -1099,7 +1143,55 @@ class Evaluation:
             self.windows[item_id] = (placing[0], cut_after(placing[1], item_id))
             self.territories[item_id] = (placing[0], next((start for start in starts if start >= placing[1]), size))
             self.anchor_end[item_id] = placing[1]  # D811 (3): a start "after its anchor"
-        self.loose = {item_id: (placing[0], cut_after(placing[1], item_id)) for item_id, placing in self.loose.items()}
+        # the lead's D818 (B), ROWS-R4-8: a row the chain could not place was said in its OWN part - a placing of its name
+        # that no chained row's anchor (of any table) stands on, no other unplaced row took, and that is no same-named
+        # chained row's words (below), the one its own values follow (the fewest missing before its next cut, then the
+        # nearest, then the earliest) - never the first copy of its name, which can be another row's anchor in the other
+        # leg; none such: no part of its own (its item says it could not be placed in the order, and quotes none)
+        unplaced, held = self.loose, set(anchor_of)
+        self.loose, chosen_all = {}, {}
+
+        def follows(placing, item_id, values, blocked_=frozenset()):
+            """(how many of ``values`` follow ``placing`` before its cut - unfound, how far the last found, where)."""
+            end, missing, reach = cut_after(placing[1], item_id), 0, placing[0]
+            for source in values:
+                hit = next((run for run in sorted(said_anywhere(self.transcript, source)) if run[0] >= placing[1]
+                            and run[-1] < end and not (printed | blocked_).intersection(run)), None)
+                if hit is None:
+                    missing += 1
+                else:
+                    reach = max(reach, hit[0])
+            return missing, reach - placing[0], placing[0]
+
+        def name_of(placing):
+            return tuple(self.transcript.words[position].key for position in placing[2])
+        named = defaultdict(list)  # a chained row by the words of its anchor
+        for row_id, placing in anchors.items():
+            named[name_of(placing)].append(row_id)
+        self.out_of_order = frozenset(unplaced)  # rows the chain could not hold, their name found (their item says so)
+        for item_id, (options, values) in unplaced.items():
+            # its own words: a placing no chained anchor stands on (nor another unplaced row took), and not the words of
+            # a same-named chained row the chain's tie put on this row's copy (in the other leg) - a placing that, swapped
+            # with that row's, fits either better: that row's values follow it better than they follow that row's own
+            # placing, or this row's values follow that row's placing better than they follow it; none such, no part of
+            # its own
+            def another_rows(placing, item_id=item_id, values=values):
+                mine = follows(placing, item_id, values)[0]
+                return any(follows(placing, other, all_values.get(other, ()))[0]
+                           < follows(anchors[other], other, all_values.get(other, ()))[0]
+                           or follows(anchors[other], item_id, values)[0] < mine
+                           for other in named.get(name_of(placing), ()))
+            free = [placing for placing in options if not held.intersection(placing[2]) and not another_rows(placing)]
+            if not free:
+                continue
+            chosen = min(free, key=lambda placing: follows(placing, item_id, values, held))
+            held.update(chosen[2])
+            chosen_all[item_id] = chosen
+        # its part runs to its cut, or to where another unplaced row's own part begins - never into that row's words
+        begins = sorted(placing[0] for placing in chosen_all.values())
+        for item_id, chosen in chosen_all.items():
+            self.loose[item_id] = (chosen[0], min([cut_after(chosen[1], item_id)]
+                                                  + [start for start in begins if start > chosen[0]]))
         for section in tables:
             for item in (item for item in self.sections[section['key']] if item.row):
                 window = self.windows.get(item.id)
@@ -1416,12 +1508,19 @@ class Evaluation:
             positions = set().union(*(s.positions for s in found[2].sentences if s.kind == DICTATED))
             self.kept_stretches[found[2].id] = (op.get('text'), frozenset(positions))
         elif kind == KEEP_PRINTED:  # D811 (2): his Keep the row as printed of a row item (validate_op's KEEP_PRINTED)
-            part, text, left, marks = op.get('part'), op.get('text'), op.get('left_out'), op.get('marks')
-            if part not in self.parts or not isinstance(text, str) or not isinstance(left, list) \
-                    or any(type(position) is not int for position in left) or not isinstance(marks, list) \
+            if 'asked' not in op and 'left_out' in op:
+                # the lead's D818 (A): a Keep stored before it, tied to every left-out word and to marks by a check's id, is
+                # read as NOT MADE - its item is asked again (fail-closed: one more press), never answered by a tie that
+                # let another row's act close it (ACTS-R4-1)
+                return
+            part, text, asked, carried, marks = (op.get('part'), op.get('text'), op.get('asked'), op.get('carried'),
+                                                 op.get('marks'))
+            if part not in self.parts or not isinstance(text, str) or any(
+                    not isinstance(each, list) or any(type(position) is not int for position in each)
+                    for each in (asked, carried)) or not isinstance(marks, list) \
                     or any(not isinstance(mark, str) for mark in marks):
                 raise Unreadable('replay')
-            self.kept_parts[part] = (text, tuple(left), frozenset(marks))
+            self.kept_parts[part] = (edit_id, text, tuple(asked), tuple(carried), frozenset(marks))
         elif kind == REMOVE_LINE:
             # Remove it: the one-click answer that made the line is taken back - its question is asked again, or its
             # section's gap is open again - and nothing else changes
@@ -1520,7 +1619,7 @@ class Evaluation:
                     if entry.id not in holds[sentence_id]:
                         holds[sentence_id].append(entry.id)
         self.holds = dict(holds)
-        self.starts_read, self.starts_unread, self.found_parts = self._reads()
+        self.starts_read, self.starts_unread, self.content_judged = self._reads()
         self.part_states = self._part_states()
         lists = []
         for entry in self.entries:
@@ -1824,7 +1923,9 @@ class Evaluation:
                 opened.append({'id': part, 'kind': LEFT_OUT, 'part': part, 'row': state['row'],
                                'section': state['section'], 'start': state['start'], 'end': state['end'],
                                'positions': list(state['undecided']), 'left_out': list(state['left']),
-                               'marks': list(state['marks']), 'text': state['text'], 'sentences': list(state['sentences'])})
+                               'carried': list(state['carried']), 'marks': list(state['marks']),
+                               'text': state['text'], 'sentences': list(state['sentences']),
+                               'delete_says': self._delete_says(state)})
         for section in template.sections:
             key = section['key']
             if section['required'] and not self.section_printed[key] and \
@@ -2054,8 +2155,10 @@ class Evaluation:
                                                                   for o in self.open) else '',
                              'not_documented': not self.section_printed[section['key']] and section['required'] and
                              (self.gap_answers.get(section['key']) or (None, None))[1] == LEAVE_OUT,
-                             # D796 (1): a table section names its columns, which his Add a row types into
-                             **({'columns': [{'key': key, 'title': title} for key, title in section['columns']]}
+                             # D796 (1): a table section names its columns, which his Add a row types into; the
+                             # lead's D818 (D): and whether the row-start read of a note holding a row item was not made
+                             **({'columns': [{'key': key, 'title': title} for key, title in section['columns']],
+                                 'starts_unread': STARTS_UNREAD_NOTE if self.starts_unread and self.part_states else ''}
                                 if section['shape'] == TABLE else {})})
         not_in_note = []
         for listed in self.list_entries:
@@ -2063,9 +2166,13 @@ class Evaluation:
             listed_id = f"{listed['key'][0]}:{listed['key'][1]}"
             # the lead's D811 (2): `within` names the row item whose part holds the words ('' none; B4's naming of the row
             # an entry sat inside is superseded by the row item)
+            # the lead's D818 (F), ACTS-R4-5: an entry names the row item it is answered with - the one it is absorbed
+            # by (the part of its first word), whatever other part holds its other words; a list entry of his edit, the
+            # part holding all of it, or none
             shown = {'id': listed_id, 'start': listed['key'][0], 'end': listed['key'][1],
                      'positions': list(listed['positions']), 'words': self.words_of(listed['positions']),
-                     'within': self._within(listed['positions'])}
+                     'within': self.absorbed.get(entry.key, '') if entry is not None
+                     else self._within(listed['positions'])}
             if entry is None:  # words his own edit took out: decided by that edit
                 shown.update({'kind': listed['kind'], 'reason': listed['kind'],
                               'reason_label': REASON_LABELS[listed['kind']], 'decided': True,
@@ -2075,8 +2182,10 @@ class Evaluation:
                 shown.update(self._entry_shown(entry, location))
                 part = self.absorbed.get(entry.key)
                 if part is not None and entry.decision is None:  # D811 (2): his row item's to answer, never his one by one
-                    state = self.part_states.get(part)
-                    kept = state is not None and not state['open']
+                    # D818 (F), ACTS-R4-5: answered when every row item holding one of its words is kept
+                    holding = {self.part_of[position] for position in entry.listed if position in self.part_of}
+                    kept = all(self.part_states.get(each) is not None and not self.part_states[each]['open']
+                               for each in holding)
                     shown.update(decided=kept, decision=LEAVE_OUT if kept else '', choices=[], offers=[])
             not_in_note.append(shown)
         used_only = [self._entry_shown(entry, location) | {'id': entry.id, 'start': entry.key[0], 'end': entry.key[1],
@@ -2211,13 +2320,38 @@ class Evaluation:
                     out.append((sentence, index, mine, False))
                     continue
                 free = [each for each in found if not any(printed_by.get(p) or p in pending for p in each)]
-                copy = min(free, key=lambda each: (not (span is not None and span[0] <= each[0] < span[1]),
-                                                   bool(taken.intersection(each)),
-                                                   any(self.claims.get(p) for p in each))) if free else None
+                own = [each for each in free if span is not None and span[0] <= each[0] < span[1]]
+                if own:
+                    copy = min(own, key=lambda each: (bool(taken.intersection(each)),
+                                                      any(self.claims.get(p) for p in each)))
+                else:
+                    # the lead's D818 (C), ROWS-R4-6: said elsewhere - the copy of the row it was taken from by the rows'
+                    # order: a copy no claim and no edit of his ever touched first, then the row nearest this one, then
+                    # the earliest; a copy printed already is a candidate too, and when it wins the row copied words
+                    # the note prints (`copy` None: only the copying row is marked, its Keep not offered)
+                    elsewhere = [each for each in found if not pending.intersection(each)]
+                    best = self._nearest(item, elsewhere, taken, printed_by) if elsewhere else None
+                    copy = best if best is not None and best in free else None
                 if copy is not None:
                     pending.update(copy)
                 out.append((sentence, index, copy, copy is not None))
         return out
+
+    def _nearest(self, item, copies, taken, printed):
+        """The lead's D818 (C): of ``copies`` of one value said outside ``item``'s own part, the one of the row it was
+        taken from by the rows' order - first a copy no sentence, cell or set-aside entry claims, nor prints now
+        (``printed``: the positions printed now, as the caller reads them - the words the writer left out), and none his
+        edit took out (``taken``); then the copy in the row nearest ``item`` in its table's order (a copy in no row's part,
+        or in another table's, after every row of this table); then the earliest."""
+        order = [each.id for each in self.sections[item.section] if each.row]
+        at = order.index(item.id) if item.id in order else 0
+
+        def rank(copy):
+            home = self._home(copy)
+            distance = abs(order.index(home) - at) if home in order else len(order) + 1
+            return (bool(taken.intersection(copy)),
+                    any(self.claims.get(position) or position in printed for position in copy), distance, copy)
+        return min(copies, key=rank)
 
     def _stretches(self) -> dict:
         """D805 (d): each table row the anchored row rule breaks now, by its id - a row the writer made whose dictated
@@ -2263,11 +2397,11 @@ class Evaluation:
         # its words fall is no value another row lost), nor words already its (d) "inside" words
         taken = defaultdict(list)
         for row_id, state in out.items():
-            if row_id not in self.windows:
-                continue  # unplaced (or with no first cell said): its words are its own
             for sentence, _index, copy, new in state['copies']:
                 if copy is None or not new:
                     continue
+                if row_id not in self.windows and self._own_part(row_id, copy[0]):
+                    continue  # D818 (B): an unplaced row's own words, said in its own part (its item quotes them)
                 home = self._window_home(copy)
                 if home is not None and home != row_id and not any(self._decided_for(position, home)
                                                                    for position in copy):
@@ -2286,8 +2420,9 @@ class Evaluation:
                     printer = next((self.find_sentence(sentence_id) for sentence_id in self.printed.get(position, ())
                                     if sentence_id not in mine), None)
                     if printer is not None and (not printer[0].row or printer[0].id == row_id
-                                                or printer[0].id not in self.windows):
-                        printer = None  # a sentence, this row's own cell, or an unplaced row's (its own words)
+                                                or (printer[0].id not in self.windows
+                                                    and self._own_part(printer[0].id, position))):
+                        printer = None  # a sentence, this row's own cell, or an unplaced row's own words (D818 (B))
                 key = (printer[0].id, printer[2].id) if printer is not None else None
                 if run and key != holder:
                     taken[row_id].append({'positions': tuple(run), 'column': self.find_sentence(holder[1])[2].column,
@@ -2313,6 +2448,11 @@ class Evaluation:
         order = [item.id for key in self.template.section_keys for item in self.sections[key]]
         return {row_id: out[row_id] for row_id in order if row_id in out}
 
+    def _own_part(self, row_id, position) -> bool:
+        """The lead's D818 (B): whether ``position`` stands in the own part of a row the chain could not place."""
+        own = self.loose.get(row_id)
+        return own is not None and own[0] <= position < own[1]
+
     def _window_home(self, copy):
         """D811 (1): the chained row whose window - its anchor to the next anchor, or a word printed elsewhere, or the
         end - holds ``copy``'s first word."""
@@ -2320,10 +2460,13 @@ class Evaluation:
 
     def _reads(self):
         """D811 (3): what the two reads recorded in this draft's check results, in the order appended - (every row-start
-        read that was READ, [(its check's act id, its start positions)], or None when none was; whether none was read yet
-        but one failed (the items say so); {(part, row line, its undecided positions): the act id of the latest check that
-        answered the content question yes or unsure}). A later answer never removes a mark: each read marks on its own."""
-        starts, unread, found = [], False, {}
+        read that was READ, [(its check's act id, its start positions)], or None when none was; whether none was read but
+        one was not made - a read recorded not read, or (the lead's D818 (D), R4-READS-3) a check that asked of row items
+        and could not be made or read, so that no read was made beside it: the items, the table sections and so the Sign
+        box say so; and every content judgement that marks - (its check's act id, the part, the row line and the asked
+        words it was given for), in order: D818 (A) keys a content mark by that content, never by the check's id). A
+        later answer never removes a mark: each read marks on its own."""
+        starts, unread, judged = [], False, []
         for check in self.line_checks:
             read = check.get('starts')
             if read is not None:
@@ -2332,10 +2475,12 @@ class Evaluation:
                     unread = False
                 elif not starts:
                     unread = True
+            elif check['state'] == 'not_checked' and check.get('parts') and not starts:
+                unread = True
             for verdict in check.get('parts', ()):
                 if verdict['answer'] in MARKING_SAYS:
-                    found[(verdict['id'], verdict['text'], tuple(verdict['left_out']))] = check['edit']
-        return starts or None, unread, found
+                    judged.append((check['edit'], verdict['id'], verdict['text'], tuple(verdict['left_out'])))
+        return starts or None, unread, judged
 
     def _decided_for(self, position, row) -> bool:
         """D811 (1): whether a left-out word of ``row``'s part was decided there - his act on one of this row's own cells
@@ -2356,13 +2501,17 @@ class Evaluation:
         return owner[0] == EDITED and self.removed_row.get(owner[1], '') != row
 
     def _part_states(self) -> dict:
-        """The lead's D811 (2), (3): each part's row item now, by its id - the part's left-out words (`left`: every word
-        of it nothing prints), of them the words it asks about (`undecided`: an entry's it answers, undecided, that no
-        marked item carries), its marks (a row-start read's start in the part, after its row's anchor, its word left
-        out; the content question's yes or unsure on these very words of this very row), what the row prints, and
-        whether it is `open` - not answered by his Keep the row as printed of this exact line, these left-out words and
-        at least these marks. A part whose row is gone (his Delete decided its words) or that asks about nothing has
-        none."""
+        """The lead's D811 (2), (3), D818 (A): each part's row item now, by its id - the part's left-out words (`left`:
+        every word of it nothing prints), of them the words it asks about (`undecided`: an entry's it answers, undecided,
+        that no marked item carries) and the words a marked item carries (`carried`: a value said here that another row
+        was given), its marks BY THEIR CONTENT (a row-start read's start in the part, after its row's anchor, its word
+        left out - `start:<its position>`; a content judgement yes or unsure given for this part - `content:<a digest of
+        the row line and the words it was given for>` - which stays on the part until his own act on that row: a Keep
+        made after it, his edit of that row - the row then reads otherwise - or Delete the row; never another row's act,
+        never a later read), what the row prints (a part before a table's first row: the table's row lines - it keeps
+        the table as printed), and whether it is `open` - not answered by his Keep the row as printed of exactly this
+        line, these asked words, these carried words and at least these marks. A part whose row is gone (his Delete
+        decided its words) or that asks about nothing has none."""
         out = {}
         for part, info in self.parts.items():
             item = None
@@ -2375,24 +2524,40 @@ class Evaluation:
             undecided = [position for position in left if position not in self.traced and self._asks(position, info['row'])]
             if not undecided:
                 continue
+            carried = [position for position in left if position in self.traced]
             section = self.template.section[info['section']]
-            text = self._row_line(section, item) if item is not None else ''
+            text = self._row_line(section, item) if item is not None else self._table_text(section)
             marks = []
             after = self.anchor_end.get(info['row'], info['positions'][0]) if info['row'] else info['positions'][0]
-            for read, starts in self.starts_read or ():  # each read that was read marks on its own
-                if any(start in left and start >= after and self.part_of.get(start) == part for start in starts):
-                    marks.append(f'start:{read}')
-            content = self.found_parts.get((part, text, tuple(undecided)))
-            if content is not None:
-                marks.append(f'content:{content}')
+            for _read, starts in self.starts_read or ():  # each read that was read marks on its own, by position
+                for start in sorted(starts):
+                    if start in left and start >= after and self.part_of.get(start) == part \
+                            and f'start:{start}' not in marks:
+                        marks.append(f'start:{start}')
             kept = self.kept_parts.get(part)
-            answered = kept is not None and kept[0] == text and kept[1] == tuple(left) and set(marks) <= kept[2]
+            answered_before = set()  # the content judgements given before his Keep: it was made after them
+            for judged, judged_part, said, asked in self.content_judged:
+                mark = f'content:{_judgement(said, asked)}'
+                if judged_part != part:
+                    continue
+                if kept is not None and judged < kept[0]:
+                    answered_before.add(mark)  # removed by the Keep made after it - and the same judgement given again
+                elif said == text and mark not in marks:  # never reopens that Keep
+                    marks.append(mark)
+            answered = kept is not None and kept[1:4] == (text, tuple(undecided), tuple(carried)) \
+                and set(marks) <= kept[4] | answered_before
             out[part] = {'row': info['row'], 'section': info['section'], 'start': info['positions'][0],
-                         'end': info['positions'][-1] + 1, 'left': left, 'undecided': undecided, 'marks': marks,
-                         'text': text, 'open': not answered,
+                         'end': info['positions'][-1] + 1, 'left': left, 'undecided': undecided, 'carried': carried,
+                         'marks': marks, 'text': text, 'open': not answered,
                          'sentences': [sentence.id for sentence in item.sentences if sentence.kind == DICTATED]
                          if item is not None else []}
         return out
+
+    def _table_text(self, section) -> str:
+        """The lead's D818 (F) (ROWS-R4-9, ACTS-R4-3): a table as it prints - its rows' lines, one a line, in order -
+        what Keep the table as printed of its part before the first row is tied to."""
+        lines = (self._row_line(section, item) for item in self.sections[section['key']] if item.row)
+        return '\n'.join(line for line in lines if line)
 
     def _home(self, copy):
         """The chained row whose part of the dictation (its anchor to the next anchor) holds ``copy``'s first word."""
@@ -2468,9 +2633,10 @@ class Evaluation:
         said = []
         if row_id in self.windows:
             said.append(STRETCH_WORDS['quote'].format(place=place, quote=quoted(self.windows[row_id])))
-        elif row_id in self.loose:
+        elif row_id in self.out_of_order:  # D818 (B): its own part quoted - or none, when it has none
             said.append(STRETCH_WORDS['order'].format(place=place, column=titles[section['columns'][0][0]]))
-            said.append(STRETCH_WORDS['loose'].format(quote=quoted(self.loose[row_id])))
+            if row_id in self.loose:
+                said.append(STRETCH_WORDS['loose'].format(quote=quoted(self.loose[row_id])))
         else:
             said.append(STRETCH_WORDS['no_anchor'].format(place=place, column=titles[section['columns'][0][0]]))
         own = self.loose.get(row_id) if row_id not in self.windows else None
@@ -2478,8 +2644,12 @@ class Evaluation:
             column = titles.get(sentence.column, '')
             if copy is None:
                 found = said_anywhere(self.transcript, sentence.raw_sources[index])
-                said.append(STRETCH_WORDS['printed'].format(column=column, words=self.words_of(found[0]),
-                                                            other=self._printer_place(found[0], numbering)))
+                # D818 (C): the copy it was taken from, by the rows' order - printed where the line says
+                shown = self._nearest(item, [each for each in found if any(position in self.printed for position in each)],
+                                      set(), self.printed) \
+                    if any(position in self.printed for each in found for position in each) else found[0]
+                said.append(STRETCH_WORDS['printed'].format(column=column, words=self.words_of(shown),
+                                                            other=self._printer_place(shown, numbering)))
                 continue
             if own is not None and own[0] <= copy[0] < own[1]:
                 continue  # said in this unplaced row's own part, quoted above
@@ -2722,6 +2892,7 @@ class Evaluation:
         said.append(LEFT_OUT_WORDS['out'].format(groups=', '.join(
             LEFT_OUT_WORDS['group'].format(words=self.words_of(run), reason=label)
             for run, label in self._left_groups(opened['left_out']))))
+        said.append(LEFT_OUT_WORDS['elsewhere'])
         if opened['row']:
             said.append(LEFT_OUT_WORDS['prints'].format(row=opened['text']) if opened['text']
                         else LEFT_OUT_WORDS['prints_nothing'])
@@ -2736,7 +2907,27 @@ class Evaluation:
         if covering is not None and any(verdict['id'] == opened['part'] and verdict['answer'] == PART_UNCHECKED
                                         for verdict in covering.get('parts', ())):
             said.append(LEFT_OUT_WORDS['content_unread'])
+        if opened['delete_says']:
+            said.append(opened['delete_says'])
         return said
+
+    def _delete_says(self, state) -> str:
+        """The lead's D818 (E): what a row item's own Delete the row takes out and leaves out - the row's line, and every
+        word of its part it asks or carries as marked, quoted run by run ('' for a part before a table's first row,
+        which has no Delete)."""
+        if not state['row']:
+            return ''
+        runs, run = [], []
+        for position in sorted(set(state['undecided']) | set(state['carried'])):
+            if run and position != run[-1] + 1:
+                runs.append(run)
+                run = []
+            run.append(position)
+        if run:
+            runs.append(run)
+        words = ', '.join(f"'{self.words_of(each)}'" for each in runs)
+        return LEFT_OUT_WORDS['delete'].format(row=state['text'], words=words) if state['text'] \
+            else LEFT_OUT_WORDS['delete_nothing'].format(words=words)
 
     def _left_out_choices(self, opened) -> list:
         """A row item's answers (D811 (2)), none pre-selected: Keep the row as printed (his override of this exact line,
@@ -2746,9 +2937,9 @@ class Evaluation:
         part, section_key = opened['part'], opened['section']
         add = {'choice': f'add_row:{section_key}', 'label': LEFT_OUT_CHOICES['add_row'], 'text': '',
                'op': {'op': ADD_ROW, 'section': section_key}}
-        if not opened['row']:
+        if not opened['row']:  # D818 (F): Keep the table as printed is tied to the table as it prints (its row lines)
             return [{'choice': f'{KEEP_PRINTED}:{part}', 'label': LEFT_OUT_BEFORE_CHOICES['keep'], 'text': '',
-                     'op': {'op': KEEP_PRINTED, 'part': part, 'text': ''}}, add]
+                     'op': {'op': KEEP_PRINTED, 'part': part, 'text': opened['text']}}, add]
         _key, _index, item = self.find_item(opened['row'])
         out = [{'choice': f'{KEEP_PRINTED}:{part}', 'label': LEFT_OUT_CHOICES['keep'], 'text': '',
                 'op': {'op': KEEP_PRINTED, 'part': part, 'text': opened['text']}}]
@@ -2760,8 +2951,9 @@ class Evaluation:
             else:
                 out.append({'choice': f'type:{item.id}:{column}', 'label': LEFT_OUT_CHOICES['edit'].format(column=title),
                             'text': 'text', 'op': {'op': TYPE_CELL, 'item': item.id, 'column': column}})
+        # D818 (E): its own Delete the row names its part - the only Delete of the row while the item asks words
         out.append({'choice': f'delete_item:{item.id}', 'label': LEFT_OUT_CHOICES['delete_row'], 'text': '',
-                    'op': {'op': 'delete_item', 'item': item.id}})
+                    'op': {'op': 'delete_item', 'item': item.id, 'part': part}})
         out.append(add)
         return out
 
@@ -2911,6 +3103,13 @@ def _line_result(op):
             'parts': parts, 'starts': starts}
 
 
+def _judgement(text, asked) -> str:
+    """The lead's D818 (A): a content judgement's content - the row line and the words it was given for - as the 16 hex
+    digits that name its mark (`content:<them>`), never the id of the check that gave it."""
+    return hashlib.sha256(json.dumps([text, list(asked)], separators=(',', ':'), ensure_ascii=False)
+                          .encode('utf-8')).hexdigest()[:16]
+
+
 def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='', username='', other_templates=None,
              practice_name='', checking=False) -> Evaluation:
     """One draft checked from scratch: ``template`` (lane T's record of the draft's own version), ``answer`` (the stored
@@ -2985,12 +3184,22 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('keep_own') from None
         return 'edit', {'op': 'keep_own', 'sentence': sentence.id, 'text': text}
     if kind == 'delete_item':
-        _exact(raw, ('op', 'item'))
+        _exact(raw, ('op', 'item'), ('part',))
         found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None
         if found is None:
             raise OpRefused('missing')
         for sentence in found[2].sentences:
             _not_held(evaluation, sentence.id)
+        # the lead's D818 (E): while the row's row item asks words, its own Delete the row - which names them, and names
+        # its part - is the row's only Delete; any other (the row line's, a marked item's, the row check's) is held,
+        # pointing to the item (346bc02ea's refusal 'held')
+        part = f'{LEFT_OUT}:{found[2].id}'
+        asking = any(item['kind'] == LEFT_OUT and item['part'] == part for item in evaluation.open)
+        if 'part' in raw:
+            if raw['part'] != part or not asking:
+                raise OpRefused('choice')
+        elif asking:
+            raise OpRefused('held', sentence='held_row')
         return 'edit', {'op': 'delete_item', 'item': found[2].id}
     if kind == 'place':
         _exact(raw, ('op', 'start', 'end', 'sentence'))
@@ -3115,9 +3324,10 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('choice')
         return 'edit', {'op': KEEP_STRETCH, 'row': state['item'].id, 'text': state['keep']}
     if kind == KEEP_PRINTED:
-        # the lead's D811 (2): a row item's Keep the row as printed - his override for the row's exact line, its left-out
-        # words (which stay out) and the marks the item showed; any change of them reopens the item. It takes no word out
-        # of any sentence and claims none, so - like Keep the row - it is never refused for a held cell
+        # the lead's D811 (2), D818 (A): a row item's Keep the row as printed - his override for the row's exact line,
+        # the words the item asked and the words it carried as marked (which stay out), and the marks it showed, by their
+        # content; any change of them reopens the item. It takes no word out of any sentence and claims none, so - like
+        # Keep the row - it is never refused for a held cell
         _exact(raw, ('op', 'part', 'text'))
         opened = next((item for item in evaluation.open if item['kind'] == LEFT_OUT and item['part'] == raw['part']), None)
         if opened is None:
@@ -3125,7 +3335,8 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
         if raw['text'] != opened['text']:
             raise OpRefused('choice')
         return 'edit', {'op': KEEP_PRINTED, 'part': opened['part'], 'text': opened['text'],
-                        'left_out': list(opened['left_out']), 'marks': list(opened['marks'])}
+                        'asked': list(opened['positions']), 'carried': list(opened['carried']),
+                        'marks': list(opened['marks'])}
     if kind == KEEP_ROW:
         # BP-10: a row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line);
         # Delete the row is delete_item, and his Edit and Delete of a cell are a sentence's

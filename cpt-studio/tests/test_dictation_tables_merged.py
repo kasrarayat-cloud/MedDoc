@@ -250,10 +250,14 @@ class RowItemTests(SimpleTestCase):
                          (row_3.id, 'superficial', list(range(24, 32)), []))
         item = item_shown(evaluation, part_of(row_3.id))
         self.assertEqual((item['kind'], item['label']), (LEFT_OUT, checks.LEFT_OUT_LABEL))
+        # the lead's D818 (moved): the item says where words of another section go (F, ROWS-R4-7) and what its own Delete
+        # the row leaves out (E, ROWS-R4-1)
         self.assertEqual(item['detail'], (
             "Superficial veins, row 3: you dictated 'great saphenous vein knee four millimeters reflux no. small "
             "saphenous vein calf three millimeters reflux yes.'. Not in the note: 'reflux no. small saphenous vein calf "
-            "three millimeters' (Not placed in the note). It prints: '" + ROW_3_PRINTS + "'."))
+            "three millimeters' (Not placed in the note). " + checks.LEFT_OUT_WORDS['elsewhere'] + " It prints: '"
+            + ROW_3_PRINTS + "'. Delete the row takes '" + ROW_3_PRINTS + "' out of the note and leaves out every word "
+            "of its part: 'reflux no. small saphenous vein calf three millimeters'."))
         self.assertEqual(item['sentences'], [s.id for s in row_3.sentences])
         vein, diameter, reflux = (cell_of(evaluation, 3, column) for column in ('vein', 'diameter', 'reflux'))
         self.assertEqual([(choice['label'], choice['text'], choice['op']) for choice in item['choices']], [
@@ -261,7 +265,7 @@ class RowItemTests(SimpleTestCase):
             ('Edit Vein and segment', 'text', {'op': 'edit', 'sentence': vein.id}),
             ('Edit Diameter', 'text', {'op': 'edit', 'sentence': diameter.id}),
             ('Edit Reflux', 'text', {'op': 'edit', 'sentence': reflux.id}),
-            ('Delete the row', '', {'op': 'delete_item', 'item': row_3.id}),
+            ('Delete the row', '', {'op': 'delete_item', 'item': row_3.id, 'part': part_of(row_3.id)}),
             ('Add a row', '', {'op': 'add_row', 'section': 'superficial'})])
         self.assertEqual(len({choice['choice'] for choice in item['choices']}), 6, 'each choice its own id')
         self.assertNotIn('default', json.dumps(item), 'no answer pre-selected')
@@ -358,12 +362,14 @@ class RowItemTests(SimpleTestCase):
         self.assertEqual(left_items(edited)[part_of(row_3.id)]['positions'], [24, 25])
 
     def test_delete_the_row_decides_its_parts_words(self):
-        """A deleted row's words are decided by that delete, as release 4.2 decides a deleted sentence's: every word of
-        its part - its cells' and the words it left out - is his edit's, shown only; no item is left."""
+        """A deleted row's words are decided by that delete: every word of its part - its cells' and the words it left
+        out - is his edit's, shown only; no item is left. Since the lead's D818 (E) (moved) the Delete that does so while
+        the row item asks is the item's own (naming its part, saying every word it leaves out); the row line's is held."""
         work = single('11')
         evaluation = work.evaluation()
         row_3 = rows(evaluation)[2]
-        deleted = work.do({'op': 'delete_item', 'item': row_3.id})
+        self.assertEqual(work.refused({'op': 'delete_item', 'item': row_3.id}), 'held')
+        deleted = work.do({'op': 'delete_item', 'item': row_3.id, 'part': part_of(row_3.id)})
         self.assertNotIn(row_3.id, [row.id for row in rows(deleted)])
         self.assertEqual(left_items(deleted), {})
         listed = [entry for entry in deleted.review()['not_in_note'] if entry['start'] < 34 and entry['end'] > 18]
@@ -404,11 +410,13 @@ class RowItemTests(SimpleTestCase):
         self.assertEqual((item['label'], item['detail']), (checks.LEFT_OUT_BEFORE_LABEL, (
             "Before the first row of Superficial veins: you dictated 'right leg. great saphenous vein junction seven "
             "millimeters reflux yes.'. Not in the note: 'right leg. great saphenous vein junction seven millimeters "
-            "reflux yes.' (Not placed in the note).")))
+            "reflux yes.' (Not placed in the note). " + checks.LEFT_OUT_WORDS['elsewhere'])))
+        # the lead's D818 (F) (moved, ROWS-R4-9): Keep the table as printed is tied to the table as it prints, its rows
+        table = '\n'.join(row_line(evaluation, number) for number in range(1, 5))
         self.assertEqual([(choice['label'], choice['op']) for choice in item['choices']], [
-            ('Keep the table as printed', {'op': checks.KEEP_PRINTED, 'part': before(), 'text': ''}),
+            ('Keep the table as printed', {'op': checks.KEEP_PRINTED, 'part': before(), 'text': table}),
             ('Add a row', {'op': 'add_row', 'section': 'superficial'})])
-        kept = work.do({'op': checks.KEEP_PRINTED, 'part': before(), 'text': ''})
+        kept = work.do({'op': checks.KEEP_PRINTED, 'part': before(), 'text': table})
         self.assertEqual(left_items(kept), {})
         self.assertEqual(kept.open, [item for item in kept.open if item['kind'] != 'entry'])
 
