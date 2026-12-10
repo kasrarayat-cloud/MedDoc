@@ -403,6 +403,37 @@ const scenarios = {
     return { tables, pieces, dictation, body, signed: await tab.$eval('#signedTitle', title => title.innerText), posts: postsSeen(log) };
   },
 
+  // lane B's B6c (the lead's D833 (B-4), (B-5)): the page by keyboard alone - each table's dictation beside it read as
+  // drawn (its marks; anything in it a keyboard could land on), then Tab and only Tab from the top of the page to Sign,
+  // Enter, the Sign box's words, Tab to its Sign, Enter
+  async byeye(tab, log) {
+    await openNote(tab);
+    const dictation = await tab.$$eval('#noteLines .table-dictation', views => views.map(view => ({
+      marks: [...view.querySelectorAll('mark.row-words')].map(mark => mark.textContent),
+      focusable: view.querySelectorAll('a, button, input, select, textarea, [tabindex], [title]').length })));
+    await tab.evaluate(() => document.activeElement?.blur());
+    const path = [];
+    for (let presses = 0; presses < 400 && path[path.length - 1] !== 'signButton'; presses += 1) {
+      await tab.keyboard.press('Tab');
+      path.push(await tab.evaluate(() => document.activeElement?.id || document.activeElement?.dataset?.action
+        || document.activeElement?.tagName || ''));
+    }
+    await tab.keyboard.press('Enter');
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    const signBox = await tab.$eval('#signText', words => words.textContent);
+    for (let presses = 0; presses < 10; presses += 1) {
+      if (await tab.evaluate(() => document.activeElement?.dataset?.action) === 'sign-go') break;
+      await tab.keyboard.press('Tab');
+    }
+    const focused = await tab.evaluate(() => document.activeElement?.dataset?.action || '');
+    const sent = tab.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/sign'));
+    await tab.keyboard.press('Enter');
+    const body = (await sent).postData();
+    await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
+    return { dictation, path, sign_box: signBox, focused, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
+      posts: postsSeen(log) };
+  },
+
   // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4; the lead's D777): the list's label of a dictation waiting at "Choose the
   // note type", its screen (the named types, then Another type) and his choice; an Auto note's banner, its Sign box
   // (opened and cancelled), and its Change: his other types, one of them written again

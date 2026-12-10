@@ -98,6 +98,8 @@ const CHECK_ENDED_TEXT = 'The lines you chose were not checked against the note 
 // row's number (lane N's own located words: each cell is a sentence of the review's sections, its `positions` the
 // dictated words it prints)
 const TABLE_DICTATION_TEXT = 'Your dictation for this table, each row\'s words marked with its row number:';
+// D833 (B-5): the Sign box of a note that prints a table says he has checked each table's rows against his dictation
+const TABLES_CHECKED_TEXT = 'By signing, you confirm you have checked each table\'s rows against your dictation.';
 const CHOSEN_TEXT = 'Your one-click line';
 // SIGN3-1: a note whose Sign is answering is drawn read only wherever it is opened, and an act on it says why
 const SIGNING_TEXT = 'This note is being signed. Wait for the signature to finish.';
@@ -2097,6 +2099,11 @@ function tableDictationView(review, lines, start, end) {
   return `<div class="table-dictation"><p class="table-dictation-title">${escapeHtml(TABLE_DICTATION_TEXT)}</p>${drawn.join('')}</div>`;
 }
 
+// D833 (B-5): whether the note prints a table row (its Sign box then says he has checked each table's rows)
+function noteTables(review) {
+  return noteLines(review).some(line => line.kind === 'row');
+}
+
 // D796 (1), the lead's: "Add a row" - a table of the note offers a row of his own typed words at its end (lane N's
 // add_row; the row check then reads it; nothing dictated moves): the table sections lane N names with their columns
 const ROW_EMPTY_TEXT = 'Type the words of at least one cell of the row.';
@@ -2257,6 +2264,7 @@ function signBoxText(review, coded = true) {
   const unread = startsUnread(review);  // D818 (D): a row-start read not made, said where he signs
   return `Sign this note${named || ''} for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
     + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.')
+    + (noteTables(review) ? ` ${TABLES_CHECKED_TEXT}` : '')
     + (unread ? ` ${unread}` : '');
 }
 
@@ -4340,8 +4348,8 @@ if (typeof module === 'object' && module.exports) {
     rowText, drawnLines, tableView, noteLinesView, cellPlace, lineSentences, rowHeld,
     // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4): Auto on the page
     AUTO, STATE_LABELS, typeChosen, typeView, chooseView, chooseType,
-    // lane B's B6c (the lead's D833 (B)): the dictation beside each table, its rows' words marked
-    TABLE_DICTATION_TEXT, tableDictationView,
+    // lane B's B6c (the lead's D833 (B)): the dictation beside each table, its rows' words marked; the Sign box's sentence
+    TABLE_DICTATION_TEXT, TABLES_CHECKED_TEXT, tableDictationView, noteTables,
     // D796 (1): Add a row
     ROW_EMPTY_TEXT, tableSections, addRowView,
     // B4: a correction's first version, the row an entry sits in (D805 (d)), the note's acts busy while one is out

@@ -6823,7 +6823,7 @@ test('D818 (D): a row-start read not made is said in the Sign box and before Sig
   const quiet = D.beforeSignView(review, D.openCount(review));
   review.sections = review.sections.map(section => ({ ...section, starts_unread: STARTS_NOT_MADE }));
   assert.equal(D.signBoxText(review), `${plain} ${STARTS_NOT_MADE}`);
-  assert.equal(D.signBoxText(review, false).endsWith(`A letter is not sent for coding. ${STARTS_NOT_MADE}`), true);
+  assert.equal(D.signBoxText(review, false).endsWith(`A letter is not sent for coding. ${D.TABLES_CHECKED_TEXT} ${STARTS_NOT_MADE}`), true);
   const said = D.beforeSignView(review, D.openCount(review));
   assert.ok(said.includes(`<p class="starts-unread">${STARTS_NOT_MADE}</p>`), said);
   assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true }, 'said, never counted: Sign stays his');
@@ -7038,6 +7038,18 @@ test('D833 (B-4): reachable by a keyboard and a screen reader as drawn - text an
   const html = D.tableDictationView(review, lines, start, start + 2);
   assert.ok(!/<(a|button|input|select|textarea)\b|tabindex|title=|onmouse|aria-hidden|role=/.test(html), html);
   for (const mark of html.match(/<mark[^>]*>.*?<\/mark>/g)) assert.match(mark, /^<mark class="row-words"><span class="row-tag">Row \d+<\/span> /);
+});
+
+test('D833 (B-5): the Sign box of a note that prints a table says he has checked each table\'s rows against his dictation - one sentence, no new click; a note without a table, or a table that prints no row, as before', () => {
+  const review = byEyeReview();
+  assert.equal(D.TABLES_CHECKED_TEXT, 'By signing, you confirm you have checked each table\'s rows against your dictation.');
+  assert.equal(D.signBoxText(review), 'Sign this note for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF '
+    + `and Word and sent for coding. ${D.TABLES_CHECKED_TEXT}`);
+  assert.ok(D.signBoxText(review, false).endsWith(`A letter is not sent for coding. ${D.TABLES_CHECKED_TEXT}`));
+  const plain = REVIEW();
+  assert.ok(!D.signBoxText(plain).includes(D.TABLES_CHECKED_TEXT), 'a note without a table');
+  review.lines = review.lines.filter(line => line.kind !== 'row');
+  assert.ok(!D.signBoxText(review).includes(D.TABLES_CHECKED_TEXT), 'a table that prints no row');
 });
 
 test('R5-ACTS-3: the grid\'s Delete held while its row item asks is said held to a screen reader too - aria-disabled, described by its held words; an unheld Delete is plain', async () => {

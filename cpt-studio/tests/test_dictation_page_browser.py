@@ -546,6 +546,29 @@ class PageBrowserTests(walk.DictationWalkTests):
         for line in rows:
             self.assertIn(f'\n{line}\n', signature.text)
 
+    def test_d833_chromium_by_keyboard_alone_each_tables_dictation_beside_it_and_the_sign_boxs_one_sentence(self):
+        """Lane B's B6c (the lead's D833 (B-4), (B-5)): the table note as it ships - no labelling read, no row check -
+        drawn with each table's dictation beside it, each row's words marked with its row number and nothing in it to
+        press or hover; then the page by keyboard alone: Tab, and only Tab, from the top of the page to Sign, Enter; the
+        Sign box says he has checked each table's rows against his dictation (one sentence, no new click); Tab to its
+        Sign, Enter - and the note is signed, exactly what it drew."""
+        user, dictation = self.table_signable()
+        review = compose.review_payload(dictation)
+        self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
+        result = self.scenario('byeye', user, id=str(dictation.pk))
+        self.assertEqual([view['marks'] for view in result['dictation']], [
+            ['Row 1 Great saphenous vein at the junction six millimeters with reflux of two seconds.',
+             'Row 2 Mid thigh five millimeters no reflux.'],
+            ['Row 1 Perforator at the mid calf three millimeters with reflux.']])
+        self.assertEqual([view['focusable'] for view in result['dictation']], [0, 0], 'nothing in it to focus')
+        self.assertEqual(result['path'][-1], 'signButton', result['path'])
+        self.assertTrue(result['sign_box'].endswith(
+            "By signing, you confirm you have checked each table's rows against your dictation."), result['sign_box'])
+        self.assertEqual(result['focused'], 'sign-go')
+        self.assertEqual(json.loads(result['body']), {'shown_sha256': review['shown_sha256']})
+        self.assertTrue(result['signed'].startswith('Signed'), result)
+        self.assertEqual(dm.NoteSignature.objects.get(dictation=dictation).shown_sha256, review['shown_sha256'])
+
     @mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True)  # D833 (B): (A)'s segment question - its gate on
     def test_d792_chromium_types_a_value_into_an_empty_cell_by_keyboard_and_signs_exactly_it(self):
         """D792 (B1's second repair, in place of the first repair's Move box and places; ACTS-4 to ACTS-7 had no Chromium
