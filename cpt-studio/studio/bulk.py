@@ -145,7 +145,10 @@ CHOSEN = ('typed', 'own', 'suggested', 'reading')
 # text. Recorded beside how the date was chosen (settle); a send whose Code it did not name the date sent, whose date
 # entered the box in another draw than the one it was sent from, or which came without its record (or how the date was
 # chosen) is refused - UNCHECKED_ANSWER, nothing settled - and recorded (CHECK_EVENT: the record's numbers and words,
-# never the date nor Code it's text, which names it), listed and counted by the operator console
+# never the date nor Code it's text, which names it), listed and counted by the operator console. Don't code it and
+# Read again send the same record of their press (the lead's D817 (G): the quiet time's evidence sees them too), its
+# shape held to press_shape and its numbers recorded on their own rows (LEFT_OUT_EVENT, AGAIN_EVENT) - never refused by
+# press_check, which judges a date's send alone
 PRESS_KEYS = ('drawn', 'entered', 'since_redraw_ms', 'since_fill_ms', 'event', 'pointer', 'repeat', 'text')
 PRESS_EVENTS = ('pointerup', 'keydown', 'keyup', 'click')
 PRESS_POINTERS = ('mouse', 'touch', 'pen', '')
@@ -823,7 +826,9 @@ def confirm(membership, user, items) -> list:
     membership's row lock (``membership``: the session's, for a document of its practice). A date's item says how it
     was chosen on the card (``chosen``, CHOSEN) and the record of the press that sent it (``press``): recorded with it
     (settle; the lead's D809 (3)) - a send that record cannot show as chosen on its card (press_check) is refused
-    (UNCHECKED_ANSWER), nothing settled, and recorded (CHECK_EVENT; the lead's D813 (4))."""
+    (UNCHECKED_ANSWER), nothing settled, and recorded (CHECK_EVENT; the lead's D813 (4)). A leave out's and a read
+    again's ``press`` - the record of the press that sent it, as a date's - is recorded on its row, never judged (the
+    lead's D817 (G))."""
     practices = list(models.Membership.objects.filter(user=user, active=True).values_list('workspace_id', flat=True))
     out = []
     for item in items:
@@ -847,11 +852,11 @@ def confirm(membership, user, items) -> list:
         if encounter is None or pending_state(encounter) != NEEDS_DATE:
             out.append({**outcome, **NOT_WAITING_ANSWER})
             continue
-        if item.get('leave_out'):
-            out.append({**outcome, **leave_out(encounter, user, membership=member, seen=item.get('seen'))})
+        if item.get('leave_out'):  # its press's record (the lead's D817 (G)) on its row
+            out.append({**outcome, **leave_out(encounter, user, membership=member, seen=item.get('seen'), press=item.get('press'))})
             continue
         if item.get('read_again'):
-            out.append({**outcome, **read_again(encounter, user, membership=member, seen=item.get('seen'))})
+            out.append({**outcome, **read_again(encounter, user, membership=member, seen=item.get('seen'), press=item.get('press'))})
             continue
         value, error = _person_date(item.get('service_date'))
         if error:
@@ -1144,10 +1149,11 @@ class AccessEnded(Exception):
     lock): nothing of the act is written."""
 
 
-def leave_out(encounter, user, *, membership=None, seen=None) -> dict:
+def leave_out(encounter, user, *, membership=None, seen=None, press=None) -> dict:
     """Leave a document in NEEDS_DATE out: LEFT_OUT, never coded, and LEFT_OUT_EVENT - the row that ends its billing
     hold - in the same transaction (``membership``: the person's, read again under its lock first; ``seen``: what the
-    person's card was drawn from, refused 'changed' if it shows the document no more)."""
+    person's card was drawn from, refused 'changed' if it shows the document no more; ``press``: the record of the press
+    that sent it, its numbers on the row - the lead's D817 (G))."""
     with transaction.atomic():
         if membership is not None and not _reviewer_now(membership.pk):
             return {'outcome': 'refused', 'error': ERRORS['access']}
@@ -1161,11 +1167,11 @@ def leave_out(encounter, user, *, membership=None, seen=None) -> dict:
         values[DATE_READ_KEY] = {**read, 'left_out_by': str(user.pk), 'left_out_at': timezone.now().isoformat(
             timespec='seconds')}
         Encounter.objects.filter(pk=locked.pk).update(state=LEFT_OUT, user_values=values, updated_at=timezone.now())
-        audit.record(locked.workspace, LEFT_OUT_EVENT, encounter=locked, actor=user)
+        audit.record(locked.workspace, LEFT_OUT_EVENT, encounter=locked, actor=user, **press_numbers(press))
     return {'outcome': 'left_out'}
 
 
-def read_again(encounter, user=None, *, automatic=False, membership=None, seen=None) -> dict:
+def read_again(encounter, user=None, *, automatic=False, membership=None, seen=None, press=None) -> dict:
     """Have a document in NEEDS_DATE whose reads were not made, or not answered (READ_AGAIN), read again: back to
     READING with a fresh date job, kept in the queue as the batch's work is - a person's request (``user``: its job's
     key AGAIN_KEY, so a read refused before is sent again; a Stop the person had asked for is lifted, as a Resume lifts
@@ -1173,7 +1179,7 @@ def read_again(encounter, user=None, *, automatic=False, membership=None, seen=N
     operator's release is the act that asks for them - and the date job's own requester kept). Refused while a hold stands (the hold's release reads them again), in a closed practice,
     or for a document no longer waiting. A read of it sent with no outcome known is not sent again before an operator
     reconciled it (_ai_read); the others are made around it. Its audit row names who asked and why it waited - never a
-    date."""
+    date - and, for a person's, the numbers of the press that asked (``press``: the lead's D817 (G))."""
     with transaction.atomic():
         if membership is not None and not _reviewer_now(membership.pk):
             return {'outcome': 'refused', 'error': ERRORS['access']}
@@ -1207,7 +1213,7 @@ def read_again(encounter, user=None, *, automatic=False, membership=None, seen=N
         jobs.enqueue(DATE_JOB, encounter=locked, revision=locked.current_revision, key=key, requested_by=requester)
         _keep_in_queue(locked.pk)
         audit.record(locked.workspace, AGAIN_EVENT, encounter=locked, actor=user, reason=read.get('reason'),
-                     automatic=automatic)
+                     automatic=automatic, **press_numbers(press))
     return {'outcome': 'reading'}
 
 
@@ -1255,7 +1261,8 @@ def checking_ids(ids) -> set:
 HELD_LOOKS = 100
 SENT_SCOPE = 'bulk.sent'  # studio.rate's counter of the batch files a person sends (note_sent), a minute at a time
 SENT_WINDOW = 60
-_held_cursor = {}  # 'turn': the turns served so far; 'served': {('practice', id) or ('lane', id, lane): its last turn}
+_held_cursor = {}  # 'turn': the turns served so far; 'served': {('practice', id) or ('lane', id, lane): its last turn};
+# 'cut': (practice, lane) of the turn the last tick cut short - this tick's first (the lead's D817 (F): REFUTE-17's R17S-2)
 
 
 def _held_files():
@@ -1381,13 +1388,20 @@ def read_held_again(limit: int = 500) -> int:
     def first(files):
         return files[0][2], str(files[0][0])
 
+    cut = _held_cursor.pop('cut', None)
     while practices and tick['looks'] < HELD_LOOKS and tick['queued'] < limit:
-        practice = min(practices, key=lambda key: (served.get(('practice', key), -1),
-                                                   min(first(files) for files in practices[key].values()), str(key)))
+        if cut is not None and cut[1] in practices.get(cut[0], {}):  # the turn the last tick cut short, first
+            practice, lane = cut
+        else:
+            practice = min(practices, key=lambda key: (served.get(('practice', key), -1),
+                                                       min(first(files) for files in practices[key].values()), str(key)))
+            lane = min(practices[practice], key=lambda key: (served.get(('lane', practice, key), -1),
+                                                             first(practices[practice][key]), str(key)))
+        cut = None
         lanes = practices[practice]
-        lane = min(lanes, key=lambda key: (served.get(('lane', practice, key), -1), first(lanes[key]), str(key)))
         ended = _held_turn(lane, lanes[lane], newest, since, tick, limit, session_store)
         if ended != 'done':  # cut short by the budget, or a hold stands again: the next tick's first
+            _held_cursor['cut'] = (practice, lane)
             break
         turn += 1
         served[('practice', practice)] = served[('lane', practice, lane)] = turn

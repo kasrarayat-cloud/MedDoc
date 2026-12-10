@@ -21,7 +21,9 @@ every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_
                                     date says how its card chose it (chosen: typed, own, suggested or reading: recorded
                                     with it, the lead's D809 (3)) and the record of the press that sent it (press:
                                     bulk.PRESS_KEYS - a date its record cannot show as chosen on its card, or one sent
-                                    without it, is refused 'unchecked': the lead's D813 (4))
+                                    without it, is refused 'unchecked': the lead's D813 (4)); a leave out and a read
+                                    again may carry the same record of their press, recorded on their rows and never
+                                    judged (the lead's D817 (G))
                                     (bulk.confirm; the person's role read again for each) -> 200 {results: [{id, outcome:
                                     started | left_out | reading | stopped | refused, error?, billing?}]}; the body's
                                     shape is refused 400 before anything is read or written.
@@ -45,8 +47,9 @@ ITEMS_REQUIRED = ('Send items: a list of {"id", "service_date"}, {"id", "leave_o
                   '{"id", "stop": true} or {"batch", "stop": true}; a date, a leave out or a read again may add "seen", '
                   'the date_read its card was drawn from; a date adds "chosen" - typed, own, suggested or reading - and '
                   '"press", the record of the press that sent it: drawn, entered, since_redraw_ms, since_fill_ms, event, '
-                  'pointer, repeat and text.')
+                  'pointer, repeat and text; a leave out or a read again may add its "press" too.')
 FLAGS = ('leave_out', 'read_again', 'stop')  # an item's one act besides a date (REFUTE-3's R3-DATE-2 and Q3-S1)
+CARD_ACTS = ('leave_out', 'read_again')  # ... those a card presses, which may carry the press's record (the lead's D817 (G))
 
 
 def _member_of(user, value):
@@ -136,8 +139,12 @@ def _items(data) -> list:
         if drawn and (not isinstance(item['seen'], dict) or item.get('stop') is True):
             raise ApiError(400, ITEMS_REQUIRED)
         keys = set(item) - {'id', 'seen'}
+        acts = keys - {'press'}
         if len(keys) == 1 and next(iter(keys)) in FLAGS and item[next(iter(keys))] is True:
             out.append({'id': ident, next(iter(keys)): True, **drawn})
+        elif 'press' in keys and len(acts) == 1 and next(iter(acts)) in CARD_ACTS and item[next(iter(acts))] is True \
+                and bulk.press_shape(item['press']):  # Don't code it's or Read again's press, as the card sends it (D817 (G))
+            out.append({'id': ident, next(iter(acts)): True, 'press': item['press'], **drawn})
         elif keys - {'chosen', 'press'} == {'service_date'} and isinstance(item['service_date'], str) and (
                 'chosen' not in keys or (isinstance(item['chosen'], str) and item['chosen'] in bulk.CHOSEN)) and (
                 'press' not in keys or bulk.press_shape(item['press'])):  # how the card chose it (D809 (3)), its press (D813 (4))

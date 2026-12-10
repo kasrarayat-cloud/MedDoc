@@ -2196,6 +2196,11 @@ const fs = require('node:fs');
 // drawing of the card it is sent from - and a card drawn again from its memory is another drawing of it, compared but for
 // that drawing's number)
 const checked = items => items.map(item => {
+  if (item.leave_out === true || item.read_again === true) {  // (restated for the lead's D817 (G): their record too)
+    const { press, ...rest } = item;
+    assert.ok(isActRecord(press, item), `a card's act sent without the record of its press: ${JSON.stringify(press)}`);
+    return rest;
+  }
   if (!Object.hasOwn(item, 'service_date')) return item;
   const { press, ...rest } = item;
   assert.ok(isCheckable(press, item.service_date), `a date sent without a checkable record of its press: ${JSON.stringify(press)}`);
@@ -2204,7 +2209,14 @@ const checked = items => items.map(item => {
 function isCheckable(press, date) {
   return Boolean(press) && press.text === bulk.codeText(bulk.dayText(date)) && Number.isInteger(press.drawn) && press.entered === press.drawn;
 }
+// D817 (G): Don't code it's and Read again's record - the drawing pressed on and the button's own words
+function isActRecord(press, item) {
+  return Boolean(press) && Number.isInteger(press.drawn) && press.drawn >= 1 && press.text === (item.leave_out ? 'Don\'t code it' : 'Read again');
+}
 const drawless = html => String(html).replace(/ data-draw="\d+"/g, '');
+// D817 (A): a bulk document's page keeps the card's room on every draw - empty, it takes no place: a draw with no card
+// is that room alone
+const roomless = html => String(html).replace(/<div class="bulk-room" data-room="[0-9a-f-]{36}" aria-hidden="true"><\/div>/g, '');
 const goingRow = (n, reading) => ({ batch: BATCH(n), since: '2026-12-04', files: reading, reading, coding: 0, held: 0 });
 // a document waiting for a person's date, as GET /api/encounters/<id> serves it to a reviewer (customer.encounter_json's
 // date_read: studio.bulk.date_read_json)
@@ -2600,7 +2612,7 @@ test('D630, restated for the lead\'s D809: the card keeps what the person typed 
   assert.equal(view.reg.calls.filter(call => call.path === bulk.DATES_URL).length, 0, 'a date not whole was sent');
   // a card of a document that waits no more, drawn anew (no card in sight): gone, and its memory with it
   view.doc.slot.innerHTML = '';
-  assert.equal(view.page.cardPart(cardDoc({ state: 'processing' }, { source: 'person' })), '');
+  assert.equal(roomless(view.page.cardPart(cardDoc({ state: 'processing' }, { source: 'person' }))), '');  // (restated: D817 (A))
   assert.equal(view.page.state.cards.has(ID(60)), false);
 });
 
@@ -2636,7 +2648,7 @@ test('R8A-1 (my attack; D626 (A) on the card): no read of its document takes the
   assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => checked(call.json.items)), [[{ id: ID(60), service_date: '2026-10-14', chosen: 'own', seen: held.date_read }]], 'what the card was drawn from not sent (R10A-2)');
   // a page drawn anew (no card in sight): the document as it stands, nothing of the earlier visit's
   view.doc.slot.innerHTML = '';
-  assert.equal(view.page.cardPart(resumed), '');
+  assert.equal(roomless(view.page.cardPart(resumed)), '');  // (restated: D817 (A))
   assert.equal(view.page.state.cards.has(ID(60)), false);
   view.doc.slot.innerHTML = view.page.cardPart(held);
   assert.equal(box().value, '', 'an earlier visit\'s typing drawn on a page drawn anew (D799: nothing but the person\'s own)');
@@ -2953,7 +2965,7 @@ test('R9-CARD-5: an automated account is drawn no card - a person confirms these
   made.start(null);
   // restated by repair 10 (R10-CARD-3): the session as the server gives it (customer.session_json: under user)
   reg.session = () => ({ can_review: true, user: { actor_kind: 'agent' }, workspace: { id: WORKSPACE } });
-  assert.equal(made.cardPart(cardDoc()), '', 'the card drawn for an account whose every act is refused');
+  assert.equal(roomless(made.cardPart(cardDoc())), '', 'the card drawn for an account whose every act is refused');  // (restated: D817 (A))
   reg.session = () => ({ can_review: true, user: { actor_kind: 'human' }, workspace: { id: WORKSPACE } });
   assert.match(made.cardPart(cardDoc()), /data-date-card=/, 'control: a person\'s card');
 });
@@ -3579,7 +3591,7 @@ async function withCardPage(t, doc, fn) {
   const kept = ['doc', 'session', 'sessionReadAt', 'route', 'routeSerial', 'docKey', 'viewerKey', 'reads', 'poll', 'outdated',
     'leaving', 'ack', 'reconnecting', 'exporting', 'making', 'made', 'madeRead', 'saving', 'rereading', 'early'];
   const before = Object.fromEntries(kept.map(key => [key, app.state[key]]));
-  const lists = { parts: [...app.state.parts], partNews: [...app.state.partNews], views: new Map(app.state.views) };
+  const lists = { parts: [...app.state.parts], partNews: [...app.state.partNews], partBefore: [...(app.state.partBefore || [])], views: new Map(app.state.views) };
   const page = live.page();
   page.root.innerHTML = '<main id="main"></main>';
   const fakes = new Map();
@@ -3675,6 +3687,7 @@ async function withCardPage(t, doc, fn) {
     clearTimeout(app.state.poll.timer);
     app.state.parts.splice(0, Infinity, ...lists.parts);
     app.state.partNews.splice(0, Infinity, ...lists.partNews);
+    app.state.partBefore?.splice(0, Infinity, ...lists.partBefore);
     app.state.views = lists.views;
     Object.assign(app.state, before);
     Object.assign(global, saved);
@@ -4719,6 +4732,8 @@ test('D813 (4): Code it sends the record of its press beside the date - the draw
   view.page.onChange({ target: box });
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]'), detail: 0 });
   await pause();
+  // (restated for the lead's D817 (E): a date in the box with no input of the person's is never sent unnamed - the press
+  // sends nothing and names it; the next press sends it, entered on the drawing it was named on)
   const other = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), cardDoc());
   const unwritten = other.card().querySelector('#needDate');
   unwritten.value = OWN_TYPED;  // in the box with no input of the person's
@@ -4728,7 +4743,12 @@ test('D813 (4): Code it sends the record of its press beside the date - the draw
   assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => [sent(call).event, sent(call).entered === sent(call).drawn]),
     [['click', true]]);
   assert.deepEqual(other.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => [sent(call).entered, sent(call).text]),
-    [[null, 'Code it']], 'a date the person never entered is sent as entered, or Code it named it');
+    [], 'a date the person never entered is sent, or sent with Code it not naming it');
+  assert.equal(codeLabel(other.card()), 'Code it for Nov 14, 2026', 'the date sent next is not named first');
+  other.page.onClick({ target: other.card().querySelector('[data-card="code"]'), detail: 1 });
+  await pause();
+  assert.deepEqual(other.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => [sent(call).entered === sent(call).drawn, sent(call).text]),
+    [[true, 'Code it for Nov 14, 2026']], 'a date named on Code it was not sent by the next press');
 });
 
 test('D813 (5): a future date is refused on the page too - Code it names no date later than today and sends nothing for one, saying so; today\'s is named and sent', async () => {
@@ -4754,4 +4774,325 @@ test('D813 (5): a future date is refused on the page too - Code it names no date
   view.page.onClick({ target: view.card().querySelector('[data-card="code"]'), detail: 1 });
   await pause();
   assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items[0].service_date), [local(0).iso]);
+});
+
+// --- the lead's D817 (repair 17; REFUTE-17 on 0a1f80fc2): the page's share of (A)-(E) and (G) ------------------------------
+// (the positions themselves - the room on every draw, grown from what stood at that draw alone - are measured in real
+// Chromium: tests/test_room_browser.py)
+
+// a card on a page of its own, its clock the test's (``now.ms``): the page's today and the times its record carries
+function clockedView(answers, now, doc = cardDoc()) {
+  const reg = registry(answers);
+  reg.part = () => {};
+  reg.refresh = async () => {};
+  const page = live.page();
+  const made = bulk.createBulk({ registry: reg, location: { hash: `#doc/${doc.id}` }, random: RANDOM, Form: FakeForm,
+    setTimer: () => 1, clearTimer: () => {}, screen: page.screen, clock: () => now.ms });
+  made.start(null);
+  page.slot.innerHTML = made.cardPart(doc);
+  return { reg, doc: page, page: made, card: () => page.slot.querySelector('[data-date-card]') };
+}
+const pad2 = n => String(n).padStart(2, '0');
+const localOf = ms => { const at = new Date(ms); return { iso: `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())}`, typed: `${pad2(at.getMonth() + 1)}/${pad2(at.getDate())}/${at.getFullYear()}` }; };
+// the card's words when Code it pressed does not name the box's date (D817 (E)), written out
+const staleWords = day => `Code it now names ${day}. Check the date, then press Code it again.`;
+const dateSends = reg => reg.calls.filter(call => call.path === bulk.DATES_URL).map(call => call.json.items[0]);
+
+test('D817 (A), R17-CARD-1: the room on every draw of a bulk document\'s page - the reading page a route draws keeps the card\'s room, so the card the poll draws there is a page-made redraw: grown from what stood, and its press timed since that redraw', async t => {
+  await withCardPage(t, readingDoc(), async h => {
+    assert.ok(h.q('[data-action="stop"]') && h.card() === null, 'control: the reading page a route drew, its Stop');
+    assert.ok(h.q(`[data-room="${A}"]`), 'the reading page a route drew keeps no room for what the page draws there next');
+    h.docs.set(A, served(A, { read: D813_READ }));
+    await h.tick(60000);  // the reading's poll: the readings ended - the card drawn by the page where the reading stood
+    assert.ok(h.card() !== null, 'control: the poll drew the card');
+    h.focusBox();
+    h.key(OWN_TYPED);
+    h.dates.push({ id: A, outcome: 'started' });
+    await h.press('needCode');
+    const [item] = h.sent().at(-1);
+    assert.ok(Number.isInteger(item.press.since_redraw_ms) && item.press.since_redraw_ms >= 0,
+      `the card the poll drew where the reading stood is not timed as a page-made redraw: ${JSON.stringify(item.press)}`);
+  });
+});
+
+test('D817 (A), R17-CARD-4: what stood is measured before the page writes anything of the document - a read\'s draw measures before it writes the heading, a route before it writes its loading view or the page', async t => {
+  await withCardPage(t, readingDoc(), async h => {
+    const seen = [];
+    app.registry().part(() => { seen.push(h.q('#reviewHead')?.innerHTML ?? ''); return ''; }, null, () => { seen.push(`route:${h.q('#main')?.innerHTML ?? ''}`); });
+    const heading = h.q('#reviewHead').innerHTML;
+    assert.match(heading, /Reading the date of service/, 'control: the reading\'s heading');
+    h.docs.set(A, served(A, { read: D813_READ }));
+    await h.tick(60000);  // the poll: the heading becomes the waiting document's
+    assert.match(h.q('#reviewHead').innerHTML, /Date of service needed/, 'control: the heading changed');
+    assert.equal(seen.at(-1), heading, 'the parts measured the page after its heading was written anew');
+    await h.route('#documents');
+    assert.equal(seen.some(item => item.startsWith('route:')), false, 'control: a route to the list asks the parts nothing');
+    const list = h.q('#main').innerHTML;
+    await h.route(`#doc/${A}`);
+    assert.equal(seen.filter(item => item.startsWith('route:')).at(-1), `route:${list}`,
+      'a route to a document did not ask the parts what stood before its loading view');
+  });
+});
+
+test('D817 (B), R17-CARD-3: a pressed suggestion never returns as the person\'s, however it comes back - select-all and Delete then Undo, Backspace then Undo, Undo then Redo, the same digits typed again, edited away and back: a whole date in the box equal to a date a chip filled on this drawing is that chip\'s, shown pressed, sent as its choice - never \'typed\', never offered as theirs', async t => {
+  const ways = {
+    'select-all and Delete, then Undo': (h, text) => { h.key(''); h.key(text); },
+    'Backspace, then Undo': (h, text) => { h.key(text.slice(0, -1)); h.key(text); },
+    'Undo, then Redo': (h, text) => { h.key(''); h.key(text); h.key(''); h.key(text); },
+    'the same digits typed again': (h, text) => { h.key(''); h.key(text.replace(/\//g, '')); },
+    'edited away and back': (h, text) => { h.key(text.slice(0, -1)); h.key(`${text.slice(0, 3)}14${text.slice(5)}`); h.key(text.slice(0, -1)); h.key(text); },
+  };
+  for (const [how, back] of Object.entries(ways)) {
+    for (const kind of ['suggested', 'reading']) {
+      await t.test(`${how}: the ${kind} chip`, async st => {
+        await withCardPage(st, served(A, { read: D813_READ }), async h => {
+          const chip = () => h.q(`[data-date-card] [data-card="pick"][data-chosen="${kind}"]`);
+          const date = chip().getAttribute('data-date');
+          h.made.onClick({ target: chip(), detail: 1 });
+          h.focusBox();
+          back(h, bulk.boxText(date));
+          assert.equal(bulk.boxDay(h.box().value), date, 'control: the chip\'s date back in the box');
+          assert.equal(chip().getAttribute('aria-pressed'), 'true', `${how}: the chip whose date is in the box is not shown pressed`);
+          assert.equal(codeLabel(h.card()), `Code it for ${bulk.dayText(date)}`);
+          h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+          await h.press('needCode');
+          const [item] = h.sent().at(-1);
+          assert.deepEqual([item.service_date, item.chosen, item.press.entered === item.press.drawn], [date, kind, true],
+            `${how}: the chip's date was sent as another choice than the chip's`);
+          assert.equal(Boolean(h.q('[data-date-card] #needOwn')), false, `${how}: the chip's date came back as the person's own`);
+        });
+      });
+    }
+  }
+  // the control: a date the person typed whole - no chip's - is theirs: sent as typed, offered as theirs
+  await t.test('control: a date typed whole', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      h.made.onClick({ target: h.q('[data-card="pick"][data-chosen="suggested"]'), detail: 1 });
+      h.focusBox();
+      h.key('');
+      h.key(OWN_TYPED);
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      await h.press('needCode');
+      assert.equal(h.sent().at(-1)[0].chosen, 'typed');
+      assert.equal(h.q('[data-date-card] #needOwn')?.text ?? null, `You typed ${OWN_TYPED} before this file changed.`);
+    });
+  });
+});
+
+test('D817 (C), R17-REC-1: since_fill_ms belongs to the drawing - a chip that filled the box on an earlier drawing is never timed on a later one, whatever drew it (a route away and back; the act\'s own read after a refusal as changed); a fill on this drawing is', async t => {
+  const pick = h => h.made.onClick({ target: h.q('[data-date-card] [data-card="pick"][data-chosen="suggested"]'), detail: 1 });
+  const typedPress = async h => {
+    h.focusBox();
+    h.key(OWN_TYPED);
+    h.dates.push({ id: A, outcome: 'started' });
+    await h.press('needCode');
+    return h.sent().at(-1)[0].press;
+  };
+  await t.test('a route away and back', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      pick(h);
+      await h.route('#documents');
+      await h.route(`#doc/${A}`);
+      assert.equal(h.box().value, '', 'control: the card drawn again, its box empty');
+      assert.equal((await typedPress(h)).since_fill_ms, null, 'a chip\'s fill on an earlier drawing was timed on this one');
+    });
+  });
+  await t.test('refused as changed, then typed', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      pick(h);
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      await h.press('needCode');
+      assert.equal(h.box().value, '', 'control: the card drawn anew, its box empty');
+      assert.equal((await typedPress(h)).since_fill_ms, null, 'a chip\'s fill on an earlier drawing was timed on this one');
+    });
+  });
+  await t.test('the card drawn again from its memory while its act went (its own read), then refused and typed', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      pick(h);
+      const first = Number(h.card().getAttribute('data-draw'));
+      const post = h.hold(call => call.url === bulk.DATES_URL);
+      h.dates.push({ id: A, outcome: 'refused', error: 'Synthetic: billing paused.', billing: 'funds' });
+      h.made.onClick({ target: h.q('#needCode'), detail: 1 });  // the chip's date sent; the card out of use while it goes
+      await settle();
+      await app.registry().refresh({ force: true });  // a read of the page's own while it goes: the card drawn again as it was
+      await settle(); await settle();
+      assert.ok(Number(h.card().getAttribute('data-draw')) > first && !h.inUse(), 'control: the card drawn again from its memory, out of use');
+      post.open();
+      await settle(); await settle(); await settle();
+      assert.ok(h.inUse() && h.box().value === '', 'control: in use again, its box empty');
+      assert.equal((await typedPress(h)).since_fill_ms, null, 'a chip\'s fill on an earlier drawing was timed on this one');
+    });
+  });
+  await t.test('control: a chip\'s fill on this drawing, the box then emptied and a date typed', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      pick(h);
+      h.focusBox();
+      h.key('');
+      const press = await typedPress(h);
+      assert.ok(Number.isInteger(press.since_fill_ms) && press.since_fill_ms >= 0, 'a chip\'s fill on this drawing is not timed');
+    });
+  });
+});
+
+test('D817 (C), R17-REC-2: a heard key or pointer is used up at every press of Code it - sent or refused on the page - and counts only for the click it caused: a later click with no input of its own (a screen reader\'s, a script\'s) is recorded as a click', async t => {
+  const enter = { type: 'keydown', key: 'Enter', repeat: false };
+  const space = { type: 'keyup', key: ' ', repeat: false };
+  const tomorrow = () => localOf(Date.now() + 86400000).typed;
+  for (const [how, input] of [['Enter', enter], ['Space', space]]) {
+    for (const refused of ['the box empty', 'a future date']) {
+      await t.test(`${how} refused on the page (${refused}), then a click with no input`, async st => {
+        await withCardPage(st, served(A, { read: D813_READ }), async h => {
+          if (refused === 'a future date') { h.focusBox(); h.key(tomorrow()); }
+          const code = h.q('#needCode');
+          h.made.onInput({ ...input, target: code });
+          h.made.onClick({ target: code, detail: 0 });  // the key's own click: refused on the page
+          await settle();
+          assert.equal(h.sent().length, 0, 'control: refused on the page');
+          h.focusBox();
+          h.key(OWN_TYPED);
+          h.dates.push({ id: A, outcome: 'started' });
+          h.made.onClick({ target: h.q('#needCode'), detail: 0 });  // an activation with no key or pointer of its own
+          await settle(); await settle();
+          const [item] = h.sent().at(-1);
+          assert.deepEqual([item.press.event, item.press.pointer, item.press.repeat], ['click', '', false],
+            `a ${how} used up by a press refused on the page counted for a later click`);
+        });
+      });
+    }
+  }
+  await t.test('a key heard on Code it, then another key before the click: the click is a click', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      h.focusBox();
+      h.key(OWN_TYPED);
+      const code = h.q('#needCode');
+      h.made.onInput({ ...enter, target: code });
+      h.made.onInput({ type: 'keydown', key: 'Tab', target: code, repeat: false });
+      h.dates.push({ id: A, outcome: 'started' });
+      h.made.onClick({ target: code, detail: 0 });
+      await settle(); await settle();
+      assert.equal(h.sent().at(-1)[0].press.event, 'click', 'a key that caused no click counted for a later one');
+    });
+  });
+  await t.test('control: Enter\'s own click is the key\'s, a pointer\'s its pointer\'s', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      h.focusBox();
+      h.key(OWN_TYPED);
+      let code = h.q('#needCode');
+      h.made.onInput({ type: 'pointerup', target: code, pointerType: 'mouse', repeat: false });
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      h.made.onClick({ target: code, detail: 1 });
+      await settle(); await settle(); await settle();
+      assert.deepEqual([h.sent().at(-1)[0].press.event, h.sent().at(-1)[0].press.pointer], ['pointerup', 'mouse']);
+      h.made.onClick({ target: h.q('#needOwn'), detail: 1 });
+      code = h.q('#needCode');
+      h.made.onInput({ ...enter, target: code });
+      h.dates.push({ id: A, outcome: 'started' });
+      h.made.onClick({ target: code, detail: 0 });
+      await settle(); await settle();
+      assert.equal(h.sent().at(-1)[0].press.event, 'keydown');
+    });
+  });
+});
+
+test('D817 (D), R17-REC-3, R17S-1, R17-PAGEMERGE-1: Code it carries translate="no" and the notranslate class, so a browser\'s page translation leaves its words as the page wrote them; they are written only when they change - never replaced under a press with the same words', async () => {
+  const code = dom(bulk.cardMarkup(cardDoc(), { keep: 1 })).one('#needCode');
+  assert.equal(code.attr('translate'), 'no', 'Code it is left to a page translation');
+  assert.ok(String(code.attr('class')).split(/\s+/).includes('notranslate'), 'Code it has no notranslate class');
+  const view = cardView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), cardDoc());
+  const box = view.card().querySelector('#needDate');
+  const button = () => view.card().querySelector('#needCode');
+  box.value = OWN_TYPED;
+  view.page.onChange({ target: box });  // the input: its words written
+  assert.equal(codeLabel(view.card()), 'Code it for Nov 14, 2026');
+  const written = button().children;
+  view.page.onChange({ target: box, type: 'change' });  // the box's change, as a press's mousedown takes the focus
+  assert.ok(button().children === written, 'Code it\'s words were written again with the same words, under the press');
+  view.page.onClick({ target: view.card().querySelector('[data-chosen="suggested"]'), detail: 1 });
+  assert.equal(codeLabel(view.card()), 'Code it for Sep 12, 2026', 'control: a chip\'s date written');
+  const picked = button().children;
+  view.page.onClick({ target: view.card().querySelector('[data-chosen="suggested"]'), detail: 1 });
+  assert.ok(button().children === picked, 'the same chip pressed again wrote Code it\'s same words again');
+});
+
+test('D817 (E), R17-REC-4, R17-PAGEMERGE-2: a stale label sends nothing - at a press, Code it\'s words that do not name the box\'s date (local midnight passed since they were written, or any other mismatch) send nothing: Code it names the date, the card says to check it and press again, the focus in the box; the next press sends it, its record holding', async t => {
+  for (const zone of ['Etc/GMT+8', 'Etc/GMT-13']) {
+    await t.test(`local midnight under ${zone}`, async () => {
+      const saved = process.env.TZ;
+      process.env.TZ = zone;
+      try {
+        const now = { ms: new Date(2026, 11, 9, 23, 59, 40).getTime() };  // 23:59:40 there
+        const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+        const box = view.card().querySelector('#needDate');
+        const day = localOf(now.ms + 86400000);  // the person's tomorrow: Code it names no date
+        box.value = day.typed;
+        view.page.onChange({ target: box });
+        assert.equal(codeLabel(view.card()), 'Code it', 'control: a future date not named');
+        now.ms += 30000;  // past midnight: that date is today now
+        const code = view.card().querySelector('#needCode');
+        view.page.onInput({ type: 'keydown', key: 'Enter', target: code, repeat: false });
+        view.page.onClick({ target: code, detail: 0 });
+        await pause();
+        assert.deepEqual(dateSends(view.reg), [], 'a date was sent while Code it named none');
+        assert.equal(codeLabel(view.card()), `Code it for ${bulk.dayText(day.iso)}`, 'Code it does not name the date it would send');
+        assert.equal(view.card().querySelector('#needStatus').text, staleWords(bulk.dayText(day.iso)));
+        assert.ok(view.doc.active === box, 'the focus was not put in the box');
+        view.page.onInput({ type: 'pointerup', target: code, pointerType: 'mouse', repeat: false });
+        view.page.onClick({ target: code, detail: 1 });
+        await pause();
+        const [sent] = dateSends(view.reg);
+        assert.deepEqual([sent?.service_date, sent?.press.text, sent?.press.entered === sent?.press.drawn],
+          [day.iso, `Code it for ${bulk.dayText(day.iso)}`, true], 'the next press did not send the date named, its record holding');
+      } finally {
+        if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+      }
+    });
+  }
+  await t.test('any other mismatch: a date put in the box with no input the page heard (a browser\'s own fill)', async () => {
+    const now = { ms: Date.now() };
+    const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+    view.card().querySelector('#needDate').value = OWN_TYPED;  // no input event
+    const code = view.card().querySelector('#needCode');
+    view.page.onClick({ target: code, detail: 1 });
+    await pause();
+    assert.deepEqual(dateSends(view.reg), [], 'a date Code it did not name was sent');
+    assert.equal(codeLabel(view.card()), 'Code it for Nov 14, 2026');
+    assert.equal(view.card().querySelector('#needStatus').text, staleWords('Nov 14, 2026'));
+    view.page.onClick({ target: code, detail: 1 });
+    await pause();
+    const [sent] = dateSends(view.reg);
+    assert.deepEqual([sent?.service_date, sent?.press.text, sent?.press.entered === sent?.press.drawn], [TYPED, 'Code it for Nov 14, 2026', true]);
+  });
+});
+
+test('D817 (G), R17S-3: Don\'t code it and Read again send the record of their press, as Code it does - the drawing pressed on, the drawing a date entered the box in, the times since the page\'s redraw and a chip\'s fill, the input that pressed, its repeat flag and the button\'s own words', async t => {
+  await t.test('Read again by Enter', async st => {
+    await withCardPage(st, served(A, { read: { ...D813_READ, again: true } }), async h => {
+      const draw = Number(h.card().getAttribute('data-draw'));
+      const again = h.q('#needAgain');
+      h.made.onInput({ type: 'keydown', key: 'Enter', target: again, repeat: true });
+      h.dates.push({ id: A, outcome: 'refused', reason: 'changed', error: CHANGED_WORDS });
+      h.made.onClick({ target: again, detail: 0 });
+      await settle(); await settle(); await settle();
+      const [item] = h.sent().at(-1);
+      assert.equal(item.read_again, true);
+      assert.deepEqual(Object.keys(item.press || {}).sort(), ['drawn', 'entered', 'event', 'pointer', 'repeat', 'since_fill_ms', 'since_redraw_ms', 'text'],
+        'Read again sent no record of its press');
+      assert.deepEqual([item.press.drawn, item.press.entered, item.press.event, item.press.pointer, item.press.repeat, item.press.text, item.press.since_redraw_ms],
+        [draw, null, 'keydown', '', true, 'Read again', null]);
+      // the card drawn anew by the act's own read: Don't code it by a touch, a chip's date in its box
+      const second = Number(h.card().getAttribute('data-draw'));
+      assert.ok(second > draw, 'control: the card drawn anew');
+      h.made.onClick({ target: h.q('[data-chosen="suggested"]'), detail: 1 });
+      const skip = h.q('#needSkip');
+      h.made.onInput({ type: 'pointerup', target: skip, pointerType: 'touch', repeat: false });
+      h.dates.push({ id: A, outcome: 'left_out' });
+      h.made.onClick({ target: skip, detail: 1 });
+      await settle(); await settle(); await settle();
+      const [left] = h.sent().at(-1);
+      assert.equal(left.leave_out, true);
+      assert.deepEqual([left.press.drawn, left.press.entered, left.press.event, left.press.pointer, left.press.text],
+        [second, second, 'pointerup', 'touch', 'Don\'t code it']);
+      assert.ok(Number.isInteger(left.press.since_redraw_ms) && Number.isInteger(left.press.since_fill_ms), 'the times are not on Don\'t code it\'s record');
+    });
+  });
 });

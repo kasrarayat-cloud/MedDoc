@@ -167,6 +167,9 @@
   const FUTURE_TEXT = 'A date of service cannot be later than today.';
   // never silent: Code it names the date it sends, a chip's change is said (D809 (1))
   const codeText = day => (day ? `Code it for ${day}` : 'Code it');
+  // a press of Code it whose words do not name the box's date - local midnight passed since they were written, a fill the
+  // page did not hear - sends nothing: Code it names the date, said here (the lead's D817 (E))
+  const staleText = day => `Code it now names ${day}. Check the date, then press Code it again.`;
   const dateSetText = day => `Date set to ${day}.`;
   const dateChangedText = (from, to) => `Date changed from ${from} to ${to}.`;
   // Each act's own words (D621's sixth principle) for nothing done, the server not reached, its refusal, no answer in
@@ -746,10 +749,11 @@
   // The "Needs your date" card of a document waiting for a person's date, on its own page, for a person who reviews in
   // its practice - one document at a time, never a list (the lead's D630): why it waits, the date a reading suggests with
   // the note's words, the readings' own dates to pick with one click - the suggestion the first of them - each named by
-  // its reading - the person's own typed date first, "Your date" (D652 (3)) - a date box named by its visible label, a
+  // its reading - a date box named by its visible label, a
   // text box of the person's typing that every draw leaves EMPTY (D799, D809: a filled box let one press send a date) but
   // the date being sent while its act goes, Code it naming the date, Don't code it (never charged) and Read again where a
-  // reading could not be made; its status place, and a live region saying what a chip put in the box. ``memo``: what
+  // reading could not be made, and the person's own typed date - last, on a line of its own below the card's acts (D652
+  // (3), D813 (2)); its status place, and a live region saying what a chip put in the box. ``memo``: what
   // the person typed and what the card's last act said, kept across the page's redraws, and
   // ``keep``, the mark under which the page keeps the card's element as it is when it draws its column again (data-keep:
   // what is typed in part and the focus stay - my attack's R8A-1). Every control has an id: the page puts the focus back
@@ -787,7 +791,7 @@
       + `<div class="bulk-room" data-room="${escapeHtml(doc.id)}" aria-hidden="true"></div>`
       + (chips.length ? `<div class="bulk-chips"><span class="bulk-chips-label">The readings:</span>${chips.map((chip, n) => `<button type="button" class="chip" id="needPick${n + 1}" data-card="pick" data-chosen="${chip.chosen}" data-date="${escapeHtml(chip.date)}" aria-pressed="false"${off}>${escapeHtml(chip.words)}</button>`).join('')}</div>` : '')
       + (open ? `<label class="bulk-card-date"><span>Date of service (month/day/year)</span><input type="text" id="needDate" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="MM/DD/YYYY" value="${escapeHtml(boxText(sending))}"${off}></label>` : '')
-      + `<div class="bulk-actions">${open ? `<button type="button" class="button primary" id="needCode" data-card="code"${off}>${escapeHtml(codeText(dayText(sending)))}</button>` : ''}<button type="button" class="button secondary" id="needSkip" data-card="skip"${off}>Don't code it</button>`
+      + `<div class="bulk-actions">${open ? `<button type="button" class="button primary notranslate" id="needCode" data-card="code" translate="no"${off}>${escapeHtml(codeText(dayText(sending)))}</button>` : ''}<button type="button" class="button secondary" id="needSkip" data-card="skip"${off}>Don't code it</button>`
       + (again ? `<button type="button" class="button secondary" id="needAgain" data-card="again"${off}>Read again</button>` : '') + '</div>'
       // D813 (2): the person's own date's line, below the card's acts, kept on every card that takes a date - so nothing
       // moves when it is drawn, and the readings' dates keep their places
@@ -850,9 +854,10 @@
       // ``act``: the person's act being sent, one at a time, and ``off`` the controls it put out of use (D621's fifth
       // principle); ``cards``: each document card's memory, by its document, ``keeps`` the marks given them
       act: null, off: [], cards: new Map(), keeps: 0,
-      // D813: each drawing of a card numbered (draws), when a chip last filled a document's box (fills), the room kept on a
-      // document's page (rooms), the input that last pressed a control (input)
-      draws: 0, fills: new Map(), rooms: new Map(), input: null };
+      // D813: each drawing of a card numbered (draws), the room kept on a document's page (rooms: its height and the shape
+      // it was grown for), the input heard before the next click (input); D817 (A): what stood when a route to a document
+      // began (routeStood)
+      draws: 0, rooms: new Map(), input: null, routeStood: null };
     const ui = () => state.ui;
     const shown = () => Boolean(state.slot) && state.slot.isConnected !== false && address?.hash === VIEW_HASH;
     const session = () => {
@@ -1466,26 +1471,41 @@
       const id = text(doc?.id);
       const memo = state.cards.get(id);
       const shown = view.find?.(`[data-date-card="${id}"]`);
-      // D813 (3): this document's card on the page, or what the page drew in its place - what stood there a moment
-      // before this draw, so that, once drawn, nothing that fills or sends stands where a control of another kind stood
-      const stood = UUID.test(id) && (shown || view.find?.(`[data-date-note="${id}"]`) || view.find?.(`[data-room="${id}"]`)) ? standing() : null;
-      if (stood) queueMicrotask(() => place(id, stood));
-      else state.rooms.delete(id);  // a visit begins: no room of an earlier one
+      const note = view.find?.(`[data-date-note="${id}"]`);
+      // D813 (3), widened by the lead's D817 (A): on every draw of a bulk document's page, what stood a moment before -
+      // every control on the screen, measured before the page writes anything of the document (app.js), and at a route's
+      // first draw what stood when the route began (the list it was taken from) - so that, once drawn, nothing that fills
+      // or sends stands where, or within a finger's reach of where, a control of another kind stood
+      const route = state.routeStood;
+      state.routeStood = null;
+      const stood = UUID.test(id) && isObject(doc?.date_read) ? [...(route || []), ...standing()] : null;
+      // a page-made draw: the card, the refusal said in its place, or its room on the page; else a visit begins (a route)
+      const inPlace = Boolean(shown || note || view.find?.(`[data-room="${id}"]`));
+      if (!inPlace) state.rooms.delete(id);  // no room of an earlier visit
       const room = stood ? `<div class="bulk-room" data-room="${escapeHtml(id)}" aria-hidden="true"></div>` : '';
+      const grown = shape => { if (stood) queueMicrotask(() => grow(id, stood, shape)); };
       // R14-PAGE-1: its press refused as it waits no more, said where the card was, on every draw of this visit
-      if (memo?.note && doc?.state !== WAITING && (shown || view.find?.(`[data-date-note="${id}"]`))) {
+      if (memo?.note && doc?.state !== WAITING && (shown || note)) {
+        grown(`note ${cardShape(doc)}`);
         return `<p class="bulk-card" id="needStatus" role="status" tabindex="-1" data-date-note="${escapeHtml(id)}">${escapeHtml(memo.note)}</p>${cardMarkup(doc)}${room}`;
       }
       // R10A-3: kept only while it shows the document drawn - else drawn anew, what was typed carried (R10-CARD-4: shown)
       const kept = !memo?.ended && cardShape(doc) === cardShape(memo?.drawn);
       // ... carried where the card was shown, or its refusal said in its place (REFUTE-15's R15-CARD-1: the card drawn
-      // when the document waited again had lost the date typed) - as its first chip, never into its box; a pick never (D809)
-      const carry = Boolean(shown || view.find?.(`[data-date-note="${id}"]`));
-      if (memo?.drawn && kept && UUID.test(id) && shown) return cardMarkup(memo.drawn, drew(memo, true));
+      // when the document waited again had lost the date typed) - on its own line below the card's acts, never into its
+      // box (D813 (2)); a pick never (D809)
+      const carry = Boolean(shown || note);
+      if (memo?.drawn && kept && UUID.test(id) && shown) {
+        grown(`card ${cardShape(memo.drawn)}`);
+        return cardMarkup(memo.drawn, drew(memo, true));
+      }
       state.cards.delete(id);
       // R9-CARD-5: no card for an automated account - a person confirms these dates
-      if (doc?.state === WAITING && session()?.user?.actor_kind === 'agent') return room;  // R10-CARD-3
-      if (!UUID.test(id) || doc?.state !== WAITING || doc?.permissions?.can_review !== true) return `${cardMarkup(doc)}${room}`;
+      if (doc?.state === WAITING && session()?.user?.actor_kind === 'agent') { grown(`page ${cardShape(doc)}`); return room; }  // R10-CARD-3
+      if (!UUID.test(id) || doc?.state !== WAITING || doc?.permissions?.can_review !== true) {
+        grown(`page ${cardShape(doc)}`);
+        return `${cardMarkup(doc)}${room}`;
+      }
       state.keeps += 1;
       // R9-CARD-2, R9-CARD-4: drawn anew after the person's act, what they typed comes with it - and what the card said,
       // after its own act
@@ -1493,15 +1513,24 @@
         // D652 (1): its act in flight keeps it out of use, drawn anew after a route too (R11-CARD-1), its date (R12-CARD-2)
         ...(memo?.busy ? { busy: true, status: memo.status, sent: memo.sent, typed: memo.typed, why: 'drawn', act: memo.act } : {}) };
       state.cards.set(id, fresh);
-      return cardMarkup(doc, drew(fresh, Boolean(stood)));
+      grown(`card ${cardShape(doc)}`);
+      return cardMarkup(doc, drew(fresh, inPlace));
+    }
+
+    // D817 (A): what stands on the screen as a route to a document begins (app.js asks before it writes anything) - the
+    // first draw of that document's page keeps its controls that fill or send from where these stood
+    function routeBefore() {
+      state.routeStood = standing();
     }
 
     // A card's memory as it is drawn into the page once more: the drawing's number and time, and whether the page drew
     // it anew where it (or what stood in its place) was shown - a page-made redraw - or a route drew it (D813 (4))
     function drew(memo, redrawn) {
       state.draws += 1;
-      // its box drawn empty (but while its act goes): nothing picked, filled or entered in it yet
-      return Object.assign(memo, { draw: state.draws, drawnAt: nowMs(), redrawn: redrawn === true, pick: null, fill: null, entered: null });
+      // its box drawn empty (but while its act goes): nothing picked, filled or entered in it yet - no date a chip filled
+      // there, nor when (D817 (B), (C): a drawing's own)
+      return Object.assign(memo, { draw: state.draws, drawnAt: nowMs(), redrawn: redrawn === true, pick: null, fill: null, entered: null,
+        filled: new Map(), filledAt: null });
     }
 
     // D813 (3): every control shown on the document page, with its kind - the card's act (a reading's date, the person's
@@ -1517,53 +1546,81 @@
       }).filter(item => item.box.width > 0 && item.box.height > 0);
     }
 
-    // D813 (3): once a page-made draw has landed, the room above the card's controls - or below what the page drew in
-    // the card's place - grown until no control below it that fills or sends stands where a control of another kind
-    // stood a moment before (``stood``); the room kept while the person stays on the document's page
-    function place(id, stood) {
+    // D813 (3), D817 (A): once a draw of a bulk document's page has landed, the room above the card's controls - or below
+    // what the page drew in the card's place - grown until no control below it that fills or sends stands within REACH of
+    // where a control of another kind stood on the screen a moment before (``stood``; a control off the screen took no
+    // press). Grown from what stood at this draw alone: from nothing where what the page draws there changed (``shape``:
+    // the card, the refusal said in its place, the reading or coding page - each as the document stands), from the height
+    // kept while it is drawn again unchanged (a poll's redraw moves nothing) - never added up round after round. So the
+    // room is never taller than the screen and the controls it moves (they stop once below the screen's foot); kept while
+    // the person stays on the document's page
+    const REACH = 16;  // a finger's reach: Chromium's touch adjustment takes a control up to 16 px from a tap
+    function grow(id, stood, shape) {
       const room = view.find?.(`[data-room="${id}"]`);
       if (!room?.style) return;
-      const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
-      let height = state.rooms.get(id) || 0;
-      for (let n = 0; n < 12; n += 1) {
+      const screen = view.size?.() || null;
+      const clip = box => (screen ? { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(screen.width, box.right),
+        bottom: Math.min(screen.height, box.bottom) } : box);
+      const old = stood.map(item => ({ kind: item.kind, box: clip(item.box) })).filter(item => item.box.right > item.box.left && item.box.bottom > item.box.top);
+      const kept = state.rooms.get(id);
+      let height = kept?.shape === shape ? kept.height : 0;
+      for (let n = 0; n < 8; n += 1) {
         room.style.height = `${height}px`;
         room.toggleAttribute?.('data-grown', height > 0);  // in the flow once grown: empty, it takes no place (bulk.css)
         const below = room.getBoundingClientRect().bottom - 1;
-        const push = standing().filter(item => SENDS.has(item.kind) && item.box.top >= below)
-          .flatMap(item => stood.filter(old => old.kind !== item.kind && meets(old.box, item.box)).map(old => old.box.bottom - item.box.top + 4));
-        if (!push.length) break;
-        height += Math.ceil(Math.max(...push));
+        // for each control below that fills or sends and each of another kind that stood across from it: the distances
+        // down at which it would stand within reach - the least distance in none of them
+        const spans = standing().filter(item => SENDS.has(item.kind) && item.box.top >= below).flatMap(item => old
+          .filter(was => was.kind !== item.kind && Math.min(item.box.right, was.box.right + REACH) > Math.max(item.box.left, was.box.left - REACH))
+          .map(was => [was.box.top - REACH - item.box.bottom, was.box.bottom + REACH - item.box.top]));
+        let push = 0;
+        for (let moved = true; moved;) {
+          moved = false;
+          for (const [low, high] of spans) if (push > low && push < high) { push = high; moved = true; }
+        }
+        if (push <= 0) break;
+        height += Math.ceil(push);
       }
-      state.rooms.set(id, height);
+      state.rooms.set(id, { height, shape });
     }
 
-    // D813 (4): the input that last pressed a control - a pointer's pointerup, Enter's keydown or Space's keyup - and the
-    // control it pressed, for the record a press of Code it sends
+    // D813 (4): the input heard before the next click - a pointer's pointerup, Enter's keydown or Space's keyup - and the
+    // control it pressed, for the record a press of the card's acts sends; any other key puts it away (it caused no click
+    // of its own), and the next click uses it up whatever it presses (onClick: the lead's D817 (C))
     function onInput(event) {
-      if (event?.type === 'keydown' ? event.key !== 'Enter' : event?.type === 'keyup' && event.key !== ' ') return;
+      if (event?.type === 'keydown' ? event.key !== 'Enter' : event?.type === 'keyup' && event.key !== ' ') {
+        if (event?.type === 'keydown' || event?.type === 'keyup') state.input = null;
+        return;
+      }
       state.input = { type: text(event?.type), target: event?.target?.closest?.('button') || event?.target?.closest?.('input') || event?.target || null,
         pointer: text(event?.pointerType), repeat: event?.repeat === true };
     }
 
-    // The record of a press of Code it (``button``) on ``card`` (D813 (4)): the drawing it is sent from and the one the
-    // date entered the box in, the time since the page last drew the card anew (null: a route drew it) and since a chip
-    // last filled the box, the input that pressed and its repeat flag, and Code it's own text
-    function pressOf(card, memo, id, event, button) {
+    // The record of a press of the card's act (``button``: Code it, Don't code it, Read again - D813 (4), D817 (G)) on
+    // ``card``: the drawing it is sent from and the one a date entered the box in, the time since the page last drew the
+    // card anew (null: a route drew it) and since a chip filled the box on this drawing (null: none did - D817 (C)), the
+    // input heard before this click (``heard``: used up by it) when it pressed this very button and its kind agrees with
+    // the click - else a click, an assistive technology's or a script's - its repeat flag, and the button's own text
+    function pressOf(card, memo, event, button, heard) {
       const at = nowMs();
-      const input = state.input?.target === button ? state.input : null;
-      state.input = null;
-      const heard = input && (input.type === 'pointerup') === ((event?.detail || 0) > 0) ? input : null;
+      const input = heard?.target === button && (heard.type === 'pointerup') === ((event?.detail || 0) > 0) ? heard : null;
       return { drawn: Number(card.getAttribute('data-draw')) || 0, entered: Number.isInteger(memo.entered) ? memo.entered : null,
         since_redraw_ms: memo.redrawn === true && Number.isFinite(memo.drawnAt) ? Math.max(0, Math.round(at - memo.drawnAt)) : null,
-        since_fill_ms: state.fills.has(id) ? Math.max(0, Math.round(at - state.fills.get(id))) : null,
-        event: heard ? heard.type : 'click', pointer: heard?.type === 'pointerup' && ['mouse', 'touch', 'pen'].includes(heard.pointer) ? heard.pointer : '',
-        repeat: Boolean(heard?.repeat), text: text(button?.textContent) };
+        since_fill_ms: Number.isFinite(memo.filledAt) ? Math.max(0, Math.round(at - memo.filledAt)) : null,
+        event: input ? input.type : 'click', pointer: input?.type === 'pointerup' && ['mouse', 'touch', 'pen'].includes(input.pointer) ? input.pointer : '',
+        repeat: Boolean(input?.repeat), text: text(button?.textContent) };
+    }
+
+    // Code it's words written only when they change - never replaced under a press with the same words (D817 (D))
+    function label(code, day) {
+      const words = codeText(dayText(day));
+      if (code && code.textContent !== words) code.textContent = words;
     }
 
     // The card's act (``kind``: 'code', 'skip', 'again'): one at a time, every control of the card out of use until the
     // server answers - the focus on one led to the card's status place - its outcome said there, whole, in the act's own
     // words; a document whose state moved on is read again by the page, which draws it as it now stands
-    async function cardAct(card, kind, event) {
+    async function cardAct(card, kind, event, heard = null) {
       const id = card.getAttribute('data-date-card');
       const memo = state.cards.get(id) || {};
       if (memo.busy || !UUID.test(text(id))) return undefined;
@@ -1581,20 +1638,35 @@
       // the box's whole date is sent, never kept as typed (D652 (3); R11S-2; D809)
       const date = boxDay(box?.value);
       state.cards.set(id, memo);
+      const code = card.querySelector('#needCode');
+      const draw = Number(card.getAttribute('data-draw')) || null;
       if (kind === 'code' && (!date || date > localDay(nowMs()))) {
         // nothing sent: said in words right for the card - a future date in the server's own (D813 (5)) - their room
-        // kept, the focus put in the box (D799; D809 (3))
+        // kept, the focus put in the box (D799; D809 (3)); Code it naming no date
+        label(code, '');
         tell(date ? FUTURE_TEXT : emptyWords(card));
         card.querySelector('#needStatus')?.setAttribute?.('data-said', '');
         box?.focus?.({ preventScroll: true });
         return undefined;
       }
-      // how the date was chosen, recorded by the server (D809 (3)), and the record of the press (D813 (4))
+      if (kind === 'code' && (text(code?.textContent) !== codeText(dayText(date)) || memo.entered !== draw)) {
+        // D817 (E): Code it's words do not name the box's date, or the page heard it enter no box of this drawing (local
+        // midnight passed since the words were written; a fill the page did not hear): nothing sent - Code it names the
+        // date, entered on this drawing as named, the card says to check it and press again, the focus in the box
+        label(code, date);
+        memo.entered = draw;
+        tell(staleText(dayText(date)));
+        card.querySelector('#needStatus')?.setAttribute?.('data-said', '');
+        box?.focus?.({ preventScroll: true });
+        return undefined;
+      }
+      // how the date was chosen, recorded by the server (D809 (3)), and the record of every act's press (D813 (4), D817
+      // (G): Don't code it's and Read again's too - the quiet time's evidence)
       const chosen = memo.pick?.date === date ? memo.pick.chosen : 'typed';
-      const press = kind === 'code' ? pressOf(card, memo, id, event, card.querySelector('#needCode')) : null;
+      const press = pressOf(card, memo, event, card.querySelector(kind === 'code' ? '#needCode' : kind === 'skip' ? '#needSkip' : '#needAgain'), heard);
       // R10A-2: what it was drawn from - refused if the document changed under it since (D643)
       const seen = isObject(memo.drawn?.date_read) ? { seen: memo.drawn.date_read } : {};
-      const items = [kind === 'code' ? { id, service_date: date, chosen, press, ...seen } : kind === 'skip' ? { id, leave_out: true, ...seen } : { id, read_again: true, ...seen }];
+      const items = [kind === 'code' ? { id, service_date: date, chosen, press, ...seen } : kind === 'skip' ? { id, leave_out: true, press, ...seen } : { id, read_again: true, press, ...seen }];
       if (controls().includes(active())) card.querySelector('#needStatus')?.focus?.({ preventScroll: true });
       // D643: the room its late words take, given at the press
       card.querySelector('#needStatus')?.setAttribute?.('data-wait', '');
@@ -1647,9 +1719,8 @@
     // What the box holds, shown: its chip pressed, Code it naming the date, the empty-box words cleared once met (D809)
     function showBox(card, button, day) {
       for (const chip of card.querySelectorAll('[data-card="pick"]')) chip.setAttribute('aria-pressed', String(chip === button));
-      const code = card.querySelector('#needCode');
-      // Code it names a date it sends - never one later than today (D813 (5))
-      if (code) code.textContent = codeText(dayText(day > localDay(nowMs()) ? '' : day));
+      // Code it names a date it sends - never one later than today (D813 (5)) - its words written only when they change
+      label(card.querySelector('#needCode'), day > localDay(nowMs()) ? '' : day);
       const memo = state.cards.get(text(card.getAttribute('data-date-card')));
       const status = card.querySelector('#needStatus');
       if (day && memo && [...EMPTY_WORDS, FUTURE_TEXT].includes(memo.status)) {
@@ -1673,7 +1744,7 @@
     }
 
     // A press inside a card (a document's own, by its id): one of its four acts, never another control's
-    function onCard(event) {
+    function onCard(event, heard = null) {
       const card = event.target?.closest?.('[data-date-card]');
       const id = text(card?.getAttribute?.('data-date-card'));
       const button = UUID.test(id) ? event.target.closest('[data-card]') : null;
@@ -1698,19 +1769,25 @@
           memo.pick = { date, chosen: text(button.getAttribute('data-chosen')) || 'reading' };
           memo.fill = own ? null : box.value;  // a reading's date in the box: never the person's typing (D813 (2))
           memo.entered = Number(card.getAttribute('data-draw')) || null;  // D813 (4)
-          state.fills.set(id, nowMs());
+          // the date this chip filled on this drawing, and when: its own whenever the box holds it again (D817 (B), (C))
+          (memo.filled ||= new Map()).set(date, memo.pick.chosen);
+          memo.filledAt = nowMs();
           state.cards.set(id, memo);
           showBox(card, button, date);
           const live = card.querySelector('#needSaid');
           if (live) live.textContent = before && before !== date ? dateChangedText(dayText(before), dayText(date)) : dateSetText(dayText(date));
           if (active() !== button) button.focus?.({ preventScroll: true });
         }
-      } else cardAct(card, action, event);
+      } else cardAct(card, action, event, heard);
       return true;
     }
 
     function onClick(event) {
-      if (onCard(event)) return;
+      // the input heard before this click (D813 (4)): used up by it, whatever it presses - it counts for this click alone
+      // (the lead's D817 (C): an Enter refused on the page counted for a later click with no key)
+      const heard = state.input;
+      state.input = null;
+      if (onCard(event, heard)) return;
       if (!shown() || !state.slot.contains?.(event.target)) return;
       const button = event.target.closest?.('[data-bulk]');
       if (!button || button.disabled) return;  // a control out of use is never pressed (D621's fifth principle)
@@ -1748,12 +1825,16 @@
           const memo = state.cards.get(card.getAttribute('data-date-card')) || {};
           const day = boxDay(target.value);
           if (!text(target.value).trim()) memo.fill = null;  // emptied by the person: what they type next is theirs alone
-          const kept = Boolean(memo.fill) && day !== '' && day === boxDay(memo.fill);  // a chip's date edited back to itself
-          if (!kept) memo.pick = null;
-          if (day && !memo.fill) memo.typed = { text: target.value, day };  // a whole date they typed, as typed (D813 (2))
+          // a whole date a chip filled on this drawing is that chip's, however it came back - Undo, Redo, edited back, its
+          // digits typed again: its choice, shown pressed, never the person's typing (the lead's D817 (B))
+          const chip = day ? memo.filled?.get(day) : undefined;
+          memo.pick = chip ? { date: day, chosen: chip } : null;
+          if (chip && chip !== 'own') memo.fill = target.value;  // a reading's date in the box again
+          if (day && !chip && !memo.fill) memo.typed = { text: target.value, day };  // a whole date they typed, as typed (D813 (2))
           memo.entered = day ? Number(card.getAttribute('data-draw')) || null : null;  // D813 (4)
           state.cards.set(card.getAttribute('data-date-card'), memo);
-          showBox(card, kept ? card.querySelector('[data-card="pick"][aria-pressed="true"]') : null, day);
+          showBox(card, chip ? [...card.querySelectorAll('[data-card="pick"]')].find(el => el.getAttribute('data-date') === day
+            && el.getAttribute('data-chosen') === chip) || null : null, day);
         }
         return;
       }
@@ -1800,7 +1881,7 @@
       if (!state.registered) {
         state.registered = state.registry.registerView(VIEW, { title: VIEW_TITLE, render: renderView }) === true;
         // the document page's own part: a bulk document's date (the lead's D630)
-        if (typeof state.registry.part === 'function') state.registry.part(cardPart, cardNews);
+        if (typeof state.registry.part === 'function') state.registry.part(cardPart, cardNews, routeBefore);
       }
       if (page && typeof page.addEventListener === 'function') {
         page.addEventListener('click', onClick);
@@ -1846,6 +1927,7 @@
       store: { get: key => tab().getItem(key), set: (key, value) => tab().setItem(key, value), remove: key => tab().removeItem(key) },
       wait: ms => new Promise(resolve => window.setTimeout(resolve, ms)), clock: () => Date.now(),
       screen: { active: () => document.activeElement, body: () => document.body, main: () => document.getElementById('main'),
-        find: selector => document.querySelector(selector), all: selector => [...document.querySelectorAll(selector)] } }).start(document);
+        find: selector => document.querySelector(selector), all: selector => [...document.querySelectorAll(selector)],
+        size: () => ({ width: window.innerWidth, height: window.innerHeight }) } }).start(document);
   }
 }

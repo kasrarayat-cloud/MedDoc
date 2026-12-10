@@ -12,7 +12,14 @@ removed). Extended for the lead's D809 (REFUTE-16's R16-CARD-1, R16-CARD-2: a ca
 person's typed date INTO its box, so a press aimed at what stood there sent it, or a chip replaced it unsaid): four paths
 more - the poll after a press refused as the document waits no more, the act's own read after one refused as changed,
 each with a date typed and with the suggestion picked first - where every press that lands on the fresh card sends
-nothing beyond the path's own first act, and a date a chip put in its box is said and named on Code it.
+nothing beyond the path's own first act, and a date a chip put in its box is said and named on Code it. Extended for the
+lead's D817 (A) (REFUTE-17's R17-CARD-1: the room on every draw): two paths more - a file being read reached by a route,
+its reading's poll drawing the card (a press aimed at the reading's Stop), and the reading's Stop pressed with a slow
+double tap, its own read drawing the card it leaves - and the route from the list judged by the kind under its presses
+(its draw keeps what fills or sends from where the list's rows stood), the reads across which the person presses meeting
+Code it where that read draws it - or, where the room draws it below the screen's foot at every size of the device (at
+a minimum font of 16 or 18 px), measured there: no press across the read can meet it; their presses are met at no
+minimum font on both devices.
 tests/frontend/empty_box_browser.cjs drives the real page (the dev preview server's shell, app.js, billing.js,
 bulk.js, bulk.css) with each document answered as this server serves it (its JSON read here through the API, the states
 made by the real date stage with DateCoder fakes); nothing of the page is stubbed.
@@ -47,7 +54,9 @@ DRIVER = ROOT / 'tests' / 'frontend' / 'empty_box_browser.cjs'
 PATHS = ['route', 'own read', 'poll', 'hold released', 'online again', 'another tab', 'export ending', 'failure',
          'cap warning', 'idle warning', 'dialog again', 'not waiting',
          # the lead's D809: the card drawn anew by the page itself after a refusal, the person's own date typed or picked
-         'not waiting, typed', 'not waiting, picked', 'changed, typed', 'changed, picked']
+         'not waiting, typed', 'not waiting, picked', 'changed, typed', 'changed, picked',
+         # the lead's D817 (A): the card drawn where the reading's controls stood (REFUTE-17's R17-CARD-1)
+         'reading, its poll', "the Stop's own read"]
 # (device, its gestures): a desktop pressed by mouse and keys, a phone by touch and keys; a later press on both
 GESTURES = {'desktop': ['double', 'held', 'later'], 'phone': ['taps', 'held', 'later']}
 # ... D809's paths their own (the driver's): the press aimed at the reading's Stop as the poll draws the card
@@ -55,16 +64,23 @@ GESTURES = {'desktop': ['double', 'held', 'later'], 'phone': ['taps', 'held', 'l
 PATH_GESTURES = {
     'not waiting, typed': {'desktop': ['aimed', 'held', 'later'], 'phone': ['aimed', 'held', 'later']},
     'not waiting, picked': {'desktop': ['aimed', 'held', 'later'], 'phone': ['aimed', 'held', 'later']},
+    # the lead's D817 (A) (REFUTE-17's R17-CARD-1): a press aimed at the reading's Stop as its poll draws the card; a slow
+    # double tap on the reading's Stop, its own read drawing the card it leaves
+    'reading, its poll': {'desktop': ['aimed', 'held', 'later'], 'phone': ['aimed', 'held', 'later']},
+    "the Stop's own read": {'desktop': ['slow', 'held', 'later'], 'phone': ['slow', 'held', 'later']},
     'changed, typed': {'desktop': ['double', 'slow', 'held', 'later'], 'phone': ['taps', 'slow', 'held', 'later']},
     'changed, picked': {'desktop': ['double', 'slow', 'held', 'later'], 'phone': ['taps', 'slow', 'held', 'later']},
 }
 FONTS = [0, 16, 18]  # Chrome's minimum font size (0: none); the full Chromium build reads the preference
 # what a path's own first press sends (the person's real act there), never a date
 FIRST_ACTS = {'own read': {'again'}, 'hold released': {'skip'}, 'export ending': {'report'}, 'not waiting': {'skip'},
+              "the Stop's own read": {'stop'},
               'not waiting, typed': {'skip'}, 'not waiting, picked': {'skip'}, 'changed, typed': {'code'},
               'changed, picked': {'code'}}
 # the card's words to a Code it pressed with its box empty (bulk.js CARD_DATE_TEXT), written out
 CHOOSE_FIRST = "Enter the whole date of service (month, day and full year), or choose a reading's date, first."
+# ... and on a card that offers no reading's date (the stopped card: its reads never made - bulk.js CARD_DATE_ONLY)
+EMPTY_WORDS = {"the Stop's own read": 'Enter the whole date of service (month, day and full year) first.'}
 SUGGESTED, TYPED = '2026-09-12', '2026-11-14'
 SUGGESTED_AGAIN = '2026-09-16'  # the driver's readings ended anew: the referee's pick read B's date
 # ... and the date its first act sends, refused as changed (D809's paths): the person's own, typed or picked
@@ -76,9 +92,15 @@ HELD_ON_CODE_LATER = ('changed, typed', 'changed, picked')
 # the page keeps); D813 (1):
 # on D809's paths the focus right after that redraw is the card's note or heading
 DRAWN_IN_PLACE = ('own read', 'hold released', 'not waiting', 'not waiting, typed', 'not waiting, picked', 'changed, typed',
-                  'changed, picked')
+                  'changed, picked',
+                  # (restated for the lead's D817 (A): a route's draw keeps what fills or sends from where the list's rows
+                  # stood - the press aimed at the row lands on none of them)
+                  'route', 'reading, its poll', "the Stop's own read")
 D809_PATHS = ('not waiting, typed', 'not waiting, picked', 'changed, typed', 'changed, picked')
-SAME_POINT = ('not waiting', 'changed, typed', 'changed, picked')  # each press of the gesture at one point
+SAME_POINT = ('not waiting', 'changed, typed', 'changed, picked', 'route', "the Stop's own read")  # each press of the gesture at one point
+# the reads across which the person presses (the driver's across()): at a minimum font the room (the lead's D817 (A)) may
+# draw Code it below the screen's foot at every size of the device - kept, measured; their presses met at no minimum font
+ACROSS = ('poll', 'online again', 'another tab')
 # the kinds of control that fill the box or send (the driver's kindAt): D813 (3) keeps these from where a control of another
 # kind stood - the box itself neither fills nor sends (a press puts the caret in it), so it may stand there
 FILLS_OR_SENDS = ('pick', 'code', 'skip', 'again', 'stop', 'resume', 'retry')
@@ -181,9 +203,18 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
         self.run_date()
         busy_doc = self.get(models.Encounter.objects.get(pk=other.json()['id']))
         self.assertEqual((busy_doc['state'], busy_doc['date_read']['again']), (bulk.NEEDS_DATE, True))
+        # a file being read, stopped by its person: the card the Stop's own read draws (the lead's D817 (A))
+        self.use(unsure_coder())
+        read = b.upload(self.client, b.note('A THIRD VISIT (synthetic)', 'Seen on 09/12/2026.', 'Findings: synthetic.'),
+                        batch=uuid.uuid4(), workspace=self.ws.pk, name='synthetic-stopped.pdf')
+        self.assertEqual(read.status_code, 201, read.content[:300])
+        halted = self.client.post(f'/api/encounters/{read.json()["id"]}/stop', data='{}', content_type='application/json')
+        self.assertEqual(halted.status_code, 200, halted.content[:300])
+        stopped = self.get(models.Encounter.objects.get(pk=read.json()['id']))
+        self.assertEqual((stopped['state'], stopped['date_read']['reason']), (bulk.NEEDS_DATE, 'stopped'))
         return {'held': held, 'reading': reading, 'waiting': waiting, 'started': started, 'coding': coding,
                 'stop': stop.json(), 'not_waiting': not_waiting, 'changed': changed, 'list': listed,
-                'busy': {**busy_doc, 'id': waiting['id']}}
+                'busy': {**busy_doc, 'id': waiting['id']}, 'stopped': {**stopped, 'id': waiting['id']}}
 
     def test_no_date_is_sent_the_person_did_not_put_in_the_box_on_any_path(self):
         docs = self.documents()
@@ -235,6 +266,8 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
                                          f'the date typed was not carried as the person\'s chip, or not sent: {item}')
                     elif path == 'not waiting, picked':
                         self.assertEqual(item['codes'], [SUGGESTED], f'the suggestion picked again was not sent: {item}')
+                    elif path == "the Stop's own read":  # the stopped card offers no reading's date: the person's typed one
+                        self.assertEqual(item['codes'], [TYPED], f'the date typed was not sent: {item}')
                     elif path == 'changed, picked':
                         self.assertEqual(item['codes'], [SUGGESTED, SUGGESTED_AGAIN],
                                          f'the fresh card\'s own date picked was not sent: {item}')
@@ -260,10 +293,15 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
                         self.assertGreaterEqual(len(item['kinds']), 2, f'the gesture made no second press: {item}')
                         self.assertTrue(last in (None, item['kinds'][-2]) or last not in FILLS_OR_SENDS,
                                         f'a press landed on a control of another kind than the one it was aimed at: {item}')
+                elif 'kept' in item:
+                    # (restated for the lead's D817 (A)) Code it drawn below the screen's foot - the room keeps it from the
+                    # reading's own controls - at every size of the device: no press across the read can meet it
+                    self.assertIn(path, ACROSS, f'a path kept Code it off the screen: {item}')
+                    self.assertGreaterEqual(item['kept']['top'], item['kept']['height'], f'Code it stands on the screen: {item}')
                 else:
                     self.assertTrue(item.get('landed'), f'the path drew no Code it under the press: {item}')
                 if gesture == 'later' or (gesture == 'held' and path not in HELD_ON_CODE_LATER):
-                    self.assertEqual((item.get('said'), item.get('focus')), (CHOOSE_FIRST, 'needDate'),
+                    self.assertEqual((item.get('said'), item.get('focus')), (EMPTY_WORDS.get(path, CHOOSE_FIRST), 'needDate'),
                                      f'Code it pressed with its box empty said nothing, or left the focus elsewhere: {item}')
                 # nothing sent beyond the path's own first act (D809's changed paths: the person's own date, refused)
                 self.assertEqual(item['codes'], FIRST_CODES.get(path, []),
@@ -276,3 +314,8 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
                     self.assertEqual(item.get('code'), f'Code it for {day}', f'Code it does not name the date in the box: {item}')
                 self.assertLessEqual(set(item['acts']), FIRST_ACTS.get(path, set()),
                                      f'a press of the gesture did more than the path\'s own first act: {item}')
+        # never vacuous: each read across a press met Code it under its presses at no minimum font, on both devices
+        for path in ACROSS:
+            for device in GESTURES:
+                for gesture in PATH_GESTURES.get(path, GESTURES)[device]:
+                    self.assertNotIn('kept', runs[(path, device, gesture, 0)], f'{path}: no press met Code it at no minimum font')

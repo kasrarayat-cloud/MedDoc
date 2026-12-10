@@ -7,8 +7,9 @@ judged here:
       control or the box; a held Enter, typing and a screen reader's activation there send nothing, and Code it's
       accessible name carries the date it sends;
   (3) around every page-made redraw, fill and note no control that fills or sends stands where a control of another kind
-      stood a moment before - the coding page's Stop drawn away from where Code it stood - at phone and desktop sizes,
-      200% zoom and minimum fonts 0, 16 and 18;
+      stood on the screen a moment before (a control, or its part, off the screen took no press: the lead's D817 (A)) -
+      the coding page's Stop drawn away from where Code it stood - at phone and desktop sizes, 200% zoom and minimum
+      fonts 0, 16 and 18;
   (5) the gestures (a click, a fast and a slow double tap, a held Enter, a date typed and Enter, a paste) against a
       page-made redraw before the press, between its down and up, between its presses and after each keystroke, and
       seeded random interleavings - judged on each send's record (D813 (4)): nothing sent that the person did not choose
@@ -241,7 +242,7 @@ class RedrawBrowserTests(r.CustomerCase, TestCase):
         for item in groups['positions']:
             with self.subTest(group='positions', transition=item['transition'], size=item['size'], font=item['font']):
                 self.assertEqual(item['errors'], [])
-                self.assertEqual(item['stand'], [], f'a control that fills or sends stands where another stood: {item}')
+                self.assertEqual(item['stand'], [], f'a control that fills or sends stands where another stood on the screen: {item}')
                 if 'moved' in item:
                     self.assertEqual(item['moved'], [], f'a fill or a note moved a control that fills or sends: {item}')
 

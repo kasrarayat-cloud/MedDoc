@@ -10,8 +10,9 @@
 //   POSITIONS (3) around every page-made redraw, fill and note - Code it coded (the coding page), Don't code it refused
 //             as it waits no more (the reading), the poll back to the card, Code it refused as changed (a held file's
 //             card to an unsure one; the readings' dates traded), Read again (the reading), a chip's fill, the empty-box
-//             words - no control that fills or sends stands where a control of another kind stood a moment before, at
-//             phone and desktop sizes, 200% zoom (a 1280x800 window: 640x400 CSS px) and minimum fonts 0, 16 and 18
+//             words - no control that fills or sends stands where a control of another kind stood on the screen a moment
+//             before (a control, or its part, off the screen took no press: the lead's D817 (A)), at phone and desktop
+//             sizes, 200% zoom (a 1280x800 window: 640x400 CSS px) and minimum fonts 0, 16 and 18
 //   SWEEP     (5) the gestures - a click, a fast and a slow double tap, a held Enter, a date typed and Enter, a paste -
 //             against a page-made redraw before the press, between its down and up, between its presses and after each
 //             keystroke, and random interleavings of gestures and redraws (seeded): judged on each send's record (D813
@@ -257,10 +258,14 @@ const controls = page => page.evaluate(() => [...document.querySelectorAll('#mai
     const act = el.getAttribute('data-card') || '';
     const kind = act === 'pick' && el.getAttribute('data-chosen') === 'own' ? 'own' : act || (el.id === 'needDate' ? 'box' : '')
       || el.getAttribute('data-action') || `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}`;
-    return { kind, id: el.id || '', x: r.x, y: r.y, w: r.width, h: r.height };
+    return { kind, id: el.id || '', x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight };
   }));
 const meet = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 2 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2;
-const stand = (before, after) => after.filter(a => SENDS.has(a.kind)).flatMap(a => before.filter(b => b.kind !== a.kind && meet(a, b))
+// what stood, as the screen showed it when the person pressed: a control's part off the screen took no press (D817 (A))
+const shown = b => ({ ...b, x: Math.max(0, b.x), y: Math.max(0, b.y), w: Math.min(b.vw, b.x + b.w) - Math.max(0, b.x),
+  h: Math.min(b.vh, b.y + b.h) - Math.max(0, b.y) });
+const stand = (before, after) => after.filter(a => SENDS.has(a.kind)).flatMap(a => before.map(shown)
+  .filter(b => b.w > 0 && b.h > 0 && b.kind !== a.kind && meet(a, b))
   .map(b => `${a.kind}${a.id ? `#${a.id}` : ''} over ${b.kind}${b.id ? `#${b.id}` : ''}`));
 async function transition(s, press, answer, next, ready) {
   await s.page.locator(press).scrollIntoViewIfNeeded();  // as the person brings it into view to press it

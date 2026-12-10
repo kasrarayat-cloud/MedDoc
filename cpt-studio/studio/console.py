@@ -269,7 +269,8 @@ DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.
 # (studio.operator, C2), and this list is every practice's, read with no reason.
 DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username', 'role', 'from', 'to', 'name', 'category',
                'view', 'scope', 'sessions_ended', 'requested_by', 'by',
-               # a card's send (D813 (4)): why it was refused, how its date was chosen, its press's numbers and words
+               # a card's send (D813 (4)): why it was refused, how its date was chosen, its press's numbers and words -
+               # and its other acts' (Don't code it, Read again: the lead's D817 (G)), on their own rows
                'check', 'chosen', 'drawn', 'entered', 'since_redraw_ms', 'since_fill_ms', 'input', 'pointer', 'repeat')
 # Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events

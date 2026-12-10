@@ -347,10 +347,15 @@ person and the version of the read (the lead's D809 (3)) - and `"press"`, the re
 it (the lead's D813 (4)): `drawn`, the drawing of the card it was sent from, and `entered`, the drawing the date entered
 its box in (a drawing: one drawing of the card into the document page, which the page numbers from 1 in each page load),
 `since_redraw_ms` (since the page last drew the card anew where it was shown - a page-made redraw; null: a route drew
-it) and `since_fill_ms` (since a chip last filled the box; null: none did), `event` (the
-input that pressed: `pointerup`, `keydown` - Enter -, `keyup` - Space - or `click` with neither), `pointer` (`mouse`,
+it) and `since_fill_ms` (since a chip filled the box on that drawing; null: none did - the lead's D817 (C)), `event` (the
+input heard before that click and used up by it, whatever it pressed: `pointerup`, `keydown` - Enter -, `keyup` - Space -
+or `click` with neither - an assistive technology's or a script's), `pointer` (`mouse`,
 `touch`, `pen` or empty), `repeat` (the key's repeat flag) and `text` (Code it's own words, at most 120 characters): a
-record of another shape is refused `400`; a date sent without `chosen` or `press`, one whose `text` does not name it
+record of another shape is refused `400`. A Leave out and a Read again may carry the same `"press"` - the record of the
+press of Don't code it or Read again, `text` that button's own words - held to the same shape (`400` on another) and
+recorded on their own rows (`encounter.left_out`, `bulk.date_read_again`: its numbers and fixed words, never a date nor
+the words), never judged (the lead's D817 (G): the quiet time's evidence sees every act of the card); a Stop carries
+none. A date sent without `chosen` or `press`, one whose `text` does not name it
 as the card does ("Code it for Nov 14, 2026"), or one whose `entered` is not its `drawn` is refused `{"outcome":
 "refused", "reason": "unchecked", "error"}` - nothing settled, the refusal recorded (`bulk.date_send_refused`: why, the
 record's numbers and words, never the date nor the text) and counted on the operator console (Activity, "Date sends

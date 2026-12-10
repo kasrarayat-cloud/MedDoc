@@ -32,6 +32,9 @@ BULK_ADDRESSES = {'/api/encounters', '/api/bulk', '/api/bulk/dates'}
 # other class is the file's own, bulk- prefixed
 SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button', 'primary', 'secondary',
                   'small-badge', 'form-error', 'empty-state', 'chip', 'state-tile'}
+# ... and a class a browser reads, never a look - styled nowhere: notranslate, which a page translation leaves untouched
+# (Code it's words, the lead's D817 (D))
+BROWSER_CLASSES = {'notranslate'}
 # The two files' budgets, gzipped as WhiteNoise serves them (D-X-71's instrument), set in the open by the bulk upload's
 # first commit: measured there at 10,235 B (bulk.js) and 1,334 B (bulk.css), each given room for the refutation's
 # repairs. Moving one is a change made in the open, with its figures in its commit: bulk.js's moved 12,500 -> 15,000 B
@@ -251,6 +254,16 @@ NAMED_TESTS = (
     "D813 (2) (static): the line for the person's own date is kept on every card that takes a date, empty until they typed one - so nothing moves when it is drawn; a closed practice's card has none",
     "D813 (4): Code it sends the record of its press beside the date - the draw it is sent from and the draw the date entered the box in, the time since the page last drew the card anew (none for a card a route drew) and since a chip last filled the box, the input that pressed and its repeat flag, and its own text",
     "D813 (5): a future date is refused on the page too - Code it names no date later than today and sends nothing for one, saying so; today's is named and sent",
+    # repair 17 (the lead's D817: the room on every draw, a pressed suggestion never the person's, the record true to its
+    # press, Code it out of a page translation's reach, a stale label sending nothing, every card act's press)
+    "D817 (A), R17-CARD-1: the room on every draw of a bulk document's page - the reading page a route draws keeps the card's room, so the card the poll draws there is a page-made redraw: grown from what stood, and its press timed since that redraw",
+    "D817 (A), R17-CARD-4: what stood is measured before the page writes anything of the document - a read's draw measures before it writes the heading, a route before it writes its loading view or the page",
+    "D817 (B), R17-CARD-3: a pressed suggestion never returns as the person's, however it comes back - select-all and Delete then Undo, Backspace then Undo, Undo then Redo, the same digits typed again, edited away and back: a whole date in the box equal to a date a chip filled on this drawing is that chip's, shown pressed, sent as its choice - never 'typed', never offered as theirs",
+    "D817 (C), R17-REC-1: since_fill_ms belongs to the drawing - a chip that filled the box on an earlier drawing is never timed on a later one, whatever drew it (a route away and back; the act's own read after a refusal as changed); a fill on this drawing is",
+    "D817 (C), R17-REC-2: a heard key or pointer is used up at every press of Code it - sent or refused on the page - and counts only for the click it caused: a later click with no input of its own (a screen reader's, a script's) is recorded as a click",
+    "D817 (D), R17-REC-3, R17S-1, R17-PAGEMERGE-1: Code it carries translate=\"no\" and the notranslate class, so a browser's page translation leaves its words as the page wrote them; they are written only when they change - never replaced under a press with the same words",
+    "D817 (E), R17-REC-4, R17-PAGEMERGE-2: a stale label sends nothing - at a press, Code it's words that do not name the box's date (local midnight passed since they were written, or any other mismatch) send nothing: Code it names the date, the card says to check it and press again, the focus in the box; the next press sends it, its record holding",
+    "D817 (G), R17S-3: Don't code it and Read again send the record of their press, as Code it does - the drawing pressed on, the drawing a date entered the box in, the times since the page's redraw and a chip's fill, the input that pressed, its repeat flag and the button's own words",
 )
 
 
@@ -325,8 +338,10 @@ class ScriptRuleTests(SimpleTestCase):
     def test_every_class_is_the_files_own_or_one_of_the_shared_looks_few(self):
         drawn = {name for found in re.findall(r'class="([^"$]*)', source(SCRIPT)) for name in found.split()}
         self.assertTrue(drawn)
-        self.assertEqual({name for name in drawn if not name.startswith('bulk-')} - SHARED_CLASSES, set())
+        self.assertEqual({name for name in drawn if not name.startswith('bulk-')} - SHARED_CLASSES - BROWSER_CLASSES, set())
         shared = source(STATIC / 'styles.css')
+        for name in BROWSER_CLASSES:  # never a look: styled by neither stylesheet
+            self.assertNotRegex(shared + source(STYLES), rf'\.{re.escape(name)}\b')
         for name in SHARED_CLASSES - {'chip'}:  # chip is styled here, in its own row of chips
             with self.subTest(name=name):
                 self.assertRegex(shared, rf'\.{re.escape(name)}\b')

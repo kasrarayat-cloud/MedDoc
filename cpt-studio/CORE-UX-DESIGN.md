@@ -267,7 +267,10 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   draws what that read found (R13-PAGE-2). A card's act puts in use and writes in its own card alone - the one drawn
   anew while it goes - never a card a route drew after its answer, for the person's next act (R14-CARD-4: the first
   act's end put the second's card back in use while the second went). A card drawn anew carries only what the person typed
-  - as its first chip, never into its box; never a pick, nor the reading's date (D652 (3); R11S-2; D809) - on every path,
+  - their own chip, last, on a line of its own below the card's acts, never into its box; never a pick, nor the reading's
+  date, nor a date a chip filled on the card, however it came back into the box - Undo, Redo, edited back, its digits
+  typed again: that chip's choice, shown pressed and sent as it (D652 (3); R11S-2; D809; D813 (2); the lead's D817 (B):
+  REFUTE-17's R17-CARD-3) - on every path,
   the card drawn when its document waits again after a press refused as it waited no more included (REFUTE-15's
   R15-CARD-1). Code it with the box empty sends nothing: it says to give the date of service first - a reading's date to
   choose only where one is offered - and puts the focus in the box, after a double press too (D799; D809 (3), (4)); those
@@ -275,18 +278,33 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   did not put in the box, and no draw of the card puts one there, whatever draws it under a press or when; the server
   records how the date was chosen, with the record of the press that sent it - the drawing of the card it was sent from
   and the one the date entered the box in, the time since the page last drew the card anew (none where a route drew it)
-  and since a chip last filled the box, the input and its
-  repeat flag, Code it's words - and refuses one whose Code it did not name its date or whose date entered the box in
-  another drawing (the lead's D813 (4)). A date later than today where the person is sends nothing either: Code it names
-  none, and says the server's sentence (D813 (5)). When the page draws the card anew - a poll, its act's own read, after
+  and since a chip filled the box on that drawing (none where none did), the input heard before that click - used up by
+  it, whatever it pressed, so a key refused on the page never counts for a later click - and its repeat flag, Code it's
+  words - and refuses one whose Code it did not name its date or whose date entered the box in
+  another drawing (the lead's D813 (4); D817 (C): REFUTE-17's R17-REC-1, R17-REC-2). Don't code it and Read again send the
+  same record of their press, kept on their own rows and never judged (the lead's D817 (G): the quiet time's evidence sees
+  every act of the card). A date later than today where the person is sends nothing either: Code it names
+  none, and says the server's sentence (D813 (5)). Code it is out of a page translation's reach (`translate="no"`, the
+  `notranslate` class) and its words are written only when they change - never replaced under a press with the same words
+  - so a translated page sends what it names (the lead's D817 (D): REFUTE-17's R17-REC-3, R17S-1, R17-PAGEMERGE-1); and a
+  press whose Code it does not name the box's date - local midnight passed since the words were written, a fill the page
+  did not hear - sends nothing: Code it names the date and the card says to check it and press again, the focus in the box;
+  the next press sends it (the lead's D817 (E): R17-REC-4, R17-PAGEMERGE-2). When the page draws the card anew - a poll, its act's own read, after
   any refusal, another document - nothing of it has the focus: the focus lands on its note, or its heading
   (`[data-land]`; `app.js` never puts it back into a part's kept element), so a held Enter, a key's repeat or typing in
-  flight acts on nothing of it (D813 (1)); and around every such draw, a chip's fill and the card's words, no control that
-  fills or sends stands where a control of another kind stood a moment before: the page keeps a room
+  flight acts on nothing of it (D813 (1)); and around every draw of a bulk document's page - the page's own, and a
+  route's (with what stood when the route began: the list it was taken from) - a chip's fill and the card's words, no
+  control that fills or sends stands where, or within 16 px (a finger's reach) of where, a control of another kind stood
+  on the screen a moment before, measured before the page writes anything of the document: the page keeps a room
   (`[data-room]`) above the card's controls, or below what it drew in the card's place - the coding page's Stop is drawn
-  away from where Code it stood - grown as far as that needs and kept while the person stays on the page (taking no
-  place until it is grown), the browser's scroll anchoring off there (D813 (3); `tests/test_redraw_browser.py` measures it at phone and desktop sizes, 200% zoom
-  and 16 and 18 px minimum fonts, and meets every gesture against a redraw). The second click of one gesture (`event.detail` > 1) is no choice on the card's four
+  away from where Code it stood, the card the reading's poll draws away from the reading's Stop - grown from what stood at
+  that draw alone: from nothing where what the page draws in the card's place changed, kept while it is drawn again
+  unchanged, so never taller than the screen and the controls it moves and never added up round after round; kept while
+  the person stays on the page (taking no place until it is grown), the browser's scroll anchoring off there (D813 (3);
+  the lead's D817 (A): REFUTE-17's R17-CARD-1, -2, -4, -5; `tests/test_redraw_browser.py` and
+  `tests/test_room_browser.py` measure it at phone and desktop sizes, 200% zoom and 16 and 18 px minimum fonts, and meet
+  every gesture against a redraw). After a route from a list that filled the screen, the card's controls are drawn below
+  the screen's foot - the person scrolls to them. The second click of one gesture (`event.detail` > 1) is no choice on the card's four
   acts, nor on the coding page's Stop the card's act draws in its place (the house's rule, as the exports' and billing's;
   D809 (5)). A stray press on Don't code it or a page's Stop stays what it was on release 4.2: recoverable
   (upload it again; Resume). `tests/test_empty_box_browser.py` meets every path that can put Code it under a pointer, a

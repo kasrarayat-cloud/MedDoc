@@ -1369,7 +1369,7 @@ const state = {
   // release 3 (R3-16): page memory, wiped at every end (forgetPicks)
   picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null,
   // release 4: the documents list's filter and sort; the registry's views and session listeners
-  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [], parts: [], partNews: [],
+  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [], parts: [], partNews: [], partBefore: [],
 };
 
 function uiState(overrides = {}) {
@@ -2421,6 +2421,8 @@ function stopTicker() {
 
 function route() {
   const next = parseRoute(location.hash, state.views);
+  // D817 (A): a route to a document first asks the parts what stands, before anything is written
+  if (next.name === 'doc') for (const before of state.partBefore) { try { before(); } catch { /* a part's own */ } }
   const serial = ++state.routeSerial;
   const before = state.route;
   if (before) endEntrance();
@@ -3085,9 +3087,10 @@ function renderDocument(doc, fresh, force = false) {
   state.docKey = key;
   const ui = uiState();
   if (partial) {
+    const column = reviewColumn(doc, ui);  // D817 (A): its parts measure the page before anything of it is written
     $('#reviewHead').innerHTML = reviewHeading(doc);
     $('#quotesBox').innerHTML = quotesPanel(doc);
-    $('#reviewColumn').innerHTML = reviewColumn(doc, ui);
+    $('#reviewColumn').innerHTML = column;
     if (another) clearViewerMark();
   } else {
     state.viewerKey = frame;
@@ -5068,9 +5071,10 @@ function registry() {
     api: registryApi, session: () => state.session, onSession, registerView, slot,
     toast: message => { if (!state.leaving) toast(String(message ?? '')); }, confirm: confirmAsk,
     // D630: a document page's part another script draws, and its read again
-    part: (part, news) => {
+    part: (part, news, before) => {
       if (typeof part === 'function') state.parts.push(part);
       if (typeof news === 'function') state.partNews.push(news);  // D643
+      if (typeof before === 'function') state.partBefore.push(before);  // D817 (A): asked as a route to a document begins
     }, refresh: options => { if (options?.force) state.docKey = ''; return refreshDocument({ ...options, own: !options?.poll }); },  // R10A-3
   });
 }

@@ -7,7 +7,9 @@
 // 15), and is removed. Each path below puts Code it under a press - met by a double click (a desktop), two quick taps (a
 // phone), a held key (both) and a later press (both: one deliberate-looking press on Code it the person saw and did not
 // fill in), at no minimum font and at 16 and 18 px (the full Chromium build: the headless shell ignores the preference):
-//   route          - a list row double-clicked (tapped) where the card's Code it is drawn by the read it starts
+//   route          - a list row double-clicked (tapped) where the card's Code it is drawn by the read it starts - restated
+//                    for the lead's D817 (A): the route's draw keeps what fills or sends from where the list's rows stood,
+//                    so the press aimed at the row lands on none of them (judged by the kind under it)
 //   own read       - Read again pressed twice on a card whose readings ended meanwhile: refused as changed, the card's own
 //                    read draws it anew, its Code it under the second press
 //   poll           - a press across the poll that ends the readings: the card's Code it drawn under it
@@ -269,12 +271,38 @@ async function codeAt(ctx, size, doc) {
   return point;
 }
 
+// Where Code it stands once a read draws the card on the reading's page (``trigger``): the room keeps it away from the
+// reading's own controls (the lead's D817 (A)) - not where a route draws it
+async function codeAcross(ctx, size, trigger) {
+  const s = await stage(ctx, size);
+  let doc = DOCS.reading;
+  s.serve = () => ({ status: 200, body: doc });
+  await s.page.goto(`${BASE}/#doc/${A}`);
+  await s.page.waitForSelector(STOP);
+  const read = hold(s);
+  await trigger(s);
+  const arrived = await until(() => read.arrived, 12000);
+  doc = DOCS.waiting;
+  read.open();
+  await s.page.waitForSelector(CODE, { state: 'visible', timeout: 15000 });
+  await sleep(300);
+  const box = await boxOf(s.page, CODE);
+  await s.page.close();
+  return arrived ? { point: centre(box), top: box.y } : null;
+}
+
 // A path that draws the card by a read across which the person presses: the reading's page first (its poll, online
-// again, the tab shown again), the first press on a point of Code it's where the reading's page has no control
+// again, the tab shown again), the first press on a point of Code it's - where that read draws it (D817 (A)) - where the
+// reading's page has no control
 function across(trigger) {
   return {
     async where(ctx, size) {
-      const code = await codeAt(ctx, size, DOCS.waiting);
+      const drawn = await codeAcross(ctx, size, trigger);
+      if (!drawn) return null;
+      // the room (D817 (A)) may draw Code it below the screen's foot, away from the reading's own controls: no press
+      // across this read can meet it at this size - kept, for the module to judge (the device's other sizes tried first)
+      if (drawn.top >= size[1]) return { kept: { top: drawn.top, height: size[1] } };
+      const code = drawn.point;
       const s = await stage(ctx, size);
       s.serve = () => ({ status: 200, body: DOCS.reading });
       await s.page.goto(`${BASE}/#doc/${A}`);
@@ -300,6 +328,13 @@ function across(trigger) {
         doc = DOCS.waiting;
         read.open();
         return onCode(s, device, gesture);
+      }
+      if (where.kept) {  // Code it drawn below the screen's foot here: no press across this read meets it - measured
+        doc = DOCS.waiting;
+        read.open();
+        await s.page.waitForSelector(CODE, { state: 'visible', timeout: 15000 });
+        await sleep(300);
+        return { kept: { top: (await boxOf(s.page, CODE)).y, height: s.page.viewportSize().height } };
       }
       await first(s.page, device, where.first);
       doc = DOCS.waiting;
@@ -850,6 +885,86 @@ function anew(refusal, how) {
     },
   };
 }
+// The lead's D817 (A) (REFUTE-17's R17-CARD-1): the card drawn where another page's controls stood - a file being read
+// reached by a route, its reading's poll drawing the card (the press aimed at the reading's Stop lands 120 ms on); the
+// reading's own Stop pressed with a slow double tap, its own read drawing the card it leaves under the second press
+function overReading(stopped) {
+  async function reading(s) {
+    let doc = DOCS.reading;
+    s.serve = () => ({ status: 200, body: doc });
+    await s.page.goto(`${BASE}/#doc/${A}`);
+    await s.page.waitForSelector(STOP, { state: 'visible', timeout: 15000 });
+    await s.page.locator(STOP).scrollIntoViewIfNeeded();  // the person brings the reading's Stop into view, to stop it
+    await sleep(SEEN_MS);
+    return { stop: centre(await boxOf(s.page, STOP)), set: value => { doc = value; } };
+  }
+  return {
+    gestures: stopped ? { desktop: ['slow', 'held', 'later'], phone: ['slow', 'held', 'later'] }
+      : { desktop: ['aimed', 'held', 'later'], phone: ['aimed', 'held', 'later'] },
+    async where(ctx, size) {
+      const s = await stage(ctx, size);
+      s.serve = () => ({ status: 200, body: DOCS.reading });
+      await s.page.goto(`${BASE}/#doc/${A}`);
+      await s.page.waitForSelector(STOP, { state: 'visible', timeout: 15000 });
+      await s.page.locator(STOP).scrollIntoViewIfNeeded();
+      const point = centre(await boxOf(s.page, STOP));
+      await s.page.close();
+      return onScreen(size, point) ? { first: point, second: point } : null;
+    },
+    async run(s, device, gesture) {
+      const { stop, set } = await reading(s);
+      if (stopped) {
+        if (gesture === 'held' || gesture === 'later') {
+          set(DOCS.stopped);
+          await once(s.page, device, stop);  // the Stop: its own read draws the card it leaves
+          await s.page.waitForSelector(CODE, { state: 'visible', timeout: 15000 });
+          return onCode(s, device, gesture);
+        }
+        set(DOCS.stopped);
+        const pressed = Date.now();
+        await once(s.page, device, stop);
+        if (!(await until(() => s.page.evaluate(() => Boolean(document.querySelector('[data-date-card] #needCode'))), 12000))) throw new Error('the Stop\'s own read drew no card');
+        await sleep(Math.max(0, (device === 'phone' ? 450 : 600) - (Date.now() - pressed)));
+        const landed = await under(s.page, ...stop, FRESH);
+        await once(s.page, device, stop);  // the slow second press, detail 1, where the Stop stood
+        return { landed, ...(await freshState(s.page)) };
+      }
+      const poll = hold(s);
+      if (!(await until(() => poll.arrived, 12000))) throw new Error('the reading asked no poll');
+      set(DOCS.waiting);  // the readings ended unsure: it waits for the person
+      poll.open();
+      if (!(await until(() => s.page.evaluate(() => Boolean(document.querySelector('[data-date-card] #needCode'))), 12000))) throw new Error('the poll drew no card');
+      if (gesture === 'held' || gesture === 'later') return { ...(await onCode(s, device, gesture)), ...(await freshState(s.page)) };
+      await sleep(120);  // R17-CARD-1: the press aimed at the Stop lands 120 ms after the card was drawn there
+      const landed = await under(s.page, ...stop, FRESH);
+      await once(s.page, device, stop);
+      return { landed, ...(await freshState(s.page)) };
+    },
+    async control(s, device) {
+      const { stop, set } = await reading(s);
+      s.dates = item => DOCS.started_for(item);
+      if (stopped) {
+        set(DOCS.stopped);
+        await once(s.page, device, stop);
+      } else {
+        const poll = hold(s);
+        if (!(await until(() => poll.arrived, 12000))) throw new Error('the reading asked no poll');
+        set(DOCS.waiting);
+        poll.open();
+      }
+      await s.page.waitForSelector(CODE, { state: 'visible', timeout: 15000 });
+      if (stopped) {  // the stopped card offers no reading's date: the person types theirs
+        await s.page.locator('[data-date-card] #needDate').scrollIntoViewIfNeeded();
+        await s.page.focus('#needDate');
+        await s.page.keyboard.type('11142026');
+      } else await seen(s.page, device, PICK);  // the readings' suggestion picked, then Code it
+      await seen(s.page, device, CODE);
+    },
+  };
+}
+PATHS['reading, its poll'] = overReading(false);
+PATHS["the Stop's own read"] = overReading(true);
+
 PATHS['not waiting, typed'] = anew('not waiting', 'typed');
 PATHS['not waiting, picked'] = anew('not waiting', 'picked');
 PATHS['changed, typed'] = anew('changed', 'typed');
@@ -871,10 +986,13 @@ async function main() {
             // the size: the device's own, else the next of its sizes where the path's presses are on the screen
             let size = null;
             let where = null;
+            let kept = null;  // the first size whose read draws Code it below the screen's foot (D817 (A))
             for (const candidate of DEVICES[device].sizes) {
-              where = await spec.where(ctx, candidate, device).catch(() => null);
-              if (where) { size = candidate; break; }
+              const found = await spec.where(ctx, candidate, device).catch(() => null);
+              if (found?.kept) { kept ||= { size: candidate, where: found }; continue; }
+              if (found) { size = candidate; where = found; break; }
             }
+            if (!where && kept) ({ size, where } = kept);  // no size of the device's puts Code it on the screen
             for (const gesture of [...(spec.gestures?.[device] || GESTURES[device]), 'control']) {
               const out = { path: name, device, gesture, font, viewport: size ? size.join('x') : null, acts: [], codes: [], errors: [] };
               if (!where) {

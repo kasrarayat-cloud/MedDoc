@@ -189,7 +189,8 @@ class CheckableSendTests(PressCase):
     def test_d813_4_a_record_of_another_shape_is_refused_by_the_body_s_shape(self):
         """A record of another shape - a number of another type or out of range, a key missing or added, an input or a
         pointer the card never sends, Code it's text too long - is refused 400 before anything is read or written; a
-        record beside no date likewise."""
+        record beside a Stop likewise (restated for the lead's D817 (G): beside a leave out or a read again - the card's
+        other acts - it is that act's own record now, tests/test_bulk_refute17.py)."""
         enc, seen = self.waiting()
         bad = [{'drawn': 0}, {'drawn': -1}, {'drawn': '3'}, {'drawn': 3.0}, {'drawn': True}, {'drawn': 2 ** 31},
                {'entered': 0}, {'entered': '3'}, {'since_redraw_ms': -1}, {'since_redraw_ms': '0'}, {'since_fill_ms': 'x'},
@@ -208,8 +209,8 @@ class CheckableSendTests(PressCase):
             with self.subTest(press=press):
                 answer = self.post({'id': str(enc.pk), 'service_date': TYPED, 'chosen': 'typed', 'seen': seen, 'press': press})
                 self.assertEqual(answer.status_code, 400, answer.content[:300])
-        answer = self.post({'id': str(enc.pk), 'leave_out': True, 'seen': seen, 'press': whole})
-        self.assertEqual(answer.status_code, 400, 'a record beside no date was taken')
+        answer = self.post({'id': str(enc.pk), 'stop': True, 'press': whole})
+        self.assertEqual(answer.status_code, 400, 'a record beside a Stop was taken')
         self.untouched(enc, 'a record of another shape')
         self.assertFalse(models.AuditEvent.objects.filter(encounter=enc, event=CHECK_EVENT).exists(),
                          'a body refused by its shape was recorded as a send')
