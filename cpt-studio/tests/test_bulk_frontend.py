@@ -88,8 +88,13 @@ SHARED_CLASSES = {'card', 'section-heading', 'heading-row', 'drop-zone', 'button
 # stood; the record of each press sent with its date; a future date refused on the page) - 37,792 B at its page's edit,
 # from 34,862 B at dcad71d61 (125,025 B raw from 115,959 B), 408 B left; and bulk.css 2,300 -> 2,600 B - 2,517 B, from
 # 2,170 B: the own line's room in lines, the room's element out of the flow until grown, the browser's scroll anchoring
-# off where the room is.
-BUDGETS = {'bulk.js': 38200, 'bulk.css': 2600}
+# off where the room is. 38,200 -> 40,000 B with repair 17 (the lead's D817: the room on every draw of a bulk document's
+# page, grown from what stood at that draw alone and bounded by the screen, a route's first draw kept from the list it
+# was taken from; a pressed suggestion never the person's however it comes back; the record true to its press; Code it
+# out of a page translation's reach, its words written only when they change; a stale label sending nothing; every
+# card act's press) - 39,587 B at its page's edit, from 37,792 B at 0a1f80fc2 (130,946 B raw from 125,025 B),
+# 413 B left; bulk.css keeps its 2,600 B (2,517 B, unchanged).
+BUDGETS = {'bulk.js': 40000, 'bulk.css': 2600}
 # the tests of the page's findings and principles that must be declared and pass (repair 8, the lead's D630: those of
 # the former list of dates dropped or moved to the document's card - each named in REPAIR-8.md)
 NAMED_TESTS = (
