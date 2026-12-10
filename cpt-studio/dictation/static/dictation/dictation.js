@@ -181,6 +181,12 @@ const FIRST_VERSION_TEXT = 'To keep the first version instead, edit that value.'
 // no one-by-one answer: their entry (the review's `within`, the item's id) says so; the item shows the part beside the
 // row it prints, and is marked only when the server marks it (D811 (3): the reads only add marks)
 const IN_ITEM_TEXT = 'These words are answered with their row\'s item, under Questions and gaps.';
+// the lead's D818 (F) (ROWS-R4-7): an entry inside the words before a table's first row - there is no row: its item is
+// the one of those words
+const BEFORE_ITEM_TEXT = 'These words are answered with the item of the words said before the table\'s first row, under Questions and gaps.';
+// D818 (E): while a row's row item asks words, the row's other Deletes - the grid's, a marked item's, the row check's - are
+// held (lane N refuses them 'held'); its own Delete the row names its part and says every word it leaves out
+const ROW_ITEM_HELD_TEXT = 'Held until you answer the words this row leaves out, under Questions and gaps';
 const PART_ROW_TEXT = 'It prints:';
 const MACHINE_WORD = /^[a-z][a-z0-9_]*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -1790,7 +1796,8 @@ function entryView(entry) {
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
     + `<p class="entry-line">${escapeHtml(text(entry.before))}${text(entry.before) ? ' ' : ''}<s class="set-aside">${escapeHtml(text(entry.words))}</s>`
     + `${text(entry.after) ? ' ' : ''}${escapeHtml(text(entry.after))}</p>`
-    + kept + first + (inItem ? `<p class="entry-in-item">${escapeHtml(IN_ITEM_TEXT)}</p>` : '')
+    + kept + first + (inItem ? `<p class="entry-in-item">${escapeHtml(text(entry.within).startsWith('left_out:before:')
+      ? BEFORE_ITEM_TEXT : IN_ITEM_TEXT)}</p>` : '')
     + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span> ${state} `
     + `<button type="button" class="link" data-action="play-entry" data-entry="${escapeHtml(entry.id)}">Play</button></p>`
     + (entry.by_edit || decided || inItem ? '' : `<div class="choices">${entryChoices(entry)}</div>`)
@@ -1829,16 +1836,23 @@ function itemView(item, editing = null, again = '', review = null) {
   const typing = editing && editing.target && editing.target.kind === 'item' && editing.target.item === item.id;
   // an item whose sentence says "Write it again" offers it here (FID-1: every must-act item has its own way out)
   const writeAgainHere = item.kind === 'empty_note' ? again : '';
-  const marked = item.kind === 'left_out' && strings(items(review?.open).find(entry => entry.id === item.id)?.marks).length;
+  const opened = item.kind === 'left_out' ? items(review?.open).find(entry => entry.id === item.id) : null;
+  const marked = strings(opened?.marks).length;
+  // D818 (E): the row item's own Delete the row (its op names its part) is described by what it leaves out, the server's
+  // words beside it
+  const says = text(opened?.delete_says);
+  const described = choice => Boolean(says) && choice.op?.op === 'delete_item' && text(choice.op?.part) === item.id;
   // D811 (2): a row item's Add a row is the table's own Add a row (its box of one text box a column), never a bare act
   const button = choice => (choice.op?.op === 'add_row' ? `<button type="button" class="button" data-action="add-row" `
     + `data-section="${escapeHtml(text(choice.op.section))}">${escapeHtml(choice.label)}</button>`
     : `<button type="button" class="button" data-action="answer" data-item="${escapeHtml(item.id)}" data-choice="${escapeHtml(choice.choice)}"`
-      + `${choice.text ? ' data-text="1"' : ''}>${escapeHtml(choice.label)}</button>`);
+      + `${choice.text ? ' data-text="1"' : ''}${described(choice) ? ` aria-describedby="delete-says-${escapeHtml(item.id)}"` : ''}>`
+      + `${escapeHtml(choice.label)}</button>`);
   return `<li class="item${decided ? ' done' : ''}" id="item-${escapeHtml(item.id)}"><p>${marked ? '<strong class="marked">Marked</strong> ' : ''}`
     + `<strong>${escapeHtml(text(item.label))}</strong>`
     + (text(item.detail) ? ` <span class="detail">${escapeHtml(item.detail)}</span>` : '') + '</p>' + partView(item, review)
     + (decided ? '<p class="entry-done">Answered</p>' : `<div class="choices">${choices.map(button).join('')}${writeAgainHere}</div>`)
+    + (!decided && choices.some(described) ? `<p class="delete-says" id="delete-says-${escapeHtml(item.id)}">${escapeHtml(says)}</p>` : '')
     + (typing ? `<div class="type-answer"><label for="lineEdit">Type it</label><textarea id="lineEdit" rows="2" ${inputAttrs()}>${escapeHtml(editing.value || '')}</textarea>`
       + '<button type="button" class="button primary" data-action="save-line">Save</button>'
       + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>' : '')
@@ -2045,7 +2059,8 @@ function tableView(lines, start, end, review, editing) {
       return `<td><span class="line-text cell-text">${escapeHtml(text(cell.text))}</span>${acts ? ` <span class="line-actions">${acts}</span>` : ''}</td>`;
     });
     rows.push(`<tr data-line="${index}">${cells.join('')}<td><button type="button" class="link" data-action="delete-row" `
-      + `data-item="${escapeHtml(text(lines[index].item))}">Delete the row</button></td></tr>`);
+      + `data-item="${escapeHtml(text(lines[index].item))}">Delete the row</button>`
+      + `${rowItemAsks(review, item) ? `<span class="held">${escapeHtml(ROW_ITEM_HELD_TEXT)}</span>` : ''}</td></tr>`);
   }
   return `<table class="note-table"><thead><tr>${head.join('')}<td></td></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
@@ -2108,14 +2123,22 @@ function askView(page_) {
     + '<button type="button" class="button" data-action="cancel-ask">Close</button></div>';
 }
 
+// D818 (D): lane N's words when the row-start read of a note holding a row item was not made - any table section's
+function startsUnread(review) {
+  return items(review?.sections).map(section => text(section?.starts_unread)).find(Boolean) || '';
+}
+
 function beforeSignView(review, count) {
   const open = [];
-  for (const entry of reviewEntries(review)) if (!entry.by_edit && undecided(entry.decided)) open.push(`Not in the note: “${text(entry.words)}”`);
+  // ACTS-R4-4 (D818 (F)): words a row item answers are listed once, as that item - as openCount counts them
+  for (const entry of reviewEntries(review)) if (!entry.by_edit && !entry.within && undecided(entry.decided)) open.push(`Not in the note: “${text(entry.words)}”`);
   for (const item of items(review?.items)) if (undecided(item.decided)) open.push(text(item.label));
   if (reviewFit(review)) open.push('The note type does not fit this dictation');
+  const unread = startsUnread(review);
   return '<section class="before-sign" aria-labelledby="beforeSignTitle">'
     + `<h2 id="beforeSignTitle">Before you sign (<span id="openCount" role="status">${count.shown}</span>)</h2>`
     + (open.length ? `<ul>${open.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : '')
+    + (unread ? `<p class="starts-unread">${escapeHtml(unread)}</p>` : '')
     + (count.server !== null && count.page !== count.server ? '<p class="note">The page and the server count differently. Reload the page.</p>' : '')
     + '</section>';
 }
@@ -2200,8 +2223,10 @@ function noteView(shell, detail, page_) {
 function signBoxText(review, coded = true) {
   const box = review?.sign_box && typeof review.sign_box === 'object' ? review.sign_box : {};
   const named = text(box.note_type) && `, written as ${text(box.note_type)}${text(box.printed_as) ? ` (printed as ${text(box.printed_as)})` : ''},`;
+  const unread = startsUnread(review);  // D818 (D): a row-start read not made, said where he signs
   return `Sign this note${named || ''} for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
-    + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.');
+    + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.')
+    + (unread ? ` ${unread}` : '');
 }
 
 // Whether the note of ``detail`` is sent for coding: false only when the shell names its template not coded (a letter).
@@ -3657,9 +3682,19 @@ function itemAct(item, choiceId, typed) {
 
 // A row's Delete (lane N's delete_item of the row's item; BUILD-PLAN 3.6): whether a cell of the row is held - its
 // holders then offered first, as for each held sentence's acts (lane N refuses a held row's delete_item)
-function rowHeld(review, itemId) {
+function rowCellsHeld(review, itemId) {
   const line = noteLines(review).find(entry => entry.kind === 'row' && entry.item === itemId);
   return Boolean(line) && lineSentences(line).some(sentence => offerHolders(sentence.id));
+}
+
+// D818 (E): whether the row's row item asks words now (an open left_out item of that row, in lane N's `open`)
+function rowItemAsks(review, itemId) {
+  return items(review?.open).some(entry => entry?.kind === 'left_out' && entry.row === itemId);
+}
+
+// whether a Delete of the row, other than its row item's own, is held: its row item asks words, or a cell of it is held
+function rowHeld(review, itemId) {
+  return rowItemAsks(review, itemId) || rowCellsHeld(review, itemId);
 }
 
 // A gap's or a flag's answer: a fixed choice is sent at once; Type it opens a box in the item, sent by Save.
@@ -3669,9 +3704,14 @@ function answerItem(itemId, choice, needsText) {
   // a mark on a sentence an undecided entry holds (its Edit, Delete or keep as your own, or where a word used twice is
   // kept): the entries' choices first
   if ([item.sentence, ...strings(item.sentences)].some(sentence => text(sentence) && offerHolders(sentence))) return;
-  // a doubted row's Delete the row: its held cells' entries first, as the grid's own Delete (Keep the row changes no word)
+  // a doubted row's Delete the row: its held cells' entries first, as the grid's own Delete (Keep the row changes no word);
+  // D818 (E): and while its row item asks words, any Delete the row but that item's own (which names its part) is held
   const chosen = itemAct(item, choice, '');
-  if (chosen?.op === 'delete_item' && rowHeld(page.dictation?.review, chosen.item)) return;
+  if (chosen?.op === 'delete_item' && !chosen.part && rowItemAsks(page.dictation?.review, chosen.item)) {
+    showError('noteError', ROW_ITEM_HELD_TEXT);
+    return;
+  }
+  if (chosen?.op === 'delete_item' && rowCellsHeld(page.dictation?.review, chosen.item)) return;
   if (needsText) {
     page.editing = { line: -1, value: '', target: { kind: 'item', item: item.id, choice } };
     showNote(page.dictation);
@@ -4084,7 +4124,8 @@ function onClick(event) {
     if (!cells.length) showError('noteError', ROW_EMPTY_TEXT);
     else noteAct({ op: 'add_row', section: section.key, cells }, { fromBox: true });
   } else if (action === 'delete-row') {
-    if (!rowHeld(review, data.item) && noteLines(review).some(line => line.kind === 'row' && line.item === data.item)) {
+    if (rowItemAsks(review, data.item)) showError('noteError', ROW_ITEM_HELD_TEXT);  // D818 (E): its item answers first
+    else if (!rowCellsHeld(review, data.item) && noteLines(review).some(line => line.kind === 'row' && line.item === data.item)) {
       noteAct({ op: 'delete_item', item: data.item });
     }
   } else if (action === 'edit-typed') {
@@ -4276,6 +4317,8 @@ if (typeof module === 'object' && module.exports) {
     FIRST_VERSION_TEXT, noteBusy,
     // D811 (2): the row item - its part beside the row it prints; an entry it answers
     IN_ITEM_TEXT, PART_ROW_TEXT, partView,
+    // D818 (lane B's B6): a read not made said where he signs; the row's other Deletes held while its item asks words
+    BEFORE_ITEM_TEXT, ROW_ITEM_HELD_TEXT, rowItemAsks, rowCellsHeld, beforeSignView, startsUnread,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

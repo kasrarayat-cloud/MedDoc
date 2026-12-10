@@ -61,8 +61,11 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # entry names the table row it sits in (D805 (d)), and the note's other acts drawn busy while one is out - 208 run;
 # 205 since lane B's B5 two, the lead's D811 (2): a row item drawn with its part of the dictation beside the row it
 # prints, MARKED only when the server marks it, its Add a row the table's own; and an entry a row item answers drawn
-# with no choice of its own and not counted - B4's naming of the row an entry sits inside superseded - 210 run)
-MIN_DECLARED = 205
+# with no choice of its own and not counted - B4's naming of the row an entry sits inside superseded - 210 run; 209
+# since lane B's B6 four, the lead's D818: a row-start read not made said in the Sign box and before Sign; the row's
+# other Deletes held while its row item asks words, the item's own Delete described by every word it leaves out; words
+# a row item answers listed once before Sign; an entry before a table's first row named with that item - 214 run)
+MIN_DECLARED = 209
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing

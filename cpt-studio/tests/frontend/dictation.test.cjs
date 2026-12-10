@@ -6805,3 +6805,85 @@ test('D811 (2): an entry its row\'s item answers is drawn with no choice of its 
   const decided = D.notInNoteView(review);
   assert.ok(decided.includes('<span class="entry-done">Decided</span>') && !decided.includes('entry-in-item'));
 });
+
+// --- the lead's D818 (lane B's B6, after round 4 of the refutation) -------------------------------------------------
+// lane N's sentence for a row-start read not made (checks.STARTS_UNREAD_NOTE), which a table section of the review carries
+const STARTS_NOT_MADE = 'Where each new segment starts in the table dictation could not be checked: read the words the tables leave out yourself.';
+// partReview as the server sends it since D818 (E): the row item's own Delete the row names its part, and the item and its
+// open entry say every word that Delete leaves out
+const DELETE_SAYS = `Delete the row takes '${PART_ROW}' out of the note and leaves out every word of its part: 'about'.`;
+function heldReview() {
+  const review = partReview();
+  review.items[0].detail += ` ${DELETE_SAYS}`;
+  review.items[0].choices = review.items[0].choices.map(choice => (choice.choice === 'delete_item:i4'
+    ? reviewChoice('delete_item:i4', 'Delete the row', { op: 'delete_item', item: 'i4', part: 'left_out:i4' }) : choice));
+  review.open[0].delete_says = DELETE_SAYS;
+  return review;
+}
+
+test('D818 (D): a row-start read not made is said in the Sign box and before Sign, in the server\'s own words; a note whose read was made, or that holds no table, says nothing', () => {
+  const review = resolvedTable(TABLE_REVIEW());
+  const plain = D.signBoxText(review);
+  const quiet = D.beforeSignView(review, D.openCount(review));
+  review.sections = review.sections.map(section => ({ ...section, starts_unread: STARTS_NOT_MADE }));
+  assert.equal(D.signBoxText(review), `${plain} ${STARTS_NOT_MADE}`);
+  assert.equal(D.signBoxText(review, false).endsWith(`A letter is not sent for coding. ${STARTS_NOT_MADE}`), true);
+  const said = D.beforeSignView(review, D.openCount(review));
+  assert.ok(said.includes(`<p class="starts-unread">${STARTS_NOT_MADE}</p>`), said);
+  assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true }, 'said, never counted: Sign stays his');
+  review.sections = review.sections.map(section => ({ ...section, starts_unread: '' }));
+  assert.equal(D.signBoxText(review), plain);
+  assert.equal(D.beforeSignView(review, D.openCount(review)), quiet);
+  review.sections = [];
+  assert.equal(D.signBoxText(review), plain);
+});
+
+test('D818 (E): while a row item asks words, the row\'s other Deletes are held - the grid\'s and the row check item\'s, drawn held, pointing to the item and sending nothing - and the item\'s own Delete the row, which says every word it leaves out, is sent as given', async () => {
+  const review = heldReview();
+  review.items.push(TABLE_REVIEW().items[0]);  // the row check's finding of row i4, with its Delete the row
+  review.open.push({ id: 'row:i4' });
+  review.open_count = 2;
+  const { screen } = await drawnTable(review);
+  const html = screen.main.innerHTML;
+  const row = html.slice(html.indexOf('data-item="i4">Delete the row</button>'));
+  assert.ok(row.startsWith(`data-item="i4">Delete the row</button><span class="held">${D.ROW_ITEM_HELD_TEXT}</span>`), row.slice(0, 300));
+  assert.equal(D.ROW_ITEM_HELD_TEXT, 'Held until you answer the words this row leaves out, under Questions and gaps');
+  assert.equal((html.match(/class="held"/g) || []).length, 1, 'row i3 and the perforator row are not held');
+  assert.equal(D.rowHeld(review, 'i4'), true);
+  assert.equal(D.rowHeld(review, 'i3'), false);
+  for (const dataset of [{ action: 'delete-row', item: 'i4' }, { action: 'answer', item: 'row:i4', choice: 'delete_item' }]) {
+    requests.length = 0;
+    click(dataset);
+    await settle();
+    assert.deepEqual(posted(), [], `${dataset.action}: nothing sent while the row item asks`);
+    assert.equal(screen.state.error.noteError, D.ROW_ITEM_HELD_TEXT, `${dataset.action}: said, pointing to the item`);
+  }
+  // the item's own Delete the row: its words said beside it (its description), and sent as the server gave it
+  const item = D.itemView(review.items[0], null, '', review);
+  assert.ok(item.includes('aria-describedby="delete-says-left_out:i4">Delete the row</button>'), item);
+  assert.ok(item.includes(`<p class="delete-says" id="delete-says-left_out:i4">${DELETE_SAYS.replaceAll("'", '&#x27;')}</p>`), item);
+  requests.length = 0;
+  click({ action: 'answer', item: 'left_out:i4', choice: 'delete_item:i4' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'delete_item', item: 'i4', part: 'left_out:i4' } }]);
+  D.endAll('test');
+});
+
+test('ACTS-R4-4 (D818 (F)): before Sign, words a row item answers are not listed a second time beside that item', () => {
+  const review = partReview();
+  const html = D.beforeSignView(review, D.openCount(review));
+  assert.ok(!html.includes('Not in the note: “about”'), html);
+  assert.ok(html.includes(`<li>${D.escapeHtml(review.items[0].label)}</li>`), html);
+  assert.equal((html.match(/<li>/g) || []).length, 1, 'one line, as the one item counted');
+  assert.ok(html.includes('<span id="openCount" role="status">1</span>'));
+});
+
+test('ROWS-R4-7 (D818 (F)): an entry inside the words before a table\'s first row says it is answered with that item - never with a row\'s', () => {
+  const review = partReview();
+  review.not_in_note[0].within = 'left_out:before:superficial';
+  const html = D.notInNoteView(review);
+  assert.equal(D.BEFORE_ITEM_TEXT, 'These words are answered with the item of the words said before the table\'s first row, under Questions and gaps.');
+  assert.ok(html.includes(`<p class="entry-in-item">${D.escapeHtml(D.BEFORE_ITEM_TEXT)}</p>`), html);
+  assert.ok(!html.includes(D.escapeHtml(D.IN_ITEM_TEXT)));
+  assert.deepEqual(D.openCount(review), { page: 1, server: 1, shown: 1, signable: false }, 'counted once, as the item');
+});
