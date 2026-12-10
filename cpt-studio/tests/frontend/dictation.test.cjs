@@ -6817,21 +6817,17 @@ function heldReview() {
   return review;
 }
 
-test('D818 (D): a row-start read not made is said in the Sign box and before Sign, in the server\'s own words; a note whose read was made, or that holds no table, says nothing', () => {
+test('D833 (B-3): no read is expected of a table note, so none can fail - the Sign box and before Sign draw no word of a read not made, whatever a payload of the parked check carries (D818 (D)\'s drawing removed)', () => {
   const review = resolvedTable(TABLE_REVIEW());
   const plain = D.signBoxText(review);
   const quiet = D.beforeSignView(review, D.openCount(review));
+  assert.equal(D.startsUnread, undefined, 'nothing reads the parked words');
   review.sections = review.sections.map(section => ({ ...section, starts_unread: STARTS_NOT_MADE }));
-  assert.equal(D.signBoxText(review), `${plain} ${STARTS_NOT_MADE}`);
-  assert.equal(D.signBoxText(review, false).endsWith(`A letter is not sent for coding. ${D.TABLES_CHECKED_TEXT} ${STARTS_NOT_MADE}`), true);
-  const said = D.beforeSignView(review, D.openCount(review));
-  assert.ok(said.includes(`<p class="starts-unread">${STARTS_NOT_MADE}</p>`), said);
-  assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true }, 'said, never counted: Sign stays his');
-  review.sections = review.sections.map(section => ({ ...section, starts_unread: '' }));
   assert.equal(D.signBoxText(review), plain);
+  assert.ok(D.signBoxText(review, false).endsWith(`A letter is not sent for coding. ${D.TABLES_CHECKED_TEXT}`));
   assert.equal(D.beforeSignView(review, D.openCount(review)), quiet);
-  review.sections = [];
-  assert.equal(D.signBoxText(review), plain);
+  assert.ok(!quiet.includes('starts-unread'));
+  assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true });
 });
 
 test('D818 (E): while a row item asks words, the row\'s other Deletes are held - the grid\'s and the row check item\'s, drawn held, pointing to the item and sending nothing - and the item\'s own Delete the row, which says every word it leaves out, is sent as given', async () => {
@@ -6951,14 +6947,15 @@ test('D828 (3): words his Delete took out and did not decide - an opener - are a
   D.endAll('test');
 });
 
-test('D828 (5): a table note whose labels could not be read says so in the Sign box and before Sign, in lane N\'s own words - said, never counted', () => {
+test('D833 (B-3): no failure-mode banner - the labelling read\'s failure words (D828 (5)), were a payload to carry them, are drawn nowhere on the review screen', async () => {
   const LABELS_UNREAD = 'Which row each word of the table dictation is about could not be read: the rows were not checked for merged or missing segments. Read the words the tables leave out yourself.';
   const review = resolvedTable(TABLE_REVIEW());
   const plain = D.signBoxText(review);
   review.sections = review.sections.map(section => ({ ...section, starts_unread: LABELS_UNREAD }));
-  assert.equal(D.signBoxText(review), `${plain} ${LABELS_UNREAD}`);
-  assert.ok(D.beforeSignView(review, D.openCount(review)).includes(`<p class="starts-unread">${LABELS_UNREAD}</p>`));
-  assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true });
+  assert.equal(D.signBoxText(review), plain);
+  const { screen } = await drawnTable(review);
+  assert.ok(!screen.main.innerHTML.includes('could not be read'), screen.main.innerHTML);
+  D.endAll('test');
 });
 
 // --- the lead's D833 (lane B's B6c): a table's rows checked by eye against the dictation drawn beside it ---------------

@@ -2162,22 +2162,15 @@ function askView(page_) {
     + '<button type="button" class="button" data-action="cancel-ask">Close</button></div>';
 }
 
-// D818 (D): lane N's words when the row-start read of a note holding a row item was not made - any table section's
-function startsUnread(review) {
-  return items(review?.sections).map(section => text(section?.starts_unread)).find(Boolean) || '';
-}
-
 function beforeSignView(review, count) {
   const open = [];
   // ACTS-R4-4 (D818 (F)): words a row item answers are listed once, as that item - as openCount counts them
   for (const entry of reviewEntries(review)) if (!entry.by_edit && !entry.within && undecided(entry.decided)) open.push(`Not in the note: “${text(entry.words)}”`);
   for (const item of items(review?.items)) if (undecided(item.decided)) open.push(text(item.label));
   if (reviewFit(review)) open.push('The note type does not fit this dictation');
-  const unread = startsUnread(review);
   return '<section class="before-sign" aria-labelledby="beforeSignTitle">'
     + `<h2 id="beforeSignTitle">Before you sign (<span id="openCount" role="status">${count.shown}</span>)</h2>`
     + (open.length ? `<ul>${open.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : '')
-    + (unread ? `<p class="starts-unread">${escapeHtml(unread)}</p>` : '')
     + (count.server !== null && count.page !== count.server ? '<p class="note">The page and the server count differently. Reload the page.</p>' : '')
     + '</section>';
 }
@@ -2261,11 +2254,9 @@ function noteView(shell, detail, page_) {
 function signBoxText(review, coded = true) {
   const box = review?.sign_box && typeof review.sign_box === 'object' ? review.sign_box : {};
   const named = text(box.note_type) && `, written as ${text(box.note_type)}${text(box.printed_as) ? ` (printed as ${text(box.printed_as)})` : ''},`;
-  const unread = startsUnread(review);  // D818 (D): a row-start read not made, said where he signs
   return `Sign this note${named || ''} for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
     + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.')
-    + (noteTables(review) ? ` ${TABLES_CHECKED_TEXT}` : '')
-    + (unread ? ` ${unread}` : '');
+    + (noteTables(review) ? ` ${TABLES_CHECKED_TEXT}` : '');
 }
 
 // Whether the note of ``detail`` is sent for coding: false only when the shell names its template not coded (a letter).
@@ -4357,7 +4348,7 @@ if (typeof module === 'object' && module.exports) {
     // D811 (2): the row item - its part beside the row it prints; an entry it answers
     IN_ITEM_TEXT, PART_ROW_TEXT, partView,
     // D818 (lane B's B6): a read not made said where he signs; the row's other Deletes held while its item asks words
-    BEFORE_ITEM_TEXT, ROW_ITEM_HELD_TEXT, rowItemAsks, rowCellsHeld, beforeSignView, startsUnread,
+    BEFORE_ITEM_TEXT, ROW_ITEM_HELD_TEXT, rowItemAsks, rowCellsHeld, beforeSignView,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();
