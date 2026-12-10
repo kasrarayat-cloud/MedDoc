@@ -60,12 +60,12 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
   border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #202d29); font: inherit; }
 .bulk-card-status { min-height: 1lh; }
 /* D809: the empty-box words' room kept, a pressed chip's size, Code it's room for a date (in lines, never em) */
-.bulk-card-status[data-said] { min-height: 4lh; }
+.bulk-card-status[data-said] { min-height: 5lh; }
 .bulk-card-news { min-height: 3lh; color: var(--muted, #5b665f); }
 .bulk-card-status[data-wait] { min-height: 6lh; }
-@container (min-width: 380px) { .bulk-card-status[data-said] { min-height: 3lh; } .bulk-card-status[data-wait] { min-height: 4lh; }
+@container (min-width: 380px) { .bulk-card-status[data-said] { min-height: 4lh; } .bulk-card-status[data-wait] { min-height: 4lh; }
   .bulk-card-news { min-height: 2lh; } }
-@container (min-width: 560px) { .bulk-card-status[data-said] { min-height: 2lh; } .bulk-card-status[data-wait] { min-height: 3lh; } }
+@container (min-width: 560px) { .bulk-card-status[data-said] { min-height: 3lh; } .bulk-card-status[data-wait] { min-height: 3lh; } }
 @container (min-width: 760px) { .bulk-card-status[data-wait] { min-height: 2lh; } }
 .bulk-read { font-size: .875rem; }
 .bulk-read small { display: block; color: var(--muted, #5b665f); }
@@ -79,12 +79,13 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
 .bulk-card [data-card="code"] { min-width: min(100%, 11lh); min-height: max(44px, calc(2lh + 2px)); }
 /* D820 (2): nothing inside Code it takes a press - a translator's element there never swallows one unsaid */
 .bulk-card [data-card="code"] * { pointer-events: none; }
-/* D820 (3): the translation sentence's room, given at the press, in lines by the card's width (measured: REPAIR-17b) */
-.bulk-card-status[data-lost] { min-height: 10lh; }
-@container (min-width: 380px) { .bulk-card-status[data-lost] { min-height: 8lh; } }
-@container (min-width: 480px) { .bulk-card-status[data-lost] { min-height: 6lh; } }
-@container (min-width: 560px) { .bulk-card-status[data-lost] { min-height: 5lh; } }
-@container (min-width: 760px) { .bulk-card-status[data-lost] { min-height: 4lh; } }
+/* D820 (3): the translation sentence's room, given at the press, in lines by the card's width (measured: REPAIR-17b) -
+   fixed (D827 (E): what stands below moves once; a translator's longer words scroll within it, REPAIR-18 L22) */
+.bulk-card-status[data-lost] { height: 10lh; overflow-y: auto; }
+@container (min-width: 380px) { .bulk-card-status[data-lost] { height: 8lh; } }
+@container (min-width: 480px) { .bulk-card-status[data-lost] { height: 6lh; } }
+@container (min-width: 560px) { .bulk-card-status[data-lost] { height: 5lh; } }
+@container (min-width: 760px) { .bulk-card-status[data-lost] { height: 4lh; } }
 .bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
 /* D813 (2): the person's own date on a line of its own, its room kept on every card that takes a date - the lines its
    longest words take at the card's width, counted in lines - so nothing moves when it is drawn; (3) the room bulk.js keeps */

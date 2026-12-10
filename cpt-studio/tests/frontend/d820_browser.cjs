@@ -21,6 +21,9 @@
 //   MIDPRESS3  (2) C4: MIDPRESS1's midnight under a translator that ignores the marker (its element inside Code it) - a
 //              mouse press, a touch tap: what the pointerdown met, whether the click arrived, what was said and sent;
 //              then the next press, Code it's words the translator's
+//   LOSTMOVE   (7) R18-PAGEMERGE-1 (repair 18): a German translator that ignores the marker, 300 ms late, over the status
+//              place too; a date typed, Code it pressed by a touch at 320x740, 360x740, 390x844, minimum fonts 0 and 24
+//              (and an English control): where Download original stood before the press, 80 ms after it and 1,500 ms on
 //   Q2 - Bring it back:
 //   PLACEMENT  every width 320-1440 px (20 px steps; phones up to 600 px at 844 high, with touch), minimum fonts 0, 16, 18,
 //              every card shape (unsure with chips, no date, held, busy, stopped, closed): a slow double tap on Don't code
@@ -279,7 +282,7 @@ async function midpress1(browser, run) {
     await s.page.clock.setFixedTime(new Date(run.after));  // local midnight passed, the box still focused
     await sleep(100);
     const code = centre(await boxOf(s.page, `${CARD} #needCode`));
-    if (run.press === 'keys') { await s.page.keyboard.press('Tab'); await sleep(100); await s.page.keyboard.press('Enter'); }
+    if (run.press.startsWith('keys')) { await s.page.keyboard.press('Tab'); await sleep(100); await s.page.keyboard.press('Enter'); }
     else await tap(s.page, touch, code);
     await sleep(400);
     out.first = s.sent.filter(item => item.service_date);
@@ -333,6 +336,75 @@ async function midpress3(browser, run) {
     await sleep(400);
     out.next = s.sent.filter(item => item.service_date).slice(out.first.length);
     out.saidNext = (await card(s.page)).status;
+  } catch (error) {
+    s.errors.push(String(error && error.stack || error));
+  } finally {
+    await close();
+  }
+  return out;
+}
+// R18-PAGEMERGE-1 (repair 18): in the page, the round 18 verifier's own translator shape - Chrome's <font><font> in place,
+// IGNORING the marker, its words ``delay`` ms after each change; the status place's sentence in ``sentence.words`` (null:
+// left English - the control, Code it alone rewritten)
+function lostTranslator({ sentence, delay }) {
+  const tr = raw => {
+    const s = raw.trim();
+    if (s === 'Code it' || /^Code it for /.test(s)) return 'Codieren';
+    if (sentence && s === sentence.en) return sentence.words;
+    return null;
+  };
+  const wrap = node => {
+    if (!node.isConnected || node.nodeType !== 3 || !node.nodeValue.trim()) return;
+    const el = node.parentElement;
+    if (!el || !el.closest('[data-date-card]') || el.closest('font[data-lm], input, textarea, script, style')) return;
+    const words = tr(node.nodeValue);
+    if (words === null) return;
+    const outer = document.createElement('font');
+    outer.setAttribute('data-lm', '');
+    const inner = document.createElement('font');
+    inner.textContent = words;
+    outer.appendChild(inner);
+    node.parentNode.replaceChild(outer, node);
+  };
+  const texts = root => { const out = []; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) out.push(w.currentNode); return out; };
+  new MutationObserver(records => {
+    const nodes = [];
+    for (const r of records) {
+      if (r.type === 'characterData') nodes.push(r.target);
+      for (const node of r.addedNodes) if (node.nodeType === 3) nodes.push(node); else if (node.nodeType === 1 && !node.matches('font[data-lm]')) nodes.push(...texts(node));
+    }
+    if (nodes.length) setTimeout(() => nodes.forEach(wrap), delay);
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  texts(document.body).forEach(wrap);
+}
+const GERMAN = "Es wurde nichts gesendet: Etwas hat die Wörter von „Code it“ geändert – normalerweise die Seitenübersetzung –, daher konnte das Datum nicht bestätigt werden. Deaktivieren Sie die Übersetzung für diese Website und klicken Sie dann erneut auf „Code it“.";
+const LOST_EN = "Nothing was sent: something changed Code it's words - usually page translation - so the date could not be confirmed. Turn translation off for this site, then press Code it again.";
+// a touch press of Code it on a phone under that translator: Download original's place in the page before the press, 80 ms
+// after it (the room given at the press: its one move) and 1,500 ms on (the translator's words in)
+async function lostMove(browser, [width, height, font], lang) {
+  const { ctx, close } = await context(browser, { touch: true, font, size: [width, height] });
+  const s = await stage(ctx, [width, height]);
+  const out = { group: 'lostmove', size: `${width}x${height}`, font, lang, errors: s.errors };
+  try {
+    await openCard(s, DOCS.waiting);
+    await s.page.evaluate(lostTranslator, { sentence: lang === 'en' ? null : { en: LOST_EN, words: GERMAN }, delay: 300 });
+    await typeIn(s, '11/14/2026');
+    await sleep(800);  // Code it's words written, then rewritten by the translator
+    await s.page.locator(`${CARD} #needCode`).scrollIntoViewIfNeeded();
+    await sleep(150);
+    const link = () => s.page.evaluate(() => { const el = document.querySelector('#downloadOriginal'); return el ? el.getBoundingClientRect().top + window.scrollY : null; });
+    const before = await link();
+    await tap(s.page, true, centre(await boxOf(s.page, `${CARD} #needCode`)));
+    await sleep(80);
+    const pressed = await link();
+    await sleep(1500);
+    const after = await link();
+    out.link = [before, pressed, after];
+    out.moves = before === null ? null : [pressed - before, after - pressed];
+    out.sent = s.sent.length;
+    out.said = (await card(s.page)).status;
+    out.status = await s.page.evaluate(() => { const el = document.querySelector('[data-date-card] #needStatus');
+      return { lost: el.hasAttribute('data-lost'), translated: Boolean(el.querySelector('font[data-lm]')), client: el.clientHeight, scroll: el.scrollHeight }; });
   } catch (error) {
     s.errors.push(String(error && error.stack || error));
   } finally {
@@ -458,10 +530,17 @@ async function causes(browser, cause, run) {
     const now = await card(s.page);
     out.said = now.status;
     out.sent = s.sent.filter(item => item.service_date);
-    out.room = await s.page.evaluate(() => {
+    // restated for D827 (E): the room fixed at the press - what scrolls in it measured, the page's own English words put back
+    // into it a moment (a translator's words may scroll within it: REPAIR-18 L22)
+    out.room = await s.page.evaluate(english => {
       const el = document.querySelector('[data-date-card] #needStatus');
-      return { height: el.getBoundingClientRect().height, given: parseFloat(getComputedStyle(el).minHeight), lost: el.hasAttribute('data-lost') };
-    });
+      const room = { height: el.getBoundingClientRect().height, lost: el.hasAttribute('data-lost'), client: el.clientHeight };
+      const was = el.innerHTML;
+      el.textContent = english;
+      room.english = el.scrollHeight;
+      el.innerHTML = was;
+      return room;
+    }, LOST_EN);
   } catch (error) {
     s.errors.push(String(error && error.stack || error));
   } finally {
@@ -701,7 +780,7 @@ async function tabsRun(browser, device) {
 }
 
 async function main() {
-  const groups = only('D820_GROUPS', ['midpress1', 'midpress2', 'visible', 'boxfixed', 'causes', 'clip', 'locales', 'cardacts', 'midpress3', 'keys', 'tabs', 'placement']);
+  const groups = only('D820_GROUPS', ['midpress1', 'midpress2', 'visible', 'boxfixed', 'causes', 'clip', 'locales', 'cardacts', 'midpress3', 'lostmove', 'keys', 'tabs', 'placement']);
   const browser = await chromium.launch({ headless: true });
   try {
     // the fresh documents' order: midpress1, midpress2, visible, boxfixed, causes, clip, locales, cardacts, midpress3 (each
@@ -728,7 +807,11 @@ async function main() {
     await take('cardacts', 2, async () => {
       for (const translator of [false, true]) for (const act of ['skip', 'again']) console.log('RESULT', JSON.stringify(await cardActs(browser, act, translator)));
     });
-    await take('midpress3', 2, async () => { for (const run of DOCS.midpress1.filter(r => r.press !== 'keys')) console.log('RESULT', JSON.stringify(await midpress3(browser, run))); });
+    await take('midpress3', 2, async () => { for (const run of DOCS.midpress1.filter(r => !r.press.startsWith('keys'))) console.log('RESULT', JSON.stringify(await midpress3(browser, run))); });
+    if (groups.includes('lostmove')) {
+      for (const [size, lang] of [[[320, 740, 0], 'de'], [[320, 740, 24], 'de'], [[360, 740, 0], 'de'], [[360, 740, 24], 'de'],
+        [[390, 844, 0], 'de'], [[390, 844, 24], 'de'], [[320, 740, 24], 'en']]) console.log('RESULT', JSON.stringify(await lostMove(browser, size, lang)));
+    }
     if (groups.includes('keys')) {
       for (const device of ['desktop', 'phone']) for (const path_ of ['Enter held on Don\'t code it', 'Space held on Don\'t code it', 'Enter held on Bring it back', 'a screen reader\'s activation of Bring it back']) {
         console.log('RESULT', JSON.stringify(await keysRun(browser, device, path_)));

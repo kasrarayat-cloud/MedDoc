@@ -5154,10 +5154,20 @@ test('D820 (2), B3 and B1: a press whose Code it words were written between its 
     await pointerPress(view.page, code, 'mouse', () => view.page.onChange({ target: box, type: 'change' }));
     assert.deepEqual(dateSends(view.reg).map(item => item.service_date), [TYPED], 'a press whose words were not written under it sent nothing');
   });
-  await t.test('control: Tab then Enter - Code it named the date before the keydown - sends on its first press', async () => {
+  // restated for the lead's D827 (A): the box's change no longer names the date at the Tab, so at midnight Enter meets
+  // D817 (E) - nothing sent, the date named - and the next Tab and Enter send it; a key press whose words were written
+  // before its keydown (the date typed today) still sends at once (the control this subtest was)
+  await t.test('control: Tab then Enter - a key press whose words were written before its keydown sends on its first press; at midnight Code it named no date at the Tab (D827 (A)): D817 (E), then the next Tab and Enter send', async () => {
     const saved = process.env.TZ;
     process.env.TZ = 'America/New_York';
     try {
+      const today = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), { ms: new Date(2026, 10, 14, 12, 0, 0).getTime() });
+      const todayBox = today.card().querySelector('#needDate');
+      todayBox.value = '11/14/2026';
+      today.page.onChange({ target: todayBox });
+      await tabEnter(today.page, today.card().querySelector('#needCode'), todayBox);
+      assert.deepEqual(dateSends(today.reg).map(item => [item.service_date, item.press.event]), [['2026-11-14', 'keydown']],
+        'control: a key press whose words were written before its keydown did not send at once');
       const now = { ms: new Date(2026, 10, 13, 23, 58, 30).getTime() };
       const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
       const box = view.card().querySelector('#needDate');
@@ -5165,13 +5175,11 @@ test('D820 (2), B3 and B1: a press whose Code it words were written between its 
       view.page.onChange({ target: box });
       now.ms += 120000;
       const code = view.card().querySelector('#needCode');
-      view.page.onDown({ type: 'keydown', key: 'Tab', target: box });
-      view.page.onChange({ target: box, type: 'change' });  // the box left: Code it named the date, the person sees it
-      assert.equal(codeLabel(view.card()), 'Code it for Nov 14, 2026', 'control: named at the Tab');
-      view.page.onDown({ type: 'keydown', key: 'Enter', target: code });
-      view.page.onInput({ type: 'keydown', key: 'Enter', target: code, repeat: false });
-      view.page.onClick({ target: code, detail: 0 });
-      await pause();
+      await tabEnter(view.page, code, box);
+      assert.deepEqual(dateSends(view.reg), [], 'Enter sent a date Code it did not name when the key was pressed');
+      assert.equal(codeLabel(view.card()), 'Code it for Nov 14, 2026');
+      assert.equal(view.card().querySelector('#needStatus').text, staleWords('Nov 14, 2026'));
+      await tabEnter(view.page, code, box);
       assert.deepEqual(dateSends(view.reg).map(item => [item.service_date, item.press.event]), [['2026-11-14', 'keydown']]);
     } finally {
       if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
@@ -5245,9 +5253,17 @@ test('D820 (2) and (3) (static): nothing inside Code it takes a press (pointer-e
   assert.match(css, /\.bulk-card \[data-card="code"\] \* \{ pointer-events: none; \}/);
   // (each band of card widths its own lines - measured in Chromium at every width 320-1440 px and minimum fonts 0-24 px:
   // REPAIR-17b.md - the base the narrowest card's)
-  const lost = [...css.matchAll(/(?:@container \(min-width: (\d+)px\) \{ )?\.bulk-card-status\[data-lost\] \{ min-height: (\d+)lh; \}/g)]
+  // restated for the lead's D827 (E), R18-PAGEMERGE-1: the room FIXED at the press (its height), a translator's longer words
+  // scrolling within it - what stands below moves once; and the room of the words a press refused on the page says, one
+  // line more in each band (measured: REPAIR-18.md)
+  const lost = [...css.matchAll(/(?:@container \(min-width: (\d+)px\) \{ )?\.bulk-card-status\[data-lost\] \{ height: (\d+)lh;( overflow-y: auto;)? \}/g)]
     .map(match => [Number(match[1] || 0), Number(match[2])]);
   assert.deepEqual(lost, [[0, 10], [380, 8], [480, 6], [560, 5], [760, 4]], 'the translation sentence\'s room in lines');
+  assert.match(css, /\.bulk-card-status\[data-lost\] \{ height: 10lh; overflow-y: auto; \}/, 'the translation sentence\'s room grows with a translator\'s words');
+  assert.doesNotMatch(css, /\[data-lost\][^{]*\{[^}]*min-height/, 'a band of the translation sentence\'s room grows');
+  const said = [...css.matchAll(/(?:@container \(min-width: (\d+)px\) \{ )?\.bulk-card-status\[data-said\] \{ min-height: (\d+)lh; \}/g)]
+    .map(match => [Number(match[1] || 0), Number(match[2])]);
+  assert.deepEqual(said, [[0, 5], [380, 4], [560, 3]], 'the room of the words a press refused on the page says');
   const empty = dom(bulk.cardMarkup(cardDoc(), { keep: 1 })).one('#needCode');
   assert.deepEqual([empty.attr('data-day'), empty.attr('translate'), empty.text], ['', 'no', 'Code it']);
   assert.ok(String(empty.attr('class')).split(/\s+/).includes('notranslate'));
@@ -5354,7 +5370,7 @@ test('D820 Q2 (1): Bring it back reopens the card - its own act, its press recor
   });
 });
 
-test('D822: after a route the room is kept from the one control the route was pressed on - its point - never every control of the list that stood; none when no pointer press made the route (a key, Back, a script)', () => {
+test('D822, restated for the lead\'s D827 (D): after a route the room is kept from the one control the route was pressed on - its point, with 12 px around it, so a slow double tap\'s second tap a finger\'s width off meets nothing that fills or sends - never every control of the list that stood; none when no pointer press made the route (a key, Back, a script)', () => {
   const page = live.page();
   page.root.innerHTML = '<main id="main"><a class="document-row" href="#doc/' + A + '">one</a><a class="document-row" href="#doc/' + C + '">two</a><button type="button" data-open="' + B + '">Open</button></main>';
   const address = { hash: '#documents' };
@@ -5364,8 +5380,8 @@ test('D822: after a route the room is kept from the one control the route was pr
   made.onDown({ type: 'pointerdown', target: rowA, pointerType: 'touch', clientX: 120, clientY: 600 });
   address.hash = `#doc/${A}`;
   made.routeBefore();
-  assert.deepEqual(made.state.routeStood, [{ kind: 'route', box: { left: 120, top: 600, right: 121, bottom: 601 } }],
-    'the route is not kept from the point it was pressed on alone');
+  assert.deepEqual(made.state.routeStood, [{ kind: 'route', box: { left: 108, top: 588, right: 133, bottom: 613 } }],
+    'the route is not kept from the point it was pressed on, with 12 px around it');
   made.routeBefore();
   assert.deepEqual(made.state.routeStood, [], 'a press used up by its route counted for the next');
   made.onDown({ type: 'pointerdown', target: rowC, pointerType: 'mouse', clientX: 50, clientY: 70 });
@@ -5374,7 +5390,8 @@ test('D822: after a route the room is kept from the one control the route was pr
   made.onDown({ type: 'pointerdown', target: page.root.querySelector('[data-open]'), pointerType: 'mouse', clientX: 5, clientY: 6 });
   address.hash = `#doc/${B}`;
   made.routeBefore();
-  assert.deepEqual(made.state.routeStood.map(item => [item.box.left, item.box.top]), [[5, 6]], 'a route by a button that opens it');
+  assert.deepEqual(made.state.routeStood.map(item => [item.box.left, item.box.top, item.box.right, item.box.bottom]), [[-7, -6, 18, 19]],
+    'a route by a button that opens it');
   made.onDown({ type: 'pointerdown', target: rowA, pointerType: 'touch', clientX: 1, clientY: 2 });
   made.onDown({ type: 'keydown', key: 'Enter', target: rowA });  // then a key: the route is the key's
   address.hash = `#doc/${A}`;
@@ -5386,4 +5403,212 @@ test('D820 Q2 (7): the documents list\'s state filter offers Left out beside Nee
   assert.equal(app.FILTER_LABELS.left_out, 'Left out');
   assert.equal(app.FILTER_LABELS.needs_date, 'Need your date');
   assert.match(app.stateFilter(), /<option value="left_out">Left out<\/option>/);
+});
+
+// --- repair 18: the lead's D827 (REFUTE-18 on e10b61a4f) ----------------------------------------------------------------
+// (measured first on a real AT-SPI bus, REPAIR-18.md section 0: a screen reader's activation moves the focus to the
+// control - the box left: its change - then fires pointerdown, a mousedown of detail 0, pointerup, mouseup and the click,
+// in one millisecond; every real pointer's mousedown carries detail 1)
+
+// a screen reader's activation of ``el`` as Chromium makes it: the focus moved to it first when it had none (the box
+// left: its change), then its pointer and mouse events, the mousedown's detail 0, then the click (detail 1)
+// (``after``: how the test waits - a page whose timers the test holds waits by setImmediate; the focus and mousedown
+// handlers asked only where the page has them, so a page without them hears just the events it listens to)
+async function assistivePress(made, el, { box = null, focused = false, mousedown = true, after = pause } = {}) {
+  if (!focused) {
+    if (box) made.onChange({ target: box, type: 'change' });
+    made.onFocusIn?.({ type: 'focusin', target: el });
+  }
+  made.onDown({ type: 'pointerdown', target: el, pointerType: 'mouse', clientX: 40, clientY: 19 });
+  if (mousedown) made.onMouseDown?.({ type: 'mousedown', target: el, detail: 0, clientX: 40, clientY: 19 });
+  made.onInput({ type: 'pointerup', target: el, pointerType: 'mouse', repeat: false });
+  made.onClick({ target: el, detail: 1 });
+  await after();
+}
+// a real pointer's press as Chromium makes it (measured: REPAIR-18.md section 0): a mouse or a pen - pointerdown, its
+// mousedown (detail 1), the box's change and the focus, pointerup, the click; a touch - pointerdown, pointerup, then its
+// mousedown (detail 1), the box's change and the focus, the click
+async function realPress(made, el, how = 'mouse', { box = null, after = pause } = {}) {
+  made.onDown({ type: 'pointerdown', target: el, pointerType: how, clientX: 40, clientY: 40 });
+  if (how === 'touch') made.onInput({ type: 'pointerup', target: el, pointerType: how, repeat: false });
+  made.onMouseDown?.({ type: 'mousedown', target: el, detail: 1, clientX: 40, clientY: 40 });
+  if (box) made.onChange({ target: box, type: 'change' });
+  made.onFocusIn?.({ type: 'focusin', target: el });
+  if (how !== 'touch') made.onInput({ type: 'pointerup', target: el, pointerType: how, repeat: false });
+  made.onClick({ target: el, detail: 1 });
+  await after();
+}
+// Tab from the box to ``el``, then Enter: its keydown, its click (detail 0)
+async function tabEnter(made, el, box) {
+  made.onDown({ type: 'keydown', key: 'Tab', target: box });
+  made.onInput({ type: 'keydown', key: 'Tab', target: box, repeat: false });
+  made.onChange({ target: box, type: 'change' });
+  made.onFocusIn?.({ type: 'focusin', target: el });
+  made.onDown({ type: 'keydown', key: 'Enter', target: el });
+  made.onInput({ type: 'keydown', key: 'Enter', target: el, repeat: false });
+  made.onClick({ target: el, detail: 0 });
+  await pause();
+}
+const recordOf = item => [item?.press?.event, item?.press?.pointer];
+
+test('D827 (A), R18-REC-1: Code it\'s words are never written by the box\'s change (its blur, an Enter in it) - only by the person\'s input, a chip, a page draw or D817 (E)\'s own relabel: local midnight passed with the box focused, the box then left, and Code it still names no date', async t => {
+  for (const zone of ['Etc/GMT+8', 'Etc/GMT-13']) {
+    await t.test(zone, () => {
+      const saved = process.env.TZ;
+      process.env.TZ = zone;
+      try {
+        const now = { ms: new Date(2026, 11, 8, 23, 59, 40).getTime() };  // 23:59:40 there, Dec 8
+        const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+        const box = view.card().querySelector('#needDate');
+        const code = view.card().querySelector('#needCode');
+        box.value = '12/09/2026';  // the person's tomorrow: Code it names no date
+        view.page.onChange({ target: box });
+        assert.deepEqual([codeLabel(view.card()), code.getAttribute('data-day')], ['Code it', ''], 'control: a future date not named');
+        const wrote = view.page.state.wrote;
+        now.ms += 26000;  // 00:00:06: that date is today now, the box still focused
+        view.page.onChange({ target: box, type: 'change' });  // the box left
+        assert.deepEqual([codeLabel(view.card()), code.getAttribute('data-day'), view.page.state.wrote], ['Code it', '', wrote],
+          'the box\'s change wrote Code it\'s words');
+        // the controls: the person's input writes them, as a chip does
+        view.page.onChange({ target: box, type: 'input' });
+        assert.equal(codeLabel(view.card()), 'Code it for Dec 9, 2026', 'control: the person\'s input does not name the date');
+      } finally {
+        if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+      }
+    });
+  }
+  await t.test('a date put in the box with no input the page heard, then its change: Code it names nothing', () => {
+    const view = clockedView(() => ({ status: 200, body: { results: [] } }), { ms: Date.now() });
+    const box = view.card().querySelector('#needDate');
+    box.value = OWN_TYPED;  // a fill the page did not hear
+    view.page.onChange({ target: box, type: 'change' });
+    assert.equal(codeLabel(view.card()), 'Code it');
+    view.page.onClick({ target: view.card().querySelector('[data-chosen="suggested"]'), detail: 1 });
+    assert.equal(codeLabel(view.card()), 'Code it for Sep 12, 2026', 'control: a chip names its date');
+  });
+});
+
+test('D827 (A), R18-REC-1 (B3 by every path): at local midnight - Etc/GMT+8 and Etc/GMT-13 - a press whose Code it named no date when it was activated sends nothing: a screen reader\'s activation (the focus moved first, then its pointer events), one on a Code it already focused, a mouse, a touch, a pen, Tab then Enter - Code it names the date, D817 (E)\'s words, the focus in the box; the next press of the same kind sends it, recorded as it was pressed', async t => {
+  const ways = {
+    'a screen reader (the focus moved first)': [(view, code, box) => assistivePress(view.page, code, { box }), ['click', '']],
+    'a screen reader on Code it already focused': [(view, code) => assistivePress(view.page, code, { focused: true }), ['click', '']],
+    'a mouse': [(view, code, box) => realPress(view.page, code, 'mouse', { box }), ['pointerup', 'mouse']],
+    'a touch': [(view, code, box) => realPress(view.page, code, 'touch', { box }), ['pointerup', 'touch']],
+    'a pen': [(view, code, box) => realPress(view.page, code, 'pen', { box }), ['pointerup', 'pen']],
+    'Tab then Enter': [(view, code, box) => tabEnter(view.page, code, box), ['keydown', '']],
+  };
+  for (const zone of ['Etc/GMT+8', 'Etc/GMT-13']) {
+    for (const [way, [press, record]] of Object.entries(ways)) {
+      await t.test(`${zone}: ${way}`, async () => {
+        const saved = process.env.TZ;
+        process.env.TZ = zone;
+        try {
+          const now = { ms: new Date(2026, 11, 8, 23, 59, 40).getTime() };
+          const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+          const box = view.card().querySelector('#needDate');
+          const code = view.card().querySelector('#needCode');
+          box.value = '12/09/2026';
+          view.page.onChange({ target: box });
+          view.doc.active = way.includes('already focused') ? code : box;
+          now.ms += 26000;  // local midnight passed
+          await press(view, code, box);
+          assert.deepEqual(dateSends(view.reg), [], `${way}: a date was sent that Code it did not name when it was activated`);
+          assert.equal(codeLabel(view.card()), 'Code it for Dec 9, 2026');
+          assert.equal(view.card().querySelector('#needStatus').text, staleWords('Dec 9, 2026'));
+          assert.ok(view.doc.active === box, 'the focus was not put in the box');
+          await press(view, code, box);
+          const [sent] = dateSends(view.reg);
+          assert.deepEqual([sent?.service_date, sent?.press.text, sent?.press.entered === sent?.press.drawn],
+            ['2026-12-09', 'Code it for Dec 9, 2026', true], `${way}: the next press did not send the date Code it names`);
+          assert.deepEqual(recordOf(sent), record, `${way}: recorded as another press`);
+        } finally {
+          if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+        }
+      });
+    }
+  }
+});
+
+test('D827 (B), R18-REC-2: an assistive activation is recorded as one - a click whose press began with no pointerdown before the focus moved to the control, or whose mousedown carries detail 0, is recorded event \'click\' with no pointer, on Code it, Don\'t code it, Read again and Bring it back; a real mouse, touch and pen keep their records - a screen reader\'s focus or a Tab before a real mouse press included', async t => {
+  const started = () => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } });
+  const typed = () => {
+    const view = clockedView(started, { ms: Date.now() });
+    const box = view.card().querySelector('#needDate');
+    box.value = OWN_TYPED;
+    view.page.onChange({ target: box });
+    view.doc.active = box;
+    return { view, box, code: view.card().querySelector('#needCode') };
+  };
+  const cases = {
+    'a screen reader, the focus moved first': [async ({ view, box, code }) => assistivePress(view.page, code, { box }), ['click', '']],
+    'a screen reader on Code it already focused': [async ({ view, code }) => assistivePress(view.page, code, { focused: true }), ['click', '']],
+    'the focus moved first and no mousedown heard': [async ({ view, box, code }) => assistivePress(view.page, code, { box, mousedown: false }), ['click', '']],
+    'a mouse': [async ({ view, box, code }) => realPress(view.page, code, 'mouse', { box }), ['pointerup', 'mouse']],
+    'a touch': [async ({ view, box, code }) => realPress(view.page, code, 'touch', { box }), ['pointerup', 'touch']],
+    'a pen': [async ({ view, box, code }) => realPress(view.page, code, 'pen', { box }), ['pointerup', 'pen']],
+    'a screen reader\'s focus alone, then a real mouse press': [async ({ view, box, code }) => {
+      view.page.onChange({ target: box, type: 'change' });
+      view.page.onFocusIn?.({ type: 'focusin', target: code });  // the focus moved, nothing pressed
+      await realPress(view.page, code, 'mouse');
+    }, ['pointerup', 'mouse']],
+    'Tab, then a real mouse press': [async ({ view, box, code }) => {
+      view.page.onDown({ type: 'keydown', key: 'Tab', target: box });
+      view.page.onFocusIn?.({ type: 'focusin', target: code });
+      await realPress(view.page, code, 'mouse');
+    }, ['pointerup', 'mouse']],
+    'Tab then Enter': [async ({ view, box, code }) => tabEnter(view.page, code, box), ['keydown', '']],
+  };
+  for (const [what, [press, record]] of Object.entries(cases)) {
+    await t.test(`Code it: ${what}`, async () => {
+      const made = typed();
+      await press(made);
+      const [sent] = dateSends(made.view.reg);
+      assert.equal(sent?.service_date, TYPED, `${what}: not sent`);
+      assert.deepEqual(recordOf(sent), record, `${what}: recorded as another press`);
+    });
+  }
+  const acts = [
+    ['Don\'t code it', 'needSkip', served(A, { read: D813_READ }), 'left_out', item => item.leave_out],
+    ['Read again', 'needAgain', served(A, { read: { ...D813_READ, again: true } }), 'reading', item => item.read_again],
+    ['Bring it back', 'needBack', leftDoc(), 'brought_back', item => item.bring_back],
+  ];
+  for (const [name, id, doc, outcome, is] of acts) {
+    for (const [what, press, record] of [['a screen reader', (made, el) => assistivePress(made, el, { after: settle }), ['click', '']],
+      ['a screen reader on it already focused', (made, el) => assistivePress(made, el, { focused: true, after: settle }), ['click', '']],
+      ['a mouse', (made, el) => realPress(made, el, 'mouse', { after: settle }), ['pointerup', 'mouse']],
+      ['a touch', (made, el) => realPress(made, el, 'touch', { after: settle }), ['pointerup', 'touch']]]) {
+      await t.test(`${name}: ${what}`, async st => {
+        await withCardPage(st, doc, async h => {
+          h.dates.push({ id: A, outcome });
+          await press(h.made, h.q(`#${id}`));
+          await settle(); await settle(); await settle();
+          const [item] = h.sent().at(-1) || [];
+          assert.ok(item && is(item), `${name}: not sent`);
+          assert.deepEqual(recordOf(item), record, `${name}, ${what}: recorded as another press`);
+          assert.equal(item.press.repeat, false);
+        });
+      });
+    }
+  }
+});
+
+test('D827 (E), R18-PAGEMERGE-3 (b): a bring-back refused for a live copy of its file says the server\'s words and links that document - never naming it by a title this page wears too', async st => {
+  const words = 'This file is among this practice\'s documents again, as another document, so this one was not brought back.';
+  await withCardPage(st, leftDoc(), async h => {
+    h.dates.push({ id: A, outcome: 'refused', reason: 'duplicate', document: ID(90), error: words });
+    await h.press('needBack');
+    await settle();
+    const status = h.q('#needStatus');
+    assert.ok(status.text.startsWith(words), `the server's words not said: ${status.text}`);
+    const link = status.querySelector('a[href]');
+    assert.ok(link, 'no link to the live document');
+    assert.deepEqual([link.getAttribute('href'), link.text], [`#doc/${ID(90)}`, 'Open that document']);
+    assert.ok(h.q('#needBack') && !h.q('#needBack').disabled, 'Bring it back not in use again');
+  });
+  await withCardPage(st, leftDoc(), async h => {
+    h.dates.push({ id: A, outcome: 'refused', reason: 'duplicate', document: 'not-an-id', error: words });
+    await h.press('needBack');
+    await settle();
+    assert.equal(h.q('#needStatus').querySelector('a[href]'), null, 'a link drawn to no document');
+  });
 });

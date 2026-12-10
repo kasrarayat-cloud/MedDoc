@@ -234,6 +234,9 @@ class RoomBrowserTests(r.CustomerCase, TestCase):
             os.unlink(data.name)
         lines = done.stdout.splitlines()
         self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
+        # the driver's run may outlast a member's idle limit (15 minutes) under load, as test_d820_browser's did: the
+        # server's checks sign in again, as the person would - what they judge is the page's own sends, never the session
+        self.client = self.client_for(self.reviewer)
         results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
         groups = {}
         for item in results:
@@ -274,6 +277,9 @@ class RoomBrowserTests(r.CustomerCase, TestCase):
                 self.assertEqual(item['acts'], item['own'], f'a press aimed at what stood there acted on the card drawn anew: {item}')
                 self.assertEqual(item['box'], '', f'a press aimed at what stood there filled the card\'s box: {item}')
         self.assertGreaterEqual(len(groups['presses']), 30)
+        # D827 (D), R18-CARD-1: slow double taps whose second tap landed a finger's width off the first, each judged above
+        moved = [item for item in groups['presses'] if ' px toward the nearest control ' in item['path']]
+        self.assertGreaterEqual(len(moved), 48, 'the moved second taps did not all run')
 
         # (A) the room bounded: six rounds
         for item in groups['rounds']:

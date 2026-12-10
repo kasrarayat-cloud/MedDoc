@@ -36,6 +36,7 @@ const STOP = '[data-action="stop"]';
 const CARD = '[data-date-card]';
 const ROW = n => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const REACH = 16;  // a finger's reach: the rule's own (D817 (A)), written out
+const KEPT = 12;  // the room after a route kept from the pressed point with this much around it (D827 (D)), written out
 const SENDS = new Set(['pick', 'own', 'code', 'skip', 'again', 'stop', 'resume', 'retry']);
 let fresh = 0;
 const nextFresh = () => DOCS.fresh[fresh++];
@@ -112,6 +113,30 @@ const has = (page, selector) => page.evaluate(sel => Boolean(document.querySelec
 const acts = s => s.sent.map(item => (item.service_date ? 'code' : item.leave_out ? 'skip' : item.read_again ? 'again' : item.act || 'other'));
 const centre = box => [box.x + box.width / 2, box.y + box.height / 2];
 const boxOf = (page, selector) => page.locator(selector).first().boundingBox({ timeout: 8000 });
+// D827 (D): the point ``move`` px from ``point`` toward the nearest control that fills or sends (its nearest edge or corner),
+// as round 18's card lens moved its second taps
+async function toward(page, point, move) {
+  const near = await page.evaluate(([x, y, kinds]) => [...document.querySelectorAll('#main button, #main input, #main a[href]')].map(el => {
+    const r = el.getBoundingClientRect();
+    const act = el.getAttribute('data-card') || '';
+    const kind = act === 'pick' && el.getAttribute('data-chosen') === 'own' ? 'own' : act || el.getAttribute('data-action') || el.id;
+    const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+    const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+    return { kind, dist: Math.hypot(dx, dy), ux: x < r.left ? 1 : x > r.right ? -1 : 0, uy: y < r.top ? 1 : y > r.bottom ? -1 : 0, w: r.width };
+  }).filter(c => kinds.includes(c.kind) && c.w > 0).sort((a, b) => a.dist - b.dist)[0], [point[0], point[1], [...SENDS]]);
+  if (!near) return point;
+  const [ux, uy] = [near.ux, near.uy || (near.ux ? 0 : 1)];
+  const len = Math.hypot(ux, uy) || 1;
+  return [point[0] + (ux / len) * move, point[1] + (uy / len) * move];
+}
+// a touch at ``[x, y]`` with a contact radius (Chromium's touch adjustment reads it), by CDP
+async function touchAt(page, [x, y], radius) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, radiusX: radius, radiusY: radius }] });
+  await sleep(40);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach().catch(() => {});
+}
 async function tap(page, touch, [x, y], count = 1) {
   if (touch) await page.touchscreen.tap(x, y);
   else {
@@ -190,7 +215,7 @@ const TRANSITIONS = {
   // ... and its read answered 400 ms on: the page's loading view drawn between (at 150 ms) - the card kept from what stood
   // when the route began
   'the list, then a slow route': (s, touch, press = false) => TRANSITIONS['the list, then a route'](s, touch, press, 400),
-  async 'the list, then a route'(s, touch, press = false, delay = 0) {
+  async 'the list, then a route'(s, touch, press = false, delay = 0, move = 0, radius = 0) {
     s.serve = id => ({ status: 200, body: as(DOCS.waiting, id) });
     await s.page.goto(`${BASE}/#documents`);
     await s.page.waitForSelector('a.document-row', { timeout: 15000 });
@@ -206,13 +231,21 @@ const TRANSITIONS = {
     const first = Date.now();
     await tap(s.page, touch, point);
     if (!(await until(() => cardDrawn(s.page), 8000))) throw new Error('no card drawn');
-    if (press) { await sleep(Math.max(0, (touch ? 450 : 600) - (Date.now() - first))); await tap(s.page, touch, point); }
+    if (press) {
+      await sleep(Math.max(0, (touch ? 450 : 600) - (Date.now() - first)));
+      // D827 (D), R18-CARD-1: the second tap a finger's width off the first (``move`` px toward the nearest control that
+      // fills or sends), at a contact radius of ``radius`` px (CDP's touch; 0: Playwright's own tap)
+      const second = move ? await toward(s.page, point, move) : point;
+      if (radius) await touchAt(s.page, second, radius); else await tap(s.page, touch, second);
+    }
     await sleep(120);
     // restated for the lead's D822 (repair 17b): after a route the card is kept from the one control the route was pressed
     // on - its point, within reach - never every control of the list that stood (which drew the card's controls below the
-    // screen's foot: A17-1); the list's controls kept for the record (list)
+    // screen's foot: A17-1); the list's controls kept for the record (list); restated for D827 (D): the point with KEPT px
+    // around it
     const code = await s.page.evaluate(() => { const r = document.querySelector('[data-date-card] #needCode')?.getBoundingClientRect(); return r ? [r.top, r.bottom] : null; });
-    return { before: [{ kind: 'route', id: '', x: point[0], y: point[1], w: 1, h: 1 }], list: before, after: await controls(s.page), point, code };
+    return { before: [{ kind: 'route', id: '', x: point[0] - KEPT, y: point[1] - KEPT, w: 1 + 2 * KEPT, h: 1 + 2 * KEPT }], list: before,
+      after: await controls(s.page), point, code };
   },
   async 'the heading changed'(s) {
     s.serve = () => ({ status: 200, body: as(DOCS.waiting, A) });
@@ -282,7 +315,12 @@ const PRESS_PATHS = {
   "the Stop's own read, a slow double tap": (s, touch) => TRANSITIONS["the Stop's own read"](s, touch, true),
   'the list, a slow double tap on a row': (s, touch) => TRANSITIONS['the list, then a route'](s, touch, true),
   'the list answered slowly, a slow double tap on a row': (s, touch) => TRANSITIONS['the list, then a route'](s, touch, true, 400),
+  // D827 (D), R18-CARD-1: the second tap a finger's width off the first - phones alone
+  ...Object.fromEntries([4, 8, 12].flatMap(move => [[16, 'radius 16'], [0, "Playwright's tap"]].map(([radius, how]) => [
+    `the list, a slow double tap on a row, the second tap ${move} px toward the nearest control (${how})`,
+    (s, touch) => TRANSITIONS['the list, then a route'](s, touch, true, 0, move, radius)]))),
 };
+const MOVED = name => / px toward the nearest control /.test(name);
 const OWN = { "the Stop's own read, a slow double tap": ['stop'] };
 async function pressRun(ctx, [width, height, touch], font, name) {
   const s = await stage(ctx, [width, height]);
@@ -636,7 +674,8 @@ async function main() {
           const { ctx, close } = await context(browser, touch, font);
           try {
             const sizes = (font === 0 ? PRESS_SIZES : PRESS_FONT_SIZES).filter(size => size[2] === touch);
-            const paths = font === 0 ? Object.keys(PRESS_PATHS) : ['poll: held, a press at the Stop 120 ms on', "the Stop's own read, a slow double tap", 'the list, a slow double tap on a row'];
+            const paths = (font === 0 ? Object.keys(PRESS_PATHS) : ['poll: held, a press at the Stop 120 ms on', "the Stop's own read, a slow double tap", 'the list, a slow double tap on a row',
+              ...Object.keys(PRESS_PATHS).filter(name => MOVED(name) && name.includes('radius 16'))]).filter(name => touch || !MOVED(name));
             await pool(sizes.flatMap(size => paths.map(name => [size, name])), 3, ([size, name]) => pressRun(ctx, size, font, name));
           } finally { await close(); }
         }

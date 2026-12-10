@@ -276,8 +276,14 @@ NAMED_TESTS = (
     "D820 (2) and (3) (static): nothing inside Code it takes a press (pointer-events none) and the translation sentence has a room of its own in lines; Code it carries the page's own record of its words (data-day), translate=\"no\" and notranslate on the whole button, no element of a date of its own",
     "D820 Q2 (1) (static): a left-out document's own page draws Bring it back in the card's place, below the room, for a person who reviews in its open practice - never for a viewer, a closed practice, or a document of another state",
     "D820 Q2 (1): Bring it back reopens the card - its own act, its press recorded, its page's seen - drawn anew EMPTY (no chip pressed, Code it naming no date), the focus on its note; refused as no longer left out, the document drawn as it stands with that act's own words (never \"not waiting\"); refused for a live copy, said in place; never drawn for an automated account; Don't code it's own read draws it in the card's place",
-    "D822: after a route the room is kept from the one control the route was pressed on - its point - never every control of the list that stood; none when no pointer press made the route (a key, Back, a script)",
+    "D822, restated for the lead's D827 (D): after a route the room is kept from the one control the route was pressed on - its point, with 12 px around it, so a slow double tap's second tap a finger's width off meets nothing that fills or sends - never every control of the list that stood; none when no pointer press made the route (a key, Back, a script)",
     "D820 Q2 (7): the documents list's state filter offers Left out beside Need your date",
+    # repair 18 (the lead's D827: Code it's words never written by the box's change, an assistive activation recorded as
+    # one, the duplicate's link)
+    "D827 (A), R18-REC-1: Code it's words are never written by the box's change (its blur, an Enter in it) - only by the person's input, a chip, a page draw or D817 (E)'s own relabel: local midnight passed with the box focused, the box then left, and Code it still names no date",
+    "D827 (A), R18-REC-1 (B3 by every path): at local midnight - Etc/GMT+8 and Etc/GMT-13 - a press whose Code it named no date when it was activated sends nothing: a screen reader's activation (the focus moved first, then its pointer events), one on a Code it already focused, a mouse, a touch, a pen, Tab then Enter - Code it names the date, D817 (E)'s words, the focus in the box; the next press of the same kind sends it, recorded as it was pressed",
+    "D827 (B), R18-REC-2: an assistive activation is recorded as one - a click whose press began with no pointerdown before the focus moved to the control, or whose mousedown carries detail 0, is recorded event 'click' with no pointer, on Code it, Don't code it, Read again and Bring it back; a real mouse, touch and pen keep their records - a screen reader's focus or a Tab before a real mouse press included",
+    "D827 (E), R18-PAGEMERGE-3 (b): a bring-back refused for a live copy of its file says the server's words and links that document - never naming it by a title this page wears too",
 )
 
 
@@ -343,11 +349,13 @@ class ScriptRuleTests(SimpleTestCase):
         script = source(SCRIPT)
         self.assertIsNone(re.search(r'\son[a-z]+="|\sstyle="|\saction="|formaction|\starget="|javascript:|<script|<iframe'
                                     r'|<object|<embed|<link|<meta', script, re.IGNORECASE))
-        # every address it draws: a document of this practice - each one made by docHref, from a UUID
+        # every address it draws: a document of this practice - each one made by docHref, from a UUID (the duplicate's
+        # link too, its address made by docHref from the answer's id: the lead's D827 (E), R18-PAGEMERGE-3 (b))
         self.assertEqual({found for found in re.findall(r'href="([^"$]*)', script) if found}, set())
-        self.assertEqual(re.findall(r'href="\$\{([^}]*)\}', script), ['escapeHtml(target)', 'href'])  # (and controlKey's selector)
+        self.assertEqual(re.findall(r'href="\$\{([^}]*)\}', script), ['escapeHtml(target)', 'href', 'escapeHtml(result.copy)'])  # (and controlKey's selector)
         self.assertEqual(script.count("const docHref = id => (UUID.test(text(id)) ? `#doc/${encodeURIComponent(id)}` : '');"), 1)
         self.assertEqual(len(re.findall(r'const target = docHref\(', script)), 2)
+        self.assertEqual(script.count("copy: item.reason === 'duplicate' ? docHref(item.document) : ''"), 1)
 
     def test_every_class_is_the_files_own_or_one_of_the_shared_looks_few(self):
         drawn = {name for found in re.findall(r'class="([^"$]*)', source(SCRIPT)) for name in found.split()}

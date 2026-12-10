@@ -3,8 +3,10 @@ tests/frontend/d820_browser.cjs on the real page (the dev preview server's shell
 each document answered as this server serves it - its states made here by the real date stage with DateCoder fakes and
 by this server's own acts - and judged here:
   Q1 (2) MIDPRESS-1, B3: the person's tomorrow typed (America/New_York), local midnight passing with the box focused, a
-      press by the mouse or a touch sends nothing - Code it names the date, D817 (E)'s words, the focus in the box - and
-      the next press sends it, taken by this server; the control: Tab then Enter sends on its first press;
+      press by the mouse, a touch or Tab then Enter sends nothing - Code it names the date, D817 (E)'s words, the focus in
+      the box - and the next press sends it, taken by this server (restated for the lead's D827 (A), repair 18: the box's
+      change no longer names the date at the Tab, so Enter meets D817 (E) as the others do); the control: a key press
+      whose words were written before its keydown - the zone's today typed, Tab then Enter - sends on its first press;
      (2) MIDPRESS-2, B1: under translators that ignore translate="no" (in place, a stale cache or fresh; 0, 300, 1500 ms),
       the date retyped or its day digits changed, pressed by the mouse with the box focused (pointer-events none inside
       Code it): the click always arrives, and either nothing is sent or the date sent is the only date Code it showed at
@@ -22,9 +24,12 @@ by this server's own acts - and judged here:
       and Read again with no translator and with one that ignores the marker, taken, their rows holding no date nor words;
      (2) MIDPRESS-3, C4: MIDPRESS-1's midnight under a translator that ignores the marker - its element inside Code it -
       pressed by the mouse and a touch: the press meets Code it, never the translator's element (pointer-events none), so
-      the click arrives and the void press is said, nothing sent; the next press, Code it's words the translator's, says
-      the translation sentence and sends nothing (MB2 survived without it: the module's other groups never had the page
-      write Code it's words under a press while a translator's element stood inside it);
+      the click arrives, nothing sent - and it says the translation sentence (restated for D827 (A): the page writes no
+      words of Code it at the press any more, so the translator's words stand there and say so), as does the next press
+      (MB2 survived without pointer-events none before this group: the press met the translator's FONT);
+     (E) LOSTMOVE, R18-PAGEMERGE-1 (repair 18): Download original moves at most once - a German translator that ignores the
+      marker over the status place too, 300 ms late, a touch press at 320x740, 360x740, 390x844 with minimum fonts 0 and
+      24: it moves at the press (the room given) and never again as the translator's words land; an English control;
   Q2 (1) PLACEMENT, BRK-7: every width 320-1440 px, minimum fonts 0, 16, 18, every card shape (unsure with chips, no date,
       held, busy, stopped, closed): a slow double tap on Don't code it sends the leave-out alone; Bring it back stands below
       the room, never within 16 px of where a control of another kind stood; a slow double tap on Bring it back sends it
@@ -72,7 +77,7 @@ NOT_LEFT_OUT = 'This document is not left out any more, so it was not brought ba
 SHAPES = ['unsure', 'no_date', 'held', 'busy', 'stopped', 'closed']
 WIDTHS = list(range(320, 1441, 20))
 FONTS = [0, 16, 18]
-FRESH = 3 + 12 + 8 + 3 + 6 + 12 + 5 + 2 + 2  # midpress1, midpress2, visible, boxfixed, causes, clip, locales, cardacts' skips, midpress3
+FRESH = 4 + 12 + 8 + 3 + 6 + 12 + 5 + 2 + 2  # midpress1, midpress2, visible, boxfixed, causes, clip, locales, cardacts' skips, midpress3
 PRESS = {'drawn': 1, 'entered': None, 'since_redraw_ms': None, 'since_fill_ms': None, 'event': 'pointerup',
          'pointer': 'mouse', 'repeat': False, 'text': ''}
 
@@ -169,8 +174,10 @@ class D820BrowserTests(r.CustomerCase, TestCase):
         # 23:58:30 there is 04:58:30 UTC the next day (EST, UTC-5)
         before = (datetime.combine(day, datetime.min.time()) + timedelta(hours=23 + 5, minutes=58, seconds=30)).replace(tzinfo=dt_timezone.utc)
         typed = day + timedelta(days=1)
-        return [{'press': press, 'before': int(before.timestamp() * 1000), 'after': int((before + timedelta(seconds=120)).timestamp() * 1000),
+        runs = [{'press': press, 'before': int(before.timestamp() * 1000), 'after': int((before + timedelta(seconds=120)).timestamp() * 1000),
                  'typed': typed.strftime('%m/%d/%Y'), 'iso': typed.isoformat()} for press in ('mouse', 'touch', 'keys')]
+        # D827 (A)'s control: the zone's today typed (its words written at the typing), Tab then Enter
+        return runs + [{**runs[2], 'press': 'keystoday', 'typed': day.strftime('%m/%d/%Y'), 'iso': day.isoformat()}]
 
     def documents(self):
         unsure = [self.get(self.waiting('unsure', f'Reference F{n}.')) for n in range(FRESH)]
@@ -201,11 +208,15 @@ class D820BrowserTests(r.CustomerCase, TestCase):
             os.unlink(data.name)
         lines = done.stdout.splitlines()
         self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
+        # the driver's run can outlast a member's idle limit (SESSION_IDLE_MEMBER_SECONDS, 15 minutes: its groups took 14 to
+        # 16 under load, and every check below was then answered 401 'idle') - so the server's checks sign in again, as the
+        # person would; what they judge is the page's own sends, never the session
+        self.client = self.client_for(self.reviewer)
         groups = {}
         for item in (json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')):
             groups.setdefault(item['group'], []).append(item)
         self.assertEqual(sorted(groups), sorted(['midpress1', 'midpress2', 'visible', 'boxfixed', 'causes', 'clip', 'locales',
-                                                 'cardacts', 'midpress3', 'keys', 'tabs', 'placement']), 'a group of the driver\'s is missing')
+                                                 'cardacts', 'midpress3', 'lostmove', 'keys', 'tabs', 'placement']), 'a group of the driver\'s is missing')
 
         def taken(item, what):
             answer = self.post(item)
@@ -213,16 +224,17 @@ class D820BrowserTests(r.CustomerCase, TestCase):
             self.assertEqual(models.Encounter.objects.get(pk=item['id']).user_values['service_date'], item['service_date'])
 
         # --- Q1 (2) MIDPRESS-1 -------------------------------------------------------------------------------------
-        self.assertEqual(sorted(item['press'] for item in groups['midpress1']), ['keys', 'mouse', 'touch'])
+        self.assertEqual(sorted(item['press'] for item in groups['midpress1']), ['keys', 'keystoday', 'mouse', 'touch'])
         for item in groups['midpress1']:
             with self.subTest(group='midpress1', press=item['press']):
                 self.assertEqual(item['errors'], [])
-                self.assertEqual(item['label'], 'Code it', f'control: the person\'s tomorrow named before midnight: {item}')
-                if item['press'] == 'keys':
+                if item['press'] == 'keystoday':  # the control: its words written at the typing, before the keydown
+                    self.assertEqual(item['label'], named(item['iso']), f'control: today not named: {item}')
                     self.assertEqual([sent['service_date'] for sent in item['first']], [item['iso']],
                                      f'control: Tab then Enter did not send on its first press: {item}')
-                    taken(item['first'][0], 'midpress1 keys')
+                    taken(item['first'][0], 'midpress1 keystoday')
                     continue
+                self.assertEqual(item['label'], 'Code it', f'control: the person\'s tomorrow named before midnight: {item}')
                 self.assertEqual(item['first'], [], f'B3: the press sent a date Code it did not name when it began: {item}')
                 self.assertGreaterEqual(item['clicks'], 1, 'the click never arrived on Code it')
                 self.assertEqual((item['named'], item['said'], item['focus']), (named(item['iso']), stale(item['iso']), 'needDate'), item)
@@ -238,8 +250,7 @@ class D820BrowserTests(r.CustomerCase, TestCase):
                 self.assertEqual(item['downOn'], ['needCode'], f'the press met the translator\'s element, not Code it: {item}')
                 self.assertGreaterEqual(item['clicks'], 1, f'C4: the press was swallowed unsaid: {item}')
                 self.assertEqual(item['first'], [], f'B3: the press sent a date Code it did not name when it began: {item}')
-                self.assertIn(item['said'], (stale(item['iso']), f'[es] {stale(item["iso"])}'), item)
-                self.assertEqual(item['focus'], 'needDate', item)
+                self.assertIn(item['said'], (LOST, f'[es] {LOST}'), item)  # restated for D827 (A): no words written at the press
                 self.assertEqual(item['next'], [], f'a send while Code it\'s words were the translator\'s: {item}')
                 self.assertIn(item['saidNext'], (LOST, f'[es] {LOST}'), item)
 
@@ -290,7 +301,23 @@ class D820BrowserTests(r.CustomerCase, TestCase):
                 else:  # (the simulated translator translates the sentence too - it is the person's to read)
                     self.assertIn(item['said'], (LOST, f'[es] {LOST}'), item)
                     self.assertTrue(item['room']['lost'], item)
-                    self.assertLessEqual(item['room']['height'], item['room']['given'] + 0.5, f'the translation sentence does not fit its room: {item}')
+                    # restated for D827 (E): the room fixed at the press - the page's own sentence never scrolls in it
+                    self.assertLessEqual(item['room']['english'], item['room']['client'] + 1, f'the translation sentence does not fit its room: {item}')
+
+        # --- (E) LOSTMOVE, R18-PAGEMERGE-1 (repair 18): Download original moves at most once ---------------------------
+        self.assertEqual(len(groups['lostmove']), 7)
+        for item in groups['lostmove']:
+            with self.subTest(group='lostmove', size=item['size'], font=item['font'], lang=item['lang']):
+                self.assertEqual(item['errors'], [])
+                self.assertEqual(item['sent'], 0, f'a send under a translator that ignores the marker: {item}')
+                self.assertTrue(item['status']['lost'], f'the translation sentence not said: {item}')
+                self.assertIsNotNone(item['moves'], f'no Download original below the card: {item}')
+                self.assertGreater(item['moves'][0], 0, f'control: the room was not given at the press: {item}')
+                self.assertAlmostEqual(item['moves'][1], 0, delta=0.5, msg=f'Download original moved again as the translator\'s words landed: {item}')
+                if item['lang'] != 'en':
+                    self.assertTrue(item['status']['translated'], f'control: the translator left the status place alone: {item}')
+        self.assertTrue(any(item['status']['scroll'] > item['status']['client'] + 1 for item in groups['lostmove']),
+                        'control: no translated sentence outgrew its room - the group is vacuous')
 
         # --- Q1 (5) CLIP, LOCALES, CARD-ACTS ----------------------------------------------------------------------
         self.assertEqual(len(groups['clip']), 12)
