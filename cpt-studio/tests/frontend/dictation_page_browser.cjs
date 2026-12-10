@@ -391,13 +391,16 @@ const scenarios = {
       rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
     })));
     const pieces = await tab.$$eval('#noteLines .line-text', spans => spans.map(span => span.textContent));
+    // lane B's B6c (D833 (B-4)): each table's dictation beside it, as drawn - its lines' words, each row's marked
+    const dictation = await tab.$$eval('#noteLines .table-dictation', views => views.map(view => [...view.querySelectorAll('.dictation-line')]
+      .map(line => line.textContent)));
     await tab.click('#signButton');
     await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
     const sent = tab.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/sign'));
     await tab.click('[data-action="sign-go"]');
     const body = (await sent).postData();
     await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
-    return { tables, pieces, body, signed: await tab.$eval('#signedTitle', title => title.innerText), posts: postsSeen(log) };
+    return { tables, pieces, dictation, body, signed: await tab.$eval('#signedTitle', title => title.innerText), posts: postsSeen(log) };
   },
 
   // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4; the lead's D777): the list's label of a dictation waiting at "Choose the

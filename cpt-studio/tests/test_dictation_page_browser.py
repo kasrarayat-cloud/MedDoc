@@ -533,6 +533,11 @@ class PageBrowserTests(walk.DictationWalkTests):
              'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]}])
         rows = [line['text'] for line in review['lines'] if line['kind'] == 'row']
         self.assertFalse(set(rows) & set(result['pieces']), 'no row line is drawn as one string')
+        # lane B's B6c (the lead's D833 (B-4)): beside each table, his dictation with each row's words marked
+        self.assertEqual(result['dictation'], [
+            ['Row 1 Great saphenous vein at the junction six millimeters with reflux of two seconds.',
+             'Row 2 Mid thigh five millimeters no reflux.'],
+            ['Row 1 Perforator at the mid calf three millimeters with reflux.']])
         # N12: its Sign carries the digest of the text it read back from that drawing, which is the server's text
         self.assertEqual(json.loads(result['body']), {'shown_sha256': review['shown_sha256']})
         self.assertTrue(result['signed'].startswith('Signed'), result)

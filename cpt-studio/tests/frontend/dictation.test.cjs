@@ -6386,13 +6386,13 @@ test('D800 (1): a self-correction\'s or a repetition\'s entry draws Keep both an
 test('D833 (B): no check reads a table\'s rows, so the check\'s sentences are every note\'s - a table note\'s too, never naming its rows (D784\'s words went with the row check)', async () => {
   assert.equal(D.checkWords, undefined, 'no table wording to choose');
   assert.equal(D.CHECK_ROWS, undefined);
-  const checking = resolvedTable(TABLE_REVIEW());
+  const checking = withColumns(resolvedTable(TABLE_REVIEW()));  // its table sections as lane N gives them
   checking.line_check = { state: 'checking', lines: 1, checked: 0 };
   const { screen } = await drawnTable(checking);
   assert.ok(screen.main.innerHTML.includes(`<p class="checking" id="lineCheck" role="status">${D.CHECKING_TEXT}</p>`), screen.main.innerHTML);
   assert.ok(!/table rows|each row and line/.test(screen.main.innerHTML));
   D.endAll('test');
-  const needed = resolvedTable(TABLE_REVIEW());
+  const needed = withColumns(resolvedTable(TABLE_REVIEW()));
   needed.line_check = { state: 'needed', lines: 1, checked: 0 };
   const drawn = await drawnTable(needed);
   assert.ok(drawn.screen.main.innerHTML.includes(`<p class="note" id="lineCheck">${D.CHECK_NOTE_TEXT}</p>`), drawn.screen.main.innerHTML);
@@ -6959,6 +6959,85 @@ test('D828 (5): a table note whose labels could not be read says so in the Sign 
   assert.equal(D.signBoxText(review), `${plain} ${LABELS_UNREAD}`);
   assert.ok(D.beforeSignView(review, D.openCount(review)).includes(`<p class="starts-unread">${LABELS_UNREAD}</p>`));
   assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true });
+});
+
+// --- the lead's D833 (lane B's B6c): a table's rows checked by eye against the dictation drawn beside it ---------------
+// TABLE_REVIEW as lane N's review carries it: each table section's items, each cell a sentence whose `positions` are the
+// dictated words it prints, and the transcript lines the rows print from (S3, S4 the superficial rows, S5 the section's
+// sentence, S6 the perforator row, whose 'with reflux.' the writer left out). Made-up words only.
+function byEyeReview() {
+  const review = withColumns(resolvedTable(TABLE_REVIEW()));
+  const words = (label, start, text) => ({ label, words: text.split(' ').map((word, at) => reviewWord(start + at, word)) });
+  review.transcript = [
+    words('S3', 26, 'Great saphenous vein at the junction six millimeters with reflux of two seconds.'),
+    words('S4', 39, 'Mid thigh five millimeters no reflux.'),
+    words('S5', 45, 'The small saphenous vein is not dilated.'),
+    words('S6', 52, 'Perforator at the mid calf three millimeters with reflux.'),
+  ];
+  const cell = (id, from, to) => ({ id, positions: Array.from({ length: to - from }, (_, at) => from + at) });
+  const items = {
+    superficial: [{ id: 'i3', sentences: [cell('s3', 26, 32), cell('s4', 32, 34), cell('s5', 34, 39)] },
+      { id: 'i4', sentences: [cell('s6', 39, 41), cell('s7', 41, 43), cell('s8', 43, 45)] },
+      { id: 'i5', sentences: [cell('s9', 45, 52)] }],
+    perforators: [{ id: 'i7', sentences: [cell('s11', 52, 57), cell('s12', 57, 59)] }],
+  };
+  review.sections = review.sections.map(section => ({ ...section, starts_unread: '', items: items[section.key] }));
+  return review;
+}
+const ROW_MARK = (row, words) => `<mark class="row-words"><span class="row-tag">Row ${row}</span> ${words}</mark>`;
+
+test('D833 (B-4): beside each table, the lines of his dictation its rows print, each row\'s words marked with its row number - from the cells\' own located words; plain words between', () => {
+  const review = byEyeReview();
+  const lines = D.noteLines(review);
+  const superficial = lines.findIndex(line => line.kind === 'row');
+  assert.equal(D.tableDictationView(review, lines, superficial, superficial + 2),
+    `<div class="table-dictation"><p class="table-dictation-title">${D.escapeHtml(D.TABLE_DICTATION_TEXT)}</p>`
+    + `<p class="dictation-line">${ROW_MARK(1, 'Great saphenous vein at the junction six millimeters with reflux of two seconds.')}</p>`
+    + `<p class="dictation-line">${ROW_MARK(2, 'Mid thigh five millimeters no reflux.')}</p></div>`);
+  const perforator = lines.findIndex(line => line.kind === 'row' && line.section === 'perforators');
+  assert.equal(D.tableDictationView(review, lines, perforator, perforator + 1),
+    `<div class="table-dictation"><p class="table-dictation-title">${D.escapeHtml(D.TABLE_DICTATION_TEXT)}</p>`
+    + `<p class="dictation-line">${ROW_MARK(1, 'Perforator at the mid calf three millimeters')} with reflux.</p></div>`,
+    'the words its row leaves out drawn plain, in their place');
+  assert.equal(D.TABLE_DICTATION_TEXT, 'Your dictation for this table, each row\'s words marked with its row number:');
+});
+
+test('D833 (B-4): a return the writer put in its row is marked with that row where it was said - every line from the table\'s first to its last drawn, the ones between plain; a row of his typed words marks nothing; every word escaped', () => {
+  const review = byEyeReview();
+  const superficial = review.sections.find(section => section.key === 'superficial');
+  superficial.items[0].sentences[2].positions = [55, 56, 57, 58];  // row 1's reflux cell: words said in S6
+  review.transcript[3].words[0].text = '<b>Perforator';
+  const lines = D.noteLines(review);
+  const start = lines.findIndex(line => line.kind === 'row');
+  const html = D.tableDictationView(review, lines, start, start + 2);
+  assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(1, 'Great saphenous vein at the junction six millimeters')} with reflux of two seconds.</p>`), html);
+  assert.ok(html.includes('<p class="dictation-line">The small saphenous vein is not dilated.</p>'), 'a line between: plain');
+  assert.ok(html.includes(`<p class="dictation-line">&lt;b&gt;Perforator at the ${ROW_MARK(1, 'mid calf three millimeters')} with reflux.</p>`), html);
+  for (const item of superficial.items) for (const sentence of item.sentences) sentence.positions = [];
+  assert.equal(D.tableDictationView(review, lines, start, start + 2), '', 'nothing he dictated prints: nothing drawn');
+});
+
+test('D833 (B-4): the page draws it right after its table and before its Add a row, outside every piece the page reads back - the drawn note is the note, and Sign signs it', async () => {
+  const review = byEyeReview();
+  const { screen } = await drawnTable(review);
+  const html = screen.main.innerHTML;
+  const table = html.indexOf('<table class="note-table">');
+  const view = html.indexOf('<div class="table-dictation">', table);
+  const add = html.indexOf('<p class="table-add">', table);
+  assert.ok(table >= 0 && view > html.indexOf('</table>', table) && view < add, html);
+  assert.equal(screen.find('#noteLines .table-dictation').length, 2, 'one beside each table');
+  assert.equal(screen.find('#noteLines .table-dictation .line-text').length, 0, 'none of it is a piece of the note');
+  assert.equal(D.drawnNote(review), review.shown_text);
+  D.endAll('test');
+});
+
+test('D833 (B-4): reachable by a keyboard and a screen reader as drawn - text and marks only, each mark opening with its row\'s number as words; nothing to hover, no link, no focus trap', () => {
+  const review = byEyeReview();
+  const lines = D.noteLines(review);
+  const start = lines.findIndex(line => line.kind === 'row');
+  const html = D.tableDictationView(review, lines, start, start + 2);
+  assert.ok(!/<(a|button|input|select|textarea)\b|tabindex|title=|onmouse|aria-hidden|role=/.test(html), html);
+  for (const mark of html.match(/<mark[^>]*>.*?<\/mark>/g)) assert.match(mark, /^<mark class="row-words"><span class="row-tag">Row \d+<\/span> /);
 });
 
 test('R5-ACTS-3: the grid\'s Delete held while its row item asks is said held to a screen reader too - aria-disabled, described by its held words; an unheld Delete is plain', async () => {

@@ -94,6 +94,10 @@ const CHECK_ENDED_TEXT = 'The lines you chose were not checked against the note 
 // Lane B's B6c (the lead's D833 (B)): no check reads a table's rows - the doctor checks them by eye against his
 // dictation, drawn beside each table - so the check's sentences above are every note's, a table note's too (D784's row
 // wording went with the row check it named)
+// D833 (B-4): beside each table, the lines of his dictation its rows print words of, each row's words marked with the
+// row's number (lane N's own located words: each cell is a sentence of the review's sections, its `positions` the
+// dictated words it prints)
+const TABLE_DICTATION_TEXT = 'Your dictation for this table, each row\'s words marked with its row number:';
 const CHOSEN_TEXT = 'Your one-click line';
 // SIGN3-1: a note whose Sign is answering is drawn read only wherever it is opened, and an act on it says why
 const SIGNING_TEXT = 'This note is being signed. Wait for the signature to finish.';
@@ -2058,6 +2062,41 @@ function tableView(lines, start, end, review, editing) {
   return `<table class="note-table"><thead><tr>${head.join('')}<td></td></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
+// D833 (B-4): beside a table - lines[start] to lines[end - 1] - the lines of his dictation from the first its rows print a
+// word of to the last, each run of a row's words marked with the row's number (row 1 its table's first row, as the
+// grid draws them); plain text and marks only, nothing to press, nothing shown on hover, so a keyboard and a screen
+// reader meet it as it is drawn; none for a table whose rows print no dictated word (his typed rows)
+function tableDictationView(review, lines, start, end) {
+  const section = items(review?.sections).find(each => each.key === lines[start].section);
+  const rowOf = new Map();
+  for (let index = start; index < end; index += 1) {
+    const item = items(section?.items).find(each => each.id === lines[index].item);
+    for (const sentence of items(item?.sentences)) {
+      const positions = Array.isArray(sentence.positions) ? sentence.positions : [];
+      for (const at of positions) if (Number.isSafeInteger(at)) rowOf.set(at, index - start + 1);
+    }
+  }
+  const words = transcriptWords(review);
+  const touched = [...rowOf.keys()].filter(at => words.has(at)).map(at => words.get(at).segment);
+  if (!touched.length) return '';
+  const first = Math.min(...touched);
+  const last = Math.max(...touched);
+  const drawn = [];
+  items(review?.transcript).forEach((segment, at) => {
+    if (at < first || at > last) return;
+    const runs = [];
+    for (const word of items(segment.words)) {
+      if (typeof word.text !== 'string') continue;
+      const row = rowOf.get(word.position) || 0;
+      if (runs.length && runs[runs.length - 1].row === row) runs[runs.length - 1].words.push(word.text);
+      else runs.push({ row, words: [word.text] });
+    }
+    drawn.push(`<p class="dictation-line">${runs.map(run => (run.row ? `<mark class="row-words"><span class="row-tag">Row ${run.row}</span> `
+      + `${escapeHtml(run.words.join(' '))}</mark>` : escapeHtml(run.words.join(' ')))).join(' ')}</p>`);
+  });
+  return `<div class="table-dictation"><p class="table-dictation-title">${escapeHtml(TABLE_DICTATION_TEXT)}</p>${drawn.join('')}</div>`;
+}
+
 // D796 (1), the lead's: "Add a row" - a table of the note offers a row of his own typed words at its end (lane N's
 // add_row; the row check then reads it; nothing dictated moves): the table sections lane N names with their columns
 const ROW_EMPTY_TEXT = 'Type the words of at least one cell of the row.';
@@ -2096,7 +2135,7 @@ function noteLinesView(review, editing) {
     }
     let end = at + 1;
     while (end < lines.length && sameTable(lines[end - 1], lines[end])) end += 1;
-    html += tableView(lines, at, end, review, editing);
+    html += tableView(lines, at, end, review, editing) + tableDictationView(review, lines, at, end);
     const section = tables.find(each => each.key === lines[at].section && !offered.has(each.key));
     if (section) {
       offered.add(section.key);
@@ -4301,6 +4340,8 @@ if (typeof module === 'object' && module.exports) {
     rowText, drawnLines, tableView, noteLinesView, cellPlace, lineSentences, rowHeld,
     // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4): Auto on the page
     AUTO, STATE_LABELS, typeChosen, typeView, chooseView, chooseType,
+    // lane B's B6c (the lead's D833 (B)): the dictation beside each table, its rows' words marked
+    TABLE_DICTATION_TEXT, tableDictationView,
     // D796 (1): Add a row
     ROW_EMPTY_TEXT, tableSections, addRowView,
     // B4: a correction's first version, the row an entry sits in (D805 (d)), the note's acts busy while one is out

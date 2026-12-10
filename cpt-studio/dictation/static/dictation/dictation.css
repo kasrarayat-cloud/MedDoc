@@ -135,3 +135,8 @@ dialog.dialog{width:min(560px,calc(100% - 32px));max-height:calc(100vh - 32px);o
 .part-row-text{font-family:inherit;font-weight:600}
 .item .marked{color:#9a3412;margin-right:.35em}
 .entry-in-item{margin:.2rem 0;color:#475569}
+/* lane B's B6c (D833 (B-4)): beside each table, his dictation with each row's words marked with its number */
+.table-dictation{margin:4px 0 12px;padding:6px 12px;border-left:3px solid var(--edge);background:var(--soft)}
+.table-dictation p{margin:.25rem 0}
+mark.row-words{background:var(--info-bg);color:var(--info-ink);padding:0 .15em;border-radius:2px}
+.row-tag{font-weight:600;font-size:.75rem}
