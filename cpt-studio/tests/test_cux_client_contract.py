@@ -27,15 +27,20 @@ in one commit, the copy list git grep -l of release 4's value at its merge with 
 VERSION_COPIES and this module. A page of release 4 left open across its install is told to reload, a page of it left
 open across a switch-back to release 4 is told to reload rather than shown release 4's refusal of an Excel file, and
 release 4's build joins the builds named nowhere but here. The bulk upload (REFUTE-9's R9S-2, the lead's D637) makes it
-customer-2026-12-04, every copy in one commit (git grep -l of release 4's value: the 21 files of VERSION_COPIES and this
+the build of 2026-12-04, every copy in one commit (git grep -l of release 4's value: the 21 files of VERSION_COPIES and this
 module): it changes the contract - a batch's file names its batch and practice, GET /api/bulk and POST /api/bulk/dates
 answer the page - and its page had named release 4's own build, so after a switch-back a release-4 server took each file
 of a batch as a one-file upload, coded at once with no date read (tests/test_bulk_contract.py). The merge of main's
 release 4.2 (a9ccfd92, which kept customer-2026-12-03 through releases 4.1 and 4.2) into the bulk upload keeps
-customer-2026-12-04, every copy in the merge commit - the copy list git grep -l of release 4.2's value in the merged
+the build of 2026-12-04, every copy in the merge commit - the copy list git grep -l of release 4.2's value in the merged
 tree: the 22 files of VERSION_COPIES (Dictation Studio's page script among them) and this module - so a page of release
 4.2 left open across the bulk upload's install is told to reload, a page of the bulk upload left open across a
-switch-back to release 4.2 meets its 409, and release 4.2's build joins the builds named nowhere but here."""
+switch-back to release 4.2 meets its 409, and release 4.2's build joins the builds named nowhere but here. Repair 17b
+of the bulk upload (the lead's D820 Q2 (8): a new act, Bring it back, and a new key of date_read, turns) makes it
+customer-2026-12-10, every copy in one change - the copy list git grep -l of the build of 2026-12-04 in the tree: the
+22 files of VERSION_COPIES and this module. That build was never installed (the bulk upload's draft PR), so the
+build a switch-back returns to stays release 4.2's (RELEASE_1_BUILD, BUILDS_BEFORE's last), and the build of
+2026-12-04 joins the builds named nowhere but here (BULK_FIRST_BUILD)."""
 from __future__ import annotations
 
 import importlib.util
@@ -59,7 +64,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # the bulk upload merged with release 4.2 (REFUTE-9's R9S-2, the lead's D637; release 4.2's was the release after
 # release 4's, D544: the Excel download, EXCEL-SPEC D-X-20; release 4's was lane S0's build date, release 3's
 # FEATURES-SPEC section 7 and R3-1, D-X-43): the build every copy names
-CURRENT_BUILD = 'customer-2026-12-04'
+CURRENT_BUILD = 'customer-2026-12-10'
+# the bulk upload's first build (REFUTE-9's R9S-2, the lead's D637), named by every copy until repair 17b moved it (the
+# lead's D820 Q2 (8)): never installed, named nowhere but here now
+BULK_FIRST_BUILD = 'customer-2026-12-04'
 # The build before this one: release 4.2's (the release after release 4's, kept by 4.1 and 4.2), the installed build,
 # what a page left open across the bulk upload's install sends, and the build a switch-back from it returns to
 # (tests/test_bulk_contract.py). The name is release 2's, when the build before was release 1's, and is kept so that
@@ -71,8 +79,9 @@ CURRENT_BUILD = 'customer-2026-12-04'
 RELEASE_1_BUILD = 'customer-2026-12-03'
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
 # release 2's, release 3's, release 4's and release 4.2's, the build before this one
+# (the bulk upload's first build, never installed, before release 4.2's: the build a switch-back returns to stays last)
 BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', 'customer-2026-11-30',
-                 RELEASE_1_BUILD)
+                 BULK_FIRST_BUILD, RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'

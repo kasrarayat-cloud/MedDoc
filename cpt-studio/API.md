@@ -1,6 +1,6 @@
 # CPT Studio customer API
 
-Client contract `customer-2026-12-04` (`studio/client_contract.py`; the fix passes' line identity, the id of each
+Client contract `customer-2026-12-10` (`studio/client_contract.py`; the fix passes' line identity, the id of each
 decision shown, which an undo names, and the round an export names). Handlers:
 `studio/api.py`; every payload is built by `studio/customer.py` from stored rows on each request.
 `ops/verification/customer-contract.json` lists the keys and `ops/verification/customer-denylist.json` what a customer
@@ -14,7 +14,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ## Conventions
 
 - **Session authentication** (`/login/`). A call without a session answers `401 {"error": "Sign in to continue."}`.
-- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-04` on every API call. A call without it,
+- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-10` on every API call. A call without it,
   or naming another build (a tab left open across an install), answers `409 {"error": "CPT Studio was updated. Reload
   this page to continue.", "error_code": "client_outdated"}` before the view runs. Downloads and the in-page view of the
   original are browser navigations and are outside the contract.
@@ -85,7 +85,8 @@ reload by the client header (below) before any of these is read, so it never rea
   offered, Review again refused `409`. The session's counts, the list's
   state filter and its state sort count such a document among those with no round (`earlier`); the documents list's
   filter also takes `needs_date` alone ("Need your date": the lead's D630 - each such document is given its date on
-  its own page).
+  its own page) and `left_out` alone ("Left out": the lead's D820 Q2 (7) - each such document brought back on its own
+  page, its page the same statements as the list's other filters).
 - `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `answering` (release 3:
   the codes and the second check are in, and the coding review looks for the answers to its questions in the
   document), `done`, `failed`, `stopped`, `earlier`.
@@ -322,7 +323,9 @@ has its turn within ceil(P / 4) ticks of P such practices (REFUTE-15's R15S-1, R
 uploader's history - which of their batches run is read from the work queued, and the rule of a batch that may still
 be sent only once they sent a file within those 15 minutes (REFUTE-16's R16S-1) - unless the document was stopped: it then waits
 `stopped` - R5-READS-4), whether a read of it sent with no
-outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), the
+outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), how many
+times a person left it out or brought it back (`turns`, 0 for none: each act a new drawing, so a card or a left-out page
+drawn before either is refused `changed` - the lead's D820 (3)), the
 referee's pick (or the date both reads gave, both their guards
 passed, `b` not naming it another event's) to pick with one click (`suggested`, with its words and `why`: the card's first
 date to pick, never filled in for the person - the lead's D799), and the
@@ -336,8 +339,20 @@ Stop, an expired queue) is first moved to `needs_date`.
 
 ### `POST /api/bulk/dates` (owner or reviewer, a person)
 
-An automated account's dates, Leave out and Read again are refused `403` (REFUTE-2's A1: these are the dates the reads
-could not settle); its Stops are taken as any client's (REFUTE-6's R6-READS-4).
+An automated account's dates, Leave out, Read again and Bring it back are refused `403` (REFUTE-2's A1: these are the
+dates the reads could not settle); its Stops are taken as any client's (REFUTE-6's R6-READS-4).
+`{"id", "bring_back": true, "press", "seen"}` - the lead's D820 Q2, its `press` and `seen` required (`400` without either,
+or with another key): a left-out document of an open practice brought back - waiting for its date again, its card
+reopened empty, the readings' dates offered again, never filled - `{"outcome": "brought_back"}`, its row
+`encounter.brought_back` (the press's numbers and `since_left_out_ms`, never a date nor the words; never judged as a
+date's send). A file that was held for a paused reading is brought back stopped (its reason `stopped`, as its Stop leaves
+it), so nothing reads, settles or codes it by itself. It restores billing's hold (billing holds a document whose latest
+`encounter.left_out` / `encounter.brought_back` row is a bring-back): with too little available it is refused with
+billing's own sentence and `billing`, nothing changed. Refused, nothing changed: `{"outcome": "refused", "reason":
+"not_left_out", "error"}` for a document left out no more (its own words, never `not_waiting`); `{"outcome": "refused",
+"reason": "duplicate", "document", "error"}` while a live document of the same bytes exists (one live document a file,
+named); `changed` for a left-out page drawn before a later act; in a closed practice, the closed practice's own
+sentence (no `reason`, as Read again's).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
 "stop": true} | {"batch", "stop": true}]}` (1 to `BULK_FILES_PER_BATCH` - 20 -, each id and batch once; a date, a Leave
 out or a Read again may add `"seen"`: the document's `date_read` as its card was drawn from it - and a date `"chosen"`,
@@ -357,7 +372,9 @@ recorded on their own rows (`encounter.left_out`, `bulk.date_read_again`: its nu
 the words), never judged (the lead's D817 (G): the quiet time's evidence sees every act of the card); a Stop carries
 none. A date sent without `chosen` or `press`, one whose `text` does not name it
 as the card does ("Code it for Nov 14, 2026"), or one whose `entered` is not its `drawn` is refused `{"outcome":
-"refused", "reason": "unchecked", "error"}` - nothing settled, the refusal recorded (`bulk.date_send_refused`: why, the
+"refused", "reason": "unchecked", "error"}` - its error a sentence of each cause's own (`record`, `text`, `draw`), each
+beginning "Nothing was done", none saying what the card showed (the lead's D820 Q1 (4)) - nothing settled, the refusal
+recorded (`bulk.date_send_refused`: why, the
 record's numbers and words, never the date nor the text) and counted on the operator console (Activity, "Date sends
 refused"); a date taken is recorded with its record beside how it was chosen. `seen` is compared with the
 document's own under its row lock, the act is refused `{"outcome": "refused", "reason": "changed", "error"}` when they
@@ -366,7 +383,8 @@ my own attack on repair 10, R10A-2); an act on a document that waits for no date
 date given or it left out elsewhere - is refused `{"outcome": "refused", "reason": "not_waiting", "error"}`, so the
 card's page reads the document again and draws it as it stands, its reading and that reading's Stop with it
 (REFUTE-13's R13-CARD-3) -> `200 {"results": [{"id", "outcome":
-"started" | "left_out" | "reading" | "stopped" | "stopping" | "refused", "reason"?, "error"?, "note"?, "billing"?} |
+"started" | "left_out" | "reading" | "stopped" | "stopping" | "brought_back" | "refused", "reason"?, "error"?, "note"?,
+"billing"?, "document"?} |
 {"batch", "outcome": "refused", "reason": "nothing_to_stop" | "own_work" | "batch_access" | "batch_person", "error"}],
 "workspace"}` - a batch's
 Stop that reached no file is recorded all the same, so its sentence says the batch takes no more files (REFUTE-7's

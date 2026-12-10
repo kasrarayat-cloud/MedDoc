@@ -77,6 +77,14 @@ html:has(.bulk-foot) { scroll-padding-bottom: 16rem; }
 .bulk-chips .chip:hover { border-color: var(--accent, #2f6b4f); }
 .bulk-chips .chip[aria-pressed="true"] { border-color: var(--accent, #2f6b4f); box-shadow: inset 0 0 0 1px var(--accent, #2f6b4f); }
 .bulk-card [data-card="code"] { min-width: min(100%, 11lh); min-height: max(44px, calc(2lh + 2px)); }
+/* D820 (2): nothing inside Code it takes a press - a translator's element there never swallows one unsaid */
+.bulk-card [data-card="code"] * { pointer-events: none; }
+/* D820 (3): the translation sentence's room, given at the press, in lines by the card's width (measured: REPAIR-17b) */
+.bulk-card-status[data-lost] { min-height: 10lh; }
+@container (min-width: 380px) { .bulk-card-status[data-lost] { min-height: 8lh; } }
+@container (min-width: 480px) { .bulk-card-status[data-lost] { min-height: 6lh; } }
+@container (min-width: 560px) { .bulk-card-status[data-lost] { min-height: 5lh; } }
+@container (min-width: 760px) { .bulk-card-status[data-lost] { min-height: 4lh; } }
 .bulk-chips-label { align-self: center; color: var(--muted, #5b665f); font-size: .8125rem; }
 /* D813 (2): the person's own date on a line of its own, its room kept on every card that takes a date - the lines its
    longest words take at the card's width, counted in lines - so nothing moves when it is drawn; (3) the room bulk.js keeps */

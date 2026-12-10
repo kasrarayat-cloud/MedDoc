@@ -23,10 +23,12 @@ every answer one of studio.bulk's or studio.api's own sentences (studio.api.api_
                                     bulk.PRESS_KEYS - a date its record cannot show as chosen on its card, or one sent
                                     without it, is refused 'unchecked': the lead's D813 (4)); a leave out and a read
                                     again may carry the same record of their press, recorded on their rows and never
-                                    judged (the lead's D817 (G))
+                                    judged (the lead's D817 (G)); {id, bring_back: true, press, seen} brings a left-out
+                                    document back, its press and its page's seen required (the lead's D820 Q2)
                                     (bulk.confirm; the person's role read again for each) -> 200 {results: [{id, outcome:
-                                    started | left_out | reading | stopped | refused, error?, billing?}]}; the body's
-                                    shape is refused 400 before anything is read or written.
+                                    started | left_out | reading | stopped | brought_back | refused, error?, billing?,
+                                    reason?, document?}]}; the body's shape is refused 400 before anything is read or
+                                    written.
 """
 from __future__ import annotations
 
@@ -47,7 +49,8 @@ ITEMS_REQUIRED = ('Send items: a list of {"id", "service_date"}, {"id", "leave_o
                   '{"id", "stop": true} or {"batch", "stop": true}; a date, a leave out or a read again may add "seen", '
                   'the date_read its card was drawn from; a date adds "chosen" - typed, own, suggested or reading - and '
                   '"press", the record of the press that sent it: drawn, entered, since_redraw_ms, since_fill_ms, event, '
-                  'pointer, repeat and text; a leave out or a read again may add its "press" too.')
+                  'pointer, repeat and text; a leave out or a read again may add its "press" too; {"id", '
+                  '"bring_back": true, "press", "seen"} brings a left-out document back.')
 FLAGS = ('leave_out', 'read_again', 'stop')  # an item's one act besides a date (REFUTE-3's R3-DATE-2 and Q3-S1)
 CARD_ACTS = ('leave_out', 'read_again')  # ... those a card presses, which may carry the press's record (the lead's D817 (G))
 
@@ -140,7 +143,11 @@ def _items(data) -> list:
             raise ApiError(400, ITEMS_REQUIRED)
         keys = set(item) - {'id', 'seen'}
         acts = keys - {'press'}
-        if len(keys) == 1 and next(iter(keys)) in FLAGS and item[next(iter(keys))] is True:
+        if 'bring_back' in keys:  # a left-out document brought back: its press and its page's seen, both (D820 Q2)
+            if keys != {'bring_back', 'press'} or item['bring_back'] is not True or not drawn or not bulk.press_shape(item['press']):
+                raise ApiError(400, ITEMS_REQUIRED)
+            out.append({'id': ident, 'bring_back': True, 'press': item['press'], **drawn})
+        elif len(keys) == 1 and next(iter(keys)) in FLAGS and item[next(iter(keys))] is True:
             out.append({'id': ident, next(iter(keys)): True, **drawn})
         elif 'press' in keys and len(acts) == 1 and next(iter(acts)) in CARD_ACTS and item[next(iter(acts))] is True \
                 and bulk.press_shape(item['press']):  # Don't code it's or Read again's press, as the card sends it (D817 (G))

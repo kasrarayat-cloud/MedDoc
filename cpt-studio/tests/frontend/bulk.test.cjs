@@ -5096,3 +5096,294 @@ test('D817 (G), R17S-3: Don\'t code it and Read again send the record of their p
     });
   });
 });
+
+// --- repair 17b: the lead's D820 (brief 7's check) and D822 -------------------------------------------------------------
+
+// the card's words for a press whose Code it words are not the page's own (D820 (3)), written out
+const LOST_WORDS = 'Nothing was sent: something changed Code it\'s words - usually page translation - so the date could not be confirmed. Turn translation off for this site, then press Code it again.';
+const BACK_WORDS = 'Bring it back';
+// a left-out document, as GET /api/encounters/<id> serves it to a reviewer (its date_read as it waited, its turns)
+const leftDoc = (read = {}, rest = {}) => served(A, { state: 'left_out', state_label: 'Left out: not coded', read: { turns: 1, ...read },
+  progress: { message: 'This file was left out when its date of service was asked for, so it is not coded.' }, ...rest });
+// a pointer's press of ``el`` as a browser makes it: its pointerdown, what lands between (``between``), its pointerup,
+// its click
+async function pointerPress(made, el, how = 'mouse', between = () => {}) {
+  made.onDown({ type: 'pointerdown', target: el, pointerType: how, clientX: 40, clientY: 40 });
+  between();
+  made.onInput({ type: 'pointerup', target: el, pointerType: how, repeat: false });
+  made.onClick({ target: el, detail: 1 });
+  await pause();
+}
+
+test('D820 (2), B3 and B1: a press whose Code it words were written between its pointerdown or key and its click sends nothing - Code it names the date, D817 (E)\'s words, the focus in the box; the next press sends; a key press whose words were written before its keydown sends at once', async t => {
+  for (const how of ['mouse', 'touch']) {
+    await t.test(`${how}: local midnight passes with the box focused, then a press (B3)`, async () => {
+      const saved = process.env.TZ;
+      process.env.TZ = 'America/New_York';
+      try {
+        const now = { ms: new Date(2026, 10, 13, 23, 58, 30).getTime() };  // 23:58:30 there, Nov 13
+        const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+        const box = view.card().querySelector('#needDate');
+        box.value = '11/14/2026';  // the person's tomorrow, typed: Code it names no date
+        view.page.onChange({ target: box });
+        assert.equal(codeLabel(view.card()), 'Code it', 'control: a future date not named');
+        view.doc.active = box;
+        now.ms += 120000;  // local midnight passed, the box still focused
+        const code = view.card().querySelector('#needCode');
+        // the press takes the focus from the box: its change, between the pointerdown and the click, names the date now
+        await pointerPress(view.page, code, how, () => view.page.onChange({ target: box, type: 'change' }));
+        assert.deepEqual(dateSends(view.reg), [], 'the press sent a date Code it did not name when it began');
+        assert.equal(codeLabel(view.card()), 'Code it for Nov 14, 2026');
+        assert.equal(view.card().querySelector('#needStatus').text, staleWords('Nov 14, 2026'));
+        assert.ok(view.doc.active === box, 'the focus was not put in the box');
+        await pointerPress(view.page, code, how);
+        const [sent] = dateSends(view.reg);
+        assert.deepEqual([sent?.service_date, sent?.press.text, sent?.press.entered === sent?.press.drawn, sent?.press.pointer],
+          ['2026-11-14', 'Code it for Nov 14, 2026', true, how], 'the next press did not send the date Code it names');
+      } finally {
+        if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+      }
+    });
+  }
+  await t.test('a date typed, the box focused, a press whose change writes nothing: sent at once', async () => {
+    const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), { ms: Date.now() });
+    const box = view.card().querySelector('#needDate');
+    box.value = OWN_TYPED;
+    view.page.onChange({ target: box });
+    const code = view.card().querySelector('#needCode');
+    await pointerPress(view.page, code, 'mouse', () => view.page.onChange({ target: box, type: 'change' }));
+    assert.deepEqual(dateSends(view.reg).map(item => item.service_date), [TYPED], 'a press whose words were not written under it sent nothing');
+  });
+  await t.test('control: Tab then Enter - Code it named the date before the keydown - sends on its first press', async () => {
+    const saved = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const now = { ms: new Date(2026, 10, 13, 23, 58, 30).getTime() };
+      const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+      const box = view.card().querySelector('#needDate');
+      box.value = '11/14/2026';
+      view.page.onChange({ target: box });
+      now.ms += 120000;
+      const code = view.card().querySelector('#needCode');
+      view.page.onDown({ type: 'keydown', key: 'Tab', target: box });
+      view.page.onChange({ target: box, type: 'change' });  // the box left: Code it named the date, the person sees it
+      assert.equal(codeLabel(view.card()), 'Code it for Nov 14, 2026', 'control: named at the Tab');
+      view.page.onDown({ type: 'keydown', key: 'Enter', target: code });
+      view.page.onInput({ type: 'keydown', key: 'Enter', target: code, repeat: false });
+      view.page.onClick({ target: code, detail: 0 });
+      await pause();
+      assert.deepEqual(dateSends(view.reg).map(item => [item.service_date, item.press.event]), [['2026-11-14', 'keydown']]);
+    } finally {
+      if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+    }
+  });
+});
+
+test('D820 (3), B5, PAGE-CAUSES: the page tells translation from staleness by its own record - Code it words that are not the page\'s own last-written words send nothing and say so (translation), never written over; the page\'s own words naming another or no date keep D817 (E) exactly - never "reload"', async t => {
+  const sends = () => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } });
+  const typed = () => {
+    const view = clockedView(sends, { ms: Date.now() });
+    const box = view.card().querySelector('#needDate');
+    box.value = OWN_TYPED;
+    view.page.onChange({ target: box });
+    return { view, box, code: view.card().querySelector('#needCode') };
+  };
+  const rewrites = {
+    'a translator\'s words in place (B1: another date)': 'Codifíquelo para el 12 de septiembre de 2026',
+    'a translator\'s words in place (the same date)': 'Codifíquelo para el 14 de noviembre de 2026',
+    'an append-style copy inside Code it (B2)': 'Code it for Nov 14, 2026 / Codifíquelo para el 12 de septiembre de 2026',
+    'case folded': 'CODE IT FOR NOV 14, 2026',
+  };
+  for (const [what, words] of Object.entries(rewrites)) {
+    await t.test(what, async () => {
+      const { view, box, code } = typed();
+      code.textContent = words;  // something rewrote Code it's words
+      await pointerPress(view.page, code, 'mouse', () => view.page.onChange({ target: box, type: 'change' }));
+      assert.deepEqual(dateSends(view.reg), [], `${what}: sent`);
+      assert.equal(view.card().querySelector('#needStatus').text, LOST_WORDS, `${what}: not said as translation`);
+      assert.ok(view.card().querySelector('#needStatus').hasAttribute('data-lost'), 'the sentence takes no room of its own');
+      assert.equal(code.text, words, `${what}: the page wrote over the words it found, under the press`);
+      code.textContent = 'Code it for Nov 14, 2026';  // the translation turned off: the page's own words again
+      await pointerPress(view.page, code);
+      assert.deepEqual(dateSends(view.reg).map(item => item.service_date), [TYPED], 'with its own words back, the next press did not send');
+    });
+  }
+  await t.test('the page\'s own words naming no date: midnight passed with the box left (D817 (E), never "reload")', async () => {
+    const saved = process.env.TZ;
+    process.env.TZ = 'Etc/GMT+8';
+    try {
+      const now = { ms: new Date(2026, 11, 9, 23, 59, 40).getTime() };
+      const view = clockedView(sends, now);
+      const box = view.card().querySelector('#needDate');
+      const day = localOf(now.ms + 86400000);
+      box.value = day.typed;
+      view.page.onChange({ target: box });
+      now.ms += 30000;
+      await pointerPress(view.page, view.card().querySelector('#needCode'));
+      const said = view.card().querySelector('#needStatus').text;
+      assert.equal(said, staleWords(bulk.dayText(day.iso)));
+      assert.doesNotMatch(said, /reload|translation/i);
+    } finally {
+      if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+    }
+  });
+  await t.test('the page\'s own words naming another date: a fill the page did not hear (D817 (E))', async () => {
+    const view = clockedView(sends, { ms: Date.now() });
+    view.card().querySelector('#needDate').value = OWN_TYPED;  // no input event
+    await pointerPress(view.page, view.card().querySelector('#needCode'));
+    assert.deepEqual(dateSends(view.reg), []);
+    assert.equal(view.card().querySelector('#needStatus').text, staleWords('Nov 14, 2026'));
+  });
+  await t.test('static: the words, written out', () => {
+    assert.equal(bulk.LOST_TEXT, LOST_WORDS);
+    assert.match(LOST_WORDS, /^Nothing was sent/);
+  });
+});
+
+test('D820 (2) and (3) (static): nothing inside Code it takes a press (pointer-events none) and the translation sentence has a room of its own in lines; Code it carries the page\'s own record of its words (data-day), translate="no" and notranslate on the whole button, no element of a date of its own', () => {
+  const css = fs.readFileSync(require('node:path').join(__dirname, '..', '..', 'studio', 'static', 'studio', 'bulk.css'), 'utf8');
+  assert.match(css, /\.bulk-card \[data-card="code"\] \* \{ pointer-events: none; \}/);
+  // (each band of card widths its own lines - measured in Chromium at every width 320-1440 px and minimum fonts 0-24 px:
+  // REPAIR-17b.md - the base the narrowest card's)
+  const lost = [...css.matchAll(/(?:@container \(min-width: (\d+)px\) \{ )?\.bulk-card-status\[data-lost\] \{ min-height: (\d+)lh; \}/g)]
+    .map(match => [Number(match[1] || 0), Number(match[2])]);
+  assert.deepEqual(lost, [[0, 10], [380, 8], [480, 6], [560, 5], [760, 4]], 'the translation sentence\'s room in lines');
+  const empty = dom(bulk.cardMarkup(cardDoc(), { keep: 1 })).one('#needCode');
+  assert.deepEqual([empty.attr('data-day'), empty.attr('translate'), empty.text], ['', 'no', 'Code it']);
+  assert.ok(String(empty.attr('class')).split(/\s+/).includes('notranslate'));
+  assert.equal(empty.children.filter(child => typeof child !== 'string').length, 0, 'Code it holds an element of its own');
+  const sending = dom(bulk.cardMarkup(cardDoc(), { keep: 1, busy: true, sent: '2026-11-14' })).one('#needCode');
+  assert.deepEqual([sending.attr('data-day'), sending.text], ['2026-11-14', 'Code it for Nov 14, 2026']);
+});
+
+test('D820 Q2 (1) (static): a left-out document\'s own page draws Bring it back in the card\'s place, below the room, for a person who reviews in its open practice - never for a viewer, a closed practice, or a document of another state', () => {
+  const html = bulk.backMarkup(leftDoc(), { keep: 1, draw: 3 });
+  const card = dom(html).one('[data-date-card]');
+  assert.ok(card, 'no Bring it back drawn');
+  assert.equal(card.attr('data-date-card'), A);
+  assert.equal(card.attr('data-draw'), '3');
+  assert.ok(html.indexOf('data-room=') < html.indexOf('id="needBack"'), 'Bring it back is not drawn below the room');
+  const button = card.one('#needBack');
+  assert.deepEqual([button.attr('data-card'), button.text, button.attr('type')], ['back', BACK_WORDS, 'button']);
+  assert.ok(card.one('#needStatus') && card.one('#needStatus').attr('role') === 'status', 'its outcome has no status place');
+  assert.equal(card.one('[data-land]')?.attr('id'), 'needBackTitle', 'the focus would land on a control');
+  // BRK-7: offered nowhere but the document's own page - drawn by backMarkup alone (the document page's part), never by a
+  // list of Upload many's or the documents list's (app.js)
+  const read = file => fs.readFileSync(require('node:path').join(__dirname, '..', '..', 'studio', 'static', 'studio', file), 'utf8');
+  assert.equal(read('bulk.js').split('data-card="back"').length - 1, 1, 'Bring it back drawn elsewhere than its page');
+  assert.equal(read('app.js').includes('bring_back') || read('app.js').includes('Bring it back'), false);
+  for (const [what, doc] of [['a viewer', leftDoc({}, { permissions: { can_review: false } })], ['a closed practice', leftDoc({ reason: 'closed' })],
+    ['a waiting document', served(A)], ['a document being read', readingDoc()]]) {
+    assert.equal(bulk.backMarkup(doc, { keep: 1 }), '', `${what}: Bring it back drawn`);
+  }
+});
+
+test('D820 Q2 (1): Bring it back reopens the card - its own act, its press recorded, its page\'s seen - drawn anew EMPTY (no chip pressed, Code it naming no date), the focus on its note; refused as no longer left out, the document drawn as it stands with that act\'s own words (never "not waiting"); refused for a live copy, said in place; never drawn for an automated account; Don\'t code it\'s own read draws it in the card\'s place', async t => {
+  await t.test('brought back: the card reopened, empty', async st => {
+    await withCardPage(st, leftDoc(), async h => {
+      assert.ok(h.q('#needBack') && !h.q('#needCode'), 'control: the left-out page draws Bring it back, no Code it');
+      const seen = h.docs.get(A).date_read;
+      h.docs.set(A, served(A, { read: { turns: 2 } }));
+      h.dates.push({ id: A, outcome: 'brought_back' });
+      const back = h.q('#needBack');
+      back.focus();  // a press focuses the button it is made on
+      h.made.onInput({ type: 'pointerup', target: back, pointerType: 'touch', repeat: false });
+      h.made.onClick({ target: back, detail: 1 });
+      await settle(); await settle(); await settle();
+      const [item] = h.sent().at(-1);
+      assert.deepEqual(Object.keys(item).sort(), ['bring_back', 'id', 'press', 'seen'], 'not the act the server takes');
+      assert.deepEqual([item.bring_back, item.seen, item.press.text, item.press.event, item.press.pointer, item.press.entered, item.press.since_redraw_ms],
+        [true, seen, BACK_WORDS, 'pointerup', 'touch', null, null]);
+      assert.ok(Number.isInteger(item.press.drawn) && item.press.drawn >= 1);
+      assert.ok(h.card() && h.q('#needCode'), 'the card was not drawn anew');
+      assert.equal(h.box().value, '', 'the card brought back has a box filled');
+      assert.equal(h.card().querySelectorAll('[data-card="pick"][aria-pressed="true"]').length, 0, 'a chip pressed');
+      assert.ok(h.card().querySelectorAll('[data-card="pick"]').length >= 1, 'the readings\' dates not offered again');
+      assert.equal(codeLabel(h.card()), 'Code it');
+      assert.equal(h.status(), 'Brought back: it waits for its date of service.');
+      const at = landedOn(h);
+      assert.deepEqual([at.land, at.control], [true, false], `the focus is on a control of the card drawn anew: ${JSON.stringify(at)}`);
+    });
+  });
+  await t.test('refused: no longer left out (another tab brought it back)', async st => {
+    await withCardPage(st, leftDoc(), async h => {
+      h.docs.set(A, served(A, { read: { turns: 2 } }));
+      h.dates.push({ id: A, outcome: 'refused', reason: 'not_left_out', error: 'This document is not left out any more, so it was not brought back. Reload the page.' });
+      await h.press('needBack');
+      await settle();
+      assert.ok(h.card() && h.q('#needCode'), 'the document not drawn as it stands');
+      assert.equal(h.status(), 'This document is not left out any more, so it was not brought back. Reload the page.');  // the server's own words
+      assert.doesNotMatch(h.status(), /not waiting|no longer waits/, 'a waiting card says it does not wait');
+      assert.equal(h.box().value, '');
+    });
+  });
+  await t.test('refused: a live copy of its file', async st => {
+    await withCardPage(st, leftDoc(), async h => {
+      h.dates.push({ id: A, outcome: 'refused', reason: 'duplicate', document: ID(90),
+        error: 'This file is among this practice\'s documents again, as "Synthetic copy", so this one was not brought back: open that document to code it.' });
+      await h.press('needBack');
+      await settle();
+      assert.match(h.status(), /^This file is among this practice's documents again, as "Synthetic copy"/);
+      assert.ok(h.q('#needBack') && !h.q('#needBack').disabled, 'Bring it back not in use again');
+    });
+  });
+  await t.test('an automated account: none drawn', async st => {
+    await withCardPage(st, leftDoc(), async h => {
+      app.state.session = { ...app.state.session, user: { id: ID(1), actor_kind: 'agent' } };
+      await h.route('#documents');
+      await h.route(`#doc/${A}`);
+      assert.equal(h.q('#needBack'), null, 'Bring it back drawn for an automated account');
+    });
+  });
+  await t.test('Don\'t code it: its own read draws Bring it back where the card was - a page-made redraw', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      const first = Number(h.card().getAttribute('data-draw'));
+      h.docs.set(A, leftDoc(D813_READ));
+      h.dates.push({ id: A, outcome: 'left_out' });
+      h.q('#needSkip').focus();
+      await h.press('needSkip');
+      await settle();
+      assert.ok(h.q('#needBack') && Number(h.card().getAttribute('data-draw')) > first, 'Bring it back not drawn in the card\'s place');
+      assert.equal(landedOn(h).control, false, 'the focus on a control of the page drawn anew');
+      h.dates.push({ id: A, outcome: 'brought_back' });
+      h.docs.set(A, served(A, { read: { ...D813_READ, turns: 2 } }));
+      await h.press('needBack');
+      const [item] = h.sent().at(-1);
+      assert.ok(Number.isInteger(item.press.since_redraw_ms), 'Bring it back drawn by the page is not timed as a page-made redraw');
+    });
+  });
+});
+
+test('D822: after a route the room is kept from the one control the route was pressed on - its point - never every control of the list that stood; none when no pointer press made the route (a key, Back, a script)', () => {
+  const page = live.page();
+  page.root.innerHTML = '<main id="main"><a class="document-row" href="#doc/' + A + '">one</a><a class="document-row" href="#doc/' + C + '">two</a><button type="button" data-open="' + B + '">Open</button></main>';
+  const address = { hash: '#documents' };
+  const made = bulk.createBulk({ registry: registry(() => ({ status: 200, body: {} })), location: address, random: RANDOM, Form: FakeForm,
+    setTimer: () => 1, clearTimer: () => {}, screen: page.screen });
+  const [rowA, rowC] = page.root.querySelectorAll('a.document-row');
+  made.onDown({ type: 'pointerdown', target: rowA, pointerType: 'touch', clientX: 120, clientY: 600 });
+  address.hash = `#doc/${A}`;
+  made.routeBefore();
+  assert.deepEqual(made.state.routeStood, [{ kind: 'route', box: { left: 120, top: 600, right: 121, bottom: 601 } }],
+    'the route is not kept from the point it was pressed on alone');
+  made.routeBefore();
+  assert.deepEqual(made.state.routeStood, [], 'a press used up by its route counted for the next');
+  made.onDown({ type: 'pointerdown', target: rowC, pointerType: 'mouse', clientX: 50, clientY: 70 });
+  made.routeBefore();  // the hash names A: the press named another route
+  assert.deepEqual(made.state.routeStood, []);
+  made.onDown({ type: 'pointerdown', target: page.root.querySelector('[data-open]'), pointerType: 'mouse', clientX: 5, clientY: 6 });
+  address.hash = `#doc/${B}`;
+  made.routeBefore();
+  assert.deepEqual(made.state.routeStood.map(item => [item.box.left, item.box.top]), [[5, 6]], 'a route by a button that opens it');
+  made.onDown({ type: 'pointerdown', target: rowA, pointerType: 'touch', clientX: 1, clientY: 2 });
+  made.onDown({ type: 'keydown', key: 'Enter', target: rowA });  // then a key: the route is the key's
+  address.hash = `#doc/${A}`;
+  made.routeBefore();
+  assert.deepEqual(made.state.routeStood, [], 'a key\'s route kept from a pointer\'s point');
+});
+
+test('D820 Q2 (7): the documents list\'s state filter offers Left out beside Need your date', () => {
+  assert.equal(app.FILTER_LABELS.left_out, 'Left out');
+  assert.equal(app.FILTER_LABELS.needs_date, 'Need your date');
+  assert.match(app.stateFilter(), /<option value="left_out">Left out<\/option>/);
+});

@@ -5,8 +5,11 @@ serves it - its states made here by the real date stage with DateCoder fakes - a
       finger's reach: Chromium's touch adjustment) of where, a control of another kind stood on the screen a moment
       before: the reading page a route drew, then its poll drawing the card (held, busy, unsure: R17-CARD-1 (a)); the
       Stop's own read drawing the card it leaves (R17-CARD-1 (b)); the documents list, then a route to the card
-      (R17-CARD-2) - its read answered at once, or 400 ms on (the page's loading view drawn between: the card kept from
-      what stood when the route began); the card refused as it waits no more, the reading, then the poll drawing it back
+      (R17-CARD-2) - its read answered at once, or 400 ms on (the page's loading view drawn between) - restated for the
+      lead's D822 (repair 17b): after a ROUTE the card is kept from the one control the route was pressed on, its point
+      within 16 px, never from every control of the list that stood (whose rule drew the card's controls below the
+      screen's foot, A17-1) - so on some routes the card's controls now stand where list rows stood, and Code it is on
+      the screen; the card refused as it waits no more, the reading, then the poll drawing it back
       under a heading of
       another height (R17-CARD-4) - every width from 320 to 1440 px in steps of 20 and the findings' own sizes, phones
       with touch, at minimum fonts 0, 16 and 18; PRESSES - at the findings' sizes a press aimed at what stood there (the
@@ -256,6 +259,14 @@ class RoomBrowserTests(r.CustomerCase, TestCase):
                 self.assertEqual(item['stand'], [], f'a control that fills or sends stands within reach of where another kind stood: {item}')
                 self.assertLessEqual(item['room'], int(item['size'].split('x')[1]) + 16, f'a room taller than the screen: {item}')
         self.assertTrue(any(item['grown'] for item in groups['room']), 'no transition grew a room: the sweep is vacuous')
+        # D822: kept from the route's point alone - the card's controls stand where list rows stood on some routes (the
+        # list-wide rule never allowed it), and Code it is on the screen after most routes at no minimum font
+        routes = [item for item in groups['room'] if 'route' in item['transition']]
+        self.assertTrue(routes and all('listStand' in item for item in routes), 'the route transitions record nothing of the list')
+        self.assertTrue(any(item['listStand'] for item in routes), 'no route drew a control where a list row stood: the narrower rule is vacuous')
+        plain = [item for item in routes if item['font'] == 0]
+        self.assertGreaterEqual(sum(item['codeOn'] for item in plain), len(plain) * 0.75,
+                                f"Code it below the screen's foot after most routes: {[item['size'] for item in plain if not item['codeOn']]}")
         for item in groups['presses']:
             with self.subTest(group='presses', path=item['path'], size=item['size'], font=item['font']):
                 self.assertEqual(item['errors'], [])

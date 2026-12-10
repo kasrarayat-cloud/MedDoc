@@ -1,4 +1,4 @@
-"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-04): every payload the customer page reads,
+"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-10): every payload the customer page reads,
 built from stored rows on each request.
 
 - session_json: GET /api/session.
@@ -254,9 +254,10 @@ def live(queryset):
 # queue leaves it out; the state sort puts it last.
 COUNT_STATES = tuple(STATE_LABELS)  # processing ... no_codes, then earlier: the contract vocabulary's states, in its order
 # the documents list's filter: COUNT_STATES, and the bulk upload's documents waiting for a person's date - each given it
-# on its own page, the list showing just those ("Need your date": the lead's D630); counted with no round ('earlier')
-# as before, never in the session's counts
-FILTER_STATES = (*COUNT_STATES, bulk.NEEDS_DATE)
+# on its own page, the list showing just those ("Need your date": the lead's D630) - and those a person left out, each
+# brought back on its own page ("Left out": the lead's D820 Q2 (7)); counted with no round ('earlier') as before, never
+# in the session's counts
+FILTER_STATES = (*COUNT_STATES, bulk.NEEDS_DATE, bulk.LEFT_OUT)
 
 
 def _round_probe():
@@ -505,11 +506,11 @@ def finished_since(queryset, since):
 
 def with_state(queryset, name):
     """``queryset`` of encounters limited to those whose list row shows the state ``name`` (one of FILTER_STATES): no
-    coding round for 'earlier' - and for a bulk document waiting for a person's date, that stored state too - else the
-    stored state ``name`` and a round - the queue's own rule (in_queue) for each of its states."""
+    coding round for 'earlier' - and for a bulk document waiting for a person's date, or left out, that stored state too
+    - else the stored state ``name`` and a round - the queue's own rule (in_queue) for each of its states."""
     if name == EARLIER:
         return queryset.alias(state_round=_round_probe()).filter(state_round__isnull=True)
-    if name == bulk.NEEDS_DATE:
+    if name in (bulk.NEEDS_DATE, bulk.LEFT_OUT):
         return queryset.filter(state=name).alias(state_round=_round_probe()).filter(state_round__isnull=True)
     return queryset.filter(state=name).alias(state_round=_round_probe()).filter(state_round__isnull=False)
 

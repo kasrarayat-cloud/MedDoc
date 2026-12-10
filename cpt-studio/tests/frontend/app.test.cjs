@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-04 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-10 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -275,7 +275,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-04');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-10');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -2794,7 +2794,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-12-04', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-10', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });
@@ -10402,7 +10402,9 @@ test('D630: a document page draws the part another script registered - one that 
   } finally {
     Object.assign(app.state, saved);
   }
-  assert.deepEqual(app.FILTER_LABELS, { ...app.STATE_LABELS, needs_date: 'Need your date' });
+  // (restated for repair 17b, the lead's D820 Q2 (7): and the documents a person left out, each brought back on its page)
+  assert.deepEqual(app.FILTER_LABELS, { ...app.STATE_LABELS, needs_date: 'Need your date', left_out: 'Left out' });
+  assert.equal(app.listDescription('documents', 2, { state: 'left_out' }), '2 synthetic documents with the status Left out.');
   assert.equal(app.listAddress('documents', { state: 'needs_date', sort: '-uploaded' }), '/api/encounters?list=documents&state=needs_date');
   assert.equal(app.listDescription('documents', 3, { state: 'needs_date' }), '3 synthetic documents with the status Need your date.');
   assert.equal(app.stateLabel('needs_date', 'Date of service needed'), 'Date of service needed', 'a row keeps the server\'s label');
@@ -10628,8 +10630,9 @@ test('R4 (CU): the documents list\'s status filter and sorted columns ask the se
   assert.equal(app.listHeader('queue'), app.LIST_HEADER, 'the queue and the Overview do not sort');
   const filter = dom(app.stateFilter({ state: 'failed' }));
   // D572: and the specialty check's two states, after no_codes, as the contract lists them; and (D630) the bulk
-  // upload's documents that need a person's date, after the contract's states
-  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'other_specialty', 'not_coded', 'earlier', 'needs_date']);
+  // upload's documents that need a person's date, after the contract's states - and (D820 Q2 (7), restated for repair 17b)
+  // those a person left out, after it
+  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'other_specialty', 'not_coded', 'earlier', 'needs_date', 'left_out']);
   assert.deepEqual(filter.all('option[selected]').map(option => option.text), ['Could not finish']);
   assert.equal(filter.one('select#stateFilter').attr('aria-label'), 'Status');
   // the filter or a sort chosen asks for the documents list again, from its first page, with them
@@ -12061,9 +12064,9 @@ test('D572: a stopped document offers Code it and Don\'t code it, a failed one R
   assert.match(app.documentRow(row), /<span class="status amber">Other specialty\?<\/span>/);
   assert.match(app.documentRow({ ...row, state: 'not_coded', state_label: 'Not coded' }), /<span class="status gray">Not coded<\/span>/);
   // the status filter offers both, in the contract's order (the merge with the bulk upload: its filter-only
-  // needs_date, D630, follows the contract's states)
+  // needs_date, D630, follows the contract's states - and, restated for repair 17b, the lead's D820 Q2 (7): left_out after it)
   const options = dom(app.stateFilter({ state: 'other_specialty' })).all('option').map(option => option.attr('value'));
-  assert.deepEqual(options.slice(-4), ['other_specialty', 'not_coded', 'earlier', 'needs_date']);
+  assert.deepEqual(options.slice(-5), ['other_specialty', 'not_coded', 'earlier', 'needs_date', 'left_out']);
 });
 
 test('D572: Don\'t code it asks first, posts not-coded on its button and nothing on Cancel', async () => {

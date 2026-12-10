@@ -33,14 +33,17 @@ HEADER = 'X-CPT-Studio-Client'
 # EXCEL-SPEC D-X-20): the build of the approved report's Excel file (xlsx among the report formats, the export dialog's
 # Excel button), so a page of release 4 left open across its install is told to reload, and after a switch-back a page
 # of it meets release 4's 409 and reloads into release 4's page, never meeting release 4's refusal of an Excel file;
-# releases 4.1 and 4.2 (the specialty check, Dictation Studio) kept it. customer-2026-12-04 (the bulk upload; REFUTE-9's
+# releases 4.1 and 4.2 (the specialty check, Dictation Studio) kept it. The build of 2026-12-04 (the bulk upload; REFUTE-9's
 # R9S-2, the lead's D637): the build of the bulk upload - a batch's file names its batch and the practice it was started
 # in, GET /api/bulk and POST /api/bulk/dates answer the page, a person's date is given on the document's own page - so a
 # page of an earlier release left open across its install is told to reload, and after a switch-back a page of the bulk
 # upload meets the earlier server's 409 and reloads: a batch's file is never taken there as a one-file upload, coded at
 # once with no date read. The merge of main's release 4.2 into the bulk upload keeps this build over both, so a page of
 # release 4.2 (the build of 2026-12-03) is told to reload.
-VERSION = 'customer-2026-12-04'
+# customer-2026-12-10 (repair 17b of the bulk upload; the lead's D820 Q2 (8)): the bulk upload's page sends a new act -
+# Bring it back, {id, bring_back: true, press, seen} - and reads a new key of date_read (turns), so its build moves with
+# them: a page of the build of 2026-12-04 (never installed) is told to reload, never answered 400 for an act it lacks.
+VERSION = 'customer-2026-12-10'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 

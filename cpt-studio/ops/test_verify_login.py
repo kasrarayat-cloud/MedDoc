@@ -312,19 +312,20 @@ class SignInTests(Base):
         self.assertIn('login demo-reviewer at http://127.0.0.1', out)
 
     def test_every_request_names_the_fable_coding_builds_customer_page(self):
-        # the client contract of the bulk upload merged with release 4.2 (customer-2026-12-04, REFUTE-9's R9S-2; before
-        # it the release after release 4, the Excel download's build of 2026-12-03, D-X-20; before that release 4's,
+        # the client contract of the bulk upload with its Bring it back (customer-2026-12-10, the lead's D820; before it
+        # the bulk upload merged with release 4.2, the build of 2026-12-04, REFUTE-9's R9S-2; before it the release after
+        # release 4, the Excel download's build of 2026-12-03, D-X-20; before that release 4's,
         # lane S0's build of 2026-11-30, and release 3's, D-X-43;
         # studio/client_contract.py VERSION, pinned equal by tests/test_cux_client_contract.py): a call naming another
         # build is answered 409 client_outdated
-        self.assertEqual((vl.CLIENT_HEADER, vl.CLIENT_VERSION), ('X-CPT-Studio-Client', 'customer-2026-12-04'))
+        self.assertEqual((vl.CLIENT_HEADER, vl.CLIENT_VERSION), ('X-CPT-Studio-Client', 'customer-2026-12-10'))
         stub = self.stub()
         code, out, err, evidence, _ = self.run_tool(stub.base)
         self.assertEqual(code, 0, out + err)
         self.assertEqual(len(stub.log), 5)
         for entry in stub.log:
             with self.subTest(request=f'{entry["method"]} {entry["path"]}'):
-                self.assertEqual(entry['headers'].get('X-CPT-Studio-Client'), 'customer-2026-12-04')
+                self.assertEqual(entry['headers'].get('X-CPT-Studio-Client'), 'customer-2026-12-10')
 
     def test_each_hard_check_fails_on_the_broken_server_shape_it_exists_for(self):
         cases = [

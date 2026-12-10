@@ -39,8 +39,15 @@ ROOT = Path(settings.BASE_DIR)
 SUGGESTED, FOUND, TYPED = '2026-09-12', '2026-09-16', '2026-11-14'
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 CHECK_EVENT = 'bulk.date_send_refused'  # the refusal's own record (written out: the module never reads it from the code)
-UNCHECKED = ('Nothing was done: the card did not show this date as chosen on it when Code it was pressed. Check the '
-             'date, then press Code it again.')
+# (restated for the lead's D820 Q1 (4): one sentence a cause, each beginning "Nothing was done", none saying what the card
+# showed - tests/test_bulk_refute17b.py ServerCausesTests)
+UNCHECKED = {
+    'record': ('Nothing was done: this date came without the record of how it was chosen and pressed on its card. Reload '
+               'the page, then give the date again.'),
+    'text': 'Nothing was done: the words sent from Code it did not name this date. Check the date, then press Code it again.',
+    'draw': ('Nothing was done: this date was sent from another drawing of the card than the one it was entered on. '
+             'Check the date, then press Code it again.'),
+}
 
 
 def named(day):
@@ -148,7 +155,7 @@ class CheckableSendTests(PressCase):
         press's numbers and never the date nor Code it's text."""
         before = models.AuditEvent.objects.filter(encounter=enc, event=CHECK_EVENT).count()
         answer = self.confirm(id=str(enc.pk), service_date=date, seen=seen, **item)
-        self.assertEqual((answer['outcome'], answer.get('reason'), answer.get('error')), ('refused', 'unchecked', UNCHECKED),
+        self.assertEqual((answer['outcome'], answer.get('reason'), answer.get('error')), ('refused', 'unchecked', UNCHECKED[check]),
                          f'{what}: not refused as unchecked: {answer}')
         self.untouched(enc, what)
         rows = list(models.AuditEvent.objects.filter(encounter=enc, event=CHECK_EVENT).order_by('created_at', 'pk'))

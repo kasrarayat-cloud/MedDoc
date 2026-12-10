@@ -269,6 +269,15 @@ NAMED_TESTS = (
     "D817 (D), R17-REC-3, R17S-1, R17-PAGEMERGE-1: Code it carries translate=\"no\" and the notranslate class, so a browser's page translation leaves its words as the page wrote them; they are written only when they change - never replaced under a press with the same words",
     "D817 (E), R17-REC-4, R17-PAGEMERGE-2: a stale label sends nothing - at a press, Code it's words that do not name the box's date (local midnight passed since they were written, or any other mismatch) send nothing: Code it names the date, the card says to check it and press again, the focus in the box; the next press sends it, its record holding",
     "D817 (G), R17S-3: Don't code it and Read again send the record of their press, as Code it does - the drawing pressed on, the drawing a date entered the box in, the times since the page's redraw and a chip's fill, the input that pressed, its repeat flag and the button's own words",
+    # repair 17b (the lead's D820: the void press, translation told from staleness, Bring it back, the Left out filter;
+    # D822: the narrower room after a route)
+    "D820 (2), B3 and B1: a press whose Code it words were written between its pointerdown or key and its click sends nothing - Code it names the date, D817 (E)'s words, the focus in the box; the next press sends; a key press whose words were written before its keydown sends at once",
+    "D820 (3), B5, PAGE-CAUSES: the page tells translation from staleness by its own record - Code it words that are not the page's own last-written words send nothing and say so (translation), never written over; the page's own words naming another or no date keep D817 (E) exactly - never \"reload\"",
+    "D820 (2) and (3) (static): nothing inside Code it takes a press (pointer-events none) and the translation sentence has a room of its own in lines; Code it carries the page's own record of its words (data-day), translate=\"no\" and notranslate on the whole button, no element of a date of its own",
+    "D820 Q2 (1) (static): a left-out document's own page draws Bring it back in the card's place, below the room, for a person who reviews in its open practice - never for a viewer, a closed practice, or a document of another state",
+    "D820 Q2 (1): Bring it back reopens the card - its own act, its press recorded, its page's seen - drawn anew EMPTY (no chip pressed, Code it naming no date), the focus on its note; refused as no longer left out, the document drawn as it stands with that act's own words (never \"not waiting\"); refused for a live copy, said in place; never drawn for an automated account; Don't code it's own read draws it in the card's place",
+    "D822: after a route the room is kept from the one control the route was pressed on - its point - never every control of the list that stood; none when no pointer press made the route (a key, Back, a script)",
+    "D820 Q2 (7): the documents list's state filter offers Left out beside Need your date",
 )
 
 

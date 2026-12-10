@@ -520,6 +520,9 @@ OVERDUE_LOOKBACK_DAYS = 31  # the sweep records a bill's overdue event within th
 ROUND_DONE_EVENT = 'coding.round_done'
 # studio.bulk's: a person left a bulk upload out before its round 1 - it is never coded, and its hold ends (_held_documents)
 LEFT_OUT_EVENT = 'encounter.left_out'
+# ... and brought it back (studio.bulk.bring_back, the lead's D820 Q2): it waits for its date again, held again - the
+# latest of the two rows decides (_held_documents)
+BROUGHT_BACK_EVENT = 'encounter.brought_back'
 
 
 def _utc(moment: Optional[datetime]) -> datetime:
@@ -651,15 +654,20 @@ def _held_documents(account_id):
     The bulk upload (studio.bulk): a document uploaded with no round - its date of service is read, or waits for a
     person, before its round 1 is made - is held from its upload, as a one-file upload is from the round its upload
     queues, so a batch's every upload is admitted against what the ones before it hold (R4-3): while it has no round,
-    is not destroyed (a tombstone's rounds went with it: its done round's kept audit row holds it, above) and no
-    LEFT_OUT_EVENT audit row names it (a person left it out: it is never coded, so it holds nothing). Today every other
-    billable document has a round from its upload's own transaction, so the rule reaches no document of the one-file
-    upload. Reads an audit row's event and encounter, and a document's tombstone, as above."""
+    is not destroyed (a tombstone's rounds went with it: its done round's kept audit row holds it, above) and it is not
+    left out now: no LEFT_OUT_EVENT audit row names it with no BROUGHT_BACK_EVENT row after it (a person left it out: it
+    holds nothing - until a person brings it back, when it waits for its date again and is held again: the latest of the
+    two rows decides, the lead's D820 Q2 (4); a row is immutable, so a bring-back cannot end the leave-out's). Today every
+    other billable document has a round from its upload's own transaction, so the rule reaches no document of the
+    one-file upload. Reads an audit row's event, encounter and time, and a document's tombstone, as above."""
     latest = (Round.objects.filter(encounter_id=OuterRef('encounter_id')).order_by('-number').values('state')[:1])
     done = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state=Round.DONE)  # its charge is owed
     charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
     any_round = Round.objects.filter(encounter_id=OuterRef('encounter_id'))
-    left_out = models.AuditEvent.objects.filter(encounter_id=OuterRef('encounter_id'), event=LEFT_OUT_EVENT)
+    back = models.AuditEvent.objects.filter(encounter_id=OuterRef('encounter_id'), event=BROUGHT_BACK_EVENT,
+                                            created_at__gt=OuterRef('created_at'))
+    left_out = (models.AuditEvent.objects.filter(encounter_id=OuterRef('encounter_id'), event=LEFT_OUT_EVENT)
+                .filter(~Exists(back)))
     waiting = Q(encounter__destroyed_at__isnull=True) & ~Exists(any_round) & ~Exists(left_out)
     return (models.BillableDocument.objects.filter(account_id=account_id, method_at_upload=PREPAID)
             .annotate(latest_state=Subquery(latest))

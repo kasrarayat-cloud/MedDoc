@@ -10,7 +10,7 @@ so the numbering is kept; sections that described the removed pipeline say so in
 1. Synthetic data only: every upload carries the synthetic attestation; banners say so; exports say SYNTHETIC at both
    ends.
 2. Plain English for a physician's office.
-3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-04`) and
+3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-10`) and
    asks the member to reload when the server is newer.
 4. No inline script, handler or style attribute from server text; same-origin script tags only, each listed in the
    page's template (release 4, lane S0's amendment of the plan's R4-5: `app.js`, then lane CB's `billing.js`; for a
@@ -289,11 +289,18 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   - so a translated page sends what it names (the lead's D817 (D): REFUTE-17's R17-REC-3, R17S-1, R17-PAGEMERGE-1); and a
   press whose Code it does not name the box's date - local midnight passed since the words were written, a fill the page
   did not hear - sends nothing: Code it names the date and the card says to check it and press again, the focus in the box;
-  the next press sends it (the lead's D817 (E): R17-REC-4, R17-PAGEMERGE-2). When the page draws the card anew - a poll, its act's own read, after
+  the next press sends it (the lead's D817 (E): R17-REC-4, R17-PAGEMERGE-2). So does a press whose Code it words were
+  written between its pointerdown or key and its click - the box's change as the press takes the focus - and nothing
+  inside Code it takes a press (`pointer-events: none`), so a translator's element never swallows one unsaid (the lead's
+  D820 (2): brief 7's B1, B3). The page keeps its own record of Code it's words (`data-day`, the date they name) and
+  writes them only when that changes, never over what a translator put there: at a press, words that are not the page's
+  own last-written words send nothing and say "Nothing was sent: something changed Code it's words - usually page
+  translation - so the date could not be confirmed. Turn translation off for this site, then press Code it again." in a
+  room of its own, counted in lines (D820 (3)); the page's own words naming another or no date keep D817 (E). When the page draws the card anew - a poll, its act's own read, after
   any refusal, another document - nothing of it has the focus: the focus lands on its note, or its heading
   (`[data-land]`; `app.js` never puts it back into a part's kept element), so a held Enter, a key's repeat or typing in
   flight acts on nothing of it (D813 (1)); and around every draw of a bulk document's page - the page's own, and a
-  route's (with what stood when the route began: the list it was taken from) - a chip's fill and the card's words, no
+  route's (with the point the route was pressed on: D822, below) - a chip's fill and the card's words, no
   control that fills or sends stands where, or within 16 px (a finger's reach) of where, a control of another kind stood
   on the screen a moment before, measured before the page writes anything of the document: the page keeps a room
   (`[data-room]`) above the card's controls, or below what it drew in the card's place - the coding page's Stop is drawn
@@ -303,11 +310,16 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   the person stays on the page (taking no place until it is grown), the browser's scroll anchoring off there (D813 (3);
   the lead's D817 (A): REFUTE-17's R17-CARD-1, -2, -4, -5; `tests/test_redraw_browser.py` and
   `tests/test_room_browser.py` measure it at phone and desktop sizes, 200% zoom and 16 and 18 px minimum fonts, and meet
-  every gesture against a redraw). After a route from a list that filled the screen, the card's controls are drawn below
-  the screen's foot - the person scrolls to them. The second click of one gesture (`event.detail` > 1) is no choice on the card's four
+  every gesture against a redraw). After a ROUTE, the card is kept from the one control the route was pressed on - its
+  point, within 16 px - never from every control of the list that stood (the lead's D822: that rule drew the card's
+  controls below the screen's foot on every list route), so Code it is in view after most routes. The second click of one gesture (`event.detail` > 1) is no choice on the card's four
   acts, nor on the coding page's Stop the card's act draws in its place (the house's rule, as the exports' and billing's;
-  D809 (5)). A stray press on Don't code it or a page's Stop stays what it was on release 4.2: recoverable
-  (upload it again; Resume). `tests/test_empty_box_browser.py` meets every path that can put Code it under a pointer, a
+  D809 (5)). A stray press on Don't code it is recoverable: a left-out document's own page draws Bring it back in the
+  card's place (`[data-card=back]`), below the room and kept away from where another kind stood, for a person who
+  reviews in its open practice, durably - no time limit, no finish; it reopens the card with its box EMPTY (the readings'
+  dates offered again, never filled), never codes, and a file held for a paused reading comes back stopped, read again
+  only at the person's own Read again (the lead's D820 Q2); a stray press on a page's Stop stays what it was on release
+  4.2: recoverable (Resume). `tests/test_empty_box_browser.py` meets every path that can put Code it under a pointer, a
   finger or the focus - a route from the list, the card's own read, a poll, a hold released, online again, another tab,
   an export ending, a failure, a session warning closing, a dialog's second opening, the card drawn after its press was
   refused as it waited no more, and the card drawn anew by the page after a press refused as it waits no more or as

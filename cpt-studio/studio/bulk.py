@@ -47,9 +47,11 @@ behind a practice's other work (studio.jobs.claim_next: REFUTE-2's Q1); what a p
 from its card, a later round, a Resume - is that document's own (CARD_KEY; the lead's D652 (2)).
 
 A person's acts (confirm): a date for a document in NEEDS_DATE (settled, source 'person', round 1 started under the
-guard), or leaving it out (LEFT_OUT: never coded; its LEFT_OUT_EVENT audit row ends its billing hold - billing holds a
-billable document with no round from its upload while no such row names it). A person, never an automated account
-(REFUTE-2's A1: studio.bulk_api refuses one). A document in READING with no date job left to run it (a Stop, an expired
+guard), or leaving it out (LEFT_OUT: never coded unless brought back; its LEFT_OUT_EVENT audit row ends its billing hold
+- billing holds a billable document with no round from its upload while its latest such row is not a leave-out), or
+bringing a left-out one back (bring_back, the lead's D820: NEEDS_DATE again, its card reopened empty, never read or coded
+by itself after it; its BROUGHT_BACK_EVENT row restores the hold). A person, never an automated account (REFUTE-2's A1:
+studio.bulk_api refuses one). A document in READING with no date job left to run it (a Stop, an expired
 queue, a closed practice, a dead worker) is moved to NEEDS_DATE by the sweep (studio.maintenance's tick) and by the next
 read of the list.
 
@@ -89,11 +91,13 @@ MESSAGES = {
     # the lead's D630: a date the readings could not settle is given on the document's own page, never in a list
     NEEDS_DATE: ('The date of service could not be read from this note for certain. A person who reviews in this '
                  'practice gives it on this page, under Needs your date; coding starts once they do.'),
-    LEFT_OUT: 'This file was left out when its date of service was asked for, so it is not coded.',
+    # the lead's D820 (5): Bring it back on its page is the way to code it, beside uploading it again (BRK-4)
+    LEFT_OUT: ('This file was left out when its date of service was asked for, so it is not coded. A person who reviews '
+               'in this practice can bring it back on this page to code it, or upload it again.'),
 }
 BLOCKERS = {READING: 'The coding review has not started: the date of service is being read.',
             NEEDS_DATE: 'The coding review has not started: the date of service must be confirmed first.',
-            LEFT_OUT: 'This file was left out, so it is not coded.'}
+            LEFT_OUT: 'This file was left out, so it is not coded: bring it back on this page to code it, or upload it again.'}
 # a document held for a paused reading (held): read again by itself once reading resumes, and coded if the readings
 # settle it - said so, and its Stop offered (REFUTE-4's R4-MONEY-1: it said coding waited for the person, and nothing
 # could stop it)
@@ -119,7 +123,7 @@ DATE_JOB = jobs.DATE  # Job.kind of the date stage (studio.jobs.STAGES)
 # a retry (Review again) of a bulk upload with no round is refused: it is coded once its date is known
 RETRY_REFUSED = {READING: 'The date of service of this document is still being read. Coding starts once it is known.',
                  NEEDS_DATE: 'Give the date of service of this document first, under Needs your date.',
-                 LEFT_OUT: 'This file was left out, so it is not coded. Upload it again to code it.'}
+                 LEFT_OUT: 'This file was left out, so it is not coded. Bring it back on its page to code it, or upload it again.'}
 DATE_READER, DATE_VIEWER, DATE_REFEREE = dates.DATE_READER, dates.DATE_VIEWER, dates.DATE_REFEREE  # the three reads
 DATE_PURPOSES = dates.PURPOSES
 READS = {'a': DATE_READER, 'b': DATE_VIEWER, 'c': DATE_REFEREE}
@@ -144,7 +148,8 @@ CHOSEN = ('typed', 'own', 'suggested', 'reading')
 # none of them - an assistive technology's or a script's), the pointer's kind, the key's repeat flag, and Code it's own
 # text. Recorded beside how the date was chosen (settle); a send whose Code it did not name the date sent, whose date
 # entered the box in another draw than the one it was sent from, or which came without its record (or how the date was
-# chosen) is refused - UNCHECKED_ANSWER, nothing settled - and recorded (CHECK_EVENT: the record's numbers and words,
+# chosen) is refused - UNCHECKED_ANSWERS, a sentence a cause (the lead's D820 Q1 (4)), nothing settled - and recorded
+# (CHECK_EVENT: the record's numbers and words,
 # never the date nor Code it's text, which names it), listed and counted by the operator console. Don't code it and
 # Read again send the same record of their press (the lead's D817 (G): the quiet time's evidence sees them too), its
 # shape held to press_shape and its numbers recorded on their own rows (LEFT_OUT_EVENT, AGAIN_EVENT) - never refused by
@@ -157,6 +162,13 @@ PRESS_TEXT_CHARS = 120
 CHECK_EVENT = 'bulk.date_send_refused'
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 LEFT_OUT_EVENT = billing.LEFT_OUT_EVENT  # read by studio.billing's hold (_held_documents): it ends the hold
+# a left-out document brought back by a person (bring_back, the lead's D820 Q2): its row - the press's numbers and the
+# milliseconds since the leave-out, never a date nor the button's words - restores the hold (the latest of the two decides)
+BROUGHT_BACK_EVENT = billing.BROUGHT_BACK_EVENT
+# Encounter.user_values: how many times a person left the document out or brought it back - never reset (a read again, a
+# settle, a wait replace the date record alone) and served in its date_read as ``turns``, so a card or a left-out page
+# drawn before either act shows it no more: refused 'changed' (drawn_from; the lead's D820 (3), BRK-2)
+TURNS_KEY = 'left_out_turns'
 READ_EVENT, NEEDED_EVENT, QUEUED_EVENT = 'encounter.service_date_read', 'encounter.service_date_needed', 'bulk.date_queued'
 AGAIN_EVENT = 'bulk.date_read_again'  # a document's date read again: a person's request, or a hold released
 # (one read of a batch names every file it takes, and one confirm takes as many items: settings.BULK_FILES_PER_BATCH -
@@ -196,9 +208,18 @@ ERRORS = {
     'not_waiting': 'This document is not waiting for its date of service any more. Reload the page.',
     # a press on a card the document has changed under since it was drawn (R10A-2; the page then draws it as it stands)
     'changed': 'It changed since this card was drawn, so nothing was done. Check it again before you act.',
-    # a date sent by a press its card's record cannot show as the person's choice of it on that card (D813 (4))
-    'unchecked': ('Nothing was done: the card did not show this date as chosen on it when Code it was pressed. Check the '
-                  'date, then press Code it again.'),
+    # a date sent by a press its card's record cannot show as the person's choice of it on that card (D813 (4)) - one
+    # sentence a cause, each beginning "Nothing was done", none saying what the card showed (the lead's D820 Q1 (4); C13)
+    'unchecked_record': ('Nothing was done: this date came without the record of how it was chosen and pressed on its '
+                         'card. Reload the page, then give the date again.'),
+    'unchecked_text': 'Nothing was done: the words sent from Code it did not name this date. Check the date, then press Code it again.',
+    'unchecked_draw': ('Nothing was done: this date was sent from another drawing of the card than the one it was entered '
+                       'on. Check the date, then press Code it again.'),
+    # a Bring it back of a document left out no more - another tab brought it back - in its own words (D820 (6), BRK-6)
+    'not_left_out': 'This document is not left out any more, so it was not brought back. Reload the page.',
+    # ... and of one whose bytes are a live document of the practice's again - one live document a file (D820 (5), BRK-4)
+    'duplicate': ('This file is among this practice\'s documents again, as "{title}", so this one was not brought back: '
+                  'open that document to code it.'),
     'date': 'Enter the date of service as a date (YYYY-MM-DD).',
     'future': 'A date of service cannot be later than today.',
     'early': 'A date of service before 2000 is not one this service codes. Check the date.',
@@ -243,7 +264,9 @@ CHANGED_ANSWER = {'outcome': 'refused', 'reason': 'changed', 'error': ERRORS['ch
 # and that reading's Stop with it (REFUTE-13's R13-CARD-3: the page read nothing, and the file was coded after its
 # person chose Don't code it)
 NOT_WAITING_ANSWER = {'outcome': 'refused', 'reason': 'not_waiting', 'error': ERRORS['not_waiting']}
-UNCHECKED_ANSWER = {'outcome': 'refused', 'reason': 'unchecked', 'error': ERRORS['unchecked']}  # D813 (4)
+UNCHECKED_ANSWERS = {check: {'outcome': 'refused', 'reason': 'unchecked', 'error': ERRORS[f'unchecked_{check}']}
+                     for check in ('record', 'text', 'draw')}  # D813 (4), one sentence a cause (D820 Q1 (4))
+NOT_LEFT_OUT_ANSWER = {'outcome': 'refused', 'reason': 'not_left_out', 'error': ERRORS['not_left_out']}  # D820 (6)
 # the files of a batch its Stop does not reach because a person asked for them on their own pages since - a card's act,
 # a colleague's round, a Resume (the lead's D652 (2)) - and still read or coded: said, with how many, beside what the
 # Stop did (REFUTE-12's R12S-3 and R12-PAGE-2: "Nothing of this batch was being read or coded" was said while they
@@ -826,9 +849,10 @@ def confirm(membership, user, items) -> list:
     membership's row lock (``membership``: the session's, for a document of its practice). A date's item says how it
     was chosen on the card (``chosen``, CHOSEN) and the record of the press that sent it (``press``): recorded with it
     (settle; the lead's D809 (3)) - a send that record cannot show as chosen on its card (press_check) is refused
-    (UNCHECKED_ANSWER), nothing settled, and recorded (CHECK_EVENT; the lead's D813 (4)). A leave out's and a read
-    again's ``press`` - the record of the press that sent it, as a date's - is recorded on its row, never judged (the
-    lead's D817 (G))."""
+    (UNCHECKED_ANSWERS: its cause's own sentence, the lead's D820 Q1 (4)), nothing settled, and recorded (CHECK_EVENT;
+    the lead's D813 (4)). A leave out's and a read again's ``press`` - the record of the press that sent it, as a date's -
+    is recorded on its row, never judged (the lead's D817 (G)). {'id', 'bring_back': true, 'press', 'seen'} brings a
+    left-out document back (bring_back, the lead's D820 Q2): its press recorded on its row, never judged."""
     practices = list(models.Membership.objects.filter(user=user, active=True).values_list('workspace_id', flat=True))
     out = []
     for item in items:
@@ -848,6 +872,10 @@ def confirm(membership, user, items) -> list:
         if item.get('stop'):
             out.append({**outcome, **(_answer(stop_document(encounter, user, membership=member)) if encounter is not None
                                       else {'outcome': 'refused', 'error': ERRORS['nothing_to_stop']})})
+            continue
+        if item.get('bring_back'):  # a left-out document's own act, in its own words (D820 Q2)
+            out.append({**outcome, **(bring_back(encounter, user, membership=member, seen=item.get('seen'), press=item.get('press'))
+                                      if encounter is not None else NOT_LEFT_OUT_ANSWER)})
             continue
         if encounter is None or pending_state(encounter) != NEEDS_DATE:
             out.append({**outcome, **NOT_WAITING_ANSWER})
@@ -870,7 +898,7 @@ def confirm(membership, user, items) -> list:
             audit.record(encounter.workspace, CHECK_EVENT, encounter=encounter, actor=user, check=check,
                          **({'chosen': item['chosen']} if isinstance(item.get('chosen'), str) else {}),
                          **press_numbers(item.get('press')))
-            out.append({**outcome, **UNCHECKED_ANSWER})
+            out.append({**outcome, **UNCHECKED_ANSWERS[check]})
             continue
         try:
             settle(encounter, value, {'source': PERSON, 'by': str(user.pk)}, by=user, expect=NEEDS_DATE,
@@ -1166,9 +1194,83 @@ def leave_out(encounter, user, *, membership=None, seen=None, press=None) -> dic
         read = dict(values.get(DATE_READ_KEY)) if isinstance(values.get(DATE_READ_KEY), dict) else {}
         values[DATE_READ_KEY] = {**read, 'left_out_by': str(user.pk), 'left_out_at': timezone.now().isoformat(
             timespec='seconds')}
+        values[TURNS_KEY] = turns(values) + 1  # a new drawing: every card drawn before it is refused 'changed' (D820 (3))
         Encounter.objects.filter(pk=locked.pk).update(state=LEFT_OUT, user_values=values, updated_at=timezone.now())
         audit.record(locked.workspace, LEFT_OUT_EVENT, encounter=locked, actor=user, **press_numbers(press))
     return {'outcome': 'left_out'}
+
+
+def turns(values) -> int:
+    """How many times a person left the document out or brought it back (TURNS_KEY of its user_values ``values``)."""
+    count = values.get(TURNS_KEY) if isinstance(values, dict) else None
+    return count if type(count) is int and count > 0 else 0
+
+
+def _left_out(encounter) -> bool:
+    """Whether ``encounter`` is a batch's file left out by a person, before any round, not destroyed."""
+    return (encounter.state == LEFT_OUT and encounter.destroyed_at is None and is_bulk(encounter)
+            and not Round.objects.filter(encounter_id=encounter.pk).exists())
+
+
+def bring_back(encounter, user, *, membership=None, seen=None, press=None) -> dict:
+    """Bring a left-out document back (the lead's D820 Q2: an accidental Don't code it is recoverable, durably - no time
+    limit and no finish): NEEDS_DATE again with its date record as it was - the readings' dates offered again on its
+    card, never filled (the page draws every card's box empty) - and BROUGHT_BACK_EVENT with the press's numbers and the
+    milliseconds since the leave-out, never a date nor the button's words; never judged by press_check. Decided under the
+    person's membership lock (``membership``), the practice's lock on the file's bytes (as intake takes it), billing's
+    restart guard (the account) and the document's own lock, in that order:
+    - refused in its own words while the document is not left out (NOT_LEFT_OUT_ANSWER: another tab brought it back -
+      never 'not_waiting', BRK-6), in a closed practice ('closed'), when the left-out page it was pressed on no longer
+      shows it (``seen``: CHANGED_ANSWER - every leave-out and bring-back is a new drawing, TURNS_KEY, BRK-2), while a
+      live document of the same bytes exists (naming it: one live document a file, BRK-4), and by billing when what is
+      available cannot hold it again (billing's own sentence: the bring-back restores the hold - billing counts a document
+      whose latest leave-out or bring-back row is a bring-back - so it is admitted as a restart is, BRK-3);
+    - never read, settled or coded by itself after it (BRK-1): a file held for a paused reading is left as stop_document
+      leaves one (reason 'stopped', stopped_at set), so no release, sweep or tick reads it again; its card offers Read
+      again. Nothing is queued, read or settled here."""
+    if not _left_out(encounter):  # a look first, with no lock: told in its own words before billing is read
+        return dict(NOT_LEFT_OUT_ANSWER)
+    first = (models.SourceRevision.objects.filter(encounter_id=encounter.pk, number=1).select_related('source_file')
+             .first())
+    digest = getattr(getattr(first, 'source_file', None), 'sha256', None)
+    try:
+        with transaction.atomic():
+            if membership is not None and not _reviewer_now(membership.pk):
+                return {'outcome': 'refused', 'error': ERRORS['access']}
+            if digest:
+                lock_bytes(encounter.workspace_id, digest)  # an upload of the same bytes meanwhile: one after the other
+            with billing.restart_guard(encounter):
+                locked = Encounter.objects.select_for_update().get(pk=encounter.pk)
+                if not _left_out(locked):
+                    return dict(NOT_LEFT_OUT_ANSWER)
+                if jobs.practice_closed(locked.workspace_id):
+                    return {'outcome': 'refused', 'error': ERRORS['closed']}
+                if not drawn_from(locked, seen):
+                    return CHANGED_ANSWER
+                live = practice_duplicate(locked.workspace_id, digest) if digest else None
+                if live is not None:
+                    return {'outcome': 'refused', 'reason': 'duplicate', 'document': str(live.pk),
+                            'error': ERRORS['duplicate'].format(title=live.title or 'Untitled document')}
+                now = timezone.now()
+                values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
+                read = dict(values.get(DATE_READ_KEY)) if isinstance(values.get(DATE_READ_KEY), dict) else {}
+                held_file = read.get('reason') == 'hold'
+                if held_file:  # never read again by the release: stopped, as its Stop would leave it (BRK-1)
+                    read['reason'] = 'stopped'
+                values[DATE_READ_KEY] = {**read, 'brought_back_by': str(user.pk),
+                                         'brought_back_at': now.isoformat(timespec='seconds')}
+                values[TURNS_KEY] = turns(values) + 1  # a new drawing (D820 (3))
+                Encounter.objects.filter(pk=locked.pk).update(
+                    state=NEEDS_DATE, user_values=values, updated_at=now,
+                    **({'stopped_at': locked.stopped_at or now, 'stopped_by': locked.stopped_by or user} if held_file else {}))
+                left = (models.AuditEvent.objects.filter(encounter_id=locked.pk, event=LEFT_OUT_EVENT)
+                        .order_by('-created_at').values_list('created_at', flat=True).first())
+                since = max(0, round((now - left).total_seconds() * 1000)) if left else None
+                audit.record(locked.workspace, BROUGHT_BACK_EVENT, encounter=locked, actor=user, **press_numbers(press),
+                             since_left_out_ms=since)
+    except billing.Refused as exc:  # what is available cannot hold it again: nothing written
+        return {'outcome': 'refused', 'error': exc.message, 'billing': exc.code}
+    return {'outcome': 'brought_back'}
 
 
 def read_again(encounter, user=None, *, automatic=False, membership=None, seen=None, press=None) -> dict:
@@ -1768,6 +1870,9 @@ def date_read_json(encounter, waiting=None, closed=None) -> dict:
     again = source is None and reason is not None and reason not in ('hold', 'closed') and can_read_again(read)
     checking = again and awaiting_check(encounter, waiting)
     return {'source': source,
+            # every leave-out and bring-back of it so far: a card or a left-out page drawn before either shows it no
+            # more (drawn_from; the lead's D820 (3))
+            'turns': turns(values),
             'quote': read.get('quote') if isinstance(read.get('quote'), str) and source != PERSON else None,
             'page': read.get('page') if type(read.get('page')) is int and 0 < read['page'] <= MAX_PAGE and source != PERSON else None,
             'reads': reads,

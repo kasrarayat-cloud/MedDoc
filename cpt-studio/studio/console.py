@@ -140,7 +140,8 @@ KINDS = {
     # the bulk upload (REFUTE-14's R14-MERGE-1): each event its files and dates write, the files of a batch sent with them
     'bulk': ('Upload many', ('bulk.file_sent', 'bulk.batch_stopped', 'bulk.date_queued', 'encounter.service_date_read',
                              'encounter.service_date_needed', 'bulk.date_read_again', 'encounter.left_out',
-                             'bulk.date_send_refused')),
+                             # a left-out file brought back, beside its leave-out (the lead's D820 Q2 (8))
+                             'encounter.brought_back', 'bulk.date_send_refused')),
     # ... and the reads of its files' dates: the provider rows they write (DATE_READS), a kind of their own - never the
     # coding reviews' (REFUTE-15's R15-PAGEMERGE-3: each read listed there as a "Coding request"), an operator's
     # reconciliation of one of unknown outcome with them (REFUTE-16's R16-PAGEMERGE-4: its row names the run's purpose)
@@ -259,6 +260,7 @@ EVENT_LABELS = {
     'encounter.service_date_needed': 'Date of service needed from a person',
     'bulk.date_read_again': 'Date of service read again',
     'encounter.left_out': 'Left out: not coded',
+    'encounter.brought_back': 'Brought back: its date of service asked for again',
     'bulk.date_send_refused': 'A date send refused: its card could not show it chosen there',
 }
 DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.REJECT: 'Rejected',
@@ -271,7 +273,9 @@ DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username',
                'view', 'scope', 'sessions_ended', 'requested_by', 'by',
                # a card's send (D813 (4)): why it was refused, how its date was chosen, its press's numbers and words -
                # and its other acts' (Don't code it, Read again: the lead's D817 (G)), on their own rows
-               'check', 'chosen', 'drawn', 'entered', 'since_redraw_ms', 'since_fill_ms', 'input', 'pointer', 'repeat')
+               'check', 'chosen', 'drawn', 'entered', 'since_redraw_ms', 'since_fill_ms', 'input', 'pointer', 'repeat',
+               # ... and a bring-back's milliseconds since its leave-out (the lead's D820 Q2)
+               'since_left_out_ms')
 # Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events
 # only, so no other event's data shows anything it did not before.

@@ -208,7 +208,11 @@ const TRANSITIONS = {
     if (!(await until(() => cardDrawn(s.page), 8000))) throw new Error('no card drawn');
     if (press) { await sleep(Math.max(0, (touch ? 450 : 600) - (Date.now() - first))); await tap(s.page, touch, point); }
     await sleep(120);
-    return { before, after: await controls(s.page), point };
+    // restated for the lead's D822 (repair 17b): after a route the card is kept from the one control the route was pressed
+    // on - its point, within reach - never every control of the list that stood (which drew the card's controls below the
+    // screen's foot: A17-1); the list's controls kept for the record (list)
+    const code = await s.page.evaluate(() => { const r = document.querySelector('[data-date-card] #needCode')?.getBoundingClientRect(); return r ? [r.top, r.bottom] : null; });
+    return { before: [{ kind: 'route', id: '', x: point[0], y: point[1], w: 1, h: 1 }], list: before, after: await controls(s.page), point, code };
   },
   async 'the heading changed'(s) {
     s.serve = () => ({ status: 200, body: as(DOCS.waiting, A) });
@@ -242,9 +246,10 @@ async function roomRun(ctx, [width, height, touch], font, name) {
   const s = await stage(ctx, [width, height]);
   const out = { group: 'room', transition: name, size: `${width}x${height}`, touch, font, errors: s.errors, drawn: false, grown: false };
   try {
-    const { before, after } = await within(TRANSITIONS[name](s, touch), 40000, name);
+    const { before, after, list, code } = await within(TRANSITIONS[name](s, touch), 40000, name);
     out.drawn = true;
     out.stand = stand(before, after, [width, height]);
+    if (list) { out.listStand = stand(list, after, [width, height]).length; out.codeOn = Boolean(code) && code[1] <= height && code[0] >= 0; }
     out.room = await s.page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('[data-room]')].map(el => parseFloat(el.style.height || '0'))));
     out.grown = out.room > 0;
   } catch (error) {
