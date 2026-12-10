@@ -490,7 +490,8 @@ class TheAIOnlyAddsMarksTests(SimpleTestCase):
 
     def test_a_start_before_a_tables_first_row_marks_that_parts_item_and_a_read_with_no_start_marks_nothing(self):
         work = session(*port(BASE, base()[1:]))
-        self.assertEqual(left_items(checked(work, starts=[]))[before()]['marks'], [])
+        # R5-READS-1 (lane B's B6b): an answer naming no start is no read at all - recorded not read, it marks nothing
+        self.assertEqual(left_items(checked(work, starts='failed'))[before()]['marks'], [])
         marked = checked(work, starts=STARTS_11)
         self.assertEqual([mark.split(':')[0] for mark in left_items(marked)[before()]['marks']], ['start'])
 
@@ -591,7 +592,7 @@ class TheSeededMergesTests(SimpleTestCase):
         split, measured, kinds = [], 0, {}
         for case in merges.cases(self.TRIALS, self.SEED):
             work = session(case['answer'], case['texts'])
-            for read in (None, []):
+            for read in (None, 'failed'):  # R5-READS-1 (B6b): an empty answer is a read not made, which marks nothing
                 evaluation = work.evaluation() if read is None else checked(work, starts=read)
                 self.assertTrue(evaluation.readable, (case['number'], case['kind'], evaluation.reason))
                 dropped = dropped_positions(case, evaluation)

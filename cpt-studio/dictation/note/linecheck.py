@@ -68,6 +68,15 @@ removes a mark or answers an item; lane N marks by positions (dictation.note.che
   same words say so (R4-READS-3). Under a worker that dies while the read is out, the check's own result is not
   recorded (the stale sweep settles the read's run unknown - R4-READS-4, a named limit).
 
+**The lead's D828 (lane B's B6b): the labelling read and the questions.** A table draft written since B6b carries a
+labels record (dictation.note.labels): when its read was not made or not valid, Sign's check makes it ONCE more, first -
+a run of this job, by the read's own discipline, the gates read again - and records it, so the check asks of the note
+as its labels group it. For such a draft the content question is asked of each segment QUESTION asking words (open or
+kept) - `P1 | R2, R3 | <words>`, `P2 | not printed | <words>`, under QUESTIONS_TITLE and QUESTIONS_PARAGRAPH - and the
+row-start read is never made (D828 (6): its code is kept for the lab's side-by-side). A check covers each question's
+rows and words as asked (R5-READS-2): a question whose words changed since asks for the check again. Every read reads the
+gates again before its send (R5-READS-3), and a row-start answer naming no start is no read (R5-READS-1).
+
 check_lines(job, *, now) returns lane T's NoteOutcome, which lane W's loop settles the job with. Every record this
 writes beyond the result itself - DictationJob.error, audit rows, log lines - holds ids, kinds, states, counts and
 hashes only.
@@ -160,6 +169,19 @@ PARTS_PARAGRAPH = (
     "id.")
 PARTS_INSTRUCTION = ('Check each listed fixed line and table row against the dictation and the note, and answer the '
                      'question for each listed item of left-out words.')
+# The lead's D828 (4): the content question KEPT, asked of each segment QUESTION the labels make (a row's, a conflict's
+# rows, or a segment the table does not print) - the same question, its list naming the rows that print the segment
+QUESTIONS_TITLE = ("The words the note leaves out of a table - each line an id, the rows that print their segment (or "
+                   "not printed) and the words:")
+QUESTIONS_PARAGRAPH = (
+    "Some words the doctor said about the segments of a table are not in the note: they are listed, each item with an "
+    "id, the rows that print its segment - or not printed, when no row of the table prints it - and the words. For each "
+    "listed item answer one question: Do the left-out words say anything about the patient that the printed rows do "
+    "not? Answer yes, no, or unsure when you cannot tell - unsure counts as yes. For a segment no row prints, ask it of "
+    "the table. Words such as a measurement, a yes or no, another segment's name, \"occluded\" or \"not seen\" are "
+    "examples of what may say something - examples only, never the test: judge what the words say. Give one entry for "
+    "every listed item, by its id.")
+NOT_PRINTED_LABEL = 'not printed'
 # The lead's D811 (3): the row-start read, asked without the note - one more call a table note (see the module)
 STARTS_VERSION = 'dictation-row-starts@1'  # DictationRun.adapter_version of a row-start read
 STARTS_MAX_TOKENS = 8_000  # thinking and a short list of quotes share it
@@ -258,11 +280,12 @@ def rows_text(rows) -> str:
                                           for at, row in enumerate(rows, 1) for title, words in row['cells'])
 
 
-def parts_text(parts) -> str:
+def parts_text(parts, labelled=False) -> str:
     """D811 (3): the row items as the reader sees them - `P1 | R2 | <the words it asks about>` (a part before a table's
-    first row: `P1 | before R1 | ...`), runs of words apart joined by ' ... '."""
-    return PARTS_TITLE + '\n' + '\n'.join(f'{PART_ID.format(at)} | {part["label"]} | {part["words"]}'
-                                          for at, part in enumerate(parts, 1))
+    first row: `P1 | before R1 | ...`), runs of words apart joined by ' ... '. D828 (4): a labelled draft's questions -
+    `P1 | R2, R3 | ...`, `P2 | not printed | ...` - under QUESTIONS_TITLE."""
+    return (QUESTIONS_TITLE if labelled else PARTS_TITLE) + '\n' + '\n'.join(
+        f'{PART_ID.format(at)} | {part["label"]} | {part["words"]}' for at, part in enumerate(parts, 1))
 
 
 def note_text(evaluation, lines, rows=()) -> str:
@@ -312,7 +335,8 @@ def answer_schema(count: int, rows: int = 0, parts: int = 0) -> dict:
             'properties': dict(asked)}
 
 
-def build(template_ref, template_sha256, segments, note, lines, rows=(), parts=()) -> note_request.NoteRequest:
+def build(template_ref, template_sha256, segments, note, lines, rows=(), parts=(), labelled=False) \
+        -> note_request.NoteRequest:
     """The check's request (see the module), pure: the confirmed transcript's ``segments``, the note's body ``note``
     (note_text), its fixed ``lines`` ({id, text}) and its table ``rows`` ({id, text}: listed after the lines, the system
     text then one paragraph longer), and its row items ``parts`` (asked_parts: listed after the rows, the system text
@@ -323,12 +347,12 @@ def build(template_ref, template_sha256, segments, note, lines, rows=(), parts=(
     document = note_request.transcript_document(texts)
     listed = ([{'type': 'text', 'text': lines_text(lines)}] if lines else []) \
         + ([{'type': 'text', 'text': rows_text(rows)}] if rows else []) \
-        + ([{'type': 'text', 'text': parts_text(parts)}] if parts else [])
+        + ([{'type': 'text', 'text': parts_text(parts, labelled)}] if parts else [])
     system = SYSTEM + '\n\n' + ROWS_PARAGRAPH if rows else SYSTEM
     params = {
         'model': note_request.NOTE_MODEL,
         'max_tokens': CHECK_MAX_TOKENS,
-        'system': system + '\n\n' + PARTS_PARAGRAPH if parts else system,
+        'system': system + '\n\n' + (QUESTIONS_PARAGRAPH if labelled else PARTS_PARAGRAPH) if parts else system,
         'messages': [{'role': 'user', 'content': listed + [
             {'type': 'document', 'title': note_request.DOCUMENT_TITLE,
              'source': {'type': 'text', 'media_type': note_request.TEXT_MEDIA_TYPE, 'data': document}},
@@ -359,6 +383,24 @@ def asked_parts(evaluation) -> list:
     order: {id, row, section, text (what the row prints), words (the words it asks about), left_out (their positions),
     label (`R2`, or `before R1`: the row's id in this check, or its table's first listed row's)}."""
     labels = {row['id']: ROW_ID.format(at) for at, row in enumerate(evaluation.table_rows, 1)}
+    if evaluation.label_mode is not None:  # D828 (4): each segment question asking words, open or kept
+        out = []
+        for question in evaluation.questions:
+            if not question['asked']:
+                continue
+            runs, run = [], [question['asked'][0]]
+            for position in question['asked'][1:]:
+                if position == run[-1] + 1:
+                    run.append(position)
+                else:
+                    runs.append(run)
+                    run = [position]
+            runs.append(run)
+            named = [labels[row] for row in question['rows'] if row in labels]
+            out.append({'id': question['id'], 'row': '', 'section': '', 'text': question['said'],
+                        'words': ' ... '.join(evaluation.words_of(each) for each in runs),
+                        'left_out': list(question['asked']), 'label': ', '.join(named) or NOT_PRINTED_LABEL})
+        return out
     firsts = {}
     for row in evaluation.table_rows:
         firsts.setdefault(row['section'], labels[row['id']])
@@ -390,7 +432,8 @@ def for_check(loaded, transcript):
         raise note_request.RequestRefused('the note cannot be read')
     lines, rows = asked(evaluation)
     request = build(f'{loaded.draft.template_id}@{loaded.draft.template_version}', loaded.draft.template_sha256,
-                    transcript.segments, note_text(evaluation, lines, rows), lines, rows, asked_parts(evaluation))
+                    transcript.segments, note_text(evaluation, lines, rows), lines, rows, asked_parts(evaluation),
+                    labelled=evaluation.label_mode is not None)
     return request, lines, rows, evaluation.line_context
 
 
@@ -454,6 +497,8 @@ def read_starts(raw, evaluation) -> list:
         raise ValueError('there is no table part')
     words = [word for word in evaluation.transcript.words if span[0] <= word.position < span[1]]
     keys = [word.key for word in words]
+    if not data['starts']:
+        raise ValueError('no start is named')  # R5-READS-1: the minimal valid answer names no start - never a read
     found, covered, cursor = [], set(), 0
 
     def locate(wanted, start):
@@ -919,6 +964,9 @@ def _read_starts(dictation, draft, job, writer, evaluation) -> dict:
         request = build_starts(f'{draft.template_id}@{draft.template_version}', draft.template_sha256, evaluation)
     except note_request.RequestRefused:
         return not_read(UNAVAILABLE)
+    closed = note_labels.gates_closed(dictation, job, writer)  # R5-READS-3: every gate read again before this send
+    if closed:
+        return not_read(closed)
     workspace = dictation.workspace
     counted, worst = None, Decimal(0)
     if writer.endpoint:

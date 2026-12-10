@@ -240,8 +240,9 @@ class SignPathTests(TestCase):
         for item in review['items']:
             mine = {dataset['choice']: dataset for dataset in answer if dataset.get('item') == item['id']}
             self.assertTrue(mine, f'the page draws no choice for the open item {item["id"]}')
-            keep = next((dataset for choice, dataset in mine.items() if choice.startswith('keep_printed:')), None)
-            if keep is not None:  # the lead's D811 (2): a row item - a row's left-out words - kept as the row prints
+            keep = next((dataset for choice, dataset in mine.items() if choice.startswith(('keep_printed:',
+                                                                                           'keep_table:'))), None)
+            if keep is not None:  # D811 (2) / D828 (3): a row item or a segment question kept as the table prints
                 return keep, None
             if 'sedation_elsewhere' in mine:
                 return mine['sedation_elsewhere'], None
@@ -555,6 +556,9 @@ class TableSignPathTests(SignPathTests):
                                                                    separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        # lane B's B6b (D828 (1)): the stage labels a table draft before it is stored - its read answered as true
+        from tests import dictation_label_support as label_support
+        label_support.store(template, label_support.segment_truth(tables.TABLE_SEGMENTS, tables.table_answer()))
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=self.user)
         outcome = stage.write_note(job, now=NOW)

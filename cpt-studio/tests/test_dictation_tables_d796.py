@@ -357,8 +357,10 @@ class HisRowIsAddedAtItsTablesEndTests(SimpleTestCase):
                 self.assertEqual(work.refused(op), code)
 
     def test_a_note_without_a_table_has_no_table_to_add_a_row_to(self):
+        # IDEN-R5-1 (round 5; lane B's B6b): an act of a table on a note without one answers release 4.2's 'shape' (it
+        # answered 'choice' since D796 (1))
         work = ns.Session(ns.clean_answer(), ns.CLEAN_TEXTS, template=ns.COLONOSCOPY)
-        self.assertEqual(work.refused(add_row('findings', vein='Below knee')), 'choice')
+        self.assertEqual(work.refused(add_row('findings', vein='Below knee')), 'shape')
 
     def test_the_review_names_each_tables_columns_for_his_row_and_a_note_without_a_table_is_as_it_was(self):
         """The page's Add a row needs each table's columns even when it prints no row: a table section of the review

@@ -342,6 +342,9 @@ class ReplayedTableWalk(sign_path.TableSignPathTests):
                    'content': [{'type': 'text', 'text': json.dumps(self.RAW, ensure_ascii=False, separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        # lane B's B6b (D828 (1)): the stage labels a table draft before it is stored - its read answered as true
+        from tests import dictation_label_support as label_support
+        label_support.store(template, label_support.segment_truth(self.TEXTS, self.RAW), self.TEXTS)
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=self.user)
         self.assertEqual(stage.write_note(job, now=sign_path.NOW).state, dm.DictationJob.SUCCEEDED)
@@ -391,12 +394,14 @@ class TheWalkHoldsOneCellAColumnTests(ReplayedTableWalk):
         page = self.drawn(detail)  # the page draws the payload, held to the contract
         reflux = self.reflux_cell(detail['review'], 2)
         items = {item['id']: item for item in detail['review']['items']}
-        stretch = [item for item in items.values() if item['kind'] == checks.STRETCH]
+        # lane B's B6b (D828 (2)): the draft's labels group it - row 1's "no", given to row 2, prints nowhere and is
+        # traced to row 1's segment (a G edge): both rows and both segments are ONE flagged question asking the "no"
+        stretch = [item for item in items.values() if item['kind'] == checks.QUESTION]
         self.assertEqual(len(stretch), 1, f'row 2 broken, one must-act item: {sorted(items)}')
         self.assertEqual((reflux['text'], len(reflux['sentences'])), ('reflux of two seconds.', 1))
         sentence_id = reflux['sentences'][0]['id']
-        # the lead's D811 (1): row 1's "no", given to row 2, sits unprinted in row 1's part - both rows, one item
-        self.assertEqual(stretch[0]['label'], checks.STRETCH_GROUP_LABEL)
+        self.assertEqual(stretch[0]['label'], checks.QUESTION_LABELS['conflict'])
+        self.assertIn(checks.FLAG_WORDS['given_other_segment'], stretch[0]['detail'])
         self.assertIn(sentence_id, stretch[0]['sentences'])
         acts = [button['dataset'] for button in page['buttons'] if button['dataset'].get('sentence') == sentence_id]
         self.assertEqual(sorted(each['action'] for each in acts), ['delete-sentence', 'edit-sentence'],
@@ -637,8 +642,9 @@ class TheWalkTypesEachTableValueIntoItsOwnCellTests(ReplayedTableWalk):
         # the lead's D811 (2): the diameter left out inside row 2's part is its row item's - no one-by-one choice drawn;
         # the item's own answers are
         self.assertEqual(labels, [])
+        # lane B's B6b (D828 (2)): the draft's labels group it - row 2's left-out diameter is its row's question
         answers = sorted(button['label'] for button in page['buttons'] if button['dataset'].get('action') == 'answer'
-                         and button['dataset'].get('item', '').startswith('left_out:'))
+                         and button['dataset'].get('item', '').startswith('question:'))
         self.assertEqual(answers, ['Delete the row', 'Edit Diameter', 'Edit Reflux', 'Edit Vein and segment',
                                    'Keep the row as printed'])
         type_its = [button['dataset'] for button in page['buttons'] if button['dataset'].get('action') == 'type-cell']

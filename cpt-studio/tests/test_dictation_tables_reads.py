@@ -176,7 +176,8 @@ class TheRowStartReadTests(SimpleTestCase):
         # a quote's words said EARLIER too, not quoted: the copy after the start before it (B5's mutation batch: m3f2,
         # the cursor never moved, survived without it - row 1's 'reflux' is no start of S4)
         self.assertEqual(linecheck.read_starts(json.dumps({'starts': ['Mid thigh', 'reflux']}), evaluation), [33, 38])
-        self.assertEqual(linecheck.read_starts(json.dumps({'starts': []}), evaluation), [])
+        with self.assertRaises(ValueError):  # R5-READS-1 (lane B's B6b): an answer naming no start is no read
+            linecheck.read_starts(json.dumps({'starts': []}), evaluation)
         # a name inside the name said before it (D811's femoral / common femoral): the next start is looked for after
         # the words quoted before it, never inside them - 'saphenous vein' is S5's, not the one inside S3's quote
         contained = linecheck.read_starts(json.dumps({'starts': ['Great saphenous vein', 'saphenous vein']}), evaluation)

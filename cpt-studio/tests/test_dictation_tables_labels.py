@@ -412,6 +412,23 @@ class TheReadIsMadeAgainAtSignTests(tables.RouteMixin, LineCheckCase):
         self.assertFalse(any(version == linecheck.STARTS_VERSION for _purpose, version, _state in runs),
                          'D828 (6): no row-start read for a labelled draft')
 
+    def test_a_labelled_draft_whose_question_asks_words_makes_no_row_start_read(self):
+        """D828 (6) (mutant mL10 survived without it): a labelled draft's question asking words is asked the content
+        question by the check, and the row-start read is never made for it - the check's one run only."""
+        from tests.test_dictation_tables_reads import left_out_answer
+        dictation = self.table(left_out_answer())
+        draft = compose.live_draft(dictation)
+        run = ls.labelled_run(dictation, self.template, ls.true_ranges())
+        ls.record(draft, 'read', run=run)
+        evaluation = compose.load(dictation).evaluation
+        self.assertEqual(evaluation.label_mode, checks.LABELLED)
+        self.assertEqual([part['left_out'] for part in linecheck.asked_parts(evaluation)], [[37, 38]],
+                         'the row question asks its words')
+        self.check(dictation)
+        versions = list(dm.DictationRun.objects.filter(dictation=dictation, purpose=dm.DictationRun.CHECK_LINES)
+                        .values_list('adapter_version', flat=True))
+        self.assertEqual(versions, [linecheck.REQUEST_VERSION], 'the check, and no row-start read')
+
     def test_a_read_made_is_never_sent_again_at_sign(self):
         dictation = self.table()
         draft = compose.live_draft(dictation)
