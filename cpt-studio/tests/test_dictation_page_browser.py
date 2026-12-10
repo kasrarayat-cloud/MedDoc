@@ -3,13 +3,18 @@ against the live application with every lane it reaches real - the page as serve
 driven by tests/frontend/dictation_page_browser.cjs; the trouble each needs (a store answering 503, a slow Sign or
 store, a refused start) is made only at Playwright's route layer. Each test fails on 838421128 on its behaviour
 assertion (laneINT2/repair3/ff3). The node tests of tests/frontend/dictation.test.cjs hold the same behaviours over the
-page's own harness. Synthetic data only; no AI or speech call."""
+page's own harness. Lane B's B1, step T8 (BUILD-PLAN 3.7): a table note drawn in Chromium as one table a table section
+and signed by the page's own Sign, the digest that of the text it read back from its grid (N12). Lane B's B2, step A7
+(BUILD-PLAN 2.2, 4.4; the lead's D777): a dictation waiting at "Choose the note type" listed so, its screen and his
+choice; an Auto note's "Written as", its Sign box naming the type, and its Change. Synthetic data only; no AI or speech
+call (every read and note replayed)."""
 import json
 import os
 import subprocess
 import threading
 from pathlib import Path
 
+from django.conf import settings
 from django.test import Client, override_settings
 from django.utils import timezone
 
@@ -76,6 +81,10 @@ class PageBrowserTests(walk.DictationWalkTests):
             dm.DictationJob.objects.filter(dictation_id=question['id'], kind=dm.DictationJob.CHECK_LINES,
                                            state=dm.DictationJob.QUEUED).update(
                 created_at=timezone.now() - timedelta(seconds=linecheck.CHECK_WAIT_SECONDS + 60))
+        elif question['ask'] == 'acts':  # D800 (2): the acts the dictation's live draft holds (his and the loop's)
+            draft = compose.live_draft(rows.get())
+            return {'acts': dm.NoteEdit.objects.filter(draft=draft).count()
+                    + dm.NoteDecision.objects.filter(draft=draft).count()}
         elif question['ask'] == 'server':
             found = rows.first()
             return {'exists': found is not None, 'state': found.state if found else '',
@@ -108,6 +117,15 @@ class PageBrowserTests(walk.DictationWalkTests):
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=user)
         self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
         dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        self.answer_open_parts(dictation, user)
+        if checked and compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk)).get('line_check', {}).get('state') == 'needed':
+            from tests import dictation_line_check as lc  # D609's support (absent before it: the run then fails first)
+            self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
+        return dictation
+
+    def answer_open_parts(self, dictation, user):
+        """Every open part of ``dictation``'s review answered by its own act through lane N's route (an entry left out,
+        an identifier put back, a question by its first fixed answer or typed, a gap left out)."""
         client = Client()
         client.force_login(user)
         for _ in range(40):
@@ -126,18 +144,18 @@ class PageBrowserTests(walk.DictationWalkTests):
             if op is None:
                 item = review['items'][0]
                 choices = {choice['choice']: choice for choice in item['choices']}
-                pick = next((choices[name] for name in ('not_done', 'not_applicable', 'leave_out', 'sedation_elsewhere')
-                             if name in choices), None) or choices['typed']
+                # the lead's D811 (2): a row item (a row's left-out words) kept as the row prints
+                keep = next((choice for name, choice in choices.items() if name.startswith('keep_printed:')), None)
+                pick = keep or next((choices[name] for name in ('not_done', 'not_applicable', 'leave_out',
+                                                                'sedation_elsewhere') if name in choices), None) \
+                    or choices['typed']
                 op = dict(pick['op'])
                 if pick['text']:
                     op[pick['text']] = 'Synthetic answer typed by the doctor.'
-            response = client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps({'draft': review['draft'], 'op': op}),
+            response = client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps(
+                {'draft': review['draft'], 'revision': review['revision'], 'op': op}),
                                    content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
             self.assertEqual(response.status_code, 200, response.content[:300])
-        if checked and compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk)).get('line_check', {}).get('state') == 'needed':
-            from tests import dictation_line_check as lc  # D609's support (absent before it: the run then fails first)
-            self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
-        return dictation
 
     def test_sign3_1_a_note_opened_again_while_its_sign_answers_is_read_only_says_so_and_shows_the_signature(self):
         user, membership = self.doctor()
@@ -366,3 +384,410 @@ class PageBrowserTests(walk.DictationWalkTests):
                 self.assertFalse([pair for pair in note['buttons'] if pair[0].startswith('ortho.') and pair[0] != own],
                                  'never another type of the removed specialty')
         self.assertEqual(result['clicked'], 'write-again 200', result)
+
+    # --- lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): a table note drawn and signed in Chromium -----------------
+    def table_signable(self, raw=None):
+        """(user, dictation): a vein practice's doctor's table note in vein.duplex@3 - the table template lane T offers
+        the vein practice (lane B's T9: nothing of the library patched) - written by lane T's stage from the made-up
+        replayed answer (``raw``, by default tests/dictation_table_support.py's table_answer, whose tables are
+        vein.duplex@3's), every open part answered through lane N's route and its rows checked (replay: they agree): a
+        table note the page can sign."""
+        from dictation.note import request as note_request
+        from tests import dictation_line_check as lc
+        from tests import dictation_table_support as tables
+        self.assertIn(('vein.duplex', 3), library.offered(tables.CATEGORY))
+        template = library.load('vein.duplex', 3)
+        user, membership = ds.reviewer(ds.practice(slug=tables.CATEGORY), name_to_print=walk.NAME)
+        dictation = ds.dictation(membership, state=dm.Dictation.WRITING, template_id=template.id,
+                                 template_version=template.version)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
+        dictation.refresh_from_db()
+        text = ' '.join(tables.TABLE_SEGMENTS)
+        transcript = dm.TranscriptVersion.objects.create(
+            dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=user,
+            segments=[{'label': f'S{index}', 'text': each} for index, each in enumerate(tables.TABLE_SEGMENTS, 1)])
+        request = note_request.for_draft(dictation, transcript, template)
+        message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
+                   'model': note_request.NOTE_MODEL,
+                   'content': [{'type': 'text', 'text': json.dumps(raw or tables.table_answer(), separators=(',', ':'))}],
+                   'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
+        (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                             state=dm.DictationJob.RUNNING, params={}, requested_by=user)
+        self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
+        dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        self.answer_open_parts(dictation, user)
+        self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
+        return user, dm.Dictation.objects.get(pk=dictation.pk)
+
+    # --- lane B's B2, step A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): Auto in Chromium ---------------------------
+    def auto_read(self, user, membership, answers):
+        """An Auto dictation of the colonoscopy's confirmed words (no type stored; one pick_type job queued, as lane A's
+        Confirm queues it), its reads answered by ``answers`` - (first, second) per read, quoting his first words -
+        replayed, and run on lane W's loop as the reads run: what dictation.note.pick's ends leave."""
+        from dictation import worker
+        dictation = ds.dictation(membership, state=dm.Dictation.WRITING, template_id='', template_version=0)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256='', choose_mode=dm.Dictation.AUTO)
+        text = replay_answers.confirmed_text('colonoscopy')
+        dm.TranscriptVersion.objects.create(dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text,
+                                            segments=replay_answers.segment_rows('colonoscopy'), sha256=ds.sha(text),
+                                            created_by=user)
+        dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.PICK_TYPE, requested_by=user)
+        for read, (first, second) in enumerate(answers, 1):
+            walk.pick_answer(Path(settings.NOTE_REPLAY_DIR), dictation, read, first, second,
+                             quote='Procedure was a colonoscopy')
+            job = worker.claim_next()
+            self.assertEqual((job.dictation_id, job.kind), (dictation.pk, dm.DictationJob.PICK_TYPE))
+            self.assertEqual(worker.run_job(job), dm.DictationJob.SUCCEEDED)
+        return dm.Dictation.objects.get(pk=dictation.pk)
+
+    def test_a7_chromium_lists_and_takes_his_choice_of_the_type_and_names_and_changes_an_auto_notes_type(self):
+        """A dictation waiting at "Choose the note type" (read 1 named two types) is listed under that label; its screen
+        draws one fixed sentence, the two named types by their picker titles, Another type (the rest of his list) and
+        Discard; his choice is lane A's choose-type and the note is written in it. An Auto note (two reads agreed on the
+        colonoscopy, written by lane T's stage, every part answered, its lines checked) says "Written as Colonoscopy
+        (printed as Colonoscopy Report) - Change" - the picker title he knows, then the printed title (B2's repair WT-2,
+        D795); its Sign box names the type so; Change lists his other types, each Write it again, and writes it again in
+        the one he picks (lane N's write-again, its audit counting the Change of Auto's pick)."""
+        from dictation import worker
+        from studio import models as house_models
+        from tests import dictation_line_check as lc
+        user, membership = self.doctor()
+        waiting = self.auto_read(user, membership, [('gi.colonoscopy', 'gi.egd')])
+        self.assertEqual((waiting.state, waiting.template_id), (dm.Dictation.CHOOSING, ''))
+        note = self.auto_read(user, membership, [('gi.colonoscopy', ''), ('gi.colonoscopy', '')])
+        job = worker.claim_next()
+        self.assertEqual((job.dictation_id, job.kind), (note.pk, dm.DictationJob.WRITE_NOTE))
+        self.assertEqual(worker.run_job(job), dm.DictationJob.SUCCEEDED)
+        self.answer_open_parts(note, user)
+        self.assertEqual(lc.check_now(note, user), dm.DictationJob.SUCCEEDED)
+        review = compose.review_payload(dm.Dictation.objects.get(pk=note.pk))
+        self.assertEqual((review['open_count'], review['note_type']['chosen_by']), (0, 'auto'), review['open'])
+        result = self.scenario('auto', user, waiting=str(waiting.pk), note=str(note.pk), chosen='gi.egd')
+        # the list: the waiting dictation under its label, named as a dictation with no type yet
+        self.assertIn(['Dictation', 'Choose the note type'], [row[1:2] + row[3:4] for row in result['rows']
+                                                              if row[0] == str(waiting.pk)])
+        # its screen, and his choice
+        choose = result['choose']
+        self.assertEqual((choose['title'], choose['sentence']), (
+            'Choose the note type',
+            'The note type could not be chosen for certain from what you said. Choose the type to write the note in.'))
+        self.assertEqual(choose['buttons'], [
+            ['choose-type', 'gi.colonoscopy', 'Colonoscopy'], ['choose-type', 'gi.egd', 'Upper endoscopy'],
+            ['other-types', None, 'Another type'], ['list', None, 'Your dictations'], ['discard', None, 'Discard']])
+        from dictation import access
+        offered = [record.id for record in library.enabled_templates(access.specialties(membership.workspace))]
+        named = ['gi.colonoscopy', 'gi.egd']
+        self.assertEqual([button[1] for button in choose['all'] if button[0] == 'choose-type'],
+                         named + [each for each in offered if each not in named])
+        self.assertEqual((choose['answer'], choose['after']), ('choose-type 200', 'Writing the note'))
+        waiting.refresh_from_db()
+        egd = library.load('gi.egd', 2)
+        self.assertEqual((waiting.state, waiting.template_id, waiting.template_version, waiting.template_sha256),
+                         (dm.Dictation.WRITING, 'gi.egd', 2, egd.sha256))
+        self.assertEqual(list(dm.DictationJob.objects.filter(dictation=waiting, kind=dm.DictationJob.WRITE_NOTE)
+                              .values_list('state', 'params')),
+                         [(dm.DictationJob.QUEUED, {'template_id': 'gi.egd', 'template_version': 2})])
+        # the Auto note: its banner, its Sign box, its Change
+        self.assertEqual(result['note']['banner'], 'Written as Colonoscopy (printed as Colonoscopy Report) - Change')
+        self.assertTrue(result['note']['sign_box'].startswith(
+            'Sign this note, written as Colonoscopy (printed as Colonoscopy Report), for ZZPATIENTZZ'),
+            result['note']['sign_box'])
+        self.assertEqual(result['note']['again'], 'Writing it again is a new note: your changes to this one are lost.')
+        self.assertEqual(result['note']['change'][0], ['change-type', None, 'Change'])
+        self.assertEqual(result['note']['change'][-1], ['cancel-change', None, 'Cancel'])
+        self.assertEqual([button[1] for button in result['note']['change'][1:-1]],
+                         [each for each in offered if each != 'gi.colonoscopy'], 'his other types')
+        self.assertTrue(all(button[2].startswith('Write it again as ') for button in result['note']['change'][1:-1]))
+        self.assertEqual(result['note']['changed'], 'write-again 200')
+        note.refresh_from_db()
+        self.assertEqual((note.state, note.template_id), (dm.Dictation.WRITING, 'gi.egd'))
+        event = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(note.pk))
+        self.assertEqual((event.data['auto'], event.data['same_template']), (True, False), 'a Change of Auto\'s pick')
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation__in=(waiting, note)).exists())
+
+    def test_t8_chromium_draws_a_table_note_as_its_grid_and_signs_exactly_what_it_drew(self):
+        user, dictation = self.table_signable()
+        review = compose.review_payload(dictation)
+        self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
+        result = self.scenario('table', user, id=str(dictation.pk))
+        # each table section's row lines drawn as one table: its column headers, then its rows' cells, in column order
+        self.assertEqual(result['tables'], walk.sign_path.SignPathTests.tables_of(review))
+        self.assertEqual(result['tables'], [
+            {'titles': ['Vein and segment', 'Diameter', 'Reflux'],
+             'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
+                      ['Mid thigh', 'five millimeters', 'no reflux.']]},
+            {'titles': ['Perforator and site', 'Diameter', 'Reflux'],
+             'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]}])
+        rows = [line['text'] for line in review['lines'] if line['kind'] == 'row']
+        self.assertFalse(set(rows) & set(result['pieces']), 'no row line is drawn as one string')
+        # N12: its Sign carries the digest of the text it read back from that drawing, which is the server's text
+        self.assertEqual(json.loads(result['body']), {'shown_sha256': review['shown_sha256']})
+        self.assertTrue(result['signed'].startswith('Signed'), result)
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertEqual(signature.shown_sha256, review['shown_sha256'])
+        for line in rows:
+            self.assertIn(f'\n{line}\n', signature.text)
+
+    def test_d792_chromium_types_a_value_into_an_empty_cell_by_keyboard_and_signs_exactly_it(self):
+        """D792 (B1's second repair, in place of the first repair's Move box and places; ACTS-4 to ACTS-7 had no Chromium
+        test): the writer left row 2's Diameter out (its dictated words left out of the note); the page's Type it in that
+        empty cell, pressed by keyboard - its box drawn in the cell, taking the focus - the value typed and saved; the
+        row then reads it, Sign checks the row as it now reads, and the signature is exactly the drawn note. Since the
+        lead's D811 (2) the left-out words are row 2's row item's, kept as printed before; his typed words are never
+        matched, so once the row reads otherwise the item asks again and the page's Keep the row as printed answers it."""
+        from tests import dictation_table_support as tables
+        raw = tables.table_answer()
+        second = raw['tables']['superficial']['rows'][1]
+        second['cells'] = [each for each in second['cells'] if each['column'] != 'diameter']
+        user, dictation = self.table_signable(raw)
+        review = compose.review_payload(dictation)
+        self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
+        row_2 = [line for line in review['lines'] if line['kind'] == 'row'][1]
+        self.assertEqual([each['text'] for each in row_2['cells']], ['Mid thigh', '', 'no reflux.'])
+        result = self.scenario('typeit', user, id=str(dictation.pk), item=row_2['item'], column='diameter',
+                               value='five millimeters', keep=f"left_out:{row_2['item']}")
+        self.assertEqual(result['kept'], 200, 'the row item asked again after Type it: kept as the row now prints')
+        self.assertEqual((result['focus'], result['label'], result['in_cell'], result['status']),
+                         ('lineEdit', 'Type this cell', True, 200), result)
+        self.assertEqual(result['tables'][0]['rows'][1], ['Mid thigh', 'five millimeters', 'no reflux.'])
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertEqual(json.loads(result['body']), {'shown_sha256': signature.shown_sha256})
+        self.assertIn('\nVein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.\n', signature.text)
+        self.assertTrue(result['signed'].startswith('Signed'), result)
+
+    def test_d796_chromium_adds_a_row_by_keyboard_at_its_tables_end_and_signs_exactly_it(self):
+        """D796 (1), the lead's "Add a row": the writer gave the perforator table no row (its dictated words left out of
+        the note); the page's Add a row, pressed by keyboard - its box drawn in the button's place, taking the focus -
+        his words typed column by column and saved; the row prints as its table's row, Sign checks the rows as they now
+        read, and the signature is exactly the drawn note, his row in it."""
+        from tests import dictation_table_support as tables
+        raw = tables.table_answer()
+        raw['tables']['perforators']['rows'] = []
+        user, dictation = self.table_signable(raw)
+        review = compose.review_payload(dictation)
+        self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
+        self.assertEqual([line for line in review['lines'] if line['kind'] == 'row' and line['section'] == 'perforators'],
+                         [], 'no perforator row: the table prints none')
+        result = self.scenario('addrow', user, id=str(dictation.pk), section='perforators',
+                               values=['Perforator at the mid calf', 'three millimeters', 'with reflux.'])
+        self.assertEqual((result['focus'], result['labels'], result['status']),
+                         ('rowCell0', ['Perforator and site', 'Diameter', 'Reflux'], 200), result)
+        self.assertEqual(result['tables'][-1], {'titles': ['Perforator and site', 'Diameter', 'Reflux'],
+                                                'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]})
+        added = [op for op in dm.NoteEdit.objects.filter(draft__dictation=dictation).values_list('op', flat=True)
+                 if op.get('op') == 'add_row']
+        self.assertEqual(added, [{'op': 'add_row', 'section': 'perforators', 'cells': [
+            {'column': 'perforator', 'text': 'Perforator at the mid calf'}, {'column': 'diameter', 'text': 'three millimeters'},
+            {'column': 'reflux', 'text': 'with reflux.'}]}], "his one act: lane N's add_row")
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertEqual(json.loads(result['body']), {'shown_sha256': signature.shown_sha256})
+        self.assertIn('\nPerforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux.\n',
+                      signature.text)
+        self.assertTrue(result['signed'].startswith('Signed'), result)
+
+    # --- D800 (2), the lead's, after lane B's combined refutation (ACTS-R3-1, HIGH; release 4.2's question Type it sent
+    # twice): every note act made once, in Chromium, whatever way a press comes twice --------------------------------------
+    D800_TEXTS = (
+        'Venous duplex of the left leg for reflux.',                                          # S1 study
+        'The common femoral vein is compressible with no reflux.',                            # S2 deep
+        'Great saphenous vein at the junction six millimeters with reflux of two seconds.',   # S3 row A
+        'Mid thigh five millimeters no reflux.',                                              # S4 row B
+        'Above knee four millimeters no reflux.',                                             # S5 row C
+        'Below knee four millimeters with reflux of one second.',                             # S6 row D
+        'Mid calf three millimeters no reflux.',                                              # S7 row E
+        'Ankle two millimeters no reflux.',                                                   # S8 row F
+        'Perforator at the lower calf three millimeters with reflux.',                        # S9 perforator
+        'Reflux in the great saphenous vein.',                                                # S10 impression
+    )
+    GESTURES = ('double', 'enter', 'taps', 'slow')
+
+    def d800_raw(self, *, whole_rows=True):
+        """The made-up duplex's answer in vein.duplex@3: rows A-D whole; rows E and F whole, or (``whole_rows`` False)
+        their Vein and segment alone - two empty cells each, their dictated words left out; the perforator row; every
+        fact not dictated (six questions)."""
+        from tests import dictation_table_support as tables
+        cell = tables.cell
+        texts = self.D800_TEXTS
+        row = lambda label, vein, diameter, reflux: [cell('vein', label, vein), cell('diameter', label, diameter),  # noqa
+                                                     cell('reflux', label, reflux)]
+        superficial = [row('S3', 'Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'),
+                       row('S4', 'Mid thigh', 'five millimeters', 'no reflux.'),
+                       row('S5', 'Above knee', 'four millimeters', 'no reflux.'),
+                       row('S6', 'Below knee', 'four millimeters', 'with reflux of one second.')]
+        if whole_rows:
+            superficial += [row('S7', 'Mid calf', 'three millimeters', 'no reflux.'),
+                            row('S8', 'Ankle', 'two millimeters', 'no reflux.')]
+        else:
+            superficial += [[cell('vein', 'S7', 'Mid calf')], [cell('vein', 'S8', 'Ankle')]]
+        return {
+            'template_fit': {'fits': True, 'better_template': '', 'why': ''},
+            'sections': [{'section': 'study', 'items': [{'sentences': [tables.sentence('S1', texts[0])]}]},
+                         {'section': 'deep', 'items': [{'sentences': [tables.sentence('S2', texts[1])]}]},
+                         {'section': 'impression', 'items': [{'sentences': [tables.sentence('S10', texts[9])]}]}],
+            'facts': [tables.fact(key, 'not_dictated') for key in ('legs', 'extent', 'reflux_position', 'reflux_times',
+                                                                  'diameters', 'clot_notified')],
+            'set_aside': [],
+            'tables': {'superficial': {'rows': [{'cells': cells} for cells in superficial]},
+                       'perforators': {'rows': [{'cells': [cell('perforator', 'S9', 'Perforator at the lower calf'),
+                                                           cell('diameter', 'S9', 'three millimeters'),
+                                                           cell('reflux', 'S9', 'with reflux.')]}]}},
+        }
+
+    def d800_note(self, raw, doubted=()):
+        """(user, dictation): a vein practice's table note in vein.duplex@3 written by lane T's stage from ``raw`` over
+        D800_TEXTS (replayed), its list entries left out through lane N's route (its questions and gaps left open), and,
+        when ``doubted`` names rows (their exact text), the check over its rows run with those rows doubted - each
+        quoting its own dictated segment."""
+        from dictation.note import request as note_request
+        from tests import dictation_line_check as lc
+        from tests import dictation_table_support as tables
+        template = library.load('vein.duplex', 3)
+        user, membership = ds.reviewer(ds.practice(slug=tables.CATEGORY), name_to_print=walk.NAME)
+        dictation = ds.dictation(membership, state=dm.Dictation.WRITING, template_id=template.id,
+                                 template_version=template.version)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
+        dictation.refresh_from_db()
+        text = ' '.join(self.D800_TEXTS)
+        transcript = dm.TranscriptVersion.objects.create(
+            dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=user,
+            segments=[{'label': f'S{index}', 'text': each} for index, each in enumerate(self.D800_TEXTS, 1)])
+        request = note_request.for_draft(dictation, transcript, template)
+        message = {'id': 'msg_synthetic_replay_d800', 'type': 'message', 'role': 'assistant',
+                   'model': note_request.NOTE_MODEL,
+                   'content': [{'type': 'text', 'text': json.dumps(raw, separators=(',', ':'))}],
+                   'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
+        (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                             state=dm.DictationJob.RUNNING, params={}, requested_by=user)
+        self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
+        dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        client = Client()
+        client.force_login(user)
+        for entry in compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))['not_in_note']:
+            if entry['within']:
+                continue  # the lead's D811 (2): words a row item answers - that item kept as printed, below
+            review = compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
+            body = {'draft': review['draft'], 'revision': review['revision'],
+                    'op': {'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': 'leave_out'}}
+            response = client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps(body),
+                                   content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
+            self.assertEqual(response.status_code, 200, response.content[:300])
+        while True:  # D811 (2): each row item kept as the row prints
+            review = compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
+            keep = next((choice['op'] for item in review['items'] if item['kind'] == 'left_out'
+                         for choice in item['choices'] if choice['choice'].startswith('keep_printed:')), None)
+            if keep is None:
+                break
+            body = {'draft': review['draft'], 'revision': review['revision'], 'op': keep}
+            response = client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps(body),
+                                   content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
+            self.assertEqual(response.status_code, 200, response.content[:300])
+        if doubted:
+            quotes = {row: self.D800_TEXTS[2 + at] for at, row in enumerate(doubted)}
+            self.assertEqual(lc.check_now(dm.Dictation.objects.get(pk=dictation.pk), user, quotes),
+                             dm.DictationJob.SUCCEEDED)
+        return user, dm.Dictation.objects.get(pk=dictation.pk)
+
+    def assertEachLandsOnce(self, result):
+        for run in result['runs']:
+            with self.subTest(run=run['name'], gesture=run['gesture']):
+                self.assertEqual((run['posts'], run['acts'], run['said']), ([200], 1, []), run)
+
+    def test_d800_chromium_add_a_rows_save_type_it_and_keep_the_row_pressed_twice_every_way_each_land_once(self):
+        """Add a row's Save, Type it's Save (an empty cell) and Keep the row (a row the check doubted), each pressed
+        twice four ways - a double click, Enter twice on the focused button, two taps, and a second press 250 ms into a
+        600 ms round trip: each lands once - one POST, answered 200; one act more on the server; nothing said - and the
+        note holds each of his rows and values once. On 731cb2be9 a double press stored his row twice (ACTS-R3-1)."""
+        rows = ['Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two '
+                'seconds.', 'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
+                'Vein and segment: Above knee; Diameter: four millimeters; Reflux: no reflux.',
+                'Vein and segment: Below knee; Diameter: four millimeters; Reflux: with reflux of one second.']
+        user, dictation = self.d800_note(self.d800_raw(whole_rows=False), doubted=rows)
+        review = compose.review_payload(dictation)
+        doubted = [item['row'] for item in review['open'] if item['kind'] == 'row']
+        self.assertEqual(len(doubted), 4, review['open'])
+        empty = [(line['item'], cell['column']) for line in review['lines'] if line['kind'] == 'row'
+                 for cell in line['cells'] if not cell['text']]
+        self.assertEqual(len(empty), 4, 'rows E and F: Diameter and Reflux empty')
+        runs = []
+        for at, gesture in enumerate(self.GESTURES):
+            runs.append({'name': f'Add a row, Save, {gesture}', 'gesture': gesture,
+                         'opener': '#noteLines [data-action="add-row"][data-section="perforators"]',
+                         'fill': {'#rowCell0': f'Perforator {gesture} site', '#rowCell1': f'{at + 1} millimeters',
+                                  '#rowCell2': 'with reflux.'}, 'press': '[data-action="save-row"]'})
+            item, column = empty[at]
+            runs.append({'name': f'Type it, Save, {gesture}', 'gesture': gesture,
+                         'opener': f'#noteLines [data-action="type-cell"][data-item="{item}"][data-column="{column}"]',
+                         'fill': {'#lineEdit': f'typed {gesture} value'}, 'press': '[data-action="save-line"]'})
+            runs.append({'name': f'Keep the row, {gesture}', 'gesture': gesture,
+                         'press': f'[data-action="answer"][data-item="row:{doubted[at]}"][data-choice="keep_row"]'})
+        result = self.scenario('twice', user, id=str(dictation.pk), runs=runs, touch=True)
+        self.assertEachLandsOnce(result)
+        added = [op for op in dm.NoteEdit.objects.filter(draft__dictation=dictation).values_list('op', flat=True)
+                 if op.get('op') == 'add_row']
+        self.assertEqual(sorted(op['cells'][0]['text'] for op in added), sorted(f'Perforator {g} site' for g in self.GESTURES))
+        perforators = result['tables'][-1]
+        for gesture in self.GESTURES:
+            self.assertEqual([cells[0] for cells in perforators].count(f'Perforator {gesture} site'), 1, gesture)
+            self.assertEqual(result['lines'].count(f'typed {gesture} value'), 1, gesture)
+        self.assertEqual([item for item in compose.review_payload(dictation)['open'] if item['kind'] == 'row'], [])
+
+    def test_d800_chromium_a_questions_type_it_an_edit_and_a_delete_pressed_twice_every_way_each_land_once(self):
+        """A question's Type it, a sentence's Edit (Save) and a Delete - of sentences and of cells - each pressed twice
+        four ways: each lands once, and the note prints his answer once, his edit once and loses exactly the sentence
+        he deleted. On 731cb2be9 a double press of a question's Type it printed his answer twice (release 4.2's sibling
+        of ACTS-R3-1)."""
+        user, dictation = self.d800_note(self.d800_raw())
+        review = compose.review_payload(dictation)
+        questions = [item['id'] for item in review['items'] if item['kind'] == 'flag'
+                     and any(choice['choice'] == 'typed' for choice in item['choices'])]
+        self.assertGreaterEqual(len(questions), 4, review['items'])
+        sections = {section['key']: section for section in review['sections']}
+        sentence = lambda key: sections[key]['items'][0]['sentences'][0]['id']  # noqa: E731
+        cells = {(line['item'], cell['column']): cell['sentences'][0]['id'] for line in review['lines']
+                 if line['kind'] == 'row' for cell in line['cells'] if cell['sentences']}
+        row_items = [line['item'] for line in review['lines'] if line['kind'] == 'row']
+        deleted = [sentence('deep'), sentence('impression'), cells[(row_items[0], 'reflux')], cells[(row_items[1], 'reflux')]]
+        runs = []
+        for at, gesture in enumerate(self.GESTURES):
+            runs.append({'name': f"a question's Type it, Save, {gesture}", 'gesture': gesture,
+                         'opener': f'[data-action="answer"][data-item="{questions[at]}"][data-choice="typed"]',
+                         'fill': {'#lineEdit': f'Answer typed with {gesture}.'}, 'press': '[data-action="save-line"]'})
+            runs.append({'name': f'Edit, Save, {gesture}', 'gesture': gesture,
+                         'opener': f'[data-action="edit-sentence"][data-sentence="{sentence("study")}"]',
+                         'fill': {'#lineEdit': f'Venous duplex of the left leg, edited with {gesture}.'},
+                         'press': '[data-action="save-line"]'})
+            runs.append({'name': f'Delete, {gesture}', 'gesture': gesture,
+                         'press': f'[data-action="delete-sentence"][data-sentence="{deleted[at]}"]'})
+        result = self.scenario('twice', user, id=str(dictation.pk), runs=runs, touch=True)
+        self.assertEachLandsOnce(result)
+        shown = compose.review_payload(dictation)['shown_text']
+        for gesture in self.GESTURES:
+            self.assertEqual(shown.count(f'Answer typed with {gesture}.'), 1, gesture)
+        self.assertIn('Venous duplex of the left leg, edited with slow.', shown)
+        for gone in ('The common femoral vein is compressible with no reflux.', 'Reflux in the great saphenous vein.'):
+            self.assertNotIn(gone, shown)
+        self.assertIn('Below knee', shown, 'no other row or sentence deleted')
+
+    def test_d800_chromium_an_act_from_a_tab_that_drew_the_note_before_another_act_is_refused_redrawn_and_said(self):
+        """Two tabs drew one note; the first deletes a sentence; the second, still drawing the note as it was, saves an
+        Edit: refused 409 `changed` - nothing appended - the second tab draws the note as the server holds it now (the
+        deleted sentence gone) and says so, his box kept open with his words; his Save again is taken (200). On
+        731cb2be9 the stale Save was taken on a note its page did not show."""
+        from dictation import views_note
+        user, dictation = self.d800_note(self.d800_raw())
+        review = compose.review_payload(dictation)
+        sections = {section['key']: section for section in review['sections']}
+        study = sections['study']['items'][0]['sentences'][0]['id']
+        impression = sections['impression']['items'][0]['sentences'][0]['id']
+        result = self.scenario('stale', user, id=str(dictation.pk), edit=study, deleted=impression,
+                               typed='Venous duplex of the left leg, typed in the other tab.',
+                               changed=views_note.CHANGED_SINCE)
+        self.assertEqual((result['first'], result['refused'], result['saved']), (200, 409, 200), result)
+        # counted from the note as the first tab's Delete left it: the refused Save appended nothing, his Save again one act
+        self.assertEqual((result['acts_after_refusal'], result['acts_after_save']), (0, 1), 'the refused act appended nothing')
+        self.assertEqual(result['redrawn']['said'], views_note.CHANGED_SINCE)
+        self.assertEqual(result['redrawn']['box'], 'Venous duplex of the left leg, typed in the other tab.')
+        self.assertEqual(result['redrawn']['deleted_still_drawn'], 0, 'drawn as the server holds it')
+        self.assertIn('Venous duplex of the left leg, typed in the other tab.', result['lines'])

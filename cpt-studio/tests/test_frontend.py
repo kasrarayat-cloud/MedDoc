@@ -1,5 +1,5 @@
 """Frontend shell: templates render under the CSP, the approved stylesheet is intact, the customer page's synthetic
-fixtures carry the customer contract (client contract customer-2026-12-03, the build specification's section 6 with the
+fixtures carry the customer contract (client contract customer-2026-12-09, the build specification's section 6 with the
 fix passes' line identity, decision ids and download rounds, as ops/verification/customer-contract.json holds it), and
 the browser logic's own tests pass (node). Release 3.1 (R4-7): the footer under every view prints the AMA's line from its
 one constant (studio.ama.AMA_LINE), and the page names the CPT® code set with its mark wherever it names it. Release 4
@@ -424,7 +424,7 @@ class StaticAssetTests(SimpleTestCase):
 
     def test_the_page_sends_the_client_version_of_this_contract(self):
         script = (STATIC / 'app.js').read_text(encoding='utf-8')
-        self.assertIn("const CLIENT_VERSION = 'customer-2026-12-03';", script)
+        self.assertIn("const CLIENT_VERSION = 'customer-2026-12-09';", script)
         self.assertRegex(script, r'\[CLIENT_HEADER\]: CLIENT_VERSION')
 
 

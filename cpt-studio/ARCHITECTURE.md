@@ -52,6 +52,11 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    answer as the minimal valid JSON, an EMPTY note (in about 20-40% of sends, at every effort and with every
    instruction tried; without the format 16 of 16 sends wrote the full note). The first send is unchanged; the ceiling
    the write again must fit at its queueing is its own text-form request's, counted as any send's.
+   Not a resend either (the lead's D777): Auto mode's second read of a dictation's note type
+   (`dictation/note/pick.py`) is a read planned before any send - its own `pick_type` job and its own request (the
+   types listed reversed, an odd list's middle type two places on, so no type stands where it stood and no two neighbours stay neighbours in the same order) - queued by the first read's job only after that read succeeded, was settled and
+   named one type with its quote found in the dictation; never after an unknown, failed or unread first read, and
+   never a third. Each read meets every guard of a send, sends once and counts in the dictation's spend.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
 4. **Credentials are read from the file settings names, by path**, at send time; never printed, logged, stored in a row
@@ -805,7 +810,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-03` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-09` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

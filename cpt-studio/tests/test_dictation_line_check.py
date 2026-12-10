@@ -12,7 +12,13 @@ The walks run every lane for real - lane T's write_note stage (NOTE_MODE replay)
 dictation.js through the sign path's driver (its buttons, its requests), lane N's checks, the check on lane W's own
 run_job, Sign, lane R's hand-off - on the round's own shapes, the check's verdict replayed: the agent's judgment is
 Fable's, measured only live (the paid pairs). Each walk FAILS on 838421128 on its first behaviour assertion: there the
-page's Sign signs the contradicted line at once, with nothing asked. Synthetic data only; no AI or speech call."""
+page's Sign signs the contradicted line at once, with nothing asked. Synthetic data only; no AI or speech call.
+
+Lane B's B1 (BUILD-PLAN 3.6, T6 and T7): the check over each row walked the same way on a note holding tables
+(RowCheckWalkTests, the made-up @4 fixture as tests/test_dictation_sign_path.TableSignPathTests walks it): the page's
+Sign asks for the check of the rows, a row the check doubts is a must-act item the page draws with its own buttons, a
+Sign made by hand while it is open is refused, and only the doctor's answer on the page lets the note be signed. Each
+walk FAILS on c10e047a6 first where the check the page's Sign asks for has read no row: no row item is ever drawn."""
 from __future__ import annotations
 
 import copy
@@ -26,6 +32,7 @@ from dictation import models as dm
 from dictation.note import replay_answers
 from studio import client_contract
 from tests import dictation_template_fixtures as fixtures
+from tests import test_dictation_sign_path as sign_path
 from tests import test_dictation_template_sign as template_sign
 
 D, NA = fixtures.D, fixtures.NA
@@ -224,7 +231,8 @@ class LineCheckWalkTests(template_sign.TemplateSignTests):
         keep = next(choice for choice in item['choices'] if choice['choice'] == 'line_keep')
         stale = dict(keep['op'], check=keep['op']['check'] - 1)
         refused = self.client.post(f'/api/dictations/{dictation.pk}/note', data=json.dumps(
-            {'draft': detail['review']['draft'], 'op': stale}), content_type='application/json',
+            {'draft': detail['review']['draft'], 'revision': detail['review']['revision'], 'op': stale}),
+            content_type='application/json',
             HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
         self.assertRefused(refused, 409, 'choice')
         detail = self.answer_item(dictation, detail, item, 'line_keep')
@@ -384,9 +392,14 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
         return self.client.post(f'/api/dictations/{dictation.pk}/{route}', data=json.dumps(body),
                                 content_type='application/json', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION)
 
-    def act(self, dictation, op):
+    def note_body(self, dictation, op):
+        """The page's body for ``op`` (the lead's D800 (2)): the review's draft and revision, as the page reads them."""
         from dictation.note import compose
-        response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+        review = compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
+        return {'draft': review['draft'], 'revision': review['revision'], 'op': op}
+
+    def act(self, dictation, op):
+        response = self.post(dictation, 'note', self.note_body(dictation, op))
         self.assertEqual(response.status_code, 200, (op, response.content[:300]))
 
     def findings(self, dictation):
@@ -414,7 +427,7 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
         self.act(dictation, {'op': 'delete', 'sentence': c1})
         self.assertEqual(self.checked(dictation)['line_check']['state'], 'done')
         for op in ({'op': 'move', 'sentence': b1, 'item': c}, {'op': 'move', 'sentence': a1, 'item': b}):
-            response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+            response = self.post(dictation, 'note', self.note_body(dictation, op))
             self.assertEqual((response.status_code, response.json()['details']['refusal']), (409, 'shape'))
         self.assertEqual(self.findings(dictation), [(a, [a1]), (b, [b1]), (c, [])], 'nothing moved')
         self.assertEqual(self.detail(dictation)['review']['line_check']['state'], 'done')
@@ -425,7 +438,7 @@ class LineCheckAttackTests(template_sign.TemplateSignTests):
         (a, [a1]), (b, _), _ = self.findings(dictation)
         before = dm.NoteEdit.objects.filter(draft__dictation=dictation).count()
         for op in ({'op': 'move', 'sentence': a1, 'item': b}, {'op': 'move', 'sentence': a1, 'section': 'ebl'}):
-            response = self.post(dictation, 'note', {'draft': compose.live_draft(dictation).pk, 'op': op})
+            response = self.post(dictation, 'note', self.note_body(dictation, op))
             self.assertEqual(response.status_code, 409, response.content[:300])
             self.assertEqual(response.json()['details']['refusal'], 'shape')
         self.assertEqual(dm.NoteEdit.objects.filter(draft__dictation=dictation).count(), before, 'no edit written')
@@ -605,3 +618,84 @@ LINE_NOT_CHECKED = f"This line could not be checked against your dictation. This
 for _name in [name for name in dir(template_sign.TemplateSignTests) if name.startswith('test_')]:
     if not _name.startswith(('test_attack_', 'test_round4_')):
         setattr(LineCheckAttackTests, _name, None)
+
+
+# --- the check over each row walked through every lane (lane B's B1, steps T6 and T7; BUILD-PLAN 3.6) -------------------
+class RowCheckWalkTests(sign_path.TableSignPathTests):
+    """The made-up @4 table note walked as TableSignPathTests walks it - lane T's stage, lane A's detail read and page
+    shell, the shipped dictation.js drawing every review and building every request, lane N's checks, the check on lane
+    W's own run_job (its verdict replayed), lane R's renderings and hand-off - with one row the check doubts."""
+    test_a_replayed_table_note_is_signed_shown_coded_and_printed_byte_for_byte = None
+    test_t8_a_value_drawn_under_another_column_is_never_signed = None  # the sign path's own (T8), run there once
+    QUOTE = 'Mid thigh five millimeters no reflux.'  # the second superficial row's words, as dictated
+
+    def doubted(self):
+        """The table note with every open part answered by the page's own clicks, then the page's Sign: the check of its
+        rows (and of any line the clicks chose), the second superficial row doubted. (dictation, template, detail, item)."""
+        dictation, template = self.replayed('table')
+        detail, page, _acts = self.resolve(dictation)
+        self.assertEqual(detail['review']['line_check']['state'], 'needed', 'the rows are checked before Sign')
+        detail, page = self.checked(dictation, detail, page, {self.ROWS[1]: self.QUOTE})
+        [item] = [item for item in detail['review']['items'] if item['kind'] == 'row']
+        self.assertEqual((item['label'], item['detail']),
+                         (f"You dictated: '{self.QUOTE}'. This row says: '{self.ROWS[1]}'.", 'Superficial veins, row 2'))
+        self.assertFalse(page['count']['signable'])
+        # a Sign of exactly the drawn note, made by hand while the row item is open: refused, writing nothing (DS-D-38)
+        by_hand = {'url': f'/api/dictations/{dictation.pk}/sign', 'method': 'POST',
+                   'headers': {'Accept': 'application/json', client_contract.HEADER: client_contract.VERSION,
+                               'Content-Type': 'application/json'},
+                   'body': self.page(detail, {'kind': 'digest'})['body']}
+        self.assertRefused(self.send(by_hand), 409, 'open')
+        self.assertNothingSigned(dictation)
+        return dictation, template, detail, item
+
+    def press(self, dictation, detail, item, choice):
+        """The page's own button for ``choice`` on ``item``, its one request sent: (its label, the detail then)."""
+        page = self.drawn(detail)
+        [button] = [button for button in page['buttons'] if button['dataset'].get('item') == item['id']
+                    and button['dataset'].get('choice') == choice]
+        response = self.send(self.click(detail, button['dataset']))
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return button['label'], self.detail(dictation)
+
+    def signed_on_the_page(self, dictation, template):
+        """As the sign path's walk ends: the page's Sign built before an [Edit] made since is refused; its Sign of the note
+        as it then stands; what was shown is what is signed, coded and printed. The signed text."""
+        detail = self.detail(dictation)
+        page = self.drawn(detail)
+        self.assertTrue(page['count']['signable'])
+        stale = self.click(detail, {'action': 'sign-go'})
+        place = next(button['dataset'] for button in page['buttons']
+                     if button['dataset'] == {'action': 'edit-typed', 'field': 'place_of_service'})
+        self.assertEqual(self.send(self.click(detail, place, sign_path.PLACE)).status_code, 200)
+        self.assertRefused(self.send(stale), 409, 'changed')
+        detail = self.detail(dictation)
+        page = self.drawn(detail)
+        sign = self.click(detail, {'action': 'sign-go'})
+        response = self.send(sign)
+        self.assertEqual(response.status_code, 200, response.content[:400])
+        self.assertShownSignedCodedPrinted(dictation, template, detail, page, json.loads(sign['body']), response.json())
+        return dm.NoteSignature.objects.get(dictation=dictation).text
+
+    def test_t6_a_doubted_row_is_must_act_and_delete_the_row_on_the_pages_button_takes_it_out_before_sign(self):
+        dictation, template, detail, item = self.doubted()
+        label, detail = self.press(dictation, detail, item, 'delete_item')
+        self.assertEqual(label, 'Delete the row')
+        lines = [line['text'] for line in detail['review']['lines']]
+        self.assertNotIn(self.ROWS[1], lines)
+        self.assertIn(self.ROWS[0], lines)
+        self.assertEqual(detail['review']['line_check']['state'], 'needed', 'the note changed: its check is asked again')
+        self.checked(dictation, detail, self.drawn(detail))
+        signed = self.signed_on_the_page(dictation, template)
+        self.assertNotIn(self.ROWS[1], signed)
+        self.assertIn(f'\n{self.ROWS[0]}\n', signed)
+        self.assertEqual(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_LINES).count(), 2)
+
+    def test_t7_a_doubted_row_signs_only_after_his_keep_the_row_on_the_pages_button(self):
+        dictation, template, detail, item = self.doubted()
+        label, detail = self.press(dictation, detail, item, 'keep_row')
+        self.assertEqual(label, 'Keep the row')
+        self.assertEqual((detail['review']['open_count'], detail['review']['line_check']['state']), (0, 'done'))
+        signed = self.signed_on_the_page(dictation, template)
+        self.assertIn(f'\n{self.ROWS[1]}\n', signed, 'the row he kept, as the check read it, is signed')
+        self.assertEqual(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_LINES).count(), 1)

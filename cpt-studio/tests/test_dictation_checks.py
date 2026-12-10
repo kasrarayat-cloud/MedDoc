@@ -8,7 +8,13 @@ set-aside word printed or cleared without the doctor's own act (V1-D-20); Put it
 restoring more than the entry's own words; a held sentence changed; a correction treated as passive or without Keep
 both (N7); a splice accepted (N15); a fact's words taken from another item, or not printed (N8); a misfit signable, or a
 stored chosen id raised as one (N10, V1-D-21); V1-D-26's line without his choice; an invisible character printed (N11).
+
+Table sections (lane B's B1, step T4; the lead's D777; tests/test_dictation_tables.py holds the rest): a table's cell
+printed by N3 instead of BP-4's rule (its words joined by one space, nothing added); and every replayed draft without a
+table composed or reviewed otherwise than release 4.2 did (BUILD-PLAN 5.1's identity pins).
 """
+import copy
+import hashlib
 import itertools
 import json
 import random
@@ -17,8 +23,11 @@ from collections import Counter
 
 from django.test import SimpleTestCase
 
-from dictation.note import checks
+from dictation import library
+from dictation.note import checks, schema
 from tests import dictation_note_support as ns
+from tests import dictation_table_support as tables
+from tests import dictation_template_fixtures as fixtures
 
 S = ns.sentence
 src = ns.src
@@ -113,6 +122,40 @@ class WordsAndPrintingTests(SimpleTestCase):
         raw = ns.answer({'procedure': [[S(src('S1', 'a 50 mm polyp on the right?'))]]})
         evaluation = ns.Session(raw, ['There was a 50 mm polyp on the right?']).evaluation()
         self.assertEqual(ns.texts_of(evaluation, 'procedure'), ['A 50 mm polyp on the right?'])
+
+
+class CellPrintingTests(SimpleTestCase):
+    """BP-4 (the lead's D777), beside N3: a table's cell prints its located words joined by one space and nothing else -
+    no capital added, no period added - while every other dictated sentence keeps N3's two changes."""
+
+    def test_a_cell_prints_its_words_joined_by_one_space_and_nothing_else(self):
+        rng = random.Random(4)
+        alphabet = ['a', 'B', 'polyp', '15', 'mm', '?', '%', '#2', 'malignant?', '80%', 'no,', '\u00e9t\u00e9', '.',
+                    'ok.', 'why!', '(sigmoid)', 'stra\u00dfe', '\u01c6', 'pH']
+        for _ in range(3000):
+            words = [rng.choice(alphabet) for _ in range(rng.randint(1, 6))]
+            self.assertEqual(checks.print_cell(words), ' '.join(words))
+        self.assertEqual(checks.print_cell(['six', 'millimeters']), 'six millimeters')
+        self.assertEqual(checks.print_cell(['no', 'reflux.']), 'no reflux.')
+        self.assertEqual(checks.print_cell(['\u01c6']), '\u01c6')  # a lower-case letter whose capital is one character
+        self.assertEqual(checks.print_cell([]), '')
+
+    def test_in_one_draft_each_cell_prints_by_the_cell_rule_and_every_other_sentence_by_n3(self):
+        evaluation = tables.TableSession().evaluation()
+        self.assertTrue(evaluation.readable, evaluation.reason)
+        printed = {}
+        for key in evaluation.template.section_keys:
+            for item in evaluation.sections[key]:
+                for sentence in item.sentences:
+                    words = [evaluation.transcript.words[p].text for p in sorted(sentence.positions)]
+                    rule = checks.print_cell if sentence.column else checks.print_words
+                    self.assertEqual(evaluation.sentence_text(sentence), rule(words), sentence.id)
+                    printed[(key, sentence.column)] = printed.get((key, sentence.column), []) + [
+                        evaluation.sentence_text(sentence)]
+        self.assertEqual(printed[('superficial', 'diameter')], ['six millimeters', 'five millimeters'])
+        self.assertEqual(printed[('superficial', 'vein')], ['Great saphenous vein at the junction', 'Mid thigh'])
+        self.assertEqual(printed[('deep', '')],
+                         ['The common femoral and femoral veins are compressible with no reflux.'])
 
 
 class CensusTests(PartitionMixin, SimpleTestCase):
@@ -347,11 +390,23 @@ class ListPlantTests(PartitionMixin, SimpleTestCase):
                     [ns.aside('S1', 'no', why=why, kept_as=[src('S1', 'no')])])
                 evaluation = session.evaluation()
                 entry = ns.entry(evaluation, 4, 5)
-                self.assertEqual(entry.kept_as, (2,))
-                self.assertTrue(evaluation.valid_link(entry))
-                self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out', 'keep_this_one'])
-                self.assertEqual(evaluation.choice_labels(entry)['put_back'], 'Keep both')
-                self.assertEqual(evaluation.choice_labels(entry)['leave_out'], 'Keep the printed one')
+                if why == 'self_correction':
+                    # MERGE-2 of B1's second refutation (the lead's D792 (3)), changed on purpose: a self-correction's
+                    # kept words are the occurrence FOLLOWING the corrected words in their segment, and the only other
+                    # "no" here is said before them - so the entry links nothing (release 4.2 linked that earlier "no",
+                    # and its Keep this one would have moved the "no" from "bleeding" to "perforation")
+                    self.assertIsNone(entry.kept_as)
+                    self.assertFalse(evaluation.valid_link(entry))
+                    self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out'])
+                    self.assertEqual(evaluation.choice_labels(entry)['put_back'], 'Put it back')
+                    self.assertEqual(evaluation.choice_labels(entry)['leave_out'], 'Leave it out')
+                else:  # a repetition's kept copy is located as release 4.2 locates it
+                    self.assertEqual(entry.kept_as, (2,))
+                    self.assertTrue(evaluation.valid_link(entry))
+                    # the lead's D800 (1): Keep this one removed from every entry (a repetition's shared the op)
+                    self.assertEqual(evaluation.choices(entry), ['put_back', 'leave_out'])
+                    self.assertEqual(evaluation.choice_labels(entry)['put_back'], 'Keep both')
+                    self.assertEqual(evaluation.choice_labels(entry)['leave_out'], 'Keep the printed one')
                 self.assertIn('entry:4:5', [item['id'] for item in evaluation.open])  # never passive (N7)
                 both = session.do({'op': 'decide', 'start': 4, 'end': 5, 'choice': 'put_back', 'sentence': 's1'})
                 self.assertEqual(ns.texts_of(both, 'findings'), ['1. There was no bleeding, no perforation.'])
@@ -381,12 +436,15 @@ class ListPlantTests(PartitionMixin, SimpleTestCase):
                 self.assertEqual(ns.texts_of(both, 'findings'), ['1. ' + text])
                 session2 = self.session({'findings': [[S(*sources)]]}, [text],
                                         [ns.aside('S1', word, why='repetition', kept_as=[src('S1', word)])])
-                this_one = session2.do({'op': 'decide', 'start': set_aside_at, 'end': set_aside_at + 1,
-                                        'choice': 'keep_this_one'})
-                self.assertIn(set_aside_at, this_one.printed)
-                self.assertNotIn(kept_at, this_one.printed)
-                self.assertTrue(this_one.can_sign())
-                self.assertPartition(this_one)
+                # the lead's D800 (1): no Keep this one - Keep the printed one prints the same words, the copy kept
+                self.assertEqual(session2.refused({'op': 'decide', 'start': set_aside_at, 'end': set_aside_at + 1,
+                                                   'choice': 'keep_this_one'}), 'choice')
+                printed_one = session2.do({'op': 'decide', 'start': set_aside_at, 'end': set_aside_at + 1,
+                                           'choice': 'leave_out'})
+                self.assertIn(kept_at, printed_one.printed)
+                self.assertNotIn(set_aside_at, printed_one.printed)
+                self.assertTrue(printed_one.can_sign())
+                self.assertPartition(printed_one)
 
     def test_an_identifier_takes_n14s_two_choices_and_never_prints_unless_kept(self):
         session = self.session({'findings': [[S(src('S1', 'a polyp was removed.'))]]},
@@ -976,3 +1034,176 @@ class OneTextTests(SimpleTestCase):
                         op[choice['text']] = 'Synthetic Typed Words' if choice['text'] == 'value' else 'Typed words.'
                     kind, stored = checks.validate_op(evaluation, op)  # raises OpRefused when it is not an act
                     self.assertIn(kind, ('edit', 'decision'))
+
+
+# --- every replayed draft without a table composes and reviews as at release 4.2, byte for byte (BUILD-PLAN 5.1) ------
+
+def fixed_answers():
+    """(name, FixedDictation) of every hand-written answer the identity pins measure (tests/dictation_template_fixtures.py
+    without_tables): the walk's three (replay_answers.FIXED), one per D562 template without a table, and in place of
+    vein.duplex@3's (a table template: its answer and note are new) vein.duplex@2's, the version it replaced, as 4.2
+    offered it - a draft written in it before the change reads, composes and is checked as at 4.2."""
+    yield from fixtures.without_tables()
+
+
+class FixedSession(ns.Session):
+    """A replayed dictation's draft through the pure checks as lane N's Session drives one: its released template, its
+    answer stored as the stage stores a first send's (read alone) or as the review reads a text form's (with its
+    template), its transcript, the typed form, the name to print, its category's other templates and the letterhead."""
+
+    def __init__(self, fixed, *, with_template=True):
+        self.template = library.load(*fixed.template)
+        others = library.other_templates(self.template, fixed.category)
+        text = json.dumps(fixed.answer)
+        self.answer = (schema.read_answer(text, template=self.template, other_template_ids=[o.id for o in others])
+                       if with_template else schema.read_answer(text))
+        self.texts = list(fixed.segments)
+        self.typed = dict(ns.ds.TYPED)
+        self.name, self.username, self.practice = ns.NAME, ns.USERNAME, ns.PRACTICE
+        self.others = {other.id: other.print_title for other in others}
+        self.acts, self.edits, self.decisions = [], 0, 0
+
+
+def answered(session):
+    """The draft after the doctor answers, one act at a time in one fixed order, everything one act answers: each entry
+    of the list Leave it out, each word used twice kept in its first sentence, each question its first one-click answer
+    (else a typed one), each gap Not documented - every act validated on the state it changes."""
+    evaluation = session.evaluation()
+    for _ in range(500):
+        review = evaluation.review()
+        op = next(({'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': 'leave_out'}
+                   for entry in review['not_in_note'] + review['used_and_set_aside']
+                   if any(choice['choice'] == 'leave_out' for choice in entry['choices'])), None)
+        for item in review['items'] if op is None else ():
+            if item['kind'] == 'used_twice':
+                op = item['choices'][0]['op']
+            elif item['kind'] == 'flag':
+                choice = next((each for each in item['choices'] if not each['text']), item['choices'][0])
+                op = dict(choice['op'], **({choice['text']: 'Typed answer.'} if choice['text'] else {}))
+            elif item['kind'] == 'gap':
+                op = next(each['op'] for each in item['choices'] if each['choice'] == 'leave_out')
+            if op is not None:
+                break
+        if op is None:
+            return evaluation
+        evaluation = session.do(op)
+    raise AssertionError('the answers do not end')
+
+
+def digest(value) -> str:
+    return hashlib.sha256(schema.canonical_json(value)).hexdigest()
+
+
+def with_keep_this_one(review):
+    """``review`` with the one choice the lead's D800 (1) removed put back where release 4.2 (and every release up to
+    D800) offered it - last, on each undecided entry that shows kept words - after holding that it is offered no longer:
+    so a pin measured before D800 measures everything else of the payload byte for byte. Nothing else is touched."""
+    for entry in review['not_in_note'] + review['used_and_set_aside']:
+        choices = [choice['choice'] for choice in entry['choices']]
+        assert 'keep_this_one' not in choices, entry
+        if entry['kept_as'] and not entry['decided'] and choices:
+            entry['choices'] = entry['choices'] + [{'choice': 'keep_this_one', 'label': 'Keep this one'}]
+    return review
+
+
+# The sha256 of the canonical JSON of each replayed draft's compositions, and of its review payloads, in three states -
+# its answer read alone (the stage's first send), read with its template (the text form's and the review's), and after
+# answered()'s acts - measured on release 4.2's code (dictation/note/checks.py, dictation/render and
+# dictation/note/compose.py at this branch's base, byte for byte), before any table code reached them. A review payload
+# is pinned less the one key table sections add to every line, `cells`, itself held to [] on each line of a draft
+# without a table, and less the two keys lane B's B2 adds (BUILD-PLAN 4.4: `note_type` and the Sign box's
+# `note_type`), each held to its value for a note chosen by hand. A failure here is the alarm working, never a reason
+# to re-pin.
+COMPOSITION_PINS = {
+    'bariatric.endoscopic_sleeve': ('2840e98182ba918c52f8e4687ce2ab7e7e3ce43f633a55d626e54364a67b6b23',
+                                    '463720bf92a81f156b041cf12f0bb7d864265b38554a6cc6f0127f6c43493030'),
+    'bariatric.follow_up': ('4bce107102a185717fe012cdc1c7a19e42095011ab9fb3a2c963b2a7a12aeb0c',
+                            '267f5b46c94c06442bb77644f31263000a561a49b993f557a6378858c7fa3b39'),
+    'bariatric.gastric_bypass': ('71501a8db0eb10c899a531c128abcccef5608eb692224799ec48a774cf5e2922',
+                                 'a522d74b23579c69774e74cdda8dd2066490faa541fbcaa8567cea02999cfe1b'),
+    'bariatric.sleeve_gastrectomy': ('5ad2a5687ae706cb2931f132d969c1b2bb9c1f8f4d3bf8a6be73e708c6e7bb86',
+                                     'fd25541a3c7d62ee912a065dc49aa6a1282384754dbd81e059dfa6246736d2fc'),
+    'bariatric.weight_management': ('8b439a8b5224cc31e41bb36c8be3507965b88a7edcf451bd1f8d7cc9e42cb992',
+                                    '72ebf23c90334f30a3da270c9631cdc029e6bc9873485dd7da5b9e0b830253a5'),
+    'colonoscopy': ('bc81017511ba8e6fbf1bd6ee6290a5fb29dee97c9162aafcfc5ab4a879564288',
+                    '102a0108655e2bebd088e0855de5fa381022447397dc665adef7ac774fbc7cbb'),
+    'general.consultation': ('fdfcd654f7423b75a6d830c3323046a908fb4b5b881053fb5e54126234edabaa',
+                             '9862fcf6e828e4ad3700163c57d89b275b42f2c5c2fcdf6f33fa69f707f147f3'),
+    'general.follow_up': ('d0dff3b7f58ce6d14bf1492c6053e9671b3aed8ffb364668f346382f02199dc2',
+                          'fef16e216ca93c6d9fbbe66d8ac8ef61776c495494469e36f6da61cbc1abe03b'),
+    'general.letter': ('d567181deacb35a07a0b02a7c881c8b4cf6032e77409f257e679b425c71f3aff',
+                       '45d8e5981a0e2d78ac7fd9a2694120dbca2040aa87b258cef45cc5cc32244e7b'),
+    'general.postoperative': ('61c018d06c8edd91ad0c7aeae74ec2901d0f391d0d1d0ed31fe565c6dc849a78',
+                              '4331ee6a3ca1bd18f1e0d8140343bd2cd267293611a42b7b43e8dfcc011007a9'),
+    'general.procedure': ('0882a0ce5dc3b86ad64896a1caa97a0023950d6f198c7c4b44d4ade34eeea206',
+                          '3dba7ae508f8b1f822dc9fc535d7f02b4b7707fce85f118e68f7b347e67ec9bf'),
+    'misfit': ('735c58c6895e1cbb38ff0a24bc756c7e4c7e0b658ab9018d1e0cabc032241642',
+               '17bdac7b25e5bd71895fa91da9a3e108f8359cf32f166392992fbf239873794b'),
+    'neuro.acdf': ('22eb0efd7c9ebd0c641a27be987237da35d4f383bc490dc6662f8795bfbce3a8',
+                   '38b50ec005d65c7fa69ba6f3c874e42316aeedec82c282fdec1ff61a64995fb9'),
+    'neuro.cranial': ('2c29e7bc43a9aaea3b823b19fdbf92b51c49bcbee0b52462627f335f57e24e0c',
+                      'f5bf6cc5ea926ea4edb3dcaa6265693051f14587ce59fd9ce9889eb7f1833ad4'),
+    'neuro.lumbar_spine': ('351e196a486c63082a301e1e33fec73fc5e6ce5934bd36936ce5c3f8de758c93',
+                           'b8337c27b53db18cf4bff7b060e529ac433e0e78bdd8ce400164a1596c396d82'),
+    'neuro.office_visit': ('25858b9505ab39e151a98cdb61a87b00655b6a708f0256f3b97fa728c4d4acb4',
+                           'd2a1fdad61a14781d2c196fa84ba3153d3b9b6a39f136b56a6cb17dfd28420ed'),
+    'ortho.arthroplasty': ('a3b569bac5b7f6fe58a5bc64b267c55dc02cefa579f0b0c8ea033bbf00712fa3',
+                           '0f5a8c97b7c2d0ab651e3ee203a7635e1e626f55a22f513bda51dc71535b5e25'),
+    'ortho.arthroscopy': ('9bf3989063024862104e9af688ae7e2268543eaaeae5d6fca5a2dc3c72b3f7a2',
+                          '9c765d5369d9e2a6f40e8e6f6d9d441300f1009126f6f1fbd2ea47cd36c6fd16'),
+    'ortho.fracture_fixation': ('1666f103d61de50dffaa5753b252e2cd08fb92cad24d57e7e3243dab456e6dbd',
+                                'd6004d2b838b6433001a75d23b7217642b992a5b96e766eac28ada63d6f596ba'),
+    'ortho.joint_injection': ('412a6c3651e725b4f1f121f794d55aa4ccbb1d2d8ef72c34c1fdaff1e87f93d3',
+                              '4fe55c59d2f91977d5e0e7860ff84b95f00577df1b362a7c8fa29dd4d2693b76'),
+    'ortho.office_visit': ('1ae7cc64140905fe351ebd7c0af7ca9812729ff1625b6b3a8bb8f722378be69d',
+                           '57032a5522e30ec6f6e0aec817847bcbe95024fde840c4f28d3de2da1ec006b3'),
+    'upper_endoscopy': ('c60a95ae714a58fe464f4442cb118f04adbff098dba79f9822431e369c312e87',
+                        '7a2bba42855c7f283946452f0e7b6e3059d51aa4b1806f3ac51d865838f52144'),
+    'vein.consultation': ('035d2680cd1f2e16a6dfe4e89045401f867736973070207dacc4296a19b56731',
+                          'eb34f1baaa68c0d48574fc53632fcbf60732c585569bd9e485c5fe5ae9c5ca46'),
+    'vein.duplex': ('b62eb9e9cb94a826e78e1920563f9ea119bc7d6e421b5cdb7eefe0d45335fe74',
+                    '5b2050338dc3069b9491d2480c3028b9b1b3e0bd80b4e3377fffe1f0a2ff3468'),
+    'vein.nonthermal_ablation': ('c3ccd0b3399718118c96ba1d7e718caa2de17edd1acdd75c61d97bd2a0b1cc94',
+                                 '4bcbbe8af527c517c04835432d53f4b54c960e44c481e193620dff35756661cd'),
+    'vein.phlebectomy': ('5a9e11a10c04b52eff036921f77db281cbf40527c1816639edb6cd3bdb860f7a',
+                         'a79766c65632fada56990a4ca8c42f30ddaa85b5f3ca1804aae691e11e2203d6'),
+    'vein.sclerotherapy': ('be23d918cbda3f7a5bdd8e64f210fc89cd92476e40eec6f51dfff8650c033e8c',
+                           '4d0049a665d8d9e2900d6a0a40ea15cd34a98eda23f581c90bc4f80bb9e7eb93'),
+    'vein.thermal_ablation': ('d06bc47994c886ee8aa4a72044359474a12f76777d1f52129004726fa68650e0',
+                              '76ecfe85ec92bd9e1bc789dd0872245942440d4d6c7507edd3c4a496335d1280'),
+}
+
+
+class TheNonTableDraftIsFourTwosTests(SimpleTestCase):
+    maxDiff = None
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def review_of(self, evaluation):
+        review = copy.deepcopy(evaluation.review())
+        for line in review['lines']:
+            self.assertEqual(line.pop('cells', []), [])
+        # the lead's D805 (B4): an entry inside a table row's stretch names that row - none in a note without a table
+        for entry in review['not_in_note'] + review['used_and_set_aside']:
+            self.assertEqual(entry.pop('within'), '')
+        # lane B's B2: a note chosen by hand names its type and who chose it, and its Sign box names none
+        self.assertEqual(review.pop('note_type'), {'title': evaluation.composition['template']['title'],
+                                                   'print_title': evaluation.composition['template']['print_title'],
+                                                   'choose_mode': 'doctor', 'chosen_by': 'doctor'})
+        self.assertEqual((review['sign_box'].pop('note_type'), review['sign_box'].pop('printed_as')), ('', ''))
+        return with_keep_this_one(review)
+
+    def test_every_replayed_draft_without_a_table_composes_and_reviews_as_at_4_2_byte_for_byte(self):
+        measured, acted = {}, 0
+        for name, fixed in fixed_answers():
+            alone, held = FixedSession(fixed, with_template=False), FixedSession(fixed)
+            states = [alone.evaluation(), held.evaluation(), answered(held)]
+            for state in states:
+                self.assertTrue(state.readable, (name, state.reason))
+            acted += len(held.acts)
+            measured[name] = (digest([state.composition for state in states]),
+                              digest([self.review_of(state) for state in states]))
+        self.assertGreater(acted, 100)
+        self.assertEqual(measured, COMPOSITION_PINS)

@@ -26,7 +26,15 @@ lists xlsx among the report formats and its pages offer the approved Excel file)
 in one commit, the copy list git grep -l of release 4's value at its merge with main (ead47e5f): the 21 files of
 VERSION_COPIES and this module. A page of release 4 left open across its install is told to reload, a page of it left
 open across a switch-back to release 4 is told to reload rather than shown release 4's refusal of an Excel file, and
-release 4's build joins the builds named nowhere but here."""
+release 4's build joins the builds named nowhere but here. Dictation's release of table sections and Auto mode (lane
+B; the lead's D795, after B2's refutation: WT-1 and IDEN-B2-1) makes it customer-2026-12-09, every copy in one commit,
+the copy list git grep -l of the Excel release's value at lane B's merge of the tables' repairs (f73154ba0): the 22
+files of VERSION_COPIES and this module. A page of release 4.2 - the Excel release's build, customer-2026-12-03, the
+installed one - left open across its install is told to reload, never drawing an Auto pick without the banner and
+the Sign box that name its type, and after a switch-back a page of it meets release 4.2's 409 and reloads into
+release 4.2's page; release 4.2's build joins the builds named nowhere but here. The bulk upload's release has a
+build of its own (customer-2026-12-04, D790), so each release's pages reload: whichever of the two merges second
+resolves to the later build, with the earlier one as RELEASE_1_BUILD (D795)."""
 from __future__ import annotations
 
 import importlib.util
@@ -47,20 +55,21 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# the release after release 4 (D544: the Excel download, EXCEL-SPEC D-X-20; release 4's was lane S0's build date): the
-# build every copy names
-CURRENT_BUILD = 'customer-2026-12-03'
-# The build before this one: release 4's (lane S0's, the lead's R4-1 to R4-6), the installed build, what a page left
-# open across this release's switch sends. The name is release 2's, when the build before was release 1's, and is kept so that
+# Dictation's release of table sections and Auto mode (lane B; the lead's D795; the Excel release's was the build of
+# 2026-12-03, D544): the build every copy names
+CURRENT_BUILD = 'customer-2026-12-09'
+# The build before this one: release 4.2's - the Excel release's (D544, EXCEL-SPEC D-X-20) - the installed build, what
+# a page left open across this release's switch sends, and the build a switch-back returns to. The name is release 2's, when the build before was release 1's, and is kept so that
 # its importers (tests/test_lists.py, and any lane's test written against release 2's tree) keep working: it names the
 # build before this one, whichever release made it, never one not yet installed (D-X-43). This module is the only file
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-11-30'
+RELEASE_1_BUILD = 'customer-2026-12-03'
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
-# release 2's, release 3's and release 4's, the build before this one
-BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', RELEASE_1_BUILD)
+# release 2's, release 3's, release 4's and release 4.2's (the Excel release's), the build before this one
+BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', 'customer-2026-11-30',
+                 RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'

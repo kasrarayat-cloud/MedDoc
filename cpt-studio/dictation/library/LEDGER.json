@@ -378,6 +378,13 @@
       "sha256": "c0b41188f9f3105ae2a5cdea17880975c14ad3a966ec194ab362233cd8e17559",
       "file_sha256": "c402610b008b38d6aeb4acb7290801646e90e2840b467d42ad13a0ad662a10bd",
       "released": "2026-12-03"
+    },
+    {
+      "template": "vein.duplex@3",
+      "file": "vascular-surgery-vein/vein.duplex@3.json",
+      "sha256": "7e622fb0484c434ccdfe8e42ed63347848ef87cb044c85649162f272722d0cd5",
+      "file_sha256": "92ef3032b6b4c75e7a3a95391b98cdf58f028c43a262731d5852f90f6cf01d00",
+      "released": "2026-12-08"
     }
   ]
 }

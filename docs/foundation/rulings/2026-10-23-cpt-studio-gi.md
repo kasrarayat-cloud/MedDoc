@@ -11160,3 +11160,23 @@ the SDK client still retries nothing (`max_retries=0`).
 code fence stripped at most) by the same reader and checks - because under the json_schema format the writer sometimes
 ends its turn right after thinking and the format closes the answer as the minimal valid JSON; the first send is
 unchanged, and the ceiling at the queueing is that of the text-form request.
+
+2026-12-08 (the lead's D777): Auto mode's two reads of a note type are not a resend. An Auto dictation's type is read
+by Fable from the doctor's confirmed words (`cpt-studio/dictation/note/pick.py`), and its second read is a read planned
+before any send - its own `pick_type` job and its own request (the types listed in reverse order, so the two reads
+share no order) - queued by the first read's job only after that read succeeded, was settled and named one type with
+its quote found in the dictation; never after an unknown, failed or unread first read, and never a third. Each read
+meets every guard of a send (the holds, an unknown run, one send in flight, the live gate, the free count,
+`DICTATION_CEILING_USD`), sends once and counts in the dictation's spend. The doctor chooses the type whenever the
+reads do not agree, name two types or none, or cannot be made; an unknown outcome of either read waits for an
+operator, as DS-D-12 says.
+
+2026-12-09 (the lead's D795, after B2's refutation: HOLLOW-2): the second read's own request lists the types
+ROTATED by half the list, not in reverse order - so no type stands at the same place in both reads (reversed, an
+odd list kept its middle type in its place). Every word of the line above stands but that one.
+
+2026-12-09 (the lead's D800 (3), after lane B's combined refutation: AUTO-ORDER-1): the second read lists the types
+REVERSED, an odd list's middle type two places on - not rotated by half the list, which kept the two halves' order and
+so kept neighbouring (similar) types neighbours in the same order. No type stands at the same place in both reads, and
+no two types adjacent in the first stand adjacent in the same order in the second, for every list but one of three
+(no order of three can have both; every type moves there). Every word of the lines above stands but that one.

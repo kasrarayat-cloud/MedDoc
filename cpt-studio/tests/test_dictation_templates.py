@@ -22,7 +22,12 @@ Each test names the bad shape it fails on:
 - a fixture (tests/dictation_template_fixtures.py) whose segments the confirmation would cut otherwise, or that lane N's
   reader refuses;
 - lane N reading the clinician label or the coding flag wrongly; the start, Write it again and the note stage taking a
-  template the practice is not offered; the access command refusing a category the general set serves.
+  template the practice is not offered; the access command refusing a category the general set serves;
+- lane B's B1, T9 (BUILD-PLAN 3.2, 5.1; the lead's D777): vein.duplex offered at version 3 - format @4, Superficial
+  veins and Perforator veins as tables with BUILD-PLAN 3.2's columns and cues, Deep veins as paragraphs - and its
+  every other key, title, fact, question and one-click answer version 2's word for word; a column title that states
+  what a fixed line may not (fixed_lines reads it as the fixed line it is: the header its cells print under);
+  version 2 offered, or started, after it - or no longer loading for a draft written in it before.
 Synthetic data only.
 """
 from __future__ import annotations
@@ -46,6 +51,7 @@ from dictation.management.commands import dictation_access as access_command
 from dictation.note import checks, prompt, replay_answers
 from dictation.note import schema as note_schema
 from tests import dictation_support as ds
+from tests import dictation_table_support as tables
 from tests import dictation_template_fixtures as fixtures
 from tests.test_dictation_api import doctor_client, typed
 from tests.test_frontend import PLAIN_STATIC
@@ -112,7 +118,8 @@ def released():
 
 def offered_templates():
     """Every template a practice is offered (each category's list, the general set once), as offered: version 2, format
-    @3 (repair 2: the offline review's questions and one-click answers; version 1 stays released, offered no more)."""
+    @3 (repair 2: the offline review's questions and one-click answers; version 1 stays released, offered no more) - but
+    vein.duplex at version 3, format @4 (lane B's T9: its tables; version 2 stays released, offered no more)."""
     seen = []
     for category in CATEGORIES:
         for pair in library.offered(category):
@@ -128,11 +135,14 @@ def d562():
 
 def fixed_lines(template) -> list:
     """(where, text, words) of each fixed line of ``template``: what prints whatever the doctor dictates (the print
-    title, each section title, the clinician label) or only beside his own answer (each fact's label, the sedation line
-    and its choice)."""
+    title, each section title, each table column title - the header its cells print under, and the title before each
+    cell in a row's line (lane B's B1, BUILD-PLAN 3.1) - the clinician label) or only beside his own answer (each fact's
+    label, the sedation line and its choice)."""
     lines = [('print_title', template.print_title, ASSERTING), ('title', template.title, ASSERTING),
              ('clinician_label', template.clinician_label, ASSERTING)]
     lines += [(f'section {section.key}', section.title, ASSERTING) for section in template.sections]
+    lines += [(f'column {section.key}.{column.key}', column.title, ASSERTING) for section in template.sections
+              for column in section.table_columns]
     lines += [(f'label {fact.key}', fact.label, ASSERTING) for fact in template.facts]
     if template.sedation_elsewhere is not None:
         lines += [('sedation line', template.sedation_elsewhere.line, LINE_ASSERTING),
@@ -151,21 +161,27 @@ class LibraryCase(SimpleTestCase):
 class EveryTemplateLoadsTests(LibraryCase):
     def test_every_released_template_loads_validates_and_builds_its_schema_and_text_in_each_category_it_is_offered(self):
         templates = released()
-        self.assertEqual(len(templates), 54)  # gastroenterology's two and D562's twenty-five, each at versions 1 and 2
+        # gastroenterology's two and D562's twenty-five, each at versions 1 and 2, and vein.duplex's 3 (lane B's T9)
+        self.assertEqual(len(templates), 55)
         for template in templates:
             with self.subTest(template=template.ref):
                 library.validate(template.as_data())
                 self.assertEqual(template.sha256, library.sha256_hex(library.canonical(template.as_data())))
                 categories = [category for category in CATEGORIES
                               if (template.id, template.version) in library.offered(category)]
-                if template.version == 1:  # released, never edited, and offered no more (repair 2)
-                    self.assertEqual(categories, [], 'version 1 is offered')
+                # released, never edited, and offered no more: every version 1 (repair 2), and vein.duplex@2 (T9)
+                if template.version == 1 or template.ref == 'vein.duplex@2':
+                    self.assertEqual(categories, [], f'{template.ref} is offered')
                     continue
-                self.assertEqual(template.format, library.FORMAT_3)
+                tabled = [section.key for section in template.sections if section.shape == 'table']
+                self.assertEqual(template.format, library.FORMAT_4 if template.ref == 'vein.duplex@3'
+                                 else library.FORMAT_3)
+                self.assertEqual(tabled, ['superficial', 'perforators'] if template.ref == 'vein.duplex@3' else [])
                 self.assertTrue(categories, 'offered to no category')
                 for category in categories:
                     others = library.other_templates(template, category)
                     schema = note_schema.answer_schema(template, tuple(other.id for other in others))
+                    self.assertEqual(schema['properties'].get('tables', {}).get('required', []), tabled)
                     self.assertEqual(schema['properties']['sections']['items']['properties']['section']['enum'],
                                      [section.key for section in template.sections])
                     self.assertEqual(schema['properties']['template_fit']['properties']['better_template']['enum'],
@@ -298,6 +314,31 @@ class FixedLinesTests(LibraryCase):
                 with self.assertRaises(library.TemplateRefused) as caught:
                     library.validate(data)
                 self.assertIn(fragment, caught.exception.reason)
+
+    def test_the_check_refuses_a_planted_column_title_that_asserts_a_fact(self):
+        # lane B's T9 (BUILD-PLAN 3.1): a column title is a fixed line - the header its cells print under, and the title
+        # before each cell in a row's line - so it names and never states: "Diameter" may, "Diameter (mm)" may not, nor
+        # a side, a normal or an act. The product's validator reads characters only and lets each of these through
+        # (letters, spaces and the name marks): this word check is what refuses them, so fixed_lines must read columns.
+        base = library.load('vein.duplex', 3)
+        planted = {'Diameter (mm)': ['mm'], 'Normal reflux': ['normal'], 'Left vein and segment': ['left'],
+                   'Reflux absent': ['absent'], 'Vein treated': ['treated']}
+        at = next(index for index, section in enumerate(base.as_data()['sections']) if section['key'] == 'superficial')
+        for text, words in planted.items():
+            for column in range(3):
+                with self.subTest(planted=text, column=column):
+                    data = copy.deepcopy(base.as_data())
+                    data['sections'][at]['table_columns'][column]['title'] = text
+                    library.validate(data)  # characters only: the validator passes it
+                    template = library.build(data, 'x' * 64)
+                    found = [found for where, line, check in fixed_lines(template) if where.startswith('column ')
+                             and line == text for found in asserting(line, check)]
+                    self.assertEqual(found, words)
+        # the control: the released titles assert nothing
+        self.assertEqual([found for where, line, check in fixed_lines(base) if where.startswith('column ')
+                          for found in asserting(line, check)], [])
+        self.assertEqual(sorted(line for where, line, _ in fixed_lines(base) if where.startswith('column ')),
+                         sorted(['Vein and segment', 'Diameter', 'Reflux', 'Perforator and site', 'Diameter', 'Reflux']))
 
     def test_every_instruction_keeps_the_doctors_words_and_none_invites_an_addition(self):
         keeps = ('as dictated', 'as said', 'only as', 'in the doctor\'s words', 'in his words', 'only what', 'only the',
@@ -439,6 +480,71 @@ class RequiredElementsTests(LibraryCase):
                 else:
                     self.assertIsNone(template.sedation_elsewhere)
                     self.assertNotIn('sedation_time', [fact.key for fact in template.facts])
+
+
+# --- lane B's B1, T9: vein.duplex at version 3 switches table sections on (BUILD-PLAN 3.2, 5.1; the lead's D777) -------
+
+# BUILD-PLAN 3.2's two table sections of vein.duplex@3: (columns as (key, title), speaking cue) - written out here,
+# never read from the library or from the made-up fixture
+DUPLEX_TABLES = {
+    'superficial': ([('vein', 'Vein and segment'), ('diameter', 'Diameter'), ('reflux', 'Reflux')],
+                    'By leg: each vein and segment, then its diameter, then its reflux.'),
+    'perforators': ([('perforator', 'Perforator and site'), ('diameter', 'Diameter'), ('reflux', 'Reflux')],
+                    'Each refluxing perforator: its site, then its diameter, then its reflux.'),
+}
+
+
+class TheDuplexTablesTests(LibraryCase):
+    def test_the_vein_practice_is_offered_vein_duplex_at_3_with_build_plan_3_2s_two_tables(self):
+        self.assertEqual(dict(library.offered('vascular-surgery-vein'))['vein.duplex'], 3)
+        self.assertEqual((library.current('vein.duplex'), library.is_current('vein.duplex', 3)),
+                         (('vein.duplex', 3), True))
+        three = library.load('vein.duplex', 3)
+        self.assertEqual(three.format, library.FORMAT_4)
+        self.assertEqual({section.key: ([(column.key, column.title) for column in section.table_columns],
+                                        section.speak)
+                          for section in three.sections if section.shape == 'table'}, DUPLEX_TABLES)
+        for _columns, cue in DUPLEX_TABLES.values():
+            self.assertLessEqual(len(cue), library.LIMITS['speak'])  # the library's limit for a cue
+        self.assertEqual(three.section('deep').shape, 'paragraphs')  # BP-12: one statement over several veins
+        self.assertEqual((three.section('superficial').required, three.section('perforators').required),
+                         (True, False))  # REQUIRED: Superficial veins required, Perforator veins optional
+        required, present, facts = REQUIRED['vein.duplex']
+        self.assertLessEqual(set(required) | set(present), {section.key for section in three.sections})
+        self.assertLessEqual(set(facts), {fact.key for fact in three.facts})
+
+    def test_version_3_keeps_every_key_title_fact_question_and_answer_of_version_2_word_for_word(self):
+        two, three = library.load('vein.duplex', 2).as_data(), library.load('vein.duplex', 3).as_data()
+        expected = copy.deepcopy(two)
+        expected.update(schema=library.FORMAT_4, version=3)
+        for section in expected['sections']:
+            columns, cue = DUPLEX_TABLES.get(section['key'], ([], None))
+            section['table_columns'] = [{'key': key, 'title': title} for key, title in columns]
+            if columns:
+                section.update(shape='table', speak=cue)
+        self.assertEqual(three, expected)  # nothing else moved: keys, titles, instructions, facts, questions, answers
+        # and it is the table content lane B's stages built and tested on (tests/dictation_table_support.py's made-up
+        # @4 fixture) but for that fixture's own id, version and titles
+        made_up = tables.table_data()
+        made_up.update(id='vein.duplex', version=3, title=two['title'], print_title=two['print_title'])
+        self.assertEqual(three, made_up)
+
+    def test_version_2_still_loads_for_a_draft_written_in_it_and_is_offered_no_more(self):
+        from tests.test_dictation_checks import FixedSession
+        two = library.load('vein.duplex', 2)  # released and never edited (library.load_released: its ledger row)
+        self.assertEqual(two.format, library.FORMAT_3)
+        self.assertFalse(library.is_current('vein.duplex', 2))  # a write in it is refused: Try again moves it on
+        self.assertEqual([category for category in CATEGORIES if library.is_enabled('vein.duplex', 2, category)], [])
+        # a draft written in it before the change is read, composed and reviewed in it, as 4.2 read it (its fixture,
+        # RETIRED; tests/test_dictation_checks.py pins its composition and review byte for byte)
+        fixed = fixtures.RETIRED['vein.duplex']
+        self.assertEqual(fixed.template, ('vein.duplex', 2))
+        for with_template in (False, True):
+            with self.subTest(with_template=with_template):
+                evaluation = FixedSession(fixed, with_template=with_template).evaluation()
+                self.assertTrue(evaluation.readable, evaluation.reason)
+                self.assertEqual([line['kind'] for line in evaluation.review()['lines'] if line['kind'] == 'row'], [])
+                self.assertEqual(evaluation.composition['print_title'], two.print_title)
 
 
 # --- each question asks one thing -------------------------------------------------------------------------------------
@@ -618,9 +724,9 @@ class CategoryRouteTests(TestCase):
         user, membership = ds.reviewer(practice)
         return practice, user, doctor_client(user)
 
-    def start(self, client, template_id):
-        body = {'client_key': str(uuid.uuid4()), 'template_id': template_id, 'template_version': 2, 'typed': typed(),
-                'synthetic_attestation': True}
+    def start(self, client, template_id, version=2):
+        body = {'client_key': str(uuid.uuid4()), 'template_id': template_id, 'template_version': version,
+                'typed': typed(), 'synthetic_attestation': True}
         return client.post('/api/dictations', json.dumps(body), content_type='application/json')
 
     def test_a_start_with_a_template_the_practice_is_not_offered_is_refused_and_writes_nothing(self):
@@ -641,6 +747,24 @@ class CategoryRouteTests(TestCase):
                     made = dm.Dictation.objects.get(pk=response.json()['id'])
                     self.assertEqual((made.template_id, made.template_sha256),
                                      (template_id, library.load(template_id, 2).sha256))
+
+    def test_a_vein_practice_starts_vein_duplex_at_3_and_a_start_at_2_is_refused_and_writes_nothing(self):
+        # lane B's T9: version 2 is offered no more (a page drawn before the switch names it: its start is
+        # refused with the sentence, and the page's list, read again, names version 3)
+        practice, user, client = self.practice_doctor('vascular-surgery-vein')
+        before = dm.Dictation.objects.count()
+        response = self.start(client, 'vein.duplex', 2)
+        self.assertEqual(response.status_code, 400, response.content[:300])
+        self.assertEqual(response.json()['error'], views.SENTENCES['template_unavailable'])
+        self.assertEqual(dm.Dictation.objects.count(), before)
+        response = self.start(client, 'vein.duplex', 3)
+        self.assertEqual(response.status_code, 201, response.content[:300])
+        made = dm.Dictation.objects.get(pk=response.json()['id'])
+        self.assertEqual((made.template_id, made.template_version, made.template_sha256),
+                         ('vein.duplex', 3, library.load('vein.duplex', 3).sha256))
+        with override_settings(STORAGES=PLAIN_STATIC):
+            shown = json.loads(client.get('/dictation/').context['templates_json'])
+        self.assertEqual([item['version'] for item in shown if item['id'] == 'vein.duplex'], [3])
 
     def test_the_page_shell_offers_exactly_the_categorys_templates_and_says_which_are_coded(self):
         for slug in ('neurosurgery', 'orthopedic-surgery'):

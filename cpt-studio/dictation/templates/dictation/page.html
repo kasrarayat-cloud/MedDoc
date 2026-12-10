@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="{% static 'dictation/dictation.css' %}">
   <script defer src="{% static 'dictation/dictation.js' %}"></script>
 </head>
-<body data-idle-seconds="{{ idle_seconds }}" data-cap-seconds="{{ cap_seconds }}" data-warning-seconds="{{ warning_seconds }}" data-session="{{ session }}" data-worklet="{% static 'dictation/dictation-worklet.js' %}" data-preroll-ms="{{ preroll_ms }}" data-postroll-ms="{{ postroll_ms }}" data-print-name="{{ print_name }}" data-templates-json="{{ templates_json }}">
+<body data-idle-seconds="{{ idle_seconds }}" data-cap-seconds="{{ cap_seconds }}" data-warning-seconds="{{ warning_seconds }}" data-session="{{ session }}" data-worklet="{% static 'dictation/dictation-worklet.js' %}" data-preroll-ms="{{ preroll_ms }}" data-postroll-ms="{{ postroll_ms }}" data-print-name="{{ print_name }}" data-templates-json="{{ templates_json }}" data-auto-lines-json="{{ auto_lines_json }}">
   <svg class="logo-defs" width="0" height="0" aria-hidden="true" focusable="false">
     <symbol id="logoMark" viewBox="0 0 120 120">
       <path d="M33 0H87A33 33 0 0 1 120 33V87A33 33 0 0 1 87 120H33A33 33 0 0 1 0 87V33A33 33 0 0 1 33 0Z" fill="#183d35"/>

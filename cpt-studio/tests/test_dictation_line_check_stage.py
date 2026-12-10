@@ -24,6 +24,7 @@ from studio.fable import client as fable_client
 from studio.models import AuditEvent
 from tests import dictation_line_check as lc
 from tests import dictation_note_support as ns
+from tests import dictation_table_support as tables
 from tests.test_dictation_note_request import SYNTHETIC_CREDENTIALS
 
 NoteRouteCase = ns.make_route_case()
@@ -67,7 +68,8 @@ class LineCheckCase(NoteRouteCase):
 class RequestTests(LineCheckCase):
     def test_the_request_holds_the_lines_the_dictation_and_the_note_body_and_nothing_typed_named_or_asked(self):
         dictation = self.chosen()
-        request, lines, context = lc.request_now(dictation)
+        request, lines, rows, context = lc.request_now(dictation)
+        self.assertEqual(rows, [], 'a note without a table asks about no row')
         params = request.params
         self.assertEqual(set(params), set(note_request.REQUEST_KEYS))
         self.assertEqual(note_request.forbidden_keys_in(params), [])
@@ -151,8 +153,10 @@ class ReplayedCheckTests(LineCheckCase):
         [item] = self.line_items(dictation)
         keep = next(choice['op'] for choice in item['choices'] if choice['choice'] == 'line_keep')
         self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': self.payload(dictation)['draft'],
+                                                                     'revision': self.revision(dictation),
                                                                      'op': dict(keep, text='Another line.')})), 'choice')
         self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': self.payload(dictation)['draft'],
+                                                                     'revision': self.revision(dictation),
                                                                      'op': {'op': 'line_check', 'state': 'checked',
                                                                             'context': '', 'lines': []}})), 'shape')
         self.act(dictation, {'op': 'line_remove', 'line': 'fact:sedation_time:'})
@@ -160,7 +164,9 @@ class ReplayedCheckTests(LineCheckCase):
         self.assertNotIn(SEDATION_LINE, payload['shown_text'])
         self.assertEqual(payload['line_check']['state'], 'none')
         self.assertTrue(any(item['kind'] == 'flag' and item['id'] == 'fact:sedation_time:' for item in payload['items']))
-        self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': payload['draft'], 'op': keep})), 'missing')
+        self.assertEqual(self.refusal(self.post(dictation, 'note', {'draft': payload['draft'],
+                                                                     'revision': payload['revision'], 'op': keep})),
+                         'missing')
         # chosen again: the same line, already checked against this note - its finding is asked again, no new check
         self.act(dictation, {'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'})
         self.assertEqual(self.payload(dictation)['line_check']['state'], 'done')
@@ -315,7 +321,7 @@ class LiveDisciplineTests(LineCheckCase):
         self.assertEqual(state, dm.DictationJob.SUCCEEDED)
         self.assertEqual([call if call == 'count' else call[0] for call in self.calls], ['count', 'stream'])
         run = dm.DictationRun.objects.get(purpose=dm.DictationRun.CHECK_LINES)
-        request, _lines, _ = lc.request_now(dictation)
+        request, _lines, _rows, _ = lc.request_now(dictation)
         self.assertEqual({key: value for key, value in self.calls[1][1].items() if key != 'stream'}, request.params,
                          'what was sent is the stored request (the SDK adds its stream flag)')
         self.assertEqual(run.worst_case_units, note_request.usd_units(
@@ -736,3 +742,93 @@ class CheckClaimedFirstTests(LineCheckCase):
         self.assertEqual({name: dm.DictationJob.objects.get(pk=job.pk).state for name, job in waiting.items()},
                          {'off': dm.DictationJob.QUEUED, 'closed': dm.DictationJob.CANCELLED},
                          'the switch decides claims (it waits); a closed practice\'s job is cancelled')
+
+
+class RowCheckTests(tables.RouteMixin, LineCheckCase):
+    """Lane B's B1, step T6 (BUILD-PLAN 3.6; the lead's D777, BP-10): the check over each row, through lane N's route and
+    lane W's loop, on the made-up @4 fixture (tests/dictation_table_support.py) in lane T's library for the case - a note
+    with table rows and no fixed line is checked before Sign; the loop appends each row's verdict beside the lines'; a
+    row it doubts with a quote found is must-act; a check that cannot be read, made or taken up leaves each row his to
+    confirm. Synthetic data only; replay only."""
+    QUOTE = 'Mid thigh five millimeters no reflux.'  # S4, as dictated
+
+    def test_a_table_note_with_no_fixed_line_is_checked_and_the_loop_records_each_rows_verdict(self):
+        from tests.test_dictation_tables import PERFORATOR_ROW, ROW_1, ROW_2
+        dictation = self.table()
+        payload = self.payload(dictation)
+        self.assertEqual((payload['open_count'], payload['line_check']), (0, {'state': 'needed', 'lines': 3, 'checked': 0}))
+        self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': payload['shown_sha256']})),
+                         'check_lines', 'its rows are checked before Sign')
+        self.assertEqual(self.asked(dictation).json()['state'], 'checking')
+        self.assertEqual(self.payload(dictation)['line_check']['state'], 'checking')
+        requested = AuditEvent.objects.get(event='dictation.lines_check_requested').data
+        self.assertEqual(requested['lines'], 3)
+        request, lines, rows, context = lc.request_now(dictation)
+        self.assertEqual((lines, [row['text'] for row in rows]), ([], [ROW_1, ROW_2, PERFORATOR_ROW]))
+        lc.store_answer(dictation, {ROW_2: self.QUOTE})
+        self.assertEqual(lc.run_queued(dictation, store=False), dm.DictationJob.SUCCEEDED)
+        edit = dm.NoteEdit.objects.get(op__op=checks.LINE_CHECK)
+        self.assertIsNone(edit.created_by_id)
+        self.assertEqual((edit.op['state'], edit.op['lines'], edit.op['context']), ('checked', [], context))
+        self.assertEqual(edit.op['rows'], [
+            {'id': rows[0]['id'], 'text': ROW_1, 'verdict': checks.AGREES, 'quote': '', 'source': ''},
+            {'id': rows[1]['id'], 'text': ROW_2, 'verdict': checks.DOUBTED, 'quote': self.QUOTE, 'source': 'dictation'},
+            {'id': rows[2]['id'], 'text': PERFORATOR_ROW, 'verdict': checks.AGREES, 'quote': '', 'source': ''}])
+        run = dm.DictationRun.objects.get(purpose=dm.DictationRun.CHECK_LINES)
+        self.assertEqual((run.request_sha256, run.request_body, edit.op['run']),
+                         (request.sha256, request.params, str(run.pk)))
+        checked = AuditEvent.objects.get(event='dictation.lines_checked').data
+        self.assertEqual({key: checked[key] for key in ('lines', 'contradicted', 'unchecked', 'rows', 'doubted',
+                                                         'rows_unchecked')},
+                         {'lines': 0, 'contradicted': 0, 'unchecked': 0, 'rows': 3, 'doubted': 1, 'rows_unchecked': 0})
+        self.assertNotIn('saphenous', json.dumps(list(AuditEvent.objects.values_list('data', flat=True))))
+        payload = self.payload(dictation)
+        self.assertEqual((payload['line_check'], payload['open_count']), ({'state': 'done', 'lines': 3, 'checked': 3}, 1))
+        [item] = self.row_items(dictation)
+        self.assertEqual((item['id'], item['label'], item['detail']),
+                         (f'row:{rows[1]["id"]}', f"You dictated: '{self.QUOTE}'. This row says: '{ROW_2}'.",
+                          'Superficial veins, row 2'))
+        self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': payload['shown_sha256']})), 'open')
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())
+        self.assertEqual(self.asked(dictation).json()['state'], 'done', 'checked: nothing more is queued')
+
+    def assertEachRowLeftToTheDoctor(self, dictation, kind):
+        edit = dm.NoteEdit.objects.filter(draft__dictation=dictation, op__op=checks.LINE_CHECK).get()
+        self.assertEqual((edit.op['state'], edit.op['kind'], edit.op['lines']), ('not_checked', kind, []))
+        self.assertEqual([row['verdict'] for row in edit.op['rows']], [checks.UNCHECKED] * 3)
+        labels = [item['label'] for item in self.row_items(dictation)]
+        self.assertEqual(len(labels), 3)
+        for label in labels:
+            self.assertTrue(label.startswith('This row could not be checked against your dictation. This row says: '),
+                            label)
+        payload = self.payload(dictation)
+        self.assertEqual(payload['line_check']['state'], 'done')
+        self.assertEqual(self.refusal(self.post(dictation, 'sign', {'shown_sha256': payload['shown_sha256']})), 'open')
+
+    def test_a_check_of_rows_that_cannot_be_read_or_made_leaves_each_row_for_the_doctor(self):
+        answers = {'not json': 'not a json answer', 'the lines asked for rows': {'lines': []},
+                   'a row twice': {'rows': [{'id': 'R1', 'wrong': False, 'quote': ''}] * 3},
+                   'a row not answered': {'rows': [{'id': 'R1', 'wrong': False, 'quote': ''},
+                                                   {'id': 'R2', 'wrong': False, 'quote': ''}]}}
+        for name, answer in answers.items():
+            with self.subTest(answer=name):
+                dictation = self.table()
+                self.asked(dictation)
+                self.assertEqual(lc.run_queued(dictation, answer=answer), dm.DictationJob.FAILED)
+                self.assertEachRowLeftToTheDoctor(dictation, 'unreadable')
+        with override_settings(NOTE_MODE='disabled'):
+            dictation = self.table()
+            self.asked(dictation)
+            self.assertEqual(lc.run_queued(dictation, store=False), dm.DictationJob.FAILED)
+        self.assertEachRowLeftToTheDoctor(dictation, 'unavailable')
+
+    def test_a_check_of_rows_nothing_takes_up_ends_at_its_bound_each_row_his_to_confirm(self):
+        from studio import jobs as house_jobs
+        dictation = self.table()
+        house_jobs.beat(name=worker.LOOP_BEAT, now=timezone.now() - timedelta(minutes=10))  # the loop silent
+        self.asked(dictation)
+        dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_LINES).update(
+            created_at=timezone.now() - timedelta(hours=1))
+        self.assertEqual(linecheck.end_unclaimed(dictation), 1)
+        self.assertEachRowLeftToTheDoctor(dictation, linecheck.WAITED_KIND)
+        self.assertEqual(AuditEvent.objects.get(event='dictation.lines_check_waited').data['recorded'], True)

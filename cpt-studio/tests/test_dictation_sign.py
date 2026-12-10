@@ -7,7 +7,12 @@ sending the sha256 the page would send); the page's text trusted, or N12 compose
 that predates a change made in another tab; the name to print unset, the username or blank; the print zone patched
 away; a failure in a rendering or the hand-off leaving a signature, a file, a link or an encounter behind; two
 signatures for one dictation; CRLF or NFD typed in a box changing the signed bytes; the coding text holding an identity
-line; a finding's answers moving to another item; a typed finding answer placed outside its item.
+line; a finding's answers moving to another item; a typed finding answer placed outside its item. And on a note
+holding tables (lane B's B1, BUILD-PLAN 3.6, T7; RowSignTests): a Sign before its rows are checked, or while a row the
+check doubted or could not judge is unanswered (DS-D-38); a row signed other than as he kept it, deleted it or had his
+edit of it checked again. And Auto mode (lane B's B2, step A5; AutoSignTests): a note in the type Auto's reads agreed
+on signs exactly the text the same note chosen by hand signs - nothing prints that Auto chose it - its Sign box
+naming the type.
 """
 import hashlib
 import json
@@ -24,6 +29,7 @@ from studio import models as house_models
 from tests import dictation_line_check as lc
 from tests import dictation_note_support as ns
 from tests import dictation_support as ds
+from tests import dictation_table_support as tables
 
 S, src = ns.sentence, ns.src
 NoteRouteCase = ns.make_route_case()
@@ -368,3 +374,133 @@ class RollbackTests(SignCase):
             return revision
         with mock.patch.object(handoff, 'hand_off', other_text):
             self.assertRefused(self.sign(), 'not_signed', status=503)
+
+
+@override_settings(NOTE_MODE='replay')
+class RowSignTests(tables.RouteMixin, SignCase):
+    """DS-D-38 on a note holding tables (lane B's B1, BUILD-PLAN 3.6, T7), the made-up @4 fixture in the case's library,
+    every open part answered by his typed words: Sign asks for the check of its rows first; a row the check doubted, or
+    could not judge, is must-act until his Keep the row, his Delete the row, or an edit of the row that the check then
+    reads again; what he keeps is what is signed."""
+    QUOTE = 'Mid thigh five millimeters no reflux.'
+
+    def setUp(self):
+        replay = tempfile.TemporaryDirectory()
+        self.addCleanup(replay.cleanup)
+        settings_override = override_settings(NOTE_REPLAY_DIR=replay.name)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+        super().setUp()
+
+    def draft(self, raw=None, texts=None):
+        self.dictation = self.table()
+        return self.dictation
+
+    def row(self, text):
+        [item] = [item for item in self.row_items(self.dictation) if item['label'].endswith(f"This row says: '{text}'.")]
+        return item
+
+    def choice(self, item, name):
+        return next(choice['op'] for choice in item['choices'] if choice['choice'] == name)
+
+    def test_a_table_note_signs_only_once_its_rows_are_checked_and_its_doubted_row_kept(self):
+        from tests.test_dictation_tables import ROW_2
+        self.draft()
+        self.assertEqual(self.payload(self.dictation)['open_count'], 0)
+        self.assertRefused(self.sign(), 'check_lines')
+        self.assertEqual(lc.check_now(self.dictation, self.user, {ROW_2: self.QUOTE}), dm.DictationJob.SUCCEEDED)
+        item = self.row(ROW_2)
+        self.assertEqual(item['label'], f"You dictated: '{self.QUOTE}'. This row says: '{ROW_2}'.")
+        response = self.sign()
+        self.assertRefused(response, 'open')
+        self.assertEqual(response.json()['details']['open'], 1)
+        self.act(self.dictation, self.choice(item, 'keep_row'))
+        payload = self.payload(self.dictation)
+        self.assertEqual((payload['open_count'], payload['line_check']['state'], payload['can_sign']), (0, 'done', True))
+        self.assertEqual(self.sign().status_code, 200)
+        self.assertIn(f'\n{ROW_2}\n', dm.NoteSignature.objects.get(dictation=self.dictation).text)
+
+    def test_delete_the_row_takes_it_out_and_the_note_is_checked_again_before_sign(self):
+        from tests.test_dictation_tables import ROW_1, ROW_2
+        self.draft()
+        lc.check_now(self.dictation, self.user, {ROW_2: self.QUOTE})
+        self.act(self.dictation, self.choice(self.row(ROW_2), 'delete_item'))
+        self.assertEqual(self.row_items(self.dictation), [])
+        self.assertRefused(self.sign(), 'check_lines')
+        self.assertEqual(lc.check_now(self.dictation, self.user), dm.DictationJob.SUCCEEDED)
+        self.assertEqual(self.sign().status_code, 200)
+        signed = dm.NoteSignature.objects.get(dictation=self.dictation).text
+        self.assertNotIn('Mid thigh', signed)
+        self.assertIn(f'\n{ROW_1}\n', signed)
+
+    def test_an_edit_of_a_doubted_rows_cell_answers_its_finding_and_the_row_is_checked_again_before_sign(self):
+        from tests.test_dictation_tables import ROW_2
+        self.draft()
+        lc.check_now(self.dictation, self.user, {ROW_2: self.QUOTE})
+        line = next(line for line in self.payload(self.dictation)['lines'] if line['text'] == ROW_2)
+        cell = next(cell for cell in line['cells'] if cell['column'] == 'reflux')
+        self.act(self.dictation, {'op': 'edit', 'sentence': cell['sentences'][0]['id'], 'text': 'reflux of one second'})
+        self.assertEqual(self.row_items(self.dictation), [])
+        self.assertRefused(self.sign(), 'check_lines')
+        edited = ROW_2.replace('no reflux.', 'reflux of one second')
+        self.assertEqual(lc.check_now(self.dictation, self.user, {edited: self.QUOTE}), dm.DictationJob.SUCCEEDED)
+        self.assertRefused(self.sign(), 'open')  # the row as it now reads, doubted again: his answer again
+        self.act(self.dictation, self.choice(self.row(edited), 'keep_row'))
+        self.assertEqual(self.sign().status_code, 200)
+        self.assertIn(f'\n{edited}\n', dm.NoteSignature.objects.get(dictation=self.dictation).text)
+
+    def test_a_row_the_check_could_not_judge_is_his_to_keep_never_a_block(self):
+        self.draft()
+        self.assertEqual(lc.check_now(self.dictation, self.user, answer='not the answer shape'),
+                         dm.DictationJob.FAILED)
+        items = self.row_items(self.dictation)
+        self.assertEqual(len(items), 3)
+        self.assertRefused(self.sign(), 'open')
+        for item in items:
+            self.act(self.dictation, self.choice(item, 'keep_row'))
+        self.assertEqual(self.sign().status_code, 200)
+
+
+class AutoSignTests(SignCase):
+    """Lane B's B2, step A5 (BUILD-PLAN 2.2, 4.4): a note written in the type Auto's two reads agreed on is signed exactly
+    as the same note chosen by hand - the same shown text, the same signed text but for the signature line's own time,
+    the same hand-off - nothing prints that Auto chose it (the record says so: Dictation.choose_mode and the read's
+    record); and the Sign box the doctor reads before he signs names its type, where a note chosen by hand names none.
+    Fails first on 43ed061f9 (A4): the Sign box names no type."""
+
+    def picked(self):
+        from dictation.note import pick
+        dictation, _draft = ns.review_dictation(self.membership, ns.clean_answer(), ns.CLEAN_TEXTS)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(choose_mode=dm.Dictation.AUTO)
+        dm.DictationJob.objects.create(
+            dictation=dictation, kind=dm.DictationJob.PICK_TYPE, state=dm.DictationJob.SUCCEEDED, requested_by=self.user,
+            params={pick.READ: 2, pick.NAMED: 'gi.colonoscopy'},
+            result={pick.READ: 2, pick.RUN: '', pick.FIRST: 'gi.colonoscopy', pick.SECOND: '', pick.QUOTE_FOUND: True,
+                    pick.OUTCOME: pick.PICKED, pick.KIND: '', pick.OFFERED: []})
+        dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                       state=dm.DictationJob.SUCCEEDED, requested_by=self.user,
+                                       params={'template_id': 'gi.colonoscopy', 'template_version': 1})
+        return dm.Dictation.objects.get(pk=dictation.pk)
+
+    def test_an_auto_note_signs_the_text_the_note_chosen_by_hand_signs_and_its_sign_box_names_the_type(self):
+        by_hand, auto = self.draft(), self.picked()
+        hand_review, auto_review = self.payload(by_hand), self.payload(auto)
+        self.assertEqual((auto_review['sign_box']['note_type'], auto_review['sign_box']['printed_as'],
+                          hand_review['sign_box']['note_type'], hand_review['sign_box']['printed_as']),
+                         ('Colonoscopy', 'Colonoscopy Report', '', ''))
+        for key in ('lines', 'shown_text', 'shown_sha256', 'items', 'open_count', 'can_sign', 'header_lines'):
+            with self.subTest(key=key):
+                self.assertEqual(auto_review[key], hand_review[key])
+        signed = {}
+        for name, dictation, review in (('by hand', by_hand, hand_review), ('auto', auto, auto_review)):
+            response = self.post(dictation, 'sign', {'shown_sha256': review['shown_sha256']})
+            self.assertEqual(response.status_code, 200, (name, response.content))
+            signed[name] = dm.NoteSignature.objects.get(dictation=dictation)
+        hand_lines, auto_lines = signed['by hand'].text.split('\n'), signed['auto'].text.split('\n')
+        self.assertEqual(auto_lines[:-1], hand_lines[:-1], 'the same note, line for line')
+        self.assertEqual(auto_lines[0], 'Colonoscopy Report')
+        self.assertTrue(auto_lines[-1].startswith(f'Electronically signed by {ns.NAME} on '))
+        for name in signed:
+            self.assertEqual(dm.DictationLink.objects.get(dictation=signed[name].dictation).text_sha256,
+                             signed[name].text_sha256, f'{name}: coded as signed')
+        self.assertEqual(dm.Dictation.objects.get(pk=auto.pk).state, dm.Dictation.SIGNED)

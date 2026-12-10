@@ -14,15 +14,46 @@ revision 5 cuts it: no `wording`, `group`, `group_sources` or `turned_off_sectio
   and never the answer's text; lane T's stage records the draft as unreadable and the page offers Try again or Discard
   (V1-D-9).
 - answer_sha256(stored): the sha256 of the stored answer's canonical JSON (NoteDraft.answer_sha256).
+- table_sections(template), column_keys(section): a template's table sections (format @4), and a table's column keys -
+  the one reading of which sections are tables, for the schema, the reader and the writer's text (prompt).
 
-Enums are compared case-insensitively (SPEC 3.6) and stored in lower case. Nothing here reads what a word means.
+A table template's answer (BUILD-PLAN 3.3-3.4; D777 below): the schema gains `tables`, an object keyed by the template's
+table sections, every one required, each `{rows: [{cells: [{column, text, sources}]}]}` - a row of at least one cell,
+a cell of at least one source, its column an enum of its OWN table's column keys, so the schema binds each column to its
+table with no union. `sections` still names every section: a table section's own sentences, said there and no row's
+values, are its items there (BP-6). read_answer reads that five-key answer and stores it as `note-answer@2`: each table's
+rows become items of its section, `{id, row: true, sentences}`, placed before that section's sentence items (`row:
+false`), each cell a sentence `{id, text, sources, column}`, every other sentence `column: ''`; a table with rows and no
+entry in `sections` gets one, after the answer's own entries, in the order of `tables`; a table with no row adds none.
+Ids are given in that stored order, as for every answer, so a row and a cell are acted on by id as an item and a
+sentence are. The layout reads the answer alone: the template only checks it (the first send's answer is stored as read
+without it, stage.py step 10). With the template, `tables` is required exactly when the template has a table section,
+holds exactly its table keys, and each cell's column is one of its own table's. A four-key answer is read and stored as
+`note-answer@1`, byte for byte as before.
+
+Enums are compared case-insensitively (SPEC 3.6) and stored in lower case; a table key is a property name, read as
+written. Nothing here reads what a word means.
+
+**Table sections: the lead's D777 (BUILD-PLAN BP-2 and BP-8, accepted).** DS-D-17 is superseded for templates of the
+format `dictation-template@4` only, because a cell is a sentence: a table cell is answered as a sentence is, with its
+sources (at least one), and stored as one - inside its row, which is an item - so everything that holds a sentence
+holds a cell. Only a template with a table section is answered with one more property, `tables`, keyed by its table
+sections, each table's column an enum of its own columns (no union, every property required); every other template's
+schema, and the reading and the stored form of its writer's answer, stay byte for byte as they were.
 """
 import hashlib
 import json
 import re
 from collections.abc import Mapping
 
+from ..library import TABLE
+
 STORED_SCHEMA = 'note-answer@1'
+# A table answer's stored form (D777; BUILD-PLAN 3.4): each row an item of its section, each cell a sentence
+STORED_SCHEMA_TABLES = 'note-answer@2'
+ANSWER_KEYS = ('template_fit', 'sections', 'facts', 'set_aside')
+TABLES = 'tables'  # the fifth key: a table template's answer only
+NOT_A_CELL = ''  # the `column` of a stored note-answer@2 sentence that is no table's cell
 STATUS = ('dictated', 'partly', 'not_dictated', 'not_applicable')
 # SPEC 3.6's reasons less `turned_off_section` (revision 5: no setting turns a section off in v1)
 WHY = ('filler', 'spoken_command', 'self_correction', 'repetition', 'not_for_the_note', 'identifier', 'other')
@@ -50,6 +81,17 @@ def _keys(entries) -> list:
     return [field(entry, 'key') for entry in (entries or ())]
 
 
+def table_sections(template) -> list:
+    """The template's table sections (shape `table`, format @4: dictation.library), in print order, as its record or
+    mapping gives them: the one reading of which sections are tables."""
+    return [section for section in (field(template, 'sections') or ()) if field(section, 'shape') == TABLE]
+
+
+def column_keys(section) -> list:
+    """The keys of a table section's columns, in order."""
+    return _keys(field(section, 'table_columns'))
+
+
 def answer_schema(template, other_template_ids) -> dict:
     """The answer schema for ``template`` (lane T's record) with ``other_template_ids`` (the other enabled template
     ids; the chosen one is left out even if passed, so the enum can never name it)."""
@@ -68,9 +110,9 @@ def answer_schema(template, other_template_ids) -> dict:
                                'sources': {'type': 'array', 'minItems': 1, 'items': source_ref}}}
     item = {'type': 'object', 'additionalProperties': False, 'required': ['sentences'],
             'properties': {'sentences': {'type': 'array', 'items': sentence}}}
-    return {
+    built = {
         'type': 'object', 'additionalProperties': False,
-        'required': ['template_fit', 'sections', 'facts', 'set_aside'],
+        'required': list(ANSWER_KEYS),
         '$defs': {'source': {'type': 'object', 'additionalProperties': False, 'required': ['segment', 'words'],
                              'properties': {'segment': {'type': 'string'}, 'words': {'type': 'string'}}}},
         'properties': {
@@ -102,6 +144,39 @@ def answer_schema(template, other_template_ids) -> dict:
                                          'kept_as': {'type': 'array', 'items': source_ref}}}},
         },
     }
+    tables = table_sections(template)
+    if tables:  # a table template only: every other template's schema is the one above, byte for byte
+        built['required'].append(TABLES)
+        built['properties'][TABLES] = _tables_schema(tables, source_ref)
+    return built
+
+
+def _tables_schema(tables, source_ref) -> dict:
+    """`tables` for the template's table sections ``tables``: an object keyed by table section, every key required,
+    each table `{rows: [{cells: [{column, text, sources}]}]}` - a row of at least one cell, a cell of at least one source
+    (a cell is a sentence: D777), its column an enum of ITS OWN table's columns, so the schema itself binds a column to
+    its table, with no union - every object closed and every property required (see the module). ValueError for a table
+    with no column (an enum of nothing), or a table key the request never carries: the key is an object key of the
+    request (dictation.note.request.forbidden_keys_in, its own reading of its own list)."""
+    properties = {}
+    for section in tables:
+        columns = column_keys(section)
+        if not columns:
+            raise ValueError('A table section needs its columns to build an answer schema.')
+        cell = {'type': 'object', 'additionalProperties': False, 'required': ['column', 'text', 'sources'],
+                'properties': {'column': {'type': 'string', 'enum': columns}, 'text': {'type': 'string'},
+                               'sources': {'type': 'array', 'minItems': 1, 'items': source_ref}}}
+        row = {'type': 'object', 'additionalProperties': False, 'required': ['cells'],
+               'properties': {'cells': {'type': 'array', 'minItems': 1, 'items': cell}}}
+        properties[field(section, 'key')] = {'type': 'object', 'additionalProperties': False, 'required': ['rows'],
+                                             'properties': {'rows': {'type': 'array', 'items': row}}}
+    built = {'type': 'object', 'additionalProperties': False, 'required': list(properties), 'properties': properties}
+    from .request import forbidden_keys_in
+
+    if forbidden_keys_in(built):
+        raise ValueError('A table section\'s key names its table in the answer schema, and the request never carries '
+                         'that key.')
+    return built
 
 
 # --- N1: the strict reading -------------------------------------------------------------------------------------------
@@ -194,7 +269,8 @@ def read_answer(raw, *, template=None, other_template_ids=None) -> dict:
     except ValueError:
         raise AnswerUnreadable('json') from None
     _storable(data)
-    _object(data, ('template_fit', 'sections', 'facts', 'set_aside'), 'shape')
+    tabled = isinstance(data, dict) and TABLES in data  # a table template's answer (see the module)
+    _object(data, ANSWER_KEYS + (TABLES,) if tabled else ANSWER_KEYS, 'shape')
 
     fit = _object(data['template_fit'], ('fits', 'better_template', 'why'), 'template_fit')
     if type(fit['fits']) is not bool:
@@ -202,7 +278,7 @@ def read_answer(raw, *, template=None, other_template_ids=None) -> dict:
     better = _string(fit['better_template'], 'template_fit')
     better = better.lower() if better.isascii() else better
 
-    section_keys = fact_keys = fact_section = fact_scope = None
+    section_keys = fact_keys = fact_section = fact_scope = table_columns = None
     if template is not None:
         section_keys = set(_keys(field(template, 'sections')))
         facts = list(field(template, 'facts') or ())
@@ -214,9 +290,11 @@ def read_answer(raw, *, template=None, other_template_ids=None) -> dict:
             allowed |= {template_id for template_id in other_template_ids if isinstance(template_id, str)}
             if better not in allowed:
                 raise AnswerUnreadable('better_template')
+        table_columns = {field(section, 'key'): column_keys(section) for section in table_sections(template)}
+        if tabled != bool(table_columns):  # `tables` exactly when the template has a table section
+            raise AnswerUnreadable(TABLES)
 
-    stored_sections, seen_sections = [], set()
-    item_counter = sentence_counter = 0
+    layout, seen_sections = [], set()  # [(section key, [(row, [sentence])])], in the answer's order
     for section in _array(data['sections'], 'sections'):
         _object(section, ('section', 'items'), 'sections')
         key = _string(section['section'], 'sections')
@@ -232,12 +310,20 @@ def read_answer(raw, *, template=None, other_template_ids=None) -> dict:
             sentences = []
             for sentence in _array(item['sentences'], 'sentences'):
                 _object(sentence, ('text', 'sources'), 'sentences')
-                sentence_counter += 1
-                sentences.append({'id': f's{sentence_counter}', 'text': _string(sentence['text'], 'sentences'),
+                sentences.append({'text': _string(sentence['text'], 'sentences'),
                                   'sources': _sources(sentence['sources'], 'sources', at_least_one=True)})
-            item_counter += 1
-            items.append({'id': f'i{item_counter}', 'sentences': sentences})
-        stored_sections.append({'section': key, 'items': items})
+            items.append((False, sentences))
+        layout.append((key, items))
+    if tabled:  # each table's rows, as items, before its section's sentence items (BP-6)
+        for key, rows in _tables(data[TABLES], table_columns):
+            items = next((entry for section_key, entry in layout if section_key == key), None)
+            if items is None:
+                if not rows:
+                    continue
+                items = []
+                layout.append((key, items))
+            items[:0] = [(True, cells) for cells in rows]
+    stored_sections = _stored_sections(layout, tabled)
 
     items_of = {section['section']: [item['id'] for item in section['items']] for section in stored_sections}
     stored_facts = []
@@ -264,9 +350,69 @@ def read_answer(raw, *, template=None, other_template_ids=None) -> dict:
                                  'why': _enum(entry['why'], WHY, 'set_aside'),
                                  'kept_as': _sources(entry['kept_as'], 'set_aside')})
 
-    return {'schema': STORED_SCHEMA,
+    return {'schema': STORED_SCHEMA_TABLES if tabled else STORED_SCHEMA,
             'template_fit': {'fits': fit['fits'], 'better_template': better, 'why': _string(fit['why'], 'template_fit')},
             'sections': stored_sections, 'facts': stored_facts, 'set_aside': stored_set_aside}
+
+
+def _tables(value, table_columns) -> list:
+    """[(table key, [each row's cells])] of an answer's `tables`, read strictly, in its own order: an object of at least
+    one table, each exactly {rows}, a row exactly {cells} and of at least one cell, a cell exactly {column, text,
+    sources} with at least one source (a cell is a sentence: D777) and a column named - never '', the column of a
+    stored sentence that is no cell; the column compared and stored as an enum is. With the template (``table_columns``,
+    {table key: its column keys}), exactly its tables, and each cell's column one of its own table's (see the module).
+    A cell is {text, sources, column}, its stored sentence's fields."""
+    if not isinstance(value, dict) or not value:
+        raise AnswerUnreadable(TABLES)
+    if table_columns is not None and set(value) != set(table_columns):
+        raise AnswerUnreadable('table_unknown')
+    read = []
+    for key, table in value.items():
+        _object(table, ('rows',), TABLES)
+        rows = []
+        for row in _array(table['rows'], 'rows'):
+            _object(row, ('cells',), 'rows')
+            cells = []
+            for cell in _array(row['cells'], 'cells'):
+                _object(cell, ('column', 'text', 'sources'), 'cells')
+                column = _string(cell['column'], 'cells')
+                column = column.lower() if column.isascii() else column
+                if column == NOT_A_CELL:
+                    raise AnswerUnreadable('cells')
+                if table_columns is not None and column not in table_columns[key]:
+                    raise AnswerUnreadable('column_unknown')
+                cells.append({'text': _string(cell['text'], 'cells'),
+                              'sources': _sources(cell['sources'], 'sources', at_least_one=True), 'column': column})
+            if not cells:
+                raise AnswerUnreadable('cells')
+            rows.append(cells)
+        read.append((key, rows))
+    return read
+
+
+def _stored_sections(layout, tabled) -> list:
+    """The stored `sections` of ``layout`` - [(section key, [(row, [sentence])])], in the answer's order - each item and
+    sentence given its stable id in that order ("i1", "i2", ...; "s1", "s2", ...). A table answer's (note-answer@2) item
+    carries `row` and each of its sentences `column` (NOT_A_CELL for a sentence that is no cell); a four-key answer's
+    carry neither, as note-answer@1 always has."""
+    stored, item_counter, sentence_counter = [], 0, 0
+    for key, items in layout:
+        stored_items = []
+        for row, sentences in items:
+            stored_sentences = []
+            for sentence in sentences:
+                sentence_counter += 1
+                made = {'id': f's{sentence_counter}', 'text': sentence['text'], 'sources': sentence['sources']}
+                if tabled:
+                    made['column'] = sentence.get('column', NOT_A_CELL)
+                stored_sentences.append(made)
+            item_counter += 1
+            if tabled:
+                stored_items.append({'id': f'i{item_counter}', 'row': row, 'sentences': stored_sentences})
+            else:
+                stored_items.append({'id': f'i{item_counter}', 'sentences': stored_sentences})
+        stored.append({'section': key, 'items': stored_items})
+    return stored
 
 
 def fact_item_id(scope, section, number, items_of):

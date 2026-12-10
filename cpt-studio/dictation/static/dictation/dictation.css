@@ -97,6 +97,9 @@ fieldset.typed legend{font-weight:600;padding:0 6px}
 .note-line.identity,.note-line.header{color:var(--ink);font-weight:600}
 .line-actions{white-space:nowrap}
 .held{color:var(--warn-ink);font-size:.85rem;margin-left:6px}
+/* lane B's B1 (BUILD-PLAN 3.7): a table section's rows as one table, as its files print it - thin rules, no fill */
+.note-table{border-collapse:collapse;margin:4px 0 8px}
+.note-table th,.note-table td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
 
 .not-in-note{border-top:1px solid var(--line);margin-top:18px}
 .entries{padding-left:22px}
@@ -110,6 +113,7 @@ s.set-aside{color:var(--bad-ink);text-decoration:line-through;text-decoration-th
 
 .items ul{padding-left:20px}
 .fit,.ask{border:1px solid var(--warn-ink);border-left-width:4px;border-radius:var(--r-s);padding:12px 16px;background:var(--warn-bg);color:var(--ink);margin:12px 0}
+.note-type{border:1px solid var(--line);border-radius:var(--r-s);padding:8px 16px;margin:12px 0}
 .before-sign ul{padding-left:20px}
 
 .downloads{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -125,3 +129,9 @@ dialog.dialog{width:min(560px,calc(100% - 32px));max-height:calc(100vh - 32px);o
   .screen{padding:18px}
   dialog.dialog{padding:18px}
 }
+/* D811 (2): a row item's part of the dictation, the words the note leaves out marked; the row it prints beside; MARKED */
+.part-words,.part-row{margin:.3rem 0}
+.part-words mark.left-out{background:#fff1b8;color:inherit;padding:0 .15em;border-radius:2px}
+.part-row-text{font-family:inherit;font-weight:600}
+.item .marked{color:#9a3412;margin-right:.35em}
+.entry-in-item{margin:.2rem 0;color:#475569}

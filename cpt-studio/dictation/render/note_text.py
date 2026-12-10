@@ -1,4 +1,5 @@
-"""The coding text, note-text@1 (lane R; SPEC 3.8, DS-25; V1-D-19, V1-D-26): what CPT Studio codes, and the signed text.
+"""The coding text, note-text@2 (lane R; SPEC 3.8, DS-25; V1-D-19, V1-D-26; lane B's table sections, BUILD-PLAN 3.8 and
+T5): what CPT Studio codes, and the signed text.
 
 render(document) gives the text, drawn from the note document alone (note_document.verified first, so with the print
 zone unavailable it gives nothing):
@@ -7,6 +8,8 @@ zone unavailable it gives nothing):
     <each header line, "<label>: <text>": date of service, place of service, endoscopist, referring clinician>
 
     <EACH SECTION HEADING, IN CAPITALS>
+    <a table section's rows first, each on one line: "Title: words; Title: words", its non-empty cells in column order
+     (note_document.printed_row, the ONE row line)>
     <each paragraph of each item on its own line; a numbered item's first line led by "1. ", its later lines indented
      by as many spaces>
 
@@ -18,6 +21,10 @@ as the printed body (SPEC 3.8). The signature line is appended last (SPEC:1470-1
 
 The text is canonical as made - render asserts canonical_text(text) == text - so the coded document's sha256 (the
 coder's own hash of a paste, studio.fable.document) equals the sha256 of the text signed (N13, the hand-off).
+
+Version 2 prints a table section's rows, each on its one line; a note without a table prints exactly as version 1 did.
+A row's line holds the same words the PDF and the Word file draw in its cells (note_document.verified: a row prints as
+its cells under its column titles), each value after its column's title.
 
 The ONE text (the sign repair's DICT-R-2 and DICT-R-3): the review page's lines (shown_lines, which lane N's review
 payload carries line by line) are the identity lines and then exactly these lines above the signature line, made by the
@@ -32,18 +39,20 @@ from studio.fable.document import canonical_text
 
 from . import note_document
 
-VERSION = 'note-text@1'
+VERSION = 'note-text@2'
 IDENTITY, TITLE, HEADER, BLANK, HEADING = 'identity', 'title', 'header', 'blank', 'heading'
+ROW = 'row'  # a table's row, one line (BUILD-PLAN 3.8; the lead's D777)
 
 
 @dataclass(frozen=True)
 class ShownLine:
     """One line of the shown text (shown_lines): ``text`` exactly as it prints, and what the line is - ``kind`` one of
-    'identity', 'title', 'header', 'blank', 'heading', 'sentence' (a run of the doctor's sentences, one paragraph) or
-    'fixed' (a fixed line: "Not documented.", a fixed answer line, V1-D-26's line); ``key`` an identity or header line's
-    key, or a heading's section key; for a body line, ``section`` and ``item`` its section's and item's 0-based places
-    in the composition and ``blocks`` the places, in that item, of the blocks it prints (note_document.runs). Never part
-    of the note document: the renderings print text alone."""
+    'identity', 'title', 'header', 'blank', 'heading', 'sentence' (a run of the doctor's sentences, one paragraph),
+    'fixed' (a fixed line: "Not documented.", a fixed answer line, V1-D-26's line) or 'row' (a table's row, its one
+    line); ``key`` an identity or header line's key, or a heading's section key; for a body line, ``section`` and
+    ``item`` its section's and item's 0-based places in the composition and ``blocks`` the places, in that item, of the
+    blocks it prints (note_document.runs; a row's line prints all of its row's). Never part of the note document: the
+    renderings print text alone."""
     kind: str
     text: str
     key: str = ''
@@ -85,6 +94,9 @@ def shown_lines(composition, *, strict=True) -> list:
             if not line.text.endswith(' '.join(texts)):  # by construction never: one grouping rule
                 raise note_document.NotPrintable('a shown line is not the blocks it names')
             line = dataclasses.replace(line, blocks=tuple(blocks))
+        elif line.kind == ROW:  # a row prints all of its row's blocks, its cells, on its one line
+            line = dataclasses.replace(line, blocks=tuple(
+                range(len(composition['sections'][line.section]['items'][line.item]['blocks']))))
         out.append(line)
     return out
 
@@ -102,14 +114,18 @@ def shown_text(composition) -> str:
 def _layout(title, header, sections) -> list:
     """The coding text's lines above its signature line, as ShownLines (render prints their text; shown_lines puts the
     identity lines before them): the title; each header line, "<label>: <text>"; a blank line; then each section's
-    heading in capitals and its items - each paragraph on its own line, a numbered item's first led by "1. " and its
-    later ones indented by as many spaces - and a blank line after each section (DICT-R-2)."""
+    heading in capitals, a table section's rows (each its one line, note_document.Row.text), and its items - each
+    paragraph on its own line, a numbered item's first led by "1. " and its later ones indented by as many spaces -
+    and a blank line after each section (DICT-R-2). A table's rows are the first items of its section in the
+    composition."""
     out = [ShownLine(TITLE, title)]
     out += [ShownLine(HEADER, line.printed, key=line.key) for line in header]
     out.append(ShownLine(BLANK, ''))
     for s_index, section in enumerate(sections):
         out.append(ShownLine(HEADING, section.heading, key=section.key))
-        for i_index, item in enumerate(section.items):
+        rows = section.rows if isinstance(section, note_document.TableSection) else ()
+        out += [ShownLine(ROW, row.text, section=s_index, item=r_index) for r_index, row in enumerate(rows)]
+        for i_index, item in enumerate(section.items, start=len(rows)):
             for index, paragraph in enumerate(item.paragraphs):
                 if not item.number:
                     text = paragraph.text

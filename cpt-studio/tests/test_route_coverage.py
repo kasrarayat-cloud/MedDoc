@@ -130,6 +130,9 @@ NO_PHI_ROUTES = {
     'dictation.views.transcript': f'{ACT} (the confirmed words stored and the note queued; ids, counts and a sha256)',
     'dictation.views.transcribe_again': f'{ACT} (a failed transcription queued again; ids and the state)',
     'dictation.views.discard': f'{ACT} (an unsigned dictation removed; it answers its id)',
+    # lane B's B2 (Auto mode, the lead's D777): the doctor's choice of an Auto dictation's note type
+    'dictation.views.choose_type': f'{ACT} (the note type the doctor chose stored and its note queued; ids and '
+                                   'the state)',
     'dictation.views.print_name': f'{ACT} (the doctor\'s own name to print stored; it answers the row\'s id, never the '
                                   'name)',
     'dictation.views_note.note_edit': f'{ACT} (lane N: the doctor\'s edits and resolutions appended; ids and counts)',

@@ -9,7 +9,8 @@ offered.
 - offered(category): the (id, version) pairs a practice of the category ``category`` (its Category slug, the one
   `manage.py dictation_access` reads) is offered, in picker order: its specialty's own templates, then the general set
   every category is offered (D562: "Dictation should be for all medical categories"). Gastroenterology's own two are
-  revision 5's (gi.colonoscopy, gi.egd); every template is offered at its version 2 (OFFERED: repair 2's review).
+  revision 5's (gi.colonoscopy, gi.egd); every template is offered at its version 2 (OFFERED: repair 2's review) but
+  vein.duplex, offered at its version 3 (its tables: the lead's D777, lane B's T9).
 - enabled_templates(category): those templates, each validated; is_enabled(template_id, version, category).
 - other_templates(template, category): the templates the category is offered other than ``template`` (what the note
   writer is told of, and what better_template may name).
@@ -25,7 +26,7 @@ that hold no template text.
 `id@version` with the sha256 of its canonical JSON (the template's identity, which Dictation.template_sha256 records), the
 sha256 of the file's bytes, and its release date; the loader refuses a file whose bytes or content do not match its row.
 
-Two formats, every key of each required, none optional:
+Four formats, every key of each required, none optional:
 
 `dictation-template@1`, as revision 5 restricts SPEC 3.7 (gastroenterology's two released templates; unchanged):
 - template: schema, id, version, specialty, kind, form, title, print_title, goes_to_coding, standards, typed_fields,
@@ -69,6 +70,30 @@ review, whose verdicts tests/test_dictation_template_review.py holds), never com
   look-alike and no sentence's end; the clinician label is words only (above); the sedation choice's words and line
   hold no number. Characters only: no word is read here; the test that no fixed line asserts a clinical fact is
   tests/test_dictation_templates.py's.
+
+`dictation-template@4`, @3 and its table sections (the lead's D777, below; BUILD-PLAN 3.1):
+- a section's shape is `paragraphs`, `numbered` or `table`, and every section carries one more key, `table_columns`:
+  `[]` unless its shape is `table`;
+- a table's `table_columns` are MIN_COLUMNS to MAX_COLUMNS columns (D4's "up to five"; one column is a list, which
+  `paragraphs` already prints), each `{key, title}`: its key a key (KEY_SHAPE), no two alike in the section - the value
+  of a cell's `column` in the note writer's answer; its title a fixed line that names, as every @2 fixed line does (no
+  number, no colon, no sentence's end: so a header never supplies a unit, a side or a count the doctor did not say), at
+  most LIMITS['column_title'] characters, no two alike in the section;
+- a table section's key names its table in the note writer's answer schema - an object key of the request - so it is
+  never a key the request never carries (dictation.note.request.FORBIDDEN_KEYS, read through the request's own
+  forbidden_keys_in);
+- a finding fact belongs to a numbered section, as before: never to a table.
+Refused, each with its own reason: a table of fewer or more columns; columns on a section that is no table; a column
+key or title twice in a section; a column title that does not only name, or is too long; a table key the request never
+carries. The rows are never the template's (below).
+
+**Table sections: the lead's D777 (lane B's BUILD-PLAN, BP-1 to BP-3, accepted).** DS-D-17 kept table sections out of
+v1 because "a table cell would need sources of its own" (SPEC:2677-2678). D777 supersedes DS-D-17 for the format
+`dictation-template@4` only, because that reason is met: a cell is a sentence - it has its sources, and it is located,
+claimed once, listed and must-act exactly as a sentence is (dictation.note.checks holds both alike). So @4 allows a
+section of shape `table` with its `table_columns`, and @1, @2 and @3 keep refusing both by name with DS-D-17's words: a
+released file is never edited, so every note made in them reads as it did. A table's columns are the template's; its
+rows never are - they come only from the dictation (BP-3: no default or "normal" block, SPEC:1394-1395).
 """
 from __future__ import annotations
 
@@ -85,7 +110,8 @@ LEDGER_NAME = 'LEDGER.json'
 FORMAT = 'dictation-template@1'
 FORMAT_2 = 'dictation-template@2'
 FORMAT_3 = 'dictation-template@3'
-FORMATS = (FORMAT, FORMAT_2, FORMAT_3)
+FORMAT_4 = 'dictation-template@4'  # @3 and its table sections (D777; see the module)
+FORMATS = (FORMAT, FORMAT_2, FORMAT_3, FORMAT_4)
 LEDGER_FORMAT = 'dictation-template-ledger@1'
 
 GENERAL = 'general'
@@ -94,13 +120,16 @@ GENERAL = 'general'
 # empty (V1-D-21), so this order is only the order the choices are drawn in. Every template is offered at its version
 # 2 (format @3: the questions and one-click answers of the offline Fable review, FID2R-1 and FID2R-2 of round 2;
 # laneINT2/REVIEW-REPAIR-2.md); version 1 stays released, so a note made in it still loads, and is offered no more.
-# Gastroenterology's row is revision 5's ENABLED (V1-D-1), at version 2.
+# Gastroenterology's row is revision 5's ENABLED (V1-D-1), at version 2. vein.duplex is offered at version 3 (format
+# @4: Superficial veins and Perforator veins as tables, every other word of version 2 kept - the lead's D777; lane B's
+# BUILD-PLAN 3.2, T9); its version 2 stays released, so a draft or note made in it still loads, and is offered no more
+# (a write still waiting in it fails until Try again moves the dictation to version 3: dictation.note.stage).
 OFFERED = {
     'gastroenterology': (('gi.colonoscopy', 2), ('gi.egd', 2)),
     'neurosurgery': (('neuro.lumbar_spine', 2), ('neuro.acdf', 2), ('neuro.cranial', 2), ('neuro.office_visit', 2)),
     'orthopedic-surgery': (('ortho.arthroscopy', 2), ('ortho.arthroplasty', 2), ('ortho.fracture_fixation', 2),
                            ('ortho.joint_injection', 2), ('ortho.office_visit', 2)),
-    'vascular-surgery-vein': (('vein.consultation', 2), ('vein.duplex', 2), ('vein.thermal_ablation', 2),
+    'vascular-surgery-vein': (('vein.consultation', 2), ('vein.duplex', 3), ('vein.thermal_ablation', 2),
                               ('vein.nonthermal_ablation', 2), ('vein.sclerotherapy', 2), ('vein.phlebectomy', 2)),
     'bariatrics-weight-loss': (('bariatric.weight_management', 2), ('bariatric.endoscopic_sleeve', 2),
                                ('bariatric.sleeve_gastrectomy', 2), ('bariatric.gastric_bypass', 2),
@@ -119,6 +148,8 @@ TEMPLATE_KEYS = ('schema', 'id', 'version', 'specialty', 'kind', 'form', 'title'
                  'standards', 'typed_fields', 'dictate_lines', 'sedation_elsewhere', 'sections', 'facts')
 TEMPLATE_KEYS_2 = TEMPLATE_KEYS + ('clinician_label',)
 SECTION_KEYS = ('key', 'title', 'required', 'movable', 'shape', 'mode', 'speak', 'instruct')
+SECTION_KEYS_4 = SECTION_KEYS + ('table_columns',)  # @4: every section's, [] unless a table
+COLUMN_KEYS = ('key', 'title')
 FACT_KEYS = ('key', 'kind', 'scope', 'section', 'applies', 'ask', 'label', 'why')
 FACT_KEYS_3 = FACT_KEYS + ('answers',)
 # @3's one-click answers, in the one order a fact lists them (lane N's ANSWER_NOT_DONE and ANSWER_NOT_APPLICABLE)
@@ -139,6 +170,10 @@ KINDS_2 = ('procedure', 'visit', 'letter')
 LETTER = 'letter'
 FORMS = ('report',)
 SHAPES = ('paragraphs', 'numbered')
+TABLE = 'table'
+SHAPES_4 = SHAPES + (TABLE,)
+# @4's table: two to five columns (D4's "up to five"; a single column is a list, which `paragraphs` already prints)
+MIN_COLUMNS, MAX_COLUMNS = 2, 5
 MODES = ('exact',)
 FACT_KINDS = ('coding', 'quality')
 FACT_KINDS_2 = ('coding', 'quality', 'letter')
@@ -182,10 +217,13 @@ NOT_IN_V2_VALUES = {
     ('shape', 'by_organ'): 'shape by_organ: no organ headings in v1 (V1-D-8)',
     ('shape', 'table'): NOT_IN_V1_VALUES[('shape', 'table')],
 }
+# @4 keeps every one of @2's out but the table and its columns: DS-D-17 superseded for @4 only (D777; see the module)
+NOT_IN_V4_KEYS = {key: reason for key, reason in NOT_IN_V2_KEYS.items() if key != 'table_columns'}
+NOT_IN_V4_VALUES = {pair: reason for pair, reason in NOT_IN_V2_VALUES.items() if pair != ('shape', TABLE)}
 
 LIMITS = {'id': 60, 'title': 40, 'print_title': 60, 'standard': 40, 'key': 40, 'section_title': 60, 'speak': 120,
           'instruct': 600, 'applies': 200, 'ask': 160, 'label': 40, 'why': 200, 'dictate_line': 160, 'choice': 160,
-          'line': 160, 'clinician_label': 40}
+          'line': 160, 'clinician_label': 40, 'column_title': 30}
 MAX_FILE_BYTES = 256 * 1024
 MAX_VERSION = 999
 ID_SHAPE = re.compile(r'[a-z]+(\.[a-z_]+)+\Z')
@@ -242,6 +280,8 @@ class _Rules:
     not_in_keys: dict
     not_in_values: dict
     fact_keys: tuple = FACT_KEYS
+    section_keys: tuple = SECTION_KEYS
+    shapes: tuple = SHAPES
 
 
 RULES = {
@@ -249,7 +289,17 @@ RULES = {
     FORMAT_2: _Rules(TEMPLATE_KEYS_2, SPECIALTIES_2, KINDS_2, FACT_KINDS_2, NOT_IN_V2_KEYS, NOT_IN_V2_VALUES),
     FORMAT_3: _Rules(TEMPLATE_KEYS_2, SPECIALTIES_2, KINDS_2, FACT_KINDS_2, NOT_IN_V2_KEYS, NOT_IN_V2_VALUES,
                      FACT_KEYS_3),
+    FORMAT_4: _Rules(TEMPLATE_KEYS_2, SPECIALTIES_2, KINDS_2, FACT_KINDS_2, NOT_IN_V4_KEYS, NOT_IN_V4_VALUES,
+                     FACT_KEYS_3, SECTION_KEYS_4, SHAPES_4),
 }
+
+
+@dataclass(frozen=True)
+class Column:
+    """A column of a table section (@4): its key - the value of a cell's `column` in the note writer's answer - and its
+    title, a fixed line that names what the cells under it hold."""
+    key: str
+    title: str
 
 
 @dataclass(frozen=True)
@@ -262,6 +312,8 @@ class Section:
     mode: str
     speak: str
     instruct: str
+    # @4's columns of a table section (Column records, in order); () for every other section and every @1-@3 record
+    table_columns: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -518,17 +570,61 @@ def _answers(fact, where) -> tuple:
     return tuple(answers)
 
 
+def _columns(section, where) -> None:
+    """@4's `table_columns` of ``section`` (its keys already checked): `[]` unless its shape is `table`; a table's are
+    MIN_COLUMNS to MAX_COLUMNS columns, each exactly {key, title} - its key a key, no two alike in the section; its title
+    a fixed line that names (_names_only), at most LIMITS['column_title'] characters, no two alike in the section - and
+    the table's own key one the note writer's request may carry (_table_key). Structure only (see the module)."""
+    columns = section['table_columns']
+    if not isinstance(columns, list):
+        raise TemplateRefused(f'{where}.table_columns is not a list of columns')
+    if section['shape'] != TABLE:
+        if columns:
+            raise TemplateRefused(f'{where} has table_columns, and its shape is {section["shape"]}: only a table '
+                                  f'section has columns (@4)')
+        return
+    if not MIN_COLUMNS <= len(columns) <= MAX_COLUMNS:
+        raise TemplateRefused(f'{where}.table_columns holds {len(columns)}: a table has {MIN_COLUMNS} to {MAX_COLUMNS} '
+                              f'columns (@4)')
+    keys, titles = [], []
+    for index, column in enumerate(columns):
+        at = f'{where}.table_columns[{index}]'
+        _object(column, COLUMN_KEYS, at, {})
+        key = _key(column['key'], f'{at}.key')
+        if key in keys:
+            raise TemplateRefused(f'two columns of {where} have the key {key!r}')
+        title = _names_only(_text(column['title'], 'column_title', f'{at}.title'), f'{at}.title')
+        if title in titles:
+            raise TemplateRefused(f'two columns of {where} have one title')
+        keys.append(key)
+        titles.append(title)
+    _table_key(section['key'], where)
+
+
+def _table_key(key, where) -> None:
+    """A table section's key names its table in the note writer's answer schema - an object key of the request
+    (dictation.note.schema's `tables`) - so it is never a key the request never carries: the request's own list, read
+    through its own forbidden_keys_in (one list, one reading). Imported here, when a table is read, so that importing
+    the library still loads nothing (D-DB-18)."""
+    from dictation.note.request import forbidden_keys_in
+
+    if forbidden_keys_in({key: ''}):
+        raise TemplateRefused(f'{where}.key {key!r} is a key the note writer\'s request never carries, and a table '
+                              f'section\'s key names its table in the answer schema (@4)')
+
+
 def validate(data) -> None:
-    """Refuse ``data`` (a parsed template) unless it is a valid `dictation-template@1` or `@2` (see the module); raises
-    TemplateRefused naming the first rule broken. Structure only: no clinical word is read."""
+    """Refuse ``data`` (a parsed template) unless it is a valid `dictation-template@1`, `@2`, `@3` or `@4` (see the
+    module); raises TemplateRefused naming the first rule broken. Structure only: no clinical word is read."""
     schema = data.get('schema') if isinstance(data, dict) else None
-    third = schema == FORMAT_3
+    fourth = schema == FORMAT_4
+    third = schema == FORMAT_3 or fourth  # @4 is @3 and its table sections: every @3 rule holds for it
     second = schema == FORMAT_2 or third  # @3 is @2 and its questions' answers: every @2 rule holds for it
     rules = RULES[schema if second else FORMAT]
     _object(data, rules.template_keys, 'the template', rules.not_in_keys)
     _walk_text(data, 'the template')
     if data['schema'] not in FORMATS:
-        raise TemplateRefused(f'the template\'s schema is not {FORMAT}, {FORMAT_2} or {FORMAT_3}')
+        raise TemplateRefused(f'the template\'s schema is not {FORMAT}, {FORMAT_2}, {FORMAT_3} or {FORMAT_4}')
     if not isinstance(data['id'], str) or not ID_SHAPE.match(data['id']) or len(data['id']) > LIMITS['id']:
         raise TemplateRefused('the template\'s id is not of the form specialty.name')
     if type(data['version']) is not int or not 1 <= data['version'] <= MAX_VERSION:
@@ -587,7 +683,7 @@ def validate(data) -> None:
     section_shapes = {}
     for index, section in enumerate(sections):
         where = f'sections[{index}]'
-        _object(section, SECTION_KEYS, where, rules.not_in_keys)
+        _object(section, rules.section_keys, where, rules.not_in_keys)
         key = _key(section['key'], f'{where}.key')
         if key in section_shapes:
             raise TemplateRefused(f'two sections have the key {key!r}')
@@ -596,10 +692,12 @@ def validate(data) -> None:
             _names_only(section['title'], f'{where}.title')
         _flag(section['required'], f'{where}.required')
         _flag(section['movable'], f'{where}.movable')
-        section_shapes[key] = _choice(section['shape'], SHAPES, 'shape', where, rules.not_in_values)
+        section_shapes[key] = _choice(section['shape'], rules.shapes, 'shape', where, rules.not_in_values)
         _choice(section['mode'], MODES, 'mode', where, rules.not_in_values)
         _text(section['speak'], 'speak', f'{where}.speak')
         _text(section['instruct'], 'instruct', f'{where}.instruct')
+        if fourth:
+            _columns(section, where)
     if kind in rules.kinds:
         if not any(section['required'] for section in sections):
             raise TemplateRefused(f'a {kind} template has no required section')
@@ -672,8 +770,9 @@ def validate(data) -> None:
 def build(data, digest: str) -> Template:
     """The Template record of validated ``data`` whose canonical sha256 is ``digest``."""
     elsewhere = data['sedation_elsewhere']
-    second = data['schema'] in (FORMAT_2, FORMAT_3)
-    third = data['schema'] == FORMAT_3
+    second = data['schema'] in (FORMAT_2, FORMAT_3, FORMAT_4)
+    third = data['schema'] in (FORMAT_3, FORMAT_4)
+    fourth = data['schema'] == FORMAT_4
     return Template(
         id=data['id'], version=data['version'], sha256=digest, specialty=data['specialty'], kind=data['kind'],
         form=data['form'], title=data['title'], print_title=data['print_title'],
@@ -681,7 +780,10 @@ def build(data, digest: str) -> Template:
         typed_fields=tuple(data['typed_fields']), dictate_lines=tuple(data['dictate_lines']),
         sedation_elsewhere=None if elsewhere is None else SedationElsewhere(
             fact=elsewhere['fact'], choice=elsewhere['choice'], line=elsewhere['line']),
-        sections=tuple(Section(**{key: section[key] for key in SECTION_KEYS}) for section in data['sections']),
+        sections=tuple(Section(**{key: section[key] for key in SECTION_KEYS},
+                               table_columns=tuple(Column(key=column['key'], title=column['title'])
+                                                   for column in section['table_columns']) if fourth else ())
+                       for section in data['sections']),
         facts=tuple(Fact(**{key: fact[key] for key in FACT_KEYS}, answers=tuple(fact['answers']) if third else None)
                     for fact in data['facts']),
         _canonical=canonical(data), format=data['schema'],

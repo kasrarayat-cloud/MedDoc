@@ -47,8 +47,25 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # 166 since repair 5, laneINT2/REVIEW-REPAIR-5.md (D627): its own attack's ports kept from repair 4, round 5's R5-SIGN-1
 # (nothing ever covers an open act box: one declared in a loop over three boxes), the rule's own attack (A5-1) and round
 # 5's page LOWs - 171 run; 171 since the merge step's five, laneINT2/MERGE-MAIN-2.md (D635): the re-check's BOX5R-1 to
-# BOX5R-5 - 176 run; 173 since D640's two, the merge check's rule (1) page half and MERGE-LENS-3 - 178 run)
-MIN_DECLARED = 173
+# BOX5R-5 - 176 run; 173 since D640's two, the merge check's rule (1) page half and MERGE-LENS-3 - 178 run; 181 since
+# lane B's T8's six, BUILD-PLAN 3.7 - a table section's rows drawn as one table and each row line read back from it -
+# on the 175 the file declared at the build's base - 186 run; 189 since lane B's A7's eight, BUILD-PLAN 2.2 and 4.4 -
+# Auto on the page: the Dictate screen opening in Auto, its start, "Choose the note type", the review's "Written as",
+# the Sign box naming the type, the Try again of a failed Auto dictation - 194 run; 194 since the merge of the
+# tables' two repairs beside it, their five with A7's eight (MERGE-B.md) - 199 run; 195 since B2's repair WT-2's
+# one, the D795 wording of the type a review and its Sign box name - 200 run; 197 since D796 (1)'s two, Add a row
+# after a table's rows and after the note's lines - 202 run; still 197 when D800 (1)'s replaced D792 (3)'s place naming
+# one for one; 200 since D800 (2)'s three: no act while one is in flight, none on a gesture's second click, a `changed`
+# refusal drawn and said - 205 run; 201 since D800 (3)'s one, WT2-CASE-1's type named once when its titles differ in
+# capitals only - 206 run; 203 since lane B's B4 two: a correction's entry says how to keep the first version and an
+# entry names the table row it sits in (D805 (d)), and the note's other acts drawn busy while one is out - 208 run;
+# 205 since lane B's B5 two, the lead's D811 (2): a row item drawn with its part of the dictation beside the row it
+# prints, MARKED only when the server marks it, its Add a row the table's own; and an entry a row item answers drawn
+# with no choice of its own and not counted - B4's naming of the row an entry sits inside superseded - 210 run; 209
+# since lane B's B6 four, the lead's D818: a row-start read not made said in the Sign box and before Sign; the row's
+# other Deletes held while its row item asks words, the item's own Delete described by every word it leaves out; words
+# a row item answers listed once before Sign; an entry before a table's first row named with that item - 214 run)
+MIN_DECLARED = 209
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing
@@ -61,7 +78,7 @@ NAMED_TESTS = (
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',
     'every end of the wipe list ends every track and zeroes every buffer',
-    "every act the page sends is lane N's: {draft, op}, a choice's op exactly as the server gave it",
+    "every act the page sends is lane N's: {draft, revision, op}, a choice's op exactly as the server gave it",
     'the sign request carries the digest of exactly the lines the page drew',
     "every request the page sends before Review has lane A's body and headers (its contract file)",
     "the page sends each segment's own offsets, as lane A takes them (DICT-R-7), and the stored takes equal the recorded ones",
@@ -82,7 +99,8 @@ NAMED_TESTS = (
     # D562's templates (templates/TEMPLATES.md)
     'with more than two templates offered, the fit mark offers the one the writer named, or each other one',
     'a letter is signed and printed and its Sign box and signed screen say it is not sent for coding',
-    "the Dictate screen shows the chosen template's own two lines, and before a choice only the lines all share",
+    "the Dictate screen shows the chosen template's own two lines, Auto's two from the shell while Auto is chosen (lane "
+    "B's A7), and with no choice only the lines all share",
     # the templates merge (laneINT2/MERGE-TEMPLATES.md): the page hunks both branches changed
     "MERGE: a signed letter never reads as waiting for coding, and a coded note keeps both FAIL-1's lines",
     "MERGE: an item whose sentence says Write it again offers the note's template and each other one the practice is "
@@ -93,6 +111,19 @@ NAMED_TESTS = (
     'armed over',
     'PG2-2: Finish never names a dictation address without its id; a start failing inside its post-roll is sent again',
     'SIGN2-2, SIGN2-3: nothing is sent while a Sign answers, and a Sign another tab overtook is said on the signed screen',
+    # lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): a table section's rows drawn as one table, read back from it
+    'N12 (T8): Sign reads each row line back from the grid it drew - its drawn cells under its drawn titles - and '
+    'signs the digest of exactly that text',
+    'N12 (T8): a cell drawn under another title, a column title moved, a cell missing or one too many - what is drawn '
+    'is not the note, so Sign says so and signs nothing',
+    # lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4; D777): Auto on the page
+    "A7: the Auto choice arms the microphone (canArm) with no type chosen by hand, and its start sends lane A's Auto "
+    'body - auto true, no template - locked once sent; a type chosen by hand sends the start it always sent',
+    'A7: with nothing chosen - neither Auto nor a type - no press is taken and no start leaves, so no dictation is ever '
+    'made in a mode he did not choose',
+    "A7 (BUILD-PLAN 2.2, 4.4; B2 repair WT-2, D795): an Auto note's review says \"Written as <picker title> (printed "
+    "as <printed title>) - Change\"; Change opens his other types, each today's Write it again, saying his changes are "
+    "lost; a note chosen by hand draws exactly what it drew",
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

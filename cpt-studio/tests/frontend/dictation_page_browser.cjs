@@ -1,8 +1,9 @@
 'use strict';
 /*
- * Round 3's page findings in Chromium (laneINT2/REVIEW-REPAIR-3.md: SIGN3-1, R3PG-1 to R3PG-4), driven by
- * tests/test_dictation_page_browser.py against the live application - its own page, static files, lane A's routes and
- * the real Sign - with Chromium's fake microphone playing the test's synthetic WAV. A failure the scenario needs (a store
+ * Round 3's page findings in Chromium (laneINT2/REVIEW-REPAIR-3.md: SIGN3-1, R3PG-1 to R3PG-4; later rounds', lane
+ * B's T8 table note, its second repair's Type it and D796's Add a row, and lane B's A7 Auto screens beside them),
+ * driven by tests/test_dictation_page_browser.py against the live application - its own page, static files, lane A's
+ * routes and the real Sign - with Chromium's fake microphone playing the test's synthetic WAV. A failure the scenario needs (a store
  * that answers 503, a slow Sign, a refused start) is made only at Playwright's route layer; nothing else is changed.
  *   DICTATION_PAGE_INPUT={"scenario": ..., ...} node tests/frontend/dictation_page_browser.cjs <live server url>
  * Prints 'ASK <json>' for what only the test can do (move another dictation on) and reads one JSON line back; then
@@ -380,7 +381,258 @@ const scenarios = {
     await tab.mouse.click(target.at.x, target.at.y);
     return afterTheClicks(tab, log, target, 'discard');
   },
+  // lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): a table note, every part answered and its rows checked, drawn
+  // as the page draws it - each table's column headers and its rows' cells read from the DOM, and every piece of the
+  // note's text it drew - then signed by the page's own Sign and its box's Sign
+  async table(tab, log) {
+    await openNote(tab);
+    const tables = await tab.$$eval('#noteLines table', elements => elements.map(table => ({
+      titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+      rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
+    })));
+    const pieces = await tab.$$eval('#noteLines .line-text', spans => spans.map(span => span.textContent));
+    await tab.click('#signButton');
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    const sent = tab.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/sign'));
+    await tab.click('[data-action="sign-go"]');
+    const body = (await sent).postData();
+    await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
+    return { tables, pieces, body, signed: await tab.$eval('#signedTitle', title => title.innerText), posts: postsSeen(log) };
+  },
+
+  // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4; the lead's D777): the list's label of a dictation waiting at "Choose the
+  // note type", its screen (the named types, then Another type) and his choice; an Auto note's banner, its Sign box
+  // (opened and cancelled), and its Change: his other types, one of them written again
+  async auto(tab, log) {
+    const acts = selector => tab.$$eval(selector, buttons => buttons.map(button => [button.dataset.action || '',
+      button.dataset.template || null, button.textContent]));
+    await tab.goto(`${base}/dictation/`);
+    await tab.waitForSelector('#listTitle', { timeout: WAIT_MS });
+    const rows = await tab.$$eval('.row', elements => elements.map(row => [row.dataset.id,
+      ...[...row.querySelectorAll('span')].map(span => span.textContent)]));
+    await tab.click(`[data-action="open"][data-id="${INPUT.waiting}"]`);
+    await tab.waitForSelector('#chooseTitle', { timeout: WAIT_MS });
+    const choose = { title: await tab.innerText('#chooseTitle'), sentence: await tab.innerText('#chooseText'),
+      buttons: await acts('#main button') };
+    await tab.click('[data-action="other-types"]');
+    choose.all = await acts('#main button');
+    const chose = tab.waitForResponse(response => response.url().endsWith('/choose-type'), { timeout: WAIT_MS });
+    await tab.click(`[data-action="choose-type"][data-template="${INPUT.chosen}"]`);
+    choose.answer = `choose-type ${(await chose).status()}`;
+    await tab.waitForFunction(() => document.querySelector('#statusWords')?.textContent === 'Writing the note', null,
+      { timeout: WAIT_MS });
+    choose.after = await tab.innerText('#statusWords');
+    await tab.goto(`${base}/dictation/#d/${INPUT.note}`);
+    await tab.waitForSelector('#noteTitle', { timeout: WAIT_MS });
+    const note = { banner: await tab.$eval('#noteType > p', p => p.textContent) };
+    await tab.click('#signButton');
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    note.sign_box = await tab.innerText('#signText');
+    await tab.click('[data-action="sign-cancel"]');
+    await tab.click('#noteType [data-action="change-type"]');
+    await tab.waitForSelector('#noteType [data-action="cancel-change"]', { timeout: WAIT_MS });
+    note.change = await acts('#noteType button');
+    note.again = await tab.$eval('#noteType p.note', p => p.textContent);
+    const again = tab.waitForResponse(response => response.url().endsWith('/write-again'), { timeout: WAIT_MS });
+    await tab.click(`#noteType [data-action="write-again"][data-template="${INPUT.chosen}"]`);
+    note.changed = `write-again ${(await again).status()}`;
+    await tab.waitForFunction(() => document.querySelector('#statusWords')?.textContent === 'Writing the note', null,
+      { timeout: WAIT_MS });
+    return { rows, choose, note, posts: postsSeen(log) };
+  },
+
+  // D792 (B1's second repair, in place of the first repair's Move box and places): Type it in a table's empty cell, by
+  // keyboard - the box drawn in that cell takes the focus, his words typed there are saved as lane N's type_cell, and the
+  // row then reads them; Sign asks the check of the row as it now reads, and the box it opens signs exactly what is drawn
+  async typeit(tab, log) {
+    await openNote(tab);
+    await tab.focus(`#noteLines [data-action="type-cell"][data-item="${INPUT.item}"][data-column="${INPUT.column}"]`);
+    await tab.keyboard.press('Enter');
+    await tab.waitForSelector('#lineEdit', { timeout: WAIT_MS });
+    const focus = await tab.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || '');
+    const label = await tab.$eval('label[for="lineEdit"]', element => element.textContent);
+    const inCell = await tab.$eval('#lineEdit', element => Boolean(element.closest('td')));
+    await tab.keyboard.type(INPUT.value);
+    const saved = tab.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await tab.click('[data-action="save-line"]');
+    const status = (await saved).status();
+    await tab.waitForFunction(() => !document.querySelector('#lineEdit'), null, { timeout: WAIT_MS });
+    await tab.waitForTimeout(500);
+    const tables = await tab.$$eval('#noteLines table', elements => elements.map(table => ({
+      titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+      rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
+    })));
+    // the lead's D811 (2): a row item asked again once the row reads otherwise (his typed words are never matched) -
+    // its Keep the row as printed pressed
+    let kept = null;
+    if (INPUT.keep) {
+      const answered = tab.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+      await tab.click(`[data-action="answer"][data-item="${INPUT.keep}"][data-choice="keep_printed:${INPUT.keep}"]`);
+      kept = (await answered).status();
+      await tab.waitForTimeout(500);
+    }
+    await tab.click('#signButton');
+    await tab.waitForFunction(() => /Checking the table rows/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
+      { timeout: WAIT_MS });
+    await ask({ ask: 'run_check', id: INPUT.id });  // every row agrees
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    const sent = tab.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/sign'));
+    await tab.click('[data-action="sign-go"]');
+    const body = (await sent).postData();
+    await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
+    return { focus, label, in_cell: inCell, status, kept, tables, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
+      posts: postsSeen(log) };
+  },
+
+  // D796 (1), the lead's: Add a row by keyboard - the table's button focused and pressed (Enter), its box drawn in the
+  // button's place takes the focus, his words typed column by column (Tab), saved as lane N's add_row; the row then
+  // prints at its table's end, Sign asks the check of the rows as they now read, and its box signs exactly what is drawn
+  async addrow(tab, log) {
+    await openNote(tab);
+    await tab.focus(`#noteLines [data-action="add-row"][data-section="${INPUT.section}"]`);
+    await tab.keyboard.press('Enter');
+    await tab.waitForSelector('#addRow', { timeout: WAIT_MS });
+    const focus = await tab.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || '');
+    const labels = await tab.$$eval('#addRow label', elements => elements.map(element => element.textContent));
+    for (const [at, value] of INPUT.values.entries()) {
+      if (at) await tab.keyboard.press('Tab');
+      if (value) await tab.keyboard.type(value);
+    }
+    const saved = tab.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await tab.click('[data-action="save-row"]');
+    const status = (await saved).status();
+    await tab.waitForFunction(() => !document.querySelector('#addRow'), null, { timeout: WAIT_MS });
+    await tab.waitForTimeout(500);
+    const tables = await tab.$$eval('#noteLines table', elements => elements.map(table => ({
+      titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+      rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
+    })));
+    await tab.click('#signButton');
+    await tab.waitForFunction(() => /Checking the table rows/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
+      { timeout: WAIT_MS });
+    await ask({ ask: 'run_check', id: INPUT.id });  // every row agrees
+    await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
+    const sent = tab.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/sign'));
+    await tab.click('[data-action="sign-go"]');
+    const body = (await sent).postData();
+    await tab.waitForSelector('#signedTitle', { timeout: WAIT_MS });
+    return { focus, labels, status, tables, body, signed: await tab.$eval('#signedTitle', title => title.innerText),
+      posts: postsSeen(log) };
+  },
+
+  // D800 (2), the lead's, after lane B's combined refutation (ACTS-R3-1): each act pressed twice, every way a press can
+  // come twice - a double click, Enter twice on the focused button, two taps, and a second press during a slow round trip
+  // (every POST /note held 600 ms at Playwright's route layer, the second press 250 ms after the first) - each run's POSTs
+  // as the server answered them, the acts the server holds before and after (asked), what the page said, and every click
+  // the page received (its action, detail and time)
+  async twice(tab, log) {
+    await openNote(tab);
+    await clicksSeen(tab);
+    const runs = [];
+    for (const run of INPUT.runs) {
+      const before = posts(log, '/note').length;
+      const { acts } = await ask({ ask: 'acts', id: INPUT.id });
+      if (run.opener) {
+        await tab.click(run.opener);
+        for (const [selector, value] of Object.entries(run.fill || {})) await tab.fill(selector, value);
+      }
+      await pressTwice(tab, run.gesture, run.press);
+      await quiet(tab, log);
+      const after = await ask({ ask: 'acts', id: INPUT.id });
+      runs.push({ name: run.name, gesture: run.gesture, posts: posts(log, '/note').slice(before).map(entry => entry.status),
+        acts: after.acts - acts, said: await boxes(tab), clicks: await tab.evaluate(() => window.__d800clicks.splice(0)) });
+    }
+    return { runs, tables: await tab.$$eval('#noteLines table', elements => elements.map(table => [...table.querySelectorAll('tbody tr')]
+      .map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)))),
+    lines: await tab.$$eval('#noteLines .line-text', spans => spans.map(span => span.textContent)) };
+  },
+
+  // D800 (2): two tabs drew the same note; the first acts; the second, still showing the note as it was, saves an edit -
+  // refused `changed`, the note drawn again as the server holds it and said, his box kept with his words - then saves again
+  async stale(tab, log) {
+    await openNote(tab);
+    const other = await tab.context().newPage();
+    const seen = [];
+    other.on('response', response => { if (response.request().method() === 'POST' && response.url().endsWith('/note')) seen.push(response.status()); });
+    await other.goto(`${base}/dictation/#d/${INPUT.id}`);
+    await other.waitForSelector('#noteTitle', { timeout: WAIT_MS });
+    await other.click(`[data-action="edit-sentence"][data-sentence="${INPUT.edit}"]`);
+    await other.fill('#lineEdit', INPUT.typed);
+    const first = tab.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await tab.click(`[data-action="delete-sentence"][data-sentence="${INPUT.deleted}"]`);
+    const firstStatus = (await first).status();
+    await quiet(tab, log);
+    const { acts } = await ask({ ask: 'acts', id: INPUT.id });
+    const refused = other.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await other.click('[data-action="save-line"]');
+    const refusedStatus = (await refused).status();
+    await other.waitForFunction(text => document.querySelector('#noteError')?.textContent === text, INPUT.changed, { timeout: WAIT_MS });
+    await other.waitForTimeout(500);
+    const redrawn = { said: await other.$eval('#noteError', element => element.textContent),
+      box: await other.$eval('#lineEdit', element => element.value).catch(() => null),
+      deleted_still_drawn: await other.$$eval(`[data-sentence="${INPUT.deleted}"]`, elements => elements.length) };
+    const afterRefusal = await ask({ ask: 'acts', id: INPUT.id });
+    const saved = other.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/note'));
+    await other.click('[data-action="save-line"]');
+    const savedStatus = (await saved).status();
+    await other.waitForFunction(() => !document.querySelector('#lineEdit'), null, { timeout: WAIT_MS });
+    const end = await ask({ ask: 'acts', id: INPUT.id });
+    return { first: firstStatus, refused: refusedStatus, saved: savedStatus, statuses: seen, redrawn,
+      acts_after_refusal: afterRefusal.acts - acts, acts_after_save: end.acts - acts,
+      lines: await other.$$eval('#noteLines .line-text', spans => spans.map(span => span.textContent)) };
+  },
 };
+
+// D800 (2): every click the page receives, in the capture phase - its action, its detail, and when
+async function clicksSeen(tab) {
+  await tab.evaluate(() => {
+    window.__d800clicks = [];
+    document.addEventListener('click', event => {
+      const button = event.target?.closest?.('[data-action]');
+      window.__d800clicks.push(`${button?.dataset?.action || event.target?.tagName}:${event.detail}:${Math.round(performance.now())}`);
+    }, true);
+  });
+}
+// one press made twice, each way it can come twice (see the twice scenario)
+async function pressTwice(tab, gesture, selector) {
+  if (gesture === 'double') {
+    await tab.dblclick(selector);
+  } else if (gesture === 'enter') {
+    await tab.focus(selector);
+    await tab.keyboard.press('Enter');
+    await tab.keyboard.press('Enter');
+  } else if (gesture === 'taps') {
+    await tab.tap(selector);
+    await tab.tap(selector, { timeout: 1500 }).catch(() => {});
+  } else if (gesture === 'slow') {
+    await tab.route('**/api/dictations/*/note', async route => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      await route.continue();
+    });
+    await tab.click(selector);
+    await tab.waitForTimeout(250);
+    await tab.click(selector, { timeout: 1500 }).catch(() => {});
+    await tab.waitForTimeout(800);
+    await tab.unroute('**/api/dictations/*/note');
+  } else {
+    throw new Error(`no such gesture: ${gesture}`);
+  }
+}
+// every request of the page answered, and nothing more asked for 700 ms
+async function quiet(tab, log) {
+  const t0 = Date.now();
+  let since = Date.now();
+  let count = log.length;
+  while (Date.now() - t0 < WAIT_MS) {
+    if (log.length !== count || log.some(entry => entry.status === null)) {
+      count = log.length;
+      since = Date.now();
+    } else if (Date.now() - since > 700) {
+      return;
+    }
+    await tab.waitForTimeout(50);
+  }
+}
 
 async function openNote(tab) {
   await tab.goto(`${base}/dictation/#d/${INPUT.id}`);
@@ -439,7 +691,7 @@ async function main() {
   const errors = [];
   const log = [];
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, hasTouch: Boolean(INPUT.touch) });
     const tab = await context.newPage();
     tab.on('pageerror', error => errors.push(String(error)));
     tab.on('request', request => {

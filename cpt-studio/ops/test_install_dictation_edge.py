@@ -28,6 +28,7 @@ DICTATION_PATHS = ('/dictation/', '/api/dictations', f'/api/dictations/{UUID}', 
                    f'/api/dictations/{UUID}/transcribe-again',
                    f'/api/dictations/{UUID}/note', f'/api/dictations/{UUID}/write-again', f'/api/dictations/{UUID}/sign',
                    f'/api/dictations/{UUID}/check-lines',  # repair 3's D609
+                   f'/api/dictations/{UUID}/choose-type',  # lane B's B2: Auto mode's "Choose the note type"
                    f'/api/dictations/{UUID}/files/pdf', f'/api/dictations/{UUID}/files/docx',
                    f'/api/dictations/{UUID}/discard', '/api/dictation-print-name')
 DOWNLOADS = (f'/api/dictations/{UUID}/audio', f'/api/dictations/{UUID}/files/pdf', f'/api/dictations/{UUID}/files/docx')
@@ -109,7 +110,8 @@ class RouteWordTests(unittest.TestCase):
         self.assertEqual(words, {'dictation', 'api', 'dictations', 'segments', 'finish', 'audio', 'transcript', 'note',
                                  'write-again', 'sign', 'files', 'pdf', 'docx', 'discard', 'dictation-print-name',
                                  'transcribe-again',  # the review repair's FAIL-5
-                                 'check-lines'})  # repair 3's D609
+                                 'check-lines',  # repair 3's D609
+                                 'choose-type'})  # lane B's B2 (D777): Auto mode's "Choose the note type"
         self.assertLessEqual(words, set(install.ROUTE_WORDS))
         self.assertNotIn('dictation-settings', install.ROUTE_WORDS)  # revision 5: no settings route (V1-D-3)
 
