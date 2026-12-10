@@ -753,7 +753,8 @@ the referee's pick (or the date both reads gave, both guards passed and B not na
 the first date to pick - never filled in (the lead's D799) - A's and B's dates beside it with what B said of their event,
 a typed date - how the date was chosen recorded with it, beside the person and the version of the read (`chosen`: the
 lead's D809 (3)) - leaving the file out
-(`bulk.LEFT_OUT`, never coded) - or, for a document whose reads were not made or not answered (`bulk.READ_AGAIN`: a
+(`bulk.LEFT_OUT`, not coded unless a person brings it back on its own page - `bulk.bring_back`, the lead's D820 Q2: it
+waits for its date again, billing's hold restored) - or, for a document whose reads were not made or not answered (`bulk.READ_AGAIN`: a
 busy provider, a hold, a refusal, a dead worker, a Stop), Read again (`bulk.read_again`: a fresh date job; a read
 answered is read as it stands, one refused sent again at the person's request, never one of unknown outcome before an
 operator's reconcile - the others made around it, the row saying so (`checking`), and after the reconcile it too:
@@ -819,9 +820,10 @@ page uploads, shows each file's progress and offers Stop, nothing else (the lead
 settle is given on the document's own page: `GET /api/encounters/<id>` carries `date_read` for a batch's document
 (`bulk.date_read_json`: where a settled date came from, or why it waits and what the readings offer; null for any other
 document), `bulk.js` draws its "Needs your date" card into the review column through the registry's part, and the card's
-acts are `POST /api/bulk/dates`'s confirm, leave out and read again, one document an act. `GET /api/bulk` without a
-batch serves no document: how many of the practice's wait for a person's date, and the person's batches going; the
-documents list's status filter takes `needs_date` (Need your date).
+acts are `POST /api/bulk/dates`'s confirm, leave out and read again - and, on a left-out document's own page, Bring it
+back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch serves no document: how many of the
+practice's wait for a person's date, and the person's batches going; the documents list's status filter takes
+`needs_date` (Need your date) and `left_out` (Left out).
 
 ## 6. Security
 

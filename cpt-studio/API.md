@@ -82,7 +82,10 @@ reload by the client header (below) before any of these is read, so it never rea
   The bulk upload adds three for a batch's document before its round 1: `reading_date` (Reading the date of
   service; its progress is `queued` and busy, its Stop offered to an owner or reviewer: REFUTE-3's Q3-S1),
   `needs_date` (Date of service needed) and `left_out` (Left out: not coded) - both `earlier` in progress, nothing
-  offered, Review again refused `409`. The session's counts, the list's
+  offered, Review again refused `409` (in a closed practice with the closed practice's own sentence, as are their
+  messages and blockers: never "give its date" nor "bring it back", refused there - the lead's D827 (E), R18S-1; and a
+  left-out file's, while a live document of its bytes stands, saying the file is there again - never "bring it back",
+  refused `duplicate` then). The session's counts, the list's
   state filter and its state sort count such a document among those with no round (`earlier`); the documents list's
   filter also takes `needs_date` alone ("Need your date": the lead's D630 - each such document is given its date on
   its own page) and `left_out` alone ("Left out": the lead's D820 Q2 (7) - each such document brought back on its own
@@ -347,12 +350,16 @@ reopened empty, the readings' dates offered again, never filled - `{"outcome": "
 `encounter.brought_back` (the press's numbers and `since_left_out_ms`, never a date nor the words; never judged as a
 date's send). A file that was held for a paused reading is brought back stopped (its reason `stopped`, as its Stop leaves
 it), so nothing reads, settles or codes it by itself. It restores billing's hold (billing holds a document whose latest
-`encounter.left_out` / `encounter.brought_back` row is a bring-back): with too little available it is refused with
-billing's own sentence and `billing`, nothing changed. Refused, nothing changed: `{"outcome": "refused", "reason":
-"not_left_out", "error"}` for a document left out no more (its own words, never `not_waiting`); `{"outcome": "refused",
-"reason": "duplicate", "document", "error"}` while a live document of the same bytes exists (one live document a file,
-named); `changed` for a left-out page drawn before a later act; in a closed practice, the closed practice's own
-sentence (no `reason`, as Read again's).
+`encounter.left_out` / `encounter.brought_back` row is a bring-back - latest in the order the rows were written in, never
+by their stamps: each row carries its `turn`, its place among the document's rows of the two, and they alternate, so
+billing counts them - the lead's D827 (C)): with too little available it is refused with `billing` and billing's own
+reason in words naming the bring-back ("It was not brought back: ... It can be brought back once ..."), nothing
+changed. Refused, nothing changed, each told before billing reads the funds (no payment changes them - D827 (E),
+R18-MONEY-1): `{"outcome": "refused", "reason": "not_left_out", "error"}` for a document left out no more (its own
+words, never `not_waiting`); in a closed practice, the closed practice's own sentence (no `reason`, as Read again's);
+`changed` for a left-out page drawn before a later act; `{"outcome": "refused", "reason": "duplicate", "document",
+"error"}` while a live document of the same bytes exists (one live document a file: `document` its id, which the page
+links; its words true whatever that document's state, naming no title).
 `{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
 "stop": true} | {"batch", "stop": true}]}` (1 to `BULK_FILES_PER_BATCH` - 20 -, each id and batch once; a date, a Leave
 out or a Read again may add `"seen"`: the document's `date_read` as its card was drawn from it - and a date `"chosen"`,
@@ -364,7 +371,9 @@ its box in (a drawing: one drawing of the card into the document page, which the
 `since_redraw_ms` (since the page last drew the card anew where it was shown - a page-made redraw; null: a route drew
 it) and `since_fill_ms` (since a chip filled the box on that drawing; null: none did - the lead's D817 (C)), `event` (the
 input heard before that click and used up by it, whatever it pressed: `pointerup`, `keydown` - Enter -, `keyup` - Space -
-or `click` with neither - an assistive technology's or a script's), `pointer` (`mouse`,
+or `click` with neither - an assistive technology's or a script's: an activation whose mousedown carried detail 0, or
+whose focus moved to the button before its pointerdown with no mousedown heard, is `click` with no pointer whatever
+pointer events it fired, the lead's D827 (B)), `pointer` (`mouse`,
 `touch`, `pen` or empty), `repeat` (the key's repeat flag) and `text` (Code it's own words, at most 120 characters): a
 record of another shape is refused `400`. A Leave out and a Read again may carry the same `"press"` - the record of the
 press of Don't code it or Read again, `text` that button's own words - held to the same shape (`400` on another) and
@@ -395,7 +404,8 @@ document's practice (REFUTE-5's R5-ACCESS-1). Each item is judged on its own, th
 read again for it under its row lock (an owner's change mid-confirm stops the items after it: REFUTE-3's R3-ACCESS-2):
 a date (a real day, not later than tomorrow UTC, not before 2000) settles a document waiting in `needs_date` and
 starts its round 1 (inside billing's restart guard: a billing refusal names its code); Leave out ends it as `left_out` -
-never coded, its billing hold ended; Read again has a document whose reads were not made or not answered read again
+not coded unless a person brings it back (`bring_back`, above), its billing hold ended until then; Read again has a
+document whose reads were not made or not answered read again
 (`reading`: a fresh read, a read refused before sent again at the person's request, one of unknown outcome never before
 an operator's reconcile - the others made around it, and after the reconcile it too; refused while a hold stands - a
 held document is read again by itself once it is released, the reads the hold refused sent again by that release, and

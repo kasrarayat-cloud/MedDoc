@@ -308,7 +308,9 @@ class BillingTests(Posting, DatesCase):
         self.assertEqual(c.status_code, 201, 'control: the third upload admitted against the released hold')
         refused = self.bring_back(a)
         self.assertEqual((refused['outcome'], refused.get('billing')), ('refused', billing.NO_FUNDS), refused)
-        self.assertIn(refused['error'], (billing.RESTART_PAUSED, billing.RESTART_PREPAID_SHORT), 'not billing\'s own sentence')
+        # restated for the lead's D827 (E), R18-MONEY-1: billing's code, its reason in words naming the bring-back - its
+        # own sentences speak of uploads and retries, which no left-out page offers (tests/test_bulk_refute18.py)
+        self.assertIn(refused['error'], (bulk.ERRORS['back_paused'], bulk.ERRORS['back_short']), 'not billing\'s reason in the bring-back\'s words')
         self.assertEqual(self.state_of(a)[0], bulk.LEFT_OUT, 'a refused bring-back changed the document')
         self.assertFalse(AuditEvent.objects.filter(encounter=a, event=BACK).exists(), 'a refused bring-back wrote its row')
         self.agree(account, a, False, 'refused for funds')
@@ -361,7 +363,10 @@ class DuplicateTests(Posting, DatesCase):
         refused = self.bring_back(x)
         self.assertEqual((refused['outcome'], refused.get('reason'), refused.get('document')), ('refused', 'duplicate', str(y.pk)),
                          f'two live documents of one file: {refused}')
-        self.assertIn('"Synthetic copy Y"', refused['error'], 'the refusal does not name the document')
+        # restated for the lead's D827 (E), R18-PAGEMERGE-3 (b): named by its id, which the page links - never by a title,
+        # which a file uploaded again shares with the left-out page's own heading (tests/test_bulk_refute18.py)
+        self.assertNotIn('Synthetic copy Y', refused['error'])
+        self.assertIn('as another document', refused['error'], 'the refusal does not say a live document of the file is there')
         self.assertEqual(self.state_of(x)[0], bulk.LEFT_OUT)
         self.assertFalse(AuditEvent.objects.filter(encounter=x, event=BACK).exists())
         outs = [self.post_item({'id': str(enc.pk), 'service_date': SEEN_ISO, 'chosen': 'typed', 'press': b.press(SEEN_ISO),
@@ -436,7 +441,9 @@ class RecordTests(Posting, DatesCase):
                          {'drawn': 3, 'entered': None, 'since_redraw_ms': None, 'since_fill_ms': None, 'input': 'keydown',
                           'pointer': '', 'repeat': True})
         self.assertTrue(isinstance(row.data.get('since_left_out_ms'), int) and row.data['since_left_out_ms'] >= 0, row.data)
-        self.assertEqual(sorted(row.data), sorted([*NUMBERS, 'since_left_out_ms']), row.data)
+        # + its turn, its place among the document's leave-outs and bring-backs (the lead's D827 (C))
+        self.assertEqual(sorted(row.data), sorted([*NUMBERS, 'since_left_out_ms', 'turn']), row.data)
+        self.assertEqual(row.data['turn'], 2)
         self.assertEqual((row.actor_id, row.workspace_id), (self.reviewer.pk, enc.workspace_id))
         self.assertFalse(re.search(r'\d{4}-\d{2}-\d{2}|Anything|Bring it back', json.dumps(row.data)), row.data)
         self.assertFalse(AuditEvent.objects.filter(encounter=enc, event=CHECK).exists(), 'a bring-back judged as a date send')

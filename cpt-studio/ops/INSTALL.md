@@ -1900,8 +1900,9 @@ upload reads each as an earlier review and offers Review again, which codes it
 with no date read - and charges a file a person chose not to code - so a
 switch-back or `rollback-app` to such a revision refuses while one stands: give
 each waiting file its date (or let its reading settle it) on this revision
-first; a left-out file stands for good, so the way back from the bulk upload is
-a revision that has it. A revision whose worker runs the bulk upload's date stage
+first; a left-out file stays left out unless a person brings it back on its own
+page on this revision (brought back, it waits for its date like any other), so
+the way back from the bulk upload is a revision that has it. A revision whose worker runs the bulk upload's date stage
 reads them as this one wrote them, so they hold nothing whose target has the bulk
 upload - read from the target's own image (its stage kinds), never assumed: a
 same-revision app's undo, a switch-back or rollback-app to a pair with the bulk
