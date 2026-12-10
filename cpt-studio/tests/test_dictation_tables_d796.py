@@ -35,6 +35,7 @@ from tests.test_dictation_line_check_principles import rows_checked
 from tests.test_dictation_tables_repair2 import (ONE, ONE_PERFORATOR, ONE_ROW_1, ONE_SECTIONS, aside, cells_of,
                                                  duplex_answer, joined, multi, row_lines, rows, sentence, session,
                                                  unanswerable)
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 cell = tables.cell
 
@@ -79,7 +80,7 @@ def broken_rows(evaluation):
     return {row for item in evaluation.open if item['kind'] == checks.STRETCH for row in item['rows']}
 
 
-class ASetAsideWordNoLongerBreaksACellsRunTests(SimpleTestCase):
+class ASetAsideWordNoLongerBreaksACellsRunTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -250,7 +251,7 @@ def add_row(section, **cells):
 ROW_LEFT_OUT = duplex_answer(ONE, ONE_SECTIONS, [ONE_ROW_1], [ONE_PERFORATOR])  # S4 [30-37] in no row: unplaced
 
 
-class HisRowIsAddedAtItsTablesEndTests(SimpleTestCase):
+class HisRowIsAddedAtItsTablesEndTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):

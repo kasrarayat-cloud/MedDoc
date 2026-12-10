@@ -26,6 +26,7 @@ from tests import dictation_note_support as ns
 from tests import dictation_table_support as tables
 from tests.test_dictation_line_check_principles import asked_now
 from tests.test_dictation_line_check_stage import LineCheckCase
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 ROW_2_PRINTS = 'Vein and segment: Mid thigh; Diameter: five millimeters'
 STARTS = ['Great saphenous vein at the junction', 'Mid thigh', 'Perforator at the mid calf']
@@ -55,7 +56,7 @@ TEXT_PINS = {
 }
 
 
-class TheRowCheckAsksTheContentQuestionTests(SimpleTestCase):
+class TheRowCheckAsksTheContentQuestionTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -127,7 +128,7 @@ class TheRowCheckAsksTheContentQuestionTests(SimpleTestCase):
             linecheck.read_full(json.dumps(base), lines, rows, parts, segments, evaluation)
 
 
-class TheRowStartReadTests(SimpleTestCase):
+class TheRowStartReadTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -222,7 +223,7 @@ def stored(dictation, *, parts=None, starts=None, directory=None):
         (folder / f'{read.sha256}.json').write_text(json.dumps(lc.message({'starts': starts})), encoding='utf-8')
 
 
-class TheReadsInTheLoopTests(tables.RouteMixin, LineCheckCase):
+class TheReadsInTheLoopTests(AutomaticRowCheck, tables.RouteMixin, LineCheckCase):
     """Through lane N's route and lane W's loop: a table note with a row item is checked before Sign, and beside its
     check the row-start read is made once - one more call a table note - its answer recorded with the check's."""
 

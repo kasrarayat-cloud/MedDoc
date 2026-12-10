@@ -26,6 +26,7 @@ from tests.test_dictation_line_check_stage import LineCheckCase
 from tests.test_dictation_tables_merged import checked
 from tests.test_dictation_tables_reads import left_out_answer, stored
 from tests.test_dictation_tables_repair2 import duplex_answer, session as duplex_session
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 cell = tables.cell
 
@@ -48,7 +49,7 @@ class Case(SimpleTestCase):
         self.addCleanup(library._loaded.clear)
 
 
-class AJudgementIsShownWheneverTheRowReadsAsJudgedTests(Case):
+class AJudgementIsShownWheneverTheRowReadsAsJudgedTests(AutomaticRowCheck, Case):
     """R5-ACTS-1 (graded MEDIUM) and R5-READS-4 (LOW), a draft grouped by position (no labels record): the judgement
     before his latest Keep was never drawn again, so a Keep made while the row read otherwise answered a yes it never
     showed, and the note signed without the dictated 'no reflux.'."""
@@ -83,7 +84,7 @@ class AJudgementIsShownWheneverTheRowReadsAsJudgedTests(Case):
         self.assertTrue(content_marks(back, 'left_out:i4'))
 
 
-class ASegmentTheTableDoesNotPrintKeepsItsYesTests(Case):
+class ASegmentTheTableDoesNotPrintKeepsItsYesTests(AutomaticRowCheck, Case):
     """R5-ACTS-2's class with labels: the content judgement of a segment no row prints is about its own words - another
     row's edit never removes it."""
 
@@ -101,7 +102,7 @@ class ASegmentTheTableDoesNotPrintKeepsItsYesTests(Case):
         self.assertTrue(any(mark.startswith('content:') for mark in question['marks']))
 
 
-class TheContentQuestionIsAskedAgainWhenAQuestionChangesTests(Case):
+class TheContentQuestionIsAskedAgainWhenAQuestionChangesTests(AutomaticRowCheck, Case):
     """R5-READS-2 with labels: what a check covers includes each segment question's rows and words as asked - an act of
     his that changes what a question asks makes Sign's first step a check again."""
 
@@ -127,7 +128,7 @@ class TheContentQuestionIsAskedAgainWhenAQuestionChangesTests(Case):
         self.assertEqual(same.line_check['state'], 'needed')
 
 
-class AnEmptyStartsAnswerIsNoReadTests(Case):
+class AnEmptyStartsAnswerIsNoReadTests(AutomaticRowCheck, Case):
     """R5-READS-1, the row-start read of a draft grouped by position: {"starts": []} names not even the first segment
     the prompt asks for - the minimal valid answer is never a read."""
 
@@ -137,7 +138,7 @@ class AnEmptyStartsAnswerIsNoReadTests(Case):
             linecheck.read_starts(json.dumps({'starts': []}), evaluation)
 
 
-class TheGatesAreReadBeforeEveryReadTests(tables.RouteMixin, LineCheckCase):
+class TheGatesAreReadBeforeEveryReadTests(AutomaticRowCheck, tables.RouteMixin, LineCheckCase):
     """R5-READS-3: the row-start read reads the gates again before its send - a hold standing once the check's own send
     returned stops it."""
 
@@ -154,7 +155,7 @@ class TheGatesAreReadBeforeEveryReadTests(tables.RouteMixin, LineCheckCase):
         self.assertEqual((op['starts']['state'], op['starts']['kind']), ('not_read', 'hold'))
 
 
-class AnActOfATableOnANoteWithoutOneTests(Case):
+class AnActOfATableOnANoteWithoutOneTests(AutomaticRowCheck, Case):
     """IDEN-R5-1: on a note without a table, the acts of a table answer release 4.2's 'shape' (nothing appended)."""
 
     def test_each_act_of_a_table_answers_shape(self):
@@ -171,7 +172,7 @@ class AnActOfATableOnANoteWithoutOneTests(Case):
                 self.assertEqual(work.refused(op), 'shape')
 
 
-class AValueSaidWherePartOfItPrintsTests(Case):
+class AValueSaidWherePartOfItPrintsTests(AutomaticRowCheck, Case):
     """R5-ROWS-5 (a draft grouped by position): 'accessory vein' listed before 'anterior accessory vein' is chained on
     the words inside the longer name - the longer row's item no longer says its name prints where only part of it
     does."""
@@ -200,7 +201,7 @@ class AValueSaidWherePartOfItPrintsTests(Case):
                       "it, 'accessory vein',", details)
 
 
-class TheHouseRuleNamesTheOrderedRetriesTests(SimpleTestCase):
+class TheHouseRuleNamesTheOrderedRetriesTests(AutomaticRowCheck, SimpleTestCase):
     """R5-READS-5: ARCHITECTURE.md's Truth rule 2 names D818 (D)'s ordered retry and D828's labelling read - the code
     sends an unusable narrow read once more, and the canon says so."""
 

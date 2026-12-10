@@ -472,7 +472,7 @@ const scenarios = {
       await tab.waitForTimeout(500);
     }
     await tab.click('#signButton');
-    await tab.waitForFunction(() => /Checking the table rows/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
+    await tab.waitForFunction(() => /Checking the lines/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
       { timeout: WAIT_MS });
     await ask({ ask: 'run_check', id: INPUT.id });  // every row agrees
     await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });
@@ -508,7 +508,7 @@ const scenarios = {
       rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
     })));
     await tab.click('#signButton');
-    await tab.waitForFunction(() => /Checking the table rows/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
+    await tab.waitForFunction(() => /Checking the lines/.test(document.querySelector('#lineCheck')?.textContent || ''), null,
       { timeout: WAIT_MS });
     await ask({ ask: 'run_check', id: INPUT.id });  // every row agrees
     await tab.waitForSelector('#signDialog[open]', { timeout: WAIT_MS });

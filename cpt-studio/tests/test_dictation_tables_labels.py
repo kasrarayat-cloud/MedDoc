@@ -29,6 +29,7 @@ from tests import dictation_table_support as tables
 from tests.test_dictation_empty_retry import TableAnswerCase, written
 from tests.test_dictation_line_check_stage import LineCheckCase
 from tests.test_dictation_stage import NOW, message
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 LABELS_VERSION = 'dictation-segment-labels@1'
 
@@ -53,7 +54,7 @@ def fixture():
     return tables.table_template()
 
 
-class TheRequestIsNoteBlindTests(SimpleTestCase):
+class TheRequestIsNoteBlindTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -152,7 +153,7 @@ class TheRequestIsNoteBlindTests(SimpleTestCase):
         self.assertEqual(schema_sha, SCHEMA_PIN)
 
 
-class TheAnswerIsReadStrictlyTests(SimpleTestCase):
+class TheAnswerIsReadStrictlyTests(AutomaticRowCheck, SimpleTestCase):
     """D828 (1) and (5): a range failing its echo, reversed, out of range or with a bad label labels nothing, and the
     read holding one is no read; a cover gap (an empty answer, a cut-off one: R5-READS-1's class) or every word unsure
     is no read; a word two ranges cover is TWICE."""
@@ -249,7 +250,7 @@ class LabelsWriter:
         return self.note.pop(0)
 
 
-class TheReadIsMadeWhenTheDraftIsWrittenTests(TableAnswerCase):
+class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase):
     """D828 (1): in lane T's write_note job, after the writer's answer is read and before the draft is stored, one read
     of a table template's dictation - a run of that job (purpose write_note, adapter dictation-segment-labels@1) - and
     the draft stored with its labels record; a note without a table: nothing more (byte-identity)."""
@@ -384,7 +385,7 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(TableAnswerCase):
         self.assertFalse(dm.DictationRun.objects.filter(dictation=dictation, adapter_version=LABELS_VERSION).exists())
 
 
-class TheReadIsMadeAgainAtSignTests(tables.RouteMixin, LineCheckCase):
+class TheReadIsMadeAgainAtSignTests(AutomaticRowCheck, tables.RouteMixin, LineCheckCase):
     """D828 (1), D818 (D)'s pattern: a draft whose read was not made is labelled by Sign's check - the read made once
     more, a run of the check's job, before the check (so the check asks of the note as the labels group it); a read
     made is never sent again; the row-start read is not made for a labelled draft (D828 (6))."""
@@ -450,7 +451,7 @@ class TheReadIsMadeAgainAtSignTests(tables.RouteMixin, LineCheckCase):
                          [('not_read', 'unavailable'), ('not_read', 'hold')])
 
 
-class TheStoredReadIsReadAgainAtEveryLoadTests(tables.RouteMixin, LineCheckCase):
+class TheStoredReadIsReadAgainAtEveryLoadTests(AutomaticRowCheck, tables.RouteMixin, LineCheckCase):
     """Q3-BRK T6 (break-q3): a stored read is used only while it is still a full read of his words, from the model asked;
     otherwise the draft is grouped as for a read not made - never with shifted positions."""
 

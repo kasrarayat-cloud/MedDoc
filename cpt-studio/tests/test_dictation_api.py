@@ -30,6 +30,7 @@ from studio import client_contract, models, read_audit, request_meta
 from tests import dictation_support as ds
 from tests.support import operator as ops
 from tests.support import rounds as r
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = json.loads((ROOT / 'ops' / 'verification' / 'dictation-contract.json').read_text(encoding='utf-8'))
@@ -766,7 +767,7 @@ class AnswerShapeTests(DictationCase):
         self.assertEqual(answer_problems(discarded.json(), 'discard'), [])
 
 
-class RowItemContractTests(SimpleTestCase):
+class RowItemContractTests(AutomaticRowCheck, SimpleTestCase):
     """Lane B's B1, step T7 (BUILD-PLAN 3.6): the must-act item of a table row the check doubted, and the act it sends,
     are in the contract - a review holding one is the contract's review shape (its kind `row`), and the note route names
     the act its Keep the row sends, {op: keep_row, row, text, check}, beside line_keep's. Pure: lane N's checks over the

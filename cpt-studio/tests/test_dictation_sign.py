@@ -30,6 +30,7 @@ from tests import dictation_line_check as lc
 from tests import dictation_note_support as ns
 from tests import dictation_support as ds
 from tests import dictation_table_support as tables
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 S, src = ns.sentence, ns.src
 NoteRouteCase = ns.make_route_case()
@@ -377,7 +378,7 @@ class RollbackTests(SignCase):
 
 
 @override_settings(NOTE_MODE='replay')
-class RowSignTests(tables.RouteMixin, SignCase):
+class RowSignTests(AutomaticRowCheck, tables.RouteMixin, SignCase):
     """DS-D-38 on a note holding tables (lane B's B1, BUILD-PLAN 3.6, T7), the made-up @4 fixture in the case's library,
     every open part answered by his typed words: Sign asks for the check of its rows first; a row the check doubted, or
     could not judge, is must-act until his Keep the row, his Delete the row, or an edit of the row that the check then

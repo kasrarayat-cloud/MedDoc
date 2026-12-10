@@ -6383,23 +6383,19 @@ test('D800 (1): a self-correction\'s or a repetition\'s entry draws Keep both an
   assert.deepEqual(posted().map(body => body.op), [{ op: 'decide', start: 20, end: 21, choice: 'leave_out' }]);
 });
 
-test('D784 (B1 repair): the check\'s sentences name the table rows for a note whose template has a table, and read as before for every other note', async () => {
-  const table = TABLE_REVIEW();
-  const plain = { sections: [{ key: 'findings', shape: 'numbered' }] };
-  const named = {
-    [D.CHECKING_TEXT]: 'Checking the table rows and any lines you chose against your dictation…',
-    [D.CHECK_NOTE_TEXT]: 'Sign first checks the table rows and any lines you chose against your dictation.',
-  };
-  for (const [words, rows] of Object.entries(named)) {
-    assert.equal(D.checkWords(table, words), rows);
-    assert.equal(D.checkWords(plain, words), words, 'a note without a table: 4.2\'s words');
-  }
-  assert.equal(Object.keys(D.CHECK_ROWS).length, 7, 'every sentence of the check the page says');
-  for (const rows of Object.values(D.CHECK_ROWS)) assert.match(rows, /table rows|each row and line/);
+test('D833 (B): no check reads a table\'s rows, so the check\'s sentences are every note\'s - a table note\'s too, never naming its rows (D784\'s words went with the row check)', async () => {
+  assert.equal(D.checkWords, undefined, 'no table wording to choose');
+  assert.equal(D.CHECK_ROWS, undefined);
   const checking = resolvedTable(TABLE_REVIEW());
-  checking.line_check = { state: 'checking', lines: 3, checked: 0 };
+  checking.line_check = { state: 'checking', lines: 1, checked: 0 };
   const { screen } = await drawnTable(checking);
-  assert.match(screen.main.innerHTML, /<p class="checking" id="lineCheck" role="status">Checking the table rows and any lines you chose against your dictation…<\/p>/);
+  assert.ok(screen.main.innerHTML.includes(`<p class="checking" id="lineCheck" role="status">${D.CHECKING_TEXT}</p>`), screen.main.innerHTML);
+  assert.ok(!/table rows|each row and line/.test(screen.main.innerHTML));
+  D.endAll('test');
+  const needed = resolvedTable(TABLE_REVIEW());
+  needed.line_check = { state: 'needed', lines: 1, checked: 0 };
+  const drawn = await drawnTable(needed);
+  assert.ok(drawn.screen.main.innerHTML.includes(`<p class="note" id="lineCheck">${D.CHECK_NOTE_TEXT}</p>`), drawn.screen.main.innerHTML);
   D.endAll('test');
 });
 

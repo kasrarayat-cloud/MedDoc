@@ -24,6 +24,7 @@ from dictation import library
 from dictation.note import checks
 from tests import dictation_label_corrupt as corrupt
 from tests import dictation_label_truth as truth
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 ROW_ANSWERS = ('keep_printed', 'keep_table', 'delete_item')
 
@@ -221,7 +222,7 @@ def families():
     return out
 
 
-class TheCodesHalfHoldsUnderEveryLabelTests(Case):
+class TheCodesHalfHoldsUnderEveryLabelTests(AutomaticRowCheck, Case):
     def test_every_left_out_word_is_asked_once_in_every_state_of_a_walk_under_true_labels(self):
         rng = random.Random(828)
         cases = families()
@@ -268,7 +269,7 @@ class TheCodesHalfHoldsUnderEveryLabelTests(Case):
         self.assertEqual(bad, [])
 
 
-class WithTrueLabelsTests(Case):
+class WithTrueLabelsTests(AutomaticRowCheck, Case):
     def test_every_merges_dropped_segment_is_in_one_flagged_question(self):
         cases = truth.committed_merge_cases(2, 811) + truth.merge_cases(1, 911)
         missed = []

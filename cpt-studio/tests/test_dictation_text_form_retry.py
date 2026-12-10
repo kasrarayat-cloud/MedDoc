@@ -60,8 +60,7 @@ from studio.models import AuditEvent
 from tests.test_dictation_api import CONTRACT
 from tests import dictation_support as ds
 from tests import dictation_table_support as tables
-from tests.test_dictation_empty_retry import EMPTY, USAGE, EmptyRetryCase, TableAnswerCase, labelled, written
-from dictation.note import labels as note_labels
+from tests.test_dictation_empty_retry import EMPTY, USAGE, EmptyRetryCase, TableAnswerCase, written
 from tests.test_dictation_stage import NOW, UNITS, FakeWriter, answered, message
 
 # The first send's request of each fixed synthetic dictation (dictation.note.replay_answers.request_for: what for_draft
@@ -548,10 +547,9 @@ class TheTableTextFormIsReadWithItsTemplateTests(TableAnswerCase):
 
     def test_the_write_again_sends_the_text_form_with_the_tables_and_stores_its_answer_as_note_answer_2(self):
         full = tables.table_answer()
-        dictation, writer, _job, again = self.emptied([said(fenced(json.dumps(full))), labelled()])
+        dictation, writer, _job, again = self.emptied([said(fenced(json.dumps(full)))])
         self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)
-        first, second, read = writer.sends  # (lane B's B6b, D828 (1): a table draft is stored after its labelling read - one more send)
-        self.assertEqual(read.params['system'], note_labels.LABELS_SYSTEM)
+        first, second = writer.sends
         self.assertEqual((form(first), form(second), first.template_ref), ('json_schema', 'text', 'vein.duplex@3'))
         self.assertEqual(note_request.canonical(second.params), note_request.canonical(note_request.text_form(first).params))
         schema = first.params['output_config']['format']['schema']
@@ -586,10 +584,10 @@ class TheTableTextFormIsReadWithItsTemplateTests(TableAnswerCase):
         for name, answer in refused.items():  # the control: the gate is the write again's alone (BP-9)
             with self.subTest(first_send=name):
                 dictation, _transcript, job = self.table_dictation()
-                writer = FakeWriter(dictation, [said(json.dumps(answer)), labelled()])
+                writer = FakeWriter(dictation, [said(json.dumps(answer))])
                 outcome = self.run_stage(writer, job)
                 self.assertEqual((outcome.state, self.state(dictation), len(writer.sends)),
-                                 (dm.DictationJob.SUCCEEDED, (dm.Dictation.REVIEW, ''), 2))  # (lane B's B6b, D828 (1): a table draft is stored after its labelling read - one more send)
+                                 (dm.DictationJob.SUCCEEDED, (dm.Dictation.REVIEW, ''), 1))
                 [draft] = self.drafts(dictation)
                 self.assertEqual(draft.answer, note_schema.read_answer(json.dumps(answer)))
 
@@ -617,15 +615,15 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         self.assertEqual(queued.params, {'template_id': 'vein.duplex', 'template_version': 3})
         sent = len(writer.sends)
         self.assertEqual(self.loop(writer, queued), dm.DictationJob.SUCCEEDED)
-        self.assertEqual(len(writer.sends), sent + 2)  # the note, then its labelling read (lane B's B6b, D828 (1): a table draft is stored after its labelling read - one more send)
+        self.assertEqual(len(writer.sends), sent + 1)
         [draft] = self.drafts(dictation)
         self.assertEqual((draft.template_version, draft.answer['schema'], self.state(dictation)),
                          (3, 'note-answer@2', (dm.Dictation.REVIEW, '')))
-        return writer.sends[-2]
+        return writer.sends[-1]
 
     def test_a_write_in_version_2_fails_unavailable_sends_nothing_and_try_again_writes_it_in_3(self):
         dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
-        writer = FakeWriter(dictation, [written(tables.table_answer()), labelled()])
+        writer = FakeWriter(dictation, [written(tables.table_answer())])
         self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
         self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.RETIRED))
         self.assertEqual(job_error(job), stage.ERRORS[stage.RETIRED])
@@ -642,7 +640,7 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         before = {slug: tuple((template_id, 2 if template_id == 'vein.duplex' else version)
                               for template_id, version in pairs) for slug, pairs in library.OFFERED.items()}
         dictation, _transcript, job = self.table_dictation(template=two)
-        writer = FakeWriter(dictation, [written(EMPTY), written(tables.table_answer()), labelled()])
+        writer = FakeWriter(dictation, [written(EMPTY), written(tables.table_answer())])
         with mock.patch.dict(library.OFFERED, before):  # version 2 still offered: its EMPTY answer is written again
             self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)
         [again] = self.queued(dictation)
@@ -755,7 +753,7 @@ class RetiredIsSaidOnlyWhereTryAgainWritesNowTests(TheRetiredVersionWaitsForTryA
             with self.subTest(name):
                 dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
                 self.spent(dictation, usd)
-                writer = made(dictation, [written(tables.table_answer()), labelled()])
+                writer = made(dictation, [written(tables.table_answer())])
                 with override_settings(**overrides), (patched() if patched is not None else mock.patch.dict({})):
                     self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
                     self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, said))
@@ -767,7 +765,7 @@ class RetiredIsSaidOnlyWhereTryAgainWritesNowTests(TheRetiredVersionWaitsForTryA
                     end = self.loop(writer, queued)
                 if said == stage.RETIRED:  # the words were true: Try again wrote the note at once
                     self.assertEqual((end, self.state(dictation)), (dm.DictationJob.SUCCEEDED, (dm.Dictation.REVIEW, '')))
-                    self.assertEqual(len(writer.sends), 2)  # (lane B's B6b, D828 (1): a table draft is stored after its labelling read - one more send)
+                    self.assertEqual(len(writer.sends), 1)
                 else:  # and where they would have been false, Try again meets what the words did not promise
                     self.assertEqual((end, self.state(dictation), writer.sends), (dm.DictationJob.FAILED,
                                                                                    (dm.Dictation.FAILED, then), []))

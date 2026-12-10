@@ -51,6 +51,7 @@ from tests.test_dictation_tables_merged import checked, entries_of, item_shown, 
 from tests.test_dictation_tables_reads import left_out_answer
 from tests.test_dictation_tables_repair2 import duplex_answer, rows, session, unanswerable
 from tests.test_dictation_tables_stretch import BASE, base, cell_of, port, single, stretch_items
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 LEFT_OUT = checks.LEFT_OUT
 cell, src = tables.cell, tables.source
@@ -109,7 +110,7 @@ def rows_r4_2():
 
 # --- (A) KEEP AND MARKS BOUND TO WHAT WAS ASKED -----------------------------------------------------------------------
 
-class TheKeepIsBoundToWhatWasAskedTests(SimpleTestCase):
+class TheKeepIsBoundToWhatWasAskedTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -329,7 +330,7 @@ def unplaced_session(mode=None, drop_row_5_reflux=False):
     return session(seeded.answer(texts, made, label_of, worksheet_rows), texts)
 
 
-class AnUnplacedRowIsItsOwnTests(SimpleTestCase):
+class AnUnplacedRowIsItsOwnTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
     OWN = "You dictated 'small saphenous vein at the junction four millimeters uh, reflux yes.'."
 
@@ -497,7 +498,7 @@ def tie_session(texts, superficial, set_aside=()):
     return session(duplex_answer(texts, sections, superficial, set_aside=set_aside), texts)
 
 
-class TheTieOfACopyTests(SimpleTestCase):
+class TheTieOfACopyTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -607,7 +608,7 @@ class SecondReadAnswered:
         return self.real.send(request)
 
 
-class AReadNotMadeIsSaidWhereHeSignsTests(tables.RouteMixin, LineCheckCase):
+class AReadNotMadeIsSaidWhereHeSignsTests(AutomaticRowCheck, tables.RouteMixin, LineCheckCase):
     """Through lane N's routes and lane W's loop, in the page's own order: the row item answered (Keep the row as
     printed - Sign is offered only with nothing open), then Sign's first step (the check-lines route), the queued check
     run by worker.run_job, the review read again, then the sign route."""
@@ -743,7 +744,7 @@ def dropped_last_row():
     return tie_session(DROPPED_TEXTS, superficial)
 
 
-class DeleteTheRowSaysWhatItLeavesOutTests(SimpleTestCase):
+class DeleteTheRowSaysWhatItLeavesOutTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -795,7 +796,7 @@ class DeleteTheRowSaysWhatItLeavesOutTests(SimpleTestCase):
             "out of the note and leaves out every word of its part: 'uh', 'with reflux of two seconds.'."))
 
 
-class DeleteTheRowThroughTheRoutesTests(tables.RouteMixin, LineCheckCase):
+class DeleteTheRowThroughTheRoutesTests(AutomaticRowCheck, tables.RouteMixin, LineCheckCase):
     """ROWS-R4-1's input A through lane N's note route: the row line's Delete the row is refused 409 'held', pointing to the
     row item; the item's own Delete names the finding, and decides it only when he presses it."""
     maxDiff = None
@@ -819,7 +820,7 @@ class DeleteTheRowThroughTheRoutesTests(tables.RouteMixin, LineCheckCase):
 
 # --- (F) the LOWs -----------------------------------------------------------------------------------------------------
 
-class TheLowsTests(SimpleTestCase):
+class TheLowsTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):

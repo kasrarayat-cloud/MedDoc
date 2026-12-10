@@ -31,6 +31,7 @@ from tests import dictation_table_support as tables
 from tests.test_dictation_line_check_principles import asked_now, record, rows_checked
 from tests.test_dictation_tables_repair2 import session
 from tests.test_dictation_tables_seeded import answer, errors, segments, worksheet
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 ROW_KINDS = ('stretch', 'row', 'left_out')  # the must-act items of a row as a whole
 CELL_KINDS = ('not_found', 'joined', 'unprintable', 'too_wide')  # a cell's own
@@ -133,7 +134,7 @@ def offered(evaluation, rng):
     return ops
 
 
-class TheActsAreLocalTests(SimpleTestCase):
+class TheActsAreLocalTests(AutomaticRowCheck, SimpleTestCase):
     """D803 (3): random sequences of his acts on random table notes, each with a seeded error (so the anchored row
     rule's items are among the acts offered) - after each act every cell it does not name is byte-identical and no
     check is cleared without running again (see the module). Seed 803."""
@@ -223,7 +224,7 @@ class TheActsAreLocalTests(SimpleTestCase):
 from tests.test_dictation_d800_acts import ActsCase  # noqa: E402 (beside the route class that uses it)
 
 
-class ThePressTwiceAndTheSecondTabAreLocalTests(ActsCase):
+class ThePressTwiceAndTheSecondTabAreLocalTests(AutomaticRowCheck, ActsCase):
     """D803 (3) through lane N's note route (the revision the page sends, D800 (2)): random acts the review offers on a
     table note in review, each sent twice with the revision the page drew - the second refused `changed`, nothing
     appended - and an act of a second tab that drew the note before it refused `changed` too; after each, every cell
@@ -359,7 +360,7 @@ def judged(work, answers):
                                for verdict in part_verdicts}
 
 
-class BoundAnswersTests(SimpleTestCase):
+class BoundAnswersTests(AutomaticRowCheck, SimpleTestCase):
     """The lead's D818 (A), round 4's two HIGHs (ACTS-R4-1, ROWS-R4-2) and their MEDIUM and LOW (R4-READS-2, ACTS-R4-6):
     random sequences of his acts - every act the review offers, a row item's Keep the row as printed and a marked item's
     answers most often - with checks whose content answers are yes, no or unsure among them, and checks that give again

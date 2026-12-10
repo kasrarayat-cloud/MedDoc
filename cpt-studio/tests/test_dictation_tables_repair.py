@@ -27,6 +27,7 @@ from tests import dictation_table_support as tables
 from tests import test_dictation_sign_path as sign_path
 from tests.test_dictation_checks import answered
 from tests.test_dictation_line_check_principles import rows_checked
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 src, cell = tables.source, tables.cell
 
@@ -113,7 +114,7 @@ def stretched(evaluation):
     return {row for item in evaluation.open if item['kind'] == checks.STRETCH for row in item['rows']}
 
 
-class OneCellAColumnTests(SimpleTestCase):
+class OneCellAColumnTests(AutomaticRowCheck, SimpleTestCase):
     """CELL-1 and B1-FALSE-1 (HIGH, one class): a column's words in a row print as one cell, so they are one cell to
     every guard. On B1 (72c838b70) each attack below printed a changed value with no must-act item, while the very same
     words given as ONE cell of the same sources opened N15's "Joined from two places in your dictation". A splice within
@@ -234,7 +235,7 @@ class OneCellAColumnTests(SimpleTestCase):
         self.assertNotIn(held[0].id, {item.get('sentence') for item in evaluation.open})
 
 
-class TheReaderStoresTheWritersCellsAsGivenTests(SimpleTestCase):
+class TheReaderStoresTheWritersCellsAsGivenTests(AutomaticRowCheck, SimpleTestCase):
     """The class at its source, as the lead's D792 (2) settles it: the reader stores a row's cells exactly as the writer
     gave them (B1's note-answer@2), read alone (the stage's first send) or with the template alike, so each cell claims
     its words as B1 claimed them; then the checks hold a column's cells as ONE cell - the first's id, its positions all
@@ -267,7 +268,7 @@ class TheReaderStoresTheWritersCellsAsGivenTests(SimpleTestCase):
         self.assertIn(row.id, stretched(evaluation), 'S3\'s "no" said with another row: a must-act item')
 
 
-class AStoredRowGivingOneColumnTwoCellsIsHeldAsOneTests(SimpleTestCase):
+class AStoredRowGivingOneColumnTwoCellsIsHeldAsOneTests(AutomaticRowCheck, SimpleTestCase):
     """checks._stored_answer reads what the reader stores: a note-answer@2 whose row gives one column two cells (as B1's
     reader, and this one again, store them) is read, and held as one cell - never read with a column's words apart."""
 
@@ -373,7 +374,7 @@ class ReplayedTableWalk(sign_path.TableSignPathTests):
         return [line for line in signed.split('\n') if line.startswith('Vein and segment')], word[0]
 
 
-class TheWalkHoldsOneCellAColumnTests(ReplayedTableWalk):
+class TheWalkHoldsOneCellAColumnTests(AutomaticRowCheck, ReplayedTableWalk):
     """CELL-1 through every real lane (lane T's stage over the replayed answer, lane A's detail, the shipped page under
     node, lane N's checks and sign, lane R's files and the hand-off): the "no" given to row 2's Reflux as a cell of its
     own is never claimed there (the lead's D805, B4: it lies outside row 2's window) - row 2's Reflux is ONE cell with
@@ -476,7 +477,7 @@ def type_it(row, column, text):
     return {'op': 'type_cell', 'item': row.id, 'column': column, 'text': text}
 
 
-class EveryTableValueGoesIntoItsOwnCellTests(SimpleTestCase):
+class EveryTableValueGoesIntoItsOwnCellTests(AutomaticRowCheck, SimpleTestCase):
     """LOSS-1 and CELL-2 (MEDIUM, one class), as the lead's D792 settles them after B1's second refutation: every must-act
     item about a table value can be answered by putting the right value in its right cell - by his typing it there
     (Type it, offered on an empty cell of a row: lane N's type_cell, his words printed as an Edit's are, the row then
@@ -620,7 +621,7 @@ class EveryTableValueGoesIntoItsOwnCellTests(SimpleTestCase):
         self.assertEqual(work.refused(typed), 'choice', 'the cell he typed prints words now: its Edit changes it')
 
 
-class TheWalkTypesEachTableValueIntoItsOwnCellTests(ReplayedTableWalk):
+class TheWalkTypesEachTableValueIntoItsOwnCellTests(AutomaticRowCheck, ReplayedTableWalk):
     """LOSS-1 and CELL-2 through every real lane (lane T's stage over the replayed answer, lane A's detail, the shipped
     page under node building each request his clicks send, lane N's checks, the check over each row on lane W's loop,
     Sign, lane R's files): the page draws Type it in the row's empty Diameter cell, and the value he types there is
@@ -743,7 +744,7 @@ class ACellsItemNamesItsRowAndColumnTests(SimpleTestCase):
         self.assertEqual(missing['detail'], 'The writer wrote: the deep veins')
 
 
-class TheRowCheckReadsEachRowCellByCellTests(SimpleTestCase):
+class TheRowCheckReadsEachRowCellByCellTests(AutomaticRowCheck, SimpleTestCase):
     """CELL-4: the check over each row reads each row cell by cell, as its table holds it - one line a column, the
     row's id, the column's title and the cell's words (nothing for an empty cell) - so words of his holding '; ' or
     ': ' never make a row whose values all sit in one cell read as a correctly parted row. On B1 the check was sent one
@@ -777,7 +778,7 @@ class TheRowCheckReadsEachRowCellByCellTests(SimpleTestCase):
         self.assertNotEqual(lumped.sha256, parted.sha256)
 
 
-class ARowsDoubtQuotesHisDictationTests(SimpleTestCase):
+class ARowsDoubtQuotesHisDictationTests(AutomaticRowCheck, SimpleTestCase):
     """CELL-5: a row the check doubts quotes what he dictated - a transcript segment's words - never the row's own
     printed line, nor any other line of the note: such a quote shows him nothing he said, so the row is "could not be
     checked against your dictation", his to confirm, as for any quote found nowhere. A quote of his dictation is shown
@@ -848,7 +849,7 @@ class TheRowCheckLooksAtARowsEdgesTests(SimpleTestCase):
             self.assertNotIn('Look especially', text)
 
 
-class TheRowCheckWordsArePinnedTests(SimpleTestCase):
+class TheRowCheckWordsArePinnedTests(AutomaticRowCheck, SimpleTestCase):
     """B1-FALSE-2: ROWS_TITLE, ROWS_INSTRUCTION and ROWS_PARAGRAPH - the only text sent to Fable B1 left unpinned - and
     the table check's whole request are pinned by sha256, as the writer's TABLE_RULES are."""
 
@@ -884,7 +885,7 @@ class TheRowCheckWordsArePinnedTests(SimpleTestCase):
 D784RouteCase = ns.make_route_case()
 
 
-class TheChecksWordsNameATableNotesRowsTests(tables.RouteMixin, D784RouteCase):
+class TheChecksWordsNameATableNotesRowsTests(AutomaticRowCheck, tables.RouteMixin, D784RouteCase):
     """D784: the check reads a table note's rows too (BP-10), so every sentence that spoke only of "the lines you chose"
     says so for a note whose template has a table - Sign's refusals, the check route's, Write it again's and Discard's,
     and the loop's job words - in the words the page and the contract use; a note without a table keeps its words

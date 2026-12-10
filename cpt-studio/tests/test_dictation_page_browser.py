@@ -13,6 +13,7 @@ import os
 import subprocess
 import threading
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.test import Client, override_settings
@@ -20,7 +21,7 @@ from django.utils import timezone
 
 from dictation import library
 from dictation import models as dm
-from dictation.note import compose, replay_answers, stage
+from dictation.note import checks, compose, replay_answers, stage
 from studio import client_contract
 from tests import dictation_support as ds
 from tests import test_dictation_walk as walk
@@ -391,9 +392,10 @@ class PageBrowserTests(walk.DictationWalkTests):
         the vein practice (lane B's T9: nothing of the library patched) - written by lane T's stage from the made-up
         replayed answer (``raw``, by default tests/dictation_table_support.py's table_answer, whose tables are
         vein.duplex@3's), every open part answered through lane N's route and its rows checked (replay: they agree): a
-        table note the page can sign. Lane B's B6b (the lead's D828 (1)): the labelling read's answer replayed too - the
-        true labels of its segments - so its left-out words are grouped by them; with ``labelled`` False none is, and
-        the note is in D828 (5)'s failure mode (every left-out word one run at a time, the tables not checked)."""
+        table note the page can sign. Lane B's B6b (the lead's D828 (1)), while (A)'s automatic row check is on: the
+        labelling read's answer replayed too - the true labels of its segments - so its left-out words are grouped by
+        them; with ``labelled`` False none is, and the note is in D828 (5)'s failure mode. As it ships (lane B's B6c, the
+        lead's D833 (B): the gate off) no read is made: its rows are his to check by eye."""
         from dictation.note import request as note_request
         from tests import dictation_line_check as lc
         from tests import dictation_table_support as tables
@@ -415,7 +417,7 @@ class PageBrowserTests(walk.DictationWalkTests):
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
         from tests import dictation_label_support as label_support
-        if labelled:
+        if labelled and checks.AUTOMATIC_ROW_CHECK:
             label_support.store(template, label_support.segment_truth(tables.TABLE_SEGMENTS, raw or tables.table_answer()))
         else:  # no read answers it: not even the answer an earlier test of this class left in the replay folder
             (Path(settings.NOTE_REPLAY_DIR) / f'{label_support.request_for(template).sha256}.json').unlink(missing_ok=True)
@@ -423,8 +425,9 @@ class PageBrowserTests(walk.DictationWalkTests):
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=user)
         self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
         dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
-        self.assertEqual(compose.load(dm.Dictation.objects.get(pk=dictation.pk)).evaluation.label_mode,
-                         'labelled' if labelled else 'unlabelled')
+        evaluation = compose.load(dm.Dictation.objects.get(pk=dictation.pk)).evaluation
+        self.assertEqual((evaluation.by_eye, evaluation.label_mode),
+                         (False, 'labelled' if labelled else 'unlabelled') if checks.AUTOMATIC_ROW_CHECK else (True, None))
         self.answer_open_parts(dictation, user)
         self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
         return user, dm.Dictation.objects.get(pk=dictation.pk)
@@ -538,6 +541,7 @@ class PageBrowserTests(walk.DictationWalkTests):
         for line in rows:
             self.assertIn(f'\n{line}\n', signature.text)
 
+    @mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True)  # D833 (B): (A)'s segment question - its gate on
     def test_d792_chromium_types_a_value_into_an_empty_cell_by_keyboard_and_signs_exactly_it(self):
         """D792 (B1's second repair, in place of the first repair's Move box and places; ACTS-4 to ACTS-7 had no Chromium
         test): the writer left row 2's Diameter out (its dictated words left out of the note); the page's Type it in that
@@ -567,6 +571,7 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertIn('\nVein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.\n', signature.text)
         self.assertTrue(result['signed'].startswith('Signed'), result)
 
+    @mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True)  # D833 (B): (A)'s check of the table rows - its gate on
     def test_d796_chromium_adds_a_row_by_keyboard_at_its_tables_end_and_signs_exactly_it(self):
         """D796 (1), the lead's "Add a row": the writer gave the perforator table no row (its dictated words left out of
         the note); the page's Add a row, pressed by keyboard - its box drawn in the button's place, taking the focus -
@@ -708,6 +713,7 @@ class PageBrowserTests(walk.DictationWalkTests):
             with self.subTest(run=run['name'], gesture=run['gesture']):
                 self.assertEqual((run['posts'], run['acts'], run['said']), ([200], 1, []), run)
 
+    @mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True)  # D833 (B): (A)'s row check - its gate on
     def test_d800_chromium_add_a_rows_save_type_it_and_keep_the_row_pressed_twice_every_way_each_land_once(self):
         """Add a row's Save, Type it's Save (an empty cell) and Keep the row (a row the check doubted), each pressed
         twice four ways - a double click, Enter twice on the focused button, two taps, and a second press 250 ms into a
@@ -747,6 +753,7 @@ class PageBrowserTests(walk.DictationWalkTests):
             self.assertEqual(result['lines'].count(f'typed {gesture} value'), 1, gesture)
         self.assertEqual([item for item in compose.review_payload(dictation)['open'] if item['kind'] == 'row'], [])
 
+    @mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True)  # D833 (B): (A)'s questions - its gate on
     def test_d800_chromium_a_questions_type_it_an_edit_and_a_delete_pressed_twice_every_way_each_land_once(self):
         """A question's Type it, a sentence's Edit (Save) and a Delete - of sentences and of cells - each pressed twice
         four ways: each lands once, and the note prints his answer once, his edit once and loses exactly the sentence
@@ -784,6 +791,7 @@ class PageBrowserTests(walk.DictationWalkTests):
             self.assertNotIn(gone, shown)
         self.assertIn('Below knee', shown, 'no other row or sentence deleted')
 
+    @mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True)  # D833 (B): (A)'s row check - its gate on
     def test_d800_chromium_an_act_from_a_tab_that_drew_the_note_before_another_act_is_refused_redrawn_and_said(self):
         """Two tabs drew one note; the first deletes a sentence; the second, still drawing the note as it was, saves an
         Edit: refused 409 `changed` - nothing appended - the second tab draws the note as the server holds it now (the

@@ -23,6 +23,7 @@ from dictation import views_note
 from tests import dictation_line_check as lc
 from tests import dictation_note_support as ns
 from tests import dictation_table_support as tables
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 NoteRouteCase = ns.make_route_case()
 QUOTE = 'Mid thigh five millimeters no reflux.'
@@ -70,7 +71,7 @@ class ActsCase(tables.RouteMixin, NoteRouteCase):
                     if shown['key'] == section for item in shown['items'] if item['sentences'])
 
 
-class TheReviewNamesItsRevisionTests(ActsCase):
+class TheReviewNamesItsRevisionTests(AutomaticRowCheck, ActsCase):
     """The review's `revision` is the number of acts the draft's log holds; it moves by one with each act of his and
     with each check result the dictation loop appends, and the route's answer keys are as before."""
 
@@ -85,7 +86,7 @@ class TheReviewNamesItsRevisionTests(ActsCase):
         self.assertEqual(self.payload(self.dictation)['revision'], payload['revision'] + 2, "the loop's check result too")
 
 
-class EveryNoteActIsMadeOnceTests(ActsCase):
+class EveryNoteActIsMadeOnceTests(AutomaticRowCheck, ActsCase):
     """The same op sent twice with the revision of the one review the page drew - a double click, Enter twice, two taps
     or a press during a slow round trip, as the server meets them - lands once: the second is refused 409 `changed`
     with its sentence and appends nothing, for every kind of act the note route takes; and so does an act from a tab

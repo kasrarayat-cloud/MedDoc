@@ -41,6 +41,7 @@ from tests.test_dictation_checks import answered
 from tests.test_dictation_line_check_principles import rows_checked
 from tests.test_dictation_tables_repair2 import (ONE, cell, duplex_answer, multi, row_lines, session, sentence, src,
                                                  unanswerable)
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 CONTRACT_PATH = 'ops/verification/dictation-contract.json'
 
@@ -213,7 +214,7 @@ def entry_shown(evaluation, start, end):
                 if (shown['start'], shown['end']) == (start, end))
 
 
-class KeepThisOneIsNoChoiceTests(SimpleTestCase):
+class KeepThisOneIsNoChoiceTests(AutomaticRowCheck, SimpleTestCase):
     """The entries of a self-correction and of a repetition offer exactly Keep both and Keep the printed one, show the
     kept words as words, and refuse Keep this one as a choice not offered (409 choice, nothing appended) - on each shape
     the refuters found, and on a repetition, which shared the op."""
@@ -249,7 +250,7 @@ class KeepThisOneIsNoChoiceTests(SimpleTestCase):
                 self.assertEqual(work.acts, [])
 
 
-class NoActChangesAValueButTheOneHeNamesTests(SimpleTestCase):
+class NoActChangesAValueButTheOneHeNamesTests(AutomaticRowCheck, SimpleTestCase):
     """SELFCORR-1 to -4's inputs, and the repetition's: every act left on the entry changes no value but the one it
     names on its button - Keep the printed one changes nothing printed; Keep both puts the words into the one sentence
     or cell named, and every other sentence prints as before - so a later copy (row 3's diameter, the second polyp's
@@ -338,7 +339,7 @@ def stored_keep_this_one(work, start, end):
     work.acts.append(('decision', work.decisions, start, end, 'keep_this_one', {'after_edit': work.edits}))
 
 
-class AKeepThisOneStoredBeforeTheUpgradeIsReadAsNotMadeTests(SimpleTestCase):
+class AKeepThisOneStoredBeforeTheUpgradeIsReadAsNotMadeTests(AutomaticRowCheck, SimpleTestCase):
     """A draft that holds a Keep this one stored before D800 reads (never unreadable, never an exception), and that
     decision is read as not made: its entry is open again with its two choices, the note prints as before it, and every
     other act of his stands - so its result, which may name another copy than the one he saw, is never printed or

@@ -51,6 +51,23 @@ and just after the listed ones), a cell among them named by its row and column; 
 cell. His Add a row (ADD_ROW, the lead's D796 (1)) makes a row of his own typed words at a table's end - a value of a
 row the writer never made then has its own row - and the check over each row reads it.
 
+**Rows checked by eye** (the lead's D833 (B), lane B's B6c - THE SHIPPED RULE, after the paid writer test D832: 20
+made-up dictations, 160 rows, 0 values in a wrong row or leg, 0 merges, drops or inventions; and six reviews in a row
+of the automatic row check below, each finding new placements it got wrong, D831). A table section ships as the note
+writer wrote it, and the doctor checks its rows by eye against his dictation, which the page draws beside each table
+with each row's words marked. While AUTOMATIC_ROW_CHECK is off - as it ships - every cell claims in the one claim order
+with every sentence (a cell is a sentence: located in the segment its source names, N2 when it is not, N6, N15 as
+above), so each prints the words its sources cite; every word the note leaves out is on the list in release 4.2's
+entries - a run of one segment, asked by itself in spoken order, shown in its line of the dictation - whose Put it back
+offers the sentences printing the nearest printed word before and after it but never a table cell (that would name a
+row for it), else Leave it out alone; his Edit or Delete of a cell and his Delete the row decide the words the row
+printed, as a sentence's do, and no word it did not print. No row is marked, asked about, or said checked or not
+checked; the check before Sign reads the note's fixed lines alone (dictation.note.linecheck: release 4.2's request); no
+labelling read or row-start read is made; a labels record, a check's rows, content answers and row starts, and the
+automatic row check's own acts in an older log, read as nothing. Everything from "The row is one stretch" to "The
+grouping by labels" below is that check, PARKED behind the one gate: unreachable while it is off, kept and tested with
+it on (tests/dictation_table_support.AutomaticRowCheck).
+
 **The row is one stretch** (the lead's D805, list-free per D807; D803 (1)): positions only - no word list, no word
 class; where a value belongs is the row check's (Fable's) and the doctor's to judge. THE CLAIM ORDER: (1) every sentence
 that is no cell and every set-aside entry, exactly as above (release 4.2's order); (2) the ANCHORS - each row's
@@ -410,6 +427,13 @@ STARTS_READ, STARTS_NOT_READ = 'read', 'not_read'
 # evaluation groups the left-out words of its tables - by the labels of a valid read, or one run at a time without one
 LABELS, LABELS_READ, LABELS_NOT_READ = 'labels', 'read', 'not_read'
 LABELLED, UNLABELLED = 'labelled', 'unlabelled'
+# THE ONE GATE (lane B's B6c: the lead's D833 (B), after the paid writer test D832 and six reviews of the automatic row
+# check, D831): a table note's rows are the doctor's to check by eye against his dictation, drawn beside each table with
+# each row's words marked - no AI read and no position rule judges where a word belongs (the module's "Rows checked by
+# eye"). (A)'s automatic row check - the anchored row rule (D805), the merged-row design and its row items (D811), the
+# row-start read and the content question (D811 (3)), the check over each row (BP-10), the labelling read and its
+# grouping (D828) - is PARKED behind it: unreachable while it is False, as it ships, and kept tested with it True
+AUTOMATIC_ROW_CHECK = False
 # The label classes (dictation.note.labels' own words): a segment's, an opener's, words about no row, unsure; and a word
 # no good range labels or two do - each with the uncertain classes (its own question, the rows touching it not checked)
 SEGMENT_CLASS, OPENER_CLASS, NEITHER_CLASS, UNSURE_CLASS = 'segment', 'opener', 'neither', 'unsure'
@@ -1054,6 +1078,8 @@ class Evaluation:
         # all (a labelled one): a judgement is drawn whenever its content stands, unless a Keep already showed it
         self.kept_marks, self.answer_marks = {}, set()
         self.questions, self.runs, self.label_rows, self.split_of = [], [], [], {}
+        # the lead's D833 (B): a table note whose rows the doctor checks by eye - AUTOMATIC_ROW_CHECK off (build)
+        self.by_eye = False
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1103,6 +1129,8 @@ class Evaluation:
               checking=False, labels=None):
         self.checking = bool(checking)
         self.template = TemplateView(template)
+        # D833 (B): the one gate, read once for the whole of this evaluation - a table note's rows checked by eye
+        self.by_eye = not AUTOMATIC_ROW_CHECK and any(section['shape'] == TABLE for section in self.template.sections)
         self.transcript = Transcript.read(segments)
         self.answer = _stored_answer(answer, self.template)
         self._read_labels(labels)
@@ -1138,8 +1166,9 @@ class Evaluation:
     def _read_labels(self, labels):
         """D828 (1): what the evaluation is given of the draft's labels (dictation.note.labels.for_evaluation): None -
         no labels record, the grouping by position as before; (READ, ranges) - the valid read's good ranges, made the
-        cover of every position; (NOT_READ, kind) - no valid read. A note without a table is never given labels."""
-        if labels is None or not any(section['shape'] == TABLE for section in self.template.sections):
+        cover of every position; (NOT_READ, kind) - no valid read. A note without a table is never given labels, nor -
+        the lead's D833 (B) - a table note whose rows are checked by eye: a labels record reads as none."""
+        if self.by_eye or labels is None or not any(section['shape'] == TABLE for section in self.template.sections):
             return
         state, value = labels
         if state == LABELS_READ:
@@ -1167,7 +1196,9 @@ class Evaluation:
         for key in self.template.section_keys:
             for item in self.sections[key]:
                 for sentence in item.sentences:
-                    if sentence.column:  # D805: a table's cells claim by the anchored row rule, after all of these
+                    # D805: a table's cells claim by the anchored row rule, after all of these; D833 (B): while rows are
+                    # checked by eye a cell claims here, as every sentence does - in the one order, where its source says
+                    if sentence.column and not self.by_eye:
                         continue
                     for index, source in enumerate(sentence.raw_sources):
                         order.append(('s', sentence, index, source))
@@ -1199,7 +1230,10 @@ class Evaluation:
                         claimed_ids[position].add(owner.id)
             else:
                 set_aside_runs[owner['id']] = chosen[number]
-        self._claim_rows(claims, claimed_ids)
+        if self.by_eye:  # D833 (B): no anchor, window or OUTSIDE - every cell claimed above, as a sentence
+            self.claimed_ids = claimed_ids
+        else:
+            self._claim_rows(claims, claimed_ids)
         self.claims = {p: owners for p, owners in claims.items() if owners}
         self.claimed_by_sentence = {p for p, owners in self.claims.items() if 's' in owners}
         taken = set()  # entries are disjoint: a word two set-aside entries name belongs to the first
@@ -1639,6 +1673,8 @@ class Evaluation:
                                               column=cell['column']))
             section_items = self.sections[section['key']]
             section_items.insert(max((at + 1 for at, item in enumerate(section_items) if item.row), default=0), row)
+        elif kind in (KEEP_STRETCH, KEEP_PRINTED) and self.by_eye:
+            pass  # D833 (B): (A)'s Keep the row, or Keep the row as printed, in an older log - no item, nothing to keep
         elif kind == KEEP_STRETCH:  # D805 (e): his Keep the row - its cells' words claimed where they were said
             found = self.find_item(op.get('row'))
             if found is None or not found[2].row:
@@ -1769,7 +1805,9 @@ class Evaluation:
         # the lead's D805 (d) and D811 (1): the rows marked now, and the words each marked item carries - a broken row's
         # values said where its cell claims nothing (a part's row item never carries them too). D828: not with labels -
         # the trace is restated on segments (_group), and no position stretch is used
-        if self.label_mode is None:
+        if self.by_eye:  # D833 (B): no row is marked - no stretch, no trace, no question, no run
+            self.stretches, self.traced = {}, {}
+        elif self.label_mode is None:
             self.stretches = self._stretches()
             self.traced = {position: row for row, state in self.stretches.items()
                            for _sentence, _index, copy, new in state['copies'] if copy is not None and new
@@ -1796,7 +1834,9 @@ class Evaluation:
                     and all(asking.get(position) == asking.get(entry.listed[0]) for position in entry.listed) \
                     and entry.listed[0] in asking:
                 self.absorbed[entry.key] = asking[entry.listed[0]]  # D828 (2): a segment's words are its question's
-            if entry.listed and self.label_mode is not None:  # D828 (3): never a table cell; an opener, its rows' head
+            if entry.listed and self.by_eye:  # D833 (B): Put it back into a sentence beside it - never a table cell
+                entry.offers = self._offers_of(entry.listed, '')
+            elif entry.listed and self.label_mode is not None:  # D828 (3): never a table cell; an opener, its rows' head
                 klass = self._klass(entry.listed[0])
                 entry.offers = self._offers_of(entry.listed, OPENER_CLASS if klass == OPENER_CLASS else '')
             elif entry.listed:
@@ -1821,7 +1861,7 @@ class Evaluation:
                         if run['id'] not in holds[sentence_id]:
                             holds[sentence_id].append(run['id'])
         self.holds = dict(holds)
-        if self.label_mode is None:
+        if self.label_mode is None and not self.by_eye:  # D833 (B): by eye, no read is expected and no row item made
             self.starts_read, self.starts_unread, self.content_judged = self._reads()
             self.part_states = self._part_states()
         else:
@@ -2197,7 +2237,7 @@ class Evaluation:
         the row is an answer to it, a return to that text asks it again - and, once covered, each row that latest check
         could not judge (a Keep of an older finding never answers it). `lines` counts every line the check reads: each
         fixed line and each table row."""
-        lines, rows = self.fixed_lines, self.table_rows
+        lines, rows = self.fixed_lines, self.checked_rows  # D833 (B): by eye, no row - the fixed lines alone
         if not lines and not rows:
             return {'state': 'none', 'lines': 0, 'checked': 0, 'open': []}
 
@@ -2323,6 +2363,12 @@ class Evaluation:
         if entry.used and not entry.listed:
             return USED_LABELS
         return CHOICE_LABELS
+
+    @property
+    def checked_rows(self) -> list:
+        """BP-10's rows a check reads: every printed table row (table_rows) - none while a table note's rows are
+        checked by eye (the lead's D833 (B)): its check is then its fixed lines', release 4.2's."""
+        return [] if self.by_eye else self.table_rows
 
     def can_sign(self) -> bool:
         return self.readable and not self.open
@@ -3921,8 +3967,9 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('keep_own') from None
         return 'edit', {'op': 'keep_own', 'sentence': sentence.id, 'text': text}
     tabled = any(section['shape'] == TABLE for section in evaluation.template.sections)
-    if kind == 'delete_item' and (not tabled or evaluation.label_mode is not None):
-        # IDEN-R5-1: a note without a table names no part (release 4.2's answer); D828: nor a note its labels group
+    if kind == 'delete_item' and (not tabled or evaluation.label_mode is not None or evaluation.by_eye):
+        # IDEN-R5-1: a note without a table names no part (release 4.2's answer); D828: nor a note its labels group;
+        # D833 (B): nor a table note whose rows are checked by eye (no part, no row item)
         _exact(raw, ('op', 'item'))
         found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None
         if found is None:

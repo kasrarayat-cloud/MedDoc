@@ -34,6 +34,7 @@ from tests import dictation_note_support as ns
 from tests import dictation_seeded_merges as merges
 from tests.test_dictation_tables_repair2 import rows, session, unanswerable
 from tests.test_dictation_tables_stretch import BASE, base, broken, cell_of, port, shown, single, stretch_items
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 LEFT_OUT = 'left_out'
 
@@ -108,7 +109,7 @@ def asked_now(work):
 
 # --- 1. BOTH ROWS MARKED ------------------------------------------------------------------------------------------------
 
-class BothRowsMarkedTests(SimpleTestCase):
+class BothRowsMarkedTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -229,7 +230,7 @@ class BothRowsMarkedTests(SimpleTestCase):
 ROW_3_PRINTS = 'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: reflux yes.'
 
 
-class RowItemTests(SimpleTestCase):
+class RowItemTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -450,7 +451,7 @@ STARTS_11 = ['right leg. great saphenous vein junction', 'great saphenous vein t
              'small saphenous vein calf', 'femoral vein']
 
 
-class TheAIOnlyAddsMarksTests(SimpleTestCase):
+class TheAIOnlyAddsMarksTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
 
     def setUp(self):
@@ -578,7 +579,7 @@ def dropped_positions(case, evaluation) -> set:
     return {position for position in said if position not in evaluation.printed}
 
 
-class TheSeededMergesTests(SimpleTestCase):
+class TheSeededMergesTests(AutomaticRowCheck, SimpleTestCase):
     """Fable's plan (D811), the CI part: seed 811, 60 random worksheets and their variants - every adjacent pair merged
     (the first's values, the second's, each column mix), the first and last row dropped, three rows merged, identical
     values, an all-normal second row, a contained name."""

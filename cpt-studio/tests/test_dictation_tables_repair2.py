@@ -28,6 +28,7 @@ from dictation.note import checks
 from tests import dictation_table_support as tables
 from tests.test_dictation_checks import answered, with_keep_this_one
 from tests.test_dictation_line_check_principles import rows_checked
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 src, cell = tables.source, tables.cell
 
@@ -177,7 +178,7 @@ ONE_PERFORATOR = [cell('perforator', 'S5', 'Perforator at the lower calf'), cell
                   cell('reflux', 'S5', 'with reflux.')]
 
 
-class TheRemovedActsEndTheirFindingsTests(SimpleTestCase):
+class TheRemovedActsEndTheirFindingsTests(AutomaticRowCheck, SimpleTestCase):
     """D792 (1): move_words and the table places are gone, so each finding they bred ends with them. On each finding's
     own shape (made-up words): no act moves dictated words into another cell or makes a row; Put it back offers exactly
     release 4.2's places, and each prints where its button says; every must-act item has an act that answers it; and
@@ -419,7 +420,7 @@ def leave(evaluation, words):
     return words_act(evaluation, entry['start'], entry['end'])
 
 
-class TheCellsJoinIsOneRunTests(SimpleTestCase):
+class TheCellsJoinIsOneRunTests(AutomaticRowCheck, SimpleTestCase):
     """D792 (2): MERGE-1 (HIGH), FALSE-R2-2 and MERGE-3. Each cell the writer gave claims its words - since the lead's
     D805, only inside its row's window (the anchored row rule) - then a row's cells of one column are merged into ONE
     cell printing its words in transcript order (checks.Evaluation._one_cell_a_column); N15 holds that cell as one run
@@ -691,7 +692,7 @@ def decided(work, start, end, choice, sentence_id=None):
     return work.do(op)
 
 
-class TheKeptWordsFollowTheCorrectionTests(SimpleTestCase):
+class TheKeptWordsFollowTheCorrectionTests(AutomaticRowCheck, SimpleTestCase):
     """D792 (3), MERGE-2 (HIGH, and on release 4.2 too): a self-correction's kept words were located at the first
     occurrence any sentence printed, anywhere in the segment, and Keep this one replaced them in whichever sentence or
     row printed that - row 2's "four, I mean, seven millimeters" kept as "four," replaced ROW 1's dictated seven
@@ -801,7 +802,7 @@ def once_sessions():
             'a table': (lambda: session(table, texts), (23, 24))}
 
 
-class AKeptWordSaidOnceIsByteIdenticalTests(SimpleTestCase):
+class AKeptWordSaidOnceIsByteIdenticalTests(AutomaticRowCheck, SimpleTestCase):
     """D792 (3)'s bound, moved to the lead's D800 (1): a self-correction whose kept words are said once, after the
     corrected words, composes and reviews byte for byte as on 731cb2be9 in every state its entry can reach now - as read,
     Keep both, Keep the printed one - but for the one choice D800 (1) removed (with_keep_this_one puts it back where it

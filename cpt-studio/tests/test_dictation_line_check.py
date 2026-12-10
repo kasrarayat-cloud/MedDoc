@@ -34,6 +34,7 @@ from studio import client_contract
 from tests import dictation_template_fixtures as fixtures
 from tests import test_dictation_sign_path as sign_path
 from tests import test_dictation_template_sign as template_sign
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 D, NA = fixtures.D, fixtures.NA
 
@@ -621,7 +622,7 @@ for _name in [name for name in dir(template_sign.TemplateSignTests) if name.star
 
 
 # --- the check over each row walked through every lane (lane B's B1, steps T6 and T7; BUILD-PLAN 3.6) -------------------
-class RowCheckWalkTests(sign_path.TableSignPathTests):
+class RowCheckWalkTests(AutomaticRowCheck, sign_path.TableSignPathTests):
     """The made-up @4 table note walked as TableSignPathTests walks it - lane T's stage, lane A's detail read and page
     shell, the shipped dictation.js drawing every review and building every request, lane N's checks, the check on lane
     W's own run_job (its verdict replayed), lane R's renderings and hand-off - with one row the check doubts."""

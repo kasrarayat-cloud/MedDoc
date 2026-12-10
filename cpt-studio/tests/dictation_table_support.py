@@ -16,14 +16,17 @@ runs tests/test_*.py only. Synthetic only: template words and a made-up dictatio
   transcript and its note run in the database - lane N's review_dictation for a library record (BUILD-PLAN T6, T7: the
   check over each row and its acts through lane N's routes); RouteMixin, for lane N's route cases, one whose every open
   part his typed words answered.
+- AutomaticRowCheck (lane B's B6c, the lead's D833 (B)): (A)'s automatic row check is parked behind ONE gate,
+  dictation.note.checks.AUTOMATIC_ROW_CHECK, off as it ships; a test class of (A) holds it with the gate on.
 """
 from __future__ import annotations
 
 import copy
 import json
+from unittest import mock
 
 from dictation import library
-from dictation.note import schema
+from dictation.note import checks, schema
 from tests import dictation_note_support as note_support
 
 FORMAT_4 = 'dictation-template@4'  # written out: the format's tests read its name, never only the module's constant
@@ -219,3 +222,17 @@ class RouteMixin:
 
     def row_items(self, dictation):
         return [item for item in self.payload(dictation)['items'] if item['kind'] == 'row']
+
+
+class AutomaticRowCheck:
+    """The lead's D833 (B): (A)'s automatic row check - the anchored row rule, the row items and their reads, the check
+    over each row, the labelling read and its grouping - is parked behind dictation.note.checks.AUTOMATIC_ROW_CHECK, off
+    as it ships. A test class of (A) holds it with the gate on: set before the class's own set-up (setUpTestData and the
+    live server's included) and put back after the class, whatever happens."""
+
+    @classmethod
+    def setUpClass(cls):
+        gate = mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True)
+        gate.start()
+        cls.addClassCleanup(gate.stop)
+        super().setUpClass()

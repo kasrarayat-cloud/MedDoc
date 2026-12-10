@@ -26,6 +26,7 @@ from tests import dictation_line_check as lc
 from tests import dictation_note_support as ns
 from tests import dictation_table_support as tables
 from tests.test_dictation_note_request import SYNTHETIC_CREDENTIALS
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 NoteRouteCase = ns.make_route_case()
 SEDATION_TEXTS = ns.CLEAN_TEXTS[:2] + ['Sedation is documented in the upper endoscopy note.'] + ns.CLEAN_TEXTS[3:]
@@ -744,7 +745,7 @@ class CheckClaimedFirstTests(LineCheckCase):
                          'the switch decides claims (it waits); a closed practice\'s job is cancelled')
 
 
-class RowCheckTests(tables.RouteMixin, LineCheckCase):
+class RowCheckTests(AutomaticRowCheck, tables.RouteMixin, LineCheckCase):
     """Lane B's B1, step T6 (BUILD-PLAN 3.6; the lead's D777, BP-10): the check over each row, through lane N's route and
     lane W's loop, on the made-up @4 fixture (tests/dictation_table_support.py) in lane T's library for the case - a note
     with table rows and no fixed line is checked before Sign; the loop appends each row's verdict beside the lines'; a

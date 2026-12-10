@@ -37,6 +37,7 @@ from dictation import library
 from dictation.note import checks
 from tests import dictation_table_support as tables
 from tests.test_dictation_tables_repair2 import duplex_answer, row_lines, rows, sentence, session, unanswerable
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 cell, src = tables.cell, tables.source
 
@@ -216,7 +217,7 @@ def run_case(raw, texts, acts):
     return work, work.evaluation()
 
 
-class TheNamedCasesTests(SimpleTestCase):
+class TheNamedCasesTests(AutomaticRowCheck, SimpleTestCase):
     """The reference program's 29 named cases (stretch_rule.py), ported (see the module): each breaks exactly the rows
     the list-free copy breaks on the same inputs - swaps at distance 1 and far, an identical-word swap not flagged, a
     skipped measurement pulling a column up, the trailing 'no', value-first phrasing (the accepted cost, D805), the
@@ -288,7 +289,7 @@ def order_answer(superficial, *, other_words='four millimeters cyst'):
     return duplex_answer(ORDER_TEXTS, sections, superficial)
 
 
-class TheClaimOrderTests(SimpleTestCase):
+class TheClaimOrderTests(AutomaticRowCheck, SimpleTestCase):
     """(g): every sentence that is no cell and every set-aside entry claim first, exactly as release 4.2 claims them;
     then the anchors; then each cell inside its own row's window. So a sentence elsewhere never loses a word to a cell,
     a cell never takes a word a sentence prints, and a value said twice resolves to the copy said in its own row."""
@@ -380,7 +381,7 @@ def holders_decided(work, sentence_ids):
     raise AssertionError('the holders do not end')
 
 
-class TheItemTests(SimpleTestCase):
+class TheItemTests(AutomaticRowCheck, SimpleTestCase):
     """(e): one must-act item for a row that breaks - it names the row and the cell, quotes the dictation from the row's
     anchor to the next, says where the value was said and what will print; Keep the row (a recorded override tied to the
     row's exact content), Type (typed, never matched), Delete (its words back on the list where they were said),
@@ -672,7 +673,7 @@ class TheItemTests(SimpleTestCase):
                                   for s in row.sentences})
 
 
-class ANoteWithoutATableTests(SimpleTestCase):
+class ANoteWithoutATableTests(AutomaticRowCheck, SimpleTestCase):
     """(h): the rule reads tables only - a note without a table claims, composes and reviews exactly as before
     (tests/test_dictation_checks.py COMPOSITION_PINS hold the 28 replayed drafts; BUILD-LOG.md B4 records the
     differential against 6e4c77b5c); here, a sentence of a note without a table is never touched by a table rule."""
@@ -694,7 +695,7 @@ def segmented(texts, table_rows, **changes):
     return duplex_answer(tuple(texts), changes.pop('sections', {}), superficial, **changes)
 
 
-class TheRulesEdgesTests(SimpleTestCase):
+class TheRulesEdgesTests(AutomaticRowCheck, SimpleTestCase):
     """Each rule of the anchored row rule at its edge: a name said twice takes the copy right before its row's values
     (a); a cell's words are looked for by position in its row's window, the segment its source names first, then any
     segment of the window, so the same words given with another row's segment are its own row's (c) and a swap of

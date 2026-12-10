@@ -632,9 +632,10 @@ def write_note(job, *, now):
                     return again
         # the lead's D828 (1): a table template's draft is labelled before it is stored - one read of his whole
         # dictation, note-blind (dictation.note.labels): a valid read of the same words reused, else made, and once
-        # more at once when it was not a full read; its record stored with the draft
+        # more at once when it was not a full read; its record stored with the draft. The lead's D833 (B): never while
+        # a table note's rows are checked by eye (checks.AUTOMATIC_ROW_CHECK off, as it ships) - the writer's one send
         labels_record = None
-        if note_labels.tables_of(template):
+        if checks.AUTOMATIC_ROW_CHECK and note_labels.tables_of(template):
             labels_record = note_labels.for_draft(dictation, job, writer, transcript, template,
                                                   purpose=DictationRun.WRITE_NOTE,
                                                   still=lambda locked: locked.state == Dictation.WRITING)

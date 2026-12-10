@@ -33,6 +33,7 @@ from dictation.render import note_document, note_docx, note_pdf, note_text
 from tests import dictation_note_support as ns
 from tests import dictation_table_support as tables
 from tests.support import rounds as r
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 CONTRACT = json.loads((Path(settings.BASE_DIR) / 'ops' / 'verification' / 'dictation-contract.json')
                       .read_text(encoding='utf-8'))
@@ -124,7 +125,7 @@ class TableCase(SimpleTestCase):
 
 # --- a table prints, is reviewed and is read as one note (BP-6, BP-11; BUILD-PLAN 3.5, 3.7, 3.8) ----------------------
 
-class TheTablePrintsTests(TablePartitionMixin, TableCase):
+class TheTablePrintsTests(AutomaticRowCheck, TablePartitionMixin, TableCase):
     def test_a_table_prints_each_row_on_one_line_its_cells_in_column_order_then_what_was_said_there(self):
         evaluation = tables.TableSession().evaluation()
         self.assertPartition(evaluation)
@@ -288,7 +289,7 @@ class TheCensusOverTablesTests(TablePartitionMixin, TableCase):
 
 # --- each guard holds each cell, as it holds a sentence (N2, N6, N11, N15, N17) ---------------------------------------
 
-class EachGuardHoldsEachCellTests(TablePartitionMixin, TableCase):
+class EachGuardHoldsEachCellTests(AutomaticRowCheck, TablePartitionMixin, TableCase):
     def test_n2_a_cell_whose_words_are_not_found_prints_nothing_and_must_be_acted_on(self):
         raw = tables.table_answer(tables=with_tables(superficial=[
             row(tables.cell('vein', 'S3', 'Great saphenous vein at the junction'),

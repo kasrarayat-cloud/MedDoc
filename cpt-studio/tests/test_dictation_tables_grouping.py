@@ -19,6 +19,7 @@ from dictation.note import checks
 from tests import dictation_label_support as ls
 from tests import dictation_table_support as tables
 from tests.test_dictation_tables_reads import ROW_2_PRINTS, left_out_answer
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 cell, source, sentence = tables.cell, tables.source, tables.sentence
 
@@ -52,7 +53,7 @@ class Case(SimpleTestCase):
         self.addCleanup(library._loaded.clear)
 
 
-class AQuestionIsTheSegmentsLeftOutWordsTests(Case):
+class AQuestionIsTheSegmentsLeftOutWordsTests(AutomaticRowCheck, Case):
     def test_a_clean_table_with_true_labels_asks_no_question_and_its_filler_is_an_entry_of_its_own_sentence(self):
         evaluation = ls.LabelledSession().evaluation()
         self.assertEqual(evaluation.label_mode, checks.LABELLED)
@@ -111,7 +112,7 @@ class AQuestionIsTheSegmentsLeftOutWordsTests(Case):
                          'choice')
 
 
-class AMergeIsOneFlaggedQuestionTests(Case):
+class AMergeIsOneFlaggedQuestionTests(AutomaticRowCheck, Case):
     def test_a_dropped_row_is_a_segment_the_table_does_not_print(self):
         raw = tables.table_answer()
         raw['tables']['superficial']['rows'] = raw['tables']['superficial']['rows'][:1]  # row 2 (S4) printed nowhere
@@ -159,7 +160,7 @@ class AMergeIsOneFlaggedQuestionTests(Case):
         self.assertNotIn(26, decided)
 
 
-class WordsAboutNoRowAreNeverARowsTests(Case):
+class WordsAboutNoRowAreNeverARowsTests(AutomaticRowCheck, Case):
     BAKER = ('Venous duplex of the right leg for reflux.',
              'Um, the common femoral and femoral veins are compressible with no reflux.',
              'Great saphenous vein at the junction six millimeters with reflux of two seconds.',
@@ -236,7 +237,7 @@ class TwoLegs:
                                   labels=ls.true_ranges(cls.TEXTS, cls.SPANS) if labels == 'true' else labels)
 
 
-class TheOpenerIsNeverARowsTests(Case):
+class TheOpenerIsNeverARowsTests(AutomaticRowCheck, Case):
     def test_b3_deleting_the_left_legs_first_row_asks_left_leg_by_itself(self):
         """D823's B3, fixed by labels: the Delete decides its own segment's printed words only; 'left leg.' is asked
         again by itself, offering the head of the rows it opens."""
@@ -278,7 +279,7 @@ class TheOpenerIsNeverARowsTests(Case):
         self.assertFalse(after.can_sign())
 
 
-class TheContentMarkIsShownWheneverItsContentStandsTests(Case):
+class TheContentMarkIsShownWheneverItsContentStandsTests(AutomaticRowCheck, Case):
     """R5-ACTS-1 and R5-READS-4: a content judgement is drawn whenever the question's rows read and its words stand as
     judged - whatever Keeps were made between - and a Keep answers only the marks it showed."""
 
@@ -353,7 +354,7 @@ class TheContentMarkIsShownWheneverItsContentStandsTests(Case):
         return session.evaluation()
 
 
-class UncertainWordsAreTheirOwnAndTheirRowsNotCheckedTests(Case):
+class UncertainWordsAreTheirOwnAndTheirRowsNotCheckedTests(AutomaticRowCheck, Case):
     def test_a_left_out_word_labelled_unsure_is_its_own_entry_and_the_segments_beside_it_are_not_checked(self):
         words = ls.words_of(tables.TABLE_SEGMENTS)
         made = ls.ranges(((0, 19, 'neither'), (20, 32, 'segment-1'), (33, 36, 'segment-2'), (37, 38, 'unsure'),
@@ -374,7 +375,7 @@ class UncertainWordsAreTheirOwnAndTheirRowsNotCheckedTests(Case):
                                                          if 'i4' in q['rows']))
 
 
-class ANeitherRunIsPutBackOnlyIntoItsOwnSentenceTests(Case):
+class ANeitherRunIsPutBackOnlyIntoItsOwnSentenceTests(AutomaticRowCheck, Case):
     """D828 (3): a remark the writer printed in a row's cell (a row printing words about no row: flagged), then that
     row deleted: the remark is asked again by itself, its Put it back never a table cell."""
 
@@ -407,7 +408,7 @@ class ANeitherRunIsPutBackOnlyIntoItsOwnSentenceTests(Case):
         self.assertTrue(all(not after._is_cell(offer) for offer in run['offers']), run['offers'])
 
 
-class ADecisionMadeBeforeTheReadStandsWhenSignReadsTheLabelsTests(Case):
+class ADecisionMadeBeforeTheReadStandsWhenSignReadsTheLabelsTests(AutomaticRowCheck, Case):
     """D828 (1), (5): a draft whose read failed asks every left-out word one run at a time; Sign makes the read once
     more, and when it reads, the entries split into the runs of one label. A decision he made on an entry before that
     read decides every run it splits into, exactly as he chose - the note stays readable (never 'replay')."""
@@ -433,7 +434,7 @@ class ADecisionMadeBeforeTheReadStandsWhenSignReadsTheLabelsTests(Case):
                             for question in questions(after)))
 
 
-class AValueGivenOutsideIsTracedToItsOwnSegmentFirstTests(Case):
+class AValueGivenOutsideIsTracedToItsOwnSegmentFirstTests(AutomaticRowCheck, Case):
     """D828 (2), the prototype's G edge (mutant mG3 survived without it): a value the writer gave a row that prints
     nowhere is traced to its free copies in the row's OWN segment first - only when none is there, to the others. Here
     the value ('reflux yes.', said before the row's name, outside its window) is said, unprinted, in the row's own

@@ -69,7 +69,11 @@ def live_draft(dictation):
 
 def table_note(dictation) -> bool:
     """Whether the dictation's live draft is a table template's (note-answer@2), whose check reads its rows too: the
-    check's sentences say so (D784, the lead's, in B1's repair); every other note's read as before."""
+    check's sentences say so (D784, the lead's, in B1's repair); every other note's read as before. The lead's D833
+    (B): never while a table note's rows are checked by eye (checks.AUTOMATIC_ROW_CHECK off, as it ships) - its check
+    then reads no row, and its sentences are release 4.2's."""
+    if not checks.AUTOMATIC_ROW_CHECK:
+        return False
     stored_as = (dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id')
                  .values_list('answer__schema', flat=True).first())
     return stored_as == STORED_SCHEMA_TABLES
@@ -141,13 +145,15 @@ def load(dictation, *, draft=None):
                                               state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING),
                                               params__draft=draft.pk).exists()
     acts = acts_of(draft)
-    # the lead's D828 (1): the labels of a table draft - its latest labels record's run, read again now (labels)
+    # the lead's D828 (1): the labels of a table draft - its latest labels record's run, read again now (labels); the
+    # lead's D833 (B): none while rows are checked by eye (the gate off: a labels record is never read)
+    given = labels.for_evaluation(dictation, acts, transcript.segments) if checks.AUTOMATIC_ROW_CHECK else None
     evaluation = checks.evaluate(
         template_record(draft.template_id, draft.template_version), draft.answer, transcript.segments,
         acts=acts, typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
         username=author.get_username() if author is not None else '',
         other_templates=other_templates(draft.template_id, access.specialties(workspace)), practice_name=workspace.name,
-        checking=checking, labels=labels.for_evaluation(dictation, acts, transcript.segments))
+        checking=checking, labels=given)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
     elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author):

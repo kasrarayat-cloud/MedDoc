@@ -77,6 +77,14 @@ row-start read is never made (D828 (6): its code is kept for the lab's side-by-s
 rows and words as asked (R5-READS-2): a question whose words changed since asks for the check again. Every read reads the
 gates again before its send (R5-READS-3), and a row-start answer naming no start is no read (R5-READS-1).
 
+**The lead's D833 (B) (lane B's B6c): rows checked by eye - as it ships.** While dictation.note.checks'
+AUTOMATIC_ROW_CHECK is off, a table note's check is this module's first paragraphs alone, release 4.2's: it reads the
+note's fixed lines (asked: the evaluation's checked_rows are none), its Note document prints each table row as the
+plain line it prints (no id), it asks no content question (no row item, no question) and makes no row-start or labelling
+read; a table note with no fixed line is not checked at all, and every sentence of a check says lines, never rows
+(compose.table_note). The check over each row, the two narrow reads and the labelling read above are PARKED behind that
+gate - unreachable while it is off, kept and tested with it on.
+
 check_lines(job, *, now) returns lane T's NoteOutcome, which lane W's loop settles the job with. Every record this
 writes beyond the result itself - DictationJob.error, audit rows, log lines - holds ids, kinds, states, counts and
 hashes only.
@@ -300,7 +308,9 @@ def note_text(evaluation, lines, rows=()) -> str:
         for block in section['blocks']:
             printed = checks.printed_block(block)
             if printed:
-                out.append(f'[{row_label[block["item"]]}] {printed}' if block.get('row') else printed)
+                # a row the check asks about after its id; one it does not (D833 (B): rows checked by eye) as it prints
+                out.append(f'[{row_label[block["item"]]}] {printed}' if block.get('row') and block['item'] in row_label
+                           else printed)
             for part in block['parts']:
                 line_id = evaluation.fixed_line_of.get(part['id']) if part['kind'] in ('fixed', 'not_documented') else None
                 if line_id in label:
@@ -374,7 +384,7 @@ def asked(evaluation) -> tuple:
     """(lines, rows): what a check of the note ``evaluation`` holds now reads - each fixed line he chose ({id, text,
     anchor}) and each table row as it prints ({id: its item's, text: its one line}), in the note's order."""
     return ([{'id': line['id'], 'text': line['text'], 'anchor': line['anchor']} for line in evaluation.fixed_lines],
-            [{'id': row['id'], 'text': row['text'], 'cells': row['cells']} for row in evaluation.table_rows])
+            [{'id': row['id'], 'text': row['text'], 'cells': row['cells']} for row in evaluation.checked_rows])
 
 
 def asked_parts(evaluation) -> list:
@@ -731,7 +741,7 @@ def end_unclaimed(dictation, *, now=None) -> int:
             params = job.params if isinstance(job.params, dict) else {}
             loaded = compose.load(locked) if locked.state == Dictation.REVIEW else None
             recorded = loaded is not None and loaded.draft.pk == params.get('draft') and loaded.evaluation.readable \
-                and bool(loaded.evaluation.fixed_lines or loaded.evaluation.table_rows)
+                and bool(loaded.evaluation.fixed_lines or loaded.evaluation.checked_rows)
             if recorded:
                 lines, rows = asked(loaded.evaluation)
                 recorded = _record(locked, loaded.draft, job, context=loaded.evaluation.line_context,
@@ -763,7 +773,7 @@ def check_lines(job, *, now):
     if loaded is None or loaded.draft.pk != params.get('draft'):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOT_IN_REVIEW)
     draft, evaluation = loaded.draft, loaded.evaluation
-    if not evaluation.readable or not (evaluation.fixed_lines or evaluation.table_rows):
+    if not evaluation.readable or not (evaluation.fixed_lines or evaluation.checked_rows):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED,
                                       error=NOTHING_TO_CHECK_ROWS if compose.table_note(dictation) else NOTHING_TO_CHECK)
     lines, rows = asked(evaluation)

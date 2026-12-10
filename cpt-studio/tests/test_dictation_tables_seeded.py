@@ -24,6 +24,7 @@ from django.test import SimpleTestCase
 from dictation import library
 from tests import dictation_table_support as tables
 from tests.test_dictation_tables_repair2 import duplex_answer, session
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 cell, sentence = tables.cell, tables.sentence
 
@@ -201,7 +202,7 @@ def seeded(trials, seed):
             yield number, mode, kind, texts, made, affected, allowed, rows, label_of
 
 
-class TheSeededErrorPropertyTests(SimpleTestCase):
+class TheSeededErrorPropertyTests(AutomaticRowCheck, SimpleTestCase):
     """D805's property on random worksheets (see the module): seed 805, 120 worksheets, every error each allows."""
     maxDiff = None
     TRIALS, SEED = 120, 805

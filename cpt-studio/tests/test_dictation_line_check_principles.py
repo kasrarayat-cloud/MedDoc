@@ -28,6 +28,7 @@ from dictation.note import checks
 from dictation.note import linecheck
 from dictation.note import schema
 from tests import dictation_note_support as ns
+from tests.dictation_table_support import AutomaticRowCheck  # D833 (B): (A) is tested with its gate on
 
 S, src = ns.sentence, ns.src
 
@@ -730,7 +731,7 @@ def shown_rows(evaluation) -> dict:
     return {item['id']: item for item in evaluation.review()['items'] if item['kind'] == 'row'}
 
 
-class TheCheckReadsEachRowTests(SimpleTestCase):
+class TheCheckReadsEachRowTests(AutomaticRowCheck, SimpleTestCase):
     maxDiff = None
     QUOTE = 'Mid thigh five millimeters no reflux.'  # S4, as dictated
 
@@ -994,7 +995,7 @@ class TheCheckReadsEachRowTests(SimpleTestCase):
 
 
 
-class KeepTheRowTests(SimpleTestCase):
+class KeepTheRowTests(AutomaticRowCheck, SimpleTestCase):
     """Lane B's B1, step T7 (BUILD-PLAN 3.6): the acts on a row the check doubted or could not judge. Keep the row
     (`keep_row`, as `line_keep`) answers that check's finding of that row's exact text, and only it; Delete the row is the
     note's delete_item; Edit and Delete act per cell (each cell a sentence, by its id); a cell an undecided entry holds
