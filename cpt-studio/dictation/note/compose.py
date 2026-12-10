@@ -38,7 +38,7 @@ from studio import models as house_models
 
 from .. import access, library
 from .. import models as dm
-from . import checks, pick
+from . import checks, labels, pick
 from .schema import STORED_SCHEMA_TABLES, field
 
 log = logging.getLogger(__name__)
@@ -141,12 +141,13 @@ def load(dictation, *, draft=None):
                                               state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING),
                                               params__draft=draft.pk).exists()
     acts = acts_of(draft)
+    # the lead's D828 (1): the labels of a table draft - its latest labels record's run, read again now (labels)
     evaluation = checks.evaluate(
         template_record(draft.template_id, draft.template_version), draft.answer, transcript.segments,
         acts=acts, typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
         username=author.get_username() if author is not None else '',
         other_templates=other_templates(draft.template_id, access.specialties(workspace)), practice_name=workspace.name,
-        checking=checking)
+        checking=checking, labels=labels.for_evaluation(dictation, acts, transcript.segments))
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
     elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author):

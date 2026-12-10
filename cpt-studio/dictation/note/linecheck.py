@@ -96,6 +96,7 @@ from dictation import jobs as dictation_jobs
 from dictation.models import Dictation, DictationJob, DictationRun, NoteEdit
 from dictation.note import checks
 from dictation.note import compose
+from dictation.note import labels as note_labels
 from dictation.note import request as note_request
 from dictation.note import stage as note_stage
 
@@ -614,6 +615,18 @@ def _record(dictation, draft, job, *, context, lines, rows=(), parts=(), starts=
     return True
 
 
+def _record_labels(dictation, draft, made) -> bool:
+    """D828 (1): a labels record made at Sign appended to the draft's act log, under the dictation's lock, while the
+    dictation is in review and ``draft`` its live draft; False (nothing written) otherwise."""
+    with transaction.atomic():
+        locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
+        live = compose.live_draft(locked) if locked is not None else None
+        if locked is None or locked.state != Dictation.REVIEW or live is None or live.pk != draft.pk:
+            return False
+        NoteEdit.objects.create(draft=draft, created_by=None, op=made)
+    return True
+
+
 def _ended(dictation, draft, job, kind, *, context, lines, rows=(), parts=(), run=None, job_state=DictationJob.FAILED,
            error=''):
     """A check that could not be made or read: every line and every row recorded not checked (the doctor confirms
@@ -741,6 +754,23 @@ def check_lines(job, *, now):
     if writer.mode == note_request.LIVE and note_request.live_gate_problem(dictation, job.requested_by):
         log.warning('dictation %s: the lines were not checked (the live gate refused)', dictation.pk)
         return _ended(dictation, draft, job, UNAVAILABLE, context=context, lines=lines, rows=rows, parts=parts)
+    # the lead's D828 (1), D818 (D)'s pattern: a table draft whose labelling read was not made is labelled by Sign's
+    # check, ONCE more, before the check (a run of this job) - so the check asks of the note as its labels group it
+    if evaluation.label_mode == checks.UNLABELLED:
+        made = note_labels.for_draft(
+            dictation, job, writer, transcript, compose.template_record(draft.template_id, draft.template_version),
+            purpose=DictationRun.CHECK_LINES, again=False,
+            still=lambda locked: locked.state == Dictation.REVIEW and getattr(compose.live_draft(locked), 'pk', None)
+            == draft.pk)
+        if not _record_labels(dictation, draft, made):
+            return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOT_IN_REVIEW)
+        loaded = compose.load(dictation)
+        if loaded is None or loaded.draft.pk != draft.pk:
+            return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOT_IN_REVIEW)
+        evaluation = loaded.evaluation
+        lines, rows = asked(evaluation)
+        parts = asked_parts(evaluation)
+        context = evaluation.line_context
     # 7. the request and its count
     try:
         request, lines, rows, context = for_check(loaded, transcript)
@@ -844,8 +874,9 @@ def check_lines(job, *, now):
         verdicts, row_verdicts, part_verdicts = read
         # D811 (3): beside the check, the row-start read - once a draft, while none is read and a row item stands; the
         # lead's D818 (D): one not made (not sent, refused, unreadable) is made once more by Sign's check, at once
-        starts = _read_starts(dictation, draft, job, writer, evaluation) if parts and evaluation.starts_read is None \
-            else None
+        # D828 (6): never for a draft its labels group (a labels record): the row-start read is kept for the lab only
+        starts = _read_starts(dictation, draft, job, writer, evaluation) \
+            if parts and evaluation.starts_read is None and evaluation.label_mode is None else None
         if starts is not None and starts['state'] != checks.STARTS_READ:
             starts = _read_starts(dictation, draft, job, writer, evaluation)
         written = _record(dictation, draft, job, context=context, lines=verdicts, rows=row_verdicts, parts=part_verdicts,

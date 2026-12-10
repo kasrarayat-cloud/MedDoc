@@ -376,6 +376,10 @@ LEFT_OUT_BEFORE_CHOICES = {'keep': 'Keep the table as printed', 'add_row': 'Add 
 # D811 (3): what a check result records of the two reads - the row-start read's state, and each row item's answer to
 # the content question ('unsure' counts as yes: it marks; 'unchecked' when the check could not be made or read)
 STARTS_READ, STARTS_NOT_READ = 'read', 'not_read'
+# The lead's D828 (B6b): a draft's labels record (dictation.note.labels: the op, and its two states), and how its
+# evaluation groups the left-out words of its tables - by the labels of a valid read, or one run at a time without one
+LABELS, LABELS_READ, LABELS_NOT_READ = 'labels', 'read', 'not_read'
+LABELLED, UNLABELLED = 'labelled', 'unlabelled'
 SAYS = ('yes', 'no', 'unsure')
 MARKING_SAYS = ('yes', 'unsure')
 PART_UNCHECKED = 'unchecked'
@@ -939,6 +943,12 @@ class Evaluation:
         self.owner, self.traced, self.absorbed, self.part_states = {}, {}, {}, {}
         self.removed_row = {}  # D811 (2): the table row each removal of his concerned ('' a sentence that is no cell)
         self.starts_read, self.starts_unread, self.content_judged = None, False, []
+        # the lead's D828 (B6b): the labelling read of a table note's dictation (dictation.note.labels) - `label_mode`
+        # None for a draft with no labels record (written before B6b: grouped by position, as it was), LABELLED when its
+        # read is valid (`cover`: every position's (class, segment number)), UNLABELLED when it was not made or not
+        # valid (every left-out word asked one run at a time, every table row not checked); `label_records` each labels
+        # record replayed
+        self.label_mode, self.label_kind, self.cover, self.label_records = None, '', {}, []
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -985,11 +995,12 @@ class Evaluation:
 
     # --- building
     def build(self, template, answer, segments, acts, typed, name_to_print, username, other_templates, practice_name,
-              checking=False):
+              checking=False, labels=None):
         self.checking = bool(checking)
         self.template = TemplateView(template)
         self.transcript = Transcript.read(segments)
         self.answer = _stored_answer(answer, self.template)
+        self._read_labels(labels)
         self.typed = {name: (typed or {}).get(name, '') if isinstance(typed, Mapping) else '' for name in FIELDS}
         self.name_to_print = name_to_print or ''
         self.username = username or ''
@@ -1010,6 +1021,20 @@ class Evaluation:
             else:
                 raise Unreadable('replay')
         self._derive()
+
+    def _read_labels(self, labels):
+        """D828 (1): what the evaluation is given of the draft's labels (dictation.note.labels.for_evaluation): None -
+        no labels record, the grouping by position as before; (READ, ranges) - the valid read's good ranges, made the
+        cover of every position; (NOT_READ, kind) - no valid read. A note without a table is never given labels."""
+        if labels is None or not any(section['shape'] == TABLE for section in self.template.sections):
+            return
+        state, value = labels
+        if state == LABELS_READ:
+            from .labels import cover_of
+            self.label_mode = LABELLED
+            self.cover = cover_of(value, len(self.transcript.words))
+        else:
+            self.label_mode, self.label_kind = UNLABELLED, str(value or '')
 
     def _build_note(self):
         tabled = self.answer.get('schema') == STORED_SCHEMA_TABLES  # rows and cells: a note-answer@2's only
@@ -1507,6 +1532,8 @@ class Evaluation:
                     sentence.positions.update(copy)
             positions = set().union(*(s.positions for s in found[2].sentences if s.kind == DICTATED))
             self.kept_stretches[found[2].id] = (op.get('text'), frozenset(positions))
+        elif kind == LABELS:  # D828 (1): which read labels this draft - the loop's record, never his act (validate_op)
+            self.label_records.append(dict(op, edit=edit_id))
         elif kind == KEEP_PRINTED:  # D811 (2): his Keep the row as printed of a row item (validate_op's KEEP_PRINTED)
             if 'asked' not in op and 'left_out' in op:
                 # the lead's D818 (A): a Keep stored before it, tied to every left-out word and to marks by a check's id, is
@@ -3111,7 +3138,7 @@ def _judgement(text, asked) -> str:
 
 
 def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='', username='', other_templates=None,
-             practice_name='', checking=False) -> Evaluation:
+             practice_name='', checking=False, labels=None) -> Evaluation:
     """One draft checked from scratch: ``template`` (lane T's record of the draft's own version), ``answer`` (the stored
     answer, schema.read_answer's), ``segments`` (the confirmed transcript's), ``acts`` (('edit', id, op) and
     ('decision', id, start, end, choice, data), any order), ``typed`` (the six fields as started), the name to print
@@ -3120,7 +3147,7 @@ def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='
     evaluation = Evaluation()
     try:
         evaluation.build(template, answer, segments, acts, typed, name_to_print, username, other_templates,
-                         practice_name, checking=checking)
+                         practice_name, checking=checking, labels=labels)
     except Unreadable as refused:
         evaluation.readable, evaluation.reason = False, refused.reason
         evaluation.open = [{'id': 'unreadable', 'kind': 'unreadable', 'reason': refused.reason}]

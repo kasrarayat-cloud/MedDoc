@@ -66,6 +66,7 @@ from dictation import jobs as dictation_jobs
 from dictation import library, sweeps, views, worker
 from dictation import models as dm
 from dictation.note import checks, compose, replay_answers, stage
+from dictation.note import labels as note_labels
 from dictation.note import request as note_request
 from dictation.note import schema as note_schema
 from studio import audit
@@ -979,18 +980,27 @@ class TableAnswerCase(EmptyRetryCase):
         return dictation, transcript, self.job_for(dictation)
 
 
+def labelled():
+    """The labelling read's answer (lane B's B6b, D828 (1)) to the made-up table transcript: its true labels."""
+    from tests import dictation_label_support as ls
+    return fable_client.message_outcome(ls.message(ls.true_ranges()), sent=True)
+
+
 class RowsAloneAreNotEmptyTests(TableAnswerCase):
     """BUILD-PLAN 3.4: empty_answer counts sentences in items (dictation.note.stage), and a table's rows are stored as
     items whose cells are sentences (note-answer@2), so an answer of rows alone is not EMPTY: it is stored after one
-    send. A table with no row stores no item, so an answer whose tables hold no row, and nothing else, is EMPTY and is
-    written again once, as any empty answer is."""
+    send of the note (and, since lane B's B6b - the lead's D828 (1) - one labelling read of the dictation, made before a
+    table template's draft is stored: the writer's second send here). A table with no row stores no item, so an answer
+    whose tables hold no row, and nothing else, is EMPTY and is written again once, as any empty answer is (no draft,
+    so no read)."""
 
     def test_an_answer_of_rows_alone_is_not_empty_and_is_stored_after_one_send(self):
         rows_only = tables.table_answer(sections=[], facts=[], set_aside=[])  # its two tables' three rows, nothing else
         dictation, transcript, job = self.table_dictation()
-        writer = FakeWriter(dictation, [written(rows_only)])
+        writer = FakeWriter(dictation, [written(rows_only), labelled()])
         outcome = self.run_stage(writer, job)
-        self.assertEqual((outcome.state, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 1))
+        self.assertEqual((outcome.state, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 2))
+        self.assertEqual(writer.sends[1].params['system'], note_labels.LABELS_SYSTEM)  # B6b: the labelling read
         self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
         self.assertEqual((self.queued(dictation), self.retry_rows(dictation)), ([], []))
         [draft] = self.drafts(dictation)
@@ -1009,9 +1019,9 @@ class RowsAloneAreNotEmptyTests(TableAnswerCase):
                 answer['tables'][key]['rows'] = answer['tables'][key]['rows'][:1]
                 answer['tables'][other]['rows'] = []
                 dictation, _transcript, job = self.table_dictation()
-                writer = FakeWriter(dictation, [written(answer)])
+                writer = FakeWriter(dictation, [written(answer), labelled()])  # B6b: the note, then the labelling read
                 self.assertEqual((self.run_stage(writer, job).state, len(writer.sends)),
-                                 (dm.DictationJob.SUCCEEDED, 1))
+                                 (dm.DictationJob.SUCCEEDED, 2))
                 [draft] = self.drafts(dictation)
                 self.assertEqual([(section['section'], len(section['items'])) for section in draft.answer['sections']],
                                  [(key, 1)])

@@ -82,10 +82,15 @@ review, whose verdicts tests/test_dictation_template_review.py holds), never com
 - a table section's key names its table in the note writer's answer schema - an object key of the request - so it is
   never a key the request never carries (dictation.note.request.FORBIDDEN_KEYS, read through the request's own
   forbidden_keys_in);
-- a finding fact belongs to a numbered section, as before: never to a table.
+- a finding fact belongs to a numbered section, as before: never to a table;
+- a table section MAY carry `table_row` (lane B's B6b, the lead's D828 (1)): one line saying what one of its rows is,
+  sent only to the labelling read of a table note's dictation (dictation.note.labels) - never to the note writer, never
+  printed - text as an `instruct` is (at most LIMITS['instruct'] characters); a section that is no table carries none. A
+  table without one is described to that read by its first column's title. Optional, so every @4 file released before it
+  reads as it did (a released file is never edited: a table template gains the line in its next version).
 Refused, each with its own reason: a table of fewer or more columns; columns on a section that is no table; a column
 key or title twice in a section; a column title that does not only name, or is too long; a table key the request never
-carries. The rows are never the template's (below).
+carries; a `table_row` on a section that is no table, or empty, or too long. The rows are never the template's (below).
 
 **Table sections: the lead's D777 (lane B's BUILD-PLAN, BP-1 to BP-3, accepted).** DS-D-17 kept table sections out of
 v1 because "a table cell would need sources of its own" (SPEC:2677-2678). D777 supersedes DS-D-17 for the format
@@ -149,6 +154,7 @@ TEMPLATE_KEYS = ('schema', 'id', 'version', 'specialty', 'kind', 'form', 'title'
 TEMPLATE_KEYS_2 = TEMPLATE_KEYS + ('clinician_label',)
 SECTION_KEYS = ('key', 'title', 'required', 'movable', 'shape', 'mode', 'speak', 'instruct')
 SECTION_KEYS_4 = SECTION_KEYS + ('table_columns',)  # @4: every section's, [] unless a table
+TABLE_ROW = 'table_row'  # @4, optional on a table section (B6b, D828 (1)): what one of its rows is, for the labelling read
 COLUMN_KEYS = ('key', 'title')
 FACT_KEYS = ('key', 'kind', 'scope', 'section', 'applies', 'ask', 'label', 'why')
 FACT_KEYS_3 = FACT_KEYS + ('answers',)
@@ -314,6 +320,8 @@ class Section:
     instruct: str
     # @4's columns of a table section (Column records, in order); () for every other section and every @1-@3 record
     table_columns: tuple = ()
+    # @4's optional line of a table section saying what one of its rows is (B6b, D828 (1)); '' when it carries none
+    table_row: str = ''
 
 
 @dataclass(frozen=True)
@@ -683,7 +691,8 @@ def validate(data) -> None:
     section_shapes = {}
     for index, section in enumerate(sections):
         where = f'sections[{index}]'
-        _object(section, rules.section_keys, where, rules.not_in_keys)
+        has_row = fourth and isinstance(section, dict) and TABLE_ROW in section
+        _object(section, rules.section_keys + ((TABLE_ROW,) if has_row else ()), where, rules.not_in_keys)
         key = _key(section['key'], f'{where}.key')
         if key in section_shapes:
             raise TemplateRefused(f'two sections have the key {key!r}')
@@ -698,6 +707,11 @@ def validate(data) -> None:
         _text(section['instruct'], 'instruct', f'{where}.instruct')
         if fourth:
             _columns(section, where)
+        if has_row:  # B6b (D828 (1)): what one row of a table is, said only to the labelling read
+            if section['shape'] != TABLE:
+                raise TemplateRefused(f'{where} has table_row, and its shape is {section["shape"]}: only a table '
+                                      f'section says what one of its rows is (@4)')
+            _text(section[TABLE_ROW], 'instruct', f'{where}.table_row')
     if kind in rules.kinds:
         if not any(section['required'] for section in sections):
             raise TemplateRefused(f'a {kind} template has no required section')
@@ -782,7 +796,8 @@ def build(data, digest: str) -> Template:
             fact=elsewhere['fact'], choice=elsewhere['choice'], line=elsewhere['line']),
         sections=tuple(Section(**{key: section[key] for key in SECTION_KEYS},
                                table_columns=tuple(Column(key=column['key'], title=column['title'])
-                                                   for column in section['table_columns']) if fourth else ())
+                                                   for column in section['table_columns']) if fourth else (),
+                               table_row=section.get(TABLE_ROW, '') if fourth else '')
                        for section in data['sections']),
         facts=tuple(Fact(**{key: fact[key] for key in FACT_KEYS}, answers=tuple(fact['answers']) if third else None)
                     for fact in data['facts']),

@@ -102,8 +102,10 @@ from studio.models import Membership
 
 from dictation import access, library
 from dictation import jobs as dictation_jobs
-from dictation.models import (Dictation, DictationHold, DictationJob, DictationRun, NoteDraft, TranscriptVersion)
+from dictation.models import (Dictation, DictationHold, DictationJob, DictationRun, NoteDraft, NoteEdit,
+                               TranscriptVersion)
 from dictation.note import checks
+from dictation.note import labels as note_labels
 from dictation.note import request as note_request
 from dictation.note import schema as note_schema
 
@@ -334,9 +336,11 @@ def _settled_as(outcome) -> dictation_jobs.Outcome:
         error=outcome.error or '')
 
 
-def _store_draft(dictation, run, transcript, template, answer, now):
+def _store_draft(dictation, run, transcript, template, answer, now, labels_record=None):
     """The answer stored as the dictation's draft, any older one replaced, the dictation to `review`: one transaction
-    under the dictation's lock; None (nothing stored) when the dictation no longer waits for its note."""
+    under the dictation's lock; None (nothing stored) when the dictation no longer waits for its note. A table
+    template's draft is stored with its labels record (the lead's D828 (1): which read labels it, or why none does),
+    appended to its act log by nobody in the same transaction."""
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
         if locked is None or locked.state != Dictation.WRITING:
@@ -346,6 +350,8 @@ def _store_draft(dictation, run, transcript, template, answer, now):
             dictation=locked, run=run, transcript=transcript, template_id=template.id,
             template_version=template.version, template_sha256=template.sha256, answer=answer,
             answer_sha256=_sha256(note_request.canonical(answer)))
+        if labels_record is not None:
+            NoteEdit.objects.create(draft=draft, created_by=None, op=labels_record)
         locked.state, locked.failure_kind = Dictation.REVIEW, ''
         locked.save(update_fields=['state', 'failure_kind'])
     return draft
@@ -624,8 +630,16 @@ def write_note(job, *, now):
                                      request=request, ceiling=ceiling)
                 if again is not None:
                     return again
+        # the lead's D828 (1): a table template's draft is labelled before it is stored - one read of his whole
+        # dictation, note-blind (dictation.note.labels): a valid read of the same words reused, else made, and once
+        # more at once when it was not a full read; its record stored with the draft
+        labels_record = None
+        if note_labels.tables_of(template):
+            labels_record = note_labels.for_draft(dictation, job, writer, transcript, template,
+                                                  purpose=DictationRun.WRITE_NOTE,
+                                                  still=lambda locked: locked.state == Dictation.WRITING)
         try:
-            draft = _store_draft(dictation, run, transcript, template, answer, now)
+            draft = _store_draft(dictation, run, transcript, template, answer, now, labels_record)
         except Exception as exc:  # noqa: BLE001 - the answer stays in its run; the doctor may Try again or Discard
             log.error('dictation %s: the note draft of run %s could not be stored (%s)', dictation.pk, run.pk,
                       type(exc).__name__)

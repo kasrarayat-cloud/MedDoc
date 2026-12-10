@@ -35,10 +35,16 @@ PERFORATORS = [('perforator', 'Perforator and site'), ('diameter', 'Diameter'), 
 TABLES = {'superficial': SUPERFICIAL, 'perforators': PERFORATORS}
 CUES = {'superficial': 'By leg: each vein and segment, then its diameter, then its reflux.',
         'perforators': 'Each refluxing perforator: its site, then its diameter, then its reflux.'}
+# lane B's B6b (D828 (1)): each table's one-line definition of a row, said only to the labelling read (made-up words)
+ROW_DEFINITIONS = {'superficial': 'One row is one superficial vein segment of one leg, named with its level, then its '
+                                  'values.',
+                   'perforators': 'One row is one perforator vein of one leg at one site, then its values.'}
 
 
-def table_data() -> dict:
-    """The @4 fixture's data, fresh each call (see the module)."""
+def table_data(*, row_definitions=False) -> dict:
+    """The @4 fixture's data, fresh each call (see the module) - vein.duplex@3's words under the fixture's id; with
+    ``row_definitions`` each table also carries its `table_row` (B6b, D828 (1): what one of its rows is, said only to
+    the labelling read; no released template carries one yet - the fixture without it is the released words)."""
     data = copy.deepcopy(library.load('vein.duplex', 2).as_data())
     data.update(schema=FORMAT_4, id=TABLE_ID, version=1, title='Venous duplex tables',
                 print_title='Venous Duplex Tables Report')
@@ -48,6 +54,8 @@ def table_data() -> dict:
         if columns:
             section['shape'] = 'table'
             section['speak'] = CUES[section['key']]
+            if row_definitions:
+                section['table_row'] = ROW_DEFINITIONS[section['key']]
     return data
 
 
