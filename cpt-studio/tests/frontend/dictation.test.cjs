@@ -6845,8 +6845,9 @@ test('D818 (E): while a row item asks words, the row\'s other Deletes are held -
   review.open_count = 2;
   const { screen } = await drawnTable(review);
   const html = screen.main.innerHTML;
-  const row = html.slice(html.indexOf('data-item="i4">Delete the row</button>'));
-  assert.ok(row.startsWith(`data-item="i4">Delete the row</button><span class="held">${D.ROW_ITEM_HELD_TEXT}</span>`), row.slice(0, 300));
+  // R5-ACTS-3 (lane B's B6b): drawn held for a screen reader too - aria-disabled, described by its held words
+  const row = html.slice(html.indexOf('data-item="i4" aria-disabled="true"'));
+  assert.ok(row.startsWith(`data-item="i4" aria-disabled="true" aria-describedby="row-held-i4">Delete the row</button><span class="held" id="row-held-i4">${D.ROW_ITEM_HELD_TEXT}</span>`), row.slice(0, 300));
   assert.equal(D.ROW_ITEM_HELD_TEXT, 'Held until you answer the words this row leaves out, under Questions and gaps');
   assert.equal((html.match(/class="held"/g) || []).length, 1, 'row i3 and the perforator row are not held');
   assert.equal(D.rowHeld(review, 'i4'), true);
@@ -6886,4 +6887,88 @@ test('ROWS-R4-7 (D818 (F)): an entry inside the words before a table\'s first ro
   assert.ok(html.includes(`<p class="entry-in-item">${D.escapeHtml(D.BEFORE_ITEM_TEXT)}</p>`), html);
   assert.ok(!html.includes(D.escapeHtml(D.IN_ITEM_TEXT)));
   assert.deepEqual(D.openCount(review), { page: 1, server: 1, shown: 1, signable: false }, 'counted once, as the item');
+});
+
+// --- the lead's D828 (lane B's B6b): the left-out words grouped by the labels of one read -------------------------------
+const QUESTION_ID = 'question:conflict:i3+i4|s1+s2';
+const QUESTION_KEY = 'a'.repeat(32);
+// partReview's draft as its labels group it: row 2's left-out 'about' asked by ONE flagged question of rows 1 and 2 (a
+// merge), drawn with its segments' words, MARKED, its answers lane N's ops (Keep the rows as printed: {op: answer, ...})
+function questionReview() {
+  const review = partReview();
+  review.not_in_note[0] = { ...review.not_in_note[0], within: QUESTION_ID };
+  review.items = [{ id: QUESTION_ID, kind: 'question', label: 'These rows and the segments of your dictation do not match one to one.',
+    detail: "You dictated: 'Mid thigh about five millimeters'. Not in the note: 'about' (Filler). Marked: a row prints words of more than one segment of your dictation.",
+    decided: '', sentence: '', sentences: ['s3', 's4', 's5', 's6', 's7', 's8'], choices: [
+      reviewChoice(`keep_printed:${QUESTION_ID}`, 'Keep the rows as printed',
+        { op: 'answer', question: QUESTION_ID, choice: 'keep_printed', key: QUESTION_KEY }),
+      reviewChoice('edit:s7', 'Edit Superficial veins, row 2, Diameter', { op: 'edit', sentence: 's7' }, 'text'),
+      reviewChoice('delete_item:i4', 'Delete Superficial veins, row 2', { op: 'delete_item', item: 'i4' }),
+      reviewChoice('add_row:superficial', 'Add a row', { op: 'add_row', section: 'superficial' })] }];
+  review.open = [{ id: QUESTION_ID, kind: 'question', question: 'conflict', rows: ['i3', 'i4'], segments: [1, 2], start: 38,
+    end: 43, positions: [40], left_out: [40], reasons: ['row_two_segments'], marks: ['flag:row_two_segments'], text: PART_ROW,
+    not_checked: false, key: QUESTION_KEY, sentences: ['s3', 's4', 's5', 's6', 's7', 's8'] }];
+  return review;
+}
+
+test('D828 (2): a segment question is drawn with its segments\' words, the left-out ones marked, MARKED when flagged; its answers are buttons, none pre-selected, each sending lane N\'s op as given', async () => {
+  const review = questionReview();
+  const html = D.itemView(review.items[0], null, '', review);
+  assert.ok(html.includes('<strong class="marked">Marked</strong> '), html);
+  assert.ok(html.includes('<p class="part-words">Mid thigh <mark class="left-out">about</mark> five millimeters</p>'), html);
+  for (const label of ['Keep the rows as printed', 'Edit Superficial veins, row 2, Diameter', 'Delete Superficial veins, row 2']) {
+    assert.ok(html.includes(`>${label}</button>`), label);
+  }
+  assert.ok(!/autofocus|aria-pressed="true"|checked|selected/.test(html), 'no answer pre-selected');
+  review.open[0].marks = [];
+  assert.ok(!D.itemView(review.items[0], null, '', review).includes('class="marked"'), 'unflagged: not marked');
+  await drawnTable(questionReview());
+  requests.length = 0;
+  click({ action: 'answer', item: QUESTION_ID, choice: `keep_printed:${QUESTION_ID}` });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'answer', question: QUESTION_ID, choice: 'keep_printed', key: QUESTION_KEY } }]);
+  D.endAll('test');
+});
+
+test('D828 (3): words his Delete took out and did not decide - an opener - are asked again by themselves: Put it back at the head of the rows it opens, or Leave it out, sent as given', async () => {
+  const RUN = 'run:36:38';
+  const review = withColumns(resolvedTable(TABLE_REVIEW()));
+  review.items = [{ id: RUN, kind: 'run', label: 'Words that name the rows after them (such as a leg) are not in the note.',
+    detail: "You dictated: 'left leg.'. Words that belong to another section of the note are typed there.", decided: '',
+    sentence: '', sentences: [], choices: [
+      reviewChoice('put_back:s6', 'Put it back at the head of Superficial veins, row 2, Vein and segment',
+        { op: 'answer', question: RUN, choice: 'put_back', sentence: 's6', key: QUESTION_KEY }),
+      reviewChoice('leave_out', 'Leave it out', { op: 'answer', question: RUN, choice: 'leave_out', key: QUESTION_KEY })] }];
+  review.open = [{ id: RUN, kind: 'run', klass: 'opener', positions: [36, 37], offers: ['s6'], key: QUESTION_KEY, not_checked: false,
+    sentences: [] }];
+  review.open_count = 1;
+  review.can_sign = false;
+  const html = D.itemView(review.items[0], null, '', review);
+  assert.ok(html.includes('>Put it back at the head of Superficial veins, row 2, Vein and segment</button>'), html);
+  assert.ok(html.includes('>Leave it out</button>'));
+  assert.ok(!html.includes('class="marked"') && !html.includes('part-words'), 'a run quotes its words in its detail');
+  await drawnTable(review);
+  requests.length = 0;
+  click({ action: 'answer', item: RUN, choice: 'put_back:s6' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'answer', question: RUN, choice: 'put_back', sentence: 's6', key: QUESTION_KEY } }]);
+  D.endAll('test');
+});
+
+test('D828 (5): a table note whose labels could not be read says so in the Sign box and before Sign, in lane N\'s own words - said, never counted', () => {
+  const LABELS_UNREAD = 'Which row each word of the table dictation is about could not be read: the rows were not checked for merged or missing segments. Read the words the tables leave out yourself.';
+  const review = resolvedTable(TABLE_REVIEW());
+  const plain = D.signBoxText(review);
+  review.sections = review.sections.map(section => ({ ...section, starts_unread: LABELS_UNREAD }));
+  assert.equal(D.signBoxText(review), `${plain} ${LABELS_UNREAD}`);
+  assert.ok(D.beforeSignView(review, D.openCount(review)).includes(`<p class="starts-unread">${LABELS_UNREAD}</p>`));
+  assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true });
+});
+
+test('R5-ACTS-3: the grid\'s Delete held while its row item asks is said held to a screen reader too - aria-disabled, described by its held words; an unheld Delete is plain', async () => {
+  const { screen } = await drawnTable(heldReview());
+  const html = screen.main.innerHTML;
+  assert.ok(html.includes(`data-item="i4" aria-disabled="true" aria-describedby="row-held-i4">Delete the row</button><span class="held" id="row-held-i4">${D.ROW_ITEM_HELD_TEXT}</span>`), html);
+  assert.ok(html.includes('data-item="i3">Delete the row</button>'), 'row 1 is not held');
+  D.endAll('test');
 });

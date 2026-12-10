@@ -386,12 +386,14 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual(result['clicked'], 'write-again 200', result)
 
     # --- lane B's B1, step T8 (BUILD-PLAN 3.7; BP-11; N12): a table note drawn and signed in Chromium -----------------
-    def table_signable(self, raw=None):
+    def table_signable(self, raw=None, *, labelled=True):
         """(user, dictation): a vein practice's doctor's table note in vein.duplex@3 - the table template lane T offers
         the vein practice (lane B's T9: nothing of the library patched) - written by lane T's stage from the made-up
         replayed answer (``raw``, by default tests/dictation_table_support.py's table_answer, whose tables are
         vein.duplex@3's), every open part answered through lane N's route and its rows checked (replay: they agree): a
-        table note the page can sign."""
+        table note the page can sign. Lane B's B6b (the lead's D828 (1)): the labelling read's answer replayed too - the
+        true labels of its segments - so its left-out words are grouped by them; with ``labelled`` False none is, and
+        the note is in D828 (5)'s failure mode (every left-out word one run at a time, the tables not checked)."""
         from dictation.note import request as note_request
         from tests import dictation_line_check as lc
         from tests import dictation_table_support as tables
@@ -412,10 +414,15 @@ class PageBrowserTests(walk.DictationWalkTests):
                    'content': [{'type': 'text', 'text': json.dumps(raw or tables.table_answer(), separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        if labelled:
+            from tests import dictation_label_support as label_support
+            label_support.store(template, label_support.segment_truth(tables.TABLE_SEGMENTS, raw or tables.table_answer()))
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=user)
         self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
         dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        self.assertEqual(compose.load(dm.Dictation.objects.get(pk=dictation.pk)).evaluation.label_mode,
+                         'labelled' if labelled else 'unlabelled')
         self.answer_open_parts(dictation, user)
         self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
         return user, dm.Dictation.objects.get(pk=dictation.pk)
@@ -534,8 +541,9 @@ class PageBrowserTests(walk.DictationWalkTests):
         test): the writer left row 2's Diameter out (its dictated words left out of the note); the page's Type it in that
         empty cell, pressed by keyboard - its box drawn in the cell, taking the focus - the value typed and saved; the
         row then reads it, Sign checks the row as it now reads, and the signature is exactly the drawn note. Since the
-        lead's D811 (2) the left-out words are row 2's row item's, kept as printed before; his typed words are never
-        matched, so once the row reads otherwise the item asks again and the page's Keep the row as printed answers it."""
+        lead's D811 (2) the left-out words are row 2's row item's - since D828, its segment question's - kept as printed
+        before; his typed words are never matched, so once the row reads otherwise the question asks again and the
+        page's Keep the row as printed answers it."""
         from tests import dictation_table_support as tables
         raw = tables.table_answer()
         second = raw['tables']['superficial']['rows'][1]
@@ -545,9 +553,10 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
         row_2 = [line for line in review['lines'] if line['kind'] == 'row'][1]
         self.assertEqual([each['text'] for each in row_2['cells']], ['Mid thigh', '', 'no reflux.'])
+        question = next(each for each in compose.load(dictation).evaluation.questions if each['rows'] == [row_2['item']])
         result = self.scenario('typeit', user, id=str(dictation.pk), item=row_2['item'], column='diameter',
-                               value='five millimeters', keep=f"left_out:{row_2['item']}")
-        self.assertEqual(result['kept'], 200, 'the row item asked again after Type it: kept as the row now prints')
+                               value='five millimeters', keep=question['id'])
+        self.assertEqual(result['kept'], 200, 'the question asked again after Type it: kept as the row now prints')
         self.assertEqual((result['focus'], result['label'], result['in_cell'], result['status']),
                          ('lineEdit', 'Type this cell', True, 200), result)
         self.assertEqual(result['tables'][0]['rows'][1], ['Mid thigh', 'five millimeters', 'no reflux.'])
@@ -560,11 +569,14 @@ class PageBrowserTests(walk.DictationWalkTests):
         """D796 (1), the lead's "Add a row": the writer gave the perforator table no row (its dictated words left out of
         the note); the page's Add a row, pressed by keyboard - its box drawn in the button's place, taking the focus -
         his words typed column by column and saved; the row prints as its table's row, Sign checks the rows as they now
-        read, and the signature is exactly the drawn note, his row in it."""
+        read, and the signature is exactly the drawn note, his row in it. Written with no labelling read (D828 (5)'s
+        failure mode: the perforator words one run, left out by his own act), so his Add a row is the table's button's
+        alone - a labelled note asks the segment the table does not print as its own question (tests/
+        test_dictation_tables_grouping.py, and the page's node tests)."""
         from tests import dictation_table_support as tables
         raw = tables.table_answer()
         raw['tables']['perforators']['rows'] = []
-        user, dictation = self.table_signable(raw)
+        user, dictation = self.table_signable(raw, labelled=False)
         review = compose.review_payload(dictation)
         self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
         self.assertEqual([line for line in review['lines'] if line['kind'] == 'row' and line['section'] == 'perforators'],

@@ -64,8 +64,11 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # with no choice of its own and not counted - B4's naming of the row an entry sits inside superseded - 210 run; 209
 # since lane B's B6 four, the lead's D818: a row-start read not made said in the Sign box and before Sign; the row's
 # other Deletes held while its row item asks words, the item's own Delete described by every word it leaves out; words
-# a row item answers listed once before Sign; an entry before a table's first row named with that item - 214 run)
-MIN_DECLARED = 209
+# a row item answers listed once before Sign; an entry before a table's first row named with that item - 214 run; 213
+# since lane B's B6b four, the lead's D828: a segment question drawn with its segments' words, MARKED when flagged, its
+# answers lane N's ops; a run asked again (an opener's Put it back at the head of the rows it opens); a table note whose
+# labels were not read said in the Sign box; R5-ACTS-3, the grid's held Delete said held to a screen reader - 218 run)
+MIN_DECLARED = 213
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing

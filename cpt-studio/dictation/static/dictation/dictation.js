@@ -1812,11 +1812,13 @@ function notInNoteView(review) {
     + '</section>';
 }
 
+// D828 (2): the items drawn with their words of the dictation and MARKED: a row item (D811), a segment question (B6b)
+const PART_KINDS = new Set(['left_out', 'question']);
 // D811 (2): a row item's part of the dictation (the review's `open` names its positions), each run of words the note
 // leaves out marked, then the row as it prints; nothing drawn for another item, or a payload without the part
 function partView(item, review) {
   const part = items(review?.open).find(entry => entry.id === item.id);
-  if (item.kind !== 'left_out' || !part || !Number.isSafeInteger(part.start) || !Number.isSafeInteger(part.end)) return '';
+  if (!PART_KINDS.has(item.kind) || !part || !Number.isSafeInteger(part.start) || !Number.isSafeInteger(part.end)) return '';
   const out = new Set((Array.isArray(part.left_out) ? part.left_out : []).filter(Number.isSafeInteger));
   const words = [...transcriptWords(review)].filter(([at]) => at >= part.start && at < part.end).sort((a, b) => a[0] - b[0]);
   const runs = [];
@@ -1836,7 +1838,7 @@ function itemView(item, editing = null, again = '', review = null) {
   const typing = editing && editing.target && editing.target.kind === 'item' && editing.target.item === item.id;
   // an item whose sentence says "Write it again" offers it here (FID-1: every must-act item has its own way out)
   const writeAgainHere = item.kind === 'empty_note' ? again : '';
-  const opened = item.kind === 'left_out' ? items(review?.open).find(entry => entry.id === item.id) : null;
+  const opened = PART_KINDS.has(item.kind) ? items(review?.open).find(entry => entry.id === item.id) : null;
   const marked = strings(opened?.marks).length;
   // D818 (E): the row item's own Delete the row (its op names its part) is described by what it leaves out, the server's
   // words beside it
@@ -2058,9 +2060,11 @@ function tableView(lines, start, end, review, editing) {
         + (text(cell.text) ? '' : `<button type="button" class="link" data-action="type-cell" data-item="${escapeHtml(item)}" data-column="${escapeHtml(text(cell.column))}">Type it</button>`);
       return `<td><span class="line-text cell-text">${escapeHtml(text(cell.text))}</span>${acts ? ` <span class="line-actions">${acts}</span>` : ''}</td>`;
     });
+    // R5-ACTS-3: a held Delete is said held to a screen reader too - aria-disabled, described by its held words
+    const held = rowItemAsks(review, item);
     rows.push(`<tr data-line="${index}">${cells.join('')}<td><button type="button" class="link" data-action="delete-row" `
-      + `data-item="${escapeHtml(text(lines[index].item))}">Delete the row</button>`
-      + `${rowItemAsks(review, item) ? `<span class="held">${escapeHtml(ROW_ITEM_HELD_TEXT)}</span>` : ''}</td></tr>`);
+      + `data-item="${escapeHtml(item)}"${held ? ` aria-disabled="true" aria-describedby="row-held-${escapeHtml(item)}"` : ''}>`
+      + `Delete the row</button>${held ? `<span class="held" id="row-held-${escapeHtml(item)}">${escapeHtml(ROW_ITEM_HELD_TEXT)}</span>` : ''}</td></tr>`);
   }
   return `<table class="note-table"><thead><tr>${head.join('')}<td></td></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
