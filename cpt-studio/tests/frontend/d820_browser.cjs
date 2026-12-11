@@ -405,6 +405,24 @@ async function lostMove(browser, [width, height, font], lang) {
     out.said = (await card(s.page)).status;
     out.status = await s.page.evaluate(() => { const el = document.querySelector('[data-date-card] #needStatus');
       return { lost: el.hasAttribute('data-lost'), translated: Boolean(el.querySelector('font[data-lm]')), client: el.clientHeight, scroll: el.scrollHeight }; });
+    // repair 19 (the lead's D836 (C), R19-PAGEMERGE-4): what a screen reader hears of it - its accessibility tree's text,
+    // whole whatever its room shows - and the keyboard: Tab from Code it reaches it, End scrolls it to its last line
+    const cdp = await ctx.newCDPSession(s.page);
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-date-card] #needStatus' });
+    const status = (await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })).nodes[0];
+    const texts = await cdp.send('Accessibility.queryAXTree', { nodeId, role: 'StaticText' });
+    out.heard = { role: status?.role?.value ?? null, ignored: Boolean(status?.ignored), live: (status?.properties || []).find(p => p.name === 'live')?.value?.value ?? null,
+      text: texts.nodes.map(node => node.name?.value || '').join('') };
+    await s.page.focus(`${CARD} #needCode`);
+    let reached = false;
+    for (let n = 0; n < 10 && !reached; n += 1) {
+      await s.page.keyboard.press('Tab');
+      reached = await s.page.evaluate(() => document.activeElement?.id === 'needStatus');
+    }
+    if (reached) { await s.page.keyboard.press('End'); await sleep(150); }
+    out.keys = { reached, ...(await s.page.evaluate(() => { const el = document.querySelector('[data-date-card] #needStatus');
+      return { top: el.scrollTop, end: el.scrollTop + el.clientHeight >= el.scrollHeight - 1 }; })) };
   } catch (error) {
     s.errors.push(String(error && error.stack || error));
   } finally {

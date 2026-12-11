@@ -289,6 +289,15 @@ NAMED_TESTS = (
     "D827 (A), R18-REC-1 (B3 by every path): at local midnight - Etc/GMT+8 and Etc/GMT-13 - a press whose Code it named no date when it was activated sends nothing: a screen reader's activation (the focus moved first, then its pointer events), one on a Code it already focused, a mouse, a touch, a pen, Tab then Enter - Code it names the date, D817 (E)'s words, the focus in the box; the next press of the same kind sends it, recorded as it was pressed",
     "D827 (B), R18-REC-2: an assistive activation is recorded as one - a click whose press began with no pointerdown before the focus moved to the control, or whose mousedown carries detail 0, is recorded event 'click' with no pointer, on Code it, Don't code it, Read again and Bring it back; a real mouse, touch and pen keep their records - a screen reader's focus or a Tab before a real mouse press included",
     "D827 (E), R18-PAGEMERGE-3 (b): a bring-back refused for a live copy of its file says the server's words and links that document - never naming it by a title this page wears too",
+    # repair 19 (the lead's D836: the press begun before its words were painted is void, every press used up by its own
+    # click, the left-out words, the live copy's link, the translation sentence's room in the Tab order)
+    "D836 (A), R19-REC-1: a press that began before the page painted its last write of Code it's words is void - nothing sent, Code it names the date, D817 (E)'s words, the focus in the box: two presses queued behind one long task - a mouse's, a pen's, a touch's, a screen reader's - at local midnight in Etc/GMT+8 and Etc/GMT-13 and after a fill the page did not hear send nothing; the press after a painted frame sends, recorded as it was pressed",
+    "D836 (B), R19-REC-2: heard inputs and press beginnings kept in order and used up in order - two taps queued behind one long task keep true records (pointerup, touch each) on Code it, Don't code it, Read again and Bring it back, by their pointerIds and by their order alone",
+    "D836 (B), L20: an abandoned press's input never credits a later click - a touch turned into a scroll (pointercancel), a long press (contextmenu), a press with no click put away by a later click of another pointer, by the next press of its own pointer, by a key that makes no click and by a draw of the card - each later click recorded as it was made, judged by its own beginning",
+    "D836 (A), (B): the page hears what the rules need - its frames by requestAnimationFrame, a press that ends without a click (pointercancel, contextmenu), and a press's beginning before its input (pointerdown and keydown heard first)",
+    "R19-PAGEMERGE-1: a left-out file's words after Don't code it are true since Bring it back - never \"it will not be coded\"",
+    "R19-PAGEMERGE-2: a left-out file whose bytes stand as a live document again (date_read.copy) draws that document's link, \"Open that document\", in the card's place - never a Bring it back the server refuses 'duplicate' - for a reviewer and a viewer; none to an id that is not one",
+    "R19-PAGEMERGE-4: the translation sentence's room, fixed at the press, is reachable by the keyboard (in the Tab order, so the keys scroll it) and stays a status place a screen reader hears whole",
 )
 
 
@@ -355,9 +364,11 @@ class ScriptRuleTests(SimpleTestCase):
         self.assertIsNone(re.search(r'\son[a-z]+="|\sstyle="|\saction="|formaction|\starget="|javascript:|<script|<iframe'
                                     r'|<object|<embed|<link|<meta', script, re.IGNORECASE))
         # every address it draws: a document of this practice - each one made by docHref, from a UUID (the duplicate's
-        # link too, its address made by docHref from the answer's id: the lead's D827 (E), R18-PAGEMERGE-3 (b))
+        # link too, its address made by docHref from the answer's id: the lead's D827 (E), R18-PAGEMERGE-3 (b); and the live
+        # copy's on the left-out page, made by docHref from date_read.copy: D836 (C), R19-PAGEMERGE-2)
         self.assertEqual({found for found in re.findall(r'href="([^"$]*)', script) if found}, set())
-        self.assertEqual(re.findall(r'href="\$\{([^}]*)\}', script), ['escapeHtml(target)', 'href', 'escapeHtml(result.copy)'])  # (and controlKey's selector)
+        self.assertEqual(re.findall(r'href="\$\{([^}]*)\}', script), ['escapeHtml(target)', 'escapeHtml(copy)', 'href', 'escapeHtml(result.copy)'])  # (and controlKey's selector)
+        self.assertEqual(script.count('    const copy = docHref(read?.copy);'), 1)
         self.assertEqual(script.count("const docHref = id => (UUID.test(text(id)) ? `#doc/${encodeURIComponent(id)}` : '');"), 1)
         self.assertEqual(len(re.findall(r'const target = docHref\(', script)), 2)
         self.assertEqual(script.count("copy: item.reason === 'duplicate' ? docHref(item.document) : ''"), 1)

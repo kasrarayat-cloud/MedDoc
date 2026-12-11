@@ -2552,7 +2552,8 @@ test('D630 (R7-MONEY-1, moved): a reading the person stopped is filled in with n
 
 test('D630: the card\'s acts send its one document - its date, Don\'t code it, Read again - every control of it out of use until the answer, said whole in the card; a document that moved on is read again by the page', async () => {
   for (const [kind, item, outcome, words] of [['code', { service_date: '2026-09-12', chosen: 'suggested' }, 'started', 'Confirmed: coding has started.'],
-    ['skip', { leave_out: true }, 'left_out', 'Left out: it will not be coded.'], ['again', { read_again: true }, 'reading', 'Its date is being read again.']]) {
+    // (restated for the lead's D836 (C), R19-PAGEMERGE-1: the left-out words true since Bring it back)
+    ['skip', { leave_out: true }, 'left_out', 'Left out: it is not coded.'], ['again', { read_again: true }, 'reading', 'Its date is being read again.']]) {
     const gate = later();
     const view = cardView(async () => { await gate.promise; return { status: 200, body: { results: [{ id: ID(60), outcome }] } }; });
     const card = view.card();
@@ -5611,4 +5612,403 @@ test('D827 (E), R18-PAGEMERGE-3 (b): a bring-back refused for a live copy of its
     await settle();
     assert.equal(h.q('#needStatus').querySelector('a[href]'), null, 'a link drawn to no document');
   });
+});
+
+// --- repair 19: the lead's D836 (REFUTE-19 on 6990bbca4) ----------------------------------------------------------------
+// (measured first in real Chromium 147, REPAIR-19.md section 0: two presses queued behind one long task are dispatched
+// after it with no frame painted between them - a mouse's or a screen reader's second press begins after the first
+// press's click wrote Code it's words and before any frame has shown them; a touch's second tap begins before the first
+// tap's click at all; and every click carries its own press's pointerId - a mouse's and a screen reader's 1, each touch
+// contact its own, keys and scripts -1)
+
+// a card on a page of its own, its clock the test's (``now.ms``), its frames run by the test (D836 (A)): ``paint()`` is a
+// frame painted - its requestAnimationFrame callbacks, then the tasks they queued (a timer of 0 ms); a timer of any
+// other length is never run
+function paintedView(answers, now, doc = cardDoc()) {
+  const reg = registry(answers);
+  reg.part = () => {};
+  reg.refresh = async () => {};
+  const page = live.page();
+  const frames = [];
+  const tasks = [];
+  const made = bulk.createBulk({ registry: reg, location: { hash: `#doc/${doc.id}` }, random: RANDOM, Form: FakeForm,
+    setTimer: (fn, ms) => { if (ms === 0) tasks.push(fn); return 1; }, clearTimer: () => {}, screen: page.screen,
+    clock: () => now.ms, frame: fn => { frames.push(fn); return frames.length; } });
+  made.start(null);
+  page.slot.innerHTML = made.cardPart(doc);
+  const paint = () => { for (const fn of frames.splice(0)) fn(); for (const fn of tasks.splice(0)) fn(); };
+  return { reg, doc: page, page: made, paint, frames, tasks, card: () => page.slot.querySelector('[data-date-card]') };
+}
+// a press's events as Chromium dispatches them, each with its pointerId (``id``; undefined: none given, as a browser
+// whose click is no PointerEvent)
+const downOf = (made, el, how, id) => made.onDown({ type: 'pointerdown', target: el, pointerType: how, pointerId: id, button: 0, clientX: 40, clientY: 40 });
+const upOf = (made, el, how, id) => made.onInput({ type: 'pointerup', target: el, pointerType: how, pointerId: id, repeat: false });
+const mouseDownOf = (made, el, detail = 1) => made.onMouseDown?.({ type: 'mousedown', target: el, detail, clientX: 40, clientY: 40 });
+const clickOf = (made, el, how, id, detail = 1) => made.onClick({ target: el, detail, pointerType: how, pointerId: id });
+// two presses of ``el`` queued behind one long task, dispatched after it as Chromium does (REPAIR-19.md section 0): a
+// mouse's or a pen's press whole, then the next; a touch's pointerdown and pointerup, the next tap's, then each tap's
+// mousedown and click; a screen reader's activation - the focus moved to the control, its pointer events, its mousedown
+// of detail 0, its click - twice
+const STALLED = {
+  mouse: (made, el, ids = [1, 1]) => { for (const id of ids) { downOf(made, el, 'mouse', id); mouseDownOf(made, el); upOf(made, el, 'mouse', id); clickOf(made, el, 'mouse', id); } },
+  pen: (made, el, ids = [2, 2]) => { for (const id of ids) { downOf(made, el, 'pen', id); mouseDownOf(made, el); upOf(made, el, 'pen', id); clickOf(made, el, 'pen', id); } },
+  touch: (made, el, ids = [2, 3]) => {
+    for (const id of ids) { downOf(made, el, 'touch', id); upOf(made, el, 'touch', id); }
+    for (const id of ids) { mouseDownOf(made, el); clickOf(made, el, 'touch', id); }
+  },
+  'screen reader': (made, el, ids = [1, 1]) => {
+    for (const id of ids) { made.onFocusIn?.({ type: 'focusin', target: el }); downOf(made, el, 'mouse', id); mouseDownOf(made, el, 0); upOf(made, el, 'mouse', id); clickOf(made, el, 'mouse', id); }
+  },
+};
+// ... and one press of that kind, made after a frame was painted
+const ONCE = {
+  mouse: (made, el) => STALLED.mouse(made, el, [1]),
+  pen: (made, el) => STALLED.pen(made, el, [2]),
+  touch: (made, el) => STALLED.touch(made, el, [9]),
+  'screen reader': (made, el) => STALLED['screen reader'](made, el, [1]),
+};
+const RECORDED = { mouse: ['pointerup', 'mouse'], pen: ['pointerup', 'pen'], touch: ['pointerup', 'touch'], 'screen reader': ['click', ''] };
+
+test('D836 (A), R19-REC-1: a press that began before the page painted its last write of Code it\'s words is void - nothing sent, Code it names the date, D817 (E)\'s words, the focus in the box: two presses queued behind one long task - a mouse\'s, a pen\'s, a touch\'s, a screen reader\'s - at local midnight in Etc/GMT+8 and Etc/GMT-13 and after a fill the page did not hear send nothing; the press after a painted frame sends, recorded as it was pressed', async t => {
+  for (const zone of ['Etc/GMT+8', 'Etc/GMT-13']) {
+    for (const way of Object.keys(STALLED)) {
+      await t.test(`${zone}: ${way} twice in one long task`, async () => {
+        const saved = process.env.TZ;
+        process.env.TZ = zone;
+        try {
+          const now = { ms: new Date(2026, 11, 8, 23, 59, 40).getTime() };  // 23:59:40 there, Dec 8
+          const view = paintedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+          const box = view.card().querySelector('#needDate');
+          const code = view.card().querySelector('#needCode');
+          box.value = '12/09/2026';  // the person's tomorrow: Code it names no date
+          view.page.onChange({ target: box });
+          view.paint();
+          view.doc.active = box;
+          now.ms += 26000;  // local midnight passed, the box focused
+          STALLED[way](view.page, code);  // both presses made while Code it named no date; heard after the long task
+          await pause();
+          assert.deepEqual(dateSends(view.reg), [], `${way}: a date was sent that Code it did not name when it was pressed`);
+          assert.equal(codeLabel(view.card()), 'Code it for Dec 9, 2026');
+          assert.equal(view.card().querySelector('#needStatus').text, staleWords('Dec 9, 2026'));
+          assert.ok(view.doc.active === box, 'the focus was not put in the box');
+          view.paint();  // a frame painted: Code it's words shown
+          ONCE[way](view.page, code);
+          await pause();
+          const [sent] = dateSends(view.reg);
+          assert.deepEqual([sent?.service_date, sent?.press.text, sent?.press.entered === sent?.press.drawn],
+            ['2026-12-09', 'Code it for Dec 9, 2026', true], `${way}: the press after a painted frame did not send the date named`);
+          assert.deepEqual(recordOf(sent), RECORDED[way], `${way}: recorded as another press`);
+        } finally {
+          if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+        }
+      });
+    }
+  }
+  for (const way of ['mouse', 'screen reader']) {
+    await t.test(`a fill the page did not hear, at noon: ${way} twice in one long task`, async () => {
+      const now = { ms: new Date(2026, 11, 8, 12, 0, 0).getTime() };
+      const view = paintedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+      const box = view.card().querySelector('#needDate');
+      const code = view.card().querySelector('#needCode');
+      box.value = OWN_TYPED;  // no input event: Code it names nothing
+      view.doc.active = box;
+      STALLED[way](view.page, code);
+      await pause();
+      assert.deepEqual(dateSends(view.reg), [], `${way}: the silent fill's date was sent though Code it never named it`);
+      assert.equal(view.card().querySelector('#needStatus').text, staleWords('Nov 14, 2026'));
+      view.paint();
+      ONCE[way](view.page, code);
+      await pause();
+      assert.deepEqual(dateSends(view.reg).map(item => [item.service_date, item.chosen]), [[TYPED, 'typed']]);
+    });
+  }
+  // the designed controls, kept
+  const controls = {
+    'one press in the long task: D817 (E) alone': async (view, code) => {
+      STALLED.mouse(view.page, code, [1]);
+      await pause();
+      assert.deepEqual(dateSends(view.reg), []);
+      assert.equal(view.card().querySelector('#needStatus').text, staleWords('Dec 9, 2026'));
+    },
+    'no long task, 700 ms apart (a frame painted between): sent': async (view, code) => {
+      STALLED.mouse(view.page, code, [1]);
+      await pause();
+      view.paint();
+      STALLED.mouse(view.page, code, [1]);
+      await pause();
+      assert.deepEqual(dateSends(view.reg).map(item => item.service_date), ['2026-12-09']);
+    },
+    'Enter twice in the long task: the second lands in the box - nothing sent': async (view, code, box) => {
+      view.doc.active = code;
+      view.page.onDown({ type: 'keydown', key: 'Enter', target: code });
+      view.page.onInput({ type: 'keydown', key: 'Enter', target: code, repeat: false });
+      view.page.onClick({ target: code, detail: 0, pointerType: '', pointerId: -1 });
+      await pause();
+      assert.ok(view.doc.active === box, 'control: D817 (E) puts the focus in the box');
+      view.page.onDown({ type: 'keydown', key: 'Enter', target: box });  // Enter in the box: no click
+      view.page.onInput({ type: 'keydown', key: 'Enter', target: box, repeat: false });
+      await pause();
+      assert.deepEqual(dateSends(view.reg), []);
+    },
+    'a double click (its second click detail 2): nothing sent': async (view, code) => {
+      downOf(view.page, code, 'mouse', 1); mouseDownOf(view.page, code); upOf(view.page, code, 'mouse', 1); clickOf(view.page, code, 'mouse', 1);
+      downOf(view.page, code, 'mouse', 1); mouseDownOf(view.page, code, 2); upOf(view.page, code, 'mouse', 1); clickOf(view.page, code, 'mouse', 1, 2);
+      await pause();
+      assert.deepEqual(dateSends(view.reg), []);
+    },
+  };
+  for (const [what, run] of Object.entries(controls)) {
+    await t.test(`control: ${what}`, async () => {
+      const saved = process.env.TZ;
+      process.env.TZ = 'Etc/GMT+8';
+      try {
+        const now = { ms: new Date(2026, 11, 8, 23, 59, 40).getTime() };
+        const view = paintedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), now);
+        const box = view.card().querySelector('#needDate');
+        box.value = '12/09/2026';
+        view.page.onChange({ target: box });
+        view.paint();
+        view.doc.active = box;
+        now.ms += 26000;
+        await run(view, view.card().querySelector('#needCode'), box);
+      } finally {
+        if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+      }
+    });
+  }
+  await t.test('each write marks the words unpainted until a frame and its task: a write while a frame is due waits for its own', async () => {
+    const view = paintedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), { ms: Date.now() });
+    const box = view.card().querySelector('#needDate');
+    const code = view.card().querySelector('#needCode');
+    box.value = OWN_TYPED;
+    view.page.onChange({ target: box });  // a write: Code it names Nov 14
+    view.paint();
+    box.value = '11/13/2026';
+    view.page.onChange({ target: box });  // a second write: Code it names Nov 13 - not yet painted
+    for (const fn of view.frames.splice(0)) fn();  // the frame begun, its task not yet run: not painted
+    STALLED.mouse(view.page, code, [1]);
+    await pause();
+    assert.deepEqual(dateSends(view.reg), [], 'a press that began before the frame\'s task ran was sent');
+    view.paint();
+    STALLED.mouse(view.page, code, [1]);
+    await pause();
+    assert.deepEqual(dateSends(view.reg).map(item => item.service_date), ['2026-11-13']);
+  });
+});
+
+test('D836 (B), R19-REC-2: heard inputs and press beginnings kept in order and used up in order - two taps queued behind one long task keep true records (pointerup, touch each) on Code it, Don\'t code it, Read again and Bring it back, by their pointerIds and by their order alone', async t => {
+  const acts = [
+    ['Code it', served(A, { read: D813_READ }), 'needCode', '#needDate', { id: A, outcome: 'started' }, item => item.service_date === TYPED],
+    ['Don\'t code it', served(A, { read: D813_READ }), 'needSkip', '#needDate', { id: A, outcome: 'left_out' }, item => item.leave_out],
+    ['Read again', served(A, { read: { ...D813_READ, again: true } }), 'needAgain', '#needDate', { id: A, outcome: 'reading' }, item => item.read_again],
+    ['Bring it back', leftDoc(), 'needBack', '#needBackTitle', { id: A, outcome: 'brought_back' }, item => item.bring_back],
+  ];
+  for (const [name, doc, id, first, answer, is] of acts) {
+    for (const ids of [[2, 3], [undefined, undefined]]) {
+      await t.test(`${name}: a tap on the card, then a tap on it, queued (${ids[0] ? 'pointerIds' : 'no pointerIds'})`, async st => {
+        await withCardPage(st, doc, async h => {
+          if (id === 'needCode') { h.focusBox(); h.key(OWN_TYPED); }
+          const one = h.q(first);
+          const two = h.q(`#${id}`);
+          h.dates.push(answer);
+          // tap 1 (on what stood first: the box, or the card's heading) and tap 2, behind one long task
+          downOf(h.made, one, 'touch', ids[0]); upOf(h.made, one, 'touch', ids[0]);
+          downOf(h.made, two, 'touch', ids[1]); upOf(h.made, two, 'touch', ids[1]);
+          mouseDownOf(h.made, one); clickOf(h.made, one, ids[0] ? 'touch' : undefined, ids[0]);
+          mouseDownOf(h.made, two); clickOf(h.made, two, ids[1] ? 'touch' : undefined, ids[1]);
+          await settle(); await settle(); await settle();
+          const [item] = h.sent().at(-1) || [];
+          assert.ok(item && is(item), `${name}: not sent`);
+          assert.deepEqual(recordOf(item), ['pointerup', 'touch'], `${name}: a finger's press recorded as another's`);
+        });
+      });
+    }
+  }
+  await t.test('Code it: two taps on it queued - the first sends, its own record; the second meets it out of use', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      h.focusBox(); h.key(OWN_TYPED);
+      h.dates.push({ id: A, outcome: 'started' });
+      STALLED.touch(h.made, h.q('#needCode'), [4, 5]);
+      await settle(); await settle(); await settle();
+      assert.equal(h.sent().length, 1, 'a second send');
+      assert.deepEqual(recordOf(h.sent()[0][0]), ['pointerup', 'touch']);
+    });
+  });
+  await t.test('a mouse\'s two presses and a screen reader\'s two activations in one long task keep theirs', async st => {
+    for (const way of ['mouse', 'screen reader']) {
+      await withCardPage(st, served(A, { read: D813_READ }), async h => {
+        h.dates.push({ id: A, outcome: 'left_out' });
+        STALLED[way](h.made, h.q('#needSkip'));
+        await settle(); await settle(); await settle();
+        assert.deepEqual(recordOf(h.sent()[0][0]), RECORDED[way], `${way}: recorded as another press`);
+      });
+    }
+  });
+});
+
+test('D836 (B), L20: an abandoned press\'s input never credits a later click - a touch turned into a scroll (pointercancel), a long press (contextmenu), a press with no click put away by a later click of another pointer, by the next press of its own pointer, by a key that makes no click and by a draw of the card - each later click recorded as it was made, judged by its own beginning', async t => {
+  const typed = h => { h.focusBox(); h.key(OWN_TYPED); };
+  const retyped = h => { h.focusBox(); h.key('11/13/2026'); };  // a write of Code it's words since the abandoned press began
+  const SCRIPT = h => h.made.onClick({ target: h.q('#needCode'), detail: 0, pointerType: '', pointerId: -1 });
+  const sent = h => { const [item] = h.sent().at(-1) || []; return [item?.service_date, ...recordOf(item)]; };
+  await t.test('a touch turned into a scroll, then a script\'s click: sent as a click, never void for the abandoned press', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      typed(h);
+      downOf(h.made, h.q('#needCode'), 'touch', 4);
+      h.made.onCancel?.({ type: 'pointercancel', pointerId: 4, pointerType: 'touch', target: h.q('#needCode') });
+      retyped(h);
+      h.dates.push({ id: A, outcome: 'started' });
+      SCRIPT(h);
+      await settle(); await settle(); await settle();
+      assert.deepEqual(sent(h), ['2026-11-13', 'click', ''], 'the abandoned press decided the later click');
+    });
+  });
+  await t.test('a touch turned into a scroll, then a mouse press (no pointerIds): the mouse\'s own beginning and record', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      typed(h);
+      const code = h.q('#needCode');
+      downOf(h.made, code, 'touch', undefined);
+      h.made.onCancel?.({ type: 'pointercancel', pointerType: 'touch', target: code });
+      retyped(h);
+      h.dates.push({ id: A, outcome: 'started' });
+      downOf(h.made, code, 'mouse', undefined); mouseDownOf(h.made, code); upOf(h.made, code, 'mouse', undefined);
+      clickOf(h.made, code, undefined, undefined);
+      await settle(); await settle(); await settle();
+      assert.deepEqual(sent(h), ['2026-11-13', 'pointerup', 'mouse'], 'the scrolled touch\'s beginning or input decided the mouse\'s press');
+    });
+  });
+  await t.test('a touch with no click put away by a later tap\'s click: a screen reader\'s activation after it, the focus moved first and no mousedown heard, is recorded as one', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      const skip = h.q('#needSkip');
+      downOf(h.made, skip, 'touch', 7); upOf(h.made, skip, 'touch', 7);  // no click came of it
+      STALLED.touch(h.made, h.q('#needDate'), [8]);  // a tap on the box: its click ends the taps before it
+      h.dates.push({ id: A, outcome: 'left_out' });
+      await assistivePress(h.made, skip, { mousedown: false, after: settle });
+      await settle(); await settle();
+      const [item] = h.sent().at(-1) || [];
+      assert.ok(item?.leave_out, 'not sent');
+      assert.deepEqual(recordOf(item), ['click', ''], 'the abandoned tap stood as the press begun before the focus moved');
+    });
+  });
+  for (const ids of [[6, 1], [undefined, undefined]]) {
+    await t.test(`a long press (contextmenu: its pointerup, no click), then a mouse press: the mouse's own record (${ids[0] ? 'pointerIds' : 'no pointerIds'})`, async st => {
+      await withCardPage(st, served(A, { read: D813_READ }), async h => {
+        typed(h);
+        const code = h.q('#needCode');
+        downOf(h.made, code, 'touch', ids[0]);
+        h.made.onCancel?.({ type: 'contextmenu', pointerId: ids[0], pointerType: 'touch', target: code });
+        upOf(h.made, code, 'touch', ids[0]);
+        h.dates.push({ id: A, outcome: 'started' });
+        downOf(h.made, code, 'mouse', ids[1]); mouseDownOf(h.made, code); upOf(h.made, code, 'mouse', ids[1]);
+        clickOf(h.made, code, ids[1] ? 'mouse' : undefined, ids[1]);
+        await settle(); await settle(); await settle();
+        assert.deepEqual(sent(h), [TYPED, 'pointerup', 'mouse'], 'the long press\'s input credited the mouse\'s click');
+      });
+    });
+  }
+  await t.test('a touch whose pointerup came and no click, then a tap of another pointer: that tap\'s own record and beginning', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      typed(h);
+      const code = h.q('#needCode');
+      downOf(h.made, code, 'touch', 7); upOf(h.made, code, 'touch', 7);  // no click came of it
+      retyped(h);
+      h.dates.push({ id: A, outcome: 'started' });
+      STALLED.touch(h.made, code, [8]);
+      await settle(); await settle(); await settle();
+      assert.deepEqual(sent(h), ['2026-11-13', 'pointerup', 'touch'], 'the abandoned press\'s input or beginning decided the later tap');
+    });
+  });
+  await t.test('a mouse press with no click, then the next press of the mouse: its own beginning', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      typed(h);
+      const code = h.q('#needCode');
+      downOf(h.made, code, 'mouse', 1); mouseDownOf(h.made, code); upOf(h.made, code, 'mouse', 1);  // no click came of it
+      retyped(h);
+      h.dates.push({ id: A, outcome: 'started' });
+      STALLED.mouse(h.made, code, [1]);
+      await settle(); await settle(); await settle();
+      assert.deepEqual(sent(h), ['2026-11-13', 'pointerup', 'mouse'], 'the abandoned press\'s beginning decided the next one');
+    });
+  });
+  const pen = (h, code) => { downOf(h.made, code, 'pen', undefined); upOf(h.made, code, 'pen', undefined); };  // no click came of it
+  const tap = (h, code) => { downOf(h.made, code, 'touch', undefined); upOf(h.made, code, 'touch', undefined); mouseDownOf(h.made, code); clickOf(h.made, code, undefined, undefined); };
+  await t.test('a key that makes no click puts it away (no pointerIds): a tap after it keeps its own record', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      typed(h);
+      pen(h, h.q('#needCode'));
+      h.made.onDown({ type: 'keydown', key: 'Tab', target: h.q('#needCode') });
+      h.made.onInput({ type: 'keydown', key: 'Tab', target: h.q('#needCode'), repeat: false });
+      h.dates.push({ id: A, outcome: 'started' });
+      tap(h, h.q('#needCode'));
+      await settle(); await settle(); await settle();
+      assert.deepEqual(sent(h), [TYPED, 'pointerup', 'touch'], 'the abandoned press\'s input credited the later tap');
+    });
+  });
+  await t.test('a draw of the card puts it away (no pointerIds): on the card drawn anew, a tap keeps its own record', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      pen(h, h.q('#needCode'));
+      await h.route('#documents');
+      await h.route(`#doc/${A}`);
+      typed(h);
+      h.dates.push({ id: A, outcome: 'started' });
+      tap(h, h.q('#needCode'));
+      await settle(); await settle(); await settle();
+      assert.deepEqual(sent(h), [TYPED, 'pointerup', 'touch'], 'the abandoned press decided a click on the card drawn anew');
+    });
+  });
+});
+
+test('D836 (A), (B): the page hears what the rules need - its frames by requestAnimationFrame, a press that ends without a click (pointercancel, contextmenu), and a press\'s beginning before its input (pointerdown and keydown heard first)', () => {
+  const source = fs.readFileSync(require('node:path').join(__dirname, '..', '..', 'studio', 'static', 'studio', 'bulk.js'), 'utf8');
+  assert.match(source, /frame: fn => window\.requestAnimationFrame\(fn\)/, 'the page is given no frames');
+  assert.match(source, /'pointercancel'/, 'a touch turned into a scroll is not heard');
+  assert.match(source, /'contextmenu'/, 'a long press is not heard');
+  const begins = source.indexOf("for (const type of ['pointerdown', 'keydown']) page.addEventListener(type, onDown, true);");
+  const inputs = source.indexOf("for (const type of ['pointerup', 'keydown', 'keyup']) page.addEventListener(type, onInput, true);");
+  assert.ok(begins > 0 && inputs > begins, 'a key\'s input is heard before its press began');
+});
+
+test('R19-PAGEMERGE-1: a left-out file\'s words after Don\'t code it are true since Bring it back - never "it will not be coded"', () => {
+  assert.equal(bulk.RESULT_WORDS.left_out, 'Left out: it is not coded.');
+  assert.doesNotMatch(bulk.RESULT_WORDS.left_out, /will not/);
+});
+
+test('R19-PAGEMERGE-2: a left-out file whose bytes stand as a live document again (date_read.copy) draws that document\'s link, "Open that document", in the card\'s place - never a Bring it back the server refuses \'duplicate\' - for a reviewer and a viewer; none to an id that is not one', async t => {
+  for (const [who, rest] of [['a reviewer', {}], ['a viewer', { permissions: { can_review: false } }]]) {
+    await t.test(who, async st => {
+      await withCardPage(st, leftDoc({ copy: ID(90) }, rest), async h => {
+        assert.equal(h.q('#needBack'), null, 'Bring it back drawn while a live copy stands');
+        const link = h.q('[data-date-card] a[href]');
+        assert.ok(link, 'no link to the live document');
+        assert.deepEqual([link.getAttribute('href'), link.text], [`#doc/${ID(90)}`, 'Open that document']);
+        assert.match(h.card().text, /among this practice's documents again, as another document/);
+      });
+    });
+  }
+  await t.test('a copy that is not an id: no link, Bring it back as before (a reviewer)', async st => {
+    await withCardPage(st, leftDoc({ copy: 'not-an-id' }), async h => {
+      assert.equal(h.q('[data-date-card] a[href]'), null);
+      assert.ok(h.q('#needBack'));
+    });
+  });
+  await t.test('control: no copy - Bring it back (a reviewer); none for a viewer', async st => {
+    await withCardPage(st, leftDoc({ copy: null }), async h => assert.ok(h.q('#needBack')));
+    await withCardPage(st, leftDoc({ copy: null }, { permissions: { can_review: false } }), async h => assert.equal(h.card(), null));
+  });
+});
+
+test('R19-PAGEMERGE-4: the translation sentence\'s room, fixed at the press, is reachable by the keyboard (in the Tab order, so the keys scroll it) and stays a status place a screen reader hears whole', async () => {
+  const view = clockedView(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }), { ms: Date.now() });
+  const box = view.card().querySelector('#needDate');
+  box.value = OWN_TYPED;
+  view.page.onChange({ target: box });
+  const code = view.card().querySelector('#needCode');
+  code.textContent = 'Codifíquelo para el 14 de noviembre de 2026';  // a translator that ignores translate="no"
+  await pointerPress(view.page, code);
+  const status = view.card().querySelector('#needStatus');
+  assert.equal(status.text, LOST_WORDS);
+  assert.deepEqual([status.getAttribute('data-lost'), status.getAttribute('tabindex'), status.getAttribute('role')], ['', '0', 'status'],
+    'the room\'s words are not reachable by the keyboard, or not a status place');
+  const css = fs.readFileSync(require('node:path').join(__dirname, '..', '..', 'studio', 'static', 'studio', 'bulk.css'), 'utf8');
+  assert.match(css, /\.bulk-card-status\[data-lost\]\s*\{[^}]*overflow-y:\s*auto/, 'control: the room is fixed, its words scroll within it');
 });

@@ -176,6 +176,10 @@
   // the left-out document's own page, in the card's place: Bring it back (the lead's D820 Q2)
   const BACK_TITLE = 'Left out';
   const BACK_TEXT = 'Bring it back to give its date of service. Nothing is coded until a date is given.';
+  // ... and, while its file stands as another live document of the practice's (a bring-back is refused 'duplicate'), that
+  // document's link in its place (the lead's D836 (C), R19-PAGEMERGE-2)
+  const COPY_TEXT = 'It is among this practice\'s documents again, as another document.';
+  const COPY_LINK = 'Open that document';
   const dateSetText = day => `Date set to ${day}.`;
   const dateChangedText = (from, to) => `Date changed from ${from} to ${to}.`;
   // Each act's own words (D621's sixth principle) for nothing done, the server not reached, its refusal, no answer in
@@ -689,7 +693,9 @@
 
   // what became of a file at the person's Stop or at a card's act, a sentence each: the server's ``stopping`` in the
   // document page's own words (REFUTE-5's R5-READS-1)
-  const RESULT_WORDS = { started: 'Confirmed: coding has started.', left_out: 'Left out: it will not be coded.',
+  // (left out: true since Bring it back, in every state - the lead's D836 (C), R19-PAGEMERGE-1: 'it will not be coded'
+  // was said of a file a person may bring back and code)
+  const RESULT_WORDS = { started: 'Confirmed: coding has started.', left_out: 'Left out: it is not coded.',
     reading: 'Its date is being read again.', stopped: 'Stopped.', brought_back: 'Brought back: it waits for its date of service.',
     stopping: 'Stopping. A step that is already running finishes; nothing after it starts.' };
 
@@ -810,16 +816,21 @@
 
   // A left-out document's Bring it back (the lead's D820 Q2 (1)), on its own page in the card's place, for a person who
   // reviews in its open practice: drawn BELOW the room the page keeps (its kind among those the room keeps away from where
-  // another kind stood - BRK-7), its status place and news as the card's; never a list's. ``memo``: as the card's
+  // another kind stood - BRK-7), its status place and news as the card's; never a list's. ``memo``: as the card's. While
+  // its file stands as another live document of the practice's (date_read.copy), that document's link instead - for any
+  // reader: a viewer is told of it too, and a Bring it back would be refused 'duplicate' (the lead's D836 (C),
+  // R19-PAGEMERGE-2)
   function backMarkup(doc, memo = {}) {
     const read = isObject(doc?.date_read) ? doc.date_read : null;
-    if (!read || !UUID.test(text(doc?.id)) || doc.state !== 'left_out' || doc.permissions?.can_review !== true || read.reason === 'closed') return '';
+    const copy = docHref(read?.copy);
+    if (!read || !UUID.test(text(doc?.id)) || doc.state !== 'left_out' || (!copy && doc.permissions?.can_review !== true) || read.reason === 'closed') return '';
     const keep = Number.isInteger(memo.keep) ? ` data-keep="date-card-${escapeHtml(doc.id)}-${memo.keep}"` : '';
     const draw = Number.isInteger(memo.draw) ? ` data-draw="${memo.draw}"` : '';
     const said = text(memo.status) ? ' data-land' : '';
     return `<section class="bulk-card" aria-labelledby="needBackTitle" data-date-card="${escapeHtml(doc.id)}"${keep}${draw}><h2 id="needBackTitle" tabindex="-1"${said ? '' : ' data-land'}>${escapeHtml(BACK_TITLE)}</h2>`
-      + `<p>${escapeHtml(BACK_TEXT)}</p><div class="bulk-room" data-room="${escapeHtml(doc.id)}" aria-hidden="true"></div>`
-      + `<div class="bulk-actions"><button type="button" class="button secondary" id="needBack" data-card="back"${memo.busy ? ' disabled' : ''}>Bring it back</button></div>`
+      + `<p>${escapeHtml(copy ? COPY_TEXT : BACK_TEXT)}</p><div class="bulk-room" data-room="${escapeHtml(doc.id)}" aria-hidden="true"></div>`
+      + `<div class="bulk-actions">${copy ? `<a href="${escapeHtml(copy)}" id="needCopy">${escapeHtml(COPY_LINK)}</a>`
+        : `<button type="button" class="button secondary" id="needBack" data-card="back"${memo.busy ? ' disabled' : ''}>Bring it back</button>`}</div>`
       + `<p class="bulk-card-status" id="needStatus" role="status" tabindex="-1"${memo.busy ? ' data-wait' : ''}${said}>${escapeHtml(text(memo.status))}</p>`
       + `<p class="bulk-card-news" id="needNews" role="status">${escapeHtml(text(memo.news))}</p></section>`;
   }
@@ -871,21 +882,22 @@
   // ``store``: this tab's session storage behind {get, set, remove}, each of a key (browser wiring; none in a test that
   // gives none);
   // ``wait`` and ``clock``: a pause of n ms and the time in ms, which pace the uploads (none given: no pacing);
-  // ``screen``: the page itself - the focused control, and the page's main region (none in a test: no focus is moved)
-  function createBulk({ registry, location: address, random, setTimer, clearTimer, Form, store, wait, clock, screen } = {}) {
+  // ``screen``: the page itself - the focused control, and the page's main region (none in a test: no focus is moved);
+  // ``frame``: the browser's requestAnimationFrame (none in a test that gives none: a write is taken as painted at once)
+  function createBulk({ registry, location: address, random, setTimer, clearTimer, Form, store, wait, clock, screen, frame } = {}) {
     const state = { registry: isRegistry(registry) ? registry : null, ui: freshUi(), slot: null, timer: null,
       reads: 0, registered: false, lastPost: null, drawn: new Map(), lost: null, dropped: false, going: new Map(),
       // ``act``: the person's act being sent, one at a time, and ``off`` the controls it put out of use (D621's fifth
       // principle); ``cards``: each document card's memory, by its document, ``keeps`` the marks given them
       act: null, off: [], cards: new Map(), keeps: 0,
       // D813: each drawing of a card numbered (draws), the room kept on a document's page (rooms: its height and the shape
-      // it was grown for), the input heard before the next click (input); D817 (A): what stood when a route to a document
-      // began (routeStood)
-      draws: 0, rooms: new Map(), input: null, routeStood: null,
-      // D820 (2): how many times the page wrote Code it's words (wrote), and where the press being made began (down: its
-      // pointerdown or key, and wrote then); D822: the point the last pointer press was made at (point); D827 (B): the
-      // control the focus moved to with no press of its own begun (bare)
-      wrote: 0, down: null, point: null, bare: null };
+      // it was grown for); D817 (A): what stood when a route to a document began (routeStood)
+      draws: 0, rooms: new Map(), routeStood: null,
+      // D820 (2): how many times the page wrote Code it's words (wrote) - and the lead's D836 (A): how many of those writes
+      // a painted frame has shown (painted); D836 (B): every press heard and not yet used up by its click, in the order
+      // they began (presses: onDown); D822: the point the last pointer press was made at (point); D827 (B): the control
+      // the focus moved to with no press of its own begun (bare)
+      wrote: 0, painted: 0, presses: [], point: null, bare: null };
     const ui = () => state.ui;
     const shown = () => Boolean(state.slot) && state.slot.isConnected !== false && address?.hash === VIEW_HASH;
     const session = () => {
@@ -1506,8 +1518,9 @@
       // where, or within a finger's reach of where, a control of another kind stood
       const route = state.routeStood;
       state.routeStood = null;
-      // ... after a ROUTE, the one control the route was pressed on alone - its point, within REACH (the lead's D822: never
-      // every control of the list that stood, which drew the card's controls below the screen's foot)
+      // ... after a ROUTE, the one control the route was pressed on alone - its point with KEPT px around it, every control
+      // that fills or sends kept REACH px from that box (the lead's D822, D827 (D): never every control of the list that
+      // stood, which drew the card's controls below the screen's foot)
       const stood = UUID.test(id) && isObject(doc?.date_read) ? route || standing() : null;
       const backable = doc?.state === 'left_out' && session()?.user?.actor_kind !== 'agent' && Boolean(backMarkup(doc));
       // a page-made draw: the card, the refusal said in its place, or its room on the page; else a visit begins (a route)
@@ -1578,6 +1591,7 @@
     // it anew where it (or what stood in its place) was shown - a page-made redraw - or a route drew it (D813 (4))
     function drew(memo, redrawn) {
       state.draws += 1;
+      state.presses = [];  // a press begun on an earlier drawing never ends on this one (D836 (B))
       // its box drawn empty (but while its act goes): nothing picked, filled or entered in it yet - no date a chip filled
       // there, nor when (D817 (B), (C): a drawing's own)
       return Object.assign(memo, { draw: state.draws, drawnAt: nowMs(), redrawn: redrawn === true, pick: null, fill: null, entered: null,
@@ -1635,39 +1649,87 @@
       state.rooms.set(id, { height, shape });
     }
 
-    // D813 (4): the input heard before the next click - a pointer's pointerup, Enter's keydown or Space's keyup - and the
-    // control it pressed, for the record a press of the card's acts sends; any other key puts it away (it caused no click
-    // of its own), and the next click uses it up whatever it presses (onClick: the lead's D817 (C))
+    // The lead's D836 (B), R19-REC-2: every press heard, in the order it began (state.presses) - its beginning (onDown: a
+    // pointerdown of the main button, or Enter's or Space's keydown on a button), its pointer (pointerId and kind), the
+    // writes of Code it's words the page had made then and whether a frame had shown the last of them (D820 (2), D836
+    // (A)), the focus moved first (D827 (B)), its mousedown's detail, and the input that ends it (a pointerup, Enter's
+    // keydown, Space's keyup: onInput) - each tied to its own press, never the last one heard: behind a long task Chromium
+    // dispatches two taps' pointer events before the first tap's click (measured, REPAIR-19.md). Each click takes the
+    // oldest press of its own pointer (takePress) - so an abandoned press's input never counts for a later click: a press
+    // whose own end makes no click (pointercancel - a touch turned into a scroll -, contextmenu - a long press) is put
+    // away by it (onCancel), a pointer's earlier press by its next one, an older press of the kind by the click a later
+    // one makes, and every press by a key that makes no click or by a draw of the card (drew)
+    const KEYS = ['Enter', ' '];
+    const pressFor = (event, pointer) => event?.target?.closest?.('button') || (pointer ? event?.target : null) || null;
+    const idOf = event => (typeof event?.pointerId === 'number' ? event.pointerId : undefined);
+    const own = (press, id) => id === undefined || press.id === undefined || press.id === id;
     function onInput(event) {
-      if (event?.type === 'keydown' ? event.key !== 'Enter' : event?.type === 'keyup' && event.key !== ' ') {
-        if (event?.type === 'keydown' || event?.type === 'keyup') state.input = null;
-        return;
-      }
-      state.input = { type: text(event?.type), target: event?.target?.closest?.('button') || event?.target?.closest?.('input') || event?.target || null,
+      const type = event?.type;
+      if (type === 'keydown' && !(KEYS.includes(event.key) && pressFor(event, false))) { state.presses = []; return; }  // a key that makes no click
+      if (type === 'keydown' ? event.key !== 'Enter' : type === 'keyup' ? event.key !== ' ' : type !== 'pointerup') return;
+      const pointer = type === 'pointerup';
+      const input = { type: text(type), target: event?.target?.closest?.('button') || event?.target?.closest?.('input') || event?.target || null,
         pointer: text(event?.pointerType), repeat: event?.repeat === true };
+      const id = idOf(event);
+      // its own press, waiting for this input: a pointer's by its pointerId, else the oldest still able to make a click (an
+      // ended one - a long press's - when no other waits); Enter's the newest (its own keydown)
+      const list = state.presses.filter(press => press.pointer === pointer && !press.input && (pointer ? own(press, id)
+        : press.key === event.key && press.target === input.target));
+      const press = pointer ? list.find(each => id !== undefined && each.id === id) || list.find(each => !each.ended) || list[0] : list.at(-1);
+      if (press) press.input = input;
+      else state.presses.push({ begun: false, pointer, id, kind: pointer ? text(event?.pointerType) : '', key: pointer ? '' : event.key, input });
     }
 
-    // The lead's D820 (2): where a press begins - its pointerdown, or Enter's or Space's keydown - and how many writes of
-    // Code it's words the page had made then (any other key puts it away); D822: a pointer press's point, and the route
-    // its link or button names
+    // Where a press begins - its pointerdown, or Enter's or Space's keydown on a button (D820 (2)) - with how many writes
+    // of Code it's words the page had made then and whether a painted frame had shown the last of them (D836 (A)); D822:
+    // a pointer press's point, and the route its link or button names
     function onDown(event) {
       const key = event?.type === 'keydown';
-      const target = event?.target?.closest?.('button') || event?.target || null;
-      state.down = key && !['Enter', ' '].includes(event.key) ? null
-        : { target, wrote: state.wrote, pointer: !key, bare: !key && state.bare === target };
+      const target = pressFor(event, !key);
+      if (key && !(KEYS.includes(event.key) && target)) state.presses = [];  // a key that makes no click
+      else if (key || !(Number(event?.button) > 0)) {  // a pointer's main button (another makes no click: auxclick)
+        const id = key ? undefined : idOf(event);
+        if (id !== undefined) state.presses = state.presses.filter(press => !(press.pointer && press.id === id));  // its last never clicked
+        state.presses.push({ begun: true, pointer: !key, id, kind: key ? '' : text(event?.pointerType), key: key ? event.key : '', target,
+          wrote: state.wrote, unpainted: state.painted !== state.wrote, bare: !key && state.bare === target, input: null });
+      }
       state.bare = null;
       const named = key ? null : event?.target?.closest?.('a[href]') || event?.target?.closest?.('[data-open]');
       state.point = key ? null : { x: Number(event?.clientX) || 0, y: Number(event?.clientY) || 0, to: text(named?.getAttribute?.('href')),
         open: text(named?.getAttribute?.('data-open')) };
     }
+    // ... a press whose own end makes no click: a touch turned into a scroll (pointercancel), a long press (contextmenu) -
+    // kept as ended, so its pointerup (a long press's comes) ends with it, never counts for a click (with no pointerId: the
+    // newest pointer press with no input yet)
+    function onCancel(event) {
+      const id = idOf(event);
+      const live = state.presses.filter(press => press.pointer && !press.ended && (id === undefined ? !press.input : press.id === id));
+      const press = id === undefined ? live.at(-1) : live[0];
+      if (press) press.ended = true;
+    }
+    // ... and the press a click ends: the oldest of its own pointer (a click carries its pointerId: a mouse's 1, each touch
+    // contact its own, a screen reader's 1 - measured), of the kind its pointerType names (a key's or a script's: '',
+    // pointerId -1; none: by its detail); every older one of that kind is put away - it never became a click
+    function takePress(event) {
+      const named = ['mouse', 'pen', 'touch'].includes(event?.pointerType);
+      const pointer = named || (event?.pointerType !== '' && (Number(event?.detail) || 0) > 0);
+      const id = named ? idOf(event) : undefined;
+      const kind = press => press.pointer === pointer && (!named || !press.kind || press.kind === event.pointerType);
+      const at = state.presses.findIndex(press => kind(press) && !press.ended && own(press, id));
+      const press = at < 0 ? null : state.presses[at];
+      if (press) state.presses = state.presses.filter((each, n) => n > at || (n < at && !kind(each)));
+      return press;
+    }
 
     // The lead's D827 (B): the control the focus moved to while no pointer press of its own had begun (a screen reader's
     // activation moves it first, then fires its pointer events - measured, REPAIR-18.md), and a press's mousedown detail
     function onFocusIn(event) {
-      state.bare = state.down?.pointer ? null : event?.target?.closest?.('button') || null;
+      state.bare = state.presses.some(press => press.pointer && press.begun && !press.ended) ? null : event?.target?.closest?.('button') || null;
     }
     function onMouseDown(event) {
-      if (state.down?.pointer && state.down.target === (event?.target?.closest?.('button') || event?.target)) state.down.detail = Number(event.detail) || 0;
+      const target = event?.target?.closest?.('button') || event?.target;
+      const press = state.presses.find(each => each.pointer && each.begun && !each.ended && each.detail === undefined && each.target === target);
+      if (press) press.detail = Number(event.detail) || 0;
     }
 
     // The record of a press of the card's act (``button``: Code it, Don't code it, Read again - D813 (4), D817 (G)) on
@@ -1691,13 +1753,19 @@
 
     // Code it's words written only when they change - never replaced under a press with the same words (D817 (D)) - by
     // the page's own record of them (data-day, the date they name), never by what stands there: words a translator
-    // rewrote are never written over under a press (the lead's D820 (3)); each write counted (D820 (2))
+    // rewrote are never written over under a press (the lead's D820 (3)); each write counted (D820 (2)) and unpainted
+    // until a frame has been painted after it - the frame's requestAnimationFrame, then a task (the lead's D836 (A),
+    // R19-REC-1: behind a long task Chromium dispatches a queued press after the write and before any frame shows it -
+    // measured, REPAIR-19.md; a press beginning while they are unpainted is void, as one written under is)
     function label(code, day) {
       const named = dayText(day) ? day : '';
       if (!code || code.getAttribute('data-day') === named) return;
       code.setAttribute('data-day', named);
       code.textContent = codeText(dayText(named));
-      state.wrote += 1;
+      const at = (state.wrote += 1);
+      const shown = () => { if (state.painted < at) state.painted = at; };
+      if (typeof frame !== 'function') shown();
+      else frame(() => (typeof setTimer === 'function' ? setTimer(shown, 0) : shown()));
     }
 
     // The card's act (``kind``: 'code', 'skip', 'again'): one at a time, every control of the card out of use until the
@@ -1732,14 +1800,18 @@
         box?.focus?.({ preventScroll: true });
         return undefined;
       }
-      // D820 (2): Code it's words written between this press's pointerdown or key and its click (the box's change as the
-      // press took the focus: local midnight passed, a fill the page did not hear) - a press void
-      const voided = kind === 'code' && down?.target === code && down.wrote !== state.wrote;
+      // D820 (2): Code it's words written between this press's pointerdown or key and its click (D817 (E)'s relabel at an
+      // earlier click, a chip's fill, the person's input) - or, the lead's D836 (A), the press began before a painted frame
+      // had shown the last write (a press queued behind a long task: heard after the write, made before it) - a press void
+      const voided = kind === 'code' && down?.target === code && (down.wrote !== state.wrote || down.unpainted === true);
       if (kind === 'code' && !voided && text(code?.textContent) !== codeText(dayText(code?.getAttribute('data-day')))) {
         // D820 (3): Code it's words are not the page's own last-written words - something rewrote them, usually a page
         // translation: nothing sent, said so in a room of its own (bulk.css), its words never written over
         tell(LOST_TEXT);
         card.querySelector('#needStatus')?.setAttribute?.('data-lost', '');
+        // ... in the Tab order, so the keys reach and scroll its fixed room - a translator's longer words may outgrow it,
+        // the way on last (the lead's D836 (C), R19-PAGEMERGE-4); a status place, heard whole by a screen reader
+        card.querySelector('#needStatus')?.setAttribute?.('tabindex', '0');
         return undefined;
       }
       if (kind === 'code' && (voided || text(code?.textContent) !== codeText(dayText(date)) || memo.entered !== draw)) {
@@ -1777,7 +1849,7 @@
       tell(said);
       // D827 (E), R18-PAGEMERGE-3 (b): a bring-back refused for a live copy of its file links that document
       const told = result?.copy && now().querySelector('#needStatus');
-      if (told) told.innerHTML = `${escapeHtml(said)} <a href="${escapeHtml(result.copy)}">Open that document</a>`;
+      if (told) told.innerHTML = `${escapeHtml(said)} <a href="${escapeHtml(result.copy)}">${escapeHtml(COPY_LINK)}</a>`;
       if (result?.waits) for (const each of memos()) each.note = `${ACTS[kind].failed} ${NO_LONGER_WAITS}`;
       // (R12-CARD-2) a card drawn anew meanwhile is put in use with an empty box (D809 (1))
       const restBox = now().querySelector?.('#needDate');
@@ -1880,13 +1952,11 @@
     }
 
     function onClick(event) {
-      // the input heard before this click (D813 (4)): used up by it, whatever it presses - it counts for this click alone
-      // (the lead's D817 (C): an Enter refused on the page counted for a later click with no key)
-      const heard = state.input;
-      state.input = null;
-      // ... and where its press began (D820 (2)): used up by it, whatever it presses
-      const down = state.down;
-      state.down = null;
+      // the press this click ends - its input heard (D813 (4)) and where it began (D820 (2)) - used up by it, whatever it
+      // presses: it counts for this click alone (the lead's D817 (C), D836 (B): the oldest press of its own pointer)
+      const press = takePress(event);
+      const heard = press?.input || null;
+      const down = press?.begun ? press : null;
       if (onCard(event, heard, down)) return;
       if (!shown() || !state.slot.contains?.(event.target)) return;
       const button = event.target.closest?.('[data-bulk]');
@@ -1994,10 +2064,13 @@
         page.addEventListener('drop', onDrop);
         page.addEventListener('dragover', event => { if (event.target.closest?.('.bulk-drop')) event.preventDefault?.(); });
         page.addEventListener('focusout', onFocusOut);
+        // D820 (2), D822: where a press begins - heard before its input (D836 (B): a keydown's press, then its input)
+        for (const type of ['pointerdown', 'keydown']) page.addEventListener(type, onDown, true);
         // D813 (4): the input that presses a control, heard before its click
         for (const type of ['pointerup', 'keydown', 'keyup']) page.addEventListener(type, onInput, true);
-        // D820 (2), D822: where a press begins; D827 (B): the focus moved first, a mousedown's detail
-        for (const type of ['pointerdown', 'keydown']) page.addEventListener(type, onDown, true);
+        // D836 (B): a press whose own end makes no click
+        for (const type of ['pointercancel', 'contextmenu']) page.addEventListener(type, onCancel, true);
+        // D827 (B): the focus moved first, a mousedown's detail
         page.addEventListener('focusin', onFocusIn, true);
         page.addEventListener('mousedown', onMouseDown, true);
       }
@@ -2005,7 +2078,7 @@
     }
 
     return { state, start, renderView, refresh, upload, retry, uploadAgain, stopReads, stopBatch, stopFile, show,
-      chooseFiles, onClick, onChange, onDrop, onFocusOut, onInput, onDown, onFocusIn, onMouseDown, cardPart, cardAct, routeBefore };
+      chooseFiles, onClick, onChange, onDrop, onFocusOut, onInput, onDown, onCancel, onFocusIn, onMouseDown, cardPart, cardAct, routeBefore };
   }
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -2035,6 +2108,7 @@
       setTimer: (fn, ms) => window.setTimeout(fn, ms), clearTimer: id => window.clearTimeout(id),
       store: { get: key => tab().getItem(key), set: (key, value) => tab().setItem(key, value), remove: key => tab().removeItem(key) },
       wait: ms => new Promise(resolve => window.setTimeout(resolve, ms)), clock: () => Date.now(),
+      frame: fn => window.requestAnimationFrame(fn),
       screen: { active: () => document.activeElement, body: () => document.body, main: () => document.getElementById('main'),
         find: selector => document.querySelector(selector), all: selector => [...document.querySelectorAll(selector)],
         size: () => ({ width: window.innerWidth, height: window.innerHeight }) } }).start(document);

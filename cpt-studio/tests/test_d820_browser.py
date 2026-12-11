@@ -318,6 +318,15 @@ class D820BrowserTests(r.CustomerCase, TestCase):
                     self.assertTrue(item['status']['translated'], f'control: the translator left the status place alone: {item}')
         self.assertTrue(any(item['status']['scroll'] > item['status']['client'] + 1 for item in groups['lostmove']),
                         'control: no translated sentence outgrew its room - the group is vacuous')
+        # repair 19 (the lead's D836 (C), R19-PAGEMERGE-4): its way-on words reachable by the keyboard and heard whole
+        for item in groups['lostmove']:
+            with self.subTest(group='lostmove', size=item['size'], font=item['font'], lang=item['lang'], what='keys, heard'):
+                self.assertTrue(item['keys']['reached'], f'Tab from Code it never reaches the translation sentence: {item["keys"]}')
+                self.assertTrue(item['keys']['end'], f'the keys do not scroll the room to its last line: {item["keys"]}')
+                self.assertEqual((item['heard']['role'], item['heard']['ignored']), ('status', False), item['heard'])
+                way_on = 'erneut auf „Code it“.' if item['lang'] != 'en' else 'then press Code it again.'
+                self.assertTrue(item['heard']['text'].endswith(way_on), f'a screen reader does not hear the way on: {item["heard"]}')
+        self.assertTrue(any(item['keys']['top'] > 0 for item in groups['lostmove']), 'control: no room was scrolled by the keys - vacuous')
 
         # --- Q1 (5) CLIP, LOCALES, CARD-ACTS ----------------------------------------------------------------------
         self.assertEqual(len(groups['clip']), 12)
