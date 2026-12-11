@@ -431,13 +431,16 @@ class TheRulesTests(Surface):
         self.assertEqual((asked['words'], asked['decided']), ('reflux 5 seconds.', False))
         self.assertNotIn('5 seconds', evaluation.text.split('Perforator')[1], "a '5' is never printed for '.5'")
 
-    def test_a_longer_citation_claims_before_a_shorter_one_said_inside_its_copies(self):
+    def test_a_source_said_fewer_times_claims_first_the_one_order_among_equals(self):
         """B6e's own attack: a short citation's words said inside a longer citation's copies - 'junction' inside the
         vein names of both legs, 'Mid calf' inside 'Mid calf perforator', '5%' inside '5% millimeters' - each read as the
         short one's citation (its case changed at a sentence start, or a copy with no trailing mark). Were the short one
         to claim first it would take a copy inside another row's name, and that row the other leg's copy, and the last one
-        a word claimed twice (N6) - its own words then asked. So among sources said more than once a longer citation
-        claims first, the one claim order deciding among equals: every cell its own copy, nothing must-act."""
+        a word claimed twice (N6) - its own words then asked. Its words are said more often than the longer one's (each
+        longer copy holds a copy of them), so a source said fewer times claims first - release 4.2's 'said once first',
+        carried on - and the one claim order decides among equals: so an impression restating a row's whole run, its
+        words said as often as the row's, still claims after the row (a longer citation first would take the row's
+        copy and leave the row the impression's, untagged). Every cell its own copy, nothing must-act."""
         names = 'Great saphenous vein at the junction'
         CASES['_junction'] = spec(
             ('Venous duplex of both legs for reflux.',
@@ -464,13 +467,30 @@ class TheRulesTests(Surface):
             {'superficial': [[X('vein', ('S2', 'Knee')), X('diameter', ('S2', '5% millimeters', 1)), X('reflux', ('S2', '5%', 2))],
                              [X('vein', ('S2', 'Junction')), X('diameter', ('S2', '5% millimeters', 2)),
                               X('reflux', ('S2', 'reflux 2 seconds'))]]})
-        for name, uncited in (('_junction', []), ('_mid_calf', []), ('_percent', ['reflux'])):
+        CASES['_restated'] = spec(
+            ('Venous duplex of the right leg for reflux.',
+             'great saphenous vein at the junction reflux 2 seconds diameter 6 millimeters mid thigh reflux 1 second '
+             'impression great saphenous vein at the junction reflux 2 seconds'),
+            {'superficial': [[X('vein', ('S2', 'great saphenous vein at the junction', 1)),
+                              X('diameter', ('S2', '6 millimeters')), X('reflux', ('S2', 'reflux 2 seconds', 1))],
+                             [X('vein', ('S2', 'mid thigh')), X('reflux', ('S2', 'reflux 1 second'))]]},
+            {'study': [[sentence(src('S1'))]],
+             'impression': [[sentence(src('S2', 'great saphenous vein at the junction reflux 2 seconds'))]]},
+            set_aside=[{'segment': 'S2', 'words': 'diameter', 'why': 'filler', 'kept_as': []},
+                       {'segment': 'S2', 'words': 'impression', 'why': 'spoken_command', 'kept_as': []}])
+        for name, uncited in (('_junction', []), ('_mid_calf', []), ('_percent', ['reflux']),
+                              ('_restated', ['diameter', 'impression'])):
             with self.subTest(case=name):
                 try:
                     evaluation = self.each_cell_its_own(name)
                     self.assertEqual(self.must_act(evaluation), [])
                     self.assertEqual([entry['words'] for entry in evaluation.review()['not_in_note']], uncited,
-                                     'only the words the writer left uncited are asked')
+                                     'only the words the writer left uncited or set aside are asked')
+                    if name == '_restated':
+                        [impression] = evaluation.sections['impression'][0].sentences
+                        restated = checks.occurrences(evaluation.transcript, src('S2', 'great saphenous vein at the '
+                                                                                      'junction reflux 2 seconds'))
+                        self.assertEqual(sorted(impression.positions), list(restated[1]), 'the impression its own copy')
                 finally:
                     CASES.pop(name)
 

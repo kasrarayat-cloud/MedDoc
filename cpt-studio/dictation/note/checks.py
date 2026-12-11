@@ -67,11 +67,11 @@ R7-VIEW-A1, R7-WORDS-2, R7-IDEN-1; it replaced B6d's nearness, D838 (A), whose r
 COPY BY SURFACE (_claim_by_surface), chosen among the FREE copies by the cited words alone: the copy whose surface is the
 cited words exactly (NFC) first; then one reading as them case-folded with only each word's trailing sentence marks off
 (TRAILING_MARKS, loose_surface: a leading mark stays, so a cited '.5' never takes a '5' that word_key makes the same key,
-and '5%' never reads as '5'); several free copies reading as cited are the same words - the first is taken, a longer
-citation choosing before a shorter one (so a short citation's words said inside a longer one's copies are that one's:
-B6e's own attack), then the one claim order (sections in template order, a table's rows before its section's
-sentences), and the dictation view tags every such copy with every row printing one of them (the review's
-`same_words`); no free copy at all - release 4.2's first
+and '5%' never reads as '5'); several free copies reading as cited are the same words - the first is taken, a source
+said fewer times choosing before one said more often (release 4.2's "said once first" carried on: a short citation's
+words said inside a longer one's copies are said more often, and are that one's - B6e's own attack), then the one claim
+order (sections in template order, a table's rows before its section's sentences), and the dictation view tags every
+such copy with every row printing one of them (the review's `same_words`); no free copy at all - release 4.2's first
 occurrence, of the copies reading as cited when any does (a word claimed twice, N6); free copies none of which reads as
 cited - nothing, N2's must-act item, its words left on the list: never a guess. Sources said once claim first, the
 set-aside entries last, as release 4.2's do, and nothing measures where a copy stands; a note without a table claims
@@ -1291,12 +1291,12 @@ class Evaluation:
                     claims[position].append(order[number][0])
         if self.by_eye:
             # the lead's D843 (A): every sentence's source - a cell's and the note's other sentences' alike - the copy by
-            # surface (_claim_by_surface), a longer citation before a shorter one (B6e's own attack: a short citation's
-            # words said inside a longer one's copies are that one's), then the one claim order; then the set-aside
-            # entries' as release 4.2 claims them; a note without a table never comes here
+            # surface (_claim_by_surface), a source said fewer times before one said more often (B6e's own attack: a short
+            # citation's words said inside a longer one's copies are said more often, and are that one's), then the one
+            # claim order; then the set-aside entries' as release 4.2 claims them; a note without a table never comes here
             self._claim_by_surface(order, found_all, chosen, claims, sorted(
                 (number for number, each in enumerate(order) if each[0] == 's'),
-                key=lambda number: -len(order[number][3]['words'].split())))
+                key=lambda number: len(found_all[number])))
             first_free(number for number, each in enumerate(order) if each[0] == 'a')
         else:
             first_free(range(len(order)))
@@ -1359,10 +1359,12 @@ class Evaluation:
         with every row printing one of them. (4) No free copy at all: release 4.2's first occurrence - of the copies
         reading as cited when any does, so the word claimed twice (N6's must-act item) is the one the source cites.
         (5) Free copies, none reading as cited: nothing - N2's must-act item - its words left on the list, asked: never
-        a guess. A source said once claimed before this, as release 4.2's do; and ``numbers`` come a longer
-        citation before a shorter one, the one claim order among equals (_claim) - so the words of a short citation said
-        inside a longer citation's copies ('junction' inside each leg's vein name, '5%' inside '5% millimeters') are that
-        longer one's, never taken from its row first. Nothing here measures where a copy stands."""
+        a guess. A source said once claimed before this, as release 4.2's do; and ``numbers`` come a source said
+        fewer times before one said more often - release 4.2's "said once first", carried on - the one claim order among
+        equals (_claim): a short citation whose words are said inside a longer citation's copies ('junction' inside each
+        leg's vein name, '5%' inside '5% millimeters') is said more often than it, so the longer one claims first and those
+        words are its; and an impression restating a row's whole run, said as often as the row's words, still claims after
+        the row. Nothing here measures where a copy stands."""
         words = self.transcript.words
 
         def reads(run, cited, read):
