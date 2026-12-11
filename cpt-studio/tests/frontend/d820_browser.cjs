@@ -420,7 +420,19 @@ async function lostMove(browser, [width, height, font], lang) {
       await s.page.keyboard.press('Tab');
       reached = await s.page.evaluate(() => document.activeElement?.id === 'needStatus');
     }
-    if (reached) { await s.page.keyboard.press('End'); await sleep(150); }
+    if (reached) {
+      await s.page.keyboard.press('End');
+      // Chromium animates a keyboard scroll: wait until the room's scroll stops moving (two reads 50 ms apart equal, at
+      // most 3 s) - never a fixed time, which under load reads the animation half way; a room that never scrolls still
+      // stops at its first position and fails below
+      let last = -1;
+      for (let n = 0; n < 60; n += 1) {
+        await sleep(50);
+        const top = await s.page.evaluate(() => document.querySelector('[data-date-card] #needStatus').scrollTop);
+        if (top === last) break;
+        last = top;
+      }
+    }
     out.keys = { reached, ...(await s.page.evaluate(() => { const el = document.querySelector('[data-date-card] #needStatus');
       return { top: el.scrollTop, end: el.scrollTop + el.clientHeight >= el.scrollHeight - 1 }; })) };
   } catch (error) {
