@@ -397,6 +397,49 @@ class TheDocumentsSayWhatShipsTests(SimpleTestCase):
                          "left out. Before Sign, D609's check reads each row", docs)
         self.assertIn("With the parked check on, D609's check before Sign reads each row as it prints too", docs)
 
+    def test_r8_gate_1_the_row_items_delete_the_labelling_read_and_the_row_check_are_named_parked(self):
+        """R8-GATE-1 (round 8, R7-GATE-1's class): the note route's {op: delete_item, item, part} clause, checks.py's Put
+        it back sentence, labels.py's WHEN, stage._store_draft's docstring and the discard route's two comments said the
+        parked behaviour ships - as it ships, delete_item with a part is refused 'shape' on every table draft (one
+        written before B6b included), Put it back never offers a cell, no labelling read is made or stored, and a table
+        note's check reads no row. Each now names it PARKED."""
+        from django.conf import settings
+
+        from dictation.note import labels, stage
+        contract = json.loads((settings.BASE_DIR / 'ops' / 'verification' / 'dictation-contract.json')
+                              .read_text(encoding='utf-8'))
+        op = {route['name']: route for route in contract['routes']}['note']['request']['keys']['op']
+        clause = op[op.index('{op: delete_item, item, part}'):op.index('{op: answer')]
+        review = {route['name']: route for route in contract['routes']}['detail']['review']
+        self.assertIn("each choice's `choice` is its own id within its item - a used-twice item's 'place:<the sentence "
+                      "its act keeps the words in>'", review)
+        self.assertIn("read from the note as it stands since lane B's B6f, D854): every copy of the same words its claim "
+                      "chose among that still stands as those words", review)
+        self.assertIn('(PARKED with the row items', clause)
+        self.assertIn("refused 'shape' while rows are checked by eye, as it ships - a draft written before lane B's "
+                      "B6b included", clause)
+        self.assertNotIn("a draft written before lane B's B6b only", clause)
+        docs = ' '.join(checks.__doc__.split())
+        self.assertNotIn('just after the listed ones), a cell among them named by its row and column;', docs)
+        self.assertIn('just after the listed ones) - with the parked check on, a cell among them named by its row and '
+                      'column, as it ships never a table cell ("Rows checked by eye", below);', docs)
+        when = ' '.join(labels.__doc__.split())
+        self.assertIn('WHEN (make, for_draft): PARKED with the check over each row - as it ships (rows checked by eye, '
+                      'checks.AUTOMATIC_ROW_CHECK off) no labelling read is made, stored or made again at Sign, and a '
+                      'labels record reads as none. With the parked check on: made when a draft', when)
+        stored = ' '.join(stage._store_draft.__doc__.split())
+        self.assertIn('With the PARKED check over each row on, a table template\'s draft is stored with its labels '
+                      'record', stored)
+        self.assertIn('as it ships (rows checked by eye) none is made or stored', stored)
+        # the comments read as words: their line breaks and '#' marks taken out
+        source = ' '.join((settings.BASE_DIR / 'dictation' / 'views.py').read_text(encoding='utf-8').replace('#', ' ').split())
+        self.assertNotIn('a note whose template has a table - its rows are checked too', source)
+        self.assertNotIn("D784: a table note's check reads its rows too, and says so", source)
+        self.assertIn('PARKED with the check over each row: with it on its rows are checked too; as it ships '
+                      'compose.table_note is false and neither is sent', source)
+        self.assertIn("D784, PARKED with the check over each row: with it on, a table note's check reads its rows too, "
+                      "and says so (compose.table_note is false as it ships)", source)
+
 
 class HisActsTests(Fresh):
     """D833: his Edit or Delete of a cell and his Delete the row decide the words the row printed - as a sentence's

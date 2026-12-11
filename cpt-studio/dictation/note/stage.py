@@ -338,9 +338,10 @@ def _settled_as(outcome) -> dictation_jobs.Outcome:
 
 def _store_draft(dictation, run, transcript, template, answer, now, labels_record=None):
     """The answer stored as the dictation's draft, any older one replaced, the dictation to `review`: one transaction
-    under the dictation's lock; None (nothing stored) when the dictation no longer waits for its note. A table
-    template's draft is stored with its labels record (the lead's D828 (1): which read labels it, or why none does),
-    appended to its act log by nobody in the same transaction."""
+    under the dictation's lock; None (nothing stored) when the dictation no longer waits for its note. With the PARKED
+    check over each row on, a table template's draft is stored with its labels record (the lead's D828 (1): which read
+    labels it, or why none does), appended to its act log by nobody in the same transaction; as it ships (rows checked by
+    eye) none is made or stored."""
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
         if locked is None or locked.state != Dictation.WRITING:

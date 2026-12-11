@@ -118,7 +118,8 @@ SENTENCES = {
                                  'that send ends.',
     # lane B's B2 (D777): a read of an Auto dictation's note type in flight (dictation.sweeps.PICKING)
     'discard_while_picking': 'The note type is being chosen from what you said. You can discard it when this ends.',
-    # D784 (the lead's, in B1's repair): the same two for a note whose template has a table - its rows are checked too
+    # D784 (the lead's, in B1's repair): the same two for a note whose template has a table, PARKED with the check over
+    # each row: with it on its rows are checked too; as it ships compose.table_note is false and neither is sent
     'discard_while_checking_rows': 'The table rows and any lines you chose are being checked. You can discard it when '
                                    'this ends.',
     'discard_while_check_sends_rows': 'The check of your table rows and lines ended, but its send has not finished. You '
@@ -1104,7 +1105,9 @@ def discard(request, dictation_id):
                     sweeps.CHECKING: 'discard_while_checking', sweeps.CHECK_SENDING: 'discard_while_check_sends',
                     sweeps.PICKING: 'discard_while_picking'}.get(refused.reason, 'discard_while_sending')
             if refused.reason in (sweeps.CHECKING, sweeps.CHECK_SENDING) and compose.table_note(locked):
-                name += '_rows'  # D784: a table note's check reads its rows too, and says so
+                # D784, PARKED with the check over each row: with it on, a table note's check reads its rows too, and says
+                # so (compose.table_note is false as it ships)
+                name += '_rows'
             _refuse(409, name)
         # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4)
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk))

@@ -25,7 +25,9 @@ class: an empty or partial answer is never a full read) - else it is NOT READ, `
 (5): every left-out word then asked one run at a time, every table row said not checked for merged or missing
 segments). A word two good ranges cover stays TWICE: its own question, the rows touching it not checked.
 
-WHEN (make, for_draft): made when a draft of a template with a table section is stored - in lane T's write_note job,
+WHEN (make, for_draft): PARKED with the check over each row - as it ships (rows checked by eye,
+checks.AUTOMATIC_ROW_CHECK off) no labelling read is made, stored or made again at Sign, and a labels record reads as
+none. With the parked check on: made when a draft of a template with a table section is stored - in lane T's write_note job,
 after the writer's answer is read and before the draft is shown (dictation.note.stage) - and stored with the
 dictation: the run of the read (DictationRun, adapter LABELS_VERSION, its request and answer as every run keeps them) is
 the stored read, and each draft's act log records which run labels it (a `labels` record: {op: labels, state, kind,
