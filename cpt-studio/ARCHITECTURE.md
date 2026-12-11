@@ -57,13 +57,17 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    types listed reversed, an odd list's middle type two places on, so no type stands where it stood and no two neighbours stay neighbours in the same order) - queued by the first read's job only after that read succeeded, was settled and
    named one type with its quote found in the dictation; never after an unknown, failed or unread first read, and
    never a third. Each read meets every guard of a send, sends once and counts in the dictation's spend.
-   Ordered by the lead, and named here so the rule says what the code does (R5-READS-5): a table note's narrow read that
-   was not made (not sent, refused, declined, or an answer that is not a full read) is sent ONCE more at once - D818
-   (D)'s row-start read, made by Sign's check, and the lead's D828 labelling read of a table note's dictation
-   (`dictation/note/labels.py`), made when the draft is written and once more at Sign. The second send is the same
-   request; it meets every guard again first (the switch and the doctor, the holds, the live gate, an unknown run, a send
-   in flight, the ceiling - so a refused read is not sent twice), it is never made after an unknown outcome, and never a
-   third time in that job; each send counts in the dictation's spend.
+   PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d): a table note's rows are checked by the doctor's eye
+   against his dictation drawn beside each table, and `dictation.note.checks.AUTOMATIC_ROW_CHECK` is False - so neither
+   narrow read below is made, the only AI read of a table note is the note writer's, and the check before Sign reads the
+   note's fixed lines alone (release 4.2's request). With that gate on (only the parked check's own tests), ordered by the
+   lead and named here so the rule says what the code does (R5-READS-5): a table note's narrow read that was not made (not
+   sent, refused, declined, or an answer that is not a full read) is sent ONCE more at once - D818 (D)'s row-start read,
+   made by Sign's check, and the lead's D828 labelling read of a table note's dictation (`dictation/note/labels.py`), made
+   when the draft is written and once more at Sign. The second send is the same request; it meets every guard again first
+   (the switch and the doctor, the holds, the live gate, an unknown run, a send in flight, the ceiling - so a refused read
+   is not sent twice), it is never made after an unknown outcome, and never a third time in that job; each send counts in
+   the dictation's spend.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
 4. **Credentials are read from the file settings names, by path**, at send time; never printed, logged, stored in a row

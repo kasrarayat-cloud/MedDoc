@@ -226,10 +226,12 @@ What the checks cannot catch is SPEC 3.6's list as revision 5 section 9 amends i
 said outside a take (in neither the transcript nor the list); a whole run placed in the wrong section; a fact marked
 `dictated` with words that do not show it (shown beside the fact); a misfit the writer calls a fit and names no other
 template; the order of whole sentences; and in a table, a value under the wrong column or in the wrong row - a judgment
-of meaning (D568), which BUILD-PLAN 3.6's check over each row and the doctor make - since the lead's D805 a value said
-with another row is caught by position (the row is one stretch), but not one said in its own row's part under the wrong
-column, nor identical words; two rows the writer merged (D807's named gap) leave the dropped row's words in one row's part,
-which since D811 is one row item he answers, marked when a read finds a segment start there or that the words say more.
+of meaning (D568), which the doctor makes by eye against his dictation drawn beside each table, as it ships (the lead's
+D833 (B)). With the parked check on, BUILD-PLAN 3.6's check over each row makes it too, and since the lead's D805 a value
+said with another row is caught by position (the row is one stretch), but not one said in its own row's part under the
+wrong column, nor identical words; two rows the writer merged (D807's named gap) leave the dropped row's words in one row's
+part, which since D811 is one row item he answers, marked when a read finds a segment start there or that the words say
+more.
 """
 import bisect
 import hashlib

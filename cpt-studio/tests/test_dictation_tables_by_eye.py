@@ -337,6 +337,33 @@ class NoAutomaticRowCheckTests(Fresh):
             no_row_mark(self, tables.TableSession(raw, texts).evaluation())
 
 
+class TheDocumentsSayWhatShipsTests(SimpleTestCase):
+    """GATE-R6-3 (the lead's D838 (F)): ARCHITECTURE.md and the dictation contract name the two narrow reads and the check
+    over each row as PARKED - neither read is made; no table row is counted, checked or holds Sign; a table cell is never
+    a Put it back offer while rows are checked by eye - and say what each act of his records (D838 (C))."""
+
+    def test_architecture_names_the_reads_parked(self):
+        from django.conf import settings
+        text = ' '.join((settings.BASE_DIR / 'ARCHITECTURE.md').read_text(encoding='utf-8').split())
+        self.assertIn("PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d)", text)
+        self.assertIn("so neither narrow read below is made, the only AI read of a table note is the note writer's", text)
+
+    def test_the_contract_says_no_table_row_is_counted_checked_or_holds_sign_by_eye(self):
+        from django.conf import settings
+        contract = json.loads((settings.BASE_DIR / 'ops' / 'verification' / 'dictation-contract.json')
+                              .read_text(encoding='utf-8'))
+        routes = {route['name']: route for route in contract['routes']}
+        op = routes['note']['request']['keys']['op']
+        self.assertIn("never a table cell while a table note's rows are checked by eye", op)
+        for parked in ('keep_row', 'keep_stretch', 'keep_printed', 'answer'):
+            self.assertRegex(op, r'\{op: ' + parked + r'[^}]*\} \(PARKED')
+        self.assertIn('records the claim rule the act was made under', routes['note']['writes'])
+        self.assertIn('unreadable, missing, held', routes['note']['refused'])
+        self.assertIn('while rows are checked by eye, as it ships, a table row is never counted or checked',
+                      routes['check_lines']['writes'])
+        self.assertIn('a table row never holds Sign', routes['sign']['refused'])
+
+
 class HisActsTests(Fresh):
     """D833: his Edit or Delete of a cell and his Delete the row decide the words the row printed - as a sentence's
     Edit and Delete decide its words in release 4.2 - and never a word it did not print."""
