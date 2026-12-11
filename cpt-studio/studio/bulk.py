@@ -98,6 +98,13 @@ MESSAGES = {
 BLOCKERS = {READING: 'The coding review has not started: the date of service is being read.',
             NEEDS_DATE: 'The coding review has not started: the date of service must be confirmed first.',
             LEFT_OUT: 'This file was left out, so it is not coded: bring it back on this page to code it, or upload it again.'}
+# ... the left-out one said of whoever does it to every reader but a person who reviews in the practice: neither act is a
+# viewer's, and an automated account's bring-back is refused (the lead's D836 (C), R19S-2; R13-PAGE-5's rule)
+LEFT_OUT_OTHERS_BLOCKER = ('This file was left out, so it is not coded: a person who reviews in this practice can bring it '
+                           'back on its page to code it, or upload it again.')
+# ... and a waiting or held file's in a closed practice: the closed practice's own sentence - its date is refused there
+# (the lead's D836 (C), R19S-1: "must be confirmed first" was served while confirming it was refused)
+NEEDS_DATE_CLOSED_BLOCKER = 'The coding review has not started: this practice is closed, so no coding can be started.'
 # ... and in a closed practice, where a bring-back and an upload are refused (the lead's D827 (E), R18S-1 and
 # R18-PAGEMERGE-2: the page told the person to do both): what is true there - it was left out, the practice is closed
 LEFT_OUT_CLOSED_MESSAGE = ('This file was left out when its date of service was asked for, so it is not coded. '
@@ -135,6 +142,12 @@ DATE_JOB = jobs.DATE  # Job.kind of the date stage (studio.jobs.STAGES)
 RETRY_REFUSED = {READING: 'The date of service of this document is still being read. Coding starts once it is known.',
                  NEEDS_DATE: 'Give the date of service of this document first, under Needs your date.',
                  LEFT_OUT: 'This file was left out, so it is not coded. Bring it back on its page to code it, or upload it again.'}
+# ... said to an automated account (one holding the reviewer role reaches the retry) of whoever does it: it can neither
+# give a date nor bring a file back (the lead's D836 (C), R19S-2 - and my own attack: "give the date" was told to it too)
+RETRY_OTHERS = {**RETRY_REFUSED,
+                NEEDS_DATE: 'A person who reviews in this practice gives the date of service of this document first, under Needs your date.',
+                LEFT_OUT: ('This file was left out, so it is not coded. A person who reviews in this practice can bring it back on '
+                           'its page to code it, or upload it again.')}
 DATE_READER, DATE_VIEWER, DATE_REFEREE = dates.DATE_READER, dates.DATE_VIEWER, dates.DATE_REFEREE  # the three reads
 DATE_PURPOSES = dates.PURPOSES
 READS = {'a': DATE_READER, 'b': DATE_VIEWER, 'c': DATE_REFEREE}
@@ -235,12 +248,16 @@ ERRORS = {
     'duplicate': ('This file is among this practice\'s documents again, as another document, so this one was not brought '
                   'back.'),
     # billing's refusal of a bring-back, naming the bring-back - its own sentences speak of uploads and of retries, which
-    # no left-out page offers (the lead's D827 (E), R18-MONEY-1, R18-PAGEMERGE-3 (a))
-    # (each within the late words' room at no minimum font and at 16 and 18 px - measured: REPAIR-18.md)
-    'back_paused': ('It was not brought back: uploads, and retries of documents not yet charged, are paused. It can be '
-                    'brought back once uploads start again.'),
-    'back_short': ('It was not brought back: the prepaid balance has less available than this file\'s price. It can be '
-                   'brought back once CPT Studio records a payment.'),
+    # no left-out page offers (the lead's D827 (E), R18-MONEY-1, R18-PAGEMERGE-3 (a)) - each promise true at the file's
+    # STORED price, which billing judges it at (the lead's D836 (C), R19-MONEY-1: "once uploads start again" was untrue
+    # after a price cut - uploads start again at today's price): back_words
+    # (each within the late words' room at no minimum font and at 16 and 18 px - measured: REPAIR-19.md)
+    'back_funds': ('It was not brought back: the prepaid balance has less available than the price it was uploaded at. It '
+                   'can be brought back once that much is available.'),
+    'back_bill': ('It was not brought back: a monthly bill is unpaid past its due date. It can be brought back once CPT '
+                  'Studio records its payment.'),
+    'back_bill_prepaid': ('It was not brought back: a monthly bill is unpaid past its due date. It can be brought back once '
+                          'the bill is paid and this file\'s price is available.'),
     'date': 'Enter the date of service as a date (YYYY-MM-DD).',
     'future': 'A date of service cannot be later than today.',
     'early': 'A date of service before 2000 is not one this service codes. Check the date.',
@@ -288,7 +305,19 @@ NOT_WAITING_ANSWER = {'outcome': 'refused', 'reason': 'not_waiting', 'error': ER
 UNCHECKED_ANSWERS = {check: {'outcome': 'refused', 'reason': 'unchecked', 'error': ERRORS[f'unchecked_{check}']}
                      for check in ('record', 'text', 'draw')}  # D813 (4), one sentence a cause (D820 Q1 (4))
 NOT_LEFT_OUT_ANSWER = {'outcome': 'refused', 'reason': 'not_left_out', 'error': ERRORS['not_left_out']}  # D820 (6)
-BACK_REFUSED = {billing.RESTART_PAUSED: ERRORS['back_paused'], billing.RESTART_PREPAID_SHORT: ERRORS['back_short']}
+
+
+def back_words(code, encounter) -> str:
+    """Billing's refusal of a bring-back of ``encounter`` (its code, billing.PAUSE_REASONS) in the bring-back's own words,
+    its promise true at the file's stored price (the lead's D836 (C), R19-MONEY-1): short of funds for that price - paused
+    or not - once that much is available (billing._restart_pause's prepaid rule); a bill overdue, once CPT Studio records
+    its payment - and for a file uploaded on a prepaid balance, its stored price available too, the prepaid rule judging it
+    after that."""
+    if code != billing.BILL_OVERDUE:
+        return ERRORS['back_funds']
+    method = (models.BillableDocument.objects.filter(encounter_id=encounter.pk).values_list('method_at_upload', flat=True)
+              .first())
+    return ERRORS['back_bill_prepaid' if method == billing.PREPAID else 'back_bill']
 # the files of a batch its Stop does not reach because a person asked for them on their own pages since - a card's act,
 # a colleague's round, a Resume (the lead's D652 (2)) - and still read or coded: said, with how many, beside what the
 # Stop did (REFUTE-12's R12S-3 and R12-PAGE-2: "Nothing of this batch was being read or coded" was said while they
@@ -1280,7 +1309,7 @@ def bring_back(encounter, user, *, membership=None, seen=None, press=None) -> di
       live document of the same bytes exists (naming it: one live document a file, BRK-4) - each told before billing's
       guard reads the funds, then read again under the document's lock (the lead's D827 (E), R18-MONEY-1: no payment
       changes them) - and by billing when what is available cannot hold it again (billing's code, its sentence naming the
-      bring-back: BACK_REFUSED - the bring-back restores the hold: billing counts a document whose latest leave-out or
+      bring-back, true at the file's stored price: back_words - the bring-back restores the hold: billing counts a document whose latest leave-out or
       bring-back row, in the order they were written in, is a bring-back - so it is admitted as a restart is, BRK-3;
       D827 (C));
     - never read, settled or coded by itself after it (BRK-1): a file held for a paused reading is left as stop_document
@@ -1325,7 +1354,7 @@ def bring_back(encounter, user, *, membership=None, seen=None, press=None) -> di
                 audit.record(locked.workspace, BROUGHT_BACK_EVENT, encounter=locked, actor=user, **press_numbers(press),
                              since_left_out_ms=since, turn=next_turn(locked.pk))
     except billing.Refused as exc:  # what is available cannot hold it again: nothing written
-        return {'outcome': 'refused', 'error': BACK_REFUSED.get(exc.message, exc.message), 'billing': exc.code}
+        return {'outcome': 'refused', 'error': back_words(exc.code, encounter), 'billing': exc.code}
     return {'outcome': 'brought_back'}
 
 
@@ -1349,10 +1378,12 @@ def read_again(encounter, user=None, *, automatic=False, membership=None, seen=N
             return dict(NOT_WAITING_ANSWER)
         if not drawn_from(locked, seen):  # what the person's card was drawn from (``seen``), under this lock
             return CHANGED_ANSWER
+        # a closed practice's own sentence first - never "enter it", refused there too (my own attack on repair 19,
+        # R19S-1's class) - and before a hold: nothing reads it again there (R8-READS-4)
+        if jobs.practice_closed(locked.workspace_id):
+            return {'outcome': 'refused', 'error': ERRORS['closed']}
         if not can_read_again(read) or (automatic and (read.get('reason') != 'hold' or locked.stopped_at is not None)):
             return {'outcome': 'refused', 'error': ERRORS['not_again']}
-        if jobs.practice_closed(locked.workspace_id):  # before a hold: nothing reads it again there (R8-READS-4)
-            return {'outcome': 'refused', 'error': ERRORS['closed']}
         if jobs.standing_holds().exists():  # a held document is read again by the release; any other is not
             held_now = read.get('reason') == 'hold' and locked.stopped_at is None
             return {'outcome': 'refused', 'error': ERRORS['paused' if held_now else 'paused_again']}
@@ -1878,23 +1909,31 @@ def progress_block(encounter, now, can_review: bool = False) -> dict:
             'can_stop': queued and bool(can_review), 'can_resume': False, 'can_retry': False, 'error': None}
 
 
-def readiness_block(waiting, encounter=None) -> dict:
-    held_now = encounter is not None and held(encounter)
-    closed = waiting == LEFT_OUT and encounter is not None and jobs.practice_closed(encounter.workspace_id)  # R18S-1
+def readiness_block(waiting, encounter=None, person=False) -> dict:
+    """The readiness block of a bulk document before its round 1: its one blocker - in a closed practice the closed
+    practice's own sentence, a left-out file's (R18S-1) and a waiting or held file's (the lead's D836 (C), R19S-1); a
+    left-out file's while a live copy of its bytes stands, the file there again (my own attack on repair 18); and the
+    left-out one said per reader (``person``: a person who reviews in the practice reads it - told what to do; every
+    other reader told who can: R19S-2)."""
+    held_now = encounter is not None and held(encounter)  # (never in a closed practice: held)
+    closed = waiting in (NEEDS_DATE, LEFT_OUT) and encounter is not None and jobs.practice_closed(encounter.workspace_id)
     copy = waiting == LEFT_OUT and encounter is not None and not closed and live_copy(encounter) is not None
     return {'draft': False, 'approved': False,
-            'blockers': [HELD_BLOCKER if held_now else LEFT_OUT_CLOSED_BLOCKER if closed else LEFT_OUT_COPY_BLOCKER if copy
-                         else BLOCKERS[waiting]]}
+            'blockers': [HELD_BLOCKER if held_now else LEFT_OUT_CLOSED_BLOCKER if closed and waiting == LEFT_OUT
+                         else NEEDS_DATE_CLOSED_BLOCKER if closed else LEFT_OUT_COPY_BLOCKER if copy
+                         else LEFT_OUT_OTHERS_BLOCKER if waiting == LEFT_OUT and not person else BLOCKERS[waiting]]}
 
 
-def retry_refused(encounter, waiting) -> str:
+def retry_refused(encounter, waiting, agent=False) -> str:
     """The retry's 409 for a bulk upload with no round (studio.api.retry): its state's sentence - but in a closed
     practice the practice's own, where giving its date and bringing it back are refused too (the lead's D827 (E),
     R18S-1); and a left-out file's while a live document of its bytes stands (my own attack: its bring-back is refused
-    'duplicate')."""
+    'duplicate'); to an automated account (``agent``) said of whoever does it (the lead's D836 (C), R19S-2)."""
     if jobs.practice_closed(encounter.workspace_id):
         return jobs.CLOSED_MESSAGE
-    return LEFT_OUT_COPY_MESSAGE if waiting == LEFT_OUT and live_copy(encounter) is not None else RETRY_REFUSED[waiting]
+    if waiting == LEFT_OUT and live_copy(encounter) is not None:
+        return LEFT_OUT_COPY_MESSAGE
+    return (RETRY_OTHERS if agent else RETRY_REFUSED)[waiting]
 
 
 def live_copy(encounter):
@@ -1950,10 +1989,19 @@ def date_read_json(encounter, waiting=None, closed=None) -> dict:
         reason = 'closed'
     again = source is None and reason is not None and reason not in ('hold', 'closed') and can_read_again(read)
     checking = again and awaiting_check(encounter, waiting)
+    # a left-out file whose bytes stand as another live document of its open practice's (live_copy): that document's id,
+    # which its page links instead of a Bring it back refused 'duplicate' (the lead's D836 (C), R19-PAGEMERGE-2) - so a
+    # left-out page drawn before the copy stood, or since it went, shows it no more ('changed', drawn_from)
+    copy = None
+    if encounter.state == LEFT_OUT and encounter.destroyed_at is None and not (
+            reason == 'closed' or (jobs.practice_closed(encounter.workspace_id) if closed is None else closed)):
+        live = live_copy(encounter)
+        copy = str(live.pk) if live is not None else None
     return {'source': source,
             # every leave-out and bring-back of it so far: a card or a left-out page drawn before either shows it no
             # more (drawn_from; the lead's D820 (3))
             'turns': turns(values),
+            'copy': copy,
             'quote': read.get('quote') if isinstance(read.get('quote'), str) and source != PERSON else None,
             'page': read.get('page') if type(read.get('page')) is int and 0 < read['page'] <= MAX_PAGE and source != PERSON else None,
             'reads': reads,

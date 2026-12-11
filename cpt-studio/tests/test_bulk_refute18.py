@@ -58,10 +58,10 @@ LEFT_OUT_COPY = ('This file was left out when its date of service was asked for,
                  'practice\'s documents again, as another document: open that document to see where it stands.')
 LEFT_OUT_COPY_BLOCKER = 'This file was left out, so it is not coded: it is among this practice\'s documents again, as another document.'
 DUPLICATE = 'This file is among this practice\'s documents again, as another document, so this one was not brought back.'
-BACK_PAUSED = ('It was not brought back: uploads, and retries of documents not yet charged, are paused. It can be brought '
-               'back once uploads start again.')
-BACK_SHORT = ('It was not brought back: the prepaid balance has less available than this file\'s price. It can be brought '
-              'back once CPT Studio records a payment.')
+# (restated for the lead's D836 (C), R19-MONEY-1: billing's refusal of a bring-back true at the file's stored price -
+# paused for funds and short alike, the file's own price unmet: tests/test_bulk_refute19.py)
+BACK_FUNDS = ('It was not brought back: the prepaid balance has less available than the price it was uploaded at. It can '
+              'be brought back once that much is available.')
 REAL_NOW = timezone.now  # the real clock, taken before any test moves it
 
 
@@ -299,16 +299,16 @@ class BringBackOrderTests(Posting, DatesCase):
         self.assertEqual(self.leave_out(self.a)['outcome'], 'left_out')
         self.short()
         paused = self.bring_back(self.a)
-        self.assertEqual((paused['outcome'], paused.get('billing'), paused.get('error')), ('refused', billing.NO_FUNDS, BACK_PAUSED),
+        self.assertEqual((paused['outcome'], paused.get('billing'), paused.get('error')), ('refused', billing.NO_FUNDS, BACK_FUNDS),
                          paused)
         self.untouched(self.a, 'paused')
         billing.change_method(self.account, method=billing.MONTHLY, by=f.user(f'synthetic-operator-{uuid.uuid4().hex[:6]}'),
                               requested_by='Dr Synthetic, by phone')
         short = self.bring_back(self.a)
-        self.assertEqual((short['outcome'], short.get('billing'), short.get('error')), ('refused', billing.NO_FUNDS, BACK_SHORT),
+        self.assertEqual((short['outcome'], short.get('billing'), short.get('error')), ('refused', billing.NO_FUNDS, BACK_FUNDS),
                          short)
         self.untouched(self.a, 'short')
-        for words in (BACK_PAUSED, BACK_SHORT):
+        for words in (BACK_FUNDS,):
             self.assertNotIn('retried', words)
 
     def test_pin_with_funds_enough_and_no_copy_the_bring_back_is_taken(self):

@@ -2340,7 +2340,11 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'questions': page_questions(round_, found, auto_answer, diagnoses),
         'answers': answers_json(encounter, found, members=read.members, running=running),
         'notes': notes_json(round_),
-        'readiness': bulk.readiness_block(waiting, encounter) if waiting else readiness(round_, current),
+        # (the left-out blocker said per reader: a person who reviews in the practice, told what to do - the lead's
+        # D836 (C), R19S-2; a reader the caller does not name - the practice export's - is told who can)
+        'readiness': (bulk.readiness_block(waiting, encounter, person=can_review and user is not None
+                                           and getattr(user, 'actor_kind', None) != models.User.AGENT)
+                      if waiting else readiness(round_, current)),
         'reports': reports_json(encounter, round_, decided),
         'activity': activity_json(encounter, read),
         'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),

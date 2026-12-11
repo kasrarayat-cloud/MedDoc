@@ -649,7 +649,9 @@ def retry(request, encounter_id):
     _require_reviewer(membership)
     waiting = bulk.pending_state(encounter)
     if waiting is not None and not models.CodingRound.objects.filter(encounter_id=encounter.pk).exists():
-        raise ApiError(409, bulk.retry_refused(encounter, waiting))  # a closed practice's own sentence there (R18S-1)
+        # a closed practice's own sentence there (R18S-1); to an automated account, said of whoever does it (R19S-2)
+        raise ApiError(409, bulk.retry_refused(encounter, waiting,
+                                               agent=getattr(request.user, 'actor_kind', None) == models.User.AGENT))
     with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
         round_ = decisions.retry(encounter, request.user)
     return JsonResponse({'round': customer.round_json(round_)}, status=201)

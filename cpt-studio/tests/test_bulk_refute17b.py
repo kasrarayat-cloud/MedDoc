@@ -309,8 +309,10 @@ class BillingTests(Posting, DatesCase):
         refused = self.bring_back(a)
         self.assertEqual((refused['outcome'], refused.get('billing')), ('refused', billing.NO_FUNDS), refused)
         # restated for the lead's D827 (E), R18-MONEY-1: billing's code, its reason in words naming the bring-back - its
-        # own sentences speak of uploads and retries, which no left-out page offers (tests/test_bulk_refute18.py)
-        self.assertIn(refused['error'], (bulk.ERRORS['back_paused'], bulk.ERRORS['back_short']), 'not billing\'s reason in the bring-back\'s words')
+        # own sentences speak of uploads and retries, which no left-out page offers (tests/test_bulk_refute18.py); and for
+        # D836 (C), R19-MONEY-1: those words true at the file's stored price (tests/test_bulk_refute19.py)
+        self.assertIn(refused['error'], (bulk.ERRORS['back_funds'], bulk.ERRORS['back_bill'], bulk.ERRORS['back_bill_prepaid']),
+                      'not billing\'s reason in the bring-back\'s words')
         self.assertEqual(self.state_of(a)[0], bulk.LEFT_OUT, 'a refused bring-back changed the document')
         self.assertFalse(AuditEvent.objects.filter(encounter=a, event=BACK).exists(), 'a refused bring-back wrote its row')
         self.agree(account, a, False, 'refused for funds')

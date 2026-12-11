@@ -737,7 +737,8 @@ class CustomerTests(BulkCase):
                                                                    {'list': 'bulk', 'batch': str(self.batch)}))
         self.assertEqual([row['id'] for row in batch['documents']], [str(waiting.pk), str(settled.pk)])
         self.assertEqual(batch['documents'][1]['state'], state.PROCESSING)
-        self.assertEqual(batch['documents'][1]['date'], {'source': bulk.AGREED, 'turns': 0, 'quote': f'DOS: {SEEN_US}', 'page': 1,
+        # (restated for the lead's D836 (C), R19-PAGEMERGE-2: date_read gains copy - a left-out file's live copy, else null)
+        self.assertEqual(batch['documents'][1]['date'], {'source': bulk.AGREED, 'turns': 0, 'copy': None, 'quote': f'DOS: {SEEN_US}', 'page': 1,
                                                          'reads': ['a', 'b'], 'reason': None, 'again': False,
                                                          'checking': False, 'found': [], 'suggested': None})
         for bad in ('?batch=x', f'?batch={self.batch}&batch={self.batch}'):

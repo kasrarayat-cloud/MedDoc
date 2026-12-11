@@ -83,9 +83,17 @@ reload by the client header (below) before any of these is read, so it never rea
   service; its progress is `queued` and busy, its Stop offered to an owner or reviewer: REFUTE-3's Q3-S1),
   `needs_date` (Date of service needed) and `left_out` (Left out: not coded) - both `earlier` in progress, nothing
   offered, Review again refused `409` (in a closed practice with the closed practice's own sentence, as are their
-  messages and blockers: never "give its date" nor "bring it back", refused there - the lead's D827 (E), R18S-1; and a
-  left-out file's, while a live document of its bytes stands, saying the file is there again - never "bring it back",
-  refused `duplicate` then). The session's counts, the list's
+  messages and blockers: never "give its date" nor "bring it back", refused there - the lead's D827 (E), R18S-1; a
+  waiting or held file's blocker there "The coding review has not started: this practice is closed, so no coding can be
+  started." - D836 (C), R19S-1; and a left-out file's, while a live document of its bytes stands, saying the file is
+  there again - never "bring it back", refused `duplicate` then). A left-out file's blocker is said per reader (the
+  lead's D836 (C), R19S-2): a person who reviews in the practice reads "This file was left out, so it is not coded:
+  bring it back on this page to code it, or upload it again."; a viewer, an automated account and a reader the caller
+  does not name (the practice export's) read "This file was left out, so it is not coded: a person who reviews in this
+  practice can bring it back on its page to code it, or upload it again." - neither act is a viewer's, and an automated
+  account's bring-back is refused; the retry's `409` to an automated account is said of whoever does it likewise, a
+  waiting file's too ("A person who reviews in this practice gives the date of service of this document first, under
+  Needs your date."). The session's counts, the list's
   state filter and its state sort count such a document among those with no round (`earlier`); the documents list's
   filter also takes `needs_date` alone ("Need your date": the lead's D630 - each such document is given its date on
   its own page) and `left_out` alone ("Left out": the lead's D820 Q2 (7) - each such document brought back on its own
@@ -328,7 +336,11 @@ be sent only once they sent a file within those 15 minutes (REFUTE-16's R16S-1) 
 `stopped` - R5-READS-4), whether a read of it sent with no
 outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), how many
 times a person left it out or brought it back (`turns`, 0 for none: each act a new drawing, so a card or a left-out page
-drawn before either is refused `changed` - the lead's D820 (3)), the
+drawn before either is refused `changed` - the lead's D820 (3)), a left-out file's live copy (`copy`: the id of the
+live document of the same bytes while its open practice holds one - its page links that document, "Open that
+document", instead of a Bring it back refused `duplicate`; null for every other document and in a closed practice; a
+left-out page drawn before the copy stood, or since it went, is refused `changed` - the lead's D836 (C),
+R19-PAGEMERGE-2), the
 referee's pick (or the date both reads gave, both their guards
 passed, `b` not naming it another event's) to pick with one click (`suggested`, with its words and `why`: the card's first
 date to pick, never filled in for the person - the lead's D799), and the
@@ -353,8 +365,12 @@ it), so nothing reads, settles or codes it by itself. It restores billing's hold
 `encounter.left_out` / `encounter.brought_back` row is a bring-back - latest in the order the rows were written in, never
 by their stamps: each row carries its `turn`, its place among the document's rows of the two, and they alternate, so
 billing counts them - the lead's D827 (C)): with too little available it is refused with `billing` and billing's own
-reason in words naming the bring-back ("It was not brought back: ... It can be brought back once ..."), nothing
-changed. Refused, nothing changed, each told before billing reads the funds (no payment changes them - D827 (E),
+reason in words naming the bring-back, its promise true at the file's stored price, which billing judges it at (the
+lead's D836 (C), R19-MONEY-1: uploads start again at today's price): short of funds for that price, whatever the
+practice's figures say, "It was not brought back: the prepaid balance has less available than the price it was
+uploaded at. It can be brought back once that much is available."; a monthly bill overdue, "It was not brought back: a
+monthly bill is unpaid past its due date. It can be brought back once CPT Studio records its payment." (for a file
+uploaded on a prepaid balance: "... once the bill is paid and this file's price is available."), nothing changed. Refused, nothing changed, each told before billing reads the funds (no payment changes them - D827 (E),
 R18-MONEY-1): `{"outcome": "refused", "reason": "not_left_out", "error"}` for a document left out no more (its own
 words, never `not_waiting`); in a closed practice, the closed practice's own sentence (no `reason`, as Read again's);
 `changed` for a left-out page drawn before a later act; `{"outcome": "refused", "reason": "duplicate", "document",
@@ -407,7 +423,9 @@ starts its round 1 (inside billing's restart guard: a billing refusal names its 
 not coded unless a person brings it back (`bring_back`, above), its billing hold ended until then; Read again has a
 document whose reads were not made or not answered read again
 (`reading`: a fresh read, a read refused before sent again at the person's request, one of unknown outcome never before
-an operator's reconcile - the others made around it, and after the reconcile it too; refused while a hold stands - a
+an operator's reconcile - the others made around it, and after the reconcile it too; refused in a closed practice in
+the closed practice's own sentence, before any other reason - never "enter it", refused there too (my own attack on
+repair 19); refused while a hold stands - a
 held document is read again by itself once it is released, the reads the hold refused sent again by that release, and
 any other only at the person's Read again, said so (REFUTE-6's R6-READS-1, R6-MONEY-3):
 REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop is the one Stop of every door - this one, the
