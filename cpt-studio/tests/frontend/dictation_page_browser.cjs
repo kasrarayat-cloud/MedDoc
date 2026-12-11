@@ -388,6 +388,7 @@ const scenarios = {
     await openNote(tab);
     const tables = await tab.$$eval('#noteLines table', elements => elements.map(table => ({
       titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+      numbers: [...table.querySelectorAll('th[scope="row"]')].map(th => th.textContent),  // lane B's B6e: D843 (C)
       rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
     })));
     const pieces = await tab.$$eval('#noteLines .line-text', spans => spans.map(span => span.textContent));
@@ -494,6 +495,7 @@ const scenarios = {
     await tab.waitForTimeout(500);
     const tables = await tab.$$eval('#noteLines table', elements => elements.map(table => ({
       titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+      numbers: [...table.querySelectorAll('th[scope="row"]')].map(th => th.textContent),  // lane B's B6e: D843 (C)
       rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
     })));
     // the lead's D811 (2): a row item asked again once the row reads otherwise (his typed words are never matched) -
@@ -539,6 +541,7 @@ const scenarios = {
     await tab.waitForTimeout(500);
     const tables = await tab.$$eval('#noteLines table', elements => elements.map(table => ({
       titles: [...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+      numbers: [...table.querySelectorAll('th[scope="row"]')].map(th => th.textContent),  // lane B's B6e: D843 (C)
       rows: [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('.cell-text')].map(span => span.textContent)),
     })));
     await tab.click('#signButton');

@@ -526,10 +526,10 @@ class PageBrowserTests(walk.DictationWalkTests):
         # each table section's row lines drawn as one table: its column headers, then its rows' cells, in column order
         self.assertEqual(result['tables'], walk.sign_path.SignPathTests.tables_of(review))
         self.assertEqual(result['tables'], [
-            {'titles': ['Vein and segment', 'Diameter', 'Reflux'],
+            {'titles': ['Vein and segment', 'Diameter', 'Reflux'], 'numbers': ['Row 1', 'Row 2'],
              'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
                       ['Mid thigh', 'five millimeters', 'no reflux.']]},
-            {'titles': ['Perforator and site', 'Diameter', 'Reflux'],
+            {'titles': ['Perforator and site', 'Diameter', 'Reflux'], 'numbers': ['Row 1'],
              'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]}])
         rows = [line['text'] for line in review['lines'] if line['kind'] == 'row']
         self.assertFalse(set(rows) & set(result['pieces']), 'no row line is drawn as one string')
@@ -620,7 +620,7 @@ class PageBrowserTests(walk.DictationWalkTests):
                                values=['Perforator at the mid calf', 'three millimeters', 'with reflux.'])
         self.assertEqual((result['focus'], result['labels'], result['status']),
                          ('rowCell0', ['Perforator and site', 'Diameter', 'Reflux'], 200), result)
-        self.assertEqual(result['tables'][-1], {'titles': ['Perforator and site', 'Diameter', 'Reflux'],
+        self.assertEqual(result['tables'][-1], {'titles': ['Perforator and site', 'Diameter', 'Reflux'], 'numbers': ['Row 1'],
                                                 'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]})
         added = [op for op in dm.NoteEdit.objects.filter(draft__dictation=dictation).values_list('op', flat=True)
                  if op.get('op') == 'add_row']
