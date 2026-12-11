@@ -363,6 +363,40 @@ class TheDocumentsSayWhatShipsTests(SimpleTestCase):
                       routes['check_lines']['writes'])
         self.assertIn('a table row never holds Sign', routes['sign']['refused'])
 
+    def test_r7_gate_1_no_row_is_checked_or_doubted_as_it_ships(self):
+        """R7-GATE-1 (the lead's D843 (D)): Type it's and Add a row's clauses, the review's row item, the discard route's
+        two row refusals, the note views' docstrings and checks.py's own say that while rows are checked by eye - as it
+        ships - no row is checked or doubted: the check over each row is PARKED."""
+        from django.conf import settings
+        contract = json.loads((settings.BASE_DIR / 'ops' / 'verification' / 'dictation-contract.json')
+                              .read_text(encoding='utf-8'))
+        routes = {route['name']: route for route in contract['routes']}
+        op = routes['note']['request']['keys']['op']
+        type_cell = op[op.index('{op: type_cell'):op.index('{op: add_row')]
+        add_row = op[op.index('{op: add_row'):op.index('{op: keep_stretch')]
+        for clause in (type_cell, add_row):
+            self.assertIn('no row is checked while rows are checked by eye, as it ships', clause)
+            self.assertIn('with the PARKED check over each row on, the row is then checked', clause)
+        review = routes['detail']['review']
+        self.assertIn("a doubted table row's item (kind row, BP-10: PARKED with the check over each row - no row is "
+                      "checked or doubted while rows are checked by eye, as it ships, so no such item is drawn)", review)
+        self.assertIn('The two _rows refusals (D784) are PARKED with the check over each row',
+                      routes['discard']['writes'])
+        views_note = ' '.join((settings.BASE_DIR / 'dictation' / 'views_note.py').read_text(encoding='utf-8').split())
+        self.assertNotIn('or the table rows the note prints are not checked against his dictation (D609, BP-10)',
+                         views_note)
+        self.assertIn('while the fixed lines he chose are not checked against his dictation (D609; with the PARKED check '
+                      'over each row on, the table rows the note prints too: BP-10)', views_note)
+        self.assertIn('the check of the fixed lines he chose (D609) - with the PARKED check over each row on, of each '
+                      'table row the note prints too (BP-10); never a row while rows are checked by eye, as it ships',
+                      views_note)
+        for parked in ("BP-10's keep_row", "D805's keep_stretch", "D811's keep_printed"):
+            self.assertIn(f'{parked} (PARKED', views_note)
+        docs = ' '.join(checks.__doc__.split())
+        self.assertNotIn("A required table with nothing in it is a gap as any required section is; an optional one is "
+                         "left out. Before Sign, D609's check reads each row", docs)
+        self.assertIn("With the parked check on, D609's check before Sign reads each row as it prints too", docs)
+
 
 class HisActsTests(Fresh):
     """D833: his Edit or Delete of a cell and his Delete the row decide the words the row printed - as a sentence's

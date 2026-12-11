@@ -802,13 +802,17 @@ class TableGridContractTests(SimpleTestCase):
     two choices of a doubted row's item; a table draft's review holds every key the contract lists, and nothing else.
     Pure: lane N's checks over the made-up @4 table draft (tests/dictation_table_support.py)."""
     DRAWN = ("a table section's row lines (kind row, BP-11) are drawn together as one table: the column titles of "
-             "their cells once, as its header (th scope=col), then one table row a row line, each cell's words (an "
-             "empty cell drawn empty) with its own acts beside them; for a row line the page hashes the text it "
-             "rebuilds from what it drew - each non-empty drawn cell, in column order, after its drawn column title "
-             "and ': ', joined by '; ' (lane R's note_document.printed_row) - and requires it equal to the line's "
-             "text, as it requires every other line's drawn text, or it signs nothing")
-    CHOICES = ("a doubted table row's item (kind row, BP-10) offers Keep the row, {op: keep_row, row, text, check}, "
-               "and Delete the row, {op: delete_item, item}")
+             "their cells once, as its header (th scope=col), then one table row a row line, opened by the row's number "
+             "as its row header (th scope=row: 'Row N', N its place in its table as the dictation view beside it and "
+             "the items number it - lane B's B6e, D843 (C) - and no piece of the note), each cell's words (an empty "
+             "cell drawn empty) with its own acts beside them; for a row line the page hashes the text it rebuilds "
+             "from what it drew - each non-empty drawn cell, in column order, after its drawn column title and ': ', "
+             "joined by '; ' (lane R's note_document.printed_row) - and requires it equal to the line's text, as it "
+             "requires every other line's drawn text, or it signs nothing")
+    # lane B's B6e (the lead's D843 (D), R7-GATE-1): the row item is the parked check's - none is drawn as it ships
+    CHOICES = ("a doubted table row's item (kind row, BP-10: PARKED with the check over each row - no row is checked or "
+               "doubted while rows are checked by eye, as it ships, so no such item is drawn) offers Keep the row, "
+               "{op: keep_row, row, text, check}, and Delete the row, {op: delete_item, item}")
     SIGNED = "a row line's as the page reads it back from the table it drew"
 
     def setUp(self):

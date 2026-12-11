@@ -32,8 +32,9 @@ differs: a cell prints its located words joined by one space and nothing else - 
 print_cell). A table section composes as lane R reads one (dictation.render.note_document: its columns, its rows, then
 what was said there that is no row's values and its fixed lines, BP-6), each row printed as one line (BP-11:
 note_document.printed_row, the ONE row line - printed_sentences prints it, the review's row lines carry it with their
-cells). A required table with nothing in it is a gap as any required section is; an optional one is left out. Before
-Sign, D609's check reads each row as it prints too (BP-10: dictation.note.linecheck): a row it doubts, or could not
+cells). A required table with nothing in it is a gap as any required section is; an optional one is left out. With
+the parked check on, D609's check before Sign reads each row as it prints too (BP-10: dictation.note.linecheck) -
+never as it ships, where no row is checked or doubted ("Rows checked by eye", below): a row it doubts, or could not
 check, is a must-act item - answered Keep the row (`keep_row`, on that check's finding of that row's exact text, as
 `line_keep` answers a line's), Delete the row, or an edit of a cell, after which the row as it then reads is checked
 again (a row is current for Sign by its id and exact text, and so is a finding of it). Whatever prints as one cell is
@@ -47,11 +48,12 @@ a word the writer SET ASIDE, its own must-act entry until he decides it, does no
 writer's order of a cell's
 sources is no test, for a cell prints in transcript order. A sentence that is no cell keeps N15 as release 4.2 holds it.
 By the same decision an empty cell of a row - one that prints nothing - takes his own typed words (TYPE_CELL), which
-print as an Edit's do, and the row as it then reads is checked again; so every value of a table can be put into its
+print as an Edit's do (with the parked check on, the row as it then reads is checked again); so every value of a table
+can be put into its
 right cell by his typing it there. Put it back keeps release 4.2's meaning (the sentences printing the words just before
 and just after the listed ones), a cell among them named by its row and column; no act moves dictated words into another
 cell. His Add a row (ADD_ROW, the lead's D796 (1)) makes a row of his own typed words at a table's end - a value of a
-row the writer never made then has its own row - and the check over each row reads it.
+row the writer never made then has its own row - which, with the parked check on, the check over each row reads.
 
 **Rows checked by eye** (the lead's D833 (B), lane B's B6c - THE SHIPPED RULE, after the paid writer test D832: 20
 made-up dictations, 160 rows, 0 values in a wrong row or leg, 0 merges, drops or inventions; and six reviews in a row
@@ -3263,10 +3265,11 @@ class Evaluation:
                                                                       'text': opened['text'], 'check': opened['check']}),
                     choice(REMOVE_LINE, LINE_CHOICE_LABELS[REMOVE_LINE], {'op': REMOVE_LINE, 'line': opened['line']})]
             elif kind == 'row':
-                # BP-10: the check's finding on a table row, quoting the dictated words (or saying it could not check the
-                # row), the row named by its place in its table ("Superficial veins, row 2"); answered Keep the row (that
-                # check's finding of that exact text), Delete the row, or an edit of a cell on the row's line, after
-                # which the row as it then reads is checked again
+                # BP-10 (PARKED with the check over each row: no row is checked or doubted while rows are checked by
+                # eye, as it ships, so no such item opens): the check's finding on a table row, quoting the dictated
+                # words (or saying it could not check the row), the row named by its place in its table ("Superficial
+                # veins, row 2"); answered Keep the row (that check's finding of that exact text), Delete the row, or an
+                # edit of a cell on the row's line, after which the row as it then reads is checked again
                 if opened['verdict'] == DOUBTED:  # its quote is his dictation's (ROW_SOURCES)
                     shown['label'] = ROW_DOUBTED.format(quote=opened['quote'], row=opened['text'])
                 else:
@@ -4250,8 +4253,9 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
     if kind == TYPE_CELL:
         # D792 (the lead's, after B1's second refutation): "Type it" in an empty cell of a row - one that prints nothing,
         # because the writer gave that column no words, his Delete took them, or its words were not found (N2) - his own
-        # typed words, which print as an Edit's do (the column's one sentence, made his typed one); the row as it then
-        # reads is checked again. A cell that prints words is changed by its own Edit; nothing here moves a dictated word.
+        # typed words, which print as an Edit's do (the column's one sentence, made his typed one); with the parked check
+        # over each row on, the row as it then reads is checked again - never while rows are checked by eye, as it ships.
+        # A cell that prints words is changed by its own Edit; nothing here moves a dictated word.
         _exact(raw, ('op', 'item', 'column', 'text'))
         found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None
         if found is None:
@@ -4266,7 +4270,8 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
     if kind == ADD_ROW:
         # D796 (1), the lead's: "Add a row" - a row of his own typed words at the END of a table of the note, one cell a
         # column he typed into (in the table's column order; a column he left blank is no cell), printed as his Type
-        # it's words are; the check over each row then reads it (BP-10). Nothing dictated is placed or moved.
+        # it's words are; with the parked check over each row on, that check then reads it (BP-10) - never while rows are
+        # checked by eye, as it ships. Nothing dictated is placed or moved.
         _exact(raw, ('op', 'section', 'cells'))
         section = evaluation.template.section.get(raw['section']) if isinstance(raw['section'], str) else None
         if section is None or section['shape'] != TABLE:
@@ -4313,8 +4318,9 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
                         'asked': list(opened['positions']), 'carried': list(opened['carried']),
                         'marks': list(opened['marks'])}
     if kind == KEEP_ROW:
-        # BP-10: a row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line);
-        # Delete the row is delete_item, and his Edit and Delete of a cell are a sentence's
+        # BP-10 (PARKED with the check over each row - no row item opens while rows are checked by eye, as it ships): a
+        # row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line); Delete the
+        # row is delete_item, and his Edit and Delete of a cell are a sentence's
         _exact(raw, ('op', 'row', 'text', 'check'))
         opened = next((item for item in evaluation.open if item['kind'] == 'row' and item['row'] == raw['row']), None)
         if opened is None:

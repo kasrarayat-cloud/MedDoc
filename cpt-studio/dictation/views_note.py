@@ -11,11 +11,13 @@ counts and sha256 values only (DS-D-41).
   an act made against a draft whose log has changed since (his other act, another tab's, a check result the dictation
   loop appended) is refused 409 `changed`, appending nothing, so one act pressed twice lands once: an edit
   (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
-  keep_row, his Keep the row of the check's finding of that row's exact text - Delete the row is delete_item, and an Edit
-  or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty cell of a row; D796's
-  add_row, a row of his typed words at a table's end; D805's keep_stretch, his Keep the row of a row the anchored row
-  rule breaks - its exact line, its cells' words claimed where they were said; D811's keep_printed, his Keep the row as
-  printed of a row item - its exact line, the words its part leaves out, which stay out, and the marks it showed) or a
+  keep_row (PARKED with the check over each row - never offered while a table note's rows are checked by eye, as it
+  ships: no row is checked or doubted), his Keep the row of the check's finding of that row's exact text - Delete the row
+  is delete_item, and an Edit or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty
+  cell of a row; D796's add_row, a row of his typed words at a table's end; D805's keep_stretch (PARKED with the anchored
+  row rule), his Keep the row of a row the anchored row rule breaks - its exact line, its cells' words claimed where they
+  were said; D811's keep_printed (PARKED with the row items), his Keep the row as printed of a row item - its exact line,
+  the words its part leaves out, which stay out, and the marks it showed) or a
   decision on an entry of the list (NoteDecision, by the entry's
   positions: put_back, leave_out - the lead's D800 (1) removed keep_this_one, and one stored before it is read as not
   made), validated on the current state by dictation.note.checks.validate_op -
@@ -31,9 +33,10 @@ counts and sha256 values only (DS-D-41).
 - sign: POST /api/dictations/<id>/sign {shown_sha256} (DICT-R-5: the sha256 the page showed, under the name the review
   payload gives it and the signature row stores it by). One transaction under the dictation's lock: N16 recomputes
   every check from the stored draft, the edit log, the decisions and the draft's template version; refused (409,
-  nothing written) while anything is open (a table row the check doubted or could not judge, until his answer, among
-  them: DS-D-38), while the fixed lines he chose or the table rows the note prints are not checked against his dictation
-  (D609, BP-10), the name to print is unset or fails a rule, the print zone cannot load
+  nothing written) while anything is open (with the PARKED check over each row on, a table row it doubted or could not
+  judge, until his answer: DS-D-38 - never while a table note's rows are checked by eye, as it ships), while the fixed
+  lines he chose are not checked against his dictation (D609; with the PARKED check over each row on, the table rows the
+  note prints too: BP-10), the name to print is unset or fails a rule, the print zone cannot load
   (V1-D-3) or the page's sha256 is not the sha256 of what the server composes now (N12: the identity lines, the header
   lines and the body, laid out by lane R's own function: DICT-R-2, DICT-R-3); then, from lane R's note document of
   that composition and the NoteSignature being signed (its id, the PrintName row it prints, the signer, the server's
@@ -276,9 +279,10 @@ def write_again(request, dictation_id):
 @require_POST
 def check_lines(request, dictation_id):
     """Sign's first step (D609): one check_lines job for the live draft, which the dictation loop sends once through the
-    note writer's path (dictation.note.linecheck) - the check of the fixed lines he chose and of each table row the note
-    prints (BP-10); answers the check's state. Nothing is queued while they are already checked or a check is out, or
-    when the note holds neither, and nothing is ever sent from here."""
+    note writer's path (dictation.note.linecheck) - the check of the fixed lines he chose (D609) - with the PARKED check
+    over each row on, of each table row the note prints too (BP-10); never a row while rows are checked by eye, as it
+    ships; answers the check's state. Nothing is queued while they are already checked or a check is out, or when the
+    note holds nothing to check, and nothing is ever sent from here."""
     _waits_ended(_probe_recorded(request, dictation_id, 'check-lines'))
     data = house_api._payload(request)
     if set(data) != {'draft'} or type(data['draft']) is not int:
