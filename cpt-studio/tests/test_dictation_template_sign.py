@@ -144,7 +144,9 @@ class TemplateSignTests(sign_path.SignPathTests):
         grids = [{'titles': [column.title for column in template.section(key).table_columns],
                   'rows': [[cell['text'] for cell in line['cells']] for line in rows if line['section'] == key]}
                  for key in expected]
-        self.assertEqual(page['tables'], grids)
+        # lane B's B6e (D843 (C)): each grid numbers its rows as the dictation view beside it says them
+        self.assertEqual(page['tables'], [dict(grid, numbers=[f'Row {n}' for n in range(1, len(grid['rows']) + 1)])
+                                          for grid in grids])
         signed = dm.NoteSignature.objects.get(dictation=dictation).text
         for line in rows:
             self.assertIn(f'\n{line["text"]}\n', signed)

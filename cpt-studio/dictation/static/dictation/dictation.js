@@ -2035,7 +2035,9 @@ function editBox(what, editing, verb = 'Change') {
 // and Delete beside them, never inside (a cell is a sentence: its acts are a sentence's, by id), and the row's Delete
 // at its end. D792 (B1's second repair): a cell that prints nothing offers Type it - his own words typed into it (lane
 // N's type_cell), in a box drawn in that cell. A cell a box is open over is drawn as the box alone, so the drawing is then
-// not the note (ID-1).
+// not the note (ID-1). D843 (C), R7-VIEW-L1: each row opens with its number as the dictation view beside it says it -
+// "Row 1" its table's first row - in a row header (<th scope="row">) a screen reader names the row by; no .line-text, so
+// the note the page reads back, and its digest, are unchanged.
 function tableView(lines, start, end, review, editing) {
   const head = items(lines[start].cells).map(cell => `<th scope="col"><span class="line-text col-title">${escapeHtml(text(cell.title))}</span></th>`);
   const rows = [];
@@ -2057,11 +2059,12 @@ function tableView(lines, start, end, review, editing) {
     });
     // R5-ACTS-3: a held Delete is said held to a screen reader too - aria-disabled, described by its held words
     const held = rowItemAsks(review, item);
-    rows.push(`<tr data-line="${index}">${cells.join('')}<td><button type="button" class="link" data-action="delete-row" `
+    rows.push(`<tr data-line="${index}"><th scope="row"><span class="row-tag">Row ${index - start + 1}</span></th>${cells.join('')}`
+      + '<td><button type="button" class="link" data-action="delete-row" '
       + `data-item="${escapeHtml(item)}"${held ? ` aria-disabled="true" aria-describedby="row-held-${escapeHtml(item)}"` : ''}>`
       + `Delete the row</button>${held ? `<span class="held" id="row-held-${escapeHtml(item)}">${escapeHtml(ROW_ITEM_HELD_TEXT)}</span>` : ''}</td></tr>`);
   }
-  return `<table class="note-table"><thead><tr>${head.join('')}<td></td></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  return `<table class="note-table"><thead><tr><td></td>${head.join('')}<td></td></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
 // D833 (B-4): beside a table - lines[start] to lines[end - 1] - the lines of his dictation from the first its rows print a
@@ -2069,7 +2072,9 @@ function tableView(lines, start, end, review, editing) {
 // grid draws them); plain text and marks only, nothing to press, nothing shown on hover, so a keyboard and a screen
 // reader meet it as it is drawn; none for a table whose rows print no dictated word (his typed rows). D838 (B),
 // R6-VIEW-1: a word several rows print (N6's used twice, open until he answers it) carries EVERY row that prints it -
-// "Rows 1 and 2" - each run the words printed by the same rows
+// "Rows 1 and 2" - each run the words printed by the same rows. D843 (A) (3): the same words said more than once, which
+// the server cannot tell apart by where they stand, are tagged so too - every copy (a cell's same_words) with every row
+// printing one of them
 function rowsTag(rows) {
   return rows.length === 1 ? `Row ${rows[0]}` : `Rows ${rows.slice(0, -1).join(', ')} and ${rows[rows.length - 1]}`;
 }
@@ -2080,7 +2085,7 @@ function tableDictationView(review, lines, start, end) {
   for (let index = start; index < end; index += 1) {
     const item = items(section?.items).find(each => each.id === lines[index].item);
     for (const sentence of items(item?.sentences)) {
-      const positions = Array.isArray(sentence.positions) ? sentence.positions : [];
+      const positions = [sentence.positions, sentence.same_words].flatMap(each => (Array.isArray(each) ? each : []));
       for (const at of positions) {
         if (!Number.isSafeInteger(at)) continue;
         const rows = rowsOf.get(at) || [];

@@ -7,8 +7,9 @@
 //   {"kind": "draw"}   -> {"lines": [each line's text as the page reads back what it drew (its own drawnLines: a line's
 //                         drawn text; a table row's line rebuilt from the cells and column titles it drew, lane B's T8),
 //                         or null when what it drew cannot be read as the note's lines], "tables": [each table the review
-//                         screen draws, read from its markup: {"titles": [its column headers' texts], "rows": [[each
-//                         row's cells' words, in its order]]}], "buttons": [{"dataset": {...}, "label": "..."} for every
+//                         screen draws, read from its markup: {"titles": [its column headers' texts], "numbers": [its
+//                         row headers' texts, lane B's B6e: D843 (C)], "rows": [[each row's cells' words, in its
+//                         order]]}], "buttons": [{"dataset": {...}, "label": "..."} for every
 //                         button the review screen draws], "count": openCount(review), "sign_box": signBoxText(review)}
 //   {"kind": "click", "dataset": {...}, "typed": "..."}
 //                      -> the page's own click on a button with that dataset (and, when the click opens a box, the
@@ -98,7 +99,8 @@ async function main() {
     out = {
       // the page's own reading of its drawing (a page before T8 reads it by its drawnNote, whose lines are each a span)
       lines: typeof D.drawnLines === 'function' ? D.drawnLines(review) : (D.drawnNote(review)?.split('\n') ?? null),
-      tables: find('#noteLines table').map(table => ({ titles: table.all('th').map(th => th.text),
+      tables: find('#noteLines table').map(table => ({ titles: table.all('th[scope="col"]').map(th => th.text),
+        numbers: table.all('th[scope="row"]').map(th => th.text),
         rows: table.all('tbody tr').map(row => row.all('.cell-text').map(span => span.text)) })),
       buttons: buttonsOf(html), count: D.openCount(review), sign_box: D.signBoxText(review),
     };

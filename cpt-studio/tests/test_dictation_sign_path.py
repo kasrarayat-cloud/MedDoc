@@ -195,8 +195,9 @@ class SignPathTests(TestCase):
     @staticmethod
     def tables_of(review):
         """The tables the page draws of ``review`` (lane B's T8, BUILD-PLAN 3.7): each run of one section's row lines as
-        one table - its column titles (the titles of its first row's cells), then each row's cells' words, in column
-        order ('' for a cell he said nothing in); [] for a note without a table."""
+        one table - its column titles (the titles of its first row's cells), its rows' numbers as the dictation view
+        beside it says them ('Row 1' its first: lane B's B6e, D843 (C)), then each row's cells' words, in column order
+        ('' for a cell he said nothing in); [] for a note without a table."""
         tables, section = [], None
         for line in review['lines']:
             if line['kind'] != 'row':
@@ -204,8 +205,9 @@ class SignPathTests(TestCase):
                 continue
             if line['section'] != section:
                 section = line['section']
-                tables.append({'titles': [cell['title'] for cell in line['cells']], 'rows': []})
+                tables.append({'titles': [cell['title'] for cell in line['cells']], 'numbers': [], 'rows': []})
             tables[-1]['rows'].append([cell['text'] for cell in line['cells']])
+            tables[-1]['numbers'].append(f"Row {len(tables[-1]['rows'])}")
         return tables
 
     def assertNothingSigned(self, dictation):
@@ -574,10 +576,10 @@ class TableSignPathTests(SignPathTests):
         self.assertEqual([line['text'] for line in rows], self.ROWS)
         # T8: the page drew the two tables as grids (drawn() holds every drawing to the review), each row's cells
         self.assertEqual(page['tables'], [
-            {'titles': ['Vein and segment', 'Diameter', 'Reflux'],
+            {'titles': ['Vein and segment', 'Diameter', 'Reflux'], 'numbers': ['Row 1', 'Row 2'],
              'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
                       ['Mid thigh', 'five millimeters', 'no reflux.']]},
-            {'titles': ['Perforator and site', 'Diameter', 'Reflux'],
+            {'titles': ['Perforator and site', 'Diameter', 'Reflux'], 'numbers': ['Row 1'],
              'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]}])
         self.assertEqual(rows, [line for line in detail['review']['lines'] if line['text'] in self.ROWS])
         signed = dm.NoteSignature.objects.get(dictation=dictation).text

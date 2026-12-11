@@ -5775,8 +5775,8 @@ test('T8 (BP-11): a table section\'s row lines are drawn as one table - its colu
   const tables = root.all('#noteLines table');
   assert.equal(tables.length, 2, 'one table a table section');
   const [superficial, perforators] = tables;
-  assert.deepEqual(superficial.all('th').map(th => [th.text, th.attr('scope')]), SUPERFICIAL_TITLES.map(title => [title, 'col']));
-  assert.deepEqual(perforators.all('th').map(th => [th.text, th.attr('scope')]), PERFORATOR_TITLES.map(title => [title, 'col']));
+  assert.deepEqual(superficial.all('thead th').map(th => [th.text, th.attr('scope')]), SUPERFICIAL_TITLES.map(title => [title, 'col']));
+  assert.deepEqual(perforators.all('thead th').map(th => [th.text, th.attr('scope')]), PERFORATOR_TITLES.map(title => [title, 'col']));
   const cells = table => table.all('tbody tr').map(row => row.all('td .cell-text').map(span => span.text));
   assert.deepEqual(cells(superficial), [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
     ['Mid thigh', 'five millimeters', 'no reflux.']]);
@@ -7067,6 +7067,53 @@ test('D838 (B), R6-VIEW-1: three rows printing one word - "Rows 1, 2 and 3", in 
   const html = D.tableDictationView(review, lines, 0, 4);
   assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(2, 'Both')} ${ROW_MARK(1, 'great saphenous veins')} measure `
     + `${ROWS_MARK('1, 2 and 3', 'six millimeters,')} ${ROW_MARK(3, 'small saphenous')} ${ROW_MARK(4, 'four millimeters.')}</p>`), html);
+});
+
+test('D843 (C), R7-VIEW-L1: the grid numbers its rows as the dictation view beside it does - each row opens with a row header "Row N" (row 1 its table\'s first) a screen reader names the row by; the header row\'s first cell empty; the note the page reads back, and its digest, unchanged', async () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const review = byEyeReview();
+  const root = dom(D.noteView(SHELL, tableDetail(review), D.page));
+  const [superficial, perforators] = root.all('#noteLines table');
+  const headers = table => table.all('tbody tr').map(row => [row.children.find(child => typeof child !== 'string')?.tag,
+    row.one('th')?.attr('scope'), row.one('th')?.text]);
+  assert.deepEqual(headers(superficial), [['th', 'row', 'Row 1'], ['th', 'row', 'Row 2']]);
+  assert.deepEqual(headers(perforators), [['th', 'row', 'Row 1']], 'each table numbers its own rows');
+  for (const table of [superficial, perforators]) {
+    const first = table.one('thead tr').children.find(child => typeof child !== 'string');
+    assert.deepEqual([first.tag, first.text], ['td', ''], 'the column of row numbers has no title');
+    assert.equal(table.all('th[scope="row"] .line-text').length, 0, 'a row number is no piece of the note');
+  }
+  // the view beside each table says the same numbers the grid shows
+  const lines = D.noteLines(review);
+  const start = lines.findIndex(line => line.kind === 'row');
+  const tags = [...D.tableDictationView(review, lines, start, start + 2).matchAll(/<span class="row-tag">(Rows? [^<]*)<\/span>/g)].map(m => m[1]);
+  assert.deepEqual([...new Set(tags)], ['Row 1', 'Row 2']);
+  const { screen } = await drawnTable(review);
+  assert.ok(!screen.find('#noteLines .line-text').some(span => /^Row \d/.test(span.text ?? span.textContent ?? '')), 'nothing read back says Row');
+  assert.equal(D.drawnNote(review), review.shown_text, 'the drawn note is the note: its digest unchanged');
+  D.endAll('test');
+});
+
+test('D843 (A) (3): the same words said more than once - each cell\'s same_words, every copy of them - carry every row printing one of them: "Rows 1 and 2" on each copy, a row\'s other words its own mark; no same_words, no change', () => {
+  const words = (label, start, text) => ({ label, words: text.split(' ').map((word, at) => reviewWord(start + at, word)) });
+  const cell = (id, positions, same = []) => ({ id, positions, same_words: same });
+  // 0 Proximal 1 thigh 2 6.5, 3 reflux 4 2.4, 5 mid 6 6.5, 7 reflux 8 2.4.
+  const review = {
+    transcript: [words('S1', 0, 'Proximal thigh 6.5, reflux 2.4, mid 6.5, reflux 2.4.')],
+    sections: [{ key: 'superficial', items: [
+      { id: 'r1', sentences: [cell('a', [0, 1]), cell('b', [2], [2, 6]), cell('c', [3, 4], [3, 4, 7, 8])] },
+      { id: 'r2', sentences: [cell('d', [5]), cell('e', [6], [2, 6]), cell('f', [7, 8], [3, 4, 7, 8])] }] }],
+  };
+  const lines = ['r1', 'r2'].map(item => ({ kind: 'row', section: 'superficial', item }));
+  assert.ok(D.tableDictationView(review, lines, 0, 2).includes(`<p class="dictation-line">${ROW_MARK(1, 'Proximal thigh')} `
+    + `${ROWS_MARK('1 and 2', '6.5, reflux 2.4,')} ${ROW_MARK(2, 'mid')} ${ROWS_MARK('1 and 2', '6.5, reflux 2.4.')}</p>`),
+  D.tableDictationView(review, lines, 0, 2));
+  for (const item of review.sections[0].items) for (const each of item.sentences) each.same_words = [];
+  assert.ok(D.tableDictationView(review, lines, 0, 2).includes(`<p class="dictation-line">${ROW_MARK(1, 'Proximal thigh 6.5, reflux 2.4,')} `
+    + `${ROW_MARK(2, 'mid 6.5, reflux 2.4.')}</p>`), 'each row\'s own copy alone without them');
+  for (const item of review.sections[0].items) for (const each of item.sentences) delete each.same_words;
+  assert.ok(D.tableDictationView(review, lines, 0, 2).includes(`${ROW_MARK(2, 'mid 6.5, reflux 2.4.')}`), 'a review without the key: as before');
 });
 
 // D838 (C), GATE-R6-2: the review lane N sends for a draft it cannot read (checks.Evaluation.review(): readable false, the
