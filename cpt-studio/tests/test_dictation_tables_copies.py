@@ -109,7 +109,7 @@ case('perforator_first_same_value_punctuated',
                        X('reflux', ('S2', 'reflux 5 seconds.', 2))]],
       'perforators': [[X('perforator', ('S2', 'Mid calf perforator')), X('diameter', ('S2', '3 millimeters,')),
                        X('reflux', ('S2', 'reflux 5 seconds,', 1))]]})
-# the same, cited bare: no copy's surface equals the cited words, so nearness decides
+# the same, cited bare: no copy reads exactly as cited, both read so loosely - the same words, the claim order decides
 case('perforator_first_same_value_bare',
      ('Venous duplex of the left leg for reflux.',
       'Mid calf perforator 3 millimeters, reflux 5 seconds, small saphenous vein 4 millimeters, reflux 5 seconds.'),
@@ -184,7 +184,7 @@ case('r6v2_rows_in_other_order',
                        X('reflux', ('S2', 'reflux two seconds.', 2))],
                       [X('vein', ('S2', 'Great saphenous vein at the junction')),
                        X('diameter', ('S2', 'six millimeters', 1)), X('reflux', ('S2', 'reflux two seconds', 1))]]})
-# the same, every value cited bare and no copy's surface equal to it: nearness alone
+# the same, every value cited bare: the same words, the claim order's copies (marks only, each copy tagged)
 case('rows_in_other_order_bare',
      ('Venous duplex of the right leg for reflux.',
       'Great saphenous vein at the junction six millimeters reflux two seconds, mid thigh six millimeters reflux two '
