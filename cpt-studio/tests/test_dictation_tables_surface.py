@@ -2,8 +2,11 @@
 R7-WORDS-2 and R7-IDEN-1). While a table note's rows are checked by eye (D833 (B)), a source - a table cell's, or a
 sentence's of that note - whose word keys are said more than once in the segment it names claims, among the FREE copies
 (none of whose words another source claims):
-(1) the copy whose surface is the cited words exactly (NFC);
-(2) then one whose surface equals them case-folded with only each word's trailing sentence marks taken off
+(1) GONE since the lead's D854 (lane B's B6f, after round 8's R8-WORDS-1: it split one row across two sayings of the same
+    words) - B6e's copy whose surface is the cited words exactly first; the loose surface below decides among free
+    copies (tests/test_dictation_tables_sayings.py: the writer's set-aside entries choose first, a row's sources said
+    equally often one saying);
+(2) the first whose surface equals them case-folded with only each word's trailing sentence marks taken off
     (checks.TRAILING_MARKS, a closed set: a leading mark stays, so a cited '.5' never reads as '5'; no other mark goes,
     so '5%' never reads as '5');
 (3) several free copies reading as cited are the same words: the first of them is taken, in the one claim order, and
@@ -12,8 +15,8 @@ sentence's of that note - whose word keys are said more than once in the segment
     twice, N6's must-act item;
 (5) free copies, none reading as cited: the source prints nothing (N2's must-act item) and its words stay on the list,
     asked - never a guess.
-Sources whose keys are said once claim first and the set-aside entries last, as release 4.2's do; a note WITHOUT a table
-claims exactly as release 4.2. Nothing measures where a copy stands: there is no nearness.
+Sources whose keys are said once claim first, as release 4.2's do, then (D854) the set-aside entries said more than once;
+a note WITHOUT a table claims exactly as release 4.2. Nothing measures where a copy stands: there is no nearness.
 
 Every input is a careful writer's answer cited in the paid writer's style (D832: trailing punctuation dropped in 210 of
 453 cell citations; a sentence's first word's case changed). Made-up words only; nothing is sent anywhere."""
@@ -308,9 +311,11 @@ class TheRoundSevenInputsTests(Surface):
 class TheRulesTests(Surface):
     """D843 (A)'s five rules, each on its own input."""
 
-    def test_rule_1_the_exact_surface_first_even_against_the_claim_order(self):
-        """Rows listed against the spoken order, each reflux cited with its own copy's punctuation: the exact surface
-        decides, so each prints its own value though the first row in the claim order could take the first copy."""
+    def test_rule_1_is_gone_the_loose_surface_takes_the_claim_orders_copy_the_same_words_both_tagged(self):
+        """Rows listed against the spoken order, each reflux cited with its own copy's punctuation. B6e's rule (1) let the
+        exact surface decide; the lead's D854 dropped it (R8-WORDS-1): both copies read as 'reflux 2 seconds', so the first
+        row in the claim order takes the first copy - the same words, a trailing mark apart - and both rows are tagged
+        on both copies; nothing must-act."""
         CASES['_exact'] = spec(
             ('Venous duplex of the right leg for reflux.',
              'Junction 6 millimeters reflux 2 seconds, mid thigh 7 millimeters reflux 2 seconds.'),
@@ -319,7 +324,15 @@ class TheRulesTests(Surface):
                              [X('vein', ('S2', 'Junction')), X('diameter', ('S2', '6 millimeters')),
                               X('reflux', ('S2', 'reflux 2 seconds,', 1))]]})
         self.addCleanup(CASES.pop, '_exact')
-        self.assertEqual(self.must_act(self.each_cell_its_own('_exact')), [])
+        evaluation = self.evaluate(CASES['_exact'])
+        copies = checks.occurrences(evaluation.transcript, src('S2', 'reflux 2 seconds'))
+        thigh, junction = (self.cell(evaluation, 'superficial', number, 'reflux') for number in (1, 2))
+        self.assertEqual([sorted(thigh.positions), sorted(junction.positions)], [list(copies[0]), list(copies[1])])
+        self.assertEqual([read_as(evaluation.sentence_text(cell)) for cell in (thigh, junction)], ['reflux 2 seconds'] * 2)
+        shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
+                 for item in section['items'] for sentence_ in item['sentences']}
+        self.assertEqual([shown[cell.id]['same_words'] for cell in (thigh, junction)], [sorted(copies[0] + copies[1])] * 2)
+        self.assertEqual(self.must_act(evaluation), [])
 
     def test_rule_2_case_and_only_trailing_sentence_marks_are_set_aside(self):
         self.assertEqual(checks.TRAILING_MARKS, MARKS)
@@ -558,6 +571,9 @@ class TheViewTagsEveryCopyTests(Surface):
                     self.assertEqual(sentence_.get('same_words', []), [], sentence_['id'])
 
     def test_a_cell_his_edit_took_off_those_words_is_tagged_on_none(self):
+        """Moved by the lead's D854 (B6f, R8-VIEW-3): his Edit took the first diameter's copy out of the note, so it
+        leaves the group of the same words - the second cell, the one left printing them, is tagged on its own copy
+        only (B6e pinned it on both)."""
         CASES['_edited'] = spec(
             ('Venous duplex of the right leg for reflux.', 'Junction 6 millimeters, mid thigh 6 millimeters.'),
             {'superficial': [[X('vein', ('S2', 'Junction')), X('diameter', ('S2', '6 millimeters', 1))],
@@ -570,8 +586,7 @@ class TheViewTagsEveryCopyTests(Surface):
                                                                    'claim': checks.TABLE_CLAIM})])
         shown = {sentence_['id']: sentence_ for section in after.review()['sections']
                  for item in section['items'] for sentence_ in item['sentences']}
-        both = sorted(first.positions | second.positions)
-        self.assertEqual((shown[first.id]['same_words'], shown[second.id]['same_words']), ([], both))
+        self.assertEqual((shown[first.id]['same_words'], shown[second.id]['same_words']), ([], []))
 
 
 class TheOldRuleIsNotReplayedTests(SimpleTestCase):
