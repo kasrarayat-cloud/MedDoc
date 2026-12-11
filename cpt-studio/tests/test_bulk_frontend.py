@@ -101,8 +101,13 @@ BROWSER_CLASSES = {'notranslate'}
 # a translator's words told from a stale label in a sentence of their own; Bring it back on a left-out document's own
 # page, its act and its press; the room after a route kept from the point it was pressed on) - 41,425 B at its page's
 # edit, from 39,587 B at a82dd90f0 (137,933 B raw from 130,946 B), 1,075 B left; and bulk.css 2,600 -> 2,800 B -
-# 2,676 B, from 2,517 B: nothing inside Code it takes a press, the translation sentence's room in lines.
-BUDGETS = {'bulk.js': 42500, 'bulk.css': 2800}
+# 2,676 B, from 2,517 B: nothing inside Code it takes a press, the translation sentence's room in lines. 42,500 ->
+# 45,000 B with repair 19 (the lead's D836: a press begun before a painted frame showed Code it's words void; every press
+# heard kept in the order it began, each with its own beginning and input, each click its own pointer's; the left-out
+# words; the live copy's link; the translation sentence's room in the Tab order) - 44,495 B at its page's edit, from
+# 42,265 B at 6990bbca4 (147,533 B raw from 140,503 B), 505 B left; bulk.css keeps its
+# 2,800 B (2,737 B, unchanged).
+BUDGETS = {'bulk.js': 45000, 'bulk.css': 2800}
 # the tests of the page's findings and principles that must be declared and pass (repair 8, the lead's D630: those of
 # the former list of dates dropped or moved to the document's card - each named in REPAIR-8.md)
 NAMED_TESTS = (
