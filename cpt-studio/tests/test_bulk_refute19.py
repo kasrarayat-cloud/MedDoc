@@ -58,6 +58,9 @@ BACK_BILL = 'It was not brought back: a monthly bill is unpaid past its due date
 BACK_BILL_PREPAID = ('It was not brought back: a monthly bill is unpaid past its due date. It can be brought back once the '
                      'bill is paid and this file\'s price is available.')
 BACK = 'encounter.brought_back'
+# (restated for the lead's D840 (C), R20-PAGEMERGE-1: the funds words in a practice now on the monthly bill)
+BACK_FUNDS_MONTHLY = ('It was not brought back: the price it was uploaded at cannot be held now. It can be brought back once '
+                      'CPT Studio records a payment that allows it.')
 
 
 def closed(ws):
@@ -284,12 +287,13 @@ class BackWordsTests(Posting, DatesCase):
                     self.assertEqual((answer['outcome'], answer.get('billing'), answer.get('error')),
                                      ('refused', billing.BILL_OVERDUE, words), answer)
                     self.untouched(enc, 'overdue')
-        # the bill paid: the monthly file comes back; the prepaid one waits for its stored price, as its words said
+        # the bill paid: the monthly file comes back; the prepaid one waits for its stored price, as its words said - in
+        # this practice, now on the monthly bill, the monthly practice's words (R20-PAGEMERGE-1)
         self.assertEqual(self.bring_back(m)['outcome'], 'brought_back')
-        self.assertEqual(self.bring_back(a).get('error'), BACK_FUNDS)
-        self.pay(800)  # ... until that much is available
+        self.assertEqual(self.bring_back(a).get('error'), BACK_FUNDS_MONTHLY)
+        self.pay(800)  # ... until a payment allows it
         self.assertEqual(self.bring_back(a)['outcome'], 'brought_back')
-        for words in (BACK_FUNDS, BACK_BILL, BACK_BILL_PREPAID):
+        for words in (BACK_FUNDS, BACK_FUNDS_MONTHLY, BACK_BILL, BACK_BILL_PREPAID):
             self.assertTrue(words.startswith('It was not brought back: '))
             self.assertNotIn('uploads start again', words)
 

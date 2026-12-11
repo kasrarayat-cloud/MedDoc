@@ -62,6 +62,10 @@ DUPLICATE = 'This file is among this practice\'s documents again, as another doc
 # paused for funds and short alike, the file's own price unmet: tests/test_bulk_refute19.py)
 BACK_FUNDS = ('It was not brought back: the prepaid balance has less available than the price it was uploaded at. It can '
               'be brought back once that much is available.')
+# (and restated for the lead's D840 (C), R20-PAGEMERGE-1: in a practice now on the monthly bill - no prepaid balance -
+# the monthly practice's words: tests/test_bulk_refute20.py)
+BACK_FUNDS_MONTHLY = ('It was not brought back: the price it was uploaded at cannot be held now. It can be brought back once '
+                      'CPT Studio records a payment that allows it.')
 REAL_NOW = timezone.now  # the real clock, taken before any test moves it
 
 
@@ -305,10 +309,10 @@ class BringBackOrderTests(Posting, DatesCase):
         billing.change_method(self.account, method=billing.MONTHLY, by=f.user(f'synthetic-operator-{uuid.uuid4().hex[:6]}'),
                               requested_by='Dr Synthetic, by phone')
         short = self.bring_back(self.a)
-        self.assertEqual((short['outcome'], short.get('billing'), short.get('error')), ('refused', billing.NO_FUNDS, BACK_FUNDS),
+        self.assertEqual((short['outcome'], short.get('billing'), short.get('error')), ('refused', billing.NO_FUNDS, BACK_FUNDS_MONTHLY),
                          short)
         self.untouched(self.a, 'short')
-        for words in (BACK_FUNDS,):
+        for words in (BACK_FUNDS, BACK_FUNDS_MONTHLY):
             self.assertNotIn('retried', words)
 
     def test_pin_with_funds_enough_and_no_copy_the_bring_back_is_taken(self):

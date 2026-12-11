@@ -93,7 +93,9 @@ reload by the client header (below) before any of these is read, so it never rea
   practice can bring it back on its page to code it, or upload it again." - neither act is a viewer's, and an automated
   account's bring-back is refused; the retry's `409` to an automated account is said of whoever does it likewise, a
   waiting file's too ("A person who reviews in this practice gives the date of service of this document first, under
-  Needs your date."). The session's counts, the list's
+  Needs your date."); a file held for a paused reading is told, to every reader, what the server then does ("The date
+  of service of this document is read again by itself once reading dates resumes, and its coding starts if the readings
+  settle it." - the lead's D840 (C), R20S-1: nothing waits for a person's date first). The session's counts, the list's
   state filter and its state sort count such a document among those with no round (`earlier`); the documents list's
   filter also takes `needs_date` alone ("Need your date": the lead's D630 - each such document is given its date on
   its own page) and `left_out` alone ("Left out": the lead's D820 Q2 (7) - each such document brought back on its own
@@ -368,7 +370,10 @@ billing counts them - the lead's D827 (C)): with too little available it is refu
 reason in words naming the bring-back, its promise true at the file's stored price, which billing judges it at (the
 lead's D836 (C), R19-MONEY-1: uploads start again at today's price): short of funds for that price, whatever the
 practice's figures say, "It was not brought back: the prepaid balance has less available than the price it was
-uploaded at. It can be brought back once that much is available."; a monthly bill overdue, "It was not brought back: a
+uploaded at. It can be brought back once that much is available." - in a practice now on the monthly bill, which has no
+prepaid balance and is shown no available figure, "It was not brought back: the price it was uploaded at cannot be held
+now. It can be brought back once CPT Studio records a payment that allows it." (the lead's D840 (C), R20-PAGEMERGE-1);
+a monthly bill overdue, "It was not brought back: a
 monthly bill is unpaid past its due date. It can be brought back once CPT Studio records its payment." (for a file
 uploaded on a prepaid balance: "... once the bill is paid and this file's price is available."), nothing changed. Refused, nothing changed, each told before billing reads the funds (no payment changes them - D827 (E),
 R18-MONEY-1): `{"outcome": "refused", "reason": "not_left_out", "error"}` for a document left out no more (its own
@@ -424,8 +429,11 @@ not coded unless a person brings it back (`bring_back`, above), its billing hold
 document whose reads were not made or not answered read again
 (`reading`: a fresh read, a read refused before sent again at the person's request, one of unknown outcome never before
 an operator's reconcile - the others made around it, and after the reconcile it too; refused in a closed practice in
-the closed practice's own sentence, before any other reason - never "enter it", refused there too (my own attack on
-repair 19); refused while a hold stands - a
+the closed practice's own sentence once the reviewer's access, the document still waiting and the card's `seen` have
+been checked (`access`, `not_waiting` and `changed` answer first - a card drawn before the close no longer matches, so
+its press is answered `changed` and the page then draws the closed practice's words), before `not_again` and a standing
+hold - never "enter it", refused there too (my own attack on repair 19; the order the code checks: REFUTE-20's R20S-3);
+refused while a hold stands - a
 held document is read again by itself once it is released, the reads the hold refused sent again by that release, and
 any other only at the person's Read again, said so (REFUTE-6's R6-READS-1, R6-MONEY-3):
 REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop is the one Stop of every door - this one, the

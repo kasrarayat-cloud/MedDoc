@@ -148,6 +148,10 @@ RETRY_OTHERS = {**RETRY_REFUSED,
                 NEEDS_DATE: 'A person who reviews in this practice gives the date of service of this document first, under Needs your date.',
                 LEFT_OUT: ('This file was left out, so it is not coded. A person who reviews in this practice can bring it back on '
                            'its page to code it, or upload it again.')}
+# ... and a file held for a paused reading (held), to every reader: what the server then does - it is read again by itself
+# once reading resumes, never waiting for a person's date "first" (the lead's D840 (C), REFUTE-20's R20S-1)
+RETRY_HELD = ('The date of service of this document is read again by itself once reading dates resumes, and its coding '
+              'starts if the readings settle it.')
 DATE_READER, DATE_VIEWER, DATE_REFEREE = dates.DATE_READER, dates.DATE_VIEWER, dates.DATE_REFEREE  # the three reads
 DATE_PURPOSES = dates.PURPOSES
 READS = {'a': DATE_READER, 'b': DATE_VIEWER, 'c': DATE_REFEREE}
@@ -258,6 +262,10 @@ ERRORS = {
                   'Studio records its payment.'),
     'back_bill_prepaid': ('It was not brought back: a monthly bill is unpaid past its due date. It can be brought back once '
                           'the bill is paid and this file\'s price is available.'),
+    # ... short of funds in a practice now on the monthly bill: it has no prepaid balance and is shown no available figure,
+    # so neither is named - the way on one it sees happen (the lead's D840 (C), REFUTE-20's R20-PAGEMERGE-1)
+    'back_funds_monthly': ('It was not brought back: the price it was uploaded at cannot be held now. It can be brought back '
+                           'once CPT Studio records a payment that allows it.'),
     'date': 'Enter the date of service as a date (YYYY-MM-DD).',
     'future': 'A date of service cannot be later than today.',
     'early': 'A date of service before 2000 is not one this service codes. Check the date.',
@@ -310,14 +318,15 @@ NOT_LEFT_OUT_ANSWER = {'outcome': 'refused', 'reason': 'not_left_out', 'error': 
 def back_words(code, encounter) -> str:
     """Billing's refusal of a bring-back of ``encounter`` (its code, billing.PAUSE_REASONS) in the bring-back's own words,
     its promise true at the file's stored price (the lead's D836 (C), R19-MONEY-1): short of funds for that price - paused
-    or not - once that much is available (billing._restart_pause's prepaid rule); a bill overdue, once CPT Studio records
-    its payment - and for a file uploaded on a prepaid balance, its stored price available too, the prepaid rule judging it
-    after that."""
+    or not - once that much is available (billing._restart_pause's prepaid rule), and in a practice now on the monthly
+    bill, which has no prepaid balance, once CPT Studio records a payment that allows it (the lead's D840 (C),
+    R20-PAGEMERGE-1); a bill overdue, once CPT Studio records its payment - and for a file uploaded on a prepaid balance,
+    its stored price available too, the prepaid rule judging it after that."""
+    document = models.BillableDocument.objects.filter(encounter_id=encounter.pk).select_related('account').first()
     if code != billing.BILL_OVERDUE:
-        return ERRORS['back_funds']
-    method = (models.BillableDocument.objects.filter(encounter_id=encounter.pk).values_list('method_at_upload', flat=True)
-              .first())
-    return ERRORS['back_bill_prepaid' if method == billing.PREPAID else 'back_bill']
+        monthly = getattr(getattr(document, 'account', None), 'method', None) == billing.MONTHLY
+        return ERRORS['back_funds_monthly' if monthly else 'back_funds']
+    return ERRORS['back_bill_prepaid' if getattr(document, 'method_at_upload', None) == billing.PREPAID else 'back_bill']
 # the files of a batch its Stop does not reach because a person asked for them on their own pages since - a card's act,
 # a colleague's round, a Resume (the lead's D652 (2)) - and still read or coded: said, with how many, beside what the
 # Stop did (REFUTE-12's R12S-3 and R12-PAGE-2: "Nothing of this batch was being read or coded" was said while they
@@ -1378,8 +1387,9 @@ def read_again(encounter, user=None, *, automatic=False, membership=None, seen=N
             return dict(NOT_WAITING_ANSWER)
         if not drawn_from(locked, seen):  # what the person's card was drawn from (``seen``), under this lock
             return CHANGED_ANSWER
-        # a closed practice's own sentence first - never "enter it", refused there too (my own attack on repair 19,
-        # R19S-1's class) - and before a hold: nothing reads it again there (R8-READS-4)
+        # a closed practice's own sentence, once the access, the waiting and the card checked (a card drawn before the
+        # close: 'changed') - before not_again, never "enter it", refused there too (my own attack on repair 19, R19S-1's
+        # class; REFUTE-20's R20S-3) - and before a hold: nothing reads it again there (R8-READS-4)
         if jobs.practice_closed(locked.workspace_id):
             return {'outcome': 'refused', 'error': ERRORS['closed']}
         if not can_read_again(read) or (automatic and (read.get('reason') != 'hold' or locked.stopped_at is not None)):
@@ -1928,11 +1938,14 @@ def retry_refused(encounter, waiting, agent=False) -> str:
     """The retry's 409 for a bulk upload with no round (studio.api.retry): its state's sentence - but in a closed
     practice the practice's own, where giving its date and bringing it back are refused too (the lead's D827 (E),
     R18S-1); and a left-out file's while a live document of its bytes stands (my own attack: its bring-back is refused
-    'duplicate'); to an automated account (``agent``) said of whoever does it (the lead's D836 (C), R19S-2)."""
+    'duplicate'); a held file's, to every reader, what the server then does (the lead's D840 (C), R20S-1); to an automated
+    account (``agent``) said of whoever does it (the lead's D836 (C), R19S-2)."""
     if jobs.practice_closed(encounter.workspace_id):
         return jobs.CLOSED_MESSAGE
     if waiting == LEFT_OUT and live_copy(encounter) is not None:
         return LEFT_OUT_COPY_MESSAGE
+    if waiting == NEEDS_DATE and held(encounter):
+        return RETRY_HELD
     return (RETRY_OTHERS if agent else RETRY_REFUSED)[waiting]
 
 
