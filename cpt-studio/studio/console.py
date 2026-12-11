@@ -60,7 +60,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
-from . import audit, jobs, models, paging, read_audit, security_events, session_store, specialty, spend
+from . import audit, dates, jobs, models, paging, read_audit, security_events, session_store, specialty, spend
 from .fable import pricing
 from .management.commands import provision
 from .operator import _methods as methods
@@ -137,7 +137,27 @@ KINDS = {
     'team': ("Owners' team changes", 'member.'),
     # release 4 (lane S0; the events are lanes BC's and BS's, CONTRACT section A): every billing.* event
     'billing': ('Billing', 'billing.'),
+    # the bulk upload (REFUTE-14's R14-MERGE-1): each event its files and dates write, the files of a batch sent with them
+    'bulk': ('Upload many', ('bulk.file_sent', 'bulk.batch_stopped', 'bulk.date_queued', 'encounter.service_date_read',
+                             'encounter.service_date_needed', 'bulk.date_read_again', 'encounter.left_out',
+                             # a left-out file brought back, beside its leave-out (the lead's D820 Q2 (8))
+                             'encounter.brought_back', 'bulk.date_send_refused')),
+    # ... and the reads of its files' dates: the provider rows they write (DATE_READS), a kind of their own - never the
+    # coding reviews' (REFUTE-15's R15-PAGEMERGE-3: each read listed there as a "Coding request"), an operator's
+    # reconciliation of one of unknown outcome with them (REFUTE-16's R16-PAGEMERGE-4: its row names the run's purpose)
+    'dates': ('Date reads', ('provider.counting', 'provider.sending', 'provider.finished', 'provider.count_failed',
+                             'provider.reconciled')),
+    # ... and the dates a card sent that its press's record could not show as chosen there, refused (the lead's D813 (4))
+    'sends': ('Date sends refused', ('bulk.date_send_refused',)),
 }
+# the kinds whose page counts those refusals beside its rows (D813 (4): the console counts them)
+COUNTS_SENDS = ('bulk', 'sends')
+# A date read's provider rows (studio.bulk._send: the coding path's own events, their purpose a date read's -
+# dates.PURPOSES), told apart by that purpose: listed under 'dates' alone, in words of their own (DATE_READ_LABELS)
+DATE_READS = Q(event__in=KINDS['dates'][1], data__purpose__in=list(dates.PURPOSES))
+DATE_READ_LABELS = {'provider.counting': 'Date read: token count requested', 'provider.sending': 'Date read sent',
+                    'provider.finished': 'Date read ended', 'provider.count_failed': 'Date read: token count failed',
+                    'provider.reconciled': 'Date read reconciled'}
 EVENT_LABELS = {
     'encounter.created': 'Document added',
     'coding.round_queued': 'Coding review queued',
@@ -230,6 +250,18 @@ EVENT_LABELS = {
     'dictation.audio_deleted': 'Dictation recording deleted after its window',
     'dictation.vendor_copy_deleted': "Transcription service's copy deleted",
     'dictation.print_name_set': 'Name to print set (Dictation Studio)',
+    # the bulk upload (studio.bulk; REFUTE-14's R14-MERGE-1: shown by their raw names). Kept on this page, which shows
+    # every audit event: a file of a batch sent is the record the hold's release reads (bulk.sending), each written as
+    # the file arrives, before it is read - stored or refused alike, so its words say both
+    'bulk.file_sent': 'A file of a batch sent (stored or refused)',
+    'bulk.batch_stopped': 'Batch stopped by its person',
+    'bulk.date_queued': 'Date of service to be read',
+    'encounter.service_date_read': 'Date of service settled',
+    'encounter.service_date_needed': 'Date of service needed from a person',
+    'bulk.date_read_again': 'Date of service read again',
+    'encounter.left_out': 'Left out: not coded',
+    'encounter.brought_back': 'Brought back: its date of service asked for again',
+    'bulk.date_send_refused': 'A date send refused: its card could not show it chosen there',
 }
 DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.REJECT: 'Rejected',
                    models.CodeDecision.REVOKE: 'Decision undone'}
@@ -238,7 +270,12 @@ DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.
 # version's answered detail's code - are the document's content, which its own page shows only with a content grant
 # (studio.operator, C2), and this list is every practice's, read with no reason.
 DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username', 'role', 'from', 'to', 'name', 'category',
-               'view', 'scope', 'sessions_ended', 'requested_by', 'by')
+               'view', 'scope', 'sessions_ended', 'requested_by', 'by',
+               # a card's send (D813 (4)): why it was refused, how its date was chosen, its press's numbers and words -
+               # and its other acts' (Don't code it, Read again: the lead's D817 (G)), on their own rows
+               'check', 'chosen', 'drawn', 'entered', 'since_redraw_ms', 'since_fill_ms', 'input', 'pointer', 'repeat',
+               # ... and a bring-back's milliseconds since its leave-out (the lead's D820 Q2)
+               'since_left_out_ms')
 # Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events
 # only, so no other event's data shows anything it did not before.
@@ -996,10 +1033,15 @@ def upload_figures(runs) -> dict:
     """The cost of one coding round by how it started, and of one document, from ``runs`` (the range's): each round's
     known cost is the sum of its runs' known costs, a round with a run of unknown cost left out (counted in
     ``left_out``); a first pass is a round its upload started, an answers round one that answers (or a date correction)
-    started, a retry one a retry started. One statement for the rounds' triggers."""
-    rounds, unknown, documents, unknown_documents = {}, set(), {}, set()
+    started, a retry one a retry started. One statement for the rounds' triggers. One document is a document coded, as
+    spend.document_costs reads it - the billing console's average - one with a run in the range that is not a date
+    read: a document with date reads alone (left out, or waiting for its date) is no document here either
+    (REFUTE-16's R16-PAGEMERGE-5; REFUTE-3's R3-DATE-8 for the billing console)."""
+    rounds, unknown, documents, unknown_documents, coded = {}, set(), {}, set(), set()
     for run, spent in runs:
         cost = spent[0]
+        if run.purpose not in dates.PURPOSES:
+            coded.add(run.encounter_id)
         scope = run.scope if isinstance(run.scope, dict) else {}
         key = scope.get('round') if isinstance(scope.get('round'), str) else None
         if cost is None:
@@ -1021,13 +1063,14 @@ def upload_figures(runs) -> dict:
             by[triggers[key]].append(cost)
     return {'first_pass': _figure(by[models.CodingRound.UPLOAD]), 'answers': _figure(by[models.CodingRound.ANSWERS]),
             'retry': _figure(by[models.CodingRound.RETRY]),
-            'document': _figure([cost for key, cost in documents.items() if key not in unknown_documents]),
-            'left_out': len(unknown), 'documents_left_out': len(unknown_documents)}
+            'document': _figure([cost for key, cost in documents.items() if key in coded and key not in unknown_documents]),
+            'left_out': len(unknown), 'documents_left_out': len(unknown_documents & coded)}
 
 
 def spending(now=None, range_=DEFAULT_RANGE) -> dict:
-    """Every coding run (spend.SPENDING_PURPOSES: the coder's sends, jobs.PURPOSES, and from D572 the specialty
-    check's reads) that was sent, is being sent or has an unknown outcome, its known cost or its worst case (studio.spend.run_spend, the reading every console page shares), summed by
+    """Every run of spend.SPENDING_PURPOSES - the coder's sends (jobs.PURPOSES), every bulk upload's date read, and from
+    D572 the specialty check's reads - that was sent, is being sent or has an unknown
+    outcome, its known cost or its worst case (studio.spend.run_spend, the reading every console page shares), summed by
     day (UTC, the day it was sent) over ``range_`` (RANGES: 7, 30 or 90 days ending today, or every run), and since the
     start by workspace and document. A run whose cost is not known is counted apart, never as zero. Release 4 (lane OP):
     the range, the chart, and the cost of one upload, one answers round and one document over the range."""
@@ -1039,7 +1082,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
             .select_related('encounter', 'encounter__workspace', 'encounter__workspace__category')
             # the document by its id alone: no title is read (release 1, C2), the page names it by its reference
             .only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at', 'encounter',
-                  'encounter__destroyed_at', 'encounter__workspace', 'encounter__workspace__name',
+                  'purpose', 'encounter__destroyed_at', 'encounter__workspace', 'encounter__workspace__name',
                   'encounter__workspace__category', 'encounter__workspace__category__name',
                   # REPAIR-1, TEN-2: what a practice's every specialty is named from, read with the row
                   'encounter__workspace__added_specialties', 'encounter__workspace__category__slug')
@@ -1193,6 +1236,8 @@ def describe(event) -> dict:
     action = data.get('action')
     if event.event == 'decision.recorded':
         what = DECISION_LABELS.get(action, 'Decision recorded') if isinstance(action, str) else 'Decision recorded'
+    elif event.event in DATE_READ_LABELS and data.get('purpose') in dates.PURPOSES:  # a date read's (R15-PAGEMERGE-3)
+        what = DATE_READ_LABELS[event.event]
     else:
         what = EVENT_LABELS.get(event.event, event.event)
     details = []
@@ -1255,8 +1300,15 @@ def activity(request):
     if kind in KINDS:
         names = KINDS[kind][1]
         events = events.filter(event__startswith=names) if isinstance(names, str) else events.filter(event__in=names)
+        # a date read's rows are the date reads' alone, never the coding reviews' (REFUTE-15's R15-PAGEMERGE-3)
+        if kind == 'dates':
+            events = events.filter(DATE_READS)
+        elif kind == 'coding':
+            events = events.exclude(pk__in=models.AuditEvent.objects.filter(DATE_READS).values('pk'))
     else:
         kind = ''
+    # the sends refused by their card's record among what is shown, counted (D813 (4))
+    refused_sends = events.filter(event='bulk.date_send_refused').count() if kind in COUNTS_SENDS else None
     events, before = _older_than(events, request)
     window = list(events.order_by('-created_at', '-pk')[:PAGE_SIZE + 1]) if events is not None else []
     query = '&'.join(part for part in (f'workspace={chosen_workspace.pk}' if chosen_workspace else '',
@@ -1278,7 +1330,7 @@ def activity(request):
         earlier=bool(before), unreadable=events is None,
         older=cursor_of(rows[-1]) if len(window) > PAGE_SIZE else '', query=query,
         kinds=[(key, label) for key, (label, _names) in KINDS.items()], kind=kind, chosen_workspace=chosen_workspace,
-        workspaces=list(Workspace.objects.order_by('name', 'pk')), tab='actions'))
+        workspaces=list(Workspace.objects.order_by('name', 'pk')), tab='actions', refused_sends=refused_sends))
 
 
 @operator_view

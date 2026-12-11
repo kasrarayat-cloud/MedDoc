@@ -11160,3 +11160,52 @@ the SDK client still retries nothing (`max_retries=0`).
 code fence stripped at most) by the same reader and checks - because under the json_schema format the writer sometimes
 ends its turn right after thinking and the format closes the answer as the minimal valid JSON; the first send is
 unchanged, and the ceiling at the queueing is that of the text-form request.
+
+### Session record, 2026-12-04 (b2984a7a) — the bulk upload's limits: the owner's D636, recorded by the receiving session in the commit that builds it
+
+Recorded by the bulk upload's helper (session b2984a7a) in the commit of `feat/cpt-bulk-upload-20261202` that builds the
+limits, as AGENTS.md requires: a ruling that exists only in a transcript is not a ruling, and the receiving session
+records it. Nothing above is changed and no line is removed; its row is in RULINGS.md. Source, read only:
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md` (sha256 `f4f827bb1d46ae7827d37932fa6eee7fd0a98effbf5dc9bf4c0a3154fec2d9be`), its D636 entry, copied
+verbatim below.
+
+## D636 - the bulk upload's limits (the owner's decision, class a; the lead's proposal D632)
+
+- **20 files a batch** - `BULK_FILES_PER_BATCH` in `cptstudio/settings.py` - raised to 50 once bulk upload has run cleanly
+  in real use, by that one setting. Nothing copies it: a batch's read and a confirm's items take it, and the page reads it
+  from `GET /api/bulk`'s `limit`. A 21st file sent straight to the API is refused `batch_full`.
+- **One batch at a time a person, until it finishes.** A new batch's first file is refused - `409`, details.bulk
+  `batch_running`, its sentence naming the batch still running by its start, practice and files - while any batch of the
+  person's, in any practice, still has a file being read (its date stage queued or running) or coded (a round queued or
+  running). A file waiting for a person's date, stopped, left out, coded or failed does not count; a batch Stop that leaves
+  nothing running frees the person at once. Decided before the file is read and again in intake under the person's
+  account lock - the first row any transaction meets (studio.session_store's lock order) - so two tabs starting two
+  batches at once, in one practice or two, start one. It replaces the 60 s spacing (`BULK_BATCH_IDLE_SECONDS`,
+  `bulk.batch_wait`: removed).
+- **More files chosen than a batch takes** upload nothing, said in the status place before anything is sent.
+- **Unaffected**: single uploads (30 per 10 minutes, D8) and other members' batches.
+- **The page**: while the person's batch runs, choosing and uploading files are out of use, one fixed sentence in the
+  status place saying why (the batch is still being read and coded; the next can be uploaded when it finishes, usually
+  about 15 minutes for 20 files); in use again once it has finished; only in-use states and words in places of a fixed
+  size change (D626 (A)). What served several batches of a person at once is removed: the page's record of the batches it
+  sent files in, a full batch's rest sent as another batch, the 60 s spacing's answer and its wait, the going list of
+  several batches (`bulk.BATCHES_LISTED`) - the going card holds one batch.
+- **Supersedes** D555's told default: 200 files a batch, and "one batch at a time" meaning uploads spaced 60 s.
+- **The session's reading, for the lead to check**: a file held for a paused reading is a file waiting for a person's
+  date (its date job has ended; it is in NEEDS_DATE, on its card and in the Need your date list) - it does not count,
+  per the text above. The batch going (`bulk.going`) is the running batch, so a batch whose files are only held is no
+  longer named on the bulk page's going card: each of its files is stopped, given its date or left out on its own page.
+
+#### `DECISIONS.md` D636, copied verbatim
+
+## D636 — 2026-12-04T21:16:27Z — OWNER DECISION (class a): bulk upload's limits - 20 files a batch to start (50 later), one batch at a time a person until it finishes (session b2984a7a), verbatim
+
+> i apporve perffect
+- What he approved (the lead's proposal D632 as explained in this session's last two replies): BULK_FILES_PER_BATCH 200 ->
+  20 now, raised to 50 once bulk upload has run cleanly in real use (one setting); one batch at a time a person UNTIL IT
+  FINISHES - a new batch is refused while any batch of the person's (in any practice) still has a file being read or
+  coded; a file waiting for a person's date, stopped, left out, coded or failed does not count; a batch Stop ends it;
+  single uploads (30 per 10 minutes) and other members' batches unaffected; more than 20 chosen uploads nothing and says
+  so before anything is sent. Supersedes D555's told default (200 a batch; one batch at a time meaning uploads spaced 60 s).
+- Built by the bulk helper after its full-suite run on 957d0915a ends (it must not edit the worktree while that suite
+  runs), recorded as a ruling in the branch's commit (AGENTS.md: the receiving session records it), with failing-first

@@ -1483,7 +1483,9 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                # the review repair (laneINT2/REVIEW-REPAIR-1.md, FAIL-5): a failed transcription's Try again
                'transcribe-again',
                # repair 3 (laneINT2/REVIEW-REPAIR-3.md, D609): Sign's first step, the check of the chosen lines
-               'check-lines')
+               'check-lines',
+               # the bulk upload (studio/bulk_api.py: GET /api/bulk and POST /api/bulk/dates)
+               'bulk', 'dates')
 _SEGMENT = (r'(?:' + '|'.join(re.escape(word) for word in ROUTE_WORDS) + rf'|{_UUID}'
             r'|[a-z0-9_-]{1,64}\.[0-9a-f]{12}\.(?:css|js|mjs|svg|png|ico|woff2?|ttf|txt|map|json)(?:\.gz|\.br)?)')
 _PATH = rf'/(?:{_SEGMENT}(?:/{_SEGMENT})*/?)?'
@@ -3948,13 +3950,21 @@ READING_STAGE_KINDS = ('interpret', APPRAISE_KIND, QUESTION_KIND)
 #             next close (B7, once that web is drained); the previous worker is held while one stands.
 UNDO_HAZARDS = '''
 def undo_hazards():
-    """{encounter id: reasons}: the coding runs whose outcome is still unknown and not reconciled ('unknown')."""
+    """{encounter id: reasons}: the coding runs whose outcome is still unknown and not reconciled ('unknown'); and the
+    bulk upload's documents with no coding round (D630, D636; REFUTE-9's R9S-3) - its date being read or waiting for a
+    person's date ('bulk_date'), or left out ('bulk_left_out') - which a revision before the bulk upload reads as an
+    earlier review and offers to review again: coding it with no date read, and charging a file a person chose not to
+    code."""
     from studio import jobs, models
     Run = models.ProviderRun
     found = {}
     for pk in (Run.objects.filter(state=Run.UNKNOWN, reconciled_at__isnull=True, purpose__in=list(jobs.PURPOSES))
                .values_list('encounter_id', flat=True)):
         found.setdefault(str(pk), set()).add('unknown')
+    for pk, state in (models.Encounter.objects.filter(destroyed_at__isnull=True, user_values__has_key='batch',
+                                                      state__in=['reading_date', 'needs_date', 'left_out'],
+                                                      rounds__isnull=True).values_list('pk', 'state')):
+        found.setdefault(str(pk), set()).add('bulk_left_out' if state == 'left_out' else 'bulk_date')
     return {pk: sorted(reasons) for pk, reasons in sorted(found.items())}
 
 
@@ -4003,8 +4013,13 @@ print(ANSWER + json.dumps({'reads': reads}))
 # database: the switch-back's B4 and B7, rollback-app, and the app phase's own undos. In one transaction:
 #   - every coding job (CODE_KIND) still queued or running is closed when the next worker does not run that kind
 #     (P['kinds'] are the kinds it runs: an earlier revision's worker has no coding stage and would end on one), or,
-#     when it does (a worker of this design), each one this pair queued or started since P['since']. Its round is closed
-#     as this revision's worker closes a stage it stopped (mark_stale's rule: studio.jobs.abandoned_outcome): a send
+#     when it does (a worker of this design), each one this pair queued or started since P['since'] - and, when that
+#     worker reads no dates (an earlier revision, whose claim takes the oldest job first), each one kept in the queue past
+#     a single upload's deadline (jobs.QUEUE_DEADLINE: the bulk upload's batch work, a day), whichever pair queued it,
+#     since every upload made after a batch's rounds would wait behind all of them and expire (REFUTE-3's Q3-SB1: 400
+#     batch rounds queued under an earlier pair of this revision, a switch-back, and another practice's single upload
+#     expired at 190 minutes); a worker that reads dates claims them fairly and keeps them (REFUTE-4's R4-QUEUE-1). Its
+#     round is closed as this revision's worker closes a stage it stopped (mark_stale's rule: abandoned_outcome): a send
 #     left sending has its request recorded UNKNOWN (sent when it called a vendor) and a reservation never sent
 #     is recorded not sent; then a round with a send that may have reached the vendor with no outcome known and no
 #     operator's reconcile (in flight now, or left unknown before) is failed as unknown and its job UNKNOWN, never sent
@@ -4050,13 +4065,20 @@ CLOSE_STAGES = UNDO_HAZARDS + f'COMMON_STAGE_KINDS = {list(COMMON_STAGE_KINDS)!r
 import datetime
 import uuid
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from studio import jobs, models, state
 Job, Run, Round = models.Job, models.ProviderRun, models.CodingRound
-CODE = jobs.CODE
+CODE, DATE = jobs.CODE, jobs.DATE
+# a batch document's job kept in the queue past a single upload's deadline (the bulk upload's batch work:
+# bulk.BULK_QUEUE_DEADLINE, set on a document of a batch alone)
+KEPT_LONG = (Q(deadline_at__gt=F('created_at') + jobs.QUEUE_DEADLINE + datetime.timedelta(minutes=1))
+             & Q(**{f'encounter__user_values__has_key': jobs.BATCH_KEY}))
 since, now = datetime.datetime.fromisoformat(P['since']), timezone.now()
 kept = set(P.get('kinds') or COMMON_STAGE_KINDS)
+# REFUTE-10's R10S-1: a next worker that runs the bulk upload's date stage reads bulk's states as this revision wrote them
+# (the kinds read from its image, never assumed: COMMON_STAGE_KINDS has no date stage)
+BULK_READ = ('bulk_date', 'bulk_left_out') if DATE in kept else ()
 code_note = P.get('code_note') or P['note']
 failed_note = P.get('failed_note') or code_note  # a coding job whose round the close fails rather than cancels
 icd10_note = P.get('icd10_note') or failed_note  # a coding job whose round D-X-102 fails (nothing it sent unsettled)
@@ -4100,8 +4122,12 @@ code_failed = 0  # coding jobs whose round a send of it failed: the round failed
 icd10_failed, icd10_failed_ids = 0, []  # the rounds D-X-102 failed, each counted once (D-X-108 (4), (5))
 with transaction.atomic():
     coding = Job.objects.select_for_update().filter(kind=CODE, state__in=(Job.QUEUED, Job.RUNNING))
-    if CODE in kept:  # the next worker runs coding jobs: only this pair's own are closed
-        coding = coding.filter(Q(created_at__gte=since) | Q(started_at__gte=since))
+    if CODE in kept:  # the next worker runs coding jobs: only this pair's own are closed - and, for a worker with no date
+        # stage (an earlier revision: its claim takes the oldest job first), any batch round kept in the queue long; a
+        # worker that reads dates is of this design, whose fair claim codes them (REFUTE-4's R4-QUEUE-1: a same-revision
+        # undo closed every practice's queued batch rounds, each to be resumed by hand)
+        mine = Q(created_at__gte=since) | Q(started_at__gte=since)
+        coding = coding.filter(mine if DATE in kept else (mine | KEPT_LONG))
     for job in coding.order_by('created_at', 'pk'):
         round_ = job_round(job)
         if round_ is not None:
@@ -4222,7 +4248,8 @@ for pk in sorted(encounters):
 coded = {str(pk) for pk in Round.objects.values_list('encounter_id', flat=True)}
 swept = {str(pk) for pk in Job.objects.exclude(kind=CODE).filter(finished_at__gte=since)
          .values_list('encounter_id', flat=True)}
-hazards = undo_hazards()
+hazards = {pk: [reason for reason in reasons if reason not in BULK_READ] for pk, reasons in undo_hazards().items()}
+hazards = {pk: reasons for pk, reasons in hazards.items() if reasons}
 for pk in (Job.objects.filter(state__in=(Job.QUEUED, Job.RUNNING)).exclude(kind__in=kept)
            .values_list('encounter_id', flat=True)):
     hazards[str(pk)] = sorted(set(hazards.get(str(pk), [])) | {'open_stage'})
@@ -5767,12 +5794,35 @@ def counts_summary(counts) -> str:
             + (f'; {len(counts["report"])} item(s) for the owner' if counts['report'] else ''))
 
 
+# The bulk upload's reasons (UNDO_HAZARDS): a revision whose worker runs the bulk upload's date stage reads them as this
+# revision wrote them (REFUTE-10's R10S-1)
+BULK_HAZARDS = ('bulk_date', 'bulk_left_out')
+
+
+def bulk_reads(kinds) -> frozenset:
+    """The bulk reasons a revision reads, by the stage kinds its worker runs (stage_kinds_of: its image read, never
+    assumed - COMMON_STAGE_KINDS has no date stage): both when it runs the bulk upload's date stage, none otherwise."""
+    return frozenset(BULK_HAZARDS) if 'date' in set(kinds or ()) else frozenset()
+
+
+def bulk_hazards_for(found, image_id, env_bytes) -> dict:
+    """``found`` (undo_hazards' answer) as a pair of ``image_id`` reads it: its bulk reasons dropped when that image's
+    worker runs the bulk upload's date stage (REFUTE-10's R10S-1: rollback-app refused for good once a file was left
+    out, though the pair it returns to had the bulk upload). The image is read only when a bulk reason stands."""
+    if not isinstance(found, dict) or not any(reason in BULK_HAZARDS for reasons in found.values() for reason in reasons):
+        return found
+    reads = bulk_reads(stage_kinds_of(image_id, env_bytes)) if image_id else frozenset()
+    left = {pk: [reason for reason in reasons if reason not in reads] for pk, reasons in found.items()}
+    return {pk: reasons for pk, reasons in left.items() if reasons}
+
+
 def target_reads(prev_image, env_bytes, kinds) -> frozenset:
     """DECISIONS D51: the hazard reasons the revision a switch-back returns to reads as this revision wrote them, so
     they are no hazard to it: 'participant' when its worker runs a participant stage (astra or fable), the three second
-    review reasons when it runs review2 (``kinds``: stage_kinds_of its image), and 'member_answer' and 'modifier' as its
-    own models say (TARGET_MODEL_READS, in its image). Never 'unknown', 'outcome', 'conflict' or 'reinstatement'."""
-    reads = set()
+    review reasons when it runs review2 (``kinds``: stage_kinds_of its image), the bulk upload's two when it runs the
+    date stage (REFUTE-10's R10S-1), and 'member_answer' and 'modifier' as its own models say (TARGET_MODEL_READS, in its
+    image). Never 'unknown', 'outcome', 'conflict' or 'reinstatement'."""
+    reads = set(bulk_reads(kinds))
     if {'astra', 'fable'} & set(kinds):
         reads.add('participant')
     if 'review2' in kinds:
@@ -12483,7 +12533,8 @@ def rollback_from_keep(ctx, keep) -> dict:
     image_id, live, idle, old_revision = keep['image_id'], keep['live'], keep['idle'], keep['old_revision']
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     require_db()
-    found = undo_hazards(image_id, env, ctx.revision)
+    # the pair it returns to - the parked one - reads the bulk upload's states when it has it (R10S-1)
+    found = bulk_hazards_for(undo_hazards(image_id, env, ctx.revision), (keep['parked_worker'] or keep['web'])['Image'], env)
     if found:
         raise InstallError(f'{hazard_summary(found)} hold records an older revision would act on, or show, wrongly '
                            'under its own rules; nothing was stopped or removed. Clear them on this revision\'s web, '
@@ -12726,6 +12777,11 @@ def phase_rollback_app(ctx) -> dict:
         # repair: a second review's response refused whole; P2RA, ROLLBACK lens 0: one the shown assessment did not
         # read); they are cleared on this revision's web, which keeps serving meanwhile.
         found = undo_hazards(first['Image'], env, revision)
+        # the pair that runs next - the parked one, when one is parked - reads the bulk upload's states when it has it
+        # (R10S-1); none parked is not known, so they stand
+        parked_pair = next((container for container in (inspect('container', SERVICES[role] + '-previous')
+                                                         for role in ('worker', 'web')) if container is not None), None)
+        found = bulk_hazards_for(found, parked_pair['Image'] if parked_pair else None, env)
         if found:
             raise InstallError(f'{hazard_summary(found)} hold records an older revision would act on, or show, wrongly '
                                'under its own rules; nothing was stopped or removed. Clear them on this revision\'s '

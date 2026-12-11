@@ -10,7 +10,8 @@ skipped, never passed, without one), and the installer's readers of their answer
                      its own stage would have (studio.jobs.abandoned_outcome), nothing finished touched, no row of
                      the four tables removed and none written but the closed rounds, and the encounters whose state
                      the next pair derives named ('relabel');
-  UNDO_HAZARDS_READ  'unknown': a coding run whose outcome is unknown and not reconciled - and nothing else;
+  UNDO_HAZARDS_READ  'unknown': a coding run whose outcome is unknown and not reconciled - and nothing else here (the
+                     bulk upload's 'bulk_date' and 'bulk_left_out': ops/test_install_bulk_hazards.py);
   TOUCHED_SINCE_READ the encounters with a record created since a time, the four tables' included;
   CODING_MADE        the declared note: what this revision coded, and that its answers, decisions and exports are not
                      carried back;

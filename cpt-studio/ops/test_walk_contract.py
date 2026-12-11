@@ -123,6 +123,7 @@ def encounter():
                      'current': True}],
         'activity': [{'at': '2026-11-20T10:00:00Z', 'text': 'Uploaded.'}],
         **release_3_encounter_keys(),
+        'date_read': None,  # the bulk upload's (the lead's D630): a batch's document's date, null for any other
     }
 
 

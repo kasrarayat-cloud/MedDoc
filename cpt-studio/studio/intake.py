@@ -23,8 +23,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from . import audit, billing, jobs, models
-from .storage import StoreRefused, delete_stored, media_type_for, store_original
+from . import audit, billing, bulk, jobs, models, session_store
+from .storage import ALLOWED_SUFFIXES, StoreRefused, delete_stored, media_type_for, store_original
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +46,65 @@ class DuplicateUpload(Exception):
     def __init__(self, encounter):
         super().__init__(str(encounter.pk))
         self.encounter = encounter
+
+
+class AccessEnded(Exception):
+    """A file of a batch whose member's access to the batch's practice ended (the bulk upload, studio.bulk: X1) - or
+    whose role there no longer uploads (``role``: REFUTE-2's X1R, a role made viewer between the view's check and the
+    store): read under the membership's row lock, in the transaction that would store it; nothing is stored."""
+
+    def __init__(self, role: bool = False):
+        super().__init__('role' if role else 'access')
+        self.role = role
+
+
+class PracticeClosed(ValidationError):
+    """The practice was closed (release 1, D1): CLOSED_TEXT, as before; studio.api tells a batch's page so, which
+    stops the batch there (REFUTE-2's L1: every file after it would be refused the same way)."""
+
+
+class BatchRunning(Exception):
+    """A file of a batch while another batch of the person's, in any practice, still has a file being read or coded
+    (the owner's D636: one batch at a time a person until it finishes; REFUTE-10's R10S-2: every file of a batch, never
+    its first alone) - read again under the person's account lock, the first row any transaction meets (REFUTE-2's K1:
+    two batches' files at the same moment, two tabs' included): ``running``, that batch (studio.bulk.running); nothing is
+    stored."""
+
+    def __init__(self, running: dict):
+        super().__init__(str(running.get('batch')))
+        self.running = running
+
+
+class BatchDuplicate(Exception):
+    """A file of a batch that the batch already holds - the same bytes (the bulk upload: X3): its document is the answer,
+    with no second document, hold, coding or charge."""
+
+    def __init__(self, encounter):
+        super().__init__(str(encounter.pk))
+        self.encounter = encounter
+
+
+class BatchFull(Exception):
+    """A file of a batch that already holds the most files a batch takes (settings.BULK_FILES_PER_BATCH)."""
+
+
+class EarlierDuplicate(Exception):
+    """A file of a batch whose bytes the practice already holds in a document not left out (REFUTE-3's MONEY-1), sent
+    with no ``again``: its document is named, and nothing is made, held, read, coded or charged."""
+
+    def __init__(self, encounter):
+        super().__init__(str(encounter.pk))
+        self.encounter = encounter
+
+
+class BatchStopped(Exception):
+    """A file of a batch whose Stop was recorded (studio.bulk.record_stop): never stored, read, coded or charged
+    (D621's ninth principle; REFUTE-6's R6-MONEY-1)."""
+
+
+class BatchPerson(Exception):
+    """A file of a batch another person's file joined first, read again under the batch's own lock (REFUTE-3's
+    R3-ACCESS-6: two people's first files of one batch at one moment both joined it)."""
 
 
 def _same_document(encounter, data, text):
@@ -75,7 +134,7 @@ def find_upload(*, user, workspace, client_key, data=None, text=''):
 
 
 def create_encounter(*, membership, user, title, service_date='', insurance='unknown', data=None, filename='', text='',
-                     client_key=None):
+                     client_key=None, batch=None, again=False):
     """Create encounter + revision 1 and queue its first coding round (trigger
     upload) in the same transaction.
 
@@ -84,6 +143,20 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
     obtained the member's explicit synthetic attestation. ``client_key``: the
     upload attempt's key (P5 FLOW); a concurrent POST of the same attempt that
     made the encounter first is DuplicateUpload (find_upload's checks apply).
+
+    ``batch`` (the bulk upload, studio.bulk: a UUID): a PDF file of that batch - made with no coding round, in
+    bulk.READING, with its date job in place of round 1 (bulk.queue_read), every other step as above; its date of
+    service is read before it is coded, so none is taken here. ``membership`` is then the member's membership of the
+    practice the batch was started in (studio.api), read again here under its row lock: no longer active, AccessEnded
+    and nothing stored (X1); a file the batch already holds in that practice (the same bytes), BatchDuplicate - its
+    document - before billing holds anything (X3); a batch already holding settings.BULK_FILES_PER_BATCH files,
+    BatchFull; a file of a batch while another batch of the person's still runs, BatchRunning - the one reader of the
+    rule (REFUTE-11's R11S-4: the upload view read it before a repeat of an attempt was answered), read under the person's
+    account lock, taken before the membership's (studio.session_store's lock order), so one person's batch files are
+    taken one at a time in every practice, after the batch's own answers (a file it already holds, another person's
+    batch). The batch's own lock (bulk.lock_batch) is taken next, and another person's
+    file of the batch read again under it (BatchPerson); a file whose bytes the practice already holds in a document not left out is
+    EarlierDuplicate - its document - unless ``again`` (the person chose to upload it again anyway: MONEY-1).
     """
     if (data is None) == (not text.strip()):
         raise ValidationError('Provide either a file or pasted text.')
@@ -94,13 +167,17 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
         if len(data) > settings.MAX_UPLOAD_BYTES:
             raise ValidationError(f'The file is larger than {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.')
         media_type = media_type_for(filename, data[:8])
+        if batch is not None and media_type != ALLOWED_SUFFIXES['.pdf']:
+            raise ValidationError(bulk.REFUSED_TEXT)
+    elif batch is not None:
+        raise ValidationError(bulk.REFUSED_TEXT)
     elif len(text) > settings.MAX_PASTE_CHARS:
         raise ValidationError(f'Pasted text is longer than {settings.MAX_PASTE_CHARS} characters.')
     now = timezone.now()
     stored = _Stored()
     try:
         return _create(membership, user, title, service_date, insurance, data, filename, text, media_type, now,
-                       client_key, stored)
+                       client_key, stored, batch, again)
     except IntegrityError:
         # refused inside the transaction, or by its commit (a deferred constraint): rolled back either way. The
         # database's one row per member and key (Encounter.client_key's unique index): the first POST of this attempt
@@ -139,11 +216,48 @@ def _discard(stored):
 
 
 def _create(membership, user, title, service_date, insurance, data, filename, text, media_type, now, client_key,
-            stored):
+            stored, batch=None, again=False):
     values = {'service_date': service_date, 'insurance': insurance} if service_date else {'insurance': insurance}
+    if batch is not None:  # the bulk upload: its date is read before round 1 (studio.bulk)
+        values = bulk.upload_values(insurance, batch)
     with transaction.atomic():
+        # X1: the practice the batch was started in, and the member's access to it - read under the membership's row
+        # lock (FOR NO KEY UPDATE: an owner turning the access off waits for this file, or this file for the change)
+        if batch is not None:
+            # the person's account first - the row every transaction meets before any other (session_store's lock
+            # order) - so two tabs' first files of two batches, in one practice or two, are taken one after the other
+            session_store.lock_accounts([user.pk])
+            held = (models.Membership.objects.select_for_update(no_key=True).filter(pk=membership.pk)
+                    .values_list('active', 'role').first())
+            if held is None or not held[0]:
+                raise AccessEnded()
+            if held[1] not in (models.Membership.OWNER, models.Membership.REVIEWER):
+                raise AccessEnded(role=True)  # REFUTE-2's X1R: the role is read again with the access
         if jobs.practice_closed(membership.workspace_id):  # D1: read inside the transaction that would add the document
-            raise ValidationError(CLOSED_TEXT)
+            raise PracticeClosed(CLOSED_TEXT)
+        if batch is not None:  # under the person's account lock: a person's batch files are taken one at a time
+            bulk.lock_batch(batch)  # and a batch's files one at a time, whoever sends them (R3-ACCESS-6)
+            if bulk.batch_other_person(batch, user, membership.workspace_id):
+                raise BatchPerson()
+            digest = hashlib.sha256(data).hexdigest()
+            existing = bulk.batch_duplicate(membership.workspace_id, batch, digest)
+            if existing is not None:
+                raise BatchDuplicate(existing)
+            # one batch at a time until it finishes (the owner's D636), on every file of a batch (REFUTE-10's R10S-2):
+            # read here alone, under the person's account lock (K1: two batches' files at once), after the batch's own
+            # answers - a file it already holds is its document, never refused (REFUTE-11's R11S-4)
+            running = bulk.running(user, besides=batch)
+            if running is not None:
+                raise BatchRunning(running)
+            if bulk.batch_stopped(membership.workspace_id, batch, user):  # the person stopped this batch: nothing more
+                raise BatchStopped()
+            if not again:  # the same bytes in two batches at once are taken one after the other (my attack, A3)
+                bulk.lock_bytes(membership.workspace_id, digest)
+            earlier = None if again else bulk.practice_duplicate(membership.workspace_id, digest)
+            if earlier is not None:
+                raise EarlierDuplicate(earlier)
+            if bulk.batch_full(membership.workspace_id, batch):
+                raise BatchFull()
         # Release 4 (lane S0's hook; studio.billing is lane BC's): the practice's billing, under its billing account's
         # lock - taken first, the encounter after. None while billing is off, nothing read; under enforce
         # billing.Refused when uploads are paused (studio.api answers it 409), before anything is stored.
@@ -160,7 +274,8 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
                 raise DuplicateUpload(existing) from None
             raise
         encounter = models.Encounter.objects.create(
-            workspace=membership.workspace, title=title, created_by=user, client_key=client_key, user_values=values)
+            workspace=membership.workspace, title=title, created_by=user, client_key=client_key, user_values=values,
+            **({'state': bulk.READING} if batch is not None else {}))
         source_file = None
         if data is not None:
             storage_name, digest, size = store_original(membership.workspace_id, data, filename)
@@ -178,7 +293,9 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
         audit.record(membership.workspace, 'encounter.created', encounter=encounter, actor=user, kind=revision.kind,
                      sha256=source_file.sha256 if source_file else None, media_type=media_type or 'text/plain')
         billing.record_billable(encounter, admission)  # release 4 (S0): its billable row, in this transaction
-        # Queued in the same transaction: the encounter is never visible without its first coding round.
-        jobs.start_round(encounter, revision, models.CodingRound.UPLOAD, user)
+        if batch is not None:  # the bulk upload: never visible without its date job (studio.bulk)
+            bulk.queue_read(encounter, revision, user)
+        else:  # queued in the same transaction: the encounter is never visible without its first coding round
+            jobs.start_round(encounter, revision, models.CodingRound.UPLOAD, user)
         stored.committing = True  # the block's last statement: whatever raises from here on is the commit
     return encounter

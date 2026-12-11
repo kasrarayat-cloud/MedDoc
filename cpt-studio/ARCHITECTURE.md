@@ -121,6 +121,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 | `studio/models.py`, `studio/migrations/` | the data model (4); migrations 0001-0021 (release 2's 0019-0021 add indexes only, for the paged lists, a round's runs and the sweeps: R2-23) |
 | `studio/intake.py`, `studio/storage.py` | creating an encounter from an upload or a paste; the immutable original store (5.1) |
 | `studio/jobs.py`, `studio/management/commands/run_worker.py` | the job runner, the worker and the coding stage (5.2) |
+| `studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js` | the bulk upload: a batch's files, each one's date of service read before its round 1, the person's dates (5.13) |
 | `studio/fable/` | the coding step: request, send, document block, prompts, parsing, combination, citations, pricing (5.3); the Word package and its conversion, `docx_package.py` (5.12) |
 | `studio/converter_server.py` | the Word converter service, and the worker's side of it (5.12) |
 | `studio/state.py` | the encounter's derived state (5.6) |
@@ -188,7 +189,12 @@ upload, answers or retry -> `jobs.start_round` (round n+1, queued, with the cont
 `stage_code`: prepare the document -> READER send -> CHECKER send -> combine -> round done -> encounter state.
 
 The worker (`run_worker`) is one process running `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads (default 4), each claiming
-queued jobs with `SELECT ... FOR UPDATE SKIP LOCKED` on its own connection. One chain per encounter: every action that
+queued jobs with `SELECT ... FOR UPDATE OF job SKIP LOCKED` on its own connection - since the bulk upload, the oldest
+job of the practice with the fewest jobs running (`jobs._practice_running`), so one practice's batch of a hundred never
+keeps another practice's documents waiting behind all of it, and within a practice its other work before its batch work
+(`jobs._bulk_work`: a date read, or a batch document's first round), so a single upload never waits behind its own
+practice's batch, and among a practice's batches the one with the fewest jobs running (5.13: REFUTE-3's Q3-W1;
+otherwise the oldest first). One chain per encounter: every action that
 queues a job holds the encounter row lock and refuses while one is queued or running. Each send takes one of N provider
 slot locks without waiting (none free: the job is queued again after 2 s; the process also counts its own sends in
 flight, so a send whose database session ended keeps the other threads out), checks a member's Stop, a standing hold
@@ -536,7 +542,11 @@ byte-identical copies of the report's vendored fonts):
 - Spending (`/ops/spending`): sent coding runs priced by `jobs.run_cost` (the console's own figures) by UTC day,
   workspace and document; an unpriced run is counted apart with its reserved worst case, never as zero.
 - Activity (`/ops/activity`): every audit event in plain words, newest first, filtered by workspace and kind; every
-  sign-in attempt under Sign-ins.
+  sign-in attempt under Sign-ins. The bulk upload's under Upload many (REFUTE-14's R14-MERGE-1: shown by their raw
+  names): each file of a batch sent - written as it arrives, before it is read, stored or refused alike, the record the
+  hold's release reads - its Stop, a date to be read, settled, needed from a person and read again, a file left out; and
+  the reads of a file's date - their token counts, sends and ends, the coding path's own provider rows told apart by their
+  purpose - under Date reads, in words of their own, never among the coding reviews (REFUTE-15's R15-PAGEMERGE-3).
 Every act is audited in the workspace it concerns (`operator.member_added`, `operator.role_changed`,
 `operator.password_reset`, `operator.access_off`, `operator.access_on`, `operator.workspace_created`); those rows name
 no encounter, so the customer's activity never shows them.
@@ -714,6 +724,107 @@ counting `documents`, `objects`, `controls` and `fields`), nothing of it is rebu
   draws held bytes only as the conversion its detail names, and keeps no copy of a document whose detail names no PDF
   view (`app.js` `dropRefused`).
 
+### 5.13 The bulk upload (`studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js`)
+
+A member uploads many PDFs at once (the owner's request of 2026-12-02). Each file is an ordinary upload through
+`intake.create_encounter` with the batch's id - every rule of the one-file upload, billing's admission and billable row
+included - but made with no coding round, in `bulk.READING`, and a `date` job (`jobs.DATE`) in place of round 1's code
+job: its date of service picks the code-set release, so it is read first. Agents decide it - three reads by Fable, the
+coder's own model, through the coder's own request (`fable.client.build_request`: its model, output limit, effort and
+fallbacks) - and code keeps only small mechanical guards on their output (the owner's D566, D567 and D568, after the
+second independent refutation found the text reads blind to what a person sees; no list of labels, words or date forms
+reads, settles, holds or flags a date - the strict labelled reader of D555 is gone). The worker's date stage
+(`bulk.stage_date`): read A (`dates.DATE_READER`) - the PDF with citations, asked for this encounter's date and the
+note's words that state it; its guard (`dates.verify`): a real date from 2000 to tomorrow UTC, its quote really the
+document's text (the PDF's own text, read by pypdf in a bounded child of the worker, or a passage the API cited), never
+starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
+(no citations: the API renders each page, so Form XObject headers and footers, rotated and scanned pages and filled form
+fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
+whether it is this encounter's; its guard (`dates.check_view`): a real date, its words in the document's text or the page
+it names and where on it. Every guard and the window count from the upload's day, never the day the read runs (REFUTE-3's
+R3-DATE-4). The date settles with no person when A and B give the same date, B names it this encounter's, and it is
+plausible (two years before the upload to the day after it: a payer's timely filing) - source `agreed`. Else, when a read
+gave a plausible date, the referee C (`dates.DATE_REFEREE`): the same PDF as B, told what each read said exactly - its
+date, its words as one JSON string, what its guard found, and what B said of the date's event, true, false or that it
+did not say (R3-DATE-1, R3-DATE-3, R3-DATE-7) - gives one date, its words and place, whether it is sure, and why; a sure,
+plausible date that A or B gave settles - source `referee`. Else the document waits in `bulk.NEEDS_DATE` for a person's
+one click (`POST /api/bulk/dates`, a person's, never an automated account's, the membership read again for each item):
+the referee's pick (or the date both reads gave, both guards passed and B not naming it another event's) with its words,
+the first date to pick - never filled in (the lead's D799) - A's and B's dates beside it with what B said of their event,
+a typed date - how the date was chosen recorded with it, beside the person and the version of the read (`chosen`: the
+lead's D809 (3)) - leaving the file out
+(`bulk.LEFT_OUT`, not coded unless a person brings it back on its own page - `bulk.bring_back`, the lead's D820 Q2: it
+waits for its date again, billing's hold restored) - or, for a document whose reads were not made or not answered (`bulk.READ_AGAIN`: a
+busy provider, a hold, a refusal, a dead worker, a Stop), Read again (`bulk.read_again`: a fresh date job; a read
+answered is read as it stands, one refused sent again at the person's request, never one of unknown outcome before an
+operator's reconcile - the others made around it, the row saying so (`checking`), and after the reconcile it too:
+REFUTE-4's DATE4-2). A hold standing when a date is read sends the document to the person, and once no hold stands
+`studio.maintenance`'s tick reads it again by itself (`bulk.read_held_again`: REFUTE-3's R3-DATE-2), the reads the hold
+refused sent again - the operator's release is the act that asks for them (REFUTE-4's DATE4-1) - a tick serving the held
+files the oldest first in turns, the practice least recently served and then its uploader, one batch of theirs a turn,
+taking `bulk.HELD_LOOKS` looks and ending at a hold standing again (REFUTE-15's R15S-1: 30.8 s a tick at 10,001 held
+files reading nothing, 110 s once a hold stood again; REFUTE-16's R16S-2: newest first across practices, one practice's
+oldest file waited behind another's 2,000 newer ones), every practice with held files served within ceil(P / 4) ticks;
+a look reads which of an uploader's batches run from the work queued (`bulk._running_batches`) and whether they sent a
+file lately from a bounded counter (`bulk.SENT_SCOPE`, `note_sent`), never their history (R16S-1). A file still read
+for its date offers its Stop (Q3-S1), and so does one held for a paused reading (`bulk.held`: its page says the release
+reads and codes it by itself - REFUTE-4's R4-MONEY-1); the batch's Stop stops every file of it still read, coded or
+held (`bulk.stop_batch`, its files - the person's own alone - by `bulk._reachable`: R4-QUEUE-2, R6-ACCESS-1; a batch
+with none is answered for the batch, its reason named, in its own sentence - recorded all the same, it takes no more
+files - R5A-4, R6-READS-3, R7-READS-3), and records the Stop for the batch itself, before it reads the batch's files - an
+audit row `bulk.batch_stopped` in each practice where the person may upload, under their memberships' locks and then the
+batch's lock, in the order intake takes them (`bulk.record_stop`) - so intake refuses a file of it sent afterwards,
+whether or not any file of it was stored before the Stop (`batch_stopped`: D621's ninth principle, D626 (C); REFUTE-6's
+R6-MONEY-1, REFUTE-7's R7-READS-1). A file the Stop reaches where the person's role no longer stops it is refused naming
+that practice (R7-MONEY-4). A held file of a closed practice is never read again, so a Stop has nothing of it to reach and
+its page does not say it will be (R7-MONEY-5); a file whose reading the person stopped says so on its page (R7-READS-7).
+Every Stop - the document's page, the batch's,
+the API's - is one function, `bulk.stop_document`, deciding under the document's row lock from the row read under it,
+with one set of sentences (D612's third principle; REFUTE-5's R5-READS-2 and R5-MONEY-2: a release's re-read landing
+between an unlocked look and the lock was answered "nothing to stop" and then coded and charged); a test sweeps the
+code so that `jobs.stop_encounter` has no other caller. The list names the person's batches a Stop still reaches,
+in every practice where they may stop them (`bulk.going`), so the page rebuilds their Stop from the server (D612's
+fourth principle; R5-MONEY-1, R6-MONEY-2), each told apart by its start, its files' count and their first names (D626
+(C); R7-MONEY-2). The confirm acts
+on each document in its own practice (R4-ACCESS-1). Each read is a `ProviderRun` of its purpose, under
+`jobs._send`'s discipline with its own primitives (`bulk._send`: the Stop, a slot, a standing hold, the count's audit row
+then the ceiling over its worst case, the run reserved before any network I/O, one send, its hold recorded), never sent
+twice, counted on the console's Spending page and shown on the document's console page. Settling writes
+`user_values.service_date` and `user_values.date_read` (where the date came from: the reads that agreed, with the words
+that state it) and starts round 1 (trigger upload) inside
+`billing.restart_guard`. A batch is bound to the practice it was started in and to the person who started it
+(`api._batch_membership`, the role read first; and `intake._create` under the membership's row lock, the role read again
+there, and under the batch's own lock, `bulk.lock_batch`, another person's file of it read again), every lookup of a
+batch scoped to its practice; a file the batch already holds (the same bytes) answers as already uploaded; a file whose
+bytes the practice already holds in a document not left out answers as such, naming it, unless the person chose to
+upload it again anyway (`bulk.practice_duplicate`: REFUTE-3's MONEY-1); and batch files have their own limits - the
+owner's D636: `BULK_FILES_PER_BATCH` a batch (20; 50 planned, one setting, which the page reads from `GET /api/bulk`), and
+one batch at a time a person until it finishes, whatever its files carry: a new batch's first file is refused while a
+batch of theirs in any practice has a date stage or a coding round queued or running (`bulk.running`, read before the
+file and again in `intake._create` under the person's account lock, the first row of session_store's lock order, so
+two tabs' first files at once start one batch) - beside D8's 30 in 10 minutes for single uploads. A batch's work - its date jobs and its documents' first rounds - waits in the
+queue up to `bulk.BULK_QUEUE_DEADLINE` (a day), behind its practice's other work, its batches taken in turn (5.2); a
+switch-back's close closes every such job whichever pair queued it when the next worker reads no dates (`ops/install.py`
+`CLOSE_STAGES`: a worker that reads dates is of this design and claims them fairly - REFUTE-4's R4-QUEUE-1; an earlier
+revision's oldest-first claim would put every later upload behind it, REFUTE-3's Q3-SB1). No migration: the states are `Encounter.state` values of a document with no round
+(`state.refresh` keeps them), shown by `customer.stored_state`; the counts, filter and sort read them as `earlier`.
+Billing (`billing._held_documents`) holds a billable document with no round, not destroyed and not left out, so a
+batch's uploads are admitted against what the ones before hold. `studio.maintenance`'s tick moves a document left
+reading with no date job to `NEEDS_DATE`. Review again of such a document is refused (`api.retry`). The page's view
+draws through the registry (`bulk.js`; `app.js`'s registry api takes its FormData, and marks its timed refreshes as
+polls), sends at most one file a second (nginx's upload zone), and keeps its batch - its id, practice and person, each
+file's attempt key, state and insurance under a fingerprint, never a name - in the tab's session storage through a
+sign-in, under one key a person (a batch of another practice kept for when it is the person's again). A read is applied
+only when it is the newest one asked, and writes words only in places whose room was set when they were drawn; the
+page uploads, shows each file's progress and offers Stop, nothing else (the lead's D630). A date the readings could not
+settle is given on the document's own page: `GET /api/encounters/<id>` carries `date_read` for a batch's document
+(`bulk.date_read_json`: where a settled date came from, or why it waits and what the readings offer; null for any other
+document), `bulk.js` draws its "Needs your date" card into the review column through the registry's part, and the card's
+acts are `POST /api/bulk/dates`'s confirm, leave out and read again - and, on a left-out document's own page, Bring it
+back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch serves no document: how many of the
+practice's wait for a person's date, and the person's batches going; the documents list's status filter takes
+`needs_date` (Need your date) and `left_out` (Left out).
+
 ## 6. Security
 
 Session authentication with Argon2 password hashes and a sign-in throttle (release 1, B1: it slows a username down
@@ -805,7 +916,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-03` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-10` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

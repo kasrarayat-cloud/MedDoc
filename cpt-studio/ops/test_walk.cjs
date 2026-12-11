@@ -69,6 +69,9 @@ const FOUND_USED = RELEASE3 && Object.prototype.hasOwnProperty.call(CONTRACT.enc
 const J7_ROUND = ['icd10', 'date_correction'].filter(key => Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.round.keys, key));
 const R3_ROUND = () => ({ ...(RELEASE3 ? { automatic: false } : {}), ...(FOUND_USED ? { found_used: 0 } : {}),
   ...Object.fromEntries(J7_ROUND.map(key => [key, false])) });
+// THE BULK UPLOAD (the lead's D630): and its date_read once the contract lists it - null, as the server serves a document
+// of a single upload
+const BULK_DATE = Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys, 'date_read');
 const ACK = 'I reviewed this code against the document.';
 
 function scratch() {
@@ -123,6 +126,7 @@ function encounter(overrides = {}) {
     notes: ['The indication is not stated.'], readiness: { draft: true, approved: false, blockers: ['No code is approved.'] },
     reports: [], activity: [],
     ...(RELEASE3 ? { diagnoses: [], service_date_corrected: null, can_correct_date: false } : {}),
+    ...(BULK_DATE ? { date_read: null } : {}),
     ...overrides,
   };
 }
@@ -2660,9 +2664,9 @@ test('the evidence says per document pass or fail with the reasons of every fail
 });
 
 test('the walk names the current customer build and refuses to upload unless paid requests are accepted', () => {
-  assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-03' });
+  assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-10' });
   const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
-  assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-03' };"));
+  assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-10' };"));
   assert.ok(source.includes('chromium.launch(browserOptions(opts.out))'));  // headless, its downloads inside --out (X1-8)
   assert.equal(walk.browserOptions(scratch()).headless, true);
   const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.' };
@@ -3881,6 +3885,26 @@ test('release 4 (S0\'s contract, section 10): the preview serves the page\'s sec
   }
   // a name the page does not serve is still 404, as before
   assert.equal((await previewCall('GET', '/static/studio/extra.js')).status, 404);
+});
+
+test('the bulk upload: the preview serves every file the page shells name - bulk.js and bulk.css among them - as the site serves the others', async () => {
+  // read from the shells, so a file the page loads and the preview does not serve fails here, not as a browser's
+  // refusal in every walk test that loads the page (the full suite on de200fc48: 19 of them)
+  const named = new Set();
+  for (const shell of ['index.html', 'login.html']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'studio', 'templates', 'studio', shell), 'utf8');
+    for (const [, name] of text.matchAll(/static 'studio\/([^']+)'/g)) if (!name.startsWith('lib/')) named.add(name);
+  }
+  assert.ok(['app.js', 'billing.js', 'bulk.js', 'bulk.css', 'session_news.js'].every(name => named.has(name)), [...named].join(', '));
+  for (const name of named) {
+    assert.ok(preview.STATIC_TYPES[name], `${name}: the preview serves it`);
+    const answer = await previewCall('GET', `/static/studio/${name}`);
+    assert.equal(answer.status, 200, name);
+    assert.equal(answer.headers['Content-Type'], preview.STATIC_TYPES[name], name);
+    assert.equal(answer.text, fs.readFileSync(path.join(__dirname, '..', 'studio', 'static', 'studio', name), 'utf8'), name);
+  }
+  assert.equal(preview.STATIC_TYPES['bulk.js'], 'text/javascript; charset=utf-8');
+  assert.equal(preview.STATIC_TYPES['bulk.css'], 'text/css; charset=utf-8');
 });
 
 test('release 4 (J1 to J5; G1): the preview\'s billing is off unless a state is asked for - the session\'s billing null, every billing route 404', async () => {

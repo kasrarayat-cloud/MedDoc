@@ -37,6 +37,9 @@ PHI_ROUTES = {
     'studio.console.spending_page': read_audit.OPS_SPENDING,
     'studio.console.activity': read_audit.OPS_ACTIVITY,
     'studio.console.reads': read_audit.OPS_READS,
+    # the bulk upload (studio.bulk_api): the practice's documents waiting for their date, or one batch's - titles
+    # and the note's own words that state each date - recorded as member.list naming the documents shown
+    'studio.bulk_api.bulk_list': read_audit.MEMBER_LIST,
     # Dictation Studio (DS-13; lane A, dictation/views.py): a doctor's own dictations, each read recorded before it is
     # served (tests/test_dictation_reads.py holds each kind's row); the list's address also takes the start (POST), an
     # act answering its new dictation's id and state
@@ -92,6 +95,8 @@ NO_PHI_ROUTES = {
     'studio.api.create_report': f'{ACT} (a report is made; its content is read through download_report, recorded)',
     'studio.api.members': 'the practice\'s people - names, roles, access and last sign-in - and no document (C4)',
     'studio.api.member_access': f'{ACT} (one person\'s access in this practice; C4)',
+    'studio.bulk_api.bulk_dates': f'{ACT} (a person\'s dates for the documents waiting for theirs and the files left '
+                                  'out; it answers each item\'s outcome by id, never a document)',
     # the console (both hosts; it answers only on the admin host)
     'studio.operator.reconcile': ACT,
     'studio.operator.retry': ACT,

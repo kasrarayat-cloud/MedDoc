@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-03 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-10 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -275,7 +275,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-03');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-10');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -2794,7 +2794,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-12-03', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-10', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });
@@ -9922,6 +9922,87 @@ test('R3: the date of service: corrected by whom and when beside the date entere
   assert.deepEqual(app.answersPayload({ ...none, questions: [] }, null, null, { date: '2026-11-07' }), 'Write an answer to at least one question, then send.', 'never sent where it cannot be corrected');
 });
 
+test('D643: while a part\'s kept element is shown (the "Needs your date" card), a read that is not the person\'s act draws nothing - it is told to the parts: what it read, the server not reached, a new build - and the person\'s own read draws the page', async () => {
+  const drawn = fixture('encounter-reading.json');
+  const changed = { ...clone(drawn), title: 'Changed while the card was shown (synthetic)' };
+  const told = [];
+  const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (selector === '[data-keep]' ? fakeElement() : null) });
+  const heading = fakeElement({ innerHTML: 'THE HEADING' });
+  const notice = fakeElement({ hidden: true });
+  const reads = (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`;
+  await withPage({ elements: { reviewColumn: column, reviewHead: heading, quotesBox: fakeElement(), updateNotice: notice },
+    answers: [{ match: reads, status: 200, body: changed }, { match: reads, status: 503, body: { error: 'Service unavailable.' } },
+      { match: reads, status: 409, body: { error: 'CPT Studio was updated. Reload this page to continue.', error_code: 'client_outdated' } },
+      { match: reads, status: 200, body: changed }] }, async () => {
+    app.state.partNews.push((doc, kind) => told.push([doc ? doc.title : null, kind]));
+    try {
+      Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 91, docKey: '', viewerKey: app.viewerKey(drawn) });
+      await app.loadDocument(drawn.id, 91, true, true);  // a poll
+      assert.equal(column.innerHTML, 'THE CARD', 'a poll drew the column under the card');
+      assert.equal(heading.innerHTML, 'THE HEADING', 'a poll drew the heading above the card');
+      await app.loadDocument(drawn.id, 91, true, true);  // a poll the server does not answer
+      await app.loadDocument(drawn.id, 91, true, true);  // a poll answered by a new build
+      assert.equal(notice.hidden, true, 'the update notice drawn above the card');
+      assert.deepEqual(told, [[changed.title, ''], [null, 'offline'], [null, 'outdated']]);
+      app.state.outdated = false;
+      // the person's own act's read - the card's (own: the registry's refresh; R12-CARD-1: a read no one marked a poll
+      // draws nothing beside the card, R12-CARD-1 (the class)'s test)
+      await app.loadDocument(drawn.id, 91, true, false, true);
+      assert.notEqual(column.innerHTML, 'THE CARD', 'the person\'s own read did not draw the page');
+    } finally {
+      app.state.partNews.pop();
+    }
+  });
+});
+
+test('R10A-3: a part\'s forced read draws the page even when the document read is the one drawn last; an unforced one draws nothing then', async () => {
+  const drawn = fixture('encounter-reading.json');
+  const column = fakeElement({ innerHTML: 'THE CARD' });
+  const reads = (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`;
+  await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+    answers: [{ match: reads, status: 200, body: drawn }, { match: reads, status: 200, body: drawn }] }, async () => {
+    Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 93, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+    const registry = app.registry();
+    await registry.refresh();
+    assert.equal(column.innerHTML, 'THE CARD', 'control: the document drawn last, read again, draws nothing');
+    await registry.refresh({ force: true });
+    assert.notEqual(column.innerHTML, 'THE CARD', 'a forced read drew nothing');
+  });
+});
+
+test('R10A-1: a read that fails while the card is held is told to the parts, never a toast over it - a 404 as gone, any other as not checked, a document no longer polled too', async () => {
+  const drawn = fixture('encounter-reading.json');
+  const still = { ...clone(drawn), state: 'needs_date', progress: { busy: false } };
+  const told = [];
+  const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (selector === '[data-keep]' ? fakeElement() : null) });
+  const toastBox = fakeElement({ textContent: '' });
+  const reads = (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`;
+  await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement(), quotesBox: fakeElement(), toast: toastBox },
+    answers: [{ match: reads, status: 404, body: { error: 'Not found.' } }, { match: reads, status: 503, body: { error: 'Service unavailable.' } }] }, async () => {
+    app.state.partNews.push((doc, kind) => told.push([doc ? doc.title : null, kind]));
+    try {
+      Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 92, docKey: '', viewerKey: app.viewerKey(drawn) });
+      await app.loadDocument(drawn.id, 92, true, true);  // a poll answered 404: the document gone, or access ended
+      assert.equal(app.shouldPoll(still), false, 'control: a document no longer polled');
+      app.state.doc = still;
+      await app.loadDocument(drawn.id, 92, true, true);  // the tab's return, the server not answering
+      assert.deepEqual(told, [[null, 'gone'], [null, 'offline'], [null, 'offline']]);
+      assert.equal(toastBox.textContent, '', 'a toast drawn over the card');
+      assert.equal(column.innerHTML, 'THE CARD');
+    } finally {
+      app.state.partNews.pop();
+    }
+  });
+});
+
+test('R9-CARD-6 (the date panel): a bulk document\'s first date is said read from the note, or given by a person - never entered at upload', () => {
+  const doc = r3Doc();
+  const said = read => dom(app.datePanel({ ...doc, date_read: read }, ui(doc))).one('p').text;
+  assert.equal(said({ source: 'agreed', quote: 'DOS 11/05/2026' }), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (read from the note: 5 Nov 2026).');
+  assert.equal(said({ source: 'person' }), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (entered by a person: 5 Nov 2026).');
+  assert.equal(said(null), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (entered at upload: 5 Nov 2026).', 'a one-file upload\'s date');
+});
+
 test('R3: the automatic round\'s banner says how many answers found in the document it was coded with, a withdrawn one included', () => {
   // refutation round 1, truth-5: the round's own count (round.found_used, the answers its context names); a withdrawal
   // changes no round, so the count stays what the round used - r3Doc's two found answers, the second withdrawn since
@@ -10244,7 +10325,7 @@ test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with
 // the Overview's tiles and finished list, the queue's groups, the documents list's filter and sort (J7), the theme, the
 // record bundle, the upload's title, the code rows' descriptor place, the tab's title -------------------------------
 
-test('R4 (CU): the registry the billing script uses: its seven members, frozen; a view of its own, never one of the page\'s', async () => {
+test('R4 (CU): the registry the billing script uses: its nine members, frozen; a view of its own, never one of the page\'s', async () => {
   await withPage({}, async ({ element }) => {
     const nav = fakeElement({ inserted: [], insertBefore(node, before) { this.inserted.push({ node, before }); } });
     const team = fakeElement();
@@ -10256,7 +10337,8 @@ test('R4 (CU): the registry the billing script uses: its seven members, frozen; 
       app.state.views = new Map();
       app.state.route = { name: 'workspace' };
       const registry = app.registry();
-      assert.deepEqual(Object.keys(registry).sort(), ['api', 'confirm', 'onSession', 'registerView', 'session', 'slot', 'toast']);
+      // (D630: part and refresh, the document page's part bulk.js draws and its read again)
+      assert.deepEqual(Object.keys(registry).sort(), ['api', 'confirm', 'onSession', 'part', 'refresh', 'registerView', 'session', 'slot', 'toast']);
       assert.ok(Object.isFrozen(registry));
       // the page's own routes, the document address, a bad name or no render: refused, nothing drawn
       for (const name of ['workspace', 'documents', 'queue', 'team', 'how-it-works', 'doc', 'Billing', 'bill ing', '', 'x'.repeat(40)]) {
@@ -10298,6 +10380,34 @@ test('R4 (CU): the registry the billing script uses: its seven members, frozen; 
       Object.assign(app.state, saved);
     }
   });
+});
+
+test('D630: a document page draws the part another script registered - one that throws is left out - and the registry reads the document again; the documents list filters to the files that need a person\'s date', async () => {
+  const saved = { parts: app.state.parts };
+  try {
+    const registry = app.registry();
+    app.state.parts = [];
+    registry.part('not a function');
+    registry.part(doc => `<p id="partOf">${doc.id}</p>`);
+    registry.part(() => { throw new Error('a bug of the other script'); });
+    assert.equal(app.state.parts.length, 2, 'a part is a function');
+    const doc = fixture(ENCOUNTERS[0]);
+    const column = app.reviewColumn(doc, {});
+    assert.ok(column.includes(`<p id="partOf">${doc.id}</p>`), 'the part is drawn with the column');
+    // first in the column, before the progress: nothing a read redraws sits above it (my attack's R8A-1 - a held file's
+    // progress, above the card, changed its words when its reading resumed and moved the card under the typing)
+    assert.ok(column.indexOf('progress-panel') > 0, 'the fixture draws no progress');
+    assert.ok(column.indexOf('id="partOf"') < column.indexOf('progress-panel'), 'drawn below the progress');
+    assert.equal(typeof registry.refresh, 'function');
+  } finally {
+    Object.assign(app.state, saved);
+  }
+  // (restated for repair 17b, the lead's D820 Q2 (7): and the documents a person left out, each brought back on its page)
+  assert.deepEqual(app.FILTER_LABELS, { ...app.STATE_LABELS, needs_date: 'Need your date', left_out: 'Left out' });
+  assert.equal(app.listDescription('documents', 2, { state: 'left_out' }), '2 synthetic documents with the status Left out.');
+  assert.equal(app.listAddress('documents', { state: 'needs_date', sort: '-uploaded' }), '/api/encounters?list=documents&state=needs_date');
+  assert.equal(app.listDescription('documents', 3, { state: 'needs_date' }), '3 synthetic documents with the status Need your date.');
+  assert.equal(app.stateLabel('needs_date', 'Date of service needed'), 'Date of service needed', 'a row keeps the server\'s label');
 });
 
 test('R4 (CU): onSession is called at once, with each session read, and when a billing place is drawn again; a listener that throws stops nothing', async () => {
@@ -10363,6 +10473,37 @@ test('R4 (CU): the registry\'s api answers {status, body} for every status, name
     } finally {
       app.state.leaving = saved;
     }
+  });
+});
+
+test('the bulk upload: the registry\'s api sends a FormData as it is, with the build and the CSRF header, and refuses any other form unasked', async () => {
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === '/api/encounters', status: 201, body: { id: UUID } }] }, async ({ calls }) => {
+    const registry = app.registry();
+    const form = new FormData();
+    form.append('batch', UUID);
+    assert.deepEqual(await registry.api('/api/encounters', { method: 'POST', form }), { status: 201, body: { id: UUID } });
+    const sent = calls.find(call => call.url === '/api/encounters');
+    assert.equal(sent.body, form, 'the FormData itself: the browser writes its multipart type and boundary');
+    assert.equal(sent.headers[app.CLIENT_HEADER], app.CLIENT_VERSION);
+    assert.equal(sent.headers['X-CSRFToken'], 'token123');
+    assert.equal(sent.headers['Content-Type'], undefined);
+    const count = calls.length;
+    for (const bad of [{ batch: UUID }, 'batch=1', [form], null]) {
+      assert.deepEqual(await registry.api('/api/encounters', { method: 'POST', form: bad }), { status: 0, body: null }, String(bad));
+    }
+    assert.equal(calls.length, count, 'nothing asked for any of them');
+  });
+});
+
+test('the bulk upload (X4): the registry\'s api marks a view\'s own refresh as a poll when asked, and only then', async () => {
+  await withPage({ answers: [{ match: (method, url) => url === '/api/bulk', status: 200, body: { documents: [] } },
+    { match: (method, url) => url === '/api/bulk', status: 200, body: { documents: [] } }] }, async ({ calls }) => {
+    const registry = app.registry();
+    await registry.api('/api/bulk', { poll: true });
+    await registry.api('/api/bulk');
+    const reads = calls.filter(call => call.url === '/api/bulk');
+    assert.deepEqual(reads.map(call => call.headers['X-CPT-Poll']), ['1', undefined]);
+    assert.ok(reads.every(call => call.headers[app.CLIENT_HEADER] === app.CLIENT_VERSION));
   });
 });
 
@@ -10488,8 +10629,10 @@ test('R4 (CU): the documents list\'s status filter and sorted columns ask the se
   assert.equal(header.one('.sort-mark').text, '↓');
   assert.equal(app.listHeader('queue'), app.LIST_HEADER, 'the queue and the Overview do not sort');
   const filter = dom(app.stateFilter({ state: 'failed' }));
-  // D572: and the specialty check's two states, after no_codes, as the contract lists them
-  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'other_specialty', 'not_coded', 'earlier']);
+  // D572: and the specialty check's two states, after no_codes, as the contract lists them; and (D630) the bulk
+  // upload's documents that need a person's date, after the contract's states - and (D820 Q2 (7), restated for repair 17b)
+  // those a person left out, after it
+  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'other_specialty', 'not_coded', 'earlier', 'needs_date', 'left_out']);
   assert.deepEqual(filter.all('option[selected]').map(option => option.text), ['Could not finish']);
   assert.equal(filter.one('select#stateFilter').attr('aria-label'), 'Status');
   // the filter or a sort chosen asks for the documents list again, from its first page, with them
@@ -11693,6 +11836,173 @@ test('R4 (INT, CB-r5-1-0): once the page leaves, the billing line\'s place is go
   }
 });
 
+// --- refutation 11 (the multi-lens workflow on 6a9d97326) and the lead's D652 (1): while a "Needs your date" card is
+// shown the document page offers no other act (REFUTE-11's R11-CARD-1: the page's own Stop, answered while a date was
+// typed in the card, drew the card anew under the typing, and the next key wrote another date - coded as the person's).
+// Each fails on 6a9d97326; real Chromium sweeps it (tests/test_bulk_layout_browser.py).
+test('D652 (1) (R11-CARD-1): beside a part\'s kept element - the "Needs your date" card - the review column draws no Stop, Resume or Retry; with none there it draws them as the server offers them', () => {
+  const saved = { parts: app.state.parts };
+  try {
+    const held = { ...fixture('encounter-reading.json'), state: 'needs_date' };  // a held file: busy, its Stop offered
+    Object.assign(held.progress, { phase: 'queued', can_stop: true, can_resume: true, can_retry: true });
+    const actions = html => dom(html).all('[data-action]').map(el => el.attr('data-action')).filter(action => ['stop', 'resume', 'retry'].includes(action));
+    app.state.parts = [doc => `<section class="bulk-card" data-date-card="${doc.id}" data-keep="date-card-${doc.id}-1"><h2>Needs your date</h2></section>`];
+    assert.deepEqual(actions(app.reviewColumn(held, {})), [], 'an act drawn beside the card');
+    assert.match(app.reviewColumn(held, {}), /class="progress-panel/, 'control: the progress is drawn, its words with it');
+    app.state.parts = [() => ''];  // no card: the page offers what the server offers
+    assert.deepEqual(actions(app.reviewColumn(held, {})), ['stop']);
+    for (const done of [{ ...held, progress: { ...held.progress, busy: false, phase: 'stopped' } }]) {
+      app.state.parts = [doc => `<section data-date-card="${doc.id}" data-keep="date-card-${doc.id}-2"></section>`];
+      assert.deepEqual(actions(app.reviewColumn(done, {})), [], 'Resume or Retry drawn beside the card');
+      app.state.parts = [() => '<p data-date-card="x">a settled date, no card kept</p>'];
+      assert.deepEqual(actions(app.reviewColumn(done, {})), ['resume', 'retry']);
+    }
+  } finally {
+    Object.assign(app.state, saved);
+  }
+});
+
+test('R11A-2 (my own attack, R11-CARD-1\'s class): answers sent on one document and answered once the person is on another document\'s page, typing in its card, read that page as a poll - nothing drawn under the typing; with no card shown the page draws as before', async () => {
+  const doc = fixture('encounter-awaiting-answer.json');
+  const [first] = doc.questions.map(question => question.id);
+  for (const shown of [true, false]) {
+    const other = { ...fixture('encounter-reading.json'), title: 'Another document, its card shown (synthetic)' };
+    const told = [];
+    const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (shown && selector === '[data-keep]' ? fakeElement() : null) });
+    const reads = (method, url) => method === 'GET' && url === `/api/encounters/${other.id}`;
+    await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+      answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${doc.id}/answers`, status: 201, body: {} },
+        { match: reads, status: 200, body: { ...other, title: 'Read again (synthetic)' } }] }, async () => {
+      app.state.partNews.push((read, kind) => told.push([read ? read.title : null, kind]));
+      try {
+        // the answers sent on C; the person on B's page by the time they are answered
+        Object.assign(app.state, { doc, route: { name: 'doc', id: other.id }, routeSerial: 96, docKey: app.renderKey(other),
+          viewerKey: app.viewerKey(other), answers: new Map([[first, 'With a cold snare.']]) });
+        await app.sendAnswers(fakeElement());
+        if (shown) {
+          assert.equal(column.innerHTML, 'THE CARD', 'the answer drew the other document\'s page under its card');
+          assert.deepEqual(told, [['Read again (synthetic)', '']]);
+        } else {
+          assert.notEqual(column.innerHTML, 'THE CARD', 'control: with no card the answer draws the page');
+        }
+      } finally {
+        app.state.partNews.pop();
+      }
+    });
+  }
+});
+
+test('D652 (1) (R11-CARD-1): an answer of the page\'s Stop, Resume or Retry that finds a card shown - drawn since the press - is a late answer: its read is a poll\'s, told to the parts, drawing nothing; with no card the page draws as before', async () => {
+  for (const shown of [true, false]) {
+    const drawn = { ...fixture('encounter-reading.json'), title: 'Drawn (synthetic)' };
+    const stopped = { ...clone(drawn), title: 'Stopped since (synthetic)', progress: { ...drawn.progress, busy: false, phase: 'stopped', can_stop: false } };
+    const told = [];
+    const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (shown && selector === '[data-keep]' ? fakeElement() : null) });
+    const reads = (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`;
+    await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+      answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${drawn.id}/stop`, status: 200, body: { stopped: 1 } },
+        { match: reads, status: 200, body: stopped }] }, async ({ element }) => {
+      app.state.partNews.push((doc, kind) => told.push([doc ? doc.title : null, kind]));
+      try {
+        Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 95, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+        await app.progressAction('stop', fakeElement());
+        assert.match(element('#toast').textContent, /^Stopping\./, `${shown}: the act's outcome was not said`);
+        if (shown) {
+          assert.equal(column.innerHTML, 'THE CARD', 'the Stop\'s answer drew the page under the card');
+          assert.deepEqual(told, [[stopped.title, '']], 'the card was not told what the read found');
+        } else {
+          assert.notEqual(column.innerHTML, 'THE CARD', 'control: with no card the answer draws the page');
+        }
+      } finally {
+        app.state.partNews.pop();
+      }
+    });
+  }
+});
+
+// --- refutation 12 (the multi-lens workflow on 170cbfaf8): R12-CARD-1, R11A-2's class at one more caller - a file made
+// (a PDF, an Excel file, a record bundle) on one document, its answer landing once the person is on another document's
+// page typing in its card, read that page and drew it under the typing: holdMade's read was no poll (on 170cbfaf8 the
+// card was drawn anew, the focus at its month, and the next key wrote a date never typed - coded as the person's). The
+// class closed where reads are applied (loadDocument): while a card is shown, no read draws the page but a route's and
+// the card's own act's (the registry's refresh) - a caller that forgets to ask for a poll draws nothing either.
+test('R12-CARD-1: a file made on one document - a PDF, an Excel file, a record bundle - whose answer lands once the person is on another document\'s page with its card shown draws nothing there, told to the card; with no card the page draws as before', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const address = `/api/encounters/${reviewed.id}`;
+  for (const [kind, fmt] of [['draft', 'pdf'], ['approved', 'xlsx'], ['bundle', 'zip']]) {
+    for (const shown of [true, false]) {
+      const waiting = { ...fixture('encounter-reading.json'), title: 'A document waiting for its date (synthetic)' };
+      const told = [];
+      const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (shown && selector === '[data-keep]' ? fakeElement() : null) });
+      const report = { id: 'f6100000-0000-4000-8000-0000000000d1', kind, fmt, filename: `CPT-Studio-${kind}-r2.${fmt}`,
+        generated_at: '2026-12-08T09:00:00Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000d1/download', current: true };
+      const name = `cpt-studio-document-${reviewed.id}.zip`;
+      await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+        answers: [{ match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 201, body: report },
+          { match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="${name}"` } },
+          { match: (method, url) => method === 'GET' && url === `/api/encounters/${waiting.id}`, status: 200, body: { ...waiting, title: 'Read again (synthetic)' } }] }, async ({ element }) => {
+        // the file's answer held until the person is on the waiting document's page
+        const fetched = global.fetch;
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        global.fetch = async (url, init = {}) => {
+          if (url === `${address}/reports` || url === `${address}/bundle`) await gate;
+          return fetched(url, init);
+        };
+        app.state.partNews.push((doc, said) => told.push([doc ? doc.title : null, said]));
+        try {
+          Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 121, docKey: '', viewerKey: app.viewerKey(reviewed) });
+          click('[data-action]', { action: 'export' });
+          const made = kind === 'bundle' ? app.downloadBundle(element('#exportDialog [data-action="bundle"]')) : app.generateReport(kind, fmt);
+          await settle(() => false);
+          // Done: the person opens the waiting document, its card shown, a date typed in it
+          Object.assign(app.state, { doc: waiting, route: { name: 'doc', id: waiting.id }, routeSerial: 122, docKey: app.renderKey(waiting), viewerKey: app.viewerKey(waiting) });
+          release();
+          await made;
+          await settle(() => told.length > 0 || column.innerHTML !== 'THE CARD');
+          if (shown) {
+            assert.equal(column.innerHTML, 'THE CARD', `${kind} ${fmt}: the file's answer drew the waiting document's page under its card`);
+            assert.deepEqual(told, [['Read again (synthetic)', '']], `${kind} ${fmt}: the card was not told what the read found`);
+          } else {
+            assert.notEqual(column.innerHTML, 'THE CARD', `${kind} ${fmt}: control - with no card shown the page draws as before`);
+          }
+        } finally {
+          app.state.partNews.pop();
+          t.mock.timers.tick(app.MADE_HOLD_MS);
+        }
+      });
+    }
+  }
+});
+
+test('R12-CARD-1 (the class): while a card is shown, a read of the document draws nothing but the card\'s own act\'s - refreshDocument with no options draws nothing, nor does a poll; the registry\'s refresh, the card\'s act, draws, forced or not; the registry\'s poll draws nothing', async () => {
+  for (const [how, draws] of [['plain', false], ['poll', false], ['registry', true], ['registry-forced', true], ['registry-poll', false]]) {
+    const drawn = { ...fixture('encounter-reading.json'), title: 'Drawn (synthetic)' };
+    const told = [];
+    const column = fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (selector === '[data-keep]' ? fakeElement() : null) });
+    await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+      answers: [{ match: (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`, status: 200, body: { ...drawn, title: 'Read again (synthetic)' } }] }, async () => {
+      app.state.partNews.push((doc, said) => told.push([doc ? doc.title : null, said]));
+      try {
+        Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 131, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+        const registry = app.registry();
+        await ({ plain: () => app.refreshDocument(), poll: () => app.refreshDocument({ poll: true }), registry: () => registry.refresh(),
+          'registry-forced': () => registry.refresh({ force: true }), 'registry-poll': () => registry.refresh({ poll: true }) })[how]();
+        if (draws) {
+          assert.notEqual(column.innerHTML, 'THE CARD', `${how}: the card's own act's read drew nothing`);
+        } else {
+          assert.equal(column.innerHTML, 'THE CARD', `${how}: a read that is not the card's act drew the page under the card`);
+          assert.deepEqual(told, [['Read again (synthetic)', '']], `${how}: the card was not told`);
+        }
+      } finally {
+        app.state.partNews.pop();
+      }
+    });
+  }
+});
+
 test('D558: a vein and a weight-loss practice are named on the page as the other specialties are - the session\'s name alone', async () => {
   await withSignedInPage({}, async ({ element }) => {
     const saved = app.state.session;
@@ -11753,9 +12063,10 @@ test('D572: a stopped document offers Code it and Don\'t code it, a failed one R
   const row = { ...fixture('encounters.json').encounters[0], state: 'other_specialty', state_label: 'Other specialty?' };
   assert.match(app.documentRow(row), /<span class="status amber">Other specialty\?<\/span>/);
   assert.match(app.documentRow({ ...row, state: 'not_coded', state_label: 'Not coded' }), /<span class="status gray">Not coded<\/span>/);
-  // the status filter offers both, in the contract's order
+  // the status filter offers both, in the contract's order (the merge with the bulk upload: its filter-only
+  // needs_date, D630, follows the contract's states - and, restated for repair 17b, the lead's D820 Q2 (7): left_out after it)
   const options = dom(app.stateFilter({ state: 'other_specialty' })).all('option').map(option => option.attr('value'));
-  assert.deepEqual(options.slice(-3), ['other_specialty', 'not_coded', 'earlier']);
+  assert.deepEqual(options.slice(-5), ['other_specialty', 'not_coded', 'earlier', 'needs_date', 'left_out']);
 });
 
 test('D572: Don\'t code it asks first, posts not-coded on its button and nothing on Cancel', async () => {
@@ -11863,5 +12174,99 @@ test('REPAIR-1 (STATES-6): a viewer reads that documents were stopped, never an 
     } finally {
       Object.assign(app.state, saved);
     }
+  });
+});
+
+// --- refutation 13 (the multi-lens workflow on f07b41dc8): R13-CARD-1 - D637 enforced where reads are applied
+// (loadDocument): beside a part's kept element any of whose controls is in use, no read draws the page, the card's own
+// act's neither (its act keeps them out of use until its read has drawn: bulk.js); and R13-PAGE-2 - the card's own read,
+// overtaken by a newer read told to the part (a poll on the tab's return), was dropped as older and the page never drew
+// the document as it stood: it draws what that newer read found. Every path that draws the card, typed across, is
+// tests/frontend/bulk.test.cjs's R13-CARD-1 test (the real app.js and bulk.js on one live page).
+test('R13-CARD-1 (D637) and R13-PAGE-2: beside a kept element whose controls are in use no read draws, the card\'s own act\'s neither, forced or not - told to the parts; out of use its own act\'s read draws, and one overtaken by a newer read told to the parts draws what that read found', async () => {
+  const keptWith = () => fakeElement({ innerHTML: 'THE CARD', querySelector: selector => (selector === '[data-keep]' ? fakeElement() : null) });
+  // the kept element's controls, as the page finds them (app.js's $$): one in use, or every one out of use
+  const controls = disabled => {
+    global.document.querySelectorAll = selector => (/^#reviewColumn \[data-keep\] (input|button)$/.test(selector) ? [fakeElement({ disabled })] : []);
+  };
+  for (const [how, disabled, draws] of [['registry', false, false], ['registry-forced', false, false], ['registry', true, true],
+    ['registry-forced', true, true]]) {
+    const drawn = { ...fixture('encounter-reading.json'), title: 'Drawn (synthetic)' };
+    const told = [];
+    const column = keptWith();
+    await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() },
+      answers: [{ match: (method, url) => method === 'GET' && url === `/api/encounters/${drawn.id}`, status: 200, body: { ...drawn, title: 'Read again (synthetic)' } }] }, async () => {
+      app.state.partNews.push((doc, said) => told.push([doc ? doc.title : null, said]));
+      try {
+        controls(disabled);
+        Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 141, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+        await app.registry().refresh(how === 'registry' ? undefined : { force: true });
+        const what = `${how}, controls ${disabled ? 'out of use' : 'in use'}`;
+        if (draws) {
+          assert.notEqual(column.innerHTML, 'THE CARD', `${what}: the card's own act's read drew nothing`);
+        } else {
+          assert.equal(column.innerHTML, 'THE CARD', `${what}: a read drew the page under the typing (D637)`);
+          assert.deepEqual(told, [['Read again (synthetic)', '']], `${what}: the card was not told`);
+        }
+      } finally {
+        app.state.partNews.pop();
+      }
+    });
+  }
+  // R13-PAGE-2: the own read asked, then a poll (the tab shown again) - which answers first, told to the part; the own
+  // read, answering later, draws what the poll found
+  const drawn = { ...fixture('encounter-reading.json'), title: 'Drawn (synthetic)' };
+  const column = keptWith();
+  await withPage({ elements: { reviewColumn: column, reviewHead: fakeElement({ innerHTML: 'THE HEADING' }), quotesBox: fakeElement() } }, async () => {
+    let n = 0;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    global.fetch = async url => {
+      n += 1;
+      const mine = n;
+      if (mine === 1) await gate;  // the own read: slow
+      const body = { ...drawn, title: mine === 1 ? 'The own read (synthetic)' : 'The newer read (synthetic)' };
+      return { status: 200, ok: true, redirected: false, url: `http://studio.test${url}`, headers: { get: () => 'application/json' }, json: async () => body };
+    };
+    const told = [];
+    app.state.partNews.push((doc, said) => told.push([doc ? doc.title : null, said]));
+    try {
+      controls(true);
+      Object.assign(app.state, { doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 142, docKey: app.renderKey(drawn), viewerKey: app.viewerKey(drawn) });
+      const own = app.registry().refresh({ force: true });
+      await app.refreshDocument({ poll: true });
+      assert.deepEqual(told, [['The newer read (synthetic)', '']], 'control: the poll is told to the part, drawing nothing');
+      assert.equal(column.innerHTML, 'THE CARD');
+      release();
+      await own;
+      assert.notEqual(column.innerHTML, 'THE CARD', 'the own read, overtaken, drew nothing: the page never shows the document as it stands');
+      assert.equal(app.state.doc.title, 'The newer read (synthetic)', 'the own read drew an older read than the page had');
+    } finally {
+      app.state.partNews.pop();
+    }
+  });
+});
+
+// --- repair 16 of the bulk upload: the lead's D809 (5) ------------------------------------------------------------------
+// REFUTE-16's R16-REMOVAL-1: Code it double-clicked on a document's "Needs your date" card - its first click started the
+// coding, and the card's own read drew the coding page with its Stop where Code it was; the gesture's second click (its
+// event.detail 2) landed on that Stop and stopped what the first had started. The house's rule - the second click of one
+// gesture is no choice (the export options, the record bundle, bulk.js's card) - covers the control the card's act draws
+// in its place: the coding page's Stop. A deliberate Stop is one click (detail 1), or a key (detail 0).
+test('D809 (5), R16-REMOVAL-1: the second click of one gesture is no choice on the coding page\'s Stop - a double click on Code it never stops what it started; one click or a key stops it', async () => {
+  const doc = fixture('encounter-failed.json');
+  const stops = calls => posted(calls).filter(call => call.url === `/api/encounters/${doc.id}/stop`);
+  await withPage({ answers: [{ status: 200, body: { stopped: 1 } }, { status: 200, body: { stopped: 1 } }] }, async ({ calls }) => {
+    Object.assign(app.state, { doc, route: null });
+    press('[data-action]', { action: 'stop' }, 2);
+    press('[data-action]', { action: 'stop' }, 3);
+    await settle(() => false);
+    assert.deepEqual(stops(calls), [], 'the second click of a gesture stopped the coding');
+    press('[data-action]', { action: 'stop' }, 1);  // control: a deliberate Stop
+    await settle(() => stops(calls).length === 1 && !app.state.pending.has('stop'));  // its act ended: one act at a time
+    assert.equal(stops(calls).length, 1, 'control: one click is a Stop');
+    press('[data-action]', { action: 'stop' }, 0);  // control: a key
+    await settle(() => stops(calls).length === 2);
+    assert.equal(stops(calls).length, 2, 'control: a key is a Stop');
   });
 });

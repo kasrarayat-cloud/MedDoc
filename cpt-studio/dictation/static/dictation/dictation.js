@@ -17,7 +17,7 @@
 // Server text is escaped wherever it is drawn; nothing builds code from a string.
 
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-03';
+const CLIENT_VERSION = 'customer-2026-12-10';
 const POLL_HEADER = 'X-CPT-Poll';
 const ACTIVITY_URL = '/session/activity';
 const ACTIVITY_EVERY_MS = 60000;  // the activity ping goes at most once a minute

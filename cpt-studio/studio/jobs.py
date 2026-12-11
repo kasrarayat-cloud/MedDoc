@@ -72,7 +72,8 @@ from typing import NamedTuple, Optional
 
 from django.conf import settings
 from django.db import DatabaseError, IntegrityError, close_old_connections, connection, transaction
-from django.db.models import F, Q
+from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import audit, features, models, state
@@ -91,6 +92,11 @@ log = logging.getLogger(__name__)
 
 Job, Round, Run = models.Job, models.CodingRound, models.ProviderRun
 CODE = 'code'  # Job.kind of the coding stage
+DATE = 'date'  # Job.kind of the bulk upload's date stage (studio.bulk.stage_date): before a document's round 1
+BATCH_KEY = 'batch'  # Encounter.user_values key naming a bulk upload's batch (studio.bulk.BATCH_KEY is this one)
+# Encounter.user_values key of a batch document a person acted on from its own card (its date given, or its reads made
+# again): its work since is that document's own, not its batch's (the lead's D652 (2); studio.bulk.CARD_KEY is this one)
+CARD_KEY = 'card'
 READER, CHECKER = 'coding_reader', 'coding_checker'  # ProviderRun.purpose of its two sends
 # Release 3 (FEATURES-SPEC R3-11; D-F-14): ProviderRun.purpose of the document search's two sends, the finder's and the
 # answer checker's (13 and 14 of the column's 16 characters; studio_run_round3 names both, migration 0028)
@@ -531,7 +537,10 @@ def reconcile(encounter, run, user, note):
             return None
         run.reconciled_by, run.reconciled_at, run.reconciliation_note = user, timezone.now(), note
         run.save(update_fields=['reconciled_by', 'reconciled_at', 'reconciliation_note'])
-        audit.record(encounter.workspace, 'provider.reconciled', encounter=encounter, actor=user, run=str(run.pk))
+        # the run's purpose with it, so a date read's reconciliation is listed with the date reads (the bulk upload;
+        # REFUTE-16's R16-PAGEMERGE-4) and a coding run's with the coding reviews
+        audit.record(encounter.workspace, 'provider.reconciled', encounter=encounter, actor=user, run=str(run.pk),
+                     purpose=run.purpose)
     return True
 
 
@@ -2104,7 +2113,15 @@ def _fresh_connection():
         connection.close_if_unusable_or_obsolete()
 
 
-STAGES = {CODE: stage_code}
+def stage_date(job):
+    """The bulk upload's date stage (studio.bulk.stage_date): a document's date of service read before its round 1 is
+    made. Nothing of the coding stage is used or changed."""
+    from . import bulk  # here: studio.bulk imports this module
+
+    return bulk.stage_date(job)
+
+
+STAGES = {CODE: stage_code, DATE: stage_date}
 
 
 # --- the worker --------------------------------------------------------------------------------------------------------
@@ -2147,11 +2164,51 @@ def _cancel_queued_round(job):
         _update_round(round_, state=Round.CANCELLED, finished_at=timezone.now())
 
 
+def _practice_running():
+    """How many jobs of the outer job's practice are running now (0 for none): the claim's first key (the bulk
+    upload's queue rule), so a practice with many queued documents - a batch of a hundred - never keeps another
+    practice's documents waiting behind all of them: the next free thread takes the oldest job of the practice with
+    the fewest running, and within one practice the order stays the oldest first."""
+    running = (Job.objects.filter(state=Job.RUNNING, encounter__workspace_id=OuterRef('encounter__workspace_id'))
+               .order_by().values('encounter__workspace_id').annotate(count=Count('pk')).values('count')[:1])
+    return Coalesce(Subquery(running), 0)
+
+
+def _bulk_work():
+    """1 for a job of the bulk upload's own work - a date read, or the first round of a document of a batch (one with
+    no round after its first, and no Resume: a later round, or a Resume, is a person's own request; so is what a person
+    asked from a document's own card, CARD_KEY - the lead's D652 (2)) - else 0: the
+    claim's second key (REFUTE-2's Q1: a colleague's single upload waited 95 minutes behind its own practice's
+    confirmed batch of 200), so within one practice a single upload, and any round a person asks for, is taken before
+    the practice's batch work, which keeps its own order, the oldest first."""
+    later = Round.objects.filter(encounter_id=OuterRef('encounter_id'), number__gt=1)
+    own = ~Q(encounter__user_values__has_key=CARD_KEY)
+    return Case(When(Q(kind=DATE) & own, then=Value(1)),
+                When(Q(encounter__user_values__has_key=BATCH_KEY) & ~Exists(later)
+                     & ~Q(idempotency_key__contains=':resume:') & own, then=Value(1)),
+                default=Value(0), output_field=IntegerField())
+
+
+def _batch_running():
+    """How many jobs of the outer job's batch are running now (0 for a job of no batch): the claim's third key (REFUTE-3's
+    Q3-W1: within one practice every person's batch work was one line, oldest first, so a colleague's one-file batch
+    waited behind another colleague's batch of 200 - 142 minutes for its round), so within a practice's batch work the
+    batch with the fewest jobs running is taken first, and within one batch the order stays the oldest first."""
+    running = (Job.objects.filter(state=Job.RUNNING, **{f'encounter__user_values__{BATCH_KEY}': OuterRef(
+        f'encounter__user_values__{BATCH_KEY}')}).order_by().values('state').annotate(count=Count('pk'))
+               .values('count')[:1])
+    return Coalesce(Subquery(running), 0)
+
+
 def claim_next():
-    """Claim the oldest runnable job of a kind this worker runs, expiring or cancelling as needed."""
+    """Claim the next runnable job of a kind this worker runs - the oldest job of the practice with the fewest jobs
+    running (_practice_running), a practice's batch work after its other work (_bulk_work), and among its batches the
+    one with the fewest running (_batch_running) - expiring or cancelling as needed. Only the job's own row is locked."""
     with transaction.atomic():
-        job = (Job.objects.select_for_update(skip_locked=True).filter(state=Job.QUEUED, kind__in=list(STAGES))
-               .order_by('created_at').first())
+        job = (Job.objects.select_for_update(skip_locked=True, of=('self',))
+               .filter(state=Job.QUEUED, kind__in=list(STAGES))
+               .annotate(practice_running=_practice_running(), bulk_work=_bulk_work(), batch_running=_batch_running())
+               .order_by('practice_running', 'bulk_work', 'batch_running', 'created_at').first())
         if job is None:
             return None
         now = timezone.now()

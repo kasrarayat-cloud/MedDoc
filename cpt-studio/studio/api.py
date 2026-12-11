@@ -1,4 +1,4 @@
-"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-12-03). Session auth; CSRF enforced on every POST by
+"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-12-10). Session auth; CSRF enforced on every POST by
 the middleware; every response no-store (access.SecurityHeadersMiddleware).
 
 Every handler resolves the caller's ACTIVE membership first and scopes every row through it, so another workspace's
@@ -15,7 +15,10 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
                                                     list's state filter and sort
     POST /api/encounters/search                     {text, before}: customer.search_page, one page of the practice's
                                                     documents whose row holds the words (R2-20)
-    POST /api/encounters                            an upload or a paste (multipart); starts coding round 1
+    POST /api/encounters                            an upload or a paste (multipart); starts coding round 1 - or, with
+                                                    batch and workspace (the bulk upload: a PDF, no date, the practice
+                                                    the batch was started in), queues its date's read (studio.bulk;
+                                                    GET /api/bulk and POST /api/bulk/dates: bulk_api)
     GET  /api/encounters/<id>                       customer.encounter_json
     POST /api/encounters/<id>/answers               {answers: [{question_id, text}]} -> a new round
     POST /api/encounters/<id>/decisions             {round, line, code, action, acknowledgement, note, decision}: one
@@ -52,7 +55,7 @@ from django.utils.crypto import salted_hmac
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
 
-from . import audit, billing, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
+from . import audit, billing, bulk, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
 from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions, specialty
 from .access import active_membership, scoped_encounter
 from .fable.document import STORAGE_TEXT
@@ -313,7 +316,7 @@ def _cursor_read(raw):
 def _list_asked(request):
     """(the list a GET /api/encounters asks for, its cursor or None, its state filter or None, its sort or None);
     ApiError 400 for anything else - a list not served, a parameter given twice, a cursor that is no cursor of this
-    API, or a cursor on the recent five. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.COUNT_STATES) and
+    API, or a cursor on the recent five. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.FILTER_STATES) and
     ``sort`` (one of customer.LIST_SORTS) are the documents list's alone - an unknown or empty one, or either on another
     list, answers LIST_UNKNOWN - and a sorted list's cursor is one its sort writes (customer.read_sorted_cursor's form:
     the row it names is read by the view, sorted_position)."""
@@ -323,7 +326,7 @@ def _list_asked(request):
         raise ApiError(400, LIST_UNKNOWN)
     which = names[0] if names else customer.LIST_DOCUMENTS
     if (len(states) > 1 or len(sorts) > 1 or ((states or sorts) and which != customer.LIST_DOCUMENTS)
-            or (states and states[0] not in customer.COUNT_STATES) or (sorts and sorts[0] not in customer.LIST_SORTS)):
+            or (states and states[0] not in customer.FILTER_STATES) or (sorts and sorts[0] not in customer.LIST_SORTS)):
         raise ApiError(400, LIST_UNKNOWN)
     state, sort = (states[0] if states else None), (sorts[0] if sorts else None)
     if not cursors:
@@ -359,9 +362,20 @@ def _page_in_practice(page, membership) -> dict:
 def encounters(request):
     """GET one page of a list; POST an upload (multipart: file or text, title, service_date, insurance,
     synthetic_attestation, client_key) -> 201 {id}, its coding round 1 queued in the same transaction
-    (intake.create_encounter). A page is recorded as member.list before it is served (release 2, R2-21): the practice,
-    the documents of that page in the order shown, their number, when it was read, and the list and cursor it was asked
-    with - so the record says exactly which rows were shown, whatever the page."""
+    (intake.create_encounter). The bulk upload (studio.bulk) posts each file here with ``batch`` (its batch's id) and
+    no service_date: every rule below is the same, and its date is read before its round 1 is made. A page is
+    recorded as member.list before it is served (release 2, R2-21): the practice, the documents of that page in the
+    order shown, their number, when it was read, and the list and cursor it was asked with - so the record says
+    exactly which rows were shown, whatever the page.
+
+    A batch file (the lead's ruling D555, and the owner's default of 2026-12-03) is bound to the practice its batch was
+    started in - ``workspace``, which the page sends with every file: the member's active membership of it, or 403, never
+    the practice active now (X1) - and has its own limits in place of the member's upload limit (the owner's D636): one
+    batch at a time a person until it finishes (any file of a batch while another batch of the person's is still read or
+    coded: 409, details.bulk batch_running with that batch - read by intake under the person's account lock, after a
+    repeat of this attempt and a file the batch already holds are answered: REFUTE-11's R11S-4) and at most
+    settings.BULK_FILES_PER_BATCH files a batch (409, details.bulk batch_full). A file the batch already holds (the same
+    bytes, X3) answers 200 {"id", "already_uploaded": true}: its document, nothing made, held, coded or charged again."""
     membership = active_membership(request.user)
     if request.method == 'GET':
         which, before, state, sort = _list_asked(request)
@@ -389,7 +403,17 @@ def encounters(request):
         return JsonResponse(_page_in_practice(page, membership))
     if request.method != 'POST':
         raise ApiError(405, 'Method not allowed.')
+    batch = None
+    if request.POST.get('batch') not in (None, ''):  # the bulk upload (studio.bulk)
+        batch = bulk.batch_id(request.POST.get('batch'))
+        if batch is None:
+            raise ApiError(400, BATCH_FORM)
+        membership = _batch_membership(request.user, request.POST.get('workspace'), batch)
+        # every file of a batch its person sends is noted before anything of it is read, stored or not: the hold's
+        # release waits for a batch that may still be sent though nothing of it is stored (REFUTE-13's R13S-1)
+        bulk.note_sent(request.user, membership.workspace, batch)
     _require_reviewer(membership)
+    again = batch is not None and request.POST.get('again') == 'yes'  # a file the practice holds, sent again (MONEY-1)
     if request.POST.get('synthetic_attestation') not in ('yes', 'true', 'on'):
         raise ApiError(400, 'Confirm that the document is synthetic and contains no real patient information.')
     upload = request.FILES.get('file')
@@ -398,8 +422,14 @@ def encounters(request):
         raise ApiError(400, 'Provide either a file or pasted text.')
     service_date = _service_date(request.POST.get('service_date'))
     insurance = _insurance(request.POST.get('insurance'))
-    _limited(request, UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
-             workspace_id=membership.workspace_id)  # C5: before the file is read, stored or queued
+    if batch is not None:
+        if service_date:
+            raise ApiError(400, BATCH_DATE)
+        # (one batch at a time a person until it finishes - the owner's D636 - is read by intake alone, under the person's
+        # account lock, after a repeat of this attempt and a file the batch already holds are answered: REFUTE-11's R11S-4)
+    else:
+        _limited(request, UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
+                 workspace_id=membership.workspace_id)  # C5: before the file is read, stored or queued
     if upload is not None:
         if upload.size > settings.MAX_UPLOAD_BYTES:
             raise ApiError(400, f'The file is larger than {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.')
@@ -418,14 +448,60 @@ def encounters(request):
         if encounter is None:
             encounter = intake.create_encounter(
                 membership=membership, user=request.user, title=title, service_date=service_date,
-                insurance=insurance, data=data, filename=filename, text=pasted, client_key=client_key)
+                insurance=insurance, data=data, filename=filename, text=pasted, client_key=client_key, batch=batch,
+                again=again)
     except intake.DuplicateUpload as exc:
         encounter = exc.encounter
+    except intake.BatchDuplicate as exc:  # X3: the batch already holds these bytes - its document, nothing made again
+        return JsonResponse({'id': str(exc.encounter.pk), 'already_uploaded': True}, status=200)
+    except intake.EarlierDuplicate as exc:  # REFUTE-3's MONEY-1: the practice holds these bytes - its document named
+        raise ApiError(409, bulk.UPLOADED_EARLIER_TEXT, bulk=bulk.UPLOADED_EARLIER, document=str(exc.encounter.pk))
+    except intake.BatchPerson:  # another person's first file of this batch came first (REFUTE-3's R3-ACCESS-6)
+        raise ApiError(409, bulk.BATCH_PERSON_TEXT, bulk=bulk.BATCH_PERSON)
+    except intake.BatchFull:
+        raise ApiError(409, bulk.BATCH_FULL_TEXT.format(limit=settings.BULK_FILES_PER_BATCH), bulk=bulk.BATCH_FULL)
+    except intake.BatchStopped:  # the person stopped this batch (another tab, say): its page stops on it (R6-MONEY-1)
+        raise ApiError(409, bulk.BATCH_STOPPED_TEXT, bulk=bulk.BATCH_STOPPED)
+    except intake.AccessEnded as exc:
+        raise ApiError(403, REVIEWER_ONLY if exc.role else bulk.BATCH_ACCESS_TEXT)
+    except intake.BatchRunning as exc:  # one batch at a time, read again under the account's lock (REFUTE-2's K1)
+        raise ApiError(409, bulk.running_text(exc.running), bulk=bulk.BATCH_RUNNING, **bulk.running_details(exc.running))
     except intake.UploadKeyRefused as exc:
         raise ApiError(409, str(exc))
+    except intake.PracticeClosed as exc:  # a batch's page stops on it (REFUTE-2's L1); one file's answer as before
+        raise ApiError(400, ' '.join(exc.messages), **({'bulk': bulk.BATCH_CLOSED} if batch is not None else {}))
     except ValidationError as exc:  # intake's and storage's own sentences about the file
         raise ApiError(400, ' '.join(exc.messages))
     return JsonResponse({'id': str(encounter.pk)}, status=201)
+
+
+# the bulk upload's own sentences (studio.bulk): a batch is named by the UUID the page made for it, and its files carry
+# no date of service - each one's is read from the note before it is coded
+BATCH_FORM = 'The batch must be named by a UUID.'
+BATCH_DATE = 'A file of a batch carries no date of service: it is read from the note.'
+
+
+def _batch_membership(user, value, batch):
+    """The member's active membership of the practice a batch file names (``value``: the practice the page started the
+    batch in) - never another practice's, whichever is active now (the lead's ruling D555, X1): 400 when it names none,
+    403 when the member has no active membership of it (their access there ended mid-batch) or cannot upload there -
+    read before anything of the batch is (REFUTE-3's R3-ACCESS-5: a viewer was told another practice's batch apart from
+    a new one) - 409 when the batch holds a document of theirs in another practice, or another person's document in this
+    one (REFUTE-2's P-PERSON: a colleague signing in on the same browser while a batch runs never has its files put under
+    their name). Another practice's documents are never read: a batch id used there tells this caller nothing."""
+    practice = bulk.practice_id(value)
+    if practice is None:
+        raise ApiError(400, bulk.BATCH_PRACTICE_TEXT)
+    membership = (models.Membership.objects.select_related('workspace', 'workspace__category')
+                  .filter(user=user, workspace_id=practice, active=True).first())
+    if membership is None:
+        raise ApiError(403, bulk.BATCH_ACCESS_TEXT)
+    _require_reviewer(membership)
+    if bulk.batch_elsewhere(batch, practice, user):
+        raise ApiError(409, bulk.BATCH_OTHER_PRACTICE_TEXT)
+    if bulk.batch_other_person(batch, user, practice):  # REFUTE-2's P-PERSON: one batch, one person
+        raise ApiError(409, bulk.BATCH_PERSON_TEXT, bulk=bulk.BATCH_PERSON)
+    return membership
 
 
 # --- the search (release 2, R2-20 and R2-21) --------------------------------------------------------------------------
@@ -540,9 +616,13 @@ def decide(request, encounter_id):
 def stop(request, encounter_id):
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
-    if not jobs.busy(encounter):
-        raise ApiError(409, 'Nothing is running to stop.')
-    return JsonResponse({'stopped': jobs.stop_encounter(encounter, request.user)})
+    # the one Stop (D612's third principle: every door, one function, one set of sentences), decided under the
+    # document's lock - a held document included (REFUTE-4's R4-MONEY-1, REFUTE-5's R5-READS-2 and R5-MONEY-2)
+    result = bulk.stop_document(encounter, request.user)
+    if result['outcome'] == 'refused':
+        raise ApiError(409, result['error'])
+    return JsonResponse({'stopped': result['jobs'], 'outcome': result['outcome'],
+                         **({'note': result['note']} if 'note' in result else {})})
 
 
 @require_POST
@@ -561,9 +641,17 @@ def resume(request, encounter_id):
 @api_view
 def retry(request, encounter_id):
     """A new round of the current revision (trigger retry): for a failed latest round, or for an earlier review (an
-    encounter with no round) - decisions.retry."""
+    encounter with no round) - decisions.retry. Never for a bulk upload with no round (studio.bulk): its round 1
+    waits for its date of service, or it was left out - refused 409 with its own sentence, before the guard.
+    decisions.retry would read such a document as an earlier review, so the refusal is here, read from the row
+    already loaded (decisions.py, a pinned file of the coding path, is unchanged)."""
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
+    waiting = bulk.pending_state(encounter)
+    if waiting is not None and not models.CodingRound.objects.filter(encounter_id=encounter.pk).exists():
+        # a closed practice's own sentence there (R18S-1); to an automated account, said of whoever does it (R19S-2)
+        raise ApiError(409, bulk.retry_refused(encounter, waiting,
+                                               agent=getattr(request.user, 'actor_kind', None) == models.User.AGENT))
     with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
         round_ = decisions.retry(encounter, request.user)
     return JsonResponse({'round': customer.round_json(round_)}, status=201)

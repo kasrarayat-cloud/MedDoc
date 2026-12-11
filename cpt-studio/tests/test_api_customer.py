@@ -1,4 +1,4 @@
-"""The customer API (BUILD-SPEC 6; client contract customer-2026-12-03): the contract's keys exactly (held to
+"""The customer API (BUILD-SPEC 6; client contract customer-2026-12-10): the contract's keys exactly (held to
 ops/verification/customer-contract.json by the shipped reader, ops/scan_customer.py, and to the spec's own key lists),
 the export pairs a request may name (exports.makes: a draft or approved PDF since the owner's direction of 2026-11-21, and
 the approved report's Excel file, D437; one sentence refusing any other; the contract's fmt still lists csv and txt for
@@ -34,7 +34,8 @@ LIST_KEYS = {'encounters', 'next', 'total', 'workspace'}
 ENCOUNTER_KEYS = {'id', 'title', 'created_at', 'updated_at', 'state', 'state_label', 'permissions', 'document',
                   'context', 'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports',
                   'activity',
-                  'diagnoses', 'service_date_corrected', 'can_correct_date'}  # release 3 (R3-15): always present
+                  'diagnoses', 'service_date_corrected', 'can_correct_date',  # release 3 (R3-15): always present
+                  'date_read'}  # the bulk upload (the lead's D630): a batch's document's date, null for any other
 # BUILD-SPEC 6's document keys, the two the fix pass added (view_media_type, converted), and release 2's
 # view_conversion (integrated refutation rounds 1 and 2, viewer-0 and viewer-1: the stored conversion a Word document's
 # view serves)
@@ -234,7 +235,7 @@ class ContractTests(ApiCase):
             response = self.client.get('/api/session', HTTP_X_CPT_STUDIO_CLIENT=earlier)
             self.assertEqual((response.status_code, response.json()), (409, client_contract.OUTDATED))
         self.assertEqual(Client().get('/api/session').status_code, 401)
-        self.assertEqual(client_contract.VERSION, 'customer-2026-12-03')
+        self.assertEqual(client_contract.VERSION, 'customer-2026-12-10')
 
 
 class TenancyAndRoleTests(ApiCase):
@@ -777,6 +778,7 @@ def r3_release_2_view(test, payload) -> dict:
     view = dict(payload)
     test.assertEqual((view.pop('diagnoses'), view.pop('service_date_corrected'), view.pop('can_correct_date')),
                      ([], None, False))
+    test.assertIsNone(view.pop('date_read'))  # the bulk upload's (the lead's D630): none for a single upload's document
     if view['round'] is not None:
         round_ = dict(view['round'])
         test.assertIs(round_.pop('automatic'), False)

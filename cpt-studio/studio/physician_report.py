@@ -535,10 +535,13 @@ def _used_entry(entry, text_source) -> pdf.AnswerEntry:
 
 
 def _corrected_scope(corrected) -> tuple:
-    """The review-scope row of a corrected date of service, in the page's sentence (spec 2.8)."""
+    """The review-scope row of a corrected date of service, in the page's sentence (spec 2.8): its first date named by
+    where it came from, as the page names it - entered at upload, or a batch file's read from the note or entered by a
+    person (exports._corrected's ``how``; REFUTE-12's R12-MERGE-3)."""
     typed = service_day(corrected.get('typed')) or 'not given'
+    how = corrected.get('how') or 'entered at upload'
     return ('Date of service', f'Corrected by {_named(corrected["by"])} on {when(corrected["at"]) or "a time not recorded"}'
-                               f': {service_day(corrected["date"])} (entered at upload: {typed})', True)
+                               f': {service_day(corrected["date"])} ({how}: {typed})', True)
 
 
 def _release_3_sections(r3, kind, dx, dx_rows, extras, text_source) -> dict:

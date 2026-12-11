@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-03: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-10: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-03';
+const CLIENT_VERSION = 'customer-2026-12-10';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 // What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
 // line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
@@ -62,6 +62,8 @@ const STATE_LABELS = {
   needs_review: 'Needs your review', ready: 'Ready for approval', reviewed: 'Reviewed', no_codes: 'No codes found',
   other_specialty: 'Other specialty?', not_coded: 'Not coded', earlier: 'Earlier review',
 };
+// The documents list's filter: every state, and the bulk upload's documents that need a person's date (D630)
+const FILTER_LABELS = { ...STATE_LABELS, needs_date: 'Need your date', left_out: 'Left out' };  // D820 Q2 (7)
 const STATE_TONES = { ready: 'green', reviewed: 'green', awaiting_answer: 'amber', needs_review: 'amber', failed: 'amber', other_specialty: 'amber' };
 // The states that wait on a member: questions to answer, codes to review or to approve.
 const QUEUE_STATES = new Set(['awaiting_answer', 'needs_review', 'ready']);
@@ -1367,7 +1369,7 @@ const state = {
   // release 3 (R3-16): page memory, wiped at every end (forgetPicks)
   picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null,
   // release 4: the documents list's filter and sort; the registry's views and session listeners
-  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [],
+  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [], parts: [], partNews: [], partBefore: [],
 };
 
 function uiState(overrides = {}) {
@@ -1443,7 +1445,7 @@ function listAddress(name, view = null) {
   if (name !== 'documents') return base;
   const chosen = record(view);
   const params = [];
-  if (lookup(STATE_LABELS, chosen.state, null) !== null) params.push(`state=${encodeURIComponent(chosen.state)}`);
+  if (lookup(FILTER_LABELS, chosen.state, null) !== null) params.push(`state=${encodeURIComponent(chosen.state)}`);
   if (LIST_SORTS.includes(chosen.sort) && chosen.sort !== LIST_SORTS[0]) params.push(`sort=${encodeURIComponent(chosen.sort)}`);
   return params.length ? `${base}&${params.join('&')}` : base;
 }
@@ -1512,7 +1514,7 @@ function listDescription(name, count, view = null) {
   if (name === 'queue') {
     return count ? `${count === 1 ? 'One document waits' : `${count} documents wait`} on you: questions to answer, or codes to review or approve.` : 'No document waits on you for an answer or a decision.';
   }
-  const status = name === 'documents' ? lookup(STATE_LABELS, record(view).state, null) : null;
+  const status = name === 'documents' ? lookup(FILTER_LABELS, record(view).state, null) : null;
   return `${plural(count, 'synthetic document', 'synthetic documents')} ${status === null ? 'in this workspace' : `with the status ${status}`}${status?.endsWith('?') ? '' : '.'}`;
 }
 
@@ -1527,7 +1529,7 @@ function inviteMarkup(rows) {
 // The documents list's status filter (J7's state).
 function stateFilter(view = null) {
   const chosen = record(view).state || '';
-  const options = [['', 'Every status'], ...Object.entries(STATE_LABELS)]
+  const options = [['', 'Every status'], ...Object.entries(FILTER_LABELS)]
     .map(([value, label]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
   return `<select id="stateFilter" class="state-filter" aria-label="Status">${options}</select>`;
 }
@@ -1720,7 +1722,7 @@ function progressPanel(doc, ui = {}) {
   const headIcon = lookup({ failed: 'close', stopped: 'stop', earlier: 'info' }, phase, 'clock');
   const showAck = ui.ack && ui.ack.id === doc?.id && busy;
   const said = message && message !== failure ? message : '';
-  const buttons = progressButtons(doc, busy, phase);
+  const buttons = ui.still ? '' : progressButtons(doc, busy, phase);
   return `<section class="progress-panel${busy ? ' progress-card' : ''}" data-phase="${phase}" aria-labelledby="progressTitle">`
     + `<div class="progress-head"><span class="progress-icon${animate ? ' is-animated' : ''}">${icon(headIcon)}</span><div class="progress-status" aria-live="polite"><h2 id="progressTitle">${escapeHtml(PHASE_TITLES[phase])}</h2>${said ? `<p class="progress-message">${escapeHtml(said)}</p>` : ''}</div></div>`
     + (showAck ? uploadAck(ui.ack) : '')
@@ -1854,7 +1856,9 @@ function datePanel(doc, ui = {}) {
   const can = doc?.can_correct_date === true && canReview(doc) && !isBusy(doc);
   if (!formatDate(corrected.date) && !can) return '';
   const entered = formatDate(record(doc?.context).service_date) || 'not entered';
-  const said = formatDate(corrected.date) ? `<p>${escapeHtml(`Date of service corrected by ${text(corrected.by) || 'CPT Studio'} on ${formatDate(String(corrected.at ?? '').slice(0, 10)) || formatDate(corrected.date)}: ${formatDate(corrected.date)} (entered at upload: ${entered}).`)}</p>` : '';
+  const read = record(doc?.date_read);
+  const how = !doc?.date_read ? 'entered at upload' : read.source === 'person' ? 'entered by a person' : 'read from the note';
+  const said = formatDate(corrected.date) ? `<p>${escapeHtml(`Date of service corrected by ${text(corrected.by) || 'CPT Studio'} on ${formatDate(String(corrected.at ?? '').slice(0, 10)) || formatDate(corrected.date)}: ${formatDate(corrected.date)} (${how}: ${entered}).`)}</p>` : '';
   const field = can && ui.dateOpen ? `<input type="date" id="correctDate" class="date-input" aria-label="${CORRECT_DATE}" value="${escapeHtml(ISO_DATE.test(ui.date || '') ? ui.date : '')}"><p class="date-notice">${escapeHtml(DATE_NOTICE)}</p>${sendChanges(doc, ui, 'date')}` : '';
   return `<section class="date-panel" aria-label="${CORRECT_DATE}">${said}${can ? `<button type="button" class="button secondary" data-action="correct-date" aria-expanded="${Boolean(ui.dateOpen)}">${CORRECT_DATE}</button>${field}` : ''}</section>`;
 }
@@ -2010,9 +2014,11 @@ function activityLog(doc, ui = {}) {
   }).join('')}</ol></details>`;
 }
 
+// D652 (1): no Stop, Resume or Retry beside a part's kept element, the date card (R11-CARD-1)
 function reviewColumn(doc, ui = {}) {
   const bar = codesOf(doc).length || exportOffered(doc) ? reviewBar(doc) : '';
-  return `${progressPanel(doc, ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
+  const parts = state.parts.map(part => { try { return String(part(doc)); } catch { return ''; } }).join('');
+  return `${parts}${progressPanel(doc, /\sdata-keep="/.test(parts) ? { ...ui, still: true } : ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
 }
 
 // The whole review page. The right column, the heading and the quoted passages are redrawn on their own after a read
@@ -2171,7 +2177,8 @@ function showUpdateNotice() {
   state.outdated = true;
   stopPolling();
   const notice = $('#updateNotice');
-  if (notice) notice.hidden = false;
+  if (held()) tellParts(null, 'outdated');  // D643
+  else if (notice) notice.hidden = false;
 }
 
 // One call to the customer API. A change the server accepts with no body reads as an empty answer; a read must be JSON.
@@ -2414,6 +2421,8 @@ function stopTicker() {
 
 function route() {
   const next = parseRoute(location.hash, state.views);
+  // D817 (A): a route to a document first asks the parts what stands, before anything is written
+  if (next.name === 'doc') for (const before of state.partBefore) { try { before(); } catch { /* a part's own */ } }
   const serial = ++state.routeSerial;
   const before = state.route;
   if (before) endEntrance();
@@ -2725,7 +2734,7 @@ async function loadFinished(serial) {
 
 function setListView(change) {
   const next = { ...state.listView, ...change };
-  if (lookup(STATE_LABELS, next.state, null) === null) next.state = '';
+  if (lookup(FILTER_LABELS, next.state, null) === null) next.state = '';
   if (!LIST_SORTS.includes(next.sort)) next.sort = LIST_SORTS[0];
   if (next.state === state.listView.state && next.sort === state.listView.sort) return;
   state.listView = next;
@@ -2898,16 +2907,28 @@ function showDocument(id, serial, fromList = false) {
   return loadDocument(id, serial, false).finally(() => clearTimeout(timer));
 }
 
+// D643: while a part's data-keep element is shown, only the person's acts draw the page; reads are told to the parts
+const held = () => Boolean($('#reviewColumn')?.querySelector?.('[data-keep]'));
+// D637 (R13-CARD-1): while any of its controls is in use - the person may be typing - no read draws, its own act's neither
+const inUse = () => ['input', 'button'].some(tag => $$(`#reviewColumn [data-keep] ${tag}`).some(el => !el.disabled));
+function tellParts(doc, kind = '') {
+  for (const news of state.partNews) {
+    try { news(doc, kind); } catch { /* a part's own, never the page's */ }
+  }
+}
+
 function setReconnecting(on) {
   state.reconnecting = on;
+  if (held()) return tellParts(null, on ? 'offline' : '');
   const line = $('.progress-reconnecting');
   if (line) line.hidden = !(on && shouldPoll(state.doc));
 }
 
 // Reads can answer out of order (a poll, the read after an act, the read after a download): one that answers after a
 // read asked later than it was shown is older than what the page shows, and changes nothing - nor does its failure.
-// Each read shown draws an open export dialog again (redrawExportDialog).
-async function loadDocument(id, serial, silent, poll = false) {
+// Each read shown draws an open export dialog again (redrawExportDialog). Beside a card, a route's or its own act's alone
+// (R12-CARD-1).
+async function loadDocument(id, serial, silent, poll = false, own = false) {
   clearTimeout(state.poll.timer);
   const read = ++state.reads.asked;
   const older = () => read < state.reads.applied;
@@ -2928,10 +2949,13 @@ async function loadDocument(id, serial, silent, poll = false) {
       return;
     }
     if (silent && state.doc) {
+      if (held() && error.status === 404) tellParts(null, 'gone');  // R10A-1
       if (shouldPoll(state.doc)) {
         state.poll.errors += 1;
         setReconnecting(true);
         schedulePoll(serial);
+      } else if (held()) {
+        tellParts(null, 'offline');
       } else {
         toast(`The review could not be refreshed. ${error.message}`);
       }
@@ -2946,6 +2970,16 @@ async function loadDocument(id, serial, silent, poll = false) {
   }
   if (serial !== state.routeSerial || older()) {
     if (state.route?.id !== doc?.id) dropRefused(doc);  // I1-16: left before its answers; the route's abort kept it
+    // R13-PAGE-2: its own act's read, overtaken by a newer one told to the parts, draws what that one found
+    else if (own && serial === state.routeSerial && held() && !inUse()) renderDocument(state.doc, false, true);
+    return;
+  }
+  if (held() && (inUse() || (silent && !own))) {  // D643, D637: nothing drawn
+    state.reads.applied = read;
+    state.poll.errors = 0;
+    state.doc = doc;
+    tellParts(doc);
+    schedulePoll(serial);
     return;
   }
   state.reads.applied = read;
@@ -2976,16 +3010,16 @@ function schedulePoll(serial) {
   state.poll.timer = setTimeout(() => loadDocument(id, serial, true, true), delay);
 }
 
-async function refreshDocument({ poll = false } = {}) {
+async function refreshDocument({ poll = false, own = false } = {}) {
   if (state.route?.name !== 'doc') return;
   state.poll.count = 0;
   state.poll.errors = 0;
-  await loadDocument(state.route.id, state.routeSerial, true, poll);
+  await loadDocument(state.route.id, state.routeSerial, true, poll, own);
 }
 
 // the refresh on return to the tab or on reconnecting is a poll: it never counts as the member's activity (B5)
 function refreshIfWaiting() {
-  if (state.route?.name === 'doc' && shouldPoll(state.doc) && !document.hidden) refreshDocument({ poll: true });
+  if (state.route?.name === 'doc' && (shouldPoll(state.doc) || held()) && !document.hidden) refreshDocument({ poll: true });
 }
 
 // Where the focus was, so a redraw can put it back: the element's id, the code row it sits in (its line and its code),
@@ -2999,12 +3033,13 @@ function focusTarget() {
   return target.id || target.line ? target : null;
 }
 
-// Focus goes back to the same element, or to its row; never onto another code that a new coding review put on that line.
+// Focus goes back to the same element, or to its row; never onto another code that a new coding review put on that line,
+// nor into a part's kept element drawn anew (D813 (1): land() puts it on the place that element marks).
 function restoreFocus(target) {
   if (!target) return;
   let element = target.id ? document.getElementById(target.id) : null;
   if (!element && target.line) element = document.getElementById(`code-${rowKey(target.line)}`);
-  if (!element) return;
+  if (!element || element === document.activeElement || element.closest?.('[data-keep]')) return;  // kept: never focused again (R9-CARD-1)
   const row = element.closest?.('.code-row');
   if (target.code && row && row.dataset.code !== target.code) return;
   element.focus({ preventScroll: true });
@@ -3052,9 +3087,10 @@ function renderDocument(doc, fresh, force = false) {
   state.docKey = key;
   const ui = uiState();
   if (partial) {
+    const column = reviewColumn(doc, ui);  // D817 (A): its parts measure the page before anything of it is written
     $('#reviewHead').innerHTML = reviewHeading(doc);
     $('#quotesBox').innerHTML = quotesPanel(doc);
-    $('#reviewColumn').innerHTML = reviewColumn(doc, ui);
+    $('#reviewColumn').innerHTML = column;
     if (another) clearViewerMark();
   } else {
     state.viewerKey = frame;
@@ -3070,14 +3106,22 @@ function renderDocument(doc, fresh, force = false) {
     window.scrollTo({ top: keep.window, behavior: 'instant' });
     restoreFocus(keep.focus);
   }
+  land();
   markSelectedQuote();
   tick();
+}
+
+// D813 (1): a focus a draw lost - to the page's body, its main region, or an element no longer on the page - lands on the
+// place a part's kept element marks (data-land: the date card's note or heading), never on a control of it.
+function land() {
+  const at = document.activeElement;
+  if (!at || at === document.body || at === $('#main') || at.isConnected === false) $('#reviewColumn [data-keep] [data-land]')?.focus({ preventScroll: true });
 }
 
 // Elapsed time on the page: one timer that rewrites only the [data-elapsed] text, while the document is busy.
 function tick() {
   stopTicker();
-  if (state.route?.name !== 'doc' || !isBusy(state.doc)) return;
+  if (state.route?.name !== 'doc' || !isBusy(state.doc) || held()) return;
   const nodes = $$('[data-elapsed][data-since]:not([data-until])');
   if (!nodes.length) return;
   const now = Date.now() + state.clock;
@@ -4627,6 +4671,7 @@ function postDecision(encounter, body) {
   return api(`/api/encounters/${encodeURIComponent(encounter)}/decisions`, { method: 'POST', json: body });
 }
 
+// an act's answer that finds a card shown came from elsewhere (D652 (1)): a late answer, drawing nothing (D643; R11A-2)
 async function afterChange(message) {
   toast(message);
   loadSession();
@@ -4739,6 +4784,7 @@ function redrawColumn() {
   column.innerHTML = reviewColumn(state.doc, uiState());
   markSelectedQuote();
   restoreFocus(keep);
+  land();
 }
 
 function pickFound(question, pick) {
@@ -4941,15 +4987,16 @@ function jumpTo(id) {
 
 // The registry (CONTRACT D). Its api answers {status, body} for any status, the page's ends kept; a path of the
 // customer API only, as written: one the browser would rewrite (a dot segment, an encoded dot, a fragment, a
-// backslash, an empty segment, a space or a control character) is refused.
+// backslash, an empty segment, a space or a control character) is refused. A body: JSON, or bulk.js's FormData; poll:
+// a view's own refresh, never the member's activity (B5).
 function apiPath(path) {
   if (typeof path !== 'string' || !path.startsWith('/api/') || /\/\/|\\|#|[\x00-\x20]/.test(path)) return false;
   return !path.split('?')[0].split('/').some(segment => /^(?:\.|%2e){1,2}$/i.test(segment));
 }
 
-function registryApi(path, { method = 'GET', json } = {}) {
-  if (!apiPath(path)) return Promise.resolve({ status: 0, body: null });
-  return api(path, { method, json, whole: true });
+function registryApi(path, { method = 'GET', json, form, poll } = {}) {
+  if (!apiPath(path) || (form !== undefined && !(form instanceof FormData))) return Promise.resolve({ status: 0, body: null });
+  return api(path, { method, json, form, poll: poll === true, whole: true });
 }
 
 // onSession's functions are called with the session: at once, with each read, and whenever a billing place is drawn
@@ -5023,6 +5070,12 @@ function registry() {
   return Object.freeze({
     api: registryApi, session: () => state.session, onSession, registerView, slot,
     toast: message => { if (!state.leaving) toast(String(message ?? '')); }, confirm: confirmAsk,
+    // D630: a document page's part another script draws, and its read again
+    part: (part, news, before) => {
+      if (typeof part === 'function') state.parts.push(part);
+      if (typeof news === 'function') state.partNews.push(news);  // D643
+      if (typeof before === 'function') state.partBefore.push(before);  // D817 (A): asked as a route to a document begins
+    }, refresh: options => { if (options?.force) state.docKey = ''; return refreshDocument({ ...options, own: !options?.poll }); },  // R10A-3
   });
 }
 
@@ -5785,7 +5838,8 @@ function onClick(event) {
       state.dateOpen = !state.dateOpen;
       redrawColumn();
     },
-    stop: () => progressAction('stop', action),
+    // a double click's second click is no choice: drawn where Code it was, it never stops what that started (D809 (5))
+    stop: () => (event.detail > 1 ? undefined : progressAction('stop', action)),
     resume: () => progressAction('resume', action),
     retry: () => progressAction('retry', action),
     'not-coded': async () => { if (await confirmAsk(NOT_CODED_ASK, "Don't code it")) progressAction('not-coded', action); },
@@ -5914,7 +5968,7 @@ if (typeof module === 'object' && module.exports) {
     reviewHeading, viewerPanel, quotesPanel, progressSteps, progressPanel, questionsPanel, answersPanel, codeRow,
     codesSection, notesPanel, activityLog, reviewColumn, reviewView, reportItem, exportOptions, uploadForm, renderKey,
     viewerKey, api, sendAnswers, submitReview, handleDecision, progressAction, onClick, onInput, showQuote, state,
-    STATE_LABELS, CODE_STATUSES, DECISIONS, ACTION_BUTTONS, PHASES, PHASE_TITLES, STEP_KEYS, STEP_LABELS, PROGRESS_ACTIONS,
+    STATE_LABELS, FILTER_LABELS, CODE_STATUSES, DECISIONS, ACTION_BUTTONS, PHASES, PHASE_TITLES, STEP_KEYS, STEP_LABELS, PROGRESS_ACTIONS,
     INSURANCE_CHOICES, QUEUE_STATES, OUTDATED_TEXT, CHANGED_TEXT, UNITS_NOT_GIVEN, MODIFIERS_NOT_GIVEN, CLIENT_HEADER,
     CLIENT_VERSION, MAX_ANSWER_CHARS, CONVERTED_NOTE, REVIEW_AGAIN, MADE_HOLD_MS, LOADING_LATEST_TEXT, loadDocument, refreshDocument,
     findPassages, characterSpans, pageCharacters, pageText, overprintCopies, characterPieces, quoteEdges, foldedOccurrences,

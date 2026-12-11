@@ -1,5 +1,5 @@
 """The customer contract of the Fable coding build (ops/verification/customer-contract.json; BUILD-SPEC section 6, client
-contract customer-2026-12-03), held to itself, to the tools that read it and to the client build they name. The Django
+contract customer-2026-12-10), held to itself, to the tools that read it and to the client build they name. The Django
 suite holds the server to the same file (tests/test_api_customer.py, through ops/scan_customer.py's readers). No Django,
 no database, no network.
 
@@ -41,7 +41,13 @@ def literal(path, name):
 class ContractTests(unittest.TestCase):
     def test_the_vocabulary_and_the_types_name_the_same_states_phases_and_statuses(self):
         vocabulary, types = CONTRACT['vocabulary'], CONTRACT['types']
-        self.assertEqual(list(vocabulary['states']), types['state']['enum'])
+        # the bulk upload: a document of a batch with no coding round shows one of its own three states besides them
+        # (studio.bulk); the list's state filter, the counts and the page's own labels keep the contract's states (the
+        # nine, and D572's two since the merge with main's release 4.2)
+        self.assertEqual(list(vocabulary['states']) + list(vocabulary['bulk_states']), types['state']['enum'])
+        self.assertEqual(vocabulary['bulk_states'], {'reading_date': 'Reading the date of service',
+                                                     'needs_date': 'Date of service needed',
+                                                     'left_out': 'Left out: not coded'})
         self.assertEqual(vocabulary['phases'], ENCOUNTER['progress']['keys']['phase']['enum'])
         self.assertEqual(list(vocabulary['code_statuses']), types['code']['keys']['status']['enum'])
         self.assertEqual(list(vocabulary['insurance']), types['insurance']['enum'])
@@ -79,7 +85,9 @@ class ContractTests(unittest.TestCase):
             'id', 'title', 'created_at', 'updated_at', 'state', 'state_label', 'permissions', 'document', 'context',
             'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports', 'activity',
             # release 3 (R3-15)
-            'diagnoses', 'service_date_corrected', 'can_correct_date']))
+            'diagnoses', 'service_date_corrected', 'can_correct_date',
+            # the bulk upload (the lead's D630): a batch's document's date - where it came from, or why it waits
+            'date_read']))
 
     def test_the_tools_name_the_servers_current_client_build(self):
         version = literal(APP / 'studio' / 'client_contract.py', 'VERSION')

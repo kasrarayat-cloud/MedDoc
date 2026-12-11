@@ -1,6 +1,6 @@
 # CPT Studio customer API
 
-Client contract `customer-2026-12-03` (`studio/client_contract.py`; the fix passes' line identity, the id of each
+Client contract `customer-2026-12-10` (`studio/client_contract.py`; the fix passes' line identity, the id of each
 decision shown, which an undo names, and the round an export names). Handlers:
 `studio/api.py`; every payload is built by `studio/customer.py` from stored rows on each request.
 `ops/verification/customer-contract.json` lists the keys and `ops/verification/customer-denylist.json` what a customer
@@ -14,7 +14,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ## Conventions
 
 - **Session authentication** (`/login/`). A call without a session answers `401 {"error": "Sign in to continue."}`.
-- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-03` on every API call. A call without it,
+- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-10` on every API call. A call without it,
   or naming another build (a tab left open across an install), answers `409 {"error": "CPT Studio was updated. Reload
   this page to continue.", "error_code": "client_outdated"}` before the view runs. Downloads and the in-page view of the
   original are browser navigations and are outside the contract.
@@ -79,6 +79,27 @@ reload by the client header (below) before any of these is read, so it never rea
   before coding - it waits for a person at the practice to choose Code it or Don't code it), `not_coded` (Not coded:
   the practice chose Don't code it; final, never charged), and `earlier` (Earlier review: a record of the earlier system,
   with no coding round; Review again codes it). The session's `counts.states` carries both new states as integers.
+  The bulk upload adds three for a batch's document before its round 1: `reading_date` (Reading the date of
+  service; its progress is `queued` and busy, its Stop offered to an owner or reviewer: REFUTE-3's Q3-S1),
+  `needs_date` (Date of service needed) and `left_out` (Left out: not coded) - both `earlier` in progress, nothing
+  offered, Review again refused `409` (in a closed practice with the closed practice's own sentence, as are their
+  messages and blockers: never "give its date" nor "bring it back", refused there - the lead's D827 (E), R18S-1; a
+  waiting or held file's blocker there "The coding review has not started: this practice is closed, so no coding can be
+  started." - D836 (C), R19S-1; and a left-out file's, while a live document of its bytes stands, saying the file is
+  there again - never "bring it back", refused `duplicate` then). A left-out file's blocker is said per reader (the
+  lead's D836 (C), R19S-2): a person who reviews in the practice reads "This file was left out, so it is not coded:
+  bring it back on this page to code it, or upload it again."; a viewer, an automated account and a reader the caller
+  does not name (the practice export's) read "This file was left out, so it is not coded: a person who reviews in this
+  practice can bring it back on its page to code it, or upload it again." - neither act is a viewer's, and an automated
+  account's bring-back is refused; the retry's `409` to an automated account is said of whoever does it likewise, a
+  waiting file's too ("A person who reviews in this practice gives the date of service of this document first, under
+  Needs your date."); a file held for a paused reading is told, to every reader, what the server then does ("The date
+  of service of this document is read again by itself once reading dates resumes, and its coding starts if the readings
+  settle it." - the lead's D840 (C), R20S-1: nothing waits for a person's date first). The session's counts, the list's
+  state filter and its state sort count such a document among those with no round (`earlier`); the documents list's
+  filter also takes `needs_date` alone ("Need your date": the lead's D630 - each such document is given its date on
+  its own page) and `left_out` alone ("Left out": the lead's D820 Q2 (7) - each such document brought back on its own
+  page, its page the same statements as the list's other filters).
 - `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `answering` (release 3:
   the codes and the second check are in, and the coding review looks for the answers to its questions in the
   document), `done`, `failed`, `stopped`, `earlier`.
@@ -155,7 +176,8 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
   running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
 - `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
-  whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it.
+  whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it -
+  or `needs_date` (the lead's D630): only a batch's documents waiting for a person's date, its total theirs.
 - `sort` (release 4; the documents list only): `-uploaded` (the default: today's order), `uploaded` (its exact
   reverse), `title`, `-title`, `state`, `-state`, `service_date`, `-service_date`. The title is compared lower-cased,
   in code point order; the state by the label the page shows (Could not finish, Earlier review, Needs your review,
@@ -213,6 +235,239 @@ Fields: `file` (PDF, DOCX or TXT, at most 15 MiB) or `text` (a paste, at most 40
 `title`; `service_date` (`YYYY-MM-DD`, optional); `insurance` (optional, `unknown` when left out);
 `synthetic_attestation` (`yes`, required); `client_key` (a UUID per upload attempt: a repeat within 24 hours answers
 with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 is queued in the same transaction.
+
+**The bulk upload** (`studio/bulk.py`; the page's Upload many view, `bulk.js`): each file of a batch is posted here on
+its own, with `batch` (a UUID the page makes for the batch), `workspace` (the practice the batch was started in) and no
+`service_date` (refused `400` with one): a PDF only (any other file, or a paste, `400` "Upload many takes PDF files
+only. ..."), through every rule above - the role, the attestation, the size, the name and first bytes, the practice
+open, the attempt's key, and billing's admission (`409` with `details.billing` while uploads are paused: the page stops
+the batch there and names every file not uploaded). It answers `201 {"id"}` as above, but the document is made with no
+coding round, in state `reading_date`, with its date-of-service read queued in round 1's place; round 1 is made once
+the date is known. While billing is on, the document holds its price from its upload.
+
+The batch is bound to its practice and to the person who started it (the lead's ruling D555; REFUTE-2's P-PERSON):
+every file is checked against the member's active membership of the practice it names - read again, with its role,
+under that membership's row lock as the file is stored - and stored there or refused, never in the practice active
+now: no `workspace`, `400`; no active membership of it (access ended mid-batch), `403`; a role that does not upload
+there, `403` - read before anything of the batch is (REFUTE-3's R3-ACCESS-5); a batch already holding a document of
+theirs in another practice, `409`; a batch already holding another person's document in that practice, `409 {"error",
+"details": {"bulk": "batch_person"}}` - read again under the batch's own lock, so two people's first files of one batch
+never both join it (R3-ACCESS-6). Another practice's documents are never read: a batch id used there is another batch.
+A closed practice answers a batch file `400 {"error", "details": {"bulk": "closed"}}` (a single upload's answer is
+unchanged). A file the batch already holds in that practice (the same bytes: sent again after a sign-in) answers `200
+{"id", "already_uploaded": true}` - its document; nothing is made, held, coded or charged again. A file whose bytes the
+practice already holds in a document not left out and not one the practice chose not to code (release 4.1's Don't
+code it, `not_coded`: each was never coded and is told "upload it again" to code it - REFUTE-12's R12-MERGE-2) - an
+earlier batch's, or a single upload's - answers `409 {"error",
+"details": {"bulk": "uploaded_earlier", "document": <its id>}}`: nothing is made, held, read, coded or charged
+(REFUTE-3's MONEY-1), unless the file is sent with `again=yes` - the person chose to upload it again anyway. Batch files have their own limits in place of the member's upload
+limit, which single uploads keep (30 in 10 minutes, D8) - the owner's D636 (2026-12-04, superseding the default told under
+D555): at most `BULK_FILES_PER_BATCH` files a batch - 20; the owner plans to raise it to 50 once bulk upload has run
+cleanly in real use, by that one setting - (the next `409 {"error", "details": {"bulk": "batch_full"}}`), no file of a
+batch the person stopped (its Stop recorded for the
+batch itself - an audit row `bulk.batch_stopped` naming it, in each practice where the person may upload, whether or not
+a file of it is stored yet, `bulk.record_stop`; read under the batch's lock: `409 {"error", "details": {"bulk":
+"batch_stopped"}}`, the uploading page stopping on it - D621's ninth principle, D626 (C); REFUTE-6's R6-MONEY-1: a Stop
+from another tab stopped only the files stored so far; REFUTE-7's R7-READS-1: a Stop before the first file was stored
+recorded nothing), and one batch at a time a person until it finishes - any file of a batch (REFUTE-10's R10S-2), while
+another batch of theirs in any practice still has its own work running - a file being read (its date stage queued or
+running) or coded (its first round queued or running) - answers `409 {"error": <its sentence, naming that batch by its
+start, practice and files>, "details": {"bulk": "batch_running", "batch", "since", "workspace", "practice",
+"total"}}`, read under the person's account lock (two tabs' files of two batches at once: one is taken - REFUTE-2's
+K1) after the batch's own answers: a repeat of an attempt already stored, and a file the batch already holds, answer
+their document, never refused (REFUTE-11's R11S-4). A file waiting for a person's date (held for a paused reading or
+not), stopped, left out, coded or failed does not count, nor does what a person asked of one document since - its
+date or its reads again from its "Needs your date" card, a later round (a colleague's answers, a corrected date), a
+Resume: that document's own work, never its batch's, which no batch Stop reaches either (the lead's D652 (2);
+REFUTE-11's R11-PAGE-1, R11S-1, R11S-3: a card's Code it, a colleague's answers or a date's correction made a finished
+batch run again, the batch being uploaded refused file by file, and its batch Stop cancelled the colleague's round) -
+and a batch Stop that leaves nothing running frees the person at once. Single uploads and other members' batches are
+not held by it.
+
+### `GET /api/bulk[?batch=<uuid>[&workspace=<uuid>]]` (any member)
+
+With `batch`, that batch's documents in every state, oldest first, at most the files a batch takes (the page's progress; with
+`workspace`, the practice the batch was started in - the member's active membership of it, any role, else `403` -
+whichever practice is the session's now: REFUTE-3's R3-ACCESS-3). Without, no document at all (the lead's D630: a
+document waiting for a person's date is given it on its own page, and the documents list shows just those with
+`state=needs_date`). `{"documents": [row], "needs_date": n, "limit": <the files a batch takes: BULK_FILES_PER_BATCH,
+20>, "batch": <uuid or null>, "going": [...], "running": {...} | null, "workspace": <the practice's id>}`: without
+`batch`, `needs_date` counts every document waiting for a person's date in the practice; with `batch`, that batch's.
+Without `workspace` (every read, of one batch or none), `running` names the member's own batch whose own work is still
+read or coded (its date reads and first rounds - what a person asked of one document since is that document's own: the
+lead's D652 (2)), in any practice (the owner's D636: the page takes no files while it does), and `going` the same batch
+when it is in a
+practice where they are an active owner or reviewer, the session's or another (REFUTE-6's R6-MONEY-2) - one at most:
+`{batch, since, files, reading, coding, held, total, workspace, practice}`, `since` the batch's first file to the
+second, `files` its files a Stop still reaches by what they do, `total` every file of it, never a file's title
+(REFUTE-8's R8-MONEY-1) - so a page that holds no batch of its own (a reload, another tab, a sign-in, a session moved to
+another practice) offers its Stop from the server (D612's fourth principle; REFUTE-5's R5-MONEY-1); a batch's own read
+in its practice gives `[]` and `null`. A row is the list's row (`id`, `title`, `state`, `state_label`, `service_date`,
+`service_date_corrected` - the date corrected on the document, the one coding uses, PAGE-11 -, `insurance`,
+`created_at`), `mine` (the member's own upload) and `date`: `{source: agreed | referee | person | null, quote, page,
+reads, reason, again, found: [{date, quote, read, event, this_encounter}], suggested: {date, quote, page, read, why} |
+null}` - a `page` beyond 2^53 - 1, more than a browser's number holds exactly, is served `null`, so a card's `seen`
+comes back as it went (REFUTE-11's R11-CARD-3: every press of such a card was refused `changed`). The
+date is decided by three reads, each Fable - the coder's own model and request (the owner's D566, D567, D568): read
+`a` (the note's text, its quote checked to be the document's own words), read `b` (the PDF as a person sees it
+printed) and, only when they do not settle it, the referee `c`. It settles with no person when `a` and `b` give the
+same plausible date `b` names this encounter's (`agreed`, `reads` `["a", "b"]`), or when the referee is sure of a
+plausible date one of them gave (`referee`, `reads` naming it and the reads it sided with); `quote` is the words that
+state it. Else a person gives it. While it waits: why (`reason`: `unsure`, `no_date`, `old` - every date the reads
+gave older than two years before the upload, so no referee was asked -, or why a read was not made or the date did
+not start: `stopped`, `hold`, `busy`, `ceiling`, `unavailable`, `unknown`, `failed`, `declined`, `too_long`,
+`document`, `storage`, `not_run`, `sent_before`, `billing`, `not_started`), whether its reads can be made again
+(`again`: a read not made or not answered - `busy`, `unavailable`, `failed`, `declined`, `not_run`, `stopped`,
+`unknown`, `sent_before`, and a read not made for one of these beside the reason it waits for - REFUTE-5's R5-READS-3;
+`hold` is read again by itself once no hold stands, in its turn - one batch of its uploader's at a time, the newest
+first, never while another batch of theirs runs nor while a newer batch of theirs may still be sent: one not stopped,
+not full, not of a closed practice or one where they no longer upload, a file of which was sent within the last 15
+minutes - stored, or refused on its own: one the practice already holds (its "Upload these again anyway" still to
+choose), one not a PDF; every file of a batch sent is noted as it comes, an audit row `bulk.file_sent` naming the batch
+(REFUTE-13's R13S-1: a batch nothing of which was stored was not seen) - (`SESSION_IDLE_MEMBER_SECONDS`, a member's
+idle limit - longer than any wait the page tells its person); so an
+upload paused part-way goes on when its person goes on, and one left longer holds it no longer, a file of it sent
+after that being refused while the older batch is read (REFUTE-12's R12S-1) - the rule read for every file, under
+their account lock (REFUTE-11's R11S-1, REFUTE-10's R10S-3, REFUTE-12's R12S-2; a file whose reads a person asked
+for from its card is read again in its turn); a tick serves the held files the oldest first in turns - the practice
+least recently served, then within it the uploader - takes a bounded number of looks and ends at a hold standing
+again, so a practice's oldest held file never waits behind another practice's volume and every practice with held files
+has its turn within ceil(P / 4) ticks of P such practices (REFUTE-15's R15S-1, REFUTE-16's R16S-2); no look reads an
+uploader's history - which of their batches run is read from the work queued, and the rule of a batch that may still
+be sent only once they sent a file within those 15 minutes (REFUTE-16's R16S-1) - unless the document was stopped: it then waits
+`stopped` - R5-READS-4), whether a read of it sent with no
+outcome known waits for an operator's reconcile, never sent again before it (`checking`: REFUTE-4's DATE4-2), how many
+times a person left it out or brought it back (`turns`, 0 for none: each act a new drawing, so a card or a left-out page
+drawn before either is refused `changed` - the lead's D820 (3)), a left-out file's live copy (`copy`: the id of the
+live document of the same bytes while its open practice holds one - its page links that document, "Open that
+document", instead of a Bring it back refused `duplicate`; null for every other document and in a closed practice; a
+left-out page drawn before the copy stood, or since it went, is refused `changed` - the lead's D836 (C),
+R19-PAGEMERGE-2), the
+referee's pick (or the date both reads gave, both their guards
+passed, `b` not naming it another event's) to pick with one click (`suggested`, with its words and `why`: the card's first
+date to pick, never filled in for the person - the lead's D799), and the
+reads' own dates with their words (`found`: `read` `a`, `b`, or `ab` for a date both gave; `event` and
+`this_encounter`, what `b` said of its date's event); a held document of a closed practice waits `closed` (REFUTE-8's
+R8-READS-4). A batch id that is not one UUID, or a `workspace` without one, answers `400`. Recorded as `member.list`
+naming the documents shown (none without `batch`), filters `{"list": "bulk"}` (and `batch`). A document's own page
+(`GET /api/encounters/<id>`) carries the same `date` as `date_read` for a batch's document (`null` for any other): its
+"Needs your date" card (D630) gives a waiting one its date through `POST /api/bulk/dates`, one document at a time. A document left reading with no read queued or running (a
+Stop, an expired queue) is first moved to `needs_date`.
+
+### `POST /api/bulk/dates` (owner or reviewer, a person)
+
+An automated account's dates, Leave out, Read again and Bring it back are refused `403` (REFUTE-2's A1: these are the
+dates the reads could not settle); its Stops are taken as any client's (REFUTE-6's R6-READS-4).
+`{"id", "bring_back": true, "press", "seen"}` - the lead's D820 Q2, its `press` and `seen` required (`400` without either,
+or with another key): a left-out document of an open practice brought back - waiting for its date again, its card
+reopened empty, the readings' dates offered again, never filled - `{"outcome": "brought_back"}`, its row
+`encounter.brought_back` (the press's numbers and `since_left_out_ms`, never a date nor the words; never judged as a
+date's send). A file that was held for a paused reading is brought back stopped (its reason `stopped`, as its Stop leaves
+it), so nothing reads, settles or codes it by itself. It restores billing's hold (billing holds a document whose latest
+`encounter.left_out` / `encounter.brought_back` row is a bring-back - latest in the order the rows were written in, never
+by their stamps: each row carries its `turn`, its place among the document's rows of the two, and they alternate, so
+billing counts them - the lead's D827 (C)): with too little available it is refused with `billing` and billing's own
+reason in words naming the bring-back, its promise true at the file's stored price, which billing judges it at (the
+lead's D836 (C), R19-MONEY-1: uploads start again at today's price): short of funds for that price, whatever the
+practice's figures say, "It was not brought back: the prepaid balance has less available than the price it was
+uploaded at. It can be brought back once that much is available." - in a practice now on the monthly bill, which has no
+prepaid balance and is shown no available figure, "It was not brought back: the price it was uploaded at cannot be held
+now. It can be brought back once CPT Studio records a payment that allows it." (the lead's D840 (C), R20-PAGEMERGE-1);
+a monthly bill overdue, "It was not brought back: a
+monthly bill is unpaid past its due date. It can be brought back once CPT Studio records its payment." (for a file
+uploaded on a prepaid balance: "... once the bill is paid and this file's price is available."), nothing changed. Refused, nothing changed, each told before billing reads the funds (no payment changes them - D827 (E),
+R18-MONEY-1): `{"outcome": "refused", "reason": "not_left_out", "error"}` for a document left out no more (its own
+words, never `not_waiting`); in a closed practice, the closed practice's own sentence (no `reason`, as Read again's);
+`changed` for a left-out page drawn before a later act; `{"outcome": "refused", "reason": "duplicate", "document",
+"error"}` while a live document of the same bytes exists (one live document a file: `document` its id, which the page
+links; its words true whatever that document's state, naming no title).
+`{"items": [{"id", "service_date": "YYYY-MM-DD"} | {"id", "leave_out": true} | {"id", "read_again": true} | {"id",
+"stop": true} | {"batch", "stop": true}]}` (1 to `BULK_FILES_PER_BATCH` - 20 -, each id and batch once; a date, a Leave
+out or a Read again may add `"seen"`: the document's `date_read` as its card was drawn from it - and a date `"chosen"`,
+how its card chose it: `typed`, `own` (the person's own typed date picked again), `suggested` or `reading` (a chip of
+the read it was drawn from - one that read does not offer is refused `changed`), recorded with the date beside the
+person and the version of the read (the lead's D809 (3)) - and `"press"`, the record of the press of Code it that sent
+it (the lead's D813 (4)): `drawn`, the drawing of the card it was sent from, and `entered`, the drawing the date entered
+its box in (a drawing: one drawing of the card into the document page, which the page numbers from 1 in each page load),
+`since_redraw_ms` (since the page last drew the card anew where it was shown - a page-made redraw; null: a route drew
+it) and `since_fill_ms` (since a chip filled the box on that drawing; null: none did - the lead's D817 (C)), `event` (the
+input heard before that click and used up by it, whatever it pressed: `pointerup`, `keydown` - Enter -, `keyup` - Space -
+or `click` with neither - an assistive technology's or a script's: an activation whose mousedown carried detail 0, or
+whose focus moved to the button before its pointerdown with no mousedown heard, is `click` with no pointer whatever
+pointer events it fired, the lead's D827 (B)), `pointer` (`mouse`,
+`touch`, `pen` or empty), `repeat` (the key's repeat flag) and `text` (Code it's own words, at most 120 characters): a
+record of another shape is refused `400`. A Leave out and a Read again may carry the same `"press"` - the record of the
+press of Don't code it or Read again, `text` that button's own words - held to the same shape (`400` on another) and
+recorded on their own rows (`encounter.left_out`, `bulk.date_read_again`: its numbers and fixed words, never a date nor
+the words), never judged (the lead's D817 (G): the quiet time's evidence sees every act of the card); a Stop carries
+none. A date sent without `chosen` or `press`, one whose `text` does not name it
+as the card does ("Code it for Nov 14, 2026"), or one whose `entered` is not its `drawn` is refused `{"outcome":
+"refused", "reason": "unchecked", "error"}` - its error a sentence of each cause's own (`record`, `text`, `draw`), each
+beginning "Nothing was done", none saying what the card showed (the lead's D820 Q1 (4)) - nothing settled, the refusal
+recorded (`bulk.date_send_refused`: why, the
+record's numbers and words, never the date nor the text) and counted on the operator console (Activity, "Date sends
+refused"); a date taken is recorded with its record beside how it was chosen. `seen` is compared with the
+document's own under its row lock, the act is refused `{"outcome": "refused", "reason": "changed", "error"}` when they
+differ: a read's end, a Stop, a hold or a closed practice since - the lead's D643, refused truthfully on the next press;
+my own attack on repair 10, R10A-2); an act on a document that waits for no date any more - its reading resumed, its
+date given or it left out elsewhere - is refused `{"outcome": "refused", "reason": "not_waiting", "error"}`, so the
+card's page reads the document again and draws it as it stands, its reading and that reading's Stop with it
+(REFUTE-13's R13-CARD-3) -> `200 {"results": [{"id", "outcome":
+"started" | "left_out" | "reading" | "stopped" | "stopping" | "brought_back" | "refused", "reason"?, "error"?, "note"?,
+"billing"?, "document"?} |
+{"batch", "outcome": "refused", "reason": "nothing_to_stop" | "own_work" | "batch_access" | "batch_person", "error"}],
+"workspace"}` - a batch's
+Stop that reached no file is recorded all the same, so its sentence says the batch takes no more files (REFUTE-7's
+R7-READS-3), and one whose files are where the person is no longer a member says only that it could not be stopped from
+here (R7-READS-4); a file of it where the person's role no longer stops it is refused naming that practice (R7-MONEY-4). A
+person who reviews in no practice of theirs is refused `403`; else each item is judged in its own
+document's practice (REFUTE-5's R5-ACCESS-1). Each item is judged on its own, the person's membership
+read again for it under its row lock (an owner's change mid-confirm stops the items after it: REFUTE-3's R3-ACCESS-2):
+a date (a real day, not later than tomorrow UTC, not before 2000) settles a document waiting in `needs_date` and
+starts its round 1 (inside billing's restart guard: a billing refusal names its code); Leave out ends it as `left_out` -
+not coded unless a person brings it back (`bring_back`, above), its billing hold ended until then; Read again has a
+document whose reads were not made or not answered read again
+(`reading`: a fresh read, a read refused before sent again at the person's request, one of unknown outcome never before
+an operator's reconcile - the others made around it, and after the reconcile it too; refused in a closed practice in
+the closed practice's own sentence once the reviewer's access, the document still waiting and the card's `seen` have
+been checked (`access`, `not_waiting` and `changed` answer first - a card drawn before the close no longer matches, so
+its press is answered `changed` and the page then draws the closed practice's words), before `not_again` and a standing
+hold - never "enter it", refused there too (my own attack on repair 19; the order the code checks: REFUTE-20's R20S-3);
+refused while a hold stands - a
+held document is read again by itself once it is released, the reads the hold refused sent again by that release, and
+any other only at the person's Read again, said so (REFUTE-6's R6-READS-1, R6-MONEY-3):
+REFUTE-3's R3-DATE-2 and Q3-T1, REFUTE-4's DATE4-1 and DATE4-2); Stop is the one Stop of every door - this one, the
+batch's `{batch, stop}` (the person's own batch alone - REFUTE-6's R6-ACCESS-1 - its Stop recorded so its later files
+are refused at intake; one result a file of the batch a Stop still reaches - its batch's own work, never what a person
+asked of one file since, which that file's own Stop reaches (the lead's D652 (2)); a batch with none, one result for the
+batch, `{"batch", "outcome": "refused", "reason", "error"}`: "Nothing of this batch was being read or coded, and it
+takes no more files." (`nothing_to_stop`), or - its files read or coded at a person's request on their own pages, a
+card's act, a colleague's round, a Resume, or held for a paused reading once a person took it over from its card (read
+again by itself once reading resumes: REFUTE-13's R13S-2) - "Nothing of this batch was stopped, and it takes no more
+files. 2 of its files are still being read or coded, at a person's request on their own pages: stop each there."
+(`own_work`, REFUTE-12's R12S-3: the first sentence was said of them; where the person's role in their practice no
+longer stops them, "...; your role in <practice> no longer lets you stop them." - REFUTE-13's R13S-3: "stop each
+there" was refused there), a held one said held - "One of its files is held for a paused reading, at a person's
+request on its own page: choose Don't code it there to end it." (its role's: "...; your role in <practice> no longer
+lets you end it.") - its page drawing no Stop beside its card (REFUTE-14's R14-PAGE-4); to an automated account, whose
+page draws no card - a person gives these dates - but the file's own Stop, "...: stop it there." (REFUTE-15's R15S-2:
+it was told to choose Don't code it, refused to it), or - its files running in a
+practice where the person is no longer a member, the batch's own work or a person's request on a file's own page alike
+(REFUTE-14's R14S-2) - that sentence (`batch_access`); beside the files it stopped, a result for the batch naming how many
+it did not reach (`own_work`, "One more of its files is ..."; R12-PAGE-2); my own attack on repair 5, R5A-4: it
+answered nothing, and the page said nothing of the Stop pressed) and the document's own
+`POST /api/encounters/<id>/stop` - each decided under the document's row lock, so a hold's release or a read's end
+landing at that moment is met as it is (`bulk.stop_document`: D612's third principle; REFUTE-5's R5-READS-2 and
+R5-MONEY-2): it stops whatever still runs for the file, or would by itself (`stopped`): its date read (it waits for the
+person, Q3-S1), its coding review queued (studio.jobs' own Stop: its round reads stopped, a Resume continues it -
+REFUTE-4's R4-QUEUE-2), or its date held for a paused reading (it waits for the person and the release does not read it
+- R4-MONEY-1); a coding step already sending finishes and nothing after it starts (`stopping`, with that sentence as
+`note` - R5-READS-1); a file with nothing to stop is refused with what it is (waiting for its date: Leave out ends it;
+else "Nothing is running to stop.").
+Each document is acted on in its own practice, as every other act on a document is, while the person is an active
+owner or reviewer there (REFUTE-4's R4-ACCESS-1); a document of no practice of the person's, or one not in the state
+the act needs, is refused by itself. A body of any other shape answers `400`
+before anything is read.
 
 ### `GET /api/encounters/<id>`
 
@@ -289,7 +544,9 @@ round).
   `id` is the answer's own (a found answer's id for a found one); `can_change` is true for a found answer, in force or
   withdrawn, while no job of the document runs.
 - `service_date_corrected`: the date of service a member corrected with ICD-10 on (`context.service_date` stays the
-  date entered at upload), who and when - shown while ICD-10 is on, or while the round shown was coded with it on;
+  document's first date: entered at upload, or a batch file's read from the note or entered by a person on its card -
+  `date_read.source`; REFUTE-13's R13-MERGE-2), who and when - shown while ICD-10 is on, or while the round shown was
+  coded with it on;
   `can_correct_date`: an owner or reviewer, ICD-10 on now, a coding round to code again (never an earlier review: the
   correction goes into the next round, which codes the latest round's revision, D-X-64), no job running.
 - `round.automatic`: the coding review started by itself because every question of the round before it was answered
@@ -408,8 +665,10 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 
 ### `POST /api/encounters/<id>/stop` | `/resume` | `/retry` (owner or reviewer)
 
-- `stop`: `200 {"stopped": <jobs>}` - queued work is cancelled; a step already sending finishes, nothing after it starts.
-  `409` when nothing runs.
+- `stop`: `200 {"stopped": <jobs>, "outcome": "stopped" | "stopping", "note"?}` - queued work is cancelled; a step
+  already sending finishes, nothing after it starts (`stopping`). A bulk document held for a paused reading is stopped
+  too (`stopped`, 0 jobs). The one Stop of every door (`bulk.stop_document`, decided under the document's lock, as
+  `POST /api/bulk/dates` describes). `409` with what it is when nothing runs.
 - `resume`: `201 {"resumed": true}` - the stopped round continues, reusing any read it already has. `409` when there is
   no stopped round.
 - `retry`: `201 {"round": {...}}` - a new round (trigger `retry`) of a failed latest round, or of an earlier review.

@@ -10,7 +10,7 @@ so the numbering is kept; sections that described the removed pipeline say so in
 1. Synthetic data only: every upload carries the synthetic attestation; banners say so; exports say SYNTHETIC at both
    ends.
 2. Plain English for a physician's office.
-3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-03`) and
+3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-10`) and
    asks the member to reload when the server is newer.
 4. No inline script, handler or style attribute from server text; same-origin script tags only, each listed in the
    page's template (release 4, lane S0's amendment of the plan's R4-5: `app.js`, then lane CB's `billing.js`; for a
@@ -127,6 +127,227 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
 - Upload: a file (PDF, DOCX, TXT) or pasted text, an optional title, the date of service, the insurance (`#insurance`:
   Medicare / Medicaid / Commercial or other / Not sure) and the synthetic attestation. A repeated submit of one attempt
   opens the document it already made.
+- Upload many (the bulk upload, `static/studio/bulk.js` and `bulk.css`): a view of its own, `#bulk` ("Upload many", a
+  menu entry the registry adds before Team; the upload dialog links it, `#uploadManyLink`), drawn into the registry's
+  place `section#bulk` and asking the server only through the registry's api. An owner or reviewer chooses up to the
+  files a batch takes - the server's (`GET /api/bulk`'s `limit`: 20, the owner's D636) - PDFs (`#bulkFiles`, or a drop on
+  `.bulk-drop`); choosing more takes none, said in the status place before anything is sent ("A batch takes at most 20
+  files: choose up to 20 now and upload the rest as the next batch."); a file that is no PDF by its name, empty or over
+  15 MB is listed as not taken. One batch at a time a person until it finishes (D636, on every file of a batch: REFUTE-10's
+  R10S-2): while another batch of theirs, in any practice, is still read or coded (`GET /api/bulk`'s `running`: a batch's
+  own work - what a person asked of one document since, its date or its reads again from its card, a later round, a
+  Resume, is that document's own and never makes its batch run again: the lead's D652 (2)), choosing
+  and uploading files are out of use - the chooser, Upload, Try again and Upload these again; the page's own batch, or the
+  one it keeps, goes on (R10-PAGE-6) - files chosen or dropped then are each named with why, and a press then is said
+  (R10-PAGE-1, R10-PAGE-2); the status place's news line says one fixed sentence ("The next batch can be uploaded once
+  yours is read and coded." - as short as the line's other sentences, so it fits its two lines at every font size:
+  R10-PAGE-4 - or, for the page's own batch or the one it keeps, a file of it uploaded and some of it left to go on (kept,
+  or its Try again or Upload these again held back by that alone), "This batch goes on once your other batch is read and
+  coded.", said too at a press on its files - one finished, stopped, full or of a closed practice is the next batch's
+  sentence: REFUTE-12's R12-PAGE-3 - and a kept batch is offered to go on "once no other
+  batch of yours is being read or coded": REFUTE-11's R11-PAGE-3; the drop zone out of use keeps its look at rest under
+  the pointer and a drag, R11-PAGE-4, and a choice that draws the chooser out of use leads the focus to its heading,
+  R11-PAGE-2); the page reads every 5 s meanwhile, and once it has finished they are in use again and the sentence goes -
+  only their in-use states and the line's words change (D626 (A)). Insurance is the same for all (`select[name=bulkInsurance]`) or chosen per file (`radio[name=bulkMode]`;
+  Not sure allowed); the attestation (`#bulkAttest`) is required. Upload (`[data-bulk=upload]`) posts the files one at
+  a time, at most one a second, each under its own attempt key and naming the practice the batch was started in; a
+  file refused on its own is marked so and the batch goes on; billing's refusal, the batch's limits (another batch of
+  theirs still read or coded; a batch holding the files a batch takes - its rest is the next batch's, chosen once this
+  one has finished, never sent as another batch), the end of the session, access to the practice ended, a role that no
+  longer uploads, a closed practice, another person's batch or a server that cannot be reached stops it, and every file not uploaded is listed with why
+  (`.bulk-missing`), to be tried again where it can be (`[data-bulk=retry]`: the same files, the same keys). The batch
+  is kept in the tab's session storage, one batch a person (its id, practice and person, each file's key, state and
+  insurance under a fingerprint - never a name), so after a sign-in or a reload the view offers that person to go on
+  with it (`.bulk-restored`; `[data-bulk=forget]` starts a new batch instead): the same files chosen again go on in the
+  same batch with the same keys and insurance, the uploaded ones never sent again - whether or not the files chosen
+  match it, only Start a new batch starts another (a batch of another practice is kept for when that practice is the
+  person's again). A file the practice already holds is listed as not uploaded, its document linked, and goes again
+  only when the person chooses Upload these again anyway (`[data-bulk=again]`). Insurance the same for all keeps its
+  one select in use and the rows show it; chosen for each file, the one select is drawn out of use. The page uploads,
+  shows each file's progress in a fixed list and offers Stop - nothing else (the lead's D630): each file's row shows its
+  name, its state shown whole - why it was not uploaded; its date and where it came from (two readings agreed, a third
+  reading chose it, a person, or corrected on the document) - in the room its longest words need from the first draw,
+  its document linked, and a Stop of its own (`[data-bulk=stopfile]`, named "Stop <file>"), in use only while a Stop
+  reaches the file (the server's one Stop of its document); the list is read every 5 s while something moves (each
+  batch in the practice it was started in; marked as polls: never the person's activity; a read applied only when it is
+  the newest asked). The view's upper part is drawn in parts, by the person's acts alone (`#bulkTop` holds
+  `#bulkChoose`, `#bulkSettings`, `#bulkBatch` - its buttons `#bulkActions`, every one drawn with the card and in use
+  only while it can act, then its rows - and `#bulkGoing`): Stop after this file (`[data-bulk=stop]`) is in use while
+  the files go; once they are sent, Stop this batch (`[data-bulk=stopreads]`) stops every file of it still being read,
+  coded, or held for a paused reading as its batch's own work (never what a person asked of one file since: that file's
+  own Stop reaches it), and says how many it stopped and what it could not - and how many of its files are read or coded
+  at a person's request on their own pages, each stopped there - or held, taken over from their cards (REFUTE-13's
+  R13S-2) -, and never "stopped there" where the person's role no longer lets them, which it says instead (R13S-3)
+  (REFUTE-12's R12S-3, R12-PAGE-2: "Nothing of this batch was
+  being read or coded" was said of them). A file held for a paused reading says so in its row and its card - read again
+  by itself in its turn once reading resumes (its batch's own once no other batch of its person's runs and no newer one
+  may still be sent - one not stopped, not full, a file of which was sent within the last 15 minutes (stored, or refused
+  on its own: its "Upload these again anyway" still to choose - REFUTE-13's R13S-1), a member's idle
+  limit and longer than any wait this page tells its person: so an upload paused part-way goes on when its person goes
+  on, and one left longer holds it no longer; one a person took over from its card at once - REFUTE-12's R12-PAGE-4,
+  R12S-1), coded if its date is settled - its row's words no longer than they were before repair 11, so its three lines
+  hold them at Chrome's Large font size (R12-PAGE-1). The status place's foot holds
+  the last act's outcome whole (`#bulkStatus`: only an act writes it), a read's news in a line of its own (`#bulkNews`:
+  one short sentence, written only when it changed), how many of the practice's files wait for a person's date
+  (`#bulkNeed`: the way to the documents list showing just those, at its Need your date status) and Show the new list
+  (`[data-bulk=show]`). Of a document it uploaded, the page sends nothing but its Stop: a date the readings could not
+  settle is given on the document's own page (below). Four page-wide principles hold everywhere in `bulk.js` (the lead's D612, each
+  swept by a test): (1) the focus moves only as the direct result of the person's own act - an act whose own control it
+  puts out of use or takes away leads it on (to the status place for an act sent to the server, never a button a second
+  Enter would press; the file chooser after Choose other files; the part's heading otherwise) - never because of a poll
+  or a read, and every focus the page gives passes `preventScroll`; (2) no read draws anything again (A, below), so what
+  the person chose stays as they left it; (3) every Stop is the server's one Stop, of a batch or of a document, each
+  file's outcome said in its own row and in the status place, a refusal in its own words, and a batch with nothing to
+  stop said so in the server's words; (4) the person's batches still going that the page does not hold (a reload,
+  another tab, a sign-in, Choose other files), or holds but whose own card offers no Stop yet, are listed from the
+  server with a Stop each - in every practice where they may stop them, named when it is not the page's (`.bulk-going`,
+  `[data-bulk=stopbatch]`). Five more (the lead's D621, each swept by a test): (5) one act at a time - from the press
+  until its answer and its own read, every control of the view is out of use (an upload's own Stop after this file
+  apart), the focus on one of them led to the status place, which says which act is sent; a request not answered in
+  45 s (a file's upload, 3 minutes) is said as not known; (6) every act's outcome and its failure is said in that act's
+  own words in the status place, kept in sight at the screen's foot (static where the screen is too short for it, at
+  300% and 400% zoom), a control the focus moves to scrolled to above it, never under it; (7) each control follows its
+  state alone - a Stop in use only while a Stop reaches what it stops, an ended batch's Stop out of use and named as it
+  was drawn; (8) now (A); (9) the server records a batch's Stop and refuses its later files, the uploading page
+  stopping on it. The lead's D626: (A) nothing but the person's own act changes the page's layout - a read draws
+  nothing, inserts, removes, shows, hides or resizes nothing: it writes words only in places whose room was set when
+  they were drawn, and nothing scrolls the page; (B) every refusal and failure of an act is said in the status place;
+  (C) the server records a batch's Stop for the batch itself, whether or not a file of it is stored yet, and the going
+  card tells each batch apart - its start to the minute, its practice, how many files - each Stop named by its batch.
+  The lead's D629: (10) every word the page writes is in sight in full - no place scrolls within, clips, cuts or leaves
+  a word to a tooltip; (11) no layout width comes from a text - every grid column can shrink to nothing, every text
+  wraps; (12) of a document it uploaded the page sends nothing but its Stop, so no act of it can send a document's date
+  (structural since D630); (13) every control's accessible name begins with its visible label. Swept in real Chromium
+  (`tests/test_bulk_layout_browser.py`): at 320, 360, 390 and 430 px on phones, 1280x800, and 1280x800 at 300% and
+  400% zoom. A member who cannot upload reads the list without its controls. Every server string is escaped.
+- The document's own page and its date (the lead's D630, the owner's D566): a batch's document whose date the readings
+  settled says on its page where the date came from - read from the note, the readings that agreed and the note's own
+  words, or entered by a person - and is corrected there at no charge; one they could not settle (the third reading
+  unsure, or a reading that could not be made) waits there, for a person who reviews in its practice, in a "Needs your
+  date" card (`[data-date-card]`, which `bulk.js` draws first in the review column through the registry's part, so
+  nothing a read redraws sits above it): why it waits; the date a reading suggests with the note's words, the first of
+  the readings' dates to pick in one click (`[data-card=pick]`), each named by its reading and with what the pages said
+  of its event - the person's own date, a whole date typed on that document's card before the page drew it anew,
+  on a line of its own below the card's acts (`#needOwnLine`, kept on every card that takes a date, so nothing moves when
+  it is drawn and the readings' dates keep their places), saying what it is ("You typed 11/14/2026 before this file
+  changed.", `#needOwn`, `[data-chosen=own]`), put back exactly as typed by one press that leaves the focus on it - never a
+  pressed suggestion, nor another document's (the lead's D813 (2)); a date box (`#needDate`) - a text box of the person's typing alone, month/day/year, a whole date
+  or nothing, a number pad on a phone, nothing remembered: no picker, no default - empty on every draw (the lead's D799:
+  filled with the suggestion - the third reading's unsure pick - one press sent a date the person never chose, on path
+  after path of refutation rounds 10-15; the lead's D809: filled with the person's own date carried into a card the page
+  drew anew, a press aimed at what stood there sent it - round 16); a chip that fills or replaces the box is never
+  silent: pressed (`aria-pressed`), said in the card's live region (`#needSaid`: "Date set to ...", "Date changed from
+  ... to ..."), and the date named on Code it ("Code it for ...");
+  Code it (`[data-card=code]`), Don't code it (`[data-card=skip]`, never charged) and, where a reading can be made
+  again, Read again (`[data-card=again]`) - each the server's own confirm, leave out or read again (POST
+  /api/bulk/dates, its locks, rules, sentences and access), every control of the card out of use until it is answered,
+  its outcome said whole in the card's status place (`#needStatus`), the page reading the document again once it moved
+  on - a refusal because it waits for no date any more (`not_waiting`: its reading resumed, say) too, so the page shows
+  it as it stands, its reading and that reading's Stop (REFUTE-13's R13-CARD-3), the refusal said where the card was
+  (`[data-date-note]`, the focus on it) on every draw until the person moves on (REFUTE-14's R14-PAGE-1: it was said for
+  11 ms, the colleague's date then shown "entered by a person" with nothing of the refusal); an end landing while the
+  person is on another page is said where they are, its document named (the page's toast: R13-PAGE-1), ends landing
+  together said together, never the first replaced unsaid (R14-PAGE-2), and a late one there promising no read the page
+  does not make there (R14-PAGE-3). No read of
+  the document takes the card away or changes it (a held file's poll that finds its reading resumed, say):
+  a card in sight is drawn again as it was until the person's own act - the page keeps its element as it is
+  (`[data-keep]`), with what is typed in part and the focus (every control of the card has an id) - and a press then
+  meets the server's own answer; a page drawn anew draws the document as it stands. While the card is shown the page
+  offers no other act (the lead's D652 (1); REFUTE-11's R11-CARD-1): no Stop, Resume or Retry is drawn beside it - Don't
+  code it is a held file's stop - and an answer of one pressed before the card was drawn is read as a poll's, drawing
+  nothing; no read draws the page beside a card but a route's and the card's own act's, whoever asks it (REFUTE-12's
+  R12-CARD-1: a file made on another document, its read no poll, drew the page under the typing); a card's act in flight
+  keeps the card out of use, with its words, wherever the page draws it anew (a route away and back) - its box showing
+  the date being sent and the person's own date kept, and the room its late words take (REFUTE-12's R12-CARD-2,
+  R12-CARD-3). While any control of the card is in use - the person may be typing - no read draws the page at all, the
+  card's own act's neither (the lead's D637, enforced where `app.js` applies its reads: REFUTE-13's R13-CARD-1 - the
+  act's own read drew the card anew under a correction's keys); so the card's act keeps its controls out of use until
+  its own read has drawn the document as it stands, or 45 seconds have passed - in use again then, its news saying to
+  reload; a read that lands later is told to it, drawing nothing - and one overtaken by a newer read told to the card
+  draws what that read found (R13-PAGE-2). A card's act puts in use and writes in its own card alone - the one drawn
+  anew while it goes - never a card a route drew after its answer, for the person's next act (R14-CARD-4: the first
+  act's end put the second's card back in use while the second went). A card drawn anew carries only what the person typed
+  - their own chip, last, on a line of its own below the card's acts, never into its box; never a pick, nor the reading's
+  date, nor a date a chip filled on the card, however it came back into the box - Undo, Redo, edited back, its digits
+  typed again: that chip's choice, shown pressed and sent as it (D652 (3); R11S-2; D809; D813 (2); the lead's D817 (B):
+  REFUTE-17's R17-CARD-3) - on every path,
+  the card drawn when its document waits again after a press refused as it waited no more included (REFUTE-15's
+  R15-CARD-1). Code it with the box empty sends nothing: it says to give the date of service first - a reading's date to
+  choose only where one is offered - and puts the focus in the box, after a double press too (D799; D809 (3), (4)); those
+  words are cleared once met, their room kept, so nothing moves on a pick - so no date reaches the server that the person
+  did not put in the box, and no draw of the card puts one there, whatever draws it under a press or when; the server
+  records how the date was chosen, with the record of the press that sent it - the drawing of the card it was sent from
+  and the one the date entered the box in, the time since the page last drew the card anew (none where a route drew it)
+  and since a chip filled the box on that drawing (none where none did), the input of the press that click ends - every
+  press heard is kept in the order it began, each with its own input, and a click takes the oldest press of its own
+  pointer and uses it up, whatever it pressed, so a key refused on the page never counts for a later click, two taps
+  queued behind a long task keep their own records, and a press that ends without a click (a touch turned into a scroll,
+  a long press) never credits a later one (the lead's D836 (B): REFUTE-19's R19-REC-2); a held Space is one press - its
+  auto-repeats begin none - and a screen reader's activation is known by the mouse's signs alone, never by a touch's or a
+  pen's press still waiting (the lead's D840 (A), (B): REFUTE-20's R20-REC-1, R20-REC-3) - and its repeat flag, Code it's
+  words - and refuses one whose Code it did not name its date or whose date entered the box in
+  another drawing (the lead's D813 (4); D817 (C): REFUTE-17's R17-REC-1, R17-REC-2). Don't code it and Read again send the
+  same record of their press, kept on their own rows and never judged (the lead's D817 (G): the quiet time's evidence sees
+  every act of the card). A date later than today where the person is sends nothing either: Code it names
+  none, and says the server's sentence (D813 (5)). Code it is out of a page translation's reach (`translate="no"`, the
+  `notranslate` class) and its words are written only when they change - never replaced under a press with the same words
+  - so a translated page sends what it names (the lead's D817 (D): REFUTE-17's R17-REC-3, R17S-1, R17-PAGEMERGE-1); and a
+  press whose Code it does not name the box's date - local midnight passed since the words were written, a fill the page
+  did not hear - sends nothing: Code it names the date and the card says to check it and press again, the focus in the box;
+  the next press sends it (the lead's D817 (E): R17-REC-4, R17-PAGEMERGE-2). So does a press whose Code it words were
+  written between its pointerdown or key and its click - an earlier click's relabel or a chip's fill - and a press that
+  began before a painted frame had shown the page's last write of them (each write unpainted until the frame's
+  requestAnimationFrame, then a task: behind a long task Chromium dispatches a press made before the write after it -
+  the lead's D836 (A), REFUTE-19's R19-REC-1); the box's change writes nothing (D827 (A)); and nothing inside Code it
+  takes a press (`pointer-events: none`), so a translator's element never swallows one unsaid (the lead's D820 (2):
+  brief 7's B1, B3). The page keeps its own record of Code it's words (`data-day`, the date they name) and
+  writes them only when that changes, never over what a translator put there: at a press, words that are not the page's
+  own last-written words send nothing and say "Nothing was sent: something changed Code it's words - usually page
+  translation - so the date could not be confirmed. Turn translation off for this site, then press Code it again." in a
+  room of its own, counted in lines and fixed at the press - in the Tab order while it says them, so the keys reach and
+  scroll it when a translator's longer words outgrow it, a status place heard whole (D820 (3); D827 (E); D836 (C),
+  R19-PAGEMERGE-4) - its room and its Tab stop given up once the place says anything else (D840 (C), R20-PAGEMERGE-4);
+  the page's own words naming another or no date keep D817 (E). When the page draws the card anew - a poll, its act's own read, after
+  any refusal, another document - nothing of it has the focus: the focus lands on its note, or its heading
+  (`[data-land]`; `app.js` never puts it back into a part's kept element), so a held Enter, a key's repeat or typing in
+  flight acts on nothing of it (D813 (1)); and around every draw of a bulk document's page - the page's own, and a
+  route's (with the point the route was pressed on: D822, below) - a chip's fill and the card's words, no
+  control that fills or sends - nor the live copy's link drawn in Bring it back's place (D840 (C), R20-CARD-2) - stands
+  where, or within 16 px (a finger's reach) of where, a control of another kind stood
+  on the screen a moment before, measured before the page writes anything of the document: the page keeps a room
+  (`[data-room]`) above the card's controls, or below what it drew in the card's place - the coding page's Stop is drawn
+  away from where Code it stood, the card the reading's poll draws away from the reading's Stop - grown from what stood at
+  that draw alone: from nothing where what the page draws in the card's place changed, kept while it is drawn again
+  unchanged, so never taller than the screen and the controls it moves and never added up round after round; kept while
+  the person stays on the page (taking no place until it is grown), the browser's scroll anchoring off there (D813 (3);
+  the lead's D817 (A): REFUTE-17's R17-CARD-1, -2, -4, -5; `tests/test_redraw_browser.py` and
+  `tests/test_room_browser.py` measure it at phone and desktop sizes, 200% zoom and 16 and 18 px minimum fonts, and meet
+  every gesture against a redraw). After a ROUTE, the card is kept from the one control the route was pressed on - its
+  point with 12 px around it, every control that fills or sends kept 16 px from that box - never from every control of
+  the list that stood (the lead's D822, D827 (D): that rule drew the card's controls below the screen's foot on every
+  list route), so Code it is in view after most routes. The second click of one gesture (`event.detail` > 1) is no choice on the card's four
+  acts, nor on the coding page's Stop the card's act draws in its place (the house's rule, as the exports' and billing's;
+  D809 (5)). A stray press on Don't code it is recoverable: a left-out document's own page draws Bring it back in the
+  card's place (`[data-card=back]`), below the room and kept away from where another kind stood, for a person who
+  reviews in its open practice, durably - no time limit, no finish - and, while its file stands as another live document
+  of the practice's, that document's link instead ("Open the other document", for any reader: a bring-back would be
+  refused as a duplicate - the lead's D836 (C), R19-PAGEMERGE-2 - its sentence the progress message's alone, said once:
+  D840 (C), R20-PAGEMERGE-3); it reopens the card with its box EMPTY (the readings'
+  dates offered again, never filled), never codes, and a file held for a paused reading comes back stopped, read again
+  only at the person's own Read again (the lead's D820 Q2); a stray press on a page's Stop stays what it was on release
+  4.2: recoverable (Resume). `tests/test_empty_box_browser.py` meets every path that can put Code it under a pointer, a
+  finger or the focus - a route from the list, the card's own read, a poll, a hold released, online again, another tab,
+  an export ending, a failure, a session warning closing, a dialog's second opening, the card drawn after its press was
+  refused as it waited no more, and the card drawn anew by the page after a press refused as it waits no more or as
+  changed with a date typed or picked (D809) - with a double click, two quick taps, a slow second press, a press aimed at
+  what stood there, a held key and a later press, at 16 and 18 px minimum fonts too: nothing is sent unless the person
+  picked or typed a date on that card, and a date a chip put in the box is said and named on Code it. Every place a read or a late answer writes in keeps its room in lines (lh), so the room
+  grows with the text at any minimum font size (R11-CARD-2) - each holding its longest words at an 18 or 20 px minimum
+  font where the page's own sweeps reach: a going batch's counts two lines at every width (R13-PAGE-3), a card under
+  380 px wide its news three lines and its late words six (R13-PAGE-4). One document at a time, never a
+  list: the documents list filters to them (Need your date). These hooks are drawn
+  by `bulk.js` at run time (its markup is run by `tests/frontend/bulk.test.cjs`) and no walk uses them, so they are not
+  part of section 8's contract, which `tests/test_frontend.py` holds to the pages `app.js` and the templates draw.
 - Processing: the page polls the encounter; the member may leave and come back. Stop, Resume and Retry appear only when
   the server offers them (`progress.can_stop`, `can_resume`, `can_retry`).
 - Questions: answering sends every answer at once and starts a new round, which reads the document again with every
@@ -153,7 +374,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   it the date's correction, which goes into the next round. "Correct the date of service" is offered to an owner
   or a reviewer with ICD-10 on, on a document with a coding round (never an earlier review), while no job runs; the
   corrected date reads "Date of service corrected by {who} on
-  {date}: {corrected} (entered at upload: {typed})."
+  {date}: {corrected} ({how}: {typed})." - {how} "entered at upload", or a batch file's "read from the note" or
+  "entered by a person" (its `date_read.source`), as the reports and the operator console say it (REFUTE-12's
+  R12-MERGE-3, REFUTE-13's R13-MERGE-2).
 - Decisions: Approve opens the review dialog with the attestation; Reject asks for an optional note; Undo revokes. A
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose
