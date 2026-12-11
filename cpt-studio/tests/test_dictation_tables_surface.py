@@ -431,6 +431,49 @@ class TheRulesTests(Surface):
         self.assertEqual((asked['words'], asked['decided']), ('reflux 5 seconds.', False))
         self.assertNotIn('5 seconds', evaluation.text.split('Perforator')[1], "a '5' is never printed for '.5'")
 
+    def test_a_longer_citation_claims_before_a_shorter_one_said_inside_its_copies(self):
+        """B6e's own attack: a short citation's words said inside a longer citation's copies - 'junction' inside the
+        vein names of both legs, 'Mid calf' inside 'Mid calf perforator', '5%' inside '5% millimeters' - each read as the
+        short one's citation (its case changed at a sentence start, or a copy with no trailing mark). Were the short one
+        to claim first it would take a copy inside another row's name, and that row the other leg's copy, and the last one
+        a word claimed twice (N6) - its own words then asked. So among sources said more than once a longer citation
+        claims first, the one claim order deciding among equals: every cell its own copy, nothing must-act."""
+        names = 'Great saphenous vein at the junction'
+        CASES['_junction'] = spec(
+            ('Venous duplex of both legs for reflux.',
+             'Great saphenous vein at the junction 5 millimeters, Junction 6 millimeters, small saphenous vein at the junction 4 '
+             'millimeters, great saphenous vein at the junction 7 millimeters, Junction 8 millimeters, small saphenous vein at '
+             'the junction 3 millimeters.'),
+            {'superficial': [[X('vein', ('S2', names, 1)), X('diameter', ('S2', '5 millimeters'))],
+                             [X('vein', ('S2', 'junction', 2)), X('diameter', ('S2', '6 millimeters'))],
+                             [X('vein', ('S2', 'small saphenous vein at the junction', 1)), X('diameter', ('S2', '4 millimeters'))],
+                             [X('vein', ('S2', names.lower(), 2)), X('diameter', ('S2', '7 millimeters'))],
+                             [X('vein', ('S2', 'junction', 5)), X('diameter', ('S2', '8 millimeters'))],
+                             [X('vein', ('S2', 'small saphenous vein at the junction', 2)), X('diameter', ('S2', '3 millimeters'))]]})
+        CASES['_mid_calf'] = spec(
+            ('Venous duplex of both legs for reflux.',
+             'Mid calf 6.5 millimeters, Mid calf perforator 6 millimeters, mid calf 5.5 millimeters, mid calf perforator 4 '
+             'millimeters.'),
+            {'superficial': [[X('vein', ('S2', 'Mid calf', 1)), X('diameter', ('S2', '6.5 millimeters'))],
+                             [X('vein', ('S2', 'Mid calf', 3)), X('diameter', ('S2', '5.5 millimeters'))]],
+             'perforators': [[X('perforator', ('S2', 'Mid calf perforator', 1)), X('diameter', ('S2', '6 millimeters'))],
+                             [X('perforator', ('S2', 'mid calf perforator', 2)), X('diameter', ('S2', '4 millimeters'))]]})
+        CASES['_percent'] = spec(
+            ('Venous duplex of the right leg for reflux.',
+             'Knee 5% millimeters, reflux 5%. Junction 5% millimeters, reflux 2 seconds.'),
+            {'superficial': [[X('vein', ('S2', 'Knee')), X('diameter', ('S2', '5% millimeters', 1)), X('reflux', ('S2', '5%', 2))],
+                             [X('vein', ('S2', 'Junction')), X('diameter', ('S2', '5% millimeters', 2)),
+                              X('reflux', ('S2', 'reflux 2 seconds'))]]})
+        for name, uncited in (('_junction', []), ('_mid_calf', []), ('_percent', ['reflux'])):
+            with self.subTest(case=name):
+                try:
+                    evaluation = self.each_cell_its_own(name)
+                    self.assertEqual(self.must_act(evaluation), [])
+                    self.assertEqual([entry['words'] for entry in evaluation.review()['not_in_note']], uncited,
+                                     'only the words the writer left uncited are asked')
+                finally:
+                    CASES.pop(name)
+
     def test_a_source_said_once_claims_first_whatever_its_surface(self):
         CASES['_once'] = spec(
             ('Venous duplex of the right leg for reflux.', 'Junction reflux .5 seconds, mid thigh no reflux.'),
