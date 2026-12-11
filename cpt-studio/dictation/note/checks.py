@@ -57,7 +57,16 @@ of the automatic row check below, each finding new placements it got wrong, D831
 writer wrote it, and the doctor checks its rows by eye against his dictation, which the page draws beside each table
 with each row's words marked. While AUTOMATIC_ROW_CHECK is off - as it ships - every cell claims in the one claim order
 with every sentence (a cell is a sentence: located in the segment its source names, N2 when it is not, N6, N15 as
-above), so each prints the words its sources cite; every word the note leaves out is on the list in release 4.2's
+above), so each prints the words its sources cite - and, since the lead's D838 (A) after round 6 (R6-WORDS-1, R6-WORDS-2,
+R6-VIEW-2), a cell's source whose words are said more than once in that segment prints THE COPY SAID WITH ITS ROW: a copy
+whose surface (each word exactly as transcribed) equals the cited words before any other, so a cited '.5' never takes a
+'5' that word_key makes the same key; then a free copy, the nearest pair bound first - one between its row's own words,
+then one after its row's words (before them, for a row's first column: its name) with no other row's or sentence's word
+between, then one on the other side, then any, ties to the fewest words between, the claim order, the earliest copy -
+every row's single-copy cells placed first; else release 4.2's first occurrence (a word claimed twice, N6). Those cells
+choose after the sentences' and before the set-aside entries' sources with several copies, so a sentence keeps release
+4.2's claim and a note without a table claims exactly as it (_claim_cells); every word the note leaves out is on the
+list in release 4.2's
 entries - a run of one segment, asked by itself in spoken order, shown in its line of the dictation - whose Put it back
 offers the sentences printing the nearest printed word before and after it but never a table cell (that would name a
 row for it), else Leave it out alone; his Edit or Delete of a cell and his Delete the row decide the words the row
@@ -954,6 +963,31 @@ def said_anywhere(transcript: Transcript, source) -> list:
     return named + [run for run in others if run not in named]
 
 
+def _said_with(row, first, run, owners, placed, size) -> tuple:
+    """The lead's D838 (A): (rank, words between) of the copy ``run`` for a cell of the row ``row`` (``first``: of its
+    table's first column) - 0 between two words of the row; 1 after its words with no word of another row or sentence
+    between (before them, for the first column); 2 the other side so; 3 elsewhere - from ``owners`` (each placed word's
+    rows and sentences) and ``placed`` (the row's words); a word no row or sentence holds is passed over."""
+    mine = ('row', row)
+    before = run[0] - 1
+    while before >= 0 and not owners.get(before):
+        before -= 1
+    after = run[-1] + 1
+    while after < size and not owners.get(after):
+        after += 1
+    ahead = before >= 0 and mine in owners[before]
+    behind = after < size and mine in owners[after]
+    if ahead and behind:
+        rank = 0
+    elif behind if first else ahead:
+        rank = 1
+    elif ahead if first else behind:
+        rank = 2
+    else:
+        rank = 3
+    return rank, min((run[0] - p - 1 if p < run[0] else p - run[-1] - 1 for p in placed), default=size)
+
+
 def _ranked(found: list, ranks) -> tuple | None:
     """The first occurrence meeting the first rank any occurrence meets; else the first occurrence; None if none."""
     for rank in ranks:
@@ -1212,13 +1246,27 @@ class Evaluation:
                 chosen[number] = found[0]
                 for position in found[0]:
                     claims[position].append(order[number][0])
-        for number, found in enumerate(found_all):
-            if len(found) == 1 or not found:
-                continue
-            free = next((run for run in found if not any(claims.get(p) for p in run)), None)
-            chosen[number] = free if free is not None else found[0]
-            for position in chosen[number]:
-                claims[position].append(order[number][0])
+
+        def first_free(numbers):
+            """Release 4.2's second pass: each source of ``numbers`` with several copies claims its first occurrence
+            none of whose words is claimed yet, else its first occurrence (a word claimed twice)."""
+            for number in numbers:
+                found = found_all[number]
+                if len(found) == 1 or not found:
+                    continue
+                free = next((run for run in found if not any(claims.get(p) for p in run)), None)
+                chosen[number] = free if free is not None else found[0]
+                for position in chosen[number]:
+                    claims[position].append(order[number][0])
+        if self.by_eye:
+            # the lead's D838 (A): the sentences' sources as release 4.2 claims them, then each cell's - the copy said
+            # with its row (_claim_cells) - then the set-aside entries'; a note without a table never comes here
+            cells = {number for number, (kind, owner, _, _) in enumerate(order) if kind == 's' and owner.column}
+            first_free(number for number, each in enumerate(order) if each[0] == 's' and number not in cells)
+            self._claim_cells(order, found_all, chosen, claims, cells)
+            first_free(number for number, each in enumerate(order) if each[0] == 'a')
+        else:
+            first_free(range(len(order)))
         set_aside_runs = {}
         claimed_ids = defaultdict(set)  # D805 (d): the sentences claiming each word in the draft
         for number, (kind, owner, index, _) in enumerate(order):
@@ -1265,6 +1313,78 @@ class Evaluation:
                     self.entry_by_key[made.key] = made
                     run = []
         self._split_entries()
+
+    def _claim_cells(self, order, found_all, chosen, claims, cells):
+        """The lead's D838 (A), after round 6 (R6-WORDS-1, R6-WORDS-2, R6-VIEW-2): while rows are checked by eye, each
+        source of a table cell (``cells``, numbers of ``order``) whose words are said more than once in the segment it
+        names claims THE COPY SAID WITH ITS ROW - positions and the cited surface only, no word list. Its candidates are
+        the copies whose surface - each word exactly as transcribed, NFC - equals its cited words when any does (so a
+        cited '.5' never takes a '5', one key to word_key), else all of them; a candidate alone is claimed at once, as a
+        single copy is. The others are bound one pair at a time, the nearest first, among their FREE candidates (none
+        of whose words is claimed): (0) a copy between two words of its own row; (1) one after its row's words - before
+        them, for its table's first column, the row's name - with no word of another row or of a sentence between (the
+        parked anchored rule's window, read from every word placed so far: a word set aside or claimed by nothing is no
+        border); (2) one on the other side so; (3) any other; ties to the fewest words between the copy and its row's,
+        then the claim order, then the earliest copy - so every row's single-copy cells, placed before this, anchor its
+        other cells, and a bound cell anchors the rest of its row. A source left with no free candidate takes its first
+        candidate (release 4.2's: a word claimed twice, N6's must-act item). So no cell takes another row's, leg's or
+        table's copy while its own is free, and every claim is a copy of the cell's own cited words."""
+        words, size = self.transcript.words, len(self.transcript.words)
+        row_of, first_of = {}, {}
+        for section in self.template.sections:
+            if section['shape'] != TABLE:
+                continue
+            first = section['columns'][0][0]
+            for item in self.sections[section['key']]:
+                for sentence in item.sentences if item.row else ():
+                    row_of[sentence.id], first_of[sentence.id] = item.id, sentence.column == first
+        owners, placed = defaultdict(set), defaultdict(list)  # each word's rows and sentences; each row's words
+        for number, run in enumerate(chosen):
+            kind, owner, _, _ = order[number]
+            if kind != 's' or run is None:
+                continue
+            for position in run:
+                owners[position].add(('row', row_of[owner.id]) if owner.column else ('sentence', owner.id))
+            if owner.column:
+                placed[row_of[owner.id]].extend(run)
+
+        def take(number, run):
+            row = row_of[order[number][1].id]
+            chosen[number] = run
+            for position in run:
+                claims[position].append('s')
+                owners[position].add(('row', row))
+            placed[row].extend(run)
+
+        pending = {}
+        for number in sorted(cells):
+            found = found_all[number]
+            if len(found) < 2:
+                continue  # one copy: claimed with every single copy; none: N2
+            wanted = [unicodedata.normalize('NFC', token) for token in order[number][3]['words'].split()]
+            same = [run for run in found if [unicodedata.normalize('NFC', words[p].text) for p in run] == wanted]
+            candidates = same or found
+            if len(candidates) == 1:
+                take(number, candidates[0])
+            else:
+                pending[number] = candidates
+        while pending:
+            best = None
+            for number, candidates in pending.items():
+                sentence_id = order[number][1].id
+                row = row_of[sentence_id]
+                for run in candidates:
+                    if any(claims.get(p) for p in run):
+                        continue
+                    rank = _said_with(row, first_of[sentence_id], run, owners, placed[row], size) + (number, run[0])
+                    if best is None or rank < best[0]:
+                        best = (rank, number, run)
+            if best is None:
+                break
+            take(best[1], best[2])
+            del pending[best[1]]
+        for number, candidates in pending.items():
+            take(number, candidates[0])  # no free candidate left: release 4.2's first occurrence, a word claimed twice
 
     def _claim_rows(self, claims, claimed_ids):
         """D805 (the lead's, list-free per D807; D803 (1)): the anchored row rule's claim, made after every sentence that
