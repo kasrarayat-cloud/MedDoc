@@ -6982,6 +6982,7 @@ function byEyeReview() {
   return review;
 }
 const ROW_MARK = (row, words) => `<mark class="row-words"><span class="row-tag">Row ${row}</span> ${words}</mark>`;
+const ROWS_MARK = (rows, words) => `<mark class="row-words"><span class="row-tag">Rows ${rows}</span> ${words}</mark>`;
 
 test('D833 (B-4): beside each table, the lines of his dictation its rows print, each row\'s words marked with its row number - from the cells\' own located words; plain words between', () => {
   const review = byEyeReview();
@@ -7034,7 +7035,38 @@ test('D833 (B-4): reachable by a keyboard and a screen reader as drawn - text an
   const start = lines.findIndex(line => line.kind === 'row');
   const html = D.tableDictationView(review, lines, start, start + 2);
   assert.ok(!/<(a|button|input|select|textarea)\b|tabindex|title=|onmouse|aria-hidden|role=/.test(html), html);
-  for (const mark of html.match(/<mark[^>]*>.*?<\/mark>/g)) assert.match(mark, /^<mark class="row-words"><span class="row-tag">Row \d+<\/span> /);
+  for (const mark of html.match(/<mark[^>]*>.*?<\/mark>/g)) assert.match(mark, /^<mark class="row-words"><span class="row-tag">Rows? \d+(?:(?:, \d+)* and \d+)?<\/span> /);
+});
+
+test('D838 (B), R6-VIEW-1: a word two rows print carries BOTH rows\' marks - "Rows 1 and 2" on the words they share, each row\'s own words its own mark; nothing else of the view changes', () => {
+  const review = byEyeReview();
+  const superficial = review.sections.find(section => section.key === 'superficial');
+  superficial.items[1].sentences[1].positions = [32, 33];  // row 2's diameter prints row 1's 'six millimeters' (N6: used twice)
+  const lines = D.noteLines(review);
+  const start = lines.findIndex(line => line.kind === 'row');
+  const html = D.tableDictationView(review, lines, start, start + 2);
+  assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(1, 'Great saphenous vein at the junction')} `
+    + `${ROWS_MARK('1 and 2', 'six millimeters')} ${ROW_MARK(1, 'with reflux of two seconds.')}</p>`), html);
+  assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(2, 'Mid thigh')} five millimeters ${ROW_MARK(2, 'no reflux.')}</p>`),
+    'row 2\'s own words its own mark; the words it no longer prints plain');
+  assert.ok(!/<(a|button|input|select|textarea)\b|tabindex|title=|onmouse|aria-hidden|role=/.test(html), 'text and marks only');
+});
+
+test('D838 (B), R6-VIEW-1: three rows printing one word - "Rows 1, 2 and 3", in row order; a row that prints none of it keeps its own mark', () => {
+  const words = (label, start, text) => ({ label, words: text.split(' ').map((word, at) => reviewWord(start + at, word)) });
+  const cell = (id, positions) => ({ id, positions });
+  const review = {
+    transcript: [words('S1', 0, 'Both great saphenous veins measure six millimeters, small saphenous four millimeters.')],
+    sections: [{ key: 'superficial', items: [
+      { id: 'r1', sentences: [cell('a', [1, 2, 3]), cell('b', [5, 6])] },
+      { id: 'r2', sentences: [cell('c', [0]), cell('d', [5, 6])] },
+      { id: 'r3', sentences: [cell('e', [7, 8]), cell('f', [5, 6])] },
+      { id: 'r4', sentences: [cell('g', [9, 10])] }] }],
+  };
+  const lines = ['r1', 'r2', 'r3', 'r4'].map(item => ({ kind: 'row', section: 'superficial', item }));
+  const html = D.tableDictationView(review, lines, 0, 4);
+  assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(2, 'Both')} ${ROW_MARK(1, 'great saphenous veins')} measure `
+    + `${ROWS_MARK('1, 2 and 3', 'six millimeters,')} ${ROW_MARK(3, 'small saphenous')} ${ROW_MARK(4, 'four millimeters.')}</p>`), html);
 });
 
 test('D833 (B-5): the Sign box of a note that prints a table says he has checked each table\'s rows against his dictation - one sentence, no new click; a note without a table, or a table that prints no row, as before', () => {

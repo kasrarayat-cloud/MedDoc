@@ -2067,19 +2067,30 @@ function tableView(lines, start, end, review, editing) {
 // D833 (B-4): beside a table - lines[start] to lines[end - 1] - the lines of his dictation from the first its rows print a
 // word of to the last, each run of a row's words marked with the row's number (row 1 its table's first row, as the
 // grid draws them); plain text and marks only, nothing to press, nothing shown on hover, so a keyboard and a screen
-// reader meet it as it is drawn; none for a table whose rows print no dictated word (his typed rows)
+// reader meet it as it is drawn; none for a table whose rows print no dictated word (his typed rows). D838 (B),
+// R6-VIEW-1: a word several rows print (N6's used twice, open until he answers it) carries EVERY row that prints it -
+// "Rows 1 and 2" - each run the words printed by the same rows
+function rowsTag(rows) {
+  return rows.length === 1 ? `Row ${rows[0]}` : `Rows ${rows.slice(0, -1).join(', ')} and ${rows[rows.length - 1]}`;
+}
+
 function tableDictationView(review, lines, start, end) {
   const section = items(review?.sections).find(each => each.key === lines[start].section);
-  const rowOf = new Map();
+  const rowsOf = new Map();
   for (let index = start; index < end; index += 1) {
     const item = items(section?.items).find(each => each.id === lines[index].item);
     for (const sentence of items(item?.sentences)) {
       const positions = Array.isArray(sentence.positions) ? sentence.positions : [];
-      for (const at of positions) if (Number.isSafeInteger(at)) rowOf.set(at, index - start + 1);
+      for (const at of positions) {
+        if (!Number.isSafeInteger(at)) continue;
+        const rows = rowsOf.get(at) || [];
+        if (!rows.includes(index - start + 1)) rows.push(index - start + 1);
+        rowsOf.set(at, rows);
+      }
     }
   }
   const words = transcriptWords(review);
-  const touched = [...rowOf.keys()].filter(at => words.has(at)).map(at => words.get(at).segment);
+  const touched = [...rowsOf.keys()].filter(at => words.has(at)).map(at => words.get(at).segment);
   if (!touched.length) return '';
   const first = Math.min(...touched);
   const last = Math.max(...touched);
@@ -2089,11 +2100,12 @@ function tableDictationView(review, lines, start, end) {
     const runs = [];
     for (const word of items(segment.words)) {
       if (typeof word.text !== 'string') continue;
-      const row = rowOf.get(word.position) || 0;
-      if (runs.length && runs[runs.length - 1].row === row) runs[runs.length - 1].words.push(word.text);
-      else runs.push({ row, words: [word.text] });
+      const rows = rowsOf.get(word.position) || [];
+      const key = rows.join(',');
+      if (runs.length && runs[runs.length - 1].key === key) runs[runs.length - 1].words.push(word.text);
+      else runs.push({ key, rows, words: [word.text] });
     }
-    drawn.push(`<p class="dictation-line">${runs.map(run => (run.row ? `<mark class="row-words"><span class="row-tag">Row ${run.row}</span> `
+    drawn.push(`<p class="dictation-line">${runs.map(run => (run.rows.length ? `<mark class="row-words"><span class="row-tag">${rowsTag(run.rows)}</span> `
       + `${escapeHtml(run.words.join(' '))}</mark>` : escapeHtml(run.words.join(' ')))).join(' ')}</p>`);
   });
   return `<div class="table-dictation"><p class="table-dictation-title">${escapeHtml(TABLE_DICTATION_TEXT)}</p>${drawn.join('')}</div>`;
