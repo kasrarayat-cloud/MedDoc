@@ -247,9 +247,10 @@ the first version types it, by the Edit of that value. A Keep this one stored be
 is open again and the note prints as before it (Evaluation._apply_decision; RETIRED_KEEP_THIS_ONE). The kept words a
 self-correction's entry shows are the occurrence that follows its corrected words in their own segment (the lead's
 D792 (3), MERGE-2: positions only); when that occurrence is not printed, the entry shows none. A repetition's kept copy
-is the first copy a sentence claims whole none of whose words is the entry's, else the first copy none of whose words is
-its own, else none - never the entry's own words (the lead's D859 (N2): release 4.2 fell back to its first occurrence,
-often the entry's own printed words); when it is not printed, the entry shows none.
+is located as release 4.2 locates it - the first copy a sentence claims whole none of whose words is the entry's, else its
+first occurrence - but never the entry's own words: where that first occurrence shares a word with the entry, it has none
+(the lead's D859 (N2): release 4.2 fell back to it, often the entry's own printed words); when it is not printed, the
+entry shows none.
 
 **Acts.** The doctor's edits (NoteEdit.op) and decisions (NoteDecision, stored by the entry's positions [start, end))
 are replayed in the order they were made: an edit by its id, a decision after the edit whose id it recorded
@@ -1963,13 +1964,14 @@ class Evaluation:
                         for source in entry.raw_kept_as]
             else:
                 # the lead's D859 (N2) (lane B's B6g, after round 9's R9-WORDS-1, R9-IDEN-1, R9-GATE-1 - live since release
-                # 4.2): a repetition's kept copy is never the entry's own words - the first copy a sentence claims whole,
-                # none of whose words is the entry's; else the first copy none of whose words is the entry's; else none
-                # (release 4.2 fell back to the first occurrence, often the entry's own printed words, and the page drew
-                # 'Kept: "..."' over the very words its answer took out)
-                runs = [_ranked([run for run in occurrences(self.transcript, source) if not own.intersection(run)],
-                                [lambda run: all(p in claimed for p in run)])
+                # 4.2): a repetition's kept copy is located as release 4.2 locates it - the first copy a sentence claims
+                # whole, none of whose words is the entry's, else its first occurrence - but NEVER the entry's own words:
+                # where that first occurrence shares a word with the entry, none (release 4.2 fell back to it, often the
+                # entry's own printed words, and the page drew 'Kept: "..."' over the very words its answer took out)
+                runs = [_ranked(occurrences(self.transcript, source),
+                                [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
                         for source in entry.raw_kept_as]
+                runs = [None if run is not None and own.intersection(run) else run for run in runs]
             if runs and all(run is not None for run in runs):
                 entry.kept_as = tuple(sorted(set().union(*runs)))
         self.writer_facts = []
