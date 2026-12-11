@@ -5603,7 +5603,7 @@ test('D827 (E), R18-PAGEMERGE-3 (b): a bring-back refused for a live copy of its
     assert.ok(status.text.startsWith(words), `the server's words not said: ${status.text}`);
     const link = status.querySelector('a[href]');
     assert.ok(link, 'no link to the live document');
-    assert.deepEqual([link.getAttribute('href'), link.text], [`#doc/${ID(90)}`, 'Open that document']);
+    assert.deepEqual([link.getAttribute('href'), link.text], [`#doc/${ID(90)}`, 'Open the other document']);
     assert.ok(h.q('#needBack') && !h.q('#needBack').disabled, 'Bring it back not in use again');
   });
   await withCardPage(st, leftDoc(), async h => {
@@ -5973,15 +5973,15 @@ test('R19-PAGEMERGE-1: a left-out file\'s words after Don\'t code it are true si
   assert.doesNotMatch(bulk.RESULT_WORDS.left_out, /will not/);
 });
 
-test('R19-PAGEMERGE-2: a left-out file whose bytes stand as a live document again (date_read.copy) draws that document\'s link, "Open that document", in the card\'s place - never a Bring it back the server refuses \'duplicate\' - for a reviewer and a viewer; none to an id that is not one', async t => {
+test('R19-PAGEMERGE-2, restated for R20-PAGEMERGE-3: a left-out file whose bytes stand as a live document again (date_read.copy) draws that document\'s link, "Open the other document", in the card\'s place - its sentence said by the progress message alone - never a Bring it back the server refuses \'duplicate\' - for a reviewer and a viewer; none to an id that is not one', async t => {
   for (const [who, rest] of [['a reviewer', {}], ['a viewer', { permissions: { can_review: false } }]]) {
     await t.test(who, async st => {
       await withCardPage(st, leftDoc({ copy: ID(90) }, rest), async h => {
         assert.equal(h.q('#needBack'), null, 'Bring it back drawn while a live copy stands');
         const link = h.q('[data-date-card] a[href]');
         assert.ok(link, 'no link to the live document');
-        assert.deepEqual([link.getAttribute('href'), link.text], [`#doc/${ID(90)}`, 'Open that document']);
-        assert.match(h.card().text, /among this practice's documents again, as another document/);
+        assert.deepEqual([link.getAttribute('href'), link.text], [`#doc/${ID(90)}`, 'Open the other document']);
+        assert.doesNotMatch(h.card().text, /among this practice's documents again/);
       });
     });
   }
@@ -6011,4 +6011,262 @@ test('R19-PAGEMERGE-4: the translation sentence\'s room, fixed at the press, is 
     'the room\'s words are not reachable by the keyboard, or not a status place');
   const css = fs.readFileSync(require('node:path').join(__dirname, '..', '..', 'studio', 'static', 'studio', 'bulk.css'), 'utf8');
   assert.match(css, /\.bulk-card-status\[data-lost\]\s*\{[^}]*overflow-y:\s*auto/, 'control: the room is fixed, its words scroll within it');
+});
+
+// --- repair 20: the lead's D840 (REFUTE-20 on bdb0102e9) ----------------------------------------------------------------
+// (round 20's measures in real headed Chromium 147 under Xvfb: a Space held past the X server's auto-repeat delay gives
+// one keydown, its repeats - each a keydown with repeat true - one keyup and one click (pointerId -1, pointerType '',
+// detail 0); Enter held gives a click for every keydown, its repeats included; a two-finger tap gives two touch
+// pointerdowns and pointerups and no click; a screen reader's activation moves the focus first, then pointerdown 1
+// 'mouse', mousedown detail 0, pointerup 1 and click 1)
+
+// a key press of ``el`` as Chromium makes it: Space - its keydown, ``repeats`` auto-repeated keydowns (held past the
+// delay), its keyup, its click; Enter - its keydown and click, then each auto-repeated keydown and its own click. ``ids``:
+// the click as Chromium's (pointerId -1, pointerType ''), else a click with no pointer fields
+function keyPress(made, el, key, { repeats = 0, ids = true } = {}) {
+  const click = () => made.onClick(ids ? { target: el, detail: 0, pointerType: '', pointerId: -1 } : { target: el, detail: 0 });
+  for (let n = 0; n <= repeats; n += 1) {
+    made.onDown({ type: 'keydown', key, target: el, repeat: n > 0 });
+    made.onInput({ type: 'keydown', key, target: el, repeat: n > 0 });
+    if (key === 'Enter') click();
+  }
+  if (key === ' ') {
+    made.onInput({ type: 'keyup', key, target: el, repeat: false });
+    click();
+  }
+}
+const REPAIR20_ACTS = [
+  ['Code it', () => served(A, { read: D813_READ }), 'needCode', { id: A, outcome: 'started' }, item => item.service_date === TYPED],
+  ['Don\'t code it', () => served(A, { read: D813_READ }), 'needSkip', { id: A, outcome: 'left_out' }, item => item.leave_out],
+  ['Read again', () => served(A, { read: { ...D813_READ, again: true } }), 'needAgain', { id: A, outcome: 'reading' }, item => item.read_again],
+  ['Bring it back', () => leftDoc(), 'needBack', { id: A, outcome: 'brought_back' }, item => item.bring_back],
+];
+const IN_PLACE = { id: A, outcome: 'refused', error: 'Nothing was done: a synthetic refusal that keeps the card.' };
+
+test('D840 (A), R20-CARD-1 and R20-REC-1: a held Space is one press - its auto-repeated keydowns begin none, so its keyup is its own press\'s input and its click is recorded \'keyup\' on Code it, Don\'t code it, Read again and Bring it back; Enter held keeps every keydown a press of its own (each click recorded \'keydown\'); nothing is left over - a later quick Space or Enter on the same button keeps its own record', async t => {
+  for (const [name, doc, id, answer, is] of REPAIR20_ACTS) {
+    for (const [what, repeats, ids] of [['held past the delay (16 repeats, as the X server sends)', 16, true],
+      ['held (6 repeats, as CDP sends them)', 6, true], ['held, a click with no pointer fields', 16, false], ['control: a quick Space', 0, true]]) {
+      await t.test(`${name}: Space ${what}`, async st => {
+        await withCardPage(st, doc(), async h => {
+          if (id === 'needCode') { h.focusBox(); h.key(OWN_TYPED); }
+          const button = h.q(`#${id}`);
+          button.focus();
+          h.dates.push(answer);
+          keyPress(h.made, button, ' ', { repeats, ids });
+          await settle(); await settle(); await settle();
+          const [item] = h.sent().at(-1) || [];
+          assert.ok(item && is(item), `${name}: not sent`);
+          assert.deepEqual([...recordOf(item), item.press.repeat], ['keyup', '', false],
+            `${name}: a keyboard's press recorded as an assistive technology's or a script's`);
+          assert.equal(h.sent().length, 1, 'one press, one send');
+        });
+      });
+    }
+  }
+  for (const [name, doc, id, , is] of REPAIR20_ACTS) {
+    await t.test(`${name}: Enter held - its first keydown's click, then an auto-repeat's on the button again, each its own record`, async st => {
+      await withCardPage(st, doc(), async h => {
+        if (id === 'needCode') { h.focusBox(); h.key(OWN_TYPED); }
+        h.dates.push(IN_PLACE, IN_PLACE);
+        h.q(`#${id}`).focus();
+        keyPress(h.made, h.q(`#${id}`), 'Enter');
+        await settle(); await settle(); await settle();
+        const button = h.q(`#${id}`);  // in use again, the card kept: the key still held, the focus put back on it
+        button.focus();
+        h.made.onDown({ type: 'keydown', key: 'Enter', target: button, repeat: true });
+        h.made.onInput({ type: 'keydown', key: 'Enter', target: button, repeat: true });
+        h.made.onClick({ target: button, detail: 0, pointerType: '', pointerId: -1 });
+        await settle(); await settle(); await settle();
+        const sends = h.sent().map(([item]) => item);
+        assert.ok(sends.length === 2 && sends.every(is), `${name}: ${sends.length} sends`);
+        assert.deepEqual(sends.map(item => [...recordOf(item), item.press.repeat]), [['keydown', '', false], ['keydown', '', true]],
+          `${name}: Enter's presses recorded as another input`);
+      });
+    });
+  }
+  await t.test('Code it: Enter held - an auto-repeat begins a press of its own: Code it\'s words written between its keydown and its click void it', async st => {
+    await withCardPage(st, served(A, { read: D813_READ }), async h => {
+      h.focusBox(); h.key(OWN_TYPED);
+      const code = h.q('#needCode');
+      code.focus();
+      h.made.onDown({ type: 'keydown', key: 'Enter', target: code, repeat: true });
+      h.made.onInput({ type: 'keydown', key: 'Enter', target: code, repeat: true });
+      const box = h.q('#needDate');  // a fill heard between them (queued behind a long task): Code it's words written
+      box.value = '11/13/2026';
+      h.made.onChange({ target: box });
+      h.made.onClick({ target: code, detail: 0, pointerType: '', pointerId: -1 });
+      await settle(); await settle(); await settle();
+      assert.deepEqual(h.sent(), [], 'a repeat\'s click sent a date Code it did not name at its keydown');
+      assert.equal(h.status(), staleWords('Nov 13, 2026'));
+    });
+  });
+  for (const [name, doc, id, , is] of REPAIR20_ACTS.slice(0, 2)) {
+    await t.test(`${name}: a held Space refused in place leaves no press behind - a quick Space, then Enter, on the same button keep their own records`, async st => {
+      await withCardPage(st, doc(), async h => {
+        if (id === 'needCode') { h.focusBox(); h.key(OWN_TYPED); }
+        h.dates.push(IN_PLACE, IN_PLACE, IN_PLACE);
+        h.q(`#${id}`).focus();
+        keyPress(h.made, h.q(`#${id}`), ' ', { repeats: 16 });
+        await settle(); await settle(); await settle();
+        for (const key of [' ', 'Enter']) {
+          const button = h.q(`#${id}`);
+          button.focus();  // the focus put back on it with no key
+          keyPress(h.made, button, key);
+          await settle(); await settle(); await settle();
+        }
+        const sends = h.sent().map(([item]) => item);
+        assert.ok(sends.length === 3 && sends.every(is), `${name}: ${sends.length} sends`);
+        assert.deepEqual(sends.map(recordOf), [['keyup', ''], ['keyup', ''], ['keydown', '']],
+          `${name}: a press left over from the held key took a later key's click`);
+      });
+    });
+  }
+});
+
+// a screen reader's activation of ``el`` as Chromium makes it, with its pointerId (the focus moved first unless it was
+// there); a two-finger tap on ``el`` (two touch contacts, their pointerups, no click); a finger resting on it
+const axPress = (made, el, focused = false, mousedown = true) => {
+  if (!focused) made.onFocusIn({ type: 'focusin', target: el });
+  downOf(made, el, 'mouse', 1); if (mousedown) mouseDownOf(made, el, 0); upOf(made, el, 'mouse', 1); clickOf(made, el, 'mouse', 1);
+};
+const twoFingers = (made, el) => { downOf(made, el, 'touch', 2); downOf(made, el, 'touch', 3); upOf(made, el, 'touch', 2); upOf(made, el, 'touch', 3); };
+const restingFinger = (made, el) => downOf(made, el, 'touch', 2);
+// ... and the real presses after it: a mouse (its mousedown, then the focus), a tap (its pointerup, its mousedown, the
+// focus, its click), a pen (as a mouse, its own pointer)
+const REAL_AFTER = {
+  'a mouse': [(made, el) => { downOf(made, el, 'mouse', 1); mouseDownOf(made, el); made.onFocusIn({ type: 'focusin', target: el }); upOf(made, el, 'mouse', 1); clickOf(made, el, 'mouse', 1); }, ['pointerup', 'mouse']],
+  'a tap': [(made, el) => { downOf(made, el, 'touch', 4); upOf(made, el, 'touch', 4); mouseDownOf(made, el); made.onFocusIn({ type: 'focusin', target: el }); clickOf(made, el, 'touch', 4); }, ['pointerup', 'touch']],
+  'a pen': [(made, el) => { downOf(made, el, 'pen', 5); mouseDownOf(made, el); made.onFocusIn({ type: 'focusin', target: el }); upOf(made, el, 'pen', 5); clickOf(made, el, 'pen', 5); }, ['pointerup', 'pen']],
+};
+
+test('D840 (B), R20-REC-3: a screen reader\'s activation after a stale touch press is recorded as one - two fingers that made no click on the button, or a finger resting on it, never take its mousedown\'s detail nor stop the focus\'s sign: {event \'click\', pointer \'\'} on Code it, Don\'t code it, Read again and Bring it back; a real mouse, tap and pen keep their records - after a stale touch press, and after Tab moved the focus with no press', async t => {
+  for (const [name, doc, id, answer, is] of REPAIR20_ACTS) {
+    for (const [what, before, focused, mousedown = true] of [['two fingers that made no click', twoFingers, false], ['a finger resting on it', restingFinger, false],
+      ['two fingers, the button already focused', twoFingers, true], ['two fingers, no mousedown heard (its focus alone)', twoFingers, false, false],
+      ['control: nothing before it', () => {}, false]]) {
+      await t.test(`${name}: a screen reader's activation after ${what}`, async st => {
+        await withCardPage(st, doc(), async h => {
+          if (id === 'needCode') { h.focusBox(); h.key(OWN_TYPED); }
+          const button = h.q(`#${id}`);
+          if (focused) h.page.active = button;
+          h.dates.push(answer);
+          before(h.made, button);
+          axPress(h.made, button, focused, mousedown);
+          await settle(); await settle(); await settle();
+          const [item] = h.sent().at(-1) || [];
+          assert.ok(item && is(item), `${name}: not sent`);
+          assert.deepEqual(recordOf(item), ['click', ''], `${name}, ${what}: a screen reader's activation recorded as a real pointer's`);
+        });
+      });
+    }
+  }
+  for (const [name, doc, id, answer, is] of REPAIR20_ACTS) {
+    for (const [what, [press, record]] of Object.entries(REAL_AFTER)) {
+      for (const [lead, before] of [['two fingers that made no click', twoFingers], ['Tab (the focus moved, nothing pressed)', null]]) {
+        await t.test(`${name}: ${what} after ${lead}`, async st => {
+          await withCardPage(st, doc(), async h => {
+            if (id === 'needCode') { h.focusBox(); h.key(OWN_TYPED); }
+            const button = h.q(`#${id}`);
+            h.dates.push(answer);
+            if (before) before(h.made, button);
+            else {
+              const from = h.q('#needDate') || h.q('#needBackTitle');
+              h.made.onDown({ type: 'keydown', key: 'Tab', target: from });
+              h.made.onInput({ type: 'keydown', key: 'Tab', target: from, repeat: false });
+              h.made.onFocusIn({ type: 'focusin', target: button });
+            }
+            press(h.made, button);
+            await settle(); await settle(); await settle();
+            const [item] = h.sent().at(-1) || [];
+            assert.ok(item && is(item), `${name}: not sent`);
+            assert.deepEqual(recordOf(item), record, `${name}: ${what} after ${lead} recorded as another press`);
+          });
+        });
+      }
+    }
+  }
+});
+
+test('D840 (C), R20-CARD-2: the live copy\'s link drawn in Bring it back\'s place is among the controls the room keeps away from where a control of another kind stood - a stray second tap after the \'changed\' redraw never follows it', async st => {
+  const source = fs.readFileSync(require('node:path').join(__dirname, '..', '..', 'studio', 'static', 'studio', 'bulk.js'), 'utf8');
+  const kinds = /const SENDS = new Set\(\[([^\]]*)\]\)/.exec(source);
+  assert.ok(kinds, 'the room\'s kinds not found');
+  assert.match(kinds[1], /'needCopy'/, 'the copy\'s link is not among the controls the room keeps away');
+  await withCardPage(st, leftDoc({ copy: ID(90) }), async h => {
+    const link = h.q('[data-date-card] a[href]');
+    assert.equal(link?.getAttribute('id'), 'needCopy', 'the link\'s kind as the room reads it (its id) changed');
+    assert.equal(link.getAttribute('data-card'), null);
+    assert.equal(link.getAttribute('data-action'), null);
+    assert.ok(h.q('[data-date-card]').innerHTML.indexOf('data-room=') < h.q('[data-date-card]').innerHTML.indexOf('id="needCopy"'),
+      'the link is not drawn below the room');
+  });
+});
+
+test('D840 (C), R20-PAGEMERGE-3: the copy sentence is said once on the page - the progress message says it; the card draws only its link, whose words stand alone', async t => {
+  const MESSAGE = 'This file was left out when its date of service was asked for, so it is not coded. It is among this practice\'s documents again, as another document: open that document to see where it stands.';
+  for (const [who, rest] of [['a reviewer', {}], ['a viewer', { permissions: { can_review: false } }]]) {
+    await t.test(who, async st => {
+      await withCardPage(st, leftDoc({ copy: ID(90) }, { ...rest, progress: { message: MESSAGE } }), async h => {
+        const said = h.page.root.text.split('It is among this practice\'s documents again, as another document').length - 1;
+        assert.equal(said, 1, `the copy sentence said ${said} times on the page`);
+        assert.doesNotMatch(h.card().text, /among this practice's documents again/, 'the card repeats the progress message');
+        const link = h.q('[data-date-card] a[href]');
+        assert.deepEqual([link.getAttribute('href'), link.text], [`#doc/${ID(90)}`, 'Open the other document']);
+      });
+    });
+  }
+});
+
+test('D840 (C), R20-PAGEMERGE-4: the translation sentence\'s room gives up its Tab stop and its fixed height once the status place says something else - a send\'s words, a refusal that draws nothing anew, the empty box\'s words; said again, it takes them again', async t => {
+  const prepaidShort = 'This document was uploaded on a prepaid balance, and what is available there is below the price it was uploaded at. It can be retried once CPT Studio records a payment.';
+  const translated = 'Codifíquelo para el 14 de noviembre de 2026';
+  const lost = view => {
+    const status = view.card().querySelector('#needStatus');
+    return [status.text === LOST_WORDS, status.getAttribute('data-lost'), status.getAttribute('tabindex')];
+  };
+  const setUp = answer => {
+    const view = clockedView(answer, { ms: Date.now() });
+    const box = view.card().querySelector('#needDate');
+    box.value = OWN_TYPED;
+    view.page.onChange({ target: box });
+    return { view, box, code: view.card().querySelector('#needCode') };
+  };
+  await t.test('the translator turned off, then Code it: its send\'s words, then billing\'s refusal - neither in the translation room', async () => {
+    let gate;
+    const { view, code } = setUp(() => new Promise(resolve => { gate = () => resolve({ status: 200, body: { results: [{ id: ID(60),
+      outcome: 'refused', error: prepaidShort, billing: 'funds' }] } }); }));
+    const own = code.textContent;
+    code.textContent = translated;  // a translator that ignores translate="no"
+    await pointerPress(view.page, code);
+    assert.deepEqual(lost(view), [true, '', '0'], 'control: the translation sentence in its room, in the Tab order');
+    code.textContent = own;  // the translation turned off: Code it's own words back
+    const pressed = pointerPress(view.page, code);
+    await settle();
+    assert.equal(view.reg.calls.filter(call => call.path === bulk.DATES_URL).length, 1, 'control: the date sent');
+    assert.deepEqual(lost(view), [false, null, '-1'], 'the send\'s words said in the translation room, kept in the Tab order');
+    gate();
+    await pressed;
+    await pause();
+    assert.equal(view.card().querySelector('#needStatus').text, prepaidShort, 'control: billing\'s refusal said');
+    assert.deepEqual(lost(view), [false, null, '-1'], 'a refusal that draws nothing anew said in the translation room');
+  });
+  await t.test('the box emptied, then Code it: the empty box\'s words', async () => {
+    const { view, box, code } = setUp(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }));
+    code.textContent = translated;
+    await pointerPress(view.page, code);
+    assert.deepEqual(lost(view), [true, '', '0']);
+    box.value = '';
+    view.page.onChange({ target: box });
+    await pointerPress(view.page, code);
+    assert.deepEqual(lost(view), [false, null, '-1'], 'the empty box\'s words said in the translation room');
+  });
+  await t.test('control: pressed again with the translation still on - the sentence said again, in its room', async () => {
+    const { view, code } = setUp(() => ({ status: 200, body: { results: [{ id: ID(60), outcome: 'started' }] } }));
+    code.textContent = translated;
+    await pointerPress(view.page, code);
+    await pointerPress(view.page, code);
+    assert.deepEqual(lost(view), [true, '', '0']);
+    assert.deepEqual(view.reg.calls.filter(call => call.path === bulk.DATES_URL), [], 'control: nothing sent');
+  });
 });

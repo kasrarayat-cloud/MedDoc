@@ -177,9 +177,9 @@
   const BACK_TITLE = 'Left out';
   const BACK_TEXT = 'Bring it back to give its date of service. Nothing is coded until a date is given.';
   // ... and, while its file stands as another live document of the practice's (a bring-back is refused 'duplicate'), that
-  // document's link in its place (the lead's D836 (C), R19-PAGEMERGE-2)
-  const COPY_TEXT = 'It is among this practice\'s documents again, as another document.';
-  const COPY_LINK = 'Open that document';
+  // document's link in its place (the lead's D836 (C), R19-PAGEMERGE-2) - in words that stand alone: the progress message
+  // says the sentence, once (the lead's D840 (C), R20-PAGEMERGE-3)
+  const COPY_LINK = 'Open the other document';
   const dateSetText = day => `Date set to ${day}.`;
   const dateChangedText = (from, to) => `Date changed from ${from} to ${to}.`;
   // Each act's own words (D621's sixth principle) for nothing done, the server not reached, its refusal, no answer in
@@ -828,7 +828,7 @@
     const draw = Number.isInteger(memo.draw) ? ` data-draw="${memo.draw}"` : '';
     const said = text(memo.status) ? ' data-land' : '';
     return `<section class="bulk-card" aria-labelledby="needBackTitle" data-date-card="${escapeHtml(doc.id)}"${keep}${draw}><h2 id="needBackTitle" tabindex="-1"${said ? '' : ' data-land'}>${escapeHtml(BACK_TITLE)}</h2>`
-      + `<p>${escapeHtml(copy ? COPY_TEXT : BACK_TEXT)}</p><div class="bulk-room" data-room="${escapeHtml(doc.id)}" aria-hidden="true"></div>`
+      + `${copy ? '' : `<p>${escapeHtml(BACK_TEXT)}</p>`}<div class="bulk-room" data-room="${escapeHtml(doc.id)}" aria-hidden="true"></div>`
       + `<div class="bulk-actions">${copy ? `<a href="${escapeHtml(copy)}" id="needCopy">${escapeHtml(COPY_LINK)}</a>`
         : `<button type="button" class="button secondary" id="needBack" data-card="back"${memo.busy ? ' disabled' : ''}>Bring it back</button>`}</div>`
       + `<p class="bulk-card-status" id="needStatus" role="status" tabindex="-1"${memo.busy ? ' data-wait' : ''}${said}>${escapeHtml(text(memo.status))}</p>`
@@ -1601,7 +1601,9 @@
     // D813 (3): every control shown on the document page, with its kind - the card's act (a reading's date, the person's
     // own, Code it, Don't code it, Read again), its box, the page's own act (data-action), or the control itself - and its
     // place on the screen
-    const SENDS = new Set(['pick', 'own', 'code', 'skip', 'again', 'back', 'stop', 'resume', 'retry']);
+    // ... and the live copy's link drawn in Bring it back's place, kept as they are: a slow double tap's second tap
+    // (detail 1) never follows it (the lead's D840 (C), R20-CARD-2)
+    const SENDS = new Set(['pick', 'own', 'code', 'skip', 'again', 'back', 'stop', 'resume', 'retry', 'needCopy']);
     function standing() {
       return (view.all?.('#main button, #main input, #main select, #main textarea, #main a[href]') || []).map(el => {
         const act = text(el.getAttribute('data-card'));
@@ -1663,6 +1665,9 @@
     const pressFor = (event, pointer) => event?.target?.closest?.('button') || (pointer ? event?.target : null) || null;
     const idOf = event => (typeof event?.pointerId === 'number' ? event.pointerId : undefined);
     const own = (press, id) => id === undefined || press.id === undefined || press.id === id;
+    // a press of the mouse, or of a pointer that named no kind - a screen reader's activation fires the mouse's events
+    // (measured: REPAIR-18.md), a touch's or a pen's never (the lead's D840 (B), R20-REC-3)
+    const ofMouse = press => press.pointer && press.kind !== 'touch' && press.kind !== 'pen';
     function onInput(event) {
       const type = event?.type;
       if (type === 'keydown' && !(KEYS.includes(event.key) && pressFor(event, false))) { state.presses = []; return; }  // a key that makes no click
@@ -1687,11 +1692,14 @@
       const key = event?.type === 'keydown';
       const target = pressFor(event, !key);
       if (key && !(KEYS.includes(event.key) && target)) state.presses = [];  // a key that makes no click
-      else if (key || !(Number(event?.button) > 0)) {  // a pointer's main button (another makes no click: auxclick)
+      // a pointer's main button (another makes no click: auxclick); a key's keydown - but a held Space's auto-repeats,
+      // which begin no press: it is one press, its keyup its input (the lead's D840 (A), R20-REC-1)
+      else if (key ? !(event.key === ' ' && event.repeat === true) : !(Number(event?.button) > 0)) {
         const id = key ? undefined : idOf(event);
         if (id !== undefined) state.presses = state.presses.filter(press => !(press.pointer && press.id === id));  // its last never clicked
-        state.presses.push({ begun: true, pointer: !key, id, kind: key ? '' : text(event?.pointerType), key: key ? event.key : '', target,
-          wrote: state.wrote, unpainted: state.painted !== state.wrote, bare: !key && state.bare === target, input: null });
+        const press = { begun: true, pointer: !key, id, kind: key ? '' : text(event?.pointerType), key: key ? event.key : '', target,
+          wrote: state.wrote, unpainted: state.painted !== state.wrote, input: null };
+        state.presses.push(Object.assign(press, { bare: ofMouse(press) && state.bare === target }));
       }
       state.bare = null;
       const named = key ? null : event?.target?.closest?.('a[href]') || event?.target?.closest?.('[data-open]');
@@ -1721,14 +1729,16 @@
       return press;
     }
 
-    // The lead's D827 (B): the control the focus moved to while no pointer press of its own had begun (a screen reader's
-    // activation moves it first, then fires its pointer events - measured, REPAIR-18.md), and a press's mousedown detail
+    // The lead's D827 (B): the control the focus moved to while no press of the mouse had begun (a screen reader's
+    // activation moves it first, then fires its pointer events - measured, REPAIR-18.md), and the mouse's press's mousedown
+    // detail - a touch's or a pen's waiting press (two fingers that made no click, a finger resting) takes neither and
+    // stops neither, and is never bare (the lead's D840 (B), R20-REC-3)
     function onFocusIn(event) {
-      state.bare = state.presses.some(press => press.pointer && press.begun && !press.ended) ? null : event?.target?.closest?.('button') || null;
+      state.bare = state.presses.some(press => ofMouse(press) && press.begun && !press.ended) ? null : event?.target?.closest?.('button') || null;
     }
     function onMouseDown(event) {
       const target = event?.target?.closest?.('button') || event?.target;
-      const press = state.presses.find(each => each.pointer && each.begun && !each.ended && each.detail === undefined && each.target === target);
+      const press = state.presses.find(each => ofMouse(each) && each.begun && !each.ended && each.detail === undefined && each.target === target);
       if (press) press.detail = Number(event.detail) || 0;
     }
 
@@ -1784,7 +1794,14 @@
       const controls = () => ['button', 'input'].flatMap(selector => [...now().querySelectorAll(selector)]);
       // its memory, and that of the card drawn anew meanwhile for it (R11-CARD-1)
       const memos = () => new Set([memo, ...(mine() ? [state.cards.get(id)] : [])]);
-      const tell = words => { for (const each of memos()) each.status = words; const status = now().querySelector('#needStatus'); if (status) status.textContent = words; };
+      // (the translation sentence's room - fixed, in the Tab order - given up once the place says anything else: the
+      // lead's D840 (C), R20-PAGEMERGE-4)
+      const tell = words => {
+        for (const each of memos()) each.status = words;
+        const status = now().querySelector('#needStatus');
+        if (status) status.textContent = words;
+        if (status && words !== LOST_TEXT) { status.removeAttribute?.('data-lost'); status.setAttribute?.('tabindex', '-1'); }
+      };
       const box = card.querySelector('#needDate');
       // the box's whole date is sent, never kept as typed (D652 (3); R11S-2; D809)
       const date = boxDay(box?.value);

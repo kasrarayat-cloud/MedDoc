@@ -282,7 +282,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   press heard is kept in the order it began, each with its own input, and a click takes the oldest press of its own
   pointer and uses it up, whatever it pressed, so a key refused on the page never counts for a later click, two taps
   queued behind a long task keep their own records, and a press that ends without a click (a touch turned into a scroll,
-  a long press) never credits a later one (the lead's D836 (B): REFUTE-19's R19-REC-2) - and its repeat flag, Code it's
+  a long press) never credits a later one (the lead's D836 (B): REFUTE-19's R19-REC-2); a held Space is one press - its
+  auto-repeats begin none - and a screen reader's activation is known by the mouse's signs alone, never by a touch's or a
+  pen's press still waiting (the lead's D840 (A), (B): REFUTE-20's R20-REC-1, R20-REC-3) - and its repeat flag, Code it's
   words - and refuses one whose Code it did not name its date or whose date entered the box in
   another drawing (the lead's D813 (4); D817 (C): REFUTE-17's R17-REC-1, R17-REC-2). Don't code it and Read again send the
   same record of their press, kept on their own rows and never judged (the lead's D817 (G): the quiet time's evidence sees
@@ -304,12 +306,14 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   translation - so the date could not be confirmed. Turn translation off for this site, then press Code it again." in a
   room of its own, counted in lines and fixed at the press - in the Tab order while it says them, so the keys reach and
   scroll it when a translator's longer words outgrow it, a status place heard whole (D820 (3); D827 (E); D836 (C),
-  R19-PAGEMERGE-4); the page's own words naming another or no date keep D817 (E). When the page draws the card anew - a poll, its act's own read, after
+  R19-PAGEMERGE-4) - its room and its Tab stop given up once the place says anything else (D840 (C), R20-PAGEMERGE-4);
+  the page's own words naming another or no date keep D817 (E). When the page draws the card anew - a poll, its act's own read, after
   any refusal, another document - nothing of it has the focus: the focus lands on its note, or its heading
   (`[data-land]`; `app.js` never puts it back into a part's kept element), so a held Enter, a key's repeat or typing in
   flight acts on nothing of it (D813 (1)); and around every draw of a bulk document's page - the page's own, and a
   route's (with the point the route was pressed on: D822, below) - a chip's fill and the card's words, no
-  control that fills or sends stands where, or within 16 px (a finger's reach) of where, a control of another kind stood
+  control that fills or sends - nor the live copy's link drawn in Bring it back's place (D840 (C), R20-CARD-2) - stands
+  where, or within 16 px (a finger's reach) of where, a control of another kind stood
   on the screen a moment before, measured before the page writes anything of the document: the page keeps a room
   (`[data-room]`) above the card's controls, or below what it drew in the card's place - the coding page's Stop is drawn
   away from where Code it stood, the card the reading's poll draws away from the reading's Stop - grown from what stood at
@@ -326,8 +330,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   D809 (5)). A stray press on Don't code it is recoverable: a left-out document's own page draws Bring it back in the
   card's place (`[data-card=back]`), below the room and kept away from where another kind stood, for a person who
   reviews in its open practice, durably - no time limit, no finish - and, while its file stands as another live document
-  of the practice's, that document's link instead ("Open that document", for any reader: a bring-back would be refused
-  as a duplicate - the lead's D836 (C), R19-PAGEMERGE-2); it reopens the card with its box EMPTY (the readings'
+  of the practice's, that document's link instead ("Open the other document", for any reader: a bring-back would be
+  refused as a duplicate - the lead's D836 (C), R19-PAGEMERGE-2 - its sentence the progress message's alone, said once:
+  D840 (C), R20-PAGEMERGE-3); it reopens the card with its box EMPTY (the readings'
   dates offered again, never filled), never codes, and a file held for a paused reading comes back stopped, read again
   only at the person's own Read again (the lead's D820 Q2); a stray press on a page's Stop stays what it was on release
   4.2: recoverable (Resume). `tests/test_empty_box_browser.py` meets every path that can put Code it under a pointer, a

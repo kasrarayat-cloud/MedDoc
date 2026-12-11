@@ -296,8 +296,15 @@ NAMED_TESTS = (
     "D836 (B), L20: an abandoned press's input never credits a later click - a touch turned into a scroll (pointercancel), a long press (contextmenu), a press with no click put away by a later click of another pointer, by the next press of its own pointer, by a key that makes no click and by a draw of the card - each later click recorded as it was made, judged by its own beginning",
     "D836 (A), (B): the page hears what the rules need - its frames by requestAnimationFrame, a press that ends without a click (pointercancel, contextmenu), and a press's beginning before its input (pointerdown and keydown heard first)",
     "R19-PAGEMERGE-1: a left-out file's words after Don't code it are true since Bring it back - never \"it will not be coded\"",
-    "R19-PAGEMERGE-2: a left-out file whose bytes stand as a live document again (date_read.copy) draws that document's link, \"Open that document\", in the card's place - never a Bring it back the server refuses 'duplicate' - for a reviewer and a viewer; none to an id that is not one",
+    "R19-PAGEMERGE-2, restated for R20-PAGEMERGE-3: a left-out file whose bytes stand as a live document again (date_read.copy) draws that document's link, \"Open the other document\", in the card's place - its sentence said by the progress message alone - never a Bring it back the server refuses 'duplicate' - for a reviewer and a viewer; none to an id that is not one",
     "R19-PAGEMERGE-4: the translation sentence's room, fixed at the press, is reachable by the keyboard (in the Tab order, so the keys scroll it) and stays a status place a screen reader hears whole",
+    # repair 20 (the lead's D840: a held Space one press, a screen reader known by the mouse's signs alone, the copy's
+    # link kept by the room and said once, the translation room given up)
+    "D840 (A), R20-CARD-1 and R20-REC-1: a held Space is one press - its auto-repeated keydowns begin none, so its keyup is its own press's input and its click is recorded 'keyup' on Code it, Don't code it, Read again and Bring it back; Enter held keeps every keydown a press of its own (each click recorded 'keydown'); nothing is left over - a later quick Space or Enter on the same button keeps its own record",
+    "D840 (B), R20-REC-3: a screen reader's activation after a stale touch press is recorded as one - two fingers that made no click on the button, or a finger resting on it, never take its mousedown's detail nor stop the focus's sign: {event 'click', pointer ''} on Code it, Don't code it, Read again and Bring it back; a real mouse, tap and pen keep their records - after a stale touch press, and after Tab moved the focus with no press",
+    "D840 (C), R20-CARD-2: the live copy's link drawn in Bring it back's place is among the controls the room keeps away from where a control of another kind stood - a stray second tap after the 'changed' redraw never follows it",
+    "D840 (C), R20-PAGEMERGE-3: the copy sentence is said once on the page - the progress message says it; the card draws only its link, whose words stand alone",
+    "D840 (C), R20-PAGEMERGE-4: the translation sentence's room gives up its Tab stop and its fixed height once the status place says something else - a send's words, a refusal that draws nothing anew, the empty box's words; said again, it takes them again",
 )
 
 
