@@ -67,9 +67,11 @@ R7-VIEW-A1, R7-WORDS-2, R7-IDEN-1; it replaced B6d's nearness, D838 (A), whose r
 COPY BY SURFACE (_claim_by_surface), chosen among the FREE copies by the cited words alone: the copy whose surface is the
 cited words exactly (NFC) first; then one reading as them case-folded with only each word's trailing sentence marks off
 (TRAILING_MARKS, loose_surface: a leading mark stays, so a cited '.5' never takes a '5' that word_key makes the same key,
-and '5%' never reads as '5'); several free copies reading as cited are the same words - the first is taken, in the one
-claim order (sections in template order, a table's rows before its section's sentences), and the dictation view tags
-every such copy with every row printing one of them (the review's `same_words`); no free copy at all - release 4.2's first
+and '5%' never reads as '5'); several free copies reading as cited are the same words - the first is taken, a longer
+citation choosing before a shorter one (so a short citation's words said inside a longer one's copies are that one's:
+B6e's own attack), then the one claim order (sections in template order, a table's rows before its section's
+sentences), and the dictation view tags every such copy with every row printing one of them (the review's
+`same_words`); no free copy at all - release 4.2's first
 occurrence, of the copies reading as cited when any does (a word claimed twice, N6); free copies none of which reads as
 cited - nothing, N2's must-act item, its words left on the list: never a guess. Sources said once claim first, the
 set-aside entries last, as release 4.2's do, and nothing measures where a copy stands; a note without a table claims
