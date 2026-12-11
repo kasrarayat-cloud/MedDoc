@@ -7069,6 +7069,51 @@ test('D838 (B), R6-VIEW-1: three rows printing one word - "Rows 1, 2 and 3", in 
     + `${ROWS_MARK('1, 2 and 3', 'six millimeters,')} ${ROW_MARK(3, 'small saphenous')} ${ROW_MARK(4, 'four millimeters.')}</p>`), html);
 });
 
+// D838 (C), GATE-R6-2: the review lane N sends for a draft it cannot read (checks.Evaluation.review(): readable false, the
+// reason, the refusal sentence, open_count 1, can_sign false; compose adds the draft, revision and signed)
+const UNREADABLE_REVIEW = () => ({ readable: false, reason: 'replay', refusal: 'The note could not be written from this dictation. Try again, or discard it.',
+  open_count: 1, can_sign: false, schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 9, revision: 3, signed: false });
+
+test('D838 (C), GATE-R6-2: a draft the server cannot read draws the server\'s own refusal sentence and V1-D-9\'s way out - Try again in its own note type, or Discard - never an empty note\'s "Every word you confirmed is in the note.", a count, a mismatch to reload, or Sign', () => {
+  for (const choose of ['doctor', 'auto']) {
+    const html = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', choose_mode: choose, template: { id: 'gi.colonoscopy', version: 1 },
+      review: UNREADABLE_REVIEW() }, D.page);
+    assert.ok(html.includes('<p class="refusal" role="status">The note could not be written from this dictation. Try again, or discard it.</p>'), html);
+    assert.match(html, /data-action="try-again">Try again</);
+    assert.match(html, /data-action="discard">Discard</);
+    assert.ok(html.includes('id="noteError"'), 'a refused Try again is said on this screen');
+    for (const never of ['Every word you confirmed is in the note.', 'Before you sign', 'count differently', 'data-action="sign"',
+      'Not in the note', 'Questions and gaps', 'note-lines']) assert.ok(!html.includes(never), `${choose}: ${never}`);
+  }
+  const own = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    review: { ...UNREADABLE_REVIEW(), refusal: '' } }, D.page);
+  assert.ok(own.includes(D.REFUSAL_TEXT), 'no sentence from the server: V1-D-9\'s own words');
+  const other = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    review: { ...UNREADABLE_REVIEW(), refusal: 'Made-up <refusal> words.' } }, D.page);
+  assert.ok(other.includes('<p class="refusal" role="status">Made-up &lt;refusal&gt; words.</p>'), 'the server\'s own sentence, escaped');
+});
+
+test('D838 (C), GATE-R6-2: Try again on an unreadable draft asks the server to write it again in its own note type - the server\'s write-again, once', async () => {
+  reset();
+  const screen = liveDocument();
+  doc = screen.doc;
+  respond = (url, init) => ((init.method || 'GET') === 'POST' && url.endsWith('/write-again')
+    ? { status: 200, body: { dictation: DICTATION_ID, job: 5, state: 'writing' } }
+    : url === `/api/dictations/${DICTATION_ID}`
+      ? { status: 200, body: { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, times: {},
+        transcript: { machine: null, doctor: { text: 'w' } }, review: UNREADABLE_REVIEW() } }
+      : { status: 200, body: { dictations: [] } });
+  await D.openDictation(DICTATION_ID);
+  assert.match(screen.main.innerHTML, /data-action="try-again"/);
+  assert.ok(!screen.main.innerHTML.includes('Every word you confirmed is in the note.'));
+  click({ action: 'try-again' });
+  await settle(20);
+  const sent = requests.filter(r => r.method === 'POST' && r.url.endsWith('/write-again'));
+  assert.equal(sent.length, 1);
+  assert.deepEqual(JSON.parse(sent[0].body), { template: 'gi.colonoscopy' });
+  D.endAll('test');
+});
+
 test('D833 (B-5): the Sign box of a note that prints a table says he has checked each table\'s rows against his dictation - one sentence, no new click; a note without a table, or a table that prints no row, as before', () => {
   const review = byEyeReview();
   assert.equal(D.TABLES_CHECKED_TEXT, 'By signing, you confirm you have checked each table\'s rows against your dictation.');

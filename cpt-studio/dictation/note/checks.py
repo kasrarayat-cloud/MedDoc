@@ -72,8 +72,14 @@ offers the sentences printing the nearest printed word before and after it but n
 row for it), else Leave it out alone; his Edit or Delete of a cell and his Delete the row decide the words the row
 printed, as a sentence's do, and no word it did not print. No row is marked, asked about, or said checked or not
 checked; the check before Sign reads the note's fixed lines alone (dictation.note.linecheck: release 4.2's request); no
-labelling read or row-start read is made; a labels record, a check's rows, content answers and row starts, and the
-automatic row check's own acts in an older log, read as nothing. Everything from "The row is one stretch" to "The
+labelling read or row-start read is made; a labels record and a check's rows, content answers and row starts read as
+nothing. And a table draft is read only under the claim rule its acts were made under (the lead's D838 (C), after round
+6's GATE-R6-1 and R6-WORDS-3): validate_op records the rule (TABLE_CLAIM) with every act of his while rows are checked by
+eye, and an act of his recorded under another - none, as every act before B6d (0ead2e3df's anchored rule, B6b's labels,
+B6c's first free copy), or this one read with the parked check on - makes the draft unreadable ('replay'): nothing is
+re-read under a rule it was not acted under, and the page offers the server's sentence with Try again or Discard. The
+dictation loop's own records (a line check's result, current only for the note text it read; a labels record) are no
+act of his. Everything from "The row is one stretch" to "The
 grouping by labels" below is that check, PARKED behind the one gate: unreachable while it is off, kept and tested with
 it on (tests/dictation_table_support.AutomaticRowCheck).
 
@@ -443,6 +449,12 @@ LABELLED, UNLABELLED = 'labelled', 'unlabelled'
 # row-start read and the content question (D811 (3)), the check over each row (BP-10), the labelling read and its
 # grouping (D828) - is PARKED behind it: unreachable while it is False, as it ships, and kept tested with it True
 AUTOMATIC_ROW_CHECK = False
+# The lead's D838 (C), after round 6 (GATE-R6-1, R6-WORDS-3; D837 (2)): the claim rule a table note's acts are made under
+# while its rows are checked by eye - the copy said with its row (_claim_cells). validate_op records it with every act of
+# his (a decision's data through decision_data), and a table draft is read only under the rule its acts were made under:
+# an act of his recorded under another - none, or this one read with the parked check on - makes it unreadable
+# ('replay'). Given a new value whenever what a cell claims changes, so no older act is ever re-read under it
+TABLE_CLAIM = 'by-eye/copy-said-with-its-row/1'
 # The label classes (dictation.note.labels' own words): a segment's, an opener's, words about no row, unsure; and a word
 # no good range labels or two do - each with the uncertain classes (its own question, the rows touching it not checked)
 SEGMENT_CLASS, OPENER_CLASS, NEITHER_CLASS, UNSURE_CLASS = 'segment', 'opener', 'neither', 'unsure'
@@ -1045,6 +1057,18 @@ class Entry:
         return f'{self.key[0]}:{self.key[1]}'
 
 
+def _his_act(act) -> bool:
+    """The lead's D838 (C): whether a replayed act is the doctor's - every decision, and every edit but the dictation
+    loop's own records (a line check's result, a labels record), which validate_op never takes from him."""
+    return act[0] == 'decision' or not (isinstance(act[2], Mapping) and act[2].get('op') in (LINE_CHECK, LABELS))
+
+
+def _claim_of(act):
+    """The lead's D838 (C): the claim rule an act recorded - its op's `claim`, or its data's for a decision - or None."""
+    held = act[2] if act[0] == 'edit' else act[5]
+    return held.get('claim') if isinstance(held, Mapping) else None
+
+
 def _act_order(act):
     if act[0] == 'edit':
         return (act[1], 0, act[1])
@@ -1187,6 +1211,11 @@ class Evaluation:
                         self.draft_anchor[item.id] = frozenset().union(*(
                             sentence.positions for sentence in item.sentences if sentence.column == first))
         acts = list(acts)
+        if any(section['shape'] == TABLE for section in self.template.sections):
+            # the lead's D838 (C): a table draft is read only under the claim rule its acts were made under
+            rule = TABLE_CLAIM if self.by_eye else None
+            if any(_claim_of(act) != rule for act in acts if _his_act(act)):
+                raise Unreadable('replay')
         self.last_edit = max([act[1] for act in acts if act[0] == 'edit'], default=0)
         for act in sorted(acts, key=_act_order):
             if act[0] == 'edit':
@@ -1794,7 +1823,7 @@ class Evaluation:
             section_items = self.sections[section['key']]
             section_items.insert(max((at + 1 for at, item in enumerate(section_items) if item.row), default=0), row)
         elif kind in (KEEP_STRETCH, KEEP_PRINTED) and self.by_eye:
-            pass  # D833 (B): (A)'s Keep the row, or Keep the row as printed, in an older log - no item, nothing to keep
+            pass  # D833 (B): no item by eye, nothing to keep (an older log holding one is unreadable first: D838 (C))
         elif kind == KEEP_STRETCH:  # D805 (e): his Keep the row - its cells' words claimed where they were said
             found = self.find_item(op.get('row'))
             if found is None or not found[2].row:
@@ -4056,7 +4085,29 @@ def _position_span(evaluation, raw):
 
 def validate_op(evaluation: Evaluation, raw) -> tuple:
     """(kind, stored) for one act the doctor sent - ('edit', the NoteEdit op) or ('decision', its fields) - checked on
-    the current state; OpRefused when it may not be made (see the module and V1-D-20 point 4)."""
+    the current state; OpRefused when it may not be made (see the module and V1-D-20 point 4). The lead's D838 (C): on a
+    table note whose rows are checked by eye ``stored`` also records the claim rule the act is made under (TABLE_CLAIM;
+    the page never sends one: an act naming it is refused 'shape'); a note without a table stores exactly what release
+    4.2 stores."""
+    kind, stored = _validated(evaluation, raw)
+    if evaluation.by_eye:
+        stored = dict(stored, claim=TABLE_CLAIM)
+    return kind, stored
+
+
+def decision_data(evaluation: Evaluation, stored) -> dict:
+    """What a NoteDecision stores in `data` for validate_op's decision ``stored``: the last edit's id when it was made
+    (`after_edit`), the sentence its Put it back names, and - the lead's D838 (C) - the claim rule it was made under (a
+    table note checked by eye; a note without a table stores exactly what release 4.2 stores)."""
+    data = {'after_edit': evaluation.last_edit}
+    for key in ('sentence', 'claim'):
+        if key in stored:
+            data[key] = stored[key]
+    return data
+
+
+def _validated(evaluation: Evaluation, raw) -> tuple:
+    """validate_op's checks of one act on the current state, before the claim rule is recorded."""
     if not evaluation.readable:
         raise OpRefused('unreadable')
     if not isinstance(raw, Mapping):

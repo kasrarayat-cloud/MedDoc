@@ -296,21 +296,25 @@ class NoAutomaticRowCheckTests(Fresh):
                 no_row_mark(self, after)
                 self.assertEqual(after.line_check['state'], 'none', 'no fixed line: nothing for a check to read')
 
-    def test_the_automatic_row_checks_own_acts_in_an_older_log_change_nothing(self):
+    def test_the_automatic_row_checks_own_acts_in_an_older_log_read_fail_closed_and_its_labels_as_nothing(self):
+        """The lead's D838 (C) (it supersedes B6c's 'read as nothing' for his acts): an act of his made under another
+        claim rule makes the draft unreadable ('replay'); the loop's own labels record is no act of his."""
         session = tables.TableSession(left_out_answer(), LEFT_OUT_TEXTS)
         plain = self.review_and_composition(session.evaluation())
         row = session.evaluation().table_rows[0]
         older = [{'op': 'keep_printed', 'part': f"left_out:{row['id']}", 'text': row['text'], 'asked': [14],
                   'carried': [], 'marks': []},
                  {'op': 'keep_stretch', 'row': row['id'], 'text': row['text']},
-                 {'op': 'keep_row', 'row': row['id'], 'text': row['text'], 'check': 1},
-                 {'op': 'labels', 'state': 'read', 'kind': '', 'run': '', 'request': '', 'document': ''}]
+                 {'op': 'keep_row', 'row': row['id'], 'text': row['text'], 'check': 1}]
         for op in older:
             with self.subTest(op=op['op']):
                 session.acts = [('edit', 1, op)]
-                after = session.evaluation()
-                self.assertTrue(after.readable, after.reason)
-                self.assertEqual(self.review_and_composition(after), plain)
+                self.assertEqual(session.evaluation().reason, 'replay')
+        session.acts = [('edit', 1, {'op': 'labels', 'state': 'read', 'kind': '', 'run': '', 'request': '',
+                                     'document': ''})]
+        after = session.evaluation()
+        self.assertTrue(after.readable, after.reason)
+        self.assertEqual(self.review_and_composition(after), plain)
 
     def test_the_automatic_row_checks_answers_are_refused(self):
         session = tables.TableSession(left_out_answer(), LEFT_OUT_TEXTS)

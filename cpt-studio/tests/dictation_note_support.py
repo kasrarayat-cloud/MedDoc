@@ -135,9 +135,7 @@ class Session:
             self.acts.append(('edit', self.edits, made))
         else:
             self.decisions += 1
-            data = {'after_edit': current.last_edit}
-            if 'sentence' in made:
-                data['sentence'] = made['sentence']
+            data = checks.decision_data(current, made)  # as the note route stores it (D838 (C): a table note's rule)
             self.acts.append(('decision', self.decisions, made['start'], made['end'], made['choice'], data))
         return self.evaluation()
 

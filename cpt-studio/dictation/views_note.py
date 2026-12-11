@@ -180,9 +180,7 @@ def note_edit(request, dictation_id):
             raise house_api.ApiError(409, refused.message, refusal=refused.code) from None
         now = timezone.now()
         if kind == 'decision':
-            decided = {'after_edit': loaded.evaluation.last_edit}
-            if 'sentence' in stored:
-                decided['sentence'] = stored['sentence']
+            decided = checks.decision_data(loaded.evaluation, stored)  # D838 (C): with its claim rule on a table note
             dm.NoteDecision.objects.create(draft=loaded.draft, start=stored['start'], end=stored['end'],
                                            choice=stored['choice'], data=decided, decided_by=request.user)
         else:

@@ -2233,8 +2233,22 @@ function finishingOf(form) {
     && (page.finishingKeys.has(form.key) || (Boolean(form.dictationId) && page.finishingKeys.has(form.dictationId)));
 }
 
+// D838 (C), GATE-R6-2: a draft the server cannot read (lane N's review: readable false - an old table draft whose acts
+// were made under an earlier claim rule, a template that cannot be loaded) is drawn as the server's own refusal sentence
+// and V1-D-9's way out: Try again (lane N's write-again, in its own note type, which the server allows in review) or
+// Discard - never the note screen's empty list, counts, mismatch or Sign
+function unreadableView(detail) {
+  return '<section class="screen note" aria-labelledby="noteTitle"><h1 id="noteTitle">Review: the note</h1>'
+    + `<p class="refusal" role="status">${escapeHtml(text(detail?.review?.refusal) || REFUSAL_TEXT)}</p>`
+    + `<p class="note">${escapeHtml(AGAIN_TEXT)}</p>`
+    + '<p class="form-error" id="noteError" role="alert" hidden></p>'
+    + '<div class="actions"><button type="button" class="button primary" data-action="try-again">Try again</button>'
+    + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
+}
+
 function noteView(shell, detail, page_) {
   const review = detail?.review || {};
+  if (review.readable === false) return unreadableView(detail);
   const count = openCount(review);
   const check = lineCheckOf(review);
   return `<section class="screen note" aria-labelledby="noteTitle"><div class="screen-head"><h1 id="noteTitle">Review: the note</h1>`
