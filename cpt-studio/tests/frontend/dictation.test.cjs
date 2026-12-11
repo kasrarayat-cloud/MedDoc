@@ -7180,3 +7180,38 @@ test('R5-ACTS-3: the grid\'s Delete held while its row item asks is said held to
   assert.ok(html.includes('data-item="i3">Delete the row</button>'), 'row 1 is not held');
   D.endAll('test');
 });
+
+// lane B's B6f (the lead's D854 (3), R8-VIEW-2 - live since release 4.2): a used-twice item's choices as lane N names them
+// now - each its own id, bound to the sentence its act keeps the words in ('place:<sentence id>') - so each "Keep it in ..."
+// button carries its own choice and sends its own act; an id two choices share (release 4.2's 'place' for every choice)
+// names neither, and the page sends nothing for it rather than the first one's act
+const usedTwiceItem = (first, second, firstLabel, secondLabel) => ({ id: 'n6:20:23', kind: 'used_twice', label: 'Used twice: reflux 2 seconds.',
+  detail: '', decided: '', sentence: '', sentences: [first, second], choices: [
+    { choice: `place:${first}`, label: `Keep it in ${firstLabel}`, text: '', op: { op: 'place', start: 20, end: 23, sentence: first } },
+    { choice: `place:${second}`, label: `Keep it in ${secondLabel}`, text: '', op: { op: 'place', start: 20, end: 23, sentence: second } }] });
+
+test('D854 (3), R8-VIEW-2: each choice of a used-twice item is its own - its button carries its own id and sends its own act, in a note with a table and in one without; an id two choices share sends nothing', async () => {
+  for (const [review, first, second, firstLabel, secondLabel] of [
+    [resolvedTable(TABLE_REVIEW()), 's5', 's8', 'Superficial veins, row 1, Reflux', 'Superficial veins, row 2, Reflux'],
+    [resolved(REVIEW()), 's1', 's2', 'Findings, item 1', 'Findings, item 2']]) {
+    const item = usedTwiceItem(first, second, firstLabel, secondLabel);
+    const html = D.itemView(item, null, '', { open: [] });
+    const buttons = [...html.matchAll(/data-item="n6:20:23" data-choice="([^"]*)"[^>]*>([^<]*)<\/button>/g)].map(match => [match[1], match[2]]);
+    assert.deepEqual(buttons, [[`place:${first}`, `Keep it in ${firstLabel}`], [`place:${second}`, `Keep it in ${secondLabel}`]], html);
+    for (const [choice, sentence] of [[`place:${first}`, first], [`place:${second}`, second]]) {
+      onTheNote(Object.assign(review, { items: [item], open_count: 1, can_sign: false }));
+      respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+      click({ action: 'answer', item: 'n6:20:23', choice });
+      await settle(30);
+      assert.deepEqual(posted().map(body => body.op), [{ op: 'place', start: 20, end: 23, sentence }], `${choice} sends its own act`);
+      D.endAll('test');
+    }
+    const shared = { ...item, choices: item.choices.map(choice => ({ ...choice, choice: 'place' })) };
+    assert.equal(D.itemAct(shared, 'place', ''), null, 'two choices named alike: neither is the one pressed');
+    onTheNote(Object.assign(review, { items: [shared], open_count: 1, can_sign: false }));
+    click({ action: 'answer', item: 'n6:20:23', choice: 'place' });
+    await settle(30);
+    assert.deepEqual(posted(), [], 'nothing sent for an id two choices share');
+    D.endAll('test');
+  }
+});

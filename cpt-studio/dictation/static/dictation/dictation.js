@@ -3732,9 +3732,11 @@ function lineIndexOf(review, predicate) {
 }
 
 // The act a must-act item's choice sends: exactly the server's `op` for it (lane N's review `items`), with the text
-// the doctor typed under the key the choice names (`text`), when it takes one.
+// the doctor typed under the key the choice names (`text`), when it takes one. D854 (R8-VIEW-2): a button names its choice
+// by id alone, so an id two choices share names neither - nothing is sent, never the first one's act
 function itemAct(item, choiceId, typed) {
-  const choice = items(item?.choices).find(entry => entry.choice === choiceId);
+  const named = items(item?.choices).filter(entry => entry.choice === choiceId);
+  const choice = named.length === 1 ? named[0] : null;
   if (!choice || !choice.op || typeof choice.op !== 'object' || Array.isArray(choice.op)) return null;
   const op = { ...choice.op };
   if (typeof choice.text === 'string' && choice.text) op[choice.text] = String(typed ?? '');
