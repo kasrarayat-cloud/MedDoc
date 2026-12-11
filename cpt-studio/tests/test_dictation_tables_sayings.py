@@ -5,7 +5,8 @@ While a table note's rows are checked by eye (D833 (B)):
 (W1) D843's rule (1), the exact tier, is GONE: among a source's free copies the LOOSE surface decides (case-folded,
      each word's trailing sentence marks off, its leading marks and '%' kept) - and a row's sources said equally often
      in one segment are ONE SAYING: they claim together the first saying (their copies of one rank in spoken order)
-     whose copies are all free, so a row never prints words from two different sayings of its words;
+     whose copies are all free - with none such each claims alone, so a row whose sayings are each partly taken can
+     print words of two sayings, the same words (the lead's D859 (L), round 9's R9-WORDS-3);
 (W2) the writer's set-aside entries said more than once choose their copy BEFORE the note's sentences and cells (as a
      set-aside said once already does): so a set-aside never takes a copy a printed cell or sentence holds while
      another copy is free, and a restart's first saying set aside leaves the row its own; and an entry whose words a
