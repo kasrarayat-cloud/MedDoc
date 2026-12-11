@@ -1,11 +1,15 @@
-"""THE COPY SAID WITH ITS ROW (lane B's B6d: the lead's D838 (A), after round 6's R6-WORDS-1, R6-WORDS-2 and R6-VIEW-2).
-While a table note's rows are checked by eye (D833 (B)), each table cell prints the words its sources cite; when a
-source's words are said more than once in the segment it names, the copy it prints is THE COPY SAID WITH ITS ROW: a copy
-whose surface text equals the cited words first (a cited '.5' never takes a '5'), then a free copy, then the one nearest
-its row's other words - a value after its row's name and before another row's or sentence's words, a name before its
-row's values - with every row's single-copy cells placed first and the nearest pairs bound first; then release 4.2's
-first free copy. So no cell takes another row's, leg's or table's copy while its own is free. Sentences keep release
-4.2's claim (a note without a table is byte for byte release 4.2: COMPOSITION_PINS, the differential).
+"""ROUND 6'S CASES UNDER THE COPY BY SURFACE (lane B's B6d built them for its D838 (A), "the copy said with its row";
+lane B's B6e holds them to the lead's D843 (A), which replaced B6d's nearness after round 7). While a table note's rows
+are checked by eye (D833 (B)), each table cell prints the words its sources cite; when a source's words are said more
+than once in the segment it names, it prints the copy by surface (tests/test_dictation_tables_surface.py: among the free
+copies the one reading exactly as cited, then one reading as cited case-folded with only trailing sentence marks off -
+a cited '.5' never takes a '5' - several such copies the same words, the first taken in the one claim order and each
+tagged in the view with every row printing one of them; no free copy, release 4.2's first occurrence of those reading as
+cited, N6; free copies none reading as cited, nothing printed, N2, its words asked). So over every case here: a cell
+prints a copy reading as its citation; the cells citing the same words in a segment print exactly their own copies
+between them - the same words, so only the marks can move - each tagged on every one of them; and no two cells citing
+different words ever exchange copies. A note without a table is byte for byte release 4.2 (COMPOSITION_PINS, the
+differential).
 
 Every input here is a careful writer's answer - each row right - built the way the paid writer answered (D832); a value
 the writer misplaces is the doctor's to see (D833) and is not built here. Made-up words only; nothing is sent anywhere.
@@ -14,7 +18,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import unicodedata
 
+from collections import defaultdict
 from pathlib import Path
 
 from django.conf import settings
@@ -30,9 +36,9 @@ from tests.test_dictation_tables_paid_replay import DOCUMENTS, SPECIALTY, TEMPLA
 
 FACT_KEYS = ('legs', 'extent', 'reflux_position', 'reflux_times', 'diameters', 'clot_notified')
 # what the cells of the paid writer test's 20 real answers printed at 383fa6557 (B6c) - every row in spoken order, so
-# each cell already printed the copy said with its row (round 6's verifier: the 20 ambiguous sources all sit in one
-# table in spoken order); B6d changes none of them. Each value is sha256 of the JSON of [[cell id, its positions]] in
-# the note's order
+# each cell already printed its own copy (round 6's verifier: the 20 ambiguous sources all sit in one table in spoken
+# order); B6d changed none of them, nor does B6e (D843). Each value is sha256 of the JSON of [[cell id, its positions]]
+# in the note's order
 CELLS_AS_383FA6557 = {
     'p01-realistic': '5b71547a320bb4ffa7858e08235bf81d2aff7375a002a00093001a96965d3ffd',
     'p01-short': '9ccd405823c1496dca4ac20ed91ef2da9bdf487c4c2b66ad2aaca586e0bac1e1',
@@ -67,7 +73,7 @@ def sentence(*sources):
 
 def X(column, *specs):
     """A cell of ``column``: each (segment, words[, nth]) one source, nth the 1-based copy - among
-    checks.occurrences() of those words in that segment - the cell must print (the copy said with its row)."""
+    checks.occurrences() of those words in that segment - said for this cell: its own copy."""
     return (column, [tuple(spec) if len(spec) == 3 else (spec[0], spec[1], 1) for spec in specs])
 
 
@@ -394,34 +400,63 @@ class Fresh(SimpleTestCase):
     def rows(self, evaluation, key):
         return [item for item in evaluation.sections[key] if item.row]
 
-    def said_with_its_row(self, evaluation, spec, key, number, column):
-        want = set()
-        for row_spec in [spec['tables'][key][number - 1]]:
-            for each_column, sources in row_spec:
-                if each_column != column:
-                    continue
-                for segment, words, nth in sources:
-                    want.update(checks.occurrences(evaluation.transcript, src(segment, words))[nth - 1])
-        return want
 
 
-class TheCopySaidWithItsRowTests(Fresh):
-    """D838 (A): every cell of every case prints the copy said with its row - never another row's, leg's or table's
-    while its own is free."""
+def read_as(word):
+    """D843 (A) (2), stated by the tests (as tests/test_dictation_tables_surface.read_as): NFC, case-folded, NFC, the
+    trailing sentence marks - full stop, comma, semicolon, colon, question and exclamation marks, ellipsis - off."""
+    return unicodedata.normalize('NFC', unicodedata.normalize('NFC', word).casefold()).rstrip('.,;:?!\u2026')
 
-    def test_each_cell_prints_the_copy_said_with_its_row(self):
+
+# the cases whose writer left one copy of words a row cites uncited - the junction's 'no reflux' (R6-WORDS-2 (b)), the
+# perforator's 'reflux 2 seconds': the same words said once more than they are cited, so the claim order, not where the
+# copy stands, says which copy stays on the list (TheSameWordsLeftUncitedTests)
+UNCITED_COPY = ('r6w2b_rough_omitted_early_value', 'aside_inside_a_row_is_no_border')
+
+
+class TheCopyBySurfaceHoldsOverRoundSixsCasesTests(Fresh):
+    """D843 (A) over every case: each cell prints a copy reading as its citation; cells citing the same words in a
+    segment print exactly their own copies between them, each tagged on every one of them; no two cells citing different
+    words exchange copies; no must-act item opens on these correct answers."""
+
+    def test_each_cell_prints_its_words_and_no_two_cells_citing_different_words_exchange_copies(self):
         for name, spec in CASES.items():
+            if name in UNCITED_COPY or name.startswith('_'):
+                continue
             with self.subTest(case=name):
                 evaluation = self.evaluation(name)
                 self.assertTrue(evaluation.readable, evaluation.reason)
                 self.assertTrue(evaluation.by_eye)
+                shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
+                         for item in section['items'] for sentence_ in item['sentences']}
+                groups = defaultdict(list)  # (segment, the words as read) -> [(cell, its own copy, the copy it prints)]
                 for key in spec['tables']:
                     for number, item in enumerate(self.rows(evaluation, key), 1):
                         for cell in item.sentences:
-                            self.assertEqual(set(cell.positions),
-                                             self.said_with_its_row(evaluation, spec, key, number, cell.column),
-                                             f'{key} row {number} {cell.column}: '
-                                             f'{evaluation.sentence_text(cell)!r}')
+                            specs = [each for column, sources in spec['tables'][key][number - 1] if column == cell.column
+                                     for each in sources]
+                            self.assertEqual(len(specs), len(cell.sources))
+                            for (segment, words, nth), got in zip(specs, cell.sources):
+                                own = checks.occurrences(evaluation.transcript, src(segment, words))[nth - 1]
+                                surface = tuple(read_as(word) for word in words.split())
+                                self.assertIsNotNone(got, f'{key} row {number} {cell.column}: {words!r} printed nothing')
+                                self.assertEqual(tuple(read_as(evaluation.transcript.words[p].text) for p in got),
+                                                 surface, f'{key} row {number} {cell.column} prints another surface')
+                                groups[(segment, surface)].append((cell, own, tuple(got)))
+                for (segment, surface), members in groups.items():
+                    self.assertEqual(sorted(got for _, _, got in members), sorted(own for _, own, _ in members),
+                                     f'the cells citing {surface} print other copies than their own between them')
+                    every = {p for _, own, _ in members for p in own}
+                    reading = {p for run in checks.occurrences(evaluation.transcript, src(segment, ' '.join(surface)))
+                               if tuple(read_as(evaluation.transcript.words[q].text) for q in run) == surface
+                               for p in run}
+                    for cell, _, _ in members:
+                        tagged = set(shown[cell.id]['same_words'])
+                        if len(members) > 1:
+                            self.assertTrue(every <= tagged <= reading, f'{surface}: {sorted(tagged)}')
+                # (N15's 'joined' is the writer's layout - a cell he gave two places, side by side values - not the claim's)
+                self.assertEqual([item['kind'] for item in evaluation.open if item['kind'] in ('used_twice', 'not_found')],
+                                 [])
 
     def test_r6_words_1_the_values_print_in_their_own_tables_and_the_shown_text_says_so(self):
         evaluation = self.evaluation('r6w1_perforator_first_decimal')
@@ -434,20 +469,43 @@ class TheCopySaidWithItsRowTests(Fresh):
         self.assertIn('Reflux: reflux .5 seconds,', evaluation.text)
         self.assertNotIn('Reflux: reflux .5 seconds,; ', evaluation.text.split('Perforator')[0])
 
-    def test_r6_words_2_b_the_junctions_own_copy_is_the_one_asked(self):
-        evaluation = self.evaluation('r6w2b_rough_omitted_early_value')
-        [entry] = evaluation.review()['not_in_note']
-        self.assertEqual((entry['start'], entry['end'], entry['words']), (7, 9, 'no reflux'))
-        self.assertEqual([choice['choice'] for choice in entry['choices']], [checks.LEAVE_OUT])
+
+
+class TheSameWordsLeftUncitedTests(Fresh):
+    """D843 (A) (3) where the writer left one copy of a row's words uncited (R6-WORDS-2 (b): the junction's 'no reflux'):
+    the same words, so the rows citing them take the first free copies in the one claim order - only the marks can move
+    - the one copy left over is asked (a must-act entry), and the view tags every copy with every row printing one."""
+
+    def left_over(self, name, words, rows):
+        evaluation = self.evaluation(name)
+        copies = checks.occurrences(evaluation.transcript, src(rows[0][2], words))
+        cells = [next(cell for cell in self.rows(evaluation, key)[number - 1].sentences if cell.column == 'reflux')
+                 for key, number, _ in rows]
+        self.assertEqual([sorted(cell.positions) for cell in cells], [list(run) for run in copies[:len(cells)]],
+                         'the first free copies, in the one claim order')
+        self.assertEqual([evaluation.sentence_text(cell).rstrip('.,') for cell in cells], [words] * len(cells))
+        [entry] = [each for each in evaluation.review()['not_in_note'] if each['words'].rstrip('.,') == words]
+        self.assertEqual((entry['start'], entry['end'], entry['decided']), (copies[-1][0], copies[-1][-1] + 1, False))
+        shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
+                 for item in section['items'] for sentence_ in item['sentences']}
+        every = sorted(p for run in copies for p in run)
+        self.assertEqual([shown[cell.id]['same_words'] for cell in cells], [every] * len(cells))
+        self.assertEqual([item['kind'] for item in evaluation.open if item['kind'] in ('used_twice', 'not_found')], [])
+
+    def test_r6_words_2_b_the_rows_print_no_reflux_and_one_no_reflux_is_asked(self):
+        self.left_over('r6w2b_rough_omitted_early_value', 'no reflux', [('superficial', 2, 'S1'), ('superficial', 3, 'S1')])
+
+    def test_a_perforators_value_left_uncited_one_copy_of_the_same_words_is_asked(self):
+        self.left_over('aside_inside_a_row_is_no_border', 'reflux 2 seconds', [('superficial', 1, 'S2')])
 
 
 class TheSurfaceComesFirstTests(Fresh):
-    """D838 (A): copies whose surface text equals the cited words come first, so a cited '.5' never takes a '5' - not
-    even when its own copy is taken: then it is used twice (N6, a must-act item), never another value printed. Two of
-    these hold that guarantee under a writer's slip (the doctor's to see beside the table, D833): each cell still prints
-    the value it cites, never one nearness chose for it."""
+    """D843 (A): a copy reading as the cited words, among the free copies, first - so a cited '.5' never takes a '5', not
+    even when its own copy is taken: then it prints nothing (N2, a must-act item) and the '5' is asked. Two of these
+    hold that guarantee under a writer's slip (the doctor's to see beside the table, D833): each cell prints the value it
+    cites or nothing, never another value."""
 
-    def test_a_cited_point_five_whose_exact_copies_are_all_taken_takes_the_first_of_them_never_a_five(self):
+    def test_a_cited_point_five_whose_free_copies_read_as_five_prints_nothing_and_the_five_is_asked(self):
         case('_point_five_after_a_five',
              ('Venous duplex of the right leg for reflux.',
               'Junction reflux 5 seconds, mid thigh reflux .5 seconds, knee reflux .5 seconds,'),
@@ -459,48 +517,48 @@ class TheSurfaceComesFirstTests(Fresh):
         evaluation = self.evaluation('_point_five_after_a_five')
         reflux = [next(cell for cell in item.sentences if cell.column == 'reflux')
                   for item in self.rows(evaluation, 'superficial')]
-        self.assertEqual([sorted(cell.positions) for cell in reflux], [[14, 15, 16], [14, 15, 16], [18, 19, 20]])
-        self.assertEqual([evaluation.sentence_text(cell) for cell in reflux], ['reflux .5 seconds,'] * 3)
-        self.assertIn('used_twice', [item['kind'] for item in evaluation.open])
+        self.assertEqual([sorted(cell.positions) for cell in reflux], [[14, 15, 16], [18, 19, 20], []])
+        self.assertEqual([evaluation.sentence_text(cell) for cell in reflux], ['reflux .5 seconds,'] * 2 + [''])
+        self.assertEqual([(item['kind'], item.get('sentence')) for item in evaluation.open
+                          if item['kind'] in ('used_twice', 'not_found')], [('not_found', reflux[2].id)])
         self.assertEqual([(entry['start'], entry['end'], entry['words']) for entry in evaluation.review()['not_in_note']],
                          [(9, 12, 'reflux 5 seconds,')])
 
-    def test_a_cell_whose_citation_one_copy_reads_exactly_is_placed_before_any_nearness(self):
-        case('_exact_before_nearness',
+    def test_a_cell_whose_citation_one_copy_reads_exactly_takes_it_by_the_surface_alone(self):
+        case('_exact_by_surface',
              ('Left leg study.', 'Mid calf perforator reflux .5 seconds, small saphenous vein reflux 5 seconds.'),
              STUDY,
              {'superficial': [[X('vein', ('S2', 'small saphenous vein')), X('reflux', ('S2', 'reflux .5 seconds,', 1))]],
               'perforators': [[X('perforator', ('S2', 'Mid calf perforator')), X('reflux', ('S2', 'reflux 5 seconds', 2))]]})
-        self.addCleanup(CASES.pop, '_exact_before_nearness')
-        evaluation = self.evaluation('_exact_before_nearness')
+        self.addCleanup(CASES.pop, '_exact_by_surface')
+        evaluation = self.evaluation('_exact_by_surface')
         superficial = next(cell for cell in self.rows(evaluation, 'superficial')[0].sentences if cell.column == 'reflux')
         perforator = next(cell for cell in self.rows(evaluation, 'perforators')[0].sentences if cell.column == 'reflux')
         self.assertEqual((evaluation.sentence_text(superficial), evaluation.sentence_text(perforator)),
                          ('reflux .5 seconds,', 'reflux 5 seconds.'), 'each prints the value it cites')
         self.assertNotIn('used_twice', [item['kind'] for item in evaluation.open])
 
-    def test_a_cited_point_five_whose_copy_another_cell_prints_is_used_twice_never_a_five(self):
+    def test_a_cited_point_five_whose_copy_another_cell_prints_is_never_a_five(self):
         spec = CASES['r6w1_perforator_first_decimal']
         both = json.loads(json.dumps(spec))
         both['tables']['superficial'][1][2] = ('reflux', [('S3', 'reflux .5 seconds,', 1)])
         CASES['_both_cite_point_five'] = both
         self.addCleanup(CASES.pop, '_both_cite_point_five')
         evaluation = self.evaluation('_both_cite_point_five')
-        reflux = [cell for item in (self.rows(evaluation, 'superficial')[1], self.rows(evaluation, 'perforators')[0])
-                  for cell in item.sentences if cell.column == 'reflux']
-        self.assertEqual([evaluation.sentence_text(cell) for cell in reflux], ['reflux .5 seconds,'] * 2)
-        self.assertEqual([sorted(cell.positions) for cell in reflux], [[24, 25, 26]] * 2)
-        self.assertIn('used_twice', [item['kind'] for item in evaluation.open])
+        vein, perforator = (cell for item in (self.rows(evaluation, 'superficial')[1], self.rows(evaluation, 'perforators')[0])
+                            for cell in item.sentences if cell.column == 'reflux')
+        self.assertEqual((evaluation.sentence_text(vein), sorted(vein.positions)), ('reflux .5 seconds,', [24, 25, 26]))
+        self.assertEqual((evaluation.sentence_text(perforator), sorted(perforator.positions)), ('', []))
+        self.assertEqual([(item['kind'], item.get('sentence')) for item in evaluation.open
+                          if item['kind'] in ('used_twice', 'not_found')], [('not_found', perforator.id)])
         five = evaluation.review()['not_in_note']
         self.assertEqual([(entry['start'], entry['end'], entry['words']) for entry in five],
                          [(32, 35, 'reflux 5 seconds.')], "the unprinted '5' is asked, never printed for '.5'")
 
-
-    def test_two_bare_citations_whose_surface_one_copy_has_both_take_it_and_the_other_copy_is_asked(self):
-        """The surface tier is the cited text's: when the writer cites 'reflux two seconds' for both rows and only the
-        first copy reads so ('seconds.' ends the second), both cells print the first copy - used twice, a must-act
-        item naming both rows - and the second copy is on the list, asked: nothing printed that was not cited, and
-        nothing hidden."""
+    def test_two_bare_citations_whose_one_copy_reads_exactly_are_the_same_words_each_takes_a_copy(self):
+        """R7-WORDS-2's class: the writer cites 'reflux two seconds' for both rows and only the first copy reads so
+        exactly ('seconds.' ends the second) - the same words, so each row takes a free copy of them: no 'used twice',
+        nothing asked, and both copies tagged with both rows."""
         case('_bare_equals_one_copy',
              ('Venous duplex of the right leg for reflux.',
               'Great saphenous vein at the junction six millimeters reflux two seconds mid thigh six millimeters reflux '
@@ -514,31 +572,35 @@ class TheSurfaceComesFirstTests(Fresh):
         evaluation = self.evaluation('_bare_equals_one_copy')
         reflux = [next(cell for cell in item.sentences if cell.column == 'reflux')
                   for item in self.rows(evaluation, 'superficial')]
-        self.assertEqual([sorted(cell.positions) for cell in reflux], [[16, 17, 18]] * 2)
-        self.assertEqual([item['kind'] for item in evaluation.open if item['kind'] == 'used_twice'], ['used_twice'])
-        self.assertEqual([(entry['start'], entry['end'], entry['words']) for entry in evaluation.review()['not_in_note']],
-                         [(23, 26, 'reflux two seconds.')])
+        self.assertEqual([sorted(cell.positions) for cell in reflux], [[16, 17, 18], [23, 24, 25]])
+        self.assertEqual([item['kind'] for item in evaluation.open if item['kind'] in ('used_twice', 'not_found')], [])
+        self.assertEqual(evaluation.review()['not_in_note'], [])
+        shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
+                 for item in section['items'] for sentence_ in item['sentences']}
+        self.assertEqual([shown[cell.id]['same_words'] for cell in reflux], [[16, 17, 18, 23, 24, 25]] * 2)
 
 
-class TheSentencesKeepTheirClaimTests(Fresh):
-    """D838 (A): sentences keep release 4.2's claim - a sentence's source with several copies takes its first free copy
-    in the one claim order, before any cell chooses among its copies; a cell never takes a sentence's word."""
+class TheSentencesClaimInTheOneOrderTests(Fresh):
+    """D843 (A): a table note's sentences claim by surface too, in the one claim order (sections in template order, a
+    table's rows before its section's own sentences): where a row and a sentence cite the same words, the row takes the
+    first free copy and the sentence the next - the same words - and the row is tagged on both."""
 
-    def test_a_sentence_takes_its_first_free_copy_and_the_cell_the_one_left(self):
-        # both copies read exactly as cited, so no surface decides: only the order does - and the cell's nearness alone
-        # would take the first copy, right after its row's diameter
+    def test_the_row_takes_the_first_free_copy_and_the_sentence_the_next(self):
         case('_sentence_and_cell',
              ('Venous duplex of the right leg for reflux.', 'Junction 6 millimeters reflux 2 seconds, reflux 2 seconds, noted.'),
              {'study': [[sentence(src('S1'))]], 'superficial': [[sentence(src('S2', 'reflux 2 seconds,'))]]},
              {'superficial': [[X('vein', ('S2', 'Junction')), X('diameter', ('S2', '6 millimeters')),
-                               X('reflux', ('S2', 'reflux 2 seconds,', 2))]]})
+                               X('reflux', ('S2', 'reflux 2 seconds,', 1))]]})
         self.addCleanup(CASES.pop, '_sentence_and_cell')
         evaluation = self.evaluation('_sentence_and_cell')
         [own] = [item.sentences[0] for item in evaluation.sections['superficial'] if not item.row]
-        self.assertEqual(sorted(own.positions), [11, 12, 13], "release 4.2's first free copy")
+        self.assertEqual(sorted(own.positions), [14, 15, 16])
         [row] = self.rows(evaluation, 'superficial')
         reflux = next(cell for cell in row.sentences if cell.column == 'reflux')
-        self.assertEqual(sorted(reflux.positions), [14, 15, 16])
+        self.assertEqual(sorted(reflux.positions), [11, 12, 13])
+        shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
+                 for item in section['items'] for sentence_ in item['sentences']}
+        self.assertEqual(shown[reflux.id]['same_words'], [11, 12, 13, 14, 15, 16])
 
 
 class TheCopySaidWithItsRowIsSignedTests(TableSignPathTests):
@@ -596,8 +658,9 @@ class TheCopySaidWithItsRowIsSignedTests(TableSignPathTests):
 
 
 class ThePaidAnswersDoNotChangeTests(Fresh):
-    """D838 (A) on the paid writer test's 20 real answers: no change - every cell prints what it printed at 383fa6557
-    (each row there in spoken order, so each cell already printed the copy said with its row)."""
+    """D838 (A), then D843 (A), on the paid writer test's 20 real answers: no change - every cell prints what it printed
+    at 383fa6557 and at c2cc564f3 (each row there in spoken order and each value cited as said or bare, so the first free
+    copy reading as cited is each cell's own)."""
 
     def test_every_cell_of_the_20_paid_answers_prints_as_at_383fa6557(self):
         for document in DOCUMENTS:
