@@ -3491,7 +3491,8 @@ class Evaluation:
         choices}; each choice {choice, label, op} - `op` exactly the act POST /api/dictations/<id>/note carries for it
         (validate_op's shape), and `text` the key of `op` a box the doctor types into fills. A mark of a sentence names
         it (`sentence`): its Edit and Delete on the sentence's line resolve it too. Fixed words; the only note text in
-        a label is a dictated word's own, quoted where it is used twice."""
+        a label is a dictated word's own, quoted where it is used twice - and, in a used-twice choice that would read
+        like another, the words its sentence prints (the lead's D859 (B))."""
         items = []
         slots = {slot['slot']: slot for slot in self.slots}
 
