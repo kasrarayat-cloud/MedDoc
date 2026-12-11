@@ -1272,6 +1272,23 @@ test("words set aside and also printed are their own entry, kept where they prin
   assert.match(D.notInNoteView(review), /data-entry="13:14" data-choice="put_back">Keep it in the note</);
 });
 
+test("a used entry's card says its words print in the note now and that Leave it out takes them out (D859 (N3))", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const html = D.notInNoteView(review);
+  const card = html.slice(html.indexOf('id="entry-13:14"'));
+  const line = '<p class="entry-used">These words print in the note now: Leave it out takes them out of it.</p>';
+  assert.equal(D.USED_ENTRY_TEXT, 'These words print in the note now: Leave it out takes them out of it.');
+  assert.ok(card.includes(line), 'the used entry says it');
+  assert.ok(!card.includes('Kept:'), 'and names no copy as kept');
+  assert.ok(!html.slice(0, html.indexOf('id="entry-13:14"')).includes(line), 'a listed entry does not');
+  review.used_and_set_aside[0] = { ...review.used_and_set_aside[0], decided: true, decision: 'leave_out', choices: [] };
+  assert.ok(!D.notInNoteView(review).includes(line), 'once decided it is not said');
+});
+
 test("an entry plays from the confirmed words' times, which lane A's detail gives in lane N's positions", () => {
   const words = [];
   for (let i = 0; i < 40; i++) words.push({ text: `w${i}`, segment: 'S1', start_ms: i * 100, end_ms: i * 100 + 80 });

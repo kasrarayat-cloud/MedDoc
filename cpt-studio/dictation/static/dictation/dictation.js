@@ -172,6 +172,10 @@ const REASON_LABELS = {
 // The lead's B4 brief (repair 3's left item, after D800 (1) removed Keep this one): a self-correction's or a
 // repetition's entry says, in fixed words, how to keep the first version
 const FIRST_VERSION_TEXT = 'To keep the first version instead, edit that value.';
+// the lead's D859 (N3), lane B's B6g: an entry whose words a sentence or a cell prints (the review's used_and_set_aside)
+// is drawn with the others under 'Not in the note' - its card says, in fixed words, that they print now and what its
+// Leave it out does
+const USED_ENTRY_TEXT = 'These words print in the note now: Leave it out takes them out of it.';
 // The lead's D811 (2): words inside a table row's part (or before a table's first row) are that row's item's - one item,
 // no one-by-one answer: their entry (the review's `within`, the item's id) says so; the item shows the part beside the
 // row it prints, and is marked only when the server marks it (D811 (3): the reads only add marks)
@@ -1698,6 +1702,8 @@ function reviewEntries(review) {
         // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them - shown as words,
         // naming no place (D800 (1): the link may have chosen another copy of the same words)
         kept, kept_words: text(entry.kept_as_words),
+        // D859 (N3): words a sentence or a cell prints now (the server's used_positions)
+        used: (Array.isArray(entry.used_positions) ? entry.used_positions : []).some(Number.isSafeInteger),
         within: text(entry.within),  // D811 (2): the row item that answers it, by the server's positions ('' none)
       };
     });
@@ -1788,10 +1794,12 @@ function entryView(entry) {
   // B4: an undecided self-correction or repetition says how to keep the first version - his Edit of that value
   const first = (entry.reason === 'self_correction' || entry.reason === 'repetition') && !entry.by_edit && !decided
     ? `<p class="entry-first">${escapeHtml(FIRST_VERSION_TEXT)}</p>` : '';
+  // D859 (N3): a used entry's card says its words print now and what its Leave it out does
+  const used = entry.used && !entry.by_edit && !decided ? `<p class="entry-used">${escapeHtml(USED_ENTRY_TEXT)}</p>` : '';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
     + `<p class="entry-line">${escapeHtml(text(entry.before))}${text(entry.before) ? ' ' : ''}<s class="set-aside">${escapeHtml(text(entry.words))}</s>`
     + `${text(entry.after) ? ' ' : ''}${escapeHtml(text(entry.after))}</p>`
-    + kept + first + (inItem ? `<p class="entry-in-item">${escapeHtml(text(entry.within).startsWith('left_out:before:')
+    + kept + first + used + (inItem ? `<p class="entry-in-item">${escapeHtml(text(entry.within).startsWith('left_out:before:')
       ? BEFORE_ITEM_TEXT : IN_ITEM_TEXT)}</p>` : '')
     + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span> ${state} `
     + `<button type="button" class="link" data-action="play-entry" data-entry="${escapeHtml(entry.id)}">Play</button></p>`
@@ -4378,6 +4386,8 @@ if (typeof module === 'object' && module.exports) {
     ROW_EMPTY_TEXT, tableSections, addRowView,
     // B4: a correction's first version, the row an entry sits in (D805 (d)), the note's acts busy while one is out
     FIRST_VERSION_TEXT, noteBusy,
+    // D859 (N3) (lane B's B6g): a used entry's card says its words print now and what its Leave it out does
+    USED_ENTRY_TEXT,
     // D811 (2): the row item - its part beside the row it prints; an entry it answers
     IN_ITEM_TEXT, PART_ROW_TEXT, partView,
     // D818 (lane B's B6): a read not made said where he signs; the row's other Deletes held while its item asks words
