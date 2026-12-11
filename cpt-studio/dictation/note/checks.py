@@ -235,6 +235,7 @@ more.
 """
 import bisect
 import hashlib
+import heapq
 import json
 import re
 import unicodedata
@@ -1399,21 +1400,37 @@ class Evaluation:
                 take(number, candidates[0])
             else:
                 pending[number] = candidates
-        while pending:
-            best = None
-            for number, candidates in pending.items():
-                sentence_id = order[number][1].id
-                row = row_of[sentence_id]
-                for run in candidates:
-                    if any(claims.get(p) for p in run):
-                        continue
-                    rank = _said_with(row, first_of[sentence_id], run, owners, placed[row], size) + (number, run[0])
-                    if best is None or rank < best[0]:
-                        best = (rank, number, run)
-            if best is None:
-                break
-            take(best[1], best[2])
-            del pending[best[1]]
+
+        def rank(number, run):
+            sentence_id = order[number][1].id
+            row = row_of[sentence_id]
+            return _said_with(row, first_of[sentence_id], run, owners, placed[row], size) + (number, run[0])
+
+        def push(number):
+            for run in pending[number]:
+                if not any(claims.get(p) for p in run):
+                    heapq.heappush(heap, (rank(number, run), number, run))
+
+        # the nearest pair first, through a heap: a claim only worsens another row's pairs (its word becomes a border
+        # between them and their row) and can only better its own row's, which are ranked again at once; an entry
+        # whose rank has worsened is ranked again when it reaches the top - so each step binds the pair a scan of every
+        # pending pair would bind, ties to the claim order and the earliest copy as there
+        heap = []
+        for number in pending:
+            push(number)
+        while heap:
+            stored, number, run = heapq.heappop(heap)
+            if number not in pending or any(claims.get(p) for p in run):
+                continue
+            now = rank(number, run)
+            if now != stored:
+                heapq.heappush(heap, (now, number, run))
+                continue
+            take(number, run)
+            row = row_of[order[number][1].id]
+            del pending[number]
+            for other in [other for other in pending if row_of[order[other][1].id] == row]:
+                push(other)
         for number, candidates in pending.items():
             take(number, candidates[0])  # no free candidate left: release 4.2's first occurrence, a word claimed twice
 

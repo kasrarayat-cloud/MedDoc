@@ -324,6 +324,34 @@ case('aside_inside_a_row_is_no_border',
      set_aside=[{'segment': 'S2', 'words': 'um', 'why': 'filler', 'kept_as': []}])
 
 
+# a rough bilateral run, names said in both legs, the writer's rows listed by name (rows of one name together): each
+# row's cells take the copies said with it as its other cells are bound (B6d's own attack, seed 0 case 124)
+BOTH_LEGS_ROUGH = ('right leg proximal thigh 4 millimeters no reflux distal thigh 4 millimeters reflux 2 seconds knee 5 '
+                   'millimeters reflux 2.4 seconds mid calf perforator six millimeters reflux 2 seconds anterior accessory '
+                   'vein 5.0 millimeters no reflux left leg mid thigh six millimeters reflux 1 seconds proximal thigh 6 '
+                   'millimeters reflux 1 seconds anterior accessory vein 5.0 millimeters reflux 2.4 seconds distal thigh '
+                   'six millimeters reflux 2 seconds',)
+case('names_said_in_both_legs_rows_listed_by_name', BOTH_LEGS_ROUGH, {},
+     {'superficial': [[X('vein', ('S1', 'anterior accessory vein', 1)), X('diameter', ('S1', '5.0 millimeters', 1)),
+                       X('reflux', ('S1', 'no reflux', 2))],
+                      [X('vein', ('S1', 'anterior accessory vein', 2)), X('diameter', ('S1', '5.0 millimeters', 2)),
+                       X('reflux', ('S1', 'reflux 2.4 seconds', 2))],
+                      [X('vein', ('S1', 'distal thigh', 1)), X('diameter', ('S1', '4 millimeters', 2)),
+                       X('reflux', ('S1', 'reflux 2 seconds', 1))],
+                      [X('vein', ('S1', 'distal thigh', 2)), X('diameter', ('S1', 'six millimeters', 3)),
+                       X('reflux', ('S1', 'reflux 2 seconds', 3))],
+                      [X('vein', ('S1', 'knee')), X('diameter', ('S1', '5 millimeters')),
+                       X('reflux', ('S1', 'reflux 2.4 seconds', 1))],
+                      [X('vein', ('S1', 'mid thigh')), X('diameter', ('S1', 'six millimeters', 2)),
+                       X('reflux', ('S1', 'reflux 1 seconds', 1))],
+                      [X('vein', ('S1', 'proximal thigh', 1)), X('diameter', ('S1', '4 millimeters', 1)),
+                       X('reflux', ('S1', 'no reflux', 1))],
+                      [X('vein', ('S1', 'proximal thigh', 2)), X('diameter', ('S1', '6 millimeters')),
+                       X('reflux', ('S1', 'reflux 1 seconds', 2))]],
+      'perforators': [[X('perforator', ('S1', 'mid calf perforator')), X('diameter', ('S1', 'six millimeters', 1)),
+                       X('reflux', ('S1', 'reflux 2 seconds', 2))]]})
+
+
 def fact(key):
     return {'fact': key, 'item': 0, 'status': 'not_dictated', 'sources': [], 'missing': 'Not said.'}
 
