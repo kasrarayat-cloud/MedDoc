@@ -523,6 +523,12 @@ class TheSurfaceComesFirstTests(Fresh):
                           if item['kind'] in ('used_twice', 'not_found')], [('not_found', reflux[2].id)])
         self.assertEqual([(entry['start'], entry['end'], entry['words']) for entry in evaluation.review()['not_in_note']],
                          [(9, 12, 'reflux 5 seconds,')])
+        # the junction's and mid thigh's '.5' are the same words, so each is tagged on both copies; the knee prints none
+        # of them, so its row is tagged on none (D843 (A) (3): a row printing one of them)
+        shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
+                 for item in section['items'] for sentence_ in item['sentences']}
+        self.assertEqual([shown[cell.id]['same_words'] for cell in reflux],
+                         [[14, 15, 16, 18, 19, 20], [14, 15, 16, 18, 19, 20], []])
 
     def test_a_cell_whose_citation_one_copy_reads_exactly_takes_it_by_the_surface_alone(self):
         case('_exact_by_surface',
