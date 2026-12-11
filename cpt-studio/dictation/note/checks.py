@@ -1934,9 +1934,11 @@ class Evaluation:
         self.printed = printed = self.printed_map()
         self.taken = set().union(*self.removed.values())
         owner = {}
-        # D828 (3): with labels, the latest act that took a word out rules it - decided only when that act decided it
-        # (_edit_decides), else asked again (REASKED); before B6b's labels, the first act, deciding every word
-        for edit_id in sorted(self.removed, reverse=self.label_mode is not None):
+        # the LATEST act that took a word out owns it - release 4.2's owner (an ascending loop that overwrites), restored
+        # for every note the labels do not govern by the lead's D838 (D) after round 6's IDEN-R6-1 (B6b's loop gave the
+        # first): deciding it; D828 (3), with labels, decided only when that act decided it (_edit_decides), else asked
+        # again (REASKED)
+        for edit_id in sorted(self.removed, reverse=True):
             for position in self.removed[edit_id]:
                 if position not in printed and position not in owner:
                     decided = self.label_mode is None or position in self.edit_decides.get(edit_id, ())
