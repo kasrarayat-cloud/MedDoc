@@ -122,6 +122,19 @@ TWO_ASIDES = {
         set_aside=[stutter('distal thigh 4.5 millimeters', 'distal thigh 4.5 millimeters'),
                    stutter('4.5 millimeters', '4.5 millimeters')]),
 }
+# A RETURN NAMING TWO ROWS AND A THIRD BY A PART OF ITS NAME (round 7's generator, case 567): 'the thigh' is no saying of
+# the proximal thigh's name, so the words after the mid calf are not the proximal thigh's in any order - no side is
+# read from them, and each row named again prints its own reflux
+RETURNS = {
+    'partial_name_after_the_named_rows': spec(
+        (STUDY_TEXT, 'mid thigh 6 millimeters.', 'mid calf 5.2 millimeters.', 'proximal thigh 3.8 millimeters.',
+         'Going back to the mid thigh, .5 seconds, and the mid calf, .5 seconds, and the thigh, .8 seconds.'),
+        {'superficial': [
+            [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '6 millimeters')), X('reflux', ('S5', '.5 seconds', 1))],
+            [X('vein', ('S3', 'mid calf')), X('diameter', ('S3', '5.2 millimeters')), X('reflux', ('S5', '.5 seconds', 2))],
+            [X('vein', ('S4', 'proximal thigh')), X('diameter', ('S4', '3.8 millimeters')),
+             X('reflux', ('S5', '.8 seconds'))]]}),
+}
 # R11-IDEN-1 (refute-r11/identity/probe/w2_case.py): the LATER row stutters, the writer sets aside the stutter's FIRST
 # copy by its exact surface (the only copy said without its comma) and cites each row's value bare
 IDEN_SECTIONS = {'study': [[sentence(src('S1'))]], 'deep': [[sentence(src('S3'))]]}
@@ -241,7 +254,7 @@ ONE_ASIDE_TWO_ROWS = spec((STUDY_TEXT, 'Mid thigh, below knee: 5 millimeters, 6 
 
 class OwnStretch(Sayings):
     def all_cases(self):
-        return {**TWO_STUTTERS, **GOING_BACK, **IDEN, **VALUE_FIRST, **RESTART_OWN_SURFACE, **TWO_ASIDES}
+        return {**TWO_STUTTERS, **GOING_BACK, **IDEN, **VALUE_FIRST, **RESTART_OWN_SURFACE, **TWO_ASIDES, **RETURNS}
 
     def cell(self, evaluation, key, number, column):
         item = self.rows(evaluation, key)[number - 1]

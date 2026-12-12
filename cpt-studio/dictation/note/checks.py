@@ -1583,7 +1583,8 @@ class Evaluation:
         AFTER the row names ('mid thigh 5 millimeters') or BEFORE them ('5 millimeters at the mid thigh'): the side its
         values said once lie on - in its table, then in every table (the perforators' diameter is said as the veins'
         is) - else the side more of its cells find a copy of their words on, likewise, else the whole dictation's, else
-        after. (4) A cell source said more than once in its segment may print only a copy reading as cited inside its
+        after - only a part a saying of the row's name makes its own votes. (4) A cell source said more than once in its
+        segment may print only a copy reading as cited inside its
         row's own part on its column's side - the part after (or before) a saying of its row's name, so a row named
         again later owns that later part too - first in the part where its name was surely said (beside a value of the
         row said once: its cells print one saying), the copy nearest its name first; a first-column cell, only a saying of
@@ -1745,7 +1746,15 @@ class Evaluation:
                                or {row for row in alike if not evidenced[row]} or alike)
         # (3) each column's side: its values said after the row names, or before them - by its values said once, in
         # its table, then in every table; then by the copies its cells find on either side, likewise; then by the whole
-        # dictation's; else after
+        # dictation's; else after. Only a part a saying of the row's name makes its own votes: words of a segment its
+        # row is not named in ('the thigh' for the proximal thigh, said after the mid calf) tell no side
+        def by_name(run, row, side):
+            at = inside(run)
+            if at is None or at < 0:
+                return False
+            name = cuts[at] if side == 'after' else cuts[at + 1] if at + 1 < len(cuts) else None
+            return (name is not None and words[name].segment == words[cuts[at]].segment
+                    and row in rows_at.get(name, ()))
         tallies, columns, every = {}, defaultdict(lambda: [0, 0, 0, 0]), [0, 0, 0, 0]
         for row, info in rows.items():
             for column, numbers in info['values'].items():
@@ -1753,12 +1762,12 @@ class Evaluation:
                 for number in numbers:
                     found = found_all[number]
                     if len(found) == 1:
-                        tally[0] += after(found[0], row)
-                        tally[1] += before(found[0], row) and not after(found[0], row)
+                        tally[0] += by_name(found[0], row, 'after')
+                        tally[1] += by_name(found[0], row, 'before') and not by_name(found[0], row, 'after')
                     elif found:  # a copy a sentence said once already prints (a restatement) is no row's: no vote
                         mine = [run for run in readers[number] if not any('s' in claims.get(at, ()) for at in run)]
-                        tally[2] += any(after(run, row) for run in mine)
-                        tally[3] += any(before(run, row) for run in mine)
+                        tally[2] += any(by_name(run, row, 'after') for run in mine)
+                        tally[3] += any(by_name(run, row, 'before') for run in mine)
         for (_, column), tally in tallies.items():
             columns[column] = [total + each for total, each in zip(columns[column], tally)]
             every = [total + each for total, each in zip(every, tally)]
