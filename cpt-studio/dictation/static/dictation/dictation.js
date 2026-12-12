@@ -1791,9 +1791,10 @@ function entryView(entry) {
   const kept = pair ? `<p class="entry-kept"><span class="entry-copy">Kept: “${escapeHtml(text(entry.kept_words))}”</span> `
     + `<button type="button" class="link" data-action="play-kept" data-entry="${escapeHtml(entry.id)}">Play</button> `
     + `<span class="entry-copy">Set aside: “${escapeHtml(text(entry.words))}”</span></p>` : '';
-  // B4: an undecided self-correction or repetition says how to keep the first version - his Edit of that value
+  // B4: an undecided self-correction or repetition says how to keep the first version - his Edit of that value; D862 (L),
+  // R10-VIEW-4: never a used entry's, whose words print (Keep it in the note keeps them)
   const first = (entry.reason === 'self_correction' || entry.reason === 'repetition') && !entry.by_edit && !decided
-    ? `<p class="entry-first">${escapeHtml(FIRST_VERSION_TEXT)}</p>` : '';
+    && !entry.used ? `<p class="entry-first">${escapeHtml(FIRST_VERSION_TEXT)}</p>` : '';
   // D859 (N3): a used entry's card says its words print now and what its Leave it out does
   const used = entry.used && !entry.by_edit && !decided ? `<p class="entry-used">${escapeHtml(USED_ENTRY_TEXT)}</p>` : '';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
@@ -2189,8 +2190,9 @@ function askView(page_) {
 
 function beforeSignView(review, count) {
   const open = [];
-  // ACTS-R4-4 (D818 (F)): words a row item answers are listed once, as that item - as openCount counts them
-  for (const entry of reviewEntries(review)) if (!entry.by_edit && !entry.within && undecided(entry.decided)) open.push(`Not in the note: “${text(entry.words)}”`);
+  // ACTS-R4-4 (D818 (F)): words a row item answers are listed once, as that item - as openCount counts them; D862 (L),
+  // R10-VIEW-3: a used entry's words print, and are listed so
+  for (const entry of reviewEntries(review)) if (!entry.by_edit && !entry.within && undecided(entry.decided)) open.push(`${entry.used ? 'In the note and set aside' : 'Not in the note'}: “${text(entry.words)}”`);
   for (const item of items(review?.items)) if (undecided(item.decided)) open.push(text(item.label));
   if (reviewFit(review)) open.push('The note type does not fit this dictation');
   return '<section class="before-sign" aria-labelledby="beforeSignTitle">'

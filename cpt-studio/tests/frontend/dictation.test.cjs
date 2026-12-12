@@ -1289,6 +1289,36 @@ test("a used entry's card says its words print in the note now and that Leave it
   assert.ok(!D.notInNoteView(review).includes(line), 'once decided it is not said');
 });
 
+test("R10-VIEW-4 (D862 (L)): a used repetition's card never says to edit a value to keep the first version - its words print, and Keep it in the note keeps them", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const html = D.notInNoteView(review);
+  const first = `<p class="entry-first">${D.FIRST_VERSION_TEXT}</p>`;
+  assert.ok(!html.slice(html.indexOf('id="entry-13:14"')).includes(first), 'the used card does not');
+  assert.ok(html.slice(html.indexOf('id="entry-20:21"'), html.indexOf('id="entry-30:33"')).includes(first),
+    'a listed repetition still does');
+});
+
+test("R10-VIEW-3 (D862 (L)): before Sign, a used entry's words are listed as in the note and set aside - never as not in the note", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const html = D.beforeSignView(review, D.openCount(review));
+  assert.ok(html.includes('<li>In the note and set aside: “perforation.”</li>'), html);
+  assert.ok(!html.includes('Not in the note: “perforation.”'), html);
+  assert.ok(html.includes('<li>Not in the note: “'), 'a listed entry is still listed as not in the note');
+});
+
+test("R10-VIEW-1 (D862 (B)): an item's choice buttons wrap their label inside the screen, so no label is cut at its end", () => {
+  const css = fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8');
+  assert.match(css, /\.choices \.button\{white-space:normal;max-width:100%;text-align:left;padding:8px 16px\}/);
+});
+
 test("an entry plays from the confirmed words' times, which lane A's detail gives in lane N's positions", () => {
   const words = [];
   for (let i = 0; i < 40; i++) words.push({ text: `w${i}`, segment: 'S1', start_ms: i * 100, end_ms: i * 100 + 80 });
