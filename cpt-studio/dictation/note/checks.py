@@ -245,10 +245,13 @@ of its own words: an edit, a delete or a keep-as-own of a held sentence is refus
 A self-correction's or a repetition's entry none of whose words a sentence prints, with a valid link, offers Keep both
 (Put it back, into release 4.2's places) and Keep the printed one (Leave it out, which then takes nothing printed out),
 and shows the kept words as words. An entry whose words a sentence prints - in any note - offers Keep it in the note and
-Leave it out (USED_LABELS), its Leave it out naming the one sentence or cell it takes those printed words out of ('Leave
-it out of Findings, item 1'), and - printed in more than one place - a Leave it out of each place instead (LEAVE_OUT_OF,
-each its own id, never a plain Leave it out: AN ANSWER TOUCHES ONLY WHAT ITS CARD NAMES, the lead's D879 (I2), lane B's
-B6i, after round 11's R11-WORDS-1, whose plain Leave it out emptied two rows), and names no copy as kept:
+Leave it out (USED_LABELS), its ONE Leave it out naming EVERY place it takes those printed words out of ('Leave it out
+of Findings, item 1'; 'Leave it out of Findings, item 1 and Impression, item 1'; 'Leave it out of all 3 places: A; B;
+C'; places named alike told apart by their sentences' words in quotes): AN ANSWER CHANGES ONLY WHAT ITS LABEL NAMES (the
+lead's D885 (3), lane B's B6j, after round 12's R12-VIEW-1 and the owner's Fable answer D884 - B6i's Leave it out of
+each place decided the entry with its first press, so no order of answers took a patient's identity out of every place
+it printed in; the press is release 4.2's, taking the words out of every sentence printing them), and names no copy as
+kept:
 NO ANSWER IS EVER LABELLED TO KEEP WORDS IT DELETES (the lead's D859 (N3), lane B's B6g, after round 9's R9-WORDS-1,
 R9-IDEN-1, R9-VIEW-2 and R9-GATE-1 - release 4.2 labelled it Keep the printed one in a note without a table, and its
 press took the printed one out). There is no "Keep this one" (the lead's D800 (1), after
@@ -276,8 +279,10 @@ its part) is taken (D818 (E)) - as it ships no row item opens, keep_printed is r
 (TABLE_CLAIM) and - since the lead's D859 (N) - on a note without a table read under NOTE_CLAIM (its claim changed by its
 set-aside entries said more than once, and no act of his recorded under release 4.2's claim standing), with every act of
 his but a typed field's [Edit], stored under CLAIMED (the lead's D862 (R)); on any other note - a draft read under release
-4.2's claim among them - it stores exactly what release 4.2 stores, but for a used entry's Leave it out of one of the
-several places its words print in (LEAVE_OUT_OF, the lead's D879 (I2)): a kind release 4.2's and 4.3's replay refuses.
+4.2's claim among them - it stores exactly what release 4.2 stores. B6i's Leave it out of one of several places
+('leave_out_of', the lead's D879 (I2)) was offered by no released code and is offered no more (the lead's D885 (3)): a
+decision stored with it - only lane B's test databases hold one - reads 'replay', unreadable, as release 4.2's and 4.3's
+code reads it.
 
 What the checks cannot catch is SPEC 3.6's list as revision 5 section 9 amends it: a word the speech engine missed or one
 said outside a take (in neither the transcript nor the list); a whole run placed in the wrong section; a fact marked
@@ -309,10 +314,6 @@ from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, TABLE, TAGS, UNSTORABLE,
 
 DICTATED, TYPED = 'dictated', 'typed'
 PUT_BACK, LEAVE_OUT = 'put_back', 'leave_out'  # dictation.models.NoteDecision's
-# the lead's D879 (I2) (lane B's B6i, after round 11): a used entry's Leave it out of ONE of the places its words print in,
-# offered once per place when they print in more than one (NoteDecision's choice, the place its `sentence`) - a kind
-# release 4.2's and 4.3's replay refuses, so after a switch-back their code reads such a draft unreadable
-LEAVE_OUT_OF = 'leave_out_of'
 # D800 (1): no longer a choice of any entry; a decision stored with it before D800 is read as not made (_apply_decision)
 RETIRED_KEEP_THIS_ONE = 'keep_this_one'
 SET_ASIDE, UNPLACED, EDITED = 'set_aside', 'unplaced', 'edit'
@@ -2529,7 +2530,7 @@ class Evaluation:
     def _apply_decision(self, decision_id, key, choice, data):
         if choice == CLAIMED:  # the lead's D862 (R): his own choice is in the data, made under NOTE_CLAIM
             if not isinstance(data, Mapping) or data.get('claim') != NOTE_CLAIM or data.get('act') not in (
-                    PUT_BACK, LEAVE_OUT, LEAVE_OUT_OF):
+                    PUT_BACK, LEAVE_OUT):
                 raise Unreadable('replay')
             choice = data['act']
         entry = self.entry_by_key.get(key)
@@ -2564,19 +2565,12 @@ class Evaluation:
                 if self.label_mode is not None:
                     self.placed.update(missing)  # D828 (2): words he put back make no trace edge
         elif choice == LEAVE_OUT:
-            if entry.used_entry:  # "used and set aside": his Leave it out takes those words out of their sentence
+            if entry.used_entry:  # "used and set aside": his Leave it out takes those words out of every sentence and
+                # cell printing them - every place its label names (the lead's D885 (3)): release 4.2's act
                 for sentence in self.dictated():
                     sentence.positions -= own
                     sentence.kept -= own
-        elif choice == LEAVE_OUT_OF:
-            # the lead's D879 (I2): out of the ONE sentence or cell his answer named - offered only for a used entry printing
-            # in more than one place (validate_op), so nothing else it prints moves
-            found = self.find_sentence(data.get('sentence'))
-            if not entry.used_entry or found is None or found[2].kind != DICTATED or not own & found[2].positions:
-                raise Unreadable('replay')
-            found[2].positions -= own
-            found[2].kept -= own
-        else:
+        else:  # B6i's 'leave_out_of' among them (the lead's D885 (3)): offered by no released code, read as replay
             raise Unreadable('replay')
 
     # --- the derived state
@@ -3157,18 +3151,15 @@ class Evaluation:
         out = []
         if entry.offers or not entry.listed:
             out.append(PUT_BACK)
-        # the lead's D879 (I2) (lane B's B6i, after round 11): AN ANSWER TOUCHES ONLY WHAT ITS CARD NAMES - a used entry
-        # whose words print in more than one place is offered a Leave it out of each place ('leave_out_of:<sentence>'),
-        # never a plain Leave it out that would take them out of every place at once
-        places = self._used_places(entry) if entry.used else []
-        if len(places) > 1:
-            out += [f'{LEAVE_OUT_OF}:{place}' for place in places]  # each its own id, as a used-twice item's 'place:'
-        else:
-            out.append(LEAVE_OUT)  # D800 (1): no Keep this one, whatever the entry links
+        # the lead's D885 (3) (lane B's B6j, after round 12's R12-VIEW-1): ONE Leave it out however many places a used
+        # entry's words print in - its label names every one of them (choice_labels), its press takes the words out of
+        # each (_apply_decision: release 4.2's act); B6i's Leave it out of each place is never offered
+        out.append(LEAVE_OUT)  # D800 (1): no Keep this one, whatever the entry links
         return out
 
     def _used_places(self, entry) -> list:
-        """The lead's D879 (I2): the sentences and cells that print a used entry's words now, in the note's order."""
+        """The sentences and cells that print a used entry's words now, in the note's order - the places its Leave it out
+        names (the lead's D885 (3))."""
         own = set(entry.used)
         return [sentence.id for sentence in self.dictated() if own & sentence.positions]
 
@@ -3200,16 +3191,14 @@ class Evaluation:
             return CORRECTION_LABELS
         labels = IDENTIFIER_LABELS if entry.reason == IDENTIFIER else \
             USED_LABELS if entry.used and not entry.listed else CHOICE_LABELS
-        # the lead's D879 (I2): a used entry's Leave it out names the place it takes the words out of ('Leave it out of
-        # Findings, item 1') - one place, release 4.2's act; several, one Leave it out of each, two places named alike
-        # told apart by their sentences' words as a used-twice item's choices are (apart_labels)
+        # the lead's D885 (3) (lane B's B6j): a used entry's ONE Leave it out names EVERY place it takes the words out of
+        # ('Leave it out of Findings, item 1 and Impression, item 1'; an identifier's 'Leave out of Indication and
+        # Additional comments'; 'Leave it out of all 3 places: A; B; C'), places named alike told apart by their
+        # sentences' words as a used-twice item's choices are (leave_out_label)
         places = self._used_places(entry) if entry.used else []
         if places:
-            labels, named = dict(labels), apart_labels(self._places(places), f'{labels[LEAVE_OUT]} of')
-            if len(places) == 1:
-                labels[LEAVE_OUT] = named[0]
-            for place, label in zip(places, named):
-                labels[f'{LEAVE_OUT_OF}:{place}'] = label
+            labels = dict(labels)
+            labels[LEAVE_OUT] = leave_out_label(self._places(places), labels[LEAVE_OUT])
         return labels
 
     @property
@@ -4625,8 +4614,7 @@ class Evaluation:
         decision = entry.decision
         return {'kind': entry.kind, 'reason': entry.reason, 'reason_label': REASON_LABELS.get(entry.reason, ''),
                 'decided': decision is not None, 'decision': decision[1] if decision else '',
-                # the lead's D879 (I2): a used entry's Leave it out names its place, and one printing in several places is
-                # offered a Leave it out of each ('leave_out_of:<sentence>', its own id)
+                # the lead's D885 (3): a used entry's one Leave it out names every place it takes its words out of
                 'choices': [{'choice': choice, 'label': labels.get(choice, CHOICE_LABELS.get(choice, ''))}
                             for choice in self.choices(entry)],
                 'offers': offers if decision is None else [],
@@ -4822,10 +4810,10 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
     - an edit as {op: CLAIMED, claim, act: the edit}, a decision {start, end, choice: CLAIMED, claim, act: his choice,
     sentence} - a kind release 4.2's and 4.3's replay refuses, so after a switch-back their code reads the draft
     unreadable and never signs it on other copies of the words; a typed field's [Edit], and every act on any other note
-    without a table (one read under release 4.2's claim), is stored exactly as release 4.2 stores it - but a used entry's
-    Leave it out of one of the several places its words print in (its choice 'leave_out_of:<sentence>', the lead's D879
-    (I2)), stored in any note as {start, end, choice: LEAVE_OUT_OF, sentence}: a kind release 4.2's and 4.3's replay
-    refuses. The page never sends CLAIMED: an edit naming it is refused 'shape', a decision 'choice'."""
+    without a table (one read under release 4.2's claim), is stored exactly as release 4.2 stores it - a used entry's
+    one Leave it out among them, however many places it names (the lead's D885 (3); B6i's 'leave_out_of:<sentence>' is
+    no choice: refused 'choice'). The page never sends CLAIMED: an edit naming it is refused 'shape', a decision
+    'choice'."""
     kind, stored = _validated(evaluation, raw)
     if evaluation.by_eye:
         stored = dict(stored, claim=TABLE_CLAIM)
@@ -4992,11 +4980,6 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('decided')
         if not isinstance(raw['choice'], str) or raw['choice'] not in evaluation.choices(entry):
             raise OpRefused('choice')
-        if raw['choice'].startswith(f'{LEAVE_OUT_OF}:'):  # the lead's D879 (I2): out of the one place its id names
-            if 'sentence' in raw:
-                raise OpRefused('shape')
-            return 'decision', {'start': key[0], 'end': key[1], 'choice': LEAVE_OUT_OF,
-                                'sentence': raw['choice'].split(':', 1)[1]}
         stored = {'start': key[0], 'end': key[1], 'choice': raw['choice']}
         if raw['choice'] == PUT_BACK and entry.listed:
             if raw.get('sentence') not in entry.offers:
@@ -5108,8 +5091,11 @@ def apart_labels(places, verb='Keep it in') -> list:
     LAST alike choice, and '…compressible.' hid the 'Left' that told 'Left vein compressible.' from 'Right vein
     compressible.'), when no one word tells it from every alike choice, from the first word at which it parts from ANY
     of them: no word that tells it apart is ever left out of its quote; sentences printing the same words, by their
-    order first: '<k> of <n>: Keep it in <where>: “<the sentence>”'. In notes with and without a table. ``verb`` the
-    choice's own words before the place ('Leave it out of' for a used entry's Leave it out of each place, D879 (I2))."""
+    order first: '<k> of <n>: Keep it in <where>: “<the sentence>”'. Since the lead's D885 (3d) (lane B's B6j, round
+    12's R12-VIEW-2: '…compressible.' for 'Great saphenous vein compressible.' ended 'Great saphenous vein at the knee
+    compressible.' too) a quote never equals or ends another alike choice's sentence: it begins earlier until it does
+    not. In notes with and without a table. ``verb`` the choice's own words before the place (leave_out_label: '' -
+    the places a used entry's one Leave it out names)."""
     plain = [f'{verb} {where}' for where, _ in places]
     out = []
     for index, (where, text) in enumerate(places):
@@ -5128,13 +5114,42 @@ def apart_labels(places, verb='Keep it in') -> list:
                         if all(at >= len(each) or each[at] != words[at] for each in theirs)), None)
         start = min(telling if telling is not None else min(_shared_start(words, each) for each in theirs),
                     len(words) - 1)
-        out.append(f"{verb} “{'…' if start else ''}{' '.join(words[start:])}” ({where})")
+        while start and any(_ends_with(each, words[start:]) for each in theirs):  # D885 (3d): R12-VIEW-2
+            start -= 1
+        out.append(f"{verb} “{'…' if start else ''}{' '.join(words[start:])}” ({where})".lstrip())
     for label in sorted(set(out)):  # two quotes still alike (one sentence's last word the next one's): by their order
         if out.count(label) > 1:
             group = [index for index, each in enumerate(out) if each == label]
             for rank, index in enumerate(group, 1):
                 out[index] = f'{rank} of {len(group)}: {label}'
     return out
+
+
+def _ends_with(words, tail) -> bool:
+    """Whether the word list ``words`` ends with ``tail`` (R12-VIEW-2: a quote '…tail' fits every sentence ending so)."""
+    return len(words) >= len(tail) and words[len(words) - len(tail):] == tail
+
+
+def leave_out_label(places, verb) -> str:
+    """The lead's D885 (3) (lane B's B6j): a used entry's ONE Leave it out, named by EVERY place it takes the words out
+    of - ``places`` [(where, its sentence as it prints now)] in the note's order, ``verb`` its own words ('Leave it out';
+    an identifier's 'Leave out'): '<verb> of A', '<verb> of A and B', '<verb> of all <n> places: A; B; C'. A place no
+    other is named alike is named by its where; places named alike, by their sentences' words in quotes as apart_labels
+    tells a used-twice item's choices apart ('“…at the knee compressible.” (Findings, item 1)'); places named alike two
+    of which print the very same sentence - which no quote tells apart - once, by their where: the answer takes the words
+    out of each."""
+    names = []
+    for where in dict.fromkeys(where for where, _ in places):
+        alike = [text for each, text in places if each == where]
+        if len(alike) == 1 or len(set(alike)) < len(alike):
+            names.append(where)
+        else:
+            names += [name.strip() for name in apart_labels([(where, text) for text in alike], '')]
+    if len(names) == 1:
+        return f'{verb} of {names[0]}'
+    if len(names) == 2:
+        return f'{verb} of {names[0]} and {names[1]}'
+    return f'{verb} of all {len(names)} places: ' + '; '.join(names)
 
 
 def _shared_start(first, second) -> int:

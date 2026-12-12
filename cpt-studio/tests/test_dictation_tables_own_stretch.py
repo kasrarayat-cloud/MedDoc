@@ -453,29 +453,28 @@ class AnAnswerTouchesOnlyWhatItsCardNamesTests(OwnStretch):
                     for where in places:
                         self.assertIn(where, f'{card} {label}', (card, label, places))
 
-    def test_a_used_entry_printing_in_two_rows_is_offered_once_per_row_never_a_plain_leave_it_out(self):
+    def test_a_used_entry_printing_in_two_rows_is_offered_one_leave_it_out_naming_both(self):
+        # the lead's D885 (3) (lane B's B6j) - moved from B6i's 'offered once per row, never a plain Leave it out' (two
+        # choices 'leave_out_of:<cell>', each emptying its own row's cell; a plain leave_out refused)
         evaluation = self.evaluate(ONE_ASIDE_TWO_ROWS)
         review = evaluation.review()
         used = [entry for entry in review['used_and_set_aside'] if not entry['decided']]
         self.assertEqual(len(used), 1)
-        labels = [choice['label'] for choice in used[0]['choices']]
-        self.assertNotIn('Leave it out', labels)
-        self.assertEqual(labels, ['Keep it in the note', 'Leave it out of Superficial veins, row 1, Diameter',
-                                  'Leave it out of Superficial veins, row 2, Diameter'])
-        self.assertTrue(all(choice['choice'].startswith('leave_out_of:') for choice in used[0]['choices'][1:]))
-        # each answer takes the words out of the row it names, and no other
-        for number, choice in ((1, used[0]['choices'][1]), (2, used[0]['choices'][2])):
-            op = {'op': 'decide', 'start': used[0]['start'], 'end': used[0]['end'], 'choice': choice['choice']}
-            made = self.act(ONE_ASIDE_TWO_ROWS, [], op)
-            self.assertEqual((made[-1][4], made[-1][5]['sentence']), ('leave_out_of', choice['choice'].split(':', 1)[1]))
-            after = self.evaluate(ONE_ASIDE_TWO_ROWS, made)
-            for other in (1, 2):
-                diameter = self.cell(after, 'superficial', other, 'diameter')
-                self.assertEqual(bool(diameter.positions), other != number, (number, other))
-        # a plain Leave it out is refused
-        with self.assertRaises(checks.OpRefused):
-            checks.validate_op(evaluation, {'op': 'decide', 'start': used[0]['start'], 'end': used[0]['end'],
-                                            'choice': 'leave_out'})
+        self.assertEqual(used[0]['choices'], [
+            {'choice': 'put_back', 'label': 'Keep it in the note'},
+            {'choice': 'leave_out', 'label': 'Leave it out of Superficial veins, row 1, Diameter and Superficial veins, '
+                                             'row 2, Diameter'}])
+        # its press takes the words out of both rows' cells it names
+        op = {'op': 'decide', 'start': used[0]['start'], 'end': used[0]['end'], 'choice': 'leave_out'}
+        made = self.act(ONE_ASIDE_TWO_ROWS, [], op)
+        after = self.evaluate(ONE_ASIDE_TWO_ROWS, made)
+        for number in (1, 2):
+            self.assertFalse(self.cell(after, 'superficial', number, 'diameter').positions, number)
+        # B6i's Leave it out of one row is no choice
+        first = self.cell(evaluation, 'superficial', 1, 'diameter').id
+        with self.assertRaises(checks.OpRefused) as refused:
+            checks.validate_op(evaluation, dict(op, choice=f'leave_out_of:{first}'))
+        self.assertEqual(refused.exception.code, 'choice')
 
     def test_r11_words_1_no_answer_empties_a_row_but_through_its_own_card(self):
         for name, case in TWO_STUTTERS.items():

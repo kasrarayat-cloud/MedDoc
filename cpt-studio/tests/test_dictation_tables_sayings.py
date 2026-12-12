@@ -520,10 +520,12 @@ class EveryAnswerSaysWhatItDoesTests(Sayings):
         labels = [choice['label'] for choice in used['choices']]
         self.assertNotIn('Keep the printed one', labels)
         self.assertNotIn('Keep both', labels)
-        # since lane B's B6i (the lead's D879 (I2)): its words print in the row's vein and diameter cells - a Leave it
-        # out of each, naming it, never a plain Leave it out
-        self.assertEqual(labels, ['Keep it in the note', 'Leave it out of Superficial veins, row 1, Vein and segment',
-                                  'Leave it out of Superficial veins, row 1, Diameter'])
+        # its words print in the row's vein and diameter cells - since lane B's B6j (the lead's D885 (3)) ONE Leave it
+        # out naming both (moved from B6i's D879 (I2): 'Leave it out of Superficial veins, row 1, Vein and segment' and
+        # 'Leave it out of Superficial veins, row 1, Diameter', a Leave it out of each)
+        self.assertEqual(labels, ['Keep it in the note', 'Leave it out of Superficial veins, row 1, Vein and segment and '
+                                                         'Superficial veins, row 1, Diameter'])
+        self.assertEqual([choice['choice'] for choice in used['choices']], ['put_back', 'leave_out'])
 
 
 class TheViewReadsTheNoteAsItStandsTests(Sayings):

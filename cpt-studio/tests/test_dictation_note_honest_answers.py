@@ -524,9 +524,12 @@ class TheLabelsApartTests(Honest):
              'Keep it in “…needle and a sheath placed.” (Description of the procedure)'])
         self.assertEqual(checks.apart_labels([('Findings, item 1', 'A.'), ('Findings, item 2', 'A.')]),
                          ['Keep it in Findings, item 1', 'Keep it in Findings, item 2'])
-        # one sentence's last word the next one's first after the shared words: still told apart, by their order first
+        # one sentence's last word the next one's first after the shared words: since lane B's B6j (the lead's D885 (3d),
+        # R12-VIEW-2) no quote ends another alike choice's sentence - '…y' ended both, so the first is quoted whole and the
+        # second from its last two words (moved from B6h's order labels: '1 of 2: Keep it in “…y” (Procedure)',
+        # '2 of 2: Keep it in “…y” (Procedure)')
         self.assertEqual(checks.apart_labels([('Procedure', 'X y'), ('Procedure', 'X y y')]),
-                         ['1 of 2: Keep it in “…y” (Procedure)', '2 of 2: Keep it in “…y” (Procedure)'])
+                         ['Keep it in “X y” (Procedure)', 'Keep it in “…y y” (Procedure)'])
         three = checks.apart_labels([('Procedure', 'Needle placed under ultrasound.'),
                                      ('Procedure', 'Needle passed under ultrasound.'),
                                      ('Procedure', 'Under ultrasound with no bleeding.')])

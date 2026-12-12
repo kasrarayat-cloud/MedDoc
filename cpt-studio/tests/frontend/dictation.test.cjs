@@ -1275,7 +1275,7 @@ test("words set aside and also printed are their own entry, kept where they prin
   assert.match(D.notInNoteView(review), /data-entry="13:14" data-choice="put_back">Keep it in the note</);
 });
 
-test("a used entry's card says its words print in the note now and that an answer naming a place takes them out of it alone (D859 (N3), D879 (I2))", () => {
+test("a used entry's card says its words print in the note now and that an answer takes them out only of the places it names (D859 (N3), D885 (3))", () => {
   const review = REVIEW();
   review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
     reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
@@ -1283,8 +1283,8 @@ test("a used entry's card says its words print in the note now and that an answe
     offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
   const html = D.notInNoteView(review);
   const card = html.slice(html.indexOf('id="entry-13:14"'));
-  const line = '<p class="entry-used">These words print in the note now: an answer that names a place takes them out of that place alone.</p>';
-  assert.equal(D.USED_ENTRY_TEXT, 'These words print in the note now: an answer that names a place takes them out of that place alone.');
+  const line = '<p class="entry-used">These words print in the note now: an answer takes them out only of the places it names.</p>';
+  assert.equal(D.USED_ENTRY_TEXT, 'These words print in the note now: an answer takes them out only of the places it names.');
   assert.ok(card.includes(line), 'the used entry says it');
   assert.match(card, /data-entry="13:14" data-choice="leave_out">Leave it out of Findings, item 1</);
   assert.ok(!card.includes('Kept:'), 'and names no copy as kept');
@@ -1293,20 +1293,19 @@ test("a used entry's card says its words print in the note now and that an answe
   assert.ok(!D.notInNoteView(review).includes(line), 'once decided it is not said');
 });
 
-test("D879 (I2): a used entry printing in two places offers a Leave it out of each, each its own id, and sends the one pressed - never a plain Leave it out", async () => {
+test("D885 (3): a used entry printing in two places offers ONE Leave it out naming both, and its line names no button", async () => {
+  // lane B's B6j - moved from B6i's D879 (I2) shape (a Leave it out of each place, each its own id 'leave_out_of:<s>')
   const review = REVIEW();
   review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
     reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
     choices: [{ choice: 'put_back', label: 'Keep it in the note' },
-      { choice: 'leave_out_of:s1', label: 'Leave it out of Findings, item 1' },
-      { choice: 'leave_out_of:s2', label: 'Leave it out of Impression, item 1' }],
+      { choice: 'leave_out', label: 'Leave it out of Findings, item 1 and Impression, item 1' }],
     offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
   const card = D.notInNoteView(review).slice(D.notInNoteView(review).indexOf('id="entry-13:14"'));
-  assert.match(card, /data-entry="13:14" data-choice="leave_out_of:s1">Leave it out of Findings, item 1</);
-  assert.match(card, /data-entry="13:14" data-choice="leave_out_of:s2">Leave it out of Impression, item 1</);
-  assert.doesNotMatch(card, /data-choice="leave_out">/);
-  assert.doesNotMatch(card, />Leave it out</);
-  assert.doesNotMatch(card, /data-choice="leave_out_of:s1" data-sentence/, 'the place is the id, never a second key');
+  assert.match(card, /data-entry="13:14" data-choice="leave_out">Leave it out of Findings, item 1 and Impression, item 1</);
+  assert.doesNotMatch(card, /leave_out_of/);
+  assert.ok(card.includes(D.USED_ENTRY_TEXT), 'the line: true for one place named or several');
+  assert.doesNotMatch(D.USED_ENTRY_TEXT, /Leave|Keep|button|alone/, 'it names no button and no "alone"');
 });
 
 test("R11-VIEW-3 (D879): a used identifier's card names no button it lacks - its Leave out names its place", () => {

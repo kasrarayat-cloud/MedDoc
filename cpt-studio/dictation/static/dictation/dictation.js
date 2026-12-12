@@ -173,8 +173,8 @@ const REASON_LABELS = {
 // repetition's entry says, in fixed words, how to keep the first version
 const FIRST_VERSION_TEXT = 'To keep the first version instead, edit that value.';
 // D859 (N3): an entry whose words a sentence or a cell prints (used_and_set_aside) is drawn under 'Not in the note',
-// its card saying they print now; D879 (I2): each Leave it out names its place, and this line no button (R11-VIEW-3)
-const USED_ENTRY_TEXT = 'These words print in the note now: an answer that names a place takes them out of that place alone.';
+// its card saying they print now; D885 (3): its one Leave it out names every place, and this line no button (R11-VIEW-3)
+const USED_ENTRY_TEXT = 'These words print in the note now: an answer takes them out only of the places it names.';
 // The lead's D811 (2): words inside a table row's part (or before a table's first row) are that row's item's - one item,
 // no one-by-one answer: their entry (the review's `within`, the item's id) says so; the item shows the part beside the
 // row it prints, and is marked only when the server marks it (D811 (3): the reads only add marks)
