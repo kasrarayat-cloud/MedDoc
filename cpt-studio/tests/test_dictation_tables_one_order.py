@@ -11,9 +11,9 @@ R9-WORDS-3, R9-GATE-2).
     row 2 the set-aside's, whose Leave it out emptied row 2);
 (B) two choices of one used-twice item that would read alike are labelled apart by each sentence's own words;
 (L) the documents name the parked region's sentences parked, and say one saying claims only when one is wholly free.
-Since lane B's B6h (the lead's D862 (W), after round 10's R10-WORDS-1): ONE ORDER places each row where it was surely
-said - its words said once, else the copy of its name its own words follow before another row is said - never at an
-abandoned start of its name; and the set-aside's exact surface decides only where it tells the set-aside apart from a
+Since lane B's B6h (the lead's D862 (W), after round 10's R10-WORDS-1): ONE ORDER places each row at the copy of its name
+its own words follow before another row is said - never at an abandoned start of its name, nor by a word of the row said
+once but late; and the set-aside's exact surface decides only where it tells the set-aside apart from a
 cell citing the very same words (TABLE_CLAIM /5).
 Every writer here cites in the paid writer's style; made-up words only; nothing is sent anywhere."""
 from __future__ import annotations
@@ -228,18 +228,29 @@ NEITHER = spec((STUDY_TEXT, 'Superficial veins, mid thigh, proximal thigh 6 mill
                                     'kept_as': [src('S2', 'proximal thigh 6 millimeters')]},
                           {'segment': 'S2', 'words': '6 millimeters 6 millimeters,', 'why': 'repetition',
                            'kept_as': [src('S2', '6 millimeters')]}])
+# a row said first whose only word said once comes late (the mid calf's reflux, said again with its name after the
+# next row): the next row stutters, its stutter set aside whole - placed by that late word, the mid calf row would come
+# after the below knee row, which would take the mid calf's own copy and leave the mid calf on the stutter
+LATE = spec((STUDY_TEXT, 'Mid calf 5 millimeters, below knee 5 millimeters 5 millimeters, reflux 3 seconds, mid calf reflux 2 '
+                         'seconds.'),
+            {'superficial': [[X('vein', ('S2', 'Mid calf', 1)), X('diameter', ('S2', '5 millimeters', 1)),
+                              X('reflux', ('S2', 'reflux 2 seconds'))],
+                             [X('vein', ('S2', 'below knee')), X('diameter', ('S2', '5 millimeters', 2)),
+                              X('reflux', ('S2', 'reflux 3 seconds'))]]},
+            set_aside=[stutter('5 millimeters 5 millimeters,')])
+STUTTERING = {'neither row said once': 2, 'a late word of the row said once': 2}
 
 
-class TheRowIsPlacedWhereItWasSurelySaidTests(OneOrderTests):
+class TheRowIsPlacedWhereItWasSaidTests(OneOrderTests):
     """R10-WORDS-1 (the lead's D862 (W), lane B's B6h): with an earlier, abandoned start of the stuttering row's name,
     ONE ORDER placed that row at the abandoned start - before the row said between - and crossed the two rows' copies,
     so the stutter card's Leave it out (striking the stutter's words) emptied ANOTHER row's diameter. Now each row is
-    placed where it was surely said - its words said once, else the copy of its name its own words follow before another
-    row is said - and the set-aside's exact surface decides only where it tells the set-aside apart from a cell citing the
-    very same words: every row prints its own saying, and no answer empties another row."""
+    placed at the copy of its name its own words follow before another row is said (never by another word of the row said
+    once, which can come late) and the set-aside's exact surface decides only where it tells the set-aside apart from a
+    cell citing the very same words: every row prints its own saying, and no answer empties another row."""
 
     def cases(self):
-        return list(ABANDONED_CASES.items()) + [('neither row said once', NEITHER)]
+        return list(ABANDONED_CASES.items()) + [('neither row said once', NEITHER), ('a late word of the row said once', LATE)]
 
     def stutter_run(self, evaluation, case):
         stutter_ = next(each for each in case['set_aside'] if each['words'].startswith(('5 millimeters 5', '6 millimeters 6')))
@@ -252,7 +263,7 @@ class TheRowIsPlacedWhereItWasSurelySaidTests(OneOrderTests):
             with self.subTest(name):
                 evaluation = self.evaluate(case)
                 run = self.stutter_run(evaluation, case)
-                stuttering = 2 if name == 'neither row said once' else 1
+                stuttering = STUTTERING.get(name, 1)
                 for number, _ in enumerate(case['tables']['superficial'], 1):
                     printed = self.diameter(evaluation, 'superficial', number).positions
                     if number == stuttering:
@@ -264,7 +275,7 @@ class TheRowIsPlacedWhereItWasSurelySaidTests(OneOrderTests):
     def test_r9_words_2_no_answer_empties_a_row_its_card_does_not_strike(self):
         for name, case in self.cases():
             with self.subTest(name):
-                stuttering = ('superficial', 2 if name == 'neither row said once' else 1)
+                stuttering = ('superficial', STUTTERING.get(name, 1))
                 ends = []
 
                 def walk(acts, path, depth):

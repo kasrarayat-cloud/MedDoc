@@ -89,8 +89,9 @@ claim together the first saying wholly free (D854) - with none such each claims 
 partly taken can print words of two sayings - the same words (the lead's D859 (L), round 9's R9-WORDS-3); ONE ORDER (the
 lead's D859 (W), after round 9's R9-WORDS-2): the sources citing the same words in one segment, in no saying, whose free
 copies are fewer than they are while copies only the writer's set-aside entries hold read as cited too, take their
-copies together in their rows' spoken order (each row placed where its name - its first-column cell - claimed its copy
-before them; else the claim order) - as many on free copies as can be, then on the copies of a set-aside whose kept words
+copies together in their rows' spoken order (each row placed at the copy of its name - its first-column cell - that a
+copy of these words follows before another row is said, else where its name claimed its copy: the lead's D862 (W); else
+the claim order) - as many on free copies as can be, then on the copies of a set-aside whose kept words
 are these very words, then on the copy their surface cites exactly - so a stutter the writer set aside whole leaves its
 own row on the stutter and never pushes that row onto the copy another row said; no free copy at all - release
 4.2's first occurrence, of the copies reading as cited when any does (a word claimed twice, N6); free copies none of which
@@ -513,8 +514,9 @@ AUTOMATIC_ROW_CHECK = False
 # another - none, B6d's, B6e's, B6f's ('by-eye/set-asides-first-one-saying/3'), B6g's, or this one read with the parked
 # check on - makes it unreadable ('replay'). Given a new value whenever what a cell or a set-aside entry claims changes, so no
 # older act is ever re-read under it - since the lead's D859 (lane B's B6g, R9-WORDS-2) with ONE ORDER (_claim_by_surface);
-# since the lead's D862 (W) (lane B's B6h, R10-WORDS-1) ONE ORDER placing each row where it was surely said, and the
-# set-aside's exact surface deciding only where it tells the set-aside apart (B6g's was
+# since the lead's D862 (W) (lane B's B6h, R10-WORDS-1) ONE ORDER placing each row at the copy of its name its own words
+# follow before another row is said, and the set-aside's exact surface deciding only where it tells the set-aside apart
+# (B6g's was
 # 'by-eye/set-asides-first-one-saying-one-order/4')
 TABLE_CLAIM = 'by-eye/set-asides-first-one-saying-one-order/5'
 # The lead's D859 (N) (lane B's B6g, after round 9's R9-WORDS-1, R9-IDEN-1, R9-VIEW-2, R9-GATE-1 - one class, live since
@@ -1562,9 +1564,12 @@ class Evaluation:
         ONE ORDER (the lead's D859 (W), lane B's B6g, after round 9's R9-WORDS-2): the sources citing the same words in one
         segment - each said more than once, in no saying - whose FREE copies are fewer than they are, while copies only the
         writer's set-aside entries hold read as cited too, take their copies together, at the turn of the first of them:
-        in their rows' spoken order (each row placed where its name - its first-column cell - claimed its copy before
-        them, a sentence that is no cell by its other sources' first claimed word, in that segment; when one has none, the
-        claim order), each a copy of the free and the set-aside's copies in spoken order (one_order): as many as can be, as
+        in their rows' spoken order (each row placed at the first copy of its name - its first-column cell - reading as
+        cited, its own or a free one, that a copy of these words follows before another row is said - since the lead's
+        D862 (W), lane B's B6h, after round 10's R10-WORDS-1: an abandoned start of the name is no place of the row's -
+        else where its name claimed its copy before them; a sentence that is no cell by its other sources' first claimed
+        word, in that segment; when one has none, the claim order), each a copy of the free and the set-aside's copies
+        in spoken order (one_order): as many as can be, as
         many of them on free copies as can be, then on a copy of a set-aside whose kept words the writer cited as these
         very words (the repetition of these words, not of a longer run holding them), then on the copy whose surface is
         their cited words exactly; a source left without one claims as rule (4). So the writer's whole
@@ -1600,8 +1605,9 @@ class Evaluation:
         tried = set()
         # ONE ORDER (the lead's D859 (W), lane B's B6g, after round 9's R9-WORDS-2): the sources citing the same words in
         # one segment, each said more than once and in no saying, and where each stands in the spoken order - a cell by
-        # its row's first-column cell (its name: where the row was said), as that cell claimed it before them; any other
-        # sentence by the first word its other sources claimed before them, in that segment
+        # its row's first-column cell (its name: where the row was said) - since the lead's D862 (W) the copy of it that
+        # these words follow before another row is said (spoken_at); any other sentence by the first word its other
+        # sources claimed before them, in that segment
         groups = defaultdict(list)
         for number in numbers:
             if len(found_all[number]) > 1 and readers[number] and number not in saying_of:
@@ -1618,21 +1624,17 @@ class Evaluation:
 
         def spoken_at(member, segment):
             """Where ``member`` stands in the spoken order of ``segment``. The lead's D862 (W) (lane B's B6h, after round
-            10's R10-WORDS-1): the first word there of its row's sources said ONCE there (surely) - a sentence that is no
-            cell: its own other sources'. With none such, its row's name - its first-column cell - at the first of its
-            copies reading as cited (its own claimed copy, or a free one) after which a copy of ``member``'s words is said
-            before any other row's source said once - so a name said where the row was only begun, before another row is
-            said ('Mid calf, below knee 5 millimeters, reflux 3 seconds, mid calf 5 millimeters 5 millimeters, reflux 2
-            seconds.'), is no place of the row's: placing it there put it before the row said between, and ONE ORDER
-            crossed the two rows' copies; with no such copy, its claimed copy (B6g's rule); else None. Only the order of
-            the words is read, never how far apart they stand."""
+            10's R10-WORDS-1): its row's name - its first-column cell - at the first of its copies reading as cited (its
+            own claimed copy, or a free one) after which a copy of ``member``'s words is said before another row is (one
+            of its sources said once, or a copy of its name reading as cited) - so a name said where the row was only
+            begun, before another row is said ('Mid calf, below knee 5 millimeters, reflux 3 seconds, mid calf 5
+            millimeters 5 millimeters, reflux 2 seconds.'), is no place of the row's: placing it there put it before the
+            row said between, and ONE ORDER crossed the two rows' copies; with no such copy, its claimed copy (B6g's
+            rule); a sentence that is no cell: its other sources' first claimed word; else None. Only the order of the
+            words is read, never how far apart they stand - and never a row's other word said once, which can be said
+            late (the row's reflux said again with its name after the next row)."""
             sentence = order[member][1]
             row = self._row_of.get(sentence.id)
-            certain = [found_all[number][0][0] for number, (kind, owner, _, _) in enumerate(order)
-                       if kind == 's' and number != member and surely(number, segment)
-                       and (self._row_of.get(owner.id) == row if row is not None else owner.id == sentence.id)]
-            if certain:
-                return min(certain)
             names = [number for number, (kind, owner, _, _) in enumerate(order)
                      if kind == 's' and number != member
                      and (owner.id != sentence.id and self._row_of.get(owner.id) == row
