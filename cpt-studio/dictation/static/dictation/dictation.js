@@ -172,10 +172,9 @@ const REASON_LABELS = {
 // The lead's B4 brief (repair 3's left item, after D800 (1) removed Keep this one): a self-correction's or a
 // repetition's entry says, in fixed words, how to keep the first version
 const FIRST_VERSION_TEXT = 'To keep the first version instead, edit that value.';
-// the lead's D859 (N3), lane B's B6g: an entry whose words a sentence or a cell prints (the review's used_and_set_aside)
-// is drawn with the others under 'Not in the note' - its card says, in fixed words, that they print now and what its
-// Leave it out does
-const USED_ENTRY_TEXT = 'These words print in the note now: Leave it out takes them out of it.';
+// D859 (N3): an entry whose words a sentence or a cell prints (used_and_set_aside) is drawn under 'Not in the note',
+// its card saying they print now; D879 (I2): each Leave it out names its place, and this line no button (R11-VIEW-3)
+const USED_ENTRY_TEXT = 'These words print in the note now: an answer that names a place takes them out of that place alone.';
 // The lead's D811 (2): words inside a table row's part (or before a table's first row) are that row's item's - one item,
 // no one-by-one answer: their entry (the review's `within`, the item's id) says so; the item shows the part beside the
 // row it prints, and is marked only when the server marks it (D811 (3): the reads only add marks)
@@ -1762,7 +1761,7 @@ function entryChoices(entry) {
   for (const choice of items(entry.choices)) {
     const id = text(choice.choice);
     const label = text(choice.label) || entryChoiceLabel(id, entry.reason);
-    if (!DECISION_CHOICES.has(id) || !label) continue;  // D800 (1): never a choice the page does not know
+    if (!decision(id) || !label) continue;  // D800 (1): never a choice the page does not know
     const targets = items(entry.put_back).filter(target => typeof target.sentence === 'string');
     if (id === 'put_back' && targets.length) {
       for (const target of targets) {
@@ -3692,11 +3691,12 @@ function entryById(review, id) {
 }
 
 // A decision on an entry, by its positions [start, end) (lane N's decide act); Put it back names its sentence. The two
-// choices an entry has (D800 (1), the lead's: no Keep this one) - the page sends no other.
+// choices an entry has (D800 (1): no Keep this one) and a used entry's Leave it out of each place (D879 (I2)) - no other.
 const DECISION_CHOICES = new Set(['put_back', 'leave_out']);
+const decision = id => DECISION_CHOICES.has(id) || /^leave_out_of:./.test(id);
 function decide(entryId, choice, sentence) {
   const entry = entryById(page.dictation?.review, entryId);
-  if (!entry || !DECISION_CHOICES.has(choice)) return;
+  if (!entry || !decision(choice)) return;
   const op = { op: 'decide', start: entry.start, end: entry.end, choice };
   if (sentence) op.sentence = sentence;
   noteAct(op);

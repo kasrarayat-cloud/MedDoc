@@ -1205,6 +1205,9 @@ test("every act the page sends is lane N's: {draft, revision, op}, a choice's op
     { draft: 7, revision: 4, op: { op: 'decide', start: 12, end: 13, choice: 'put_back', sentence: 's1' } });
   assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'leave_out' }),
     { draft: 7, revision: 4, op: { op: 'decide', start: 20, end: 21, choice: 'leave_out' } });
+  // D879 (I2): a Leave it out of one place is sent by its own id, the place in it
+  assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'leave_out_of:s2' }),
+    { draft: 7, revision: 4, op: { op: 'decide', start: 20, end: 21, choice: 'leave_out_of:s2' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' }),
     { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'sedation_elsewhere' }),
@@ -1272,21 +1275,52 @@ test("words set aside and also printed are their own entry, kept where they prin
   assert.match(D.notInNoteView(review), /data-entry="13:14" data-choice="put_back">Keep it in the note</);
 });
 
-test("a used entry's card says its words print in the note now and that Leave it out takes them out (D859 (N3))", () => {
+test("a used entry's card says its words print in the note now and that an answer naming a place takes them out of it alone (D859 (N3), D879 (I2))", () => {
   const review = REVIEW();
   review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
     reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
-    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out' }],
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out of Findings, item 1' }],
     offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
   const html = D.notInNoteView(review);
   const card = html.slice(html.indexOf('id="entry-13:14"'));
-  const line = '<p class="entry-used">These words print in the note now: Leave it out takes them out of it.</p>';
-  assert.equal(D.USED_ENTRY_TEXT, 'These words print in the note now: Leave it out takes them out of it.');
+  const line = '<p class="entry-used">These words print in the note now: an answer that names a place takes them out of that place alone.</p>';
+  assert.equal(D.USED_ENTRY_TEXT, 'These words print in the note now: an answer that names a place takes them out of that place alone.');
   assert.ok(card.includes(line), 'the used entry says it');
+  assert.match(card, /data-entry="13:14" data-choice="leave_out">Leave it out of Findings, item 1</);
   assert.ok(!card.includes('Kept:'), 'and names no copy as kept');
   assert.ok(!html.slice(0, html.indexOf('id="entry-13:14"')).includes(line), 'a listed entry does not');
   review.used_and_set_aside[0] = { ...review.used_and_set_aside[0], decided: true, decision: 'leave_out', choices: [] };
   assert.ok(!D.notInNoteView(review).includes(line), 'once decided it is not said');
+});
+
+test("D879 (I2): a used entry printing in two places offers a Leave it out of each, each its own id, and sends the one pressed - never a plain Leave it out", async () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' },
+      { choice: 'leave_out_of:s1', label: 'Leave it out of Findings, item 1' },
+      { choice: 'leave_out_of:s2', label: 'Leave it out of Impression, item 1' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const card = D.notInNoteView(review).slice(D.notInNoteView(review).indexOf('id="entry-13:14"'));
+  assert.match(card, /data-entry="13:14" data-choice="leave_out_of:s1">Leave it out of Findings, item 1</);
+  assert.match(card, /data-entry="13:14" data-choice="leave_out_of:s2">Leave it out of Impression, item 1</);
+  assert.doesNotMatch(card, /data-choice="leave_out">/);
+  assert.doesNotMatch(card, />Leave it out</);
+  assert.doesNotMatch(card, /data-choice="leave_out_of:s1" data-sentence/, 'the place is the id, never a second key');
+});
+
+test("R11-VIEW-3 (D879): a used identifier's card names no button it lacks - its Leave out names its place", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'identifier', reason_label: 'Identifier', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: "This is not the patient's identity: keep it" },
+      { choice: 'leave_out', label: 'Leave out of Indication' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const card = D.notInNoteView(review).slice(D.notInNoteView(review).indexOf('id="entry-13:14"'));
+  const said = card.slice(card.indexOf('<p class="entry-used">'), card.indexOf('</p>', card.indexOf('<p class="entry-used">')));
+  assert.ok(said.length > 20, card);
+  for (const name of ['Leave it out', 'Leave out', 'Keep it in the note', 'Put it back']) assert.ok(!said.includes(name), said);
+  assert.match(card, />Leave out of Indication</);
 });
 
 test("R10-VIEW-4 (D862 (L)): a used repetition's card never says to edit a value to keep the first version - its words print, and Keep it in the note keeps them", () => {
