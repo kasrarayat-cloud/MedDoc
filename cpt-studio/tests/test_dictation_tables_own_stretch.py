@@ -22,7 +22,7 @@ import json
 
 from dictation.note import checks
 from tests.test_dictation_tables_copies import X, sentence, src
-from tests.test_dictation_tables_sayings import STUDY_TEXT, Sayings, spec
+from tests.test_dictation_tables_sayings import STUDY_TEXT, Sayings, restart, spec
 
 SPOKEN = ('great saphenous vein at the junction six point two millimeters six point two millimeters reflux two seconds '
           'proximal thigh six point two millimeters six point two millimeters no reflux')
@@ -102,6 +102,13 @@ GOING_BACK = {
                       set_aside=[stutter('reflux 2.3 seconds reflux 2.3 seconds', 'reflux 2.3 seconds'),
                                  stutter('going back to the proximal thigh', 'Proximal thigh')]),
 }
+# A RESTART whose set-aside the writer cited in the surface of the row's OWN saying (its capital M): the abandoned first
+# saying is the one the set-aside takes - the copy no cell needs - and the row prints the saying its reflux follows
+RESTART_OWN_SURFACE = {
+    'aside_cites_the_rows_own_surface': restart('mid thigh 5 millimeters, Mid thigh 5 millimeters, reflux 2 seconds.',
+                                                ('Mid thigh', 2), ('5 millimeters', 2), ('reflux 2 seconds', 1),
+                                                'Mid thigh 5 millimeters,', kept='Mid thigh 5 millimeters'),
+}
 # R11-IDEN-1 (refute-r11/identity/probe/w2_case.py): the LATER row stutters, the writer sets aside the stutter's FIRST
 # copy by its exact surface (the only copy said without its comma) and cites each row's value bare
 IDEN_SECTIONS = {'study': [[sentence(src('S1'))]], 'deep': [[sentence(src('S3'))]]}
@@ -161,6 +168,15 @@ VALUE_FIRST = {
         [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '5 millimeters', 1))],
         [X('vein', ('S2', 'below knee')), X('diameter', ('S2', '5 millimeters', 3))]]},
         set_aside=[stutter('5 millimeters 5 millimeters', '5 millimeters')]),
+    # each value said before its row's name and again in a remark the writer prints as its own sentence: the remark's
+    # copy is the sentence's, never a vote for which side of the names the column is said on
+    'a_remark_repeats_each_value': spec(
+        (STUDY_TEXT, '5 millimeters at the mid thigh, measuring 5 millimeters across, 6 millimeters at the below knee, '
+                     'measuring 6 millimeters across.'), {'superficial': [
+            [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '5 millimeters', 1))],
+            [X('vein', ('S2', 'below knee')), X('diameter', ('S2', '6 millimeters', 1))]]},
+        sections={'study': [[sentence(src('S1'))]], 'impression': [[sentence(src('S2', 'measuring 5 millimeters across'))],
+                                                                   [sentence(src('S2', 'measuring 6 millimeters across.'))]]}),
     # B6i's own generator (seed 1, case 91): the impression restates a row in its own words, in the same segment - a
     # name a sentence that is no cell prints, said once: it cuts, but is that row's place no more (its reflux is not the
     # one said after it - the junction's)
@@ -170,6 +186,21 @@ VALUE_FIRST = {
             three(('proximal thigh', 1), ('7 millimeters', 1), ('reflux 3 seconds', 1)),
             three(('junction', 1), ('6 millimeters', 1), ('reflux 3 seconds', 2))]},
         sections={'study': [[sentence(src('S1'))]], 'impression': [[sentence(src('S2', 'proximal thigh 7 millimeters'))]]}),
+}
+# ROWS NAMED ALIKE, listed in another order than said: each saying of the shared name is the row's whose own value said
+# once lies beside it, on its column's side - else the row's that has none anywhere - so the row listed first but said
+# second never takes the first saying's copy of the value both rows say, and a value said between the two sayings is the
+# earlier one's (the values said after the names) or the later one's (said before them)
+ALIKE_OUT_OF_ORDER = {
+    'values_after_the_names': spec((STUDY_TEXT, 'Right leg proximal thigh 5 millimeters, reflux 2 seconds, left leg '
+                                                'proximal thigh 5 millimeters.'), {'superficial': [
+        [X('vein', ('S2', 'proximal thigh', 2)), X('diameter', ('S2', '5 millimeters', 2))],
+        three(('proximal thigh', 1), ('5 millimeters', 1), ('reflux 2 seconds', 1))]}),
+    'values_before_the_names': spec((STUDY_TEXT, 'Right leg 5 millimeters with reflux 2 seconds at the proximal thigh, '
+                                                 'left leg 5 millimeters with no reflux at the proximal thigh.'),
+                                    {'superficial': [
+        three(('proximal thigh', 2), ('5 millimeters', 2), ('no reflux', 1)),
+        three(('proximal thigh', 1), ('5 millimeters', 1), ('reflux 2 seconds', 1))]}),
 }
 # NO GUESS: the writer gave the junction row a diameter its own part never says; the words are said twice, each in
 # another row's part - the junction's cell prints neither, its must-act item says why, and each row keeps its own
@@ -189,7 +220,7 @@ ONE_ASIDE_TWO_ROWS = spec((STUDY_TEXT, 'Mid thigh, below knee: 5 millimeters, 6 
 
 class OwnStretch(Sayings):
     def all_cases(self):
-        return {**TWO_STUTTERS, **GOING_BACK, **IDEN, **VALUE_FIRST}
+        return {**TWO_STUTTERS, **GOING_BACK, **IDEN, **VALUE_FIRST, **RESTART_OWN_SURFACE}
 
     def cell(self, evaluation, key, number, column):
         item = self.rows(evaluation, key)[number - 1]
@@ -270,6 +301,16 @@ class EachRowPrintsItsOwnSayingTests(OwnStretch):
         evaluation = self.evaluate(VALUE_FIRST['a_stutter_before_the_name'])
         run = set(checks.occurrences(evaluation.transcript, src('S2', '5 millimeters 5 millimeters'))[0])
         self.assertLessEqual(self.cell(evaluation, 'superficial', 1, 'diameter').positions, run)
+
+    def test_rows_named_alike_listed_out_of_spoken_order_each_print_their_own(self):
+        for name, case in ALIKE_OUT_OF_ORDER.items():
+            with self.subTest(name):
+                evaluation = self.evaluate(case)
+                self.assertTrue(evaluation.readable, evaluation.reason)
+                for number, cells in enumerate(case['tables']['superficial'], 1):
+                    for column, _ in cells:
+                        self.assertEqual(self.cell(evaluation, 'superficial', number, column).positions,
+                                         self.truth(evaluation, case, 'superficial', number, column), (number, column))
 
     def test_no_guess_the_cell_prints_nothing_and_says_why(self):
         evaluation = self.evaluate(NO_GUESS)

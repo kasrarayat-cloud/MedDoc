@@ -1567,8 +1567,10 @@ class Evaluation:
         last) belong to the one row that cites words of that segment without being named in it ('Proximal thigh.' then
         '6.6 millimeters, reflux 2.6 seconds.') - when several such rows cite it, it is a LIST ('Reflux, junction .5
         seconds, thigh .5 seconds.'), no row's own. (2) A saying of a name more than one row was given
-        (rows named alike, as two legs' 'proximal thigh') is the row's whose own values said once lie beside it; when
-        none of them has such a value there, the row's that has none anywhere. (3) A table column's values are said
+        (rows named alike, as two legs' 'proximal thigh') is the row's with a value of its own - one no row named alike
+        with it cites - beside it and beside no other saying of that name, on its column's side (a value said between
+        two sayings of one name is the earlier one's unless its column is said before the names); when none of them
+        has such a value there, the row's that has none anywhere. (3) A table column's values are said
         AFTER the row names ('mid thigh 5 millimeters') or BEFORE them ('5 millimeters at the mid thigh'): the side its
         values said once lie on - in its table, then in every table (the perforators' diameter is said as the veins'
         is) - else the side more of its cells find a copy of their words on, likewise, else the whole dictation's, else
@@ -1666,21 +1668,67 @@ class Evaluation:
                 return False
             mine, listed = owners(at, 'before')
             return row in mine and not listed
-        # (2) a saying of rows named alike: the row's whose own values said once lie beside it
-        sure = {row: [found_all[number][0] for numbers in info['values'].values() for number in numbers
-                      if len(found_all[number]) == 1] for row, info in rows.items()}
+        # (2) a saying of rows named alike: the row's with a value of its own - one no row named alike with it cites -
+        # beside it and beside no other saying of that name (said once, or every copy of it beside that saying alone),
+        # on its column's side: its values said after the names or before them, as told FIRST by its copies that every
+        # saying of a row's name in their segment precedes, or follows (and by a value said once, its own row's), in its
+        # table, then in every table; else after
         index_of = {at: index for index, at in enumerate(cuts)}
+        said_at, name_sayings = defaultdict(list), defaultdict(list)
+        for at in sorted(cut_runs):
+            for row in rows_at[at]:
+                said_at[row].append(at)
+            if rows_at[at]:  # a restated name tells no side
+                name_sayings[words[at].segment].append(at)
+        early, early_columns = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
+        for row, info in rows.items():
+            for column, numbers in info['values'].items():
+                for number in numbers:
+                    once = len(found_all[number]) == 1
+                    for run in found_all[number] if once else readers[number]:
+                        segment = words[run[0]].segment
+                        there, every = [at for at in said_at[row] if words[at].segment == segment], name_sayings[segment]
+                        if not there:
+                            continue  # its row not named in that segment: no evidence of a side
+                        if (once and all(at < run[0] for at in there)) or all(at < run[0] for at in every):
+                            early[(info['section'], column)][0] += 1
+                            early_columns[column][0] += 1
+                        elif (once and all(at > run[-1] for at in there)) or all(at > run[-1] for at in every):
+                            early[(info['section'], column)][1] += 1
+                            early_columns[column][1] += 1
 
-        def beside(at, run):  # the run lies in the part after the saying at cut ``at``, or the part ending at it
+        def early_side(section, column):
+            for tally in (early.get((section, column), (0, 0)), early_columns.get(column, (0, 0))):
+                if tally[0] != tally[1]:
+                    return 'before' if tally[1] > tally[0] else 'after'
+            return 'after'
+
+        def beside(at, run, side):  # the run lies in the part after the saying at cut ``at`` - or, its column said
+            # before the names, in the part ending at it, in its segment
             part = inside(run)
-            return part is not None and (part == index_of[at] or (part == index_of[at] - 1 and part >= 0
-                                                                     and words[cuts[part]].segment == words[at].segment))
+            if part is None:
+                return False
+            if side == 'after':
+                return part == index_of[at]
+            return part == index_of[at] - 1 and part >= 0 and words[cuts[part]].segment == words[at].segment
+        cited_by = defaultdict(set)  # each value's words as read, by the rows citing them
+        for row, info in rows.items():
+            for numbers in info['values'].values():
+                for number in numbers:
+                    cited_by[tuple(loose_surface(token) for token in order[number][3]['words'].split())].add(row)
         evidenced = defaultdict(set)
-        for at in cut_runs:
-            if len(rows_at[at]) > 1:
-                for row in rows_at[at]:
-                    if any(beside(at, run) for run in sure[row]):
-                        evidenced[row].add(at)
+        for row, info in rows.items():
+            alike = [at for at in said_at[row] if len(rows_at[at]) > 1]
+            others = set().union(*(rows_at[at] for at in alike)) - {row} if alike else set()
+            for column, numbers in info['values'].items() if alike else ():
+                side = early_side(info['section'], column)
+                for number in numbers:
+                    if cited_by[tuple(loose_surface(token) for token in order[number][3]['words'].split())] & others:
+                        continue  # words a row named alike also cites tell the two rows nothing apart
+                    runs = found_all[number] if len(found_all[number]) == 1 else readers[number]
+                    near = [at for at in alike if any(beside(at, run, side) for run in runs)]
+                    if len(near) == 1:
+                        evidenced[row].add(near[0])
         for at in cut_runs:
             if len(rows_at[at]) > 1:
                 alike = rows_at[at]

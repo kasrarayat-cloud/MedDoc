@@ -135,6 +135,7 @@ class AUsedEntryNamesEveryPlaceTests(Honest):
         evaluation = draft.evaluate()
         card = used_cards(evaluation)[0]
         choice = card['choices'][1]['choice']
+        self.assertTrue(choice.startswith('leave_out_of:'), card['choices'])  # the place is in the id
         with self.assertRaises(checks.OpRefused) as refused:
             checks.validate_op(evaluation, {'op': 'decide', 'start': card['start'], 'end': card['end'],
                                             'choice': choice, 'sentence': choice.split(':', 1)[1]})
