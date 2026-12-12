@@ -11,6 +11,10 @@ R9-WORDS-3, R9-GATE-2).
     row 2 the set-aside's, whose Leave it out emptied row 2);
 (B) two choices of one used-twice item that would read alike are labelled apart by each sentence's own words;
 (L) the documents name the parked region's sentences parked, and say one saying claims only when one is wholly free.
+Since lane B's B6h (the lead's D862 (W), after round 10's R10-WORDS-1): ONE ORDER places each row where it was surely
+said - its words said once, else the copy of its name its own words follow before another row is said - never at an
+abandoned start of its name; and the set-aside's exact surface decides only where it tells the set-aside apart from a
+cell citing the very same words (TABLE_CLAIM /5).
 Every writer here cites in the paid writer's style; made-up words only; nothing is sent anywhere."""
 from __future__ import annotations
 
@@ -165,16 +169,159 @@ class OneOrderTests(Sayings):
                     self.assertEqual((entry['kept_as'], entry['kept_as_words']), ([], ''))
 
     def test_the_claim_rule_is_bumped(self):
-        self.assertNotEqual(checks.TABLE_CLAIM, 'by-eye/set-asides-first-one-saying/3')
-        library._loaded.clear()
-        session = tables.TableSession()
-        evaluation = session.evaluation()
-        typed = next(sentence_ for item in evaluation.sections['study'] for sentence_ in item.sentences)
-        session.acts = [('edit', 1, {'op': 'edit', 'sentence': typed.id, 'text': 'Typed study line.',
-                                     'claim': 'by-eye/set-asides-first-one-saying/3'})]
-        session.edits = 1
-        after = session.evaluation()
-        self.assertEqual((after.readable, after.reason), (False, 'replay'))
+        """B6f's rule (3) and - since the lead's D862 (W), lane B's B6h - B6g's (4): an act recorded under either is not
+        replayed under this claim, which places rows and set-asides otherwise."""
+        for old in ('by-eye/set-asides-first-one-saying/3', 'by-eye/set-asides-first-one-saying-one-order/4'):
+            with self.subTest(old):
+                self.assertNotEqual(checks.TABLE_CLAIM, old)
+                library._loaded.clear()
+                session = tables.TableSession()
+                evaluation = session.evaluation()
+                typed = next(sentence_ for item in evaluation.sections['study'] for sentence_ in item.sentences)
+                session.acts = [('edit', 1, {'op': 'edit', 'sentence': typed.id, 'text': 'Typed study line.',
+                                             'claim': old})]
+                session.edits = 1
+                after = session.evaluation()
+                self.assertEqual((after.readable, after.reason), (False, 'replay'))
+
+
+# R10-WORDS-1's own inputs (round 10's words lens: refute-r10/words/probe/p3_w_consistent.py, p5_w_natural.py, its
+# signed name_restart) and round 10's w_abandoned shapes: an earlier, abandoned start of the stuttering row's name, said
+# before another row - set aside in the paid writer's style (its trailing comma dropped, its capital lowered), cited
+# exactly, set aside as a self-correction, or left unplaced; a spoken heading in front; and the stuttering row said with
+# no word of it said once (its reflux the other row's too)
+ABANDONED = 'Mid calf, below knee 5 millimeters, reflux 3 seconds, mid calf 5 millimeters 5 millimeters, reflux 2 seconds.'
+
+
+def abandoned(text=ABANDONED, aside=None, why='repetition', kept='mid calf', more=(), stuttered='5 millimeters 5 '
+              'millimeters,', reflux=('reflux 2 seconds', 'reflux 3 seconds')):
+    return spec((STUDY_TEXT, text), {'superficial': [
+        [X('vein', ('S2', 'mid calf', 2)), X('diameter', ('S2', '5 millimeters', 2)), X('reflux', ('S2', reflux[0]))],
+        [X('vein', ('S2', 'below knee')), X('diameter', ('S2', '5 millimeters', 1)), X('reflux', ('S2', reflux[1]))]]},
+        set_aside=list(more) + ([{'segment': 'S2', 'words': aside, 'why': why, 'kept_as': [src('S2', kept)]}]
+                                if aside else []) + [stutter(stuttered)])
+
+
+HEADING = ('Superficial veins, mid calf, below knee 5 millimeters, reflux 3 seconds, mid calf 5 millimeters 5 millimeters, '
+           'reflux 2 seconds.')
+SHARED_REFLUX = ('Superficial veins, mid calf, below knee 5 millimeters, reflux 2 seconds, mid calf 5 millimeters 5 '
+                 'millimeters, reflux 2 seconds.')
+COMMAND = {'segment': 'S2', 'words': 'Superficial veins,', 'why': 'spoken_command', 'kept_as': []}
+ABANDONED_CASES = {
+    'aside_lower': abandoned(aside='mid calf'),
+    'aside_exact': abandoned(aside='Mid calf,'),
+    'aside_selfcorr_lower': abandoned(aside='mid calf', why='self_correction', kept='below knee'),
+    'unplaced (name_restart)': abandoned(),
+    'spoken_heading (p5)': abandoned(HEADING, aside='mid calf', more=[COMMAND], stuttered='5 millimeters 5 millimeters'),
+    'no word of the row said once': abandoned(SHARED_REFLUX, more=[COMMAND], reflux=('reflux 2 seconds', 'reflux 2 seconds')),
+}
+# the stuttering row's reflux the second 'reflux 2 seconds', the other row's the first
+ABANDONED_CASES['no word of the row said once']['tables']['superficial'][0][2] = X('reflux', ('S2', 'reflux 2 seconds', 2))
+# w_abandoned's seed 2 note 53: neither row has a word said once - a restart before, the stutter after
+NEITHER = spec((STUDY_TEXT, 'Superficial veins, mid thigh, proximal thigh 6 millimeters, proximal thigh 6 millimeters, '
+                            'reflux 1.6 seconds, mid thigh 6 millimeters 6 millimeters, reflux 1.6 seconds.'),
+               {'superficial': [[X('vein', ('S2', 'proximal thigh', 2)), X('diameter', ('S2', '6 millimeters', 2)),
+                                 X('reflux', ('S2', 'reflux 1.6 seconds', 1))],
+                                [X('vein', ('S2', 'mid thigh', 2)), X('diameter', ('S2', '6 millimeters', 3)),
+                                 X('reflux', ('S2', 'reflux 1.6 seconds', 2))]]},
+               set_aside=[COMMAND, {'segment': 'S2', 'words': 'proximal thigh 6 millimeters,', 'why': 'repetition',
+                                    'kept_as': [src('S2', 'proximal thigh 6 millimeters')]},
+                          {'segment': 'S2', 'words': '6 millimeters 6 millimeters,', 'why': 'repetition',
+                           'kept_as': [src('S2', '6 millimeters')]}])
+
+
+class TheRowIsPlacedWhereItWasSurelySaidTests(OneOrderTests):
+    """R10-WORDS-1 (the lead's D862 (W), lane B's B6h): with an earlier, abandoned start of the stuttering row's name,
+    ONE ORDER placed that row at the abandoned start - before the row said between - and crossed the two rows' copies,
+    so the stutter card's Leave it out (striking the stutter's words) emptied ANOTHER row's diameter. Now each row is
+    placed where it was surely said - its words said once, else the copy of its name its own words follow before another
+    row is said - and the set-aside's exact surface decides only where it tells the set-aside apart from a cell citing the
+    very same words: every row prints its own saying, and no answer empties another row."""
+
+    def cases(self):
+        return list(ABANDONED_CASES.items()) + [('neither row said once', NEITHER)]
+
+    def stutter_run(self, evaluation, case):
+        stutter_ = next(each for each in case['set_aside'] if each['words'].startswith(('5 millimeters 5', '6 millimeters 6')))
+        found = checks.occurrences(evaluation.transcript, src('S2', stutter_['words']))
+        self.assertEqual(len(found), 1)
+        return set(found[0])
+
+    def test_r9_words_2_each_row_prints_its_own_saying(self):
+        for name, case in self.cases():
+            with self.subTest(name):
+                evaluation = self.evaluate(case)
+                run = self.stutter_run(evaluation, case)
+                stuttering = 2 if name == 'neither row said once' else 1
+                for number, _ in enumerate(case['tables']['superficial'], 1):
+                    printed = self.diameter(evaluation, 'superficial', number).positions
+                    if number == stuttering:
+                        self.assertTrue(printed and printed <= run, (number, sorted(printed)))
+                    else:
+                        self.assertEqual(printed, self.truth(evaluation, case, 'superficial', number, 'diameter'),
+                                         (number, sorted(printed)))
+
+    def test_r9_words_2_no_answer_empties_a_row_its_card_does_not_strike(self):
+        for name, case in self.cases():
+            with self.subTest(name):
+                stuttering = ('superficial', 2 if name == 'neither row said once' else 1)
+                ends = []
+
+                def walk(acts, path, depth):
+                    evaluation = self.evaluate(case, acts)
+                    self.assertTrue(evaluation.readable, (evaluation.reason, path))
+                    choices = self.options(evaluation)
+                    if not choices or depth >= 6:
+                        ends.append((self.diameters(evaluation, case), path))
+                        return
+                    for label, op in choices:
+                        walk(self.act(case, acts, op), path + [label], depth + 1)
+                walk([], [], 0)
+                self.assertTrue(ends)
+                for diameters, path in ends:
+                    for place, printed in diameters.items():
+                        if place != stuttering:
+                            self.assertIn(read_as(printed), (('5', 'millimeters'), ('6', 'millimeters')),
+                                          (name, place, path))
+
+    def test_the_name_cell_prints_the_rows_own_saying_where_the_set_aside_cites_the_same_words(self):
+        """R10-WORDS-1's aside_lower: the writer cites the abandoned 'Mid calf,' as 'mid calf' - the very words the row's
+        name cell cites - so that surface tells the set-aside nothing: it takes the first copy (the abandoned start) and
+        the row's name prints its own 'mid calf' said with its values; cited exactly ('Mid calf,') it decides as before."""
+        for name in ('aside_lower', 'aside_exact', 'spoken_heading (p5)'):
+            with self.subTest(name):
+                case = ABANDONED_CASES[name]
+                evaluation = self.evaluate(case)
+                vein = next(cell for cell in self.rows(evaluation)[0].sentences if cell.column == 'vein')
+                self.assertEqual(vein.positions, self.truth(evaluation, case, 'superficial', 1, 'vein'))
+
+    def test_the_exact_surface_still_decides_where_it_tells_the_set_aside_apart(self):
+        """B6f's case (test_dictation_tables_copies' selfcorrection_and_repetition_inside_rows): 'reflux 2 seconds,' set
+        aside where 'reflux 2 seconds reflux 2 seconds,' was said, the rows citing 'reflux 2 seconds' and 'reflux 2
+        seconds.' - no cell cites the set-aside's surface, so it takes the copy it names exactly."""
+        from tests.test_dictation_tables_copies import CASES
+        case = CASES['selfcorrection_and_repetition_inside_rows']
+        evaluation = self.evaluate(case)
+        reflux = next(cell for cell in self.rows(evaluation)[0].sentences if cell.column == 'reflux')
+        self.assertEqual(reflux.positions, self.truth(evaluation, case, 'superficial', 1, 'reflux'))
+
+
+class AUsedCardNamesNoKeptCopyOnceDecidedTests(Sayings):
+    """R10-VIEW-2 (the lead's D862 (L), lane B's B6h): after the used card's Leave it out emptied the stuttering row, the
+    decided card read 'Kept: “5 millimeters,”' - another row's copy, with a Play of that row's audio - as if the row's
+    value still printed. A used entry's card names no copy as kept, undecided or decided."""
+
+    def test_r10_view_2_the_decided_used_card_names_no_kept_copy(self):
+        for name, case in (('three_rows', VARIANTS['three_rows']), ('SAME_TABLE', SAME_TABLE)):
+            with self.subTest(name):
+                evaluation = self.evaluate(case)
+                [used] = evaluation.review()['used_and_set_aside']
+                acts = self.act(case, [], {'op': 'decide', 'start': used['start'], 'end': used['end'],
+                                           'choice': 'leave_out'})
+                after = self.evaluate(case, acts)
+                [decided] = [entry for entry in after.review()['used_and_set_aside'] + after.review()['not_in_note']
+                             if entry['id'] == used['id']]
+                self.assertEqual((decided['decided'], decided['kept_as'], decided['kept_as_words']), (True, [], ''))
 
 
 class TheLabelsApartInATableNoteTests(Sayings):
@@ -192,8 +339,9 @@ class TheLabelsApartInATableNoteTests(Sayings):
         evaluation = self.evaluate(case)
         [item] = [each for each in evaluation.review()['items'] if each['kind'] == 'used_twice']
         labels = [choice['label'] for choice in item['choices']]
-        self.assertEqual(labels, ['Keep it in Deep veins: “Common femoral vein compressible.”',
-                                  'Keep it in Deep veins: “Compressible with no reflux.”'])
+        # the lead's D862 (B) (lane B's B6h, R10-VIEW-1): the words that tell the two apart first
+        self.assertEqual(labels, ['Keep it in “Common femoral vein compressible.” (Deep veins)',
+                                  'Keep it in “Compressible with no reflux.” (Deep veins)'])
         for choice in item['choices']:
             after = self.evaluate(case, self.act(case, [], choice['op']))
             kept = after.find_sentence(choice['op']['sentence'])[2]

@@ -305,10 +305,13 @@ class NoteDecision(ImmutableModel):
     self-correction or repetition; "This is not the patient's identity: keep it" for an identifier; Keep it in the note
     for an entry whose words a sentence prints) or Leave it out (Keep the printed one for a self-correction or repetition
     none of whose words a sentence prints - since the lead's D859 (N3) an entry whose words a sentence prints is labelled
-    Leave it out, in every note); `data` holds the last edit's id (`after_edit`), the sentence chosen for Put it back
-    (lane N) and the claim rule it was made under - a table note's (D838 (C)), or a note without a table whose claim its
-    set-aside entries said more than once change (D859 (N)). A row holding keep_this_one ("Keep this one", removed by the
-    lead's D800 (1)) was stored before it and is read as not made (dictation.note.checks)."""
+    Leave it out, in every note, an identifier's "Leave out"); `data` holds the last edit's id (`after_edit`), the sentence
+    chosen for Put it back (lane N) and the claim rule it was made under - a table note's (D838 (C)), or a note without a
+    table read under its set-aside entries' claim (D859 (N)), whose row stores `choice` 'claimed' and his own choice in
+    `data` (`act`): a kind release 4.2's and 4.3's code never replays, so after a switch-back it reads the draft
+    unreadable and never signs it on other copies of the words (the lead's D862 (R); dictation.note.checks.CLAIMED). A
+    row holding keep_this_one ("Keep this one", removed by the lead's D800 (1)) was stored before it and is read as not
+    made (dictation.note.checks)."""
     PUT_BACK, LEAVE_OUT = 'put_back', 'leave_out'
     draft = models.ForeignKey(NoteDraft, on_delete=models.PROTECT, related_name='decisions')
     start = models.PositiveIntegerField()

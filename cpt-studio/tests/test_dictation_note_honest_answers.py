@@ -12,8 +12,11 @@ A NAMED change to release 4.2's behaviour for a note WITHOUT a table (D859 (N)):
     never 'Keep both' / 'Keep the printed one' (whose Leave it out would take those printed words out), and its card
     names no other copy as kept;
 and (D859 (B), R9-VIEW-1) two choices of one used-twice item that would read alike are labelled apart by each
-sentence's own words. A draft whose claim changes under (1) records the rule with every act of his (NOTE_CLAIM); an act
-recorded under release 4.2's claim - which records none - is replayed under that claim, exactly as it was decided.
+sentence's own words. A draft whose claim changes under (1) is read under the rule its acts were made under: one holding
+an act recorded under release 4.2's claim - which records none - is replayed under that claim, exactly as it was
+decided, and his later acts record none either; any other records the rule (NOTE_CLAIM) with every act of his but a
+typed field's [Edit], stored - since lane B's B6h (the lead's D862 (R)) - under a kind release 4.2's and 4.3's replay
+never applies (checks.CLAIMED: tests/test_dictation_note_switch_back.py).
 
 Every input here is a round-9 input or its variant; made-up words only; nothing is sent anywhere. The module runs on
 release 4.2's code too (its red), so it reads what the head added through getattr."""
@@ -398,10 +401,11 @@ def egd_draft():
 
 
 class AnActUnderReleaseFourTwosClaimTests(Honest):
-    """A draft whose claim (1) changes records the rule with each act of his made now (NOTE_CLAIM); an act recorded
-    under release 4.2's claim - which records none - is replayed under release 4.2's claim, exactly as it was decided:
-    nothing he did is lost or re-read under a rule it was not made under. A draft whose claim does not change stores
-    exactly what release 4.2 stores."""
+    """A draft whose claim (1) changes, holding no act recorded under release 4.2's claim, records the rule with each
+    act of his made now but a typed field's [Edit] (NOTE_CLAIM, stored under CLAIMED since B6h); an act recorded under
+    release 4.2's claim - which records none - is replayed under release 4.2's claim, exactly as it was decided, and the
+    draft's later acts record none: nothing he did is lost or re-read under a rule it was not made under. A draft whose
+    claim does not change stores exactly what release 4.2 stores."""
 
     def test_an_act_recorded_under_release_4_2s_claim_replays_as_it_was_decided(self):
         """Release 4.2 drew R9-IDEN-1's repetition as used - printed by item 1 - with Keep the printed one, and stored
@@ -437,7 +441,8 @@ class AnActUnderReleaseFourTwosClaimTests(Honest):
         draft = egd_draft()
         rule = getattr(checks, 'NOTE_CLAIM', 'the head names its note claim')
         draft.acts = [('decision', 1, 31, 32, 'leave_out', {'after_edit': 0}),
-                      ('decision', 2, 20, 25, 'leave_out', {'after_edit': 0, 'claim': rule})]
+                      ('decision', 2, 20, 25, getattr(checks, 'CLAIMED', 'leave_out'),
+                       {'after_edit': 0, 'claim': rule, 'act': 'leave_out'})]
         evaluation = draft.evaluate()
         self.assertEqual((evaluation.readable, evaluation.reason), (False, 'replay'))
 
@@ -471,8 +476,9 @@ class TheLabelsApartTests(Honest):
         item = self.used_twice(evaluation)
         labels = [choice['label'] for choice in item['choices']]
         self.assertEqual(len(set(labels)), 2, labels)
-        self.assertEqual(labels, ['Keep it in Procedure: “Colonoscopy to the cecum.”',
-                                  'Keep it in Procedure: “To the cecum with good preparation.”'])
+        # the lead's D862 (B) (lane B's B6h, R10-VIEW-1): the words that tell them apart first, the place after
+        self.assertEqual(labels, ['Keep it in “Colonoscopy to the cecum.” (Procedure)',
+                                  'Keep it in “To the cecum with good preparation.” (Procedure)'])
         for choice in item['choices']:
             after = draft.evaluate(draft.then([], choice['op']))
             kept = after.find_sentence(choice['op']['sentence'])[2]
@@ -483,16 +489,49 @@ class TheLabelsApartTests(Honest):
                       {'procedure': [[[('S1', '')]]],
                        'impression': [[[('S2', 'Polyp 5 millimeters')], [('S2', '5 millimeters removed with a snare.')]]]})
         labels = [choice['label'] for choice in self.used_twice(draft.evaluate())['choices']]
-        self.assertEqual(labels, ['Keep it in Impression, item 1: “Polyp 5 millimeters.”',
-                                  'Keep it in Impression, item 1: “5 millimeters removed with a snare.”'])
+        self.assertEqual(labels, ['Keep it in “Polyp 5 millimeters.” (Impression, item 1)',
+                                  'Keep it in “5 millimeters removed with a snare.” (Impression, item 1)'])
 
     def test_two_sentences_printing_the_same_words_are_labelled_apart_by_their_order(self):
         draft = plain(['Colonoscopy to the cecum.', 'Polyp removed.'],
                       {'procedure': [[[('S1', 'Colonoscopy to the cecum.')]], [[('S1', 'Colonoscopy to the cecum.')]]],
                        'findings': [[[('S2', '')]]]})
         labels = [choice['label'] for choice in self.used_twice(draft.evaluate())['choices']]
-        self.assertEqual(labels, ['Keep it in Procedure: “Colonoscopy to the cecum.” (1 of 2)',
-                                  'Keep it in Procedure: “Colonoscopy to the cecum.” (2 of 2)'])
+        self.assertEqual(labels, ['1 of 2: Keep it in Procedure: “Colonoscopy to the cecum.”',
+                                  '2 of 2: Keep it in Procedure: “Colonoscopy to the cecum.”'])
+
+    def test_r10_view_1_the_words_that_tell_two_apart_come_first(self):
+        """R10-VIEW-1 (the lead's D862 (B), lane B's B6h): the words that tell two choices apart are the label's first
+        words after 'Keep it in “' - a phone cuts a label's end and a screen reader reads it last. Two sentences that
+        begin alike (a qualifier the writer gave both: which step was done under ultrasound depends on the press) are
+        quoted from the first word at which they part, after an ellipsis; one sentence that is another plus more words
+        likewise; the place comes last."""
+        draft = plain(['Under ultrasound guidance the needle was placed and the catheter was advanced.'],
+                      {'procedure': [[[('S1', 'Under ultrasound guidance the needle was placed')]],
+                                     [[('S1', 'Under ultrasound guidance'), ('S1', 'the catheter was advanced.')]]]})
+        labels = [choice['label'] for choice in self.used_twice(draft.evaluate())['choices']]
+        self.assertEqual(labels, ['Keep it in “…needle was placed.” (Procedure)',
+                                  'Keep it in “…catheter was advanced.” (Procedure)'])
+        self.assertEqual(checks.apart_labels([
+            ('Description of the procedure', 'Great saphenous vein accessed under ultrasound guidance with a micropuncture '
+                                             'needle.'),
+            ('Description of the procedure', 'Great saphenous vein accessed under ultrasound guidance with a micropuncture '
+                                             'needle and a sheath placed.')]),
+            ['Keep it in “…needle.” (Description of the procedure)',
+             'Keep it in “…needle and a sheath placed.” (Description of the procedure)'])
+        self.assertEqual(checks.apart_labels([('Findings, item 1', 'A.'), ('Findings, item 2', 'A.')]),
+                         ['Keep it in Findings, item 1', 'Keep it in Findings, item 2'])
+        # one sentence's last word the next one's first after the shared words: still told apart, by their order first
+        self.assertEqual(checks.apart_labels([('Procedure', 'X y'), ('Procedure', 'X y y')]),
+                         ['1 of 2: Keep it in “…y” (Procedure)', '2 of 2: Keep it in “…y” (Procedure)'])
+        three = checks.apart_labels([('Procedure', 'Needle placed under ultrasound.'),
+                                     ('Procedure', 'Needle passed under ultrasound.'),
+                                     ('Procedure', 'Under ultrasound with no bleeding.')])
+        self.assertEqual(three, ['Keep it in “…placed under ultrasound.” (Procedure)',
+                                 'Keep it in “…passed under ultrasound.” (Procedure)',
+                                 'Keep it in “Under ultrasound with no bleeding.” (Procedure)'])
+        for each in (labels, three):
+            self.assertEqual(len(set(each)), len(each))
 
     def test_choices_already_apart_keep_their_labels(self):
         draft = plain(['Colonoscopy to the cecum.', 'Polyp 5 millimeters removed with a snare.'],

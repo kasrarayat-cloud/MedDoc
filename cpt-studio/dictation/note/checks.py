@@ -16,11 +16,14 @@ claimed yet, else its first occurrence (a word claimed twice). That is release 4
 so but for the writer's set-aside entries said more than once, which - since the lead's D859 (N1), lane B's B6g, after
 round 9's R9-IDEN-1 and R9-VIEW-2 (live since release 4.2) - choose their copy BEFORE the sentences, as a table note's do
 (the exact cited surface, then read loosely, then release 4.2's first free copy, else its first occurrence), so a
-set-aside never takes a copy a sentence prints while another is free; a draft whose claim that changes records the rule
-with each act of his (NOTE_CLAIM), and one acted on under release 4.2's claim is replayed under it, exactly as decided. A
-table note's claim, as it ships, is the writer's set-aside entries first, then the copy by surface ("Rows checked by
-eye", below); with the parked check on, a table's cells are no part of that order (the lead's D805, below): they claim
-after it, by the anchored row rule.
+set-aside never takes a copy a sentence prints while another is free; a draft whose claim that changes is read under the
+rule its acts were made under: with an act of his recorded under release 4.2's claim standing (which records none) under
+release 4.2's claim, exactly as decided, every later act of his recording none either; else under NOTE_CLAIM, every act
+of his but a typed field's [Edit] recording it - stored, since the lead's D862 (R), under a kind release 4.2's and 4.3's
+replay refuses (CLAIMED), so their code reads such a draft unreadable after a switch-back and never signs it on other
+copies of the words. A table note's claim, as it ships, is the writer's set-aside entries first, then the copy by surface
+("Rows checked by eye", below); with the parked check on, a table's cells are no part of that order (the lead's D805,
+below): they claim after it, by the anchored row rule.
 
 **What prints** (N3, V1-D-2: every v1 section is exact). A dictated sentence prints its words - located and "kept by
 you" - in transcript order, joined by one space; the first character upper-cased when it is a lower-case letter whose
@@ -262,8 +265,10 @@ tied to every left-out position and to marks by a check's id, is read as not mad
 delete_item of a chained row decides its part's words, and while its row item asks words only the item's own (naming
 its part) is taken (D818 (E)) - as it ships no row item opens, keep_printed is refused and a delete_item is release
 4.2's ({op, item}). Since the lead's D838 (C) validate_op records the claim rule with every act of his on a table note
-(TABLE_CLAIM) and - since the lead's D859 (N) - on a note without a table whose claim its set-aside entries said more than
-once change (NOTE_CLAIM); on any other note it stores exactly what release 4.2 stores.
+(TABLE_CLAIM) and - since the lead's D859 (N) - on a note without a table read under NOTE_CLAIM (its claim changed by its
+set-aside entries said more than once, and no act of his recorded under release 4.2's claim standing), with every act of
+his but a typed field's [Edit], stored under CLAIMED (the lead's D862 (R)); on any other note - a draft read under release
+4.2's claim among them - it stores exactly what release 4.2 stores.
 
 What the checks cannot catch is SPEC 3.6's list as revision 5 section 9 amends it: a word the speech engine missed or one
 said outside a take (in neither the transcript nor the list); a whole run placed in the wrong section; a fact marked
@@ -505,17 +510,34 @@ AUTOMATIC_ROW_CHECK = False
 # _claim_by_surface); B6e's copy by surface with its exact tier was 'by-eye/copy-by-surface/2', B6d's 'the copy said with
 # its row' 'by-eye/copy-said-with-its-row/1'. validate_op records it with every act of his (a decision's data through
 # decision_data), and a table draft is read only under the rule its acts were made under: an act of his recorded under
-# another - none, B6d's, B6e's, B6f's ('by-eye/set-asides-first-one-saying/3'), or this one read with the parked check
-# on - makes it unreadable ('replay'). Given a new value whenever what a cell or a set-aside entry claims changes, so no
-# older act is ever re-read under it - since the lead's D859 (lane B's B6g, R9-WORDS-2) with ONE ORDER (_claim_by_surface)
-TABLE_CLAIM = 'by-eye/set-asides-first-one-saying-one-order/4'
+# another - none, B6d's, B6e's, B6f's ('by-eye/set-asides-first-one-saying/3'), B6g's, or this one read with the parked
+# check on - makes it unreadable ('replay'). Given a new value whenever what a cell or a set-aside entry claims changes, so no
+# older act is ever re-read under it - since the lead's D859 (lane B's B6g, R9-WORDS-2) with ONE ORDER (_claim_by_surface);
+# since the lead's D862 (W) (lane B's B6h, R10-WORDS-1) ONE ORDER placing each row where it was surely said, and the
+# set-aside's exact surface deciding only where it tells the set-aside apart (B6g's was
+# 'by-eye/set-asides-first-one-saying-one-order/4')
+TABLE_CLAIM = 'by-eye/set-asides-first-one-saying-one-order/5'
 # The lead's D859 (N) (lane B's B6g, after round 9's R9-WORDS-1, R9-IDEN-1, R9-VIEW-2, R9-GATE-1 - one class, live since
 # release 4.2): the claim rule of a note WITHOUT a table whose claim the writer's set-aside entries said more than once
-# change - each choosing its copy before the note's sentences (_claim_set_asides), as a table note's do. validate_op
-# records it with every act of his on such a draft (and on no other: a note whose claim it does not change stores exactly
-# what release 4.2 stores); an act recorded under release 4.2's claim - which records none - is replayed under release
-# 4.2's claim, exactly as it was decided (_claim: `note_rule`); acts under both make the draft unreadable ('replay')
+# change - each choosing its copy before the note's sentences (_claim_set_asides), as a table note's do. A draft read
+# under it (`note_rule`: its claim changes, and no act of his recorded under release 4.2's claim stands) records it with
+# every act of his but a typed field's [Edit] (CLAIMED, below); a draft read under release 4.2's claim - its claim
+# unchanged, or an act of his recorded under release 4.2's claim standing, which records none - stores exactly what
+# release 4.2 stores, and such an act is replayed under release 4.2's claim, exactly as it was decided (_claim); acts
+# under both make the draft unreadable ('replay')
 NOTE_CLAIM = 'set-asides-first/1'
+# The lead's D862 (R) (lane B's B6h, after round 10's R10-IDEN-1, R10-WORDS-2 and R10-GATE-1): release 4.2's and 4.3's
+# code never reads a recorded rule, so after a switch-back from this release it would replay an act made under
+# NOTE_CLAIM under release 4.2's claim - on other copies of the words than the ones the doctor saw - and could sign
+# without them. So every such act is STORED UNDER A KIND THEIR REPLAY DOES NOT KNOW: a NoteEdit's op {op: CLAIMED, claim:
+# NOTE_CLAIM, act: the edit}, a NoteDecision's choice CLAIMED with his own choice in its data ({after_edit, claim, act,
+# sentence}); their replay ends on it (Unreadable('replay'): the page's Try again or Discard, never a note), and this
+# release replays the act it wraps. A typed field's [Edit] (FIELD_EDIT: the header's typed form, the same under either
+# claim, and what the hand-off reads from a signed draft at any release) is stored as release 4.2 stores it and is no act
+# of the rule's. A table note's acts keep their shape: no earlier release reads a table template (its library has none:
+# 'template'). An act naming NOTE_CLAIM in any other shape is no act this release stores: 'replay'
+CLAIMED = 'claimed'
+FIELD_EDIT = 'field'
 # The label classes (dictation.note.labels' own words): a segment's, an opener's, words about no row, unsure; and a word
 # no good range labels or two do - each with the uncertain classes (its own question, the rows touching it not checked)
 SEGMENT_CLASS, OPENER_CLASS, NEITHER_CLASS, UNSURE_CLASS = 'segment', 'opener', 'neither', 'unsure'
@@ -1112,6 +1134,30 @@ def _claim_of(act):
     return held.get('claim') if isinstance(held, Mapping) else None
 
 
+def _claimed(act) -> bool:
+    """The lead's D862 (R): whether an act is stored under CLAIMED - a NoteEdit's op, or a NoteDecision's choice."""
+    if act[0] == 'edit':
+        return isinstance(act[2], Mapping) and act[2].get('op') == CLAIMED
+    return act[4] == CLAIMED
+
+
+def _rule_act(act) -> bool:
+    """The lead's D862 (R): whether an act of his tells which claim a note without a table is read under (_claim) -
+    every act of his but a typed field's [Edit] (FIELD_EDIT), which means the same under either claim."""
+    return _his_act(act) and not (act[0] == 'edit' and isinstance(act[2], Mapping) and act[2].get('op') == FIELD_EDIT)
+
+
+def _unclaimed(op):
+    """The lead's D862 (R): the edit a NoteEdit stored under CLAIMED wraps ({op: CLAIMED, claim: NOTE_CLAIM, act: the
+    edit}); Unreadable('replay') for any other shape - a typed field's [Edit], the dictation loop's records and CLAIMED
+    itself are never wrapped, and the wrapped edit names no rule of its own."""
+    act = op.get('act')
+    if set(op) != {'op', 'claim', 'act'} or op.get('claim') != NOTE_CLAIM or not isinstance(act, Mapping) \
+            or act.get('op') in (CLAIMED, FIELD_EDIT, LINE_CHECK, LABELS) or 'claim' in act:
+        raise Unreadable('replay')
+    return act
+
+
 def _act_order(act):
     if act[0] == 'edit':
         return (act[1], 0, act[1])
@@ -1188,8 +1234,10 @@ class Evaluation:
         # the lead's D859 (N) (lane B's B6g): set by the claim of a note WITHOUT a table - whether the writer's set-aside
         # entries said more than once, choosing first, change it from release 4.2's (`claims_differ`), and the rule his
         # acts on this draft record (`note_rule`: NOTE_CLAIM, or None - release 4.2's, which records none); `_marks` the
-        # rules his acts recorded, read before the claim
+        # rules his acts recorded, read before the claim (the lead's D862 (R): `_unwrapped_rule`, an act of his naming
+        # NOTE_CLAIM in a shape this release never stores)
         self.claims_differ, self.note_rule, self._marks, self._his_acts = False, None, set(), False
+        self._unwrapped_rule = False
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1253,9 +1301,11 @@ class Evaluation:
         self._build_note()
         acts = list(acts)
         # D859 (N): the claim rules his acts recorded - a note without a table is claimed under the rule its acts were
-        # made under (_claim)
-        self._marks = {_claim_of(act) for act in acts if _his_act(act)}
-        self._his_acts = any(_his_act(act) for act in acts)
+        # made under (_claim); the lead's D862 (R): of every act of his but a typed field's [Edit], which means the same
+        # under either claim; and an act of his naming NOTE_CLAIM not stored under CLAIMED is no act this release stores
+        self._marks = {_claim_of(act) for act in acts if _rule_act(act)}
+        self._his_acts = any(_rule_act(act) for act in acts)
+        self._unwrapped_rule = any(_claim_of(act) == NOTE_CLAIM and not _claimed(act) for act in acts if _his_act(act))
         self._claim()
         self._one_cell_a_column()
         self._locate_links_and_facts()
@@ -1367,16 +1417,19 @@ class Evaluation:
             # 4.2's set-aside, claiming last, took the copy a finding printed and became 'used'). Release 4.2's claim is
             # made too: where the two differ the draft is read under the rule its acts were made under - an act of his
             # recorded under release 4.2's (no rule recorded) is replayed under release 4.2's claim exactly as it was
-            # decided, every act made on such a draft from now records NOTE_CLAIM (validate_op), and acts under both
-            # make it unreadable ('replay'); where they do not differ, nothing is recorded, as in release 4.2
+            # decided, and the acts he makes on it from then on record none, as release 4.2's; a draft with no such act
+            # is read under NOTE_CLAIM (`note_rule`), and every act of his but a typed field's [Edit] records it, stored
+            # under CLAIMED (validate_op; the lead's D862 (R): so release 4.2's and 4.3's replay refuses it); acts under
+            # both make it unreadable ('replay'); where they do not differ, nothing is recorded, as in release 4.2. A
+            # typed field's [Edit] means the same under either claim: it records none and decides no rule
             old_chosen, old_claims = list(chosen), defaultdict(list, {p: list(owners) for p, owners in claims.items()})
             first_free(range(len(order)), old_chosen, old_claims)
             self._claim_set_asides(order, found_all, chosen, claims,
                                    [number for number, each in enumerate(order) if each[0] == 'a'])
             first_free([number for number, each in enumerate(order) if each[0] == 's'], chosen, claims)
             self.claims_differ = chosen != old_chosen
-            if self._marks - {None, NOTE_CLAIM}:
-                raise Unreadable('replay')  # a rule no note without a table is made under
+            if self._marks - {None, NOTE_CLAIM} or self._unwrapped_rule:
+                raise Unreadable('replay')  # a rule no note without a table is made under, or a shape never stored
             if self.claims_differ:
                 if self._marks == {None, NOTE_CLAIM}:
                     raise Unreadable('replay')  # acts under both rules
@@ -1460,8 +1513,17 @@ class Evaluation:
             tokens = order[number][3]['words'].split()
             exact, cited = [unicodedata.normalize('NFC', token) for token in tokens], [loose_surface(token) for token in tokens]
             free = [run for run in found if not any(claims.get(position) for position in run)]
-            pick = next((run for run in free if [unicodedata.normalize('NFC', words[position].text) for position in run]
-                         == exact),
+            # the lead's D862 (W) (lane B's B6h, after round 10's R10-WORDS-1): while a table's rows are checked by eye,
+            # the exact surface decides only where it tells this set-aside apart - a cell or sentence citing the very
+            # same surface there (the same copies) makes it no evidence of which copy the writer set aside ('mid calf'
+            # cited for an abandoned 'Mid calf,' is the row's own 'mid calf' exactly), so the first reading as cited is
+            # taken, as two equal sayings are
+            told = not (self.by_eye and any(
+                each[0] == 's' and found_all[other] == found
+                and [unicodedata.normalize('NFC', token) for token in each[3]['words'].split()] == exact
+                for other, each in enumerate(order)))
+            pick = next((run for run in free if told and [unicodedata.normalize('NFC', words[position].text)
+                                                          for position in run] == exact),
                         next((run for run in free if [loose_surface(words[position].text) for position in run] == cited),
                              free[0] if free else found[0]))
             chosen[number] = pick
@@ -1549,15 +1611,49 @@ class Evaluation:
         first_column = {item.id: self.template.section[key]['columns'][0][0] for key in self.template.section_keys
                         for item in self.sections[key] if item.row}
 
+        def surely(number, segment):
+            """Whether source ``number`` is said ONCE in ``segment``: the one copy of its words, so surely where it was
+            said - no claim chose among copies of it."""
+            return len(found_all[number]) == 1 and words[found_all[number][0][0]].segment == segment
+
         def spoken_at(member, segment):
-            """Where ``member`` stands in the spoken order of ``segment``: its row's name as claimed, else None."""
+            """Where ``member`` stands in the spoken order of ``segment``. The lead's D862 (W) (lane B's B6h, after round
+            10's R10-WORDS-1): the first word there of its row's sources said ONCE there (surely) - a sentence that is no
+            cell: its own other sources'. With none such, its row's name - its first-column cell - at the first of its
+            copies reading as cited (its own claimed copy, or a free one) after which a copy of ``member``'s words is said
+            before any other row's source said once - so a name said where the row was only begun, before another row is
+            said ('Mid calf, below knee 5 millimeters, reflux 3 seconds, mid calf 5 millimeters 5 millimeters, reflux 2
+            seconds.'), is no place of the row's: placing it there put it before the row said between, and ONE ORDER
+            crossed the two rows' copies; with no such copy, its claimed copy (B6g's rule); else None. Only the order of
+            the words is read, never how far apart they stand."""
             sentence = order[member][1]
             row = self._row_of.get(sentence.id)
-            starts = [chosen[number][0] for number, (kind, owner, _, _) in enumerate(order)
-                      if kind == 's' and number != member and chosen[number] is not None
-                      and words[chosen[number][0]].segment == segment
-                      and (owner.id != sentence.id and self._row_of.get(owner.id) == row
-                           and owner.column == first_column.get(row) if row is not None else owner.id == sentence.id)]
+            certain = [found_all[number][0][0] for number, (kind, owner, _, _) in enumerate(order)
+                       if kind == 's' and number != member and surely(number, segment)
+                       and (self._row_of.get(owner.id) == row if row is not None else owner.id == sentence.id)]
+            if certain:
+                return min(certain)
+            names = [number for number, (kind, owner, _, _) in enumerate(order)
+                     if kind == 's' and number != member
+                     and (owner.id != sentence.id and self._row_of.get(owner.id) == row
+                          and owner.column == first_column.get(row) if row is not None else owner.id == sentence.id)]
+            if row is not None:
+                others = sorted({found_all[number][0][0] for number, (kind, owner, _, _) in enumerate(order)
+                                 if kind == 's' and surely(number, segment) and self._row_of.get(owner.id) not in (None, row)}
+                                | {run[0] for number, (kind, owner, _, _) in enumerate(order)
+                                   if kind == 's' and self._row_of.get(owner.id) not in (None, row)
+                                   and owner.column == first_column.get(self._row_of.get(owner.id))
+                                   for run in readers.get(number, ()) if words[run[0]].segment == segment})
+                values = [run[0] for run in readers[member]]
+                for number in names:
+                    for run in sorted(readers.get(number, ()), key=lambda run: run[0]):
+                        if words[run[0]].segment != segment or not (run == chosen[number] or free_of(run)):
+                            continue
+                        before = next((position for position in others if position > run[0]), None)
+                        if any(run[0] < value and (before is None or value < before) for value in values):
+                            return run[0]
+            starts = [chosen[number][0] for number in names
+                      if chosen[number] is not None and words[chosen[number][0]].segment == segment]
             return min(starts) if starts else None
         ordered = set()
 
@@ -2000,6 +2096,8 @@ class Evaluation:
     def _apply_edit(self, edit_id, op):
         if not isinstance(op, Mapping):
             raise Unreadable('replay')
+        if op.get('op') == CLAIMED:  # the lead's D862 (R): the edit it wraps, made under NOTE_CLAIM
+            op = _unclaimed(op)
         kind = op.get('op')
         if kind in ('edit', 'keep_own'):
             owner_item, _, sentence = self._sentence_or_fail(op.get('sentence'))
@@ -2177,6 +2275,11 @@ class Evaluation:
             raise Unreadable('replay')
 
     def _apply_decision(self, decision_id, key, choice, data):
+        if choice == CLAIMED:  # the lead's D862 (R): his own choice is in the data, made under NOTE_CLAIM
+            if not isinstance(data, Mapping) or data.get('claim') != NOTE_CLAIM or data.get('act') not in (PUT_BACK,
+                                                                                                         LEAVE_OUT):
+                raise Unreadable('replay')
+            choice = data['act']
         entry = self.entry_by_key.get(key)
         if entry is None and key in self.split_of and isinstance(data, Mapping) and choice != RETIRED_KEEP_THIS_ONE:
             # D828: a decision he made on an entry while the draft had no valid read (one run) decides every run its
@@ -2800,7 +2903,9 @@ class Evaluation:
         # release 4.2; D854's W2 made it so while a table note's rows are checked by eye): in EVERY note an entry whose
         # words a sentence or a cell prints never offers 'Keep both' / 'Keep the printed one' - its Leave it out takes
         # those printed words out (_apply_decision), so it is labelled by what its acts do: Keep it in the note, Leave it
-        # out (USED_LABELS). NO ANSWER IS EVER LABELLED TO KEEP WORDS IT DELETES
+        # out (USED_LABELS) - an identifier's keeping its own two, whose keep says whose words they are not (the lead's
+        # D862 (L), R10-VIEW-4: its 'Leave out' takes them out as Leave it out does). NO ANSWER IS EVER LABELLED TO KEEP
+        # WORDS IT DELETES
         if self.valid_link(entry) and not entry.used:
             return CORRECTION_LABELS
         if entry.reason == IDENTIFIER:
@@ -3555,17 +3660,14 @@ class Evaluation:
                     found = self.find_sentence(sentence_id)
                     if found is not None:
                         where = self._where(found[0].section, found[0].id, numbering, found[2].column)
-                        places.append((sentence_id, f"Keep it in {where}", self.sentence_text(found[2])))
+                        places.append((sentence_id, where, self.sentence_text(found[2])))
                 # the lead's D859 (B) (lane B's B6g, after round 9's R9-VIEW-1 - live since release 4.2): two choices that
                 # would read alike - two sentences of a section that numbers no item, or of one item - are labelled apart
                 # by each sentence's own words as it prints now (and, words alike too, by their order), so the doctor and
-                # a screen reader can tell them apart; a label already apart is kept
-                labels = [label for _, label, _ in places]
-                worded = [f'{label}: “{text}”' if labels.count(label) > 1 else label for _, label, text in places]
-                for index, (sentence_id, _, _) in enumerate(places):
-                    label = worded[index]
-                    if worded.count(label) > 1:
-                        label = f'{label} ({worded[:index + 1].count(label)} of {worded.count(label)})'
+                # a screen reader can tell them apart; a label already apart is kept - since the lead's D862 (B) (lane B's
+                # B6h, after round 10's R10-VIEW-1) with the words that tell them apart FIRST (apart_labels)
+                labels = apart_labels([(where, text) for _, where, text in places])
+                for (sentence_id, _, _), label in zip(places, labels):
                     # the lead's D854 (B6f, R8-VIEW-2 - live since release 4.2): each choice its OWN id, bound to the
                     # sentence its act keeps the words in, in notes with and without a table - the page sends the choice
                     # its button names, and every choice named 'place' sent the first one's act
@@ -4228,10 +4330,13 @@ class Evaluation:
                             for choice in self.choices(entry)],
                 'offers': offers if decision is None else [],
                 # D859 (N3): the kept copy shown only beside Keep both / Keep the printed one - a used entry's card names
-                # no copy as kept (another row's or sentence's copy says nothing of what its Leave it out takes out)
-                'kept_as': list(entry.kept_as) if entry.kept_as and self.valid_link(entry) and not entry.used else [],
+                # no copy as kept (another row's or sentence's copy says nothing of what its Leave it out takes out); the
+                # lead's D862 (L), R10-VIEW-2: nor once it is decided - after its Leave it out took its words out of the
+                # note, a kept copy elsewhere read as if they still printed
+                'kept_as': list(entry.kept_as) if entry.kept_as and self.valid_link(entry) and not entry.used
+                and not entry.used_entry else [],
                 'kept_as_words': self.words_of(entry.kept_as)
-                if entry.kept_as and self.valid_link(entry) and not entry.used else '',
+                if entry.kept_as and self.valid_link(entry) and not entry.used and not entry.used_entry else '',
                 'used_positions': list(entry.used)}
 
 
@@ -4405,27 +4510,42 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
     """(kind, stored) for one act the doctor sent - ('edit', the NoteEdit op) or ('decision', its fields) - checked on
     the current state; OpRefused when it may not be made (see the module and V1-D-20 point 4). The lead's D838 (C): on a
     table note whose rows are checked by eye ``stored`` also records the claim rule the act is made under (TABLE_CLAIM;
-    the page never sends one: an act naming it is refused 'shape'); the lead's D859 (N): so does a note without a table
-    whose claim the writer's set-aside entries said more than once change (NOTE_CLAIM) - any other note without a table
-    stores exactly what release 4.2 stores."""
+    the page never sends one: an act naming it is refused 'shape'); the lead's D859 (N) and D862 (R): on a note without a
+    table read under NOTE_CLAIM (`note_rule`) every act of his but a typed field's [Edit] records it, stored under CLAIMED
+    - an edit as {op: CLAIMED, claim, act: the edit}, a decision {start, end, choice: CLAIMED, claim, act: his choice,
+    sentence} - a kind release 4.2's and 4.3's replay refuses, so after a switch-back their code reads the draft
+    unreadable and never signs it on other copies of the words; a typed field's [Edit], and every act on any other note
+    without a table (one read under release 4.2's claim), is stored exactly as release 4.2 stores it. The page never sends
+    CLAIMED: an edit naming it is refused 'shape', a decision 'choice'."""
     kind, stored = _validated(evaluation, raw)
     if evaluation.by_eye:
         stored = dict(stored, claim=TABLE_CLAIM)
-    elif evaluation.note_rule:  # D859 (N): a note without a table whose claim the set-asides chosen first change
-        stored = dict(stored, claim=evaluation.note_rule)
+    elif evaluation.note_rule and not (kind == 'edit' and stored['op'] == FIELD_EDIT):
+        # D859 (N), D862 (R): a note without a table whose claim the set-asides chosen first change - stored under CLAIMED
+        stored = ({'op': CLAIMED, 'claim': evaluation.note_rule, 'act': stored} if kind == 'edit'
+                  else dict(stored, choice=CLAIMED, claim=evaluation.note_rule, act=stored['choice']))
     return kind, stored
 
 
 def decision_data(evaluation: Evaluation, stored) -> dict:
     """What a NoteDecision stores in `data` for validate_op's decision ``stored``: the last edit's id when it was made
     (`after_edit`), the sentence its Put it back names, and - the lead's D838 (C) - the claim rule it was made under (a
-    table note checked by eye; since the lead's D859 (N), a note without a table whose claim its set-aside entries said
-    more than once change; any other note without a table stores exactly what release 4.2 stores)."""
+    table note checked by eye; since the lead's D859 (N), a note without a table read under NOTE_CLAIM, whose decision is
+    stored under CLAIMED with his own choice here, `act` - the lead's D862 (R); any other note without a table stores
+    exactly what release 4.2 stores)."""
     data = {'after_edit': evaluation.last_edit}
-    for key in ('sentence', 'claim'):
+    for key in ('sentence', 'claim', 'act'):
         if key in stored:
             data[key] = stored[key]
     return data
+
+
+def act_name(kind, stored) -> str:
+    """The act's own name for the note route's audit row: an edit's op, a decision's choice - for an act stored under
+    CLAIMED (the lead's D862 (R)), the one it wraps, so the audit names what he did as it always has."""
+    if kind == 'edit':
+        return stored['act']['op'] if stored.get('op') == CLAIMED else stored['op']
+    return stored['act'] if stored.get('choice') == CLAIMED else stored['choice']
 
 
 def _validated(evaluation: Evaluation, raw) -> tuple:
@@ -4661,6 +4781,49 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('choice')
         return 'edit', {'op': KEEP_ROW, 'row': opened['row'], 'text': opened['text'], 'check': opened['check']}
     raise OpRefused('shape')
+
+
+def apart_labels(places) -> list:
+    """The labels of a used-twice item's choices, ``places`` [(where, its sentence as it prints now)] in their order (the
+    lead's D859 (B); since the lead's D862 (B), lane B's B6h, after round 10's R10-VIEW-1, with the words that tell two
+    apart FIRST: a narrow screen cuts a label's end, and a screen reader reads it last). A choice no other shares 'Keep it
+    in <where>' with keeps that label. Choices that share it are labelled by the words of their sentences that tell them
+    apart: 'Keep it in “<its sentence from the first word at which it parts from every other one's>” (<where>)' - an
+    ellipsis before the quote when that is not its first word, so two sentences beginning alike are told apart in the
+    first words quoted; sentences printing the same words, by their order first: '<k> of <n>: Keep it in <where>:
+    “<the sentence>”'. In notes with and without a table."""
+    plain = [f'Keep it in {where}' for where, _ in places]
+    out = []
+    for index, (where, text) in enumerate(places):
+        alike = [other for other in range(len(places)) if other != index and plain[other] == plain[index]]
+        words = text.split()
+        if not alike:
+            out.append(plain[index])
+            continue
+        same = [other for other in alike if places[other][1].split() == words]
+        if same or not words:
+            group = sorted([index] + same)
+            out.append(f'{group.index(index) + 1} of {len(group)}: Keep it in {where}: “{text}”')
+            continue
+        start = min(max(_shared_start(words, places[other][1].split()) for other in alike), len(words) - 1)
+        out.append(f"Keep it in “{'…' if start else ''}{' '.join(words[start:])}” ({where})")
+    for label in sorted(set(out)):  # two quotes still alike (one sentence's last word the next one's): by their order
+        if out.count(label) > 1:
+            group = [index for index, each in enumerate(out) if each == label]
+            for rank, index in enumerate(group, 1):
+                out[index] = f'{rank} of {len(group)}: {label}'
+    return out
+
+
+def _shared_start(first, second) -> int:
+    """How many words ``first`` and ``second`` begin with alike."""
+    count = 0
+    for one, other in zip(first, second):
+        if one != other:
+            break
+        count += 1
+    return count
+
 
 def printed_sentences(block) -> str:
     """An item's sentences as the note prints them, on one line, without the item's number ('' for an item with none);

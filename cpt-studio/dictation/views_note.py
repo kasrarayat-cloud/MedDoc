@@ -183,7 +183,9 @@ def note_edit(request, dictation_id):
             raise house_api.ApiError(409, refused.message, refusal=refused.code) from None
         now = timezone.now()
         if kind == 'decision':
-            decided = checks.decision_data(loaded.evaluation, stored)  # D838 (C): with its claim rule on a table note
+            # D838 (C): with its claim rule on a table note; the lead's D862 (R): under CLAIMED (its choice in the data)
+            # on a note without a table read under NOTE_CLAIM, which release 4.2's and 4.3's replay refuses
+            decided = checks.decision_data(loaded.evaluation, stored)
             dm.NoteDecision.objects.create(draft=loaded.draft, start=stored['start'], end=stored['end'],
                                            choice=stored['choice'], data=decided, decided_by=request.user)
         else:
@@ -193,7 +195,7 @@ def note_edit(request, dictation_id):
         decisions = dm.NoteDecision.objects.filter(draft_id=loaded.draft.pk).count()
         after = compose.load(dictation, draft=loaded.draft)
         audit.record(membership.workspace, 'dictation.note_edited', actor=request.user, dictation=str(dictation.pk),
-                     draft=loaded.draft.pk, act=stored['op'] if kind == 'edit' else stored['choice'], edits=edits,
+                     draft=loaded.draft.pk, act=checks.act_name(kind, stored), edits=edits,
                      decisions=decisions, open=len(after.evaluation.open))
     return JsonResponse({'dictation': str(dictation.pk), 'draft': loaded.draft.pk, 'edits': edits,
                          'decisions': decisions, 'open': len(after.evaluation.open)})
