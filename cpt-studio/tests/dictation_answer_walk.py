@@ -1,0 +1,426 @@
+"""THE STRICT ANSWER WALK (lane B's B6j: the lead's D885 (5), after the owner's Fable answer D884: "applying every answer on
+every card changes only what that card names" - exhaustive, no AI). Not a test module. Pure: dictation.note.checks'
+evaluate, validate_op and decision_data, each act stored as the note route stores it (a JSON round trip) and replayed;
+no database, no AI, nothing sent. Made-up words only.
+
+THE PRESSES - every answer the page offers in a state, as the page would send it (the review payload's own words):
+  DECISIONS (the walk branches on them, every order, states deduplicated by what the note is): each undecided entry's
+  choices ('Put it back into <its place>: “...”' once per sentence offered, as the page draws it), each used-twice
+  item's 'Keep it in ...', each not-found item's three answers;
+  FREE ACTS (pressed and judged in EVERY state the decisions reach; in depth mode branched too): each line's and each
+  cell's Edit and Delete (not a held one: the page then offers the holding entry's choices instead and sends nothing),
+  each row's Delete the row, Type it in each empty cell, each table's Add a row, each flag's and gap's answers, and the
+  [Edit] of each printed typed field. A line check's Keep the line / Remove it opens only on a check's result, which a
+  pure walk never makes: none is offered here.
+
+THE JUDGE - names come from the LABEL TEXT THE DOCTOR SEES (and an item's shown place: a used-twice item shows every place
+its choices name; a sentence's mark names its sentence; a line's own button its line), mapped to places by THIS MODULE'S
+OWN rendering of each place's name - '<section title>', '<title>, item N' (the number the note prints), '<title>, row R'
+(the row's place among its table's drawn rows), '<title>, row R, <column title>', a quote “…words” (ellipsis: the one
+sentence of its place that ENDS with those words) or “words” (the one that IS them) - never choice_labels, _used_places,
+the review's 'holding' set or the product's answer_names:
+  W1 every sentence, cell, item, fixed line, typed field, fact answer or gap answer that changes (kind, text or positions;
+     positions alone count) is a place the pressed answer names; a label naming a place that is not there, or a quote
+     fitting no sentence or two, is LABEL_AMBIGUOUS;
+  W2 a used entry's Leave it out leaves the entry's printed words in none of the places its label named;
+  W3 no offered answer is refused - but by the hold rule (V1-D-20 point 4: 'held', 'held_row', whose sentence tells him
+     to decide the holding words first), counted apart as HELD;
+  W4 no DEAD state: an open must-act item with no answer that applies, nor a holding entry he can answer first;
+  W5 truncation counted per case (the cap a caller states).
+Ends (no decision left) are recorded by what their note body prints."""
+from __future__ import annotations
+
+import copy
+import json
+import re
+from collections import Counter, namedtuple
+
+from dictation import library
+from dictation.note import checks, schema
+from tests import dictation_round_cases as rc
+from tests import dictation_table_patterns as patterns
+
+TYPED = {'patient': 'Synthetic Walker', 'date_of_birth': '1970-01-01', 'date_of_service': '2027-01-14',
+         'place_of_service': 'Synthetic Vein Center', 'insurance': 'commercial',
+         'referring_clinician': 'Dr Referring Example'}
+NAME, USERNAME, PRACTICE = 'Dr Signer Synthetic', 'dictator-walk', 'Synthetic practice'
+WALK_TEXT = 'Typed by the walk.'
+FIELD_VALUES = {'patient': 'Walker Typed', 'date_of_birth': '1970-02-03', 'date_of_service': '2027-01-15',
+                'place_of_service': 'Typed Place', 'referring_clinician': 'Dr Typed'}
+HOLD_CODES = ('held', 'held_row')
+DECISION_KINDS = ('entry', 'used_twice', 'not_found')
+# the decisions a walk BRANCHES on by default: a card's and a used-twice item's answers, which act on each other; a not-found
+# item's answers change their own sentence only, so they are pressed and judged in every state as free acts are (branch
+# on them too with ``branch=DECISION_KINDS``: the exhaustive proof run outside CI)
+BRANCH = ('entry', 'used_twice')
+Press = namedtuple('Press', 'op label names kind key entry problems')
+
+
+def stored_answer(raw, template, others):
+    """``raw`` as the review stores a draft's answer: strictly, with the template and the other templates' ids."""
+    return schema.read_answer(json.dumps(raw), template=template, other_template_ids=list(others))
+
+
+class Draft:
+    """One note's draft through the pure checks as the note route drives them (every act validated on the state it
+    changes, stored through a JSON round trip, replayed in order)."""
+
+    def __init__(self, case, mode='text', seeded=None, raw=None, stored=None):
+        library._loaded.clear()
+        self.case = case
+        self.template = library.load(*case['template'])
+        others = library.other_templates(self.template, [case['specialty']])
+        self.others = {other.id: other.print_title or other.title for other in others}
+        self.raw = patterns.raw_answer(case, self.template, mode, seeded) if raw is None and stored is None else raw
+        self.stored = stored if stored is not None else stored_answer(self.raw, self.template, self.others)
+        self.segments = [{'label': f'S{number}', 'text': text} for number, text in enumerate(case['texts'], start=1)]
+
+    def evaluate(self, acts=()):
+        acts = [tuple(act) for act in json.loads(json.dumps(list(acts)))]
+        return checks.evaluate(self.template, copy.deepcopy(self.stored), self.segments, acts=acts, typed=dict(TYPED),
+                               name_to_print=NAME, username=USERNAME, other_templates=dict(self.others),
+                               practice_name=PRACTICE)
+
+    def press(self, acts, op, evaluation=None):
+        """The acts after ``op`` (checks.OpRefused when it is refused)."""
+        evaluation = self.evaluate(acts) if evaluation is None else evaluation
+        kind, made = checks.validate_op(evaluation, op)
+        made = json.loads(json.dumps(made))
+        if kind == 'edit':
+            return list(acts) + [['edit', 1 + sum(act[0] == 'edit' for act in acts), made]]
+        data = checks.decision_data(evaluation, made)
+        return list(acts) + [['decision', 1 + sum(act[0] == 'decision' for act in acts), made['start'], made['end'],
+                              made['choice'], data]]
+
+
+# --- the places, as this module names them -------------------------------------------------------------------------
+
+class Places:
+    """Every place of one state by the name the page draws for it: {name: place}, a place a set of atoms - ('s', id) a
+    sentence or cell, ('item', id) an item or row with everything in it, ('section', key) a section with everything in
+    it, ('slot', item, column) a cell's slot in its row."""
+
+    def __init__(self, evaluation):
+        self.ev = evaluation
+        self.names, self.sentences = {}, {}
+        numbering = {block['item']: block['number'] for section in evaluation.composition['sections']
+                     for block in section['blocks'] if block['item'] and block['number']}
+        review = evaluation.review()
+        rows = {}
+        for line in review['lines']:
+            if line['kind'] == 'row':
+                rows.setdefault(line['section'], []).append(line['item'])
+        for key in evaluation.template.section_keys:
+            section = evaluation.template.section[key]
+            title = section['title']
+            self.names[title] = frozenset({('section', key)})
+            columns = dict(section.get('columns') or ())
+            for item in evaluation.sections[key]:
+                for sentence in item.sentences:
+                    self.sentences[sentence.id] = (key, item.id, sentence.column if item.row else '')
+                if item.id in numbering:
+                    self.names[f'{title}, item {numbering[item.id]}'] = frozenset({('item', item.id)})
+                if item.row and item.id in rows.get(key, []):
+                    number = rows[key].index(item.id) + 1
+                    self.names[f'{title}, row {number}'] = frozenset({('item', item.id)})
+                    for column, column_title in columns.items():
+                        self.names[f'{title}, row {number}, {column_title}'] = frozenset({('slot', item.id, column)})
+
+    def texts_in(self, place):
+        """[(sentence id, its printed text)] of the dictated or typed sentences a place holds, in the note's order."""
+        out = []
+        for key in self.ev.template.section_keys:
+            for item in self.ev.sections[key]:
+                for sentence in item.sentences:
+                    spot = (key, item.id, sentence.column if item.row else '')
+                    if covered(place, ('s', sentence.id), spot):
+                        out.append((sentence.id, self.ev.sentence_text(sentence)))
+        return out
+
+    def read(self, text, context=''):
+        """(atoms, problems) of the places a label or a detail names; a quote is read among the sentences of its place
+        that print ``context`` - the words its card or item is about, as the doctor reads it beside them."""
+        atoms, problems, taken = set(), [], []
+        for match in re.finditer(r'(?:(\d+) of (\d+): )?[^“]*?“(…?)([^”]*)”(?: \(([^)]*)\))?', text):
+            order, ellipsis, quoted, where = match.group(1), match.group(3), match.group(4), match.group(5)
+            if where is None:  # '<k> of <n>: <verb> <where>: “<the sentence>”'
+                head = text[match.start():match.start(4)]
+                where = next((name for name in sorted(self.names, key=len, reverse=True)
+                              if f' {name}: “' in head or head.endswith(f'{name}: “')), None)
+            place = self.names.get(where)
+            if place is None:
+                problems.append(('no_place', where))
+                continue
+            words = quoted.split()
+            about = [checks.word_key(token) for token in context.split()]
+            fits = [sid for sid, printed in self.texts_in(place)
+                    if (printed.split()[-len(words):] == words if ellipsis else printed.split() == words) and words
+                    and holds([checks.word_key(token) for token in printed.split()], about)]
+            if order is not None and len(fits) == int(match.group(2)):
+                fits = [fits[int(order) - 1]]
+            if len(fits) != 1:
+                problems.append(('quote_fits', len(fits), quoted))
+            atoms.update(('s', sid) for sid in fits)
+            taken.append((match.start(), match.end()))
+        rest = ''.join(char if not any(start <= at < end for start, end in taken) else ' ' for at, char in enumerate(text))
+        for name in sorted(self.names, key=len, reverse=True):
+            for found in re.finditer(re.escape(name) + r'(?![\w])', rest):
+                atoms.update(self.names[name])
+                rest = rest[:found.start()] + ' ' * len(name) + rest[found.end():]
+        return atoms, problems
+
+
+def holds(keys, about) -> bool:
+    """Whether ``about`` (word keys) is a run of ``keys`` (none asked: every sentence)."""
+    return not about or any(keys[at:at + len(about)] == about for at in range(len(keys) - len(about) + 1))
+
+
+def covered(names, atom, spot) -> bool:
+    """Whether ``names`` holds ``atom`` - its own atom, its item's, its section's, or its cell slot's."""
+    key, item, column = spot
+    return (atom in names or ('section', key) in names or (item and ('item', item) in names)
+            or (column and ('slot', item, column) in names))
+
+
+# --- what changed -----------------------------------------------------------------------------------------------------
+
+def snapshot(evaluation):
+    """Every place of a state that an answer can change, each with where it stands: {atom: (value, (section, item,
+    column))}."""
+    out = {}
+    for key in evaluation.template.section_keys:
+        for item in evaluation.sections[key]:
+            out[('item', item.id)] = (len(item.sentences) > -1, (key, item.id, ''))
+            for sentence in item.sentences:
+                out[('s', sentence.id)] = ((sentence.kind, evaluation.sentence_text(sentence),
+                                            tuple(sorted(sentence.positions))),
+                                           (key, item.id, sentence.column if item.row else ''))
+    for line in evaluation.fixed_lines:
+        out[('line', line['id'])] = ((line['text'],), (line['section'], line['item'], ''))
+    for name, value in evaluation.typed.items():
+        out[('field', name)] = (value, ('', '', ''))
+    for (fact, item), (_act, answer) in evaluation.doctor_answers.items():
+        section = (evaluation.template.fact.get(fact) or {}).get('section', '')
+        out[('fact', fact, item)] = (answer, (section, item, ''))
+    for key, (_act, answer) in evaluation.gap_answers.items():
+        out[('gap', key)] = (answer, (key, '', ''))
+    return out
+
+
+def changed(before, after):
+    """{atom: spot} of every place whose value changed, appeared or vanished."""
+    out = {}
+    for atom in set(before) | set(after):
+        if before.get(atom, (None,))[0] != after.get(atom, (None,))[0]:
+            out[atom] = (after.get(atom) or before.get(atom))[1]
+    return out
+
+
+# --- the presses ------------------------------------------------------------------------------------------------------
+
+def offers(evaluation, edits=0):
+    """Every press the page offers in ``evaluation``'s state (see the module): [Press]. ``edits``: the acts' edit count
+    (a typed answer's own new sentence or item takes the next edit's id)."""
+    places = Places(evaluation)
+    review = evaluation.review()
+    out = []
+    if not review.get('readable', True):
+        return out
+    nxt = edits + 1
+    for entry in review['not_in_note'] + review['used_and_set_aside']:
+        if entry['decided'] or not entry['choices'] or entry.get('within'):
+            continue
+        for choice in entry['choices']:
+            op = {'op': 'decide', 'start': entry['start'], 'end': entry['end'], 'choice': choice['choice']}
+            if choice['choice'] == checks.PUT_BACK and entry['offers']:
+                for offer in entry['offers']:
+                    where = ', '.join(part for part in (offer['section_title'], f"item {offer['item_number']}"
+                                      if isinstance(offer['item_number'], int) and offer['item_number'] > 0 else '')
+                                      if part)
+                    label = f"{choice['label']} into {where}: “{offer['text']}”"
+                    atoms, problems = places.read(label)  # an offer quotes its sentence whole
+                    out.append(Press(dict(op, sentence=offer['sentence']), label, frozenset(atoms), 'entry',
+                                     entry['id'], entry, problems))
+            else:
+                atoms, problems = places.read(choice['label'], entry['words'])
+                out.append(Press(op, choice['label'], frozenset(atoms), 'entry', entry['id'], entry, problems))
+    for item in review['items']:
+        kind = item['kind']
+        if kind == 'used_twice':
+            shown, problems = set(), []
+            about = item['label'][len('Used twice: '):] if item['label'].startswith('Used twice: ') else ''
+            for choice in item['choices']:
+                atoms, more = places.read(choice['label'], about)
+                shown |= atoms
+                problems += more
+            for choice in item['choices']:
+                out.append(Press(dict(choice['op']), choice['label'], frozenset(shown), 'used_twice', item['id'], None,
+                                 problems))
+        elif kind in ('not_found', 'joined', 'unprintable', 'too_wide'):
+            atoms, problems = places.read(item['label'] + ' ' + item['detail'])
+            atoms = frozenset(atoms | {('s', item['sentence'])})  # a sentence's mark names its sentence
+            for choice in item['choices']:
+                op = dict(choice['op'])
+                if choice['text']:
+                    op[choice['text']] = WALK_TEXT
+                out.append(Press(op, choice['label'], atoms, 'not_found' if kind == 'not_found' else 'mark',
+                                 item['id'], None, problems))
+        elif kind == 'flag':
+            fact = item['id'].split(':')[1]
+            slot = item['id'].split(':', 2)[2]
+            names = {('fact', fact, slot), ('line', f'fact:{fact}:{slot}'), ('new', nxt)}
+            for choice in item['choices']:
+                op = dict(choice['op'])
+                if choice['text']:
+                    op[choice['text']] = WALK_TEXT
+                out.append(Press(op, choice['label'], frozenset(names), 'flag', item['id'], None, []))
+        elif kind == 'gap':
+            section = item['id'].split(':', 1)[1]
+            names = {('gap', section), ('line', f'gap:{section}'), ('new', nxt)}
+            for choice in item['choices']:
+                op = dict(choice['op'])
+                if choice['text']:
+                    op[choice['text']] = WALK_TEXT
+                out.append(Press(op, choice['label'], frozenset(names), 'gap', item['id'], None, []))
+    held = {sentence for sentence, holders in evaluation.holds.items() if holders}
+    for line in review['lines']:
+        if line['kind'] in ('identity', 'header') and line.get('field') in FIELD_VALUES:
+            out.append(Press({'op': 'field', 'field': line['field'], 'value': FIELD_VALUES[line['field']]},
+                             f"Edit ({line['field']})", frozenset({('field', line['field'])}), 'field', line['field'],
+                             None, []))
+        sentences = [sentence for sentence in line.get('sentences') or []]
+        for cell in line.get('cells') or []:
+            sentences += cell.get('sentences') or []
+            if line['kind'] == 'row' and not cell['text']:
+                out.append(Press({'op': checks.TYPE_CELL, 'item': line['item'], 'column': cell['column'],
+                                  'text': WALK_TEXT}, 'Type it', frozenset({('slot', line['item'], cell['column'])}),
+                                 'free', line['item'], None, []))
+        for sentence in sentences:
+            if sentence['id'] in held:
+                continue  # the page offers the holding entry's choices, and sends nothing
+            spot = places.sentences.get(sentence['id'], ('', '', ''))
+            names = frozenset({('s', sentence['id'])} | ({('slot', spot[1], spot[2])} if spot[2] else set()))
+            out.append(Press({'op': 'edit', 'sentence': sentence['id'], 'text': WALK_TEXT}, 'Edit', names, 'free',
+                             sentence['id'], None, []))
+            out.append(Press({'op': 'delete', 'sentence': sentence['id']}, 'Delete', names, 'free', sentence['id'],
+                             None, []))
+        if line['kind'] == 'row':
+            out.append(Press({'op': 'delete_item', 'item': line['item']}, 'Delete the row',
+                             frozenset({('item', line['item'])}), 'free', line['item'], None, []))
+    for section in evaluation.template.sections:
+        if section['shape'] == checks.TABLE:
+            first = section['columns'][0][0]
+            out.append(Press({'op': checks.ADD_ROW, 'section': section['key'], 'cells': [{'column': first,
+                                                                                         'text': WALK_TEXT}]},
+                             'Add a row', frozenset({('new', nxt)}), 'free', section['key'], None, []))
+    return out
+
+
+def state_key(evaluation) -> str:
+    return json.dumps(sorted((repr(atom), repr(value)) for atom, (value, _spot) in snapshot(evaluation).items())
+                      + sorted((str(entry.key), repr(entry.decision and entry.decision[1])) for entry in evaluation.entries)
+                      + sorted(item['id'] for item in evaluation.open))
+
+
+def body(evaluation):
+    return [line.text for line in evaluation.shown_lines if line.kind not in ('identity', 'title', 'header')]
+
+
+def judge(press, before, after, before_snap, after_snap, edit_id, lenient=False):
+    """W1 and W2 for one press: [(code, detail)]. ``lenient``: the judge the strict one replaces, for its positive control -
+    an entry's answer naming no place may change any sentence printing its words (B6c's 'holding' reading)."""
+    out = []
+    names = set(press.names)
+    if lenient and press.kind == 'entry' and not names:
+        words = set(press.entry.get('used_positions') or ())
+        names |= {('s', sentence.id) for sentence in before.dictated() if words & sentence.positions}
+    # the items whose sentences the press names: a finding's fixed line prints with its item, so it is theirs too
+    items = {before_snap[atom][1][1] for atom in names if atom[0] == 's' and atom in before_snap}
+    made = (f'n{edit_id}', f't{edit_id}')  # what a typed answer, Type it or Add a row makes takes the act's own id
+    for atom, spot in changed(before_snap, after_snap).items():
+        if covered(names, atom, spot):
+            continue
+        if ('new', edit_id) in names and atom[0] in ('s', 'item') and atom not in before_snap \
+                and str(atom[1]).split('.')[0] in made:
+            continue
+        if atom[0] == 'line' and spot[1] in items:
+            continue
+        out.append(('W1', (press.label, press.op.get('op'), atom)))
+    choice = str(press.op.get('choice', ''))
+    if press.kind == 'entry' and (choice == checks.LEAVE_OUT or choice.startswith('leave_out_of:')) \
+            and press.entry.get('used_positions'):  # any Leave it out of a used entry, a per-place one included
+        words = set(press.entry['used_positions'])
+        for sentence in after.dictated():
+            spot = after_snap.get(('s', sentence.id), (None, ('', '', '')))[1]
+            if covered(names, ('s', sentence.id), spot) and words & sentence.positions:
+                out.append(('W2', (press.label, sentence.id)))
+    if press.problems:
+        out.append(('LABEL_AMBIGUOUS', (press.label, press.problems)))
+    return out
+
+
+def walk(draft, *, cap=20000, depth=None, free=True, lenient=False, branch=BRANCH):
+    """The walk over ``draft`` (see the module): every decision in every order, deduplicated by state, each free act
+    pressed in every state reached (``free``); with ``depth``, every sequence of up to ``depth`` presses of ANY answer
+    instead. ``cap`` states at most (truncation counted). Returns {tally, examples, ends: Counter of end bodies}."""
+    tally, examples, ends = Counter(), {}, Counter()
+    first = draft.evaluate()
+    if not first.readable:
+        tally['DRAFT_UNREADABLE'] += 1
+        examples['DRAFT_UNREADABLE'] = first.reason
+        return {'tally': tally, 'examples': examples, 'ends': ends}
+    seen = {state_key(first)}
+    stack = [([], first, 0)]
+    while stack:
+        acts, evaluation, level = stack.pop()
+        tally['states'] += 1
+        snap = snapshot(evaluation)
+        edits = sum(act[0] == 'edit' for act in acts)
+        presses = offers(evaluation, edits)
+        decisions = [press for press in presses if press.kind in DECISION_KINDS]
+        if not [press for press in decisions if press.kind in branch]:
+            ends[json.dumps(body(evaluation))] += 1
+            tally['ends'] += 1
+        applied, refused_codes, item_ok = 0, Counter(), Counter()
+        for press in presses:
+            expands = (depth is not None and level < depth) or (depth is None and press.kind in branch)
+            if not expands and not (free and depth is None):
+                continue
+            try:
+                after_acts = draft.press(acts, press.op, evaluation)
+            except checks.OpRefused as refused:
+                code = 'HELD' if refused.code in HOLD_CODES else f'W3:{refused.code}'
+                tally[code] += 1
+                refused_codes[(press.kind, press.key)] += 1
+                examples.setdefault(code, (len(acts), press.label, press.op))
+                continue
+            item_ok[(press.kind, press.key)] += 1
+            applied += press.kind in DECISION_KINDS
+            tally['presses'] += 1
+            after = draft.evaluate(after_acts)
+            if not after.readable:
+                tally['UNREAD'] += 1
+                examples.setdefault('UNREAD', (len(acts), press.label, after.reason))
+                continue
+            for code, detail in judge(press, evaluation, after, snap, snapshot(after), edits + 1, lenient):
+                tally[code] += 1
+                examples.setdefault(code, (len(acts), detail))
+            if not expands:
+                continue
+            key = state_key(after)
+            if key in seen:
+                continue
+            if len(seen) >= cap:
+                tally['TRUNCATED'] += 1
+                continue
+            seen.add(key)
+            stack.append((after_acts, after, level + 1))
+        # W4: an open decision item none of whose answers applies, while no other decision applies either
+        if decisions and not applied:
+            tally['DEAD'] += 1
+            examples.setdefault('DEAD', (len(acts), [press.label for press in decisions]))
+        for item in evaluation.open:
+            if item['kind'] in ('not_found', 'used_twice') and not any(press.key == item['id'] for press in decisions):
+                tally['DEAD_ITEM'] += 1
+                examples.setdefault('DEAD_ITEM', (len(acts), item['id']))
+    return {'tally': tally, 'examples': examples, 'ends': ends}
