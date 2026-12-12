@@ -202,6 +202,14 @@ ALIKE_OUT_OF_ORDER = {
         three(('proximal thigh', 2), ('5 millimeters', 2), ('no reflux', 1)),
         three(('proximal thigh', 1), ('5 millimeters', 1), ('reflux 2 seconds', 1))]}),
 }
+# A VALUE BOTH ROWS NAMED ALIKE CITE tells them nothing apart: the writer gave the right leg's proximal thigh the left
+# leg's diameter, never said where the right one was - it is the left row's saying of the name, and the right row's cell
+# is no guess (asked), never the left row's copy
+SHARED_VALUE = spec((STUDY_TEXT, 'Right leg proximal thigh reflux 2 seconds, mid calf 5 millimeters, left leg proximal '
+                                 'thigh 5 millimeters.'), {'superficial': [
+    three(('proximal thigh', 1), ('5 millimeters', 1), ('reflux 2 seconds', 1)),
+    [X('vein', ('S2', 'mid calf')), X('diameter', ('S2', '5 millimeters', 1))],
+    [X('vein', ('S2', 'proximal thigh', 2)), X('diameter', ('S2', '5 millimeters', 2))]]})
 # NO GUESS: the writer gave the junction row a diameter its own part never says; the words are said twice, each in
 # another row's part - the junction's cell prints neither, its must-act item says why, and each row keeps its own
 NO_GUESS = spec((STUDY_TEXT, 'Mid thigh 5 millimeters, reflux 2 seconds, below knee 5 millimeters, reflux 3 seconds, '
@@ -311,6 +319,13 @@ class EachRowPrintsItsOwnSayingTests(OwnStretch):
                     for column, _ in cells:
                         self.assertEqual(self.cell(evaluation, 'superficial', number, column).positions,
                                          self.truth(evaluation, case, 'superficial', number, column), (number, column))
+
+    def test_a_value_both_rows_named_alike_cite_tells_them_nothing_apart(self):
+        evaluation = self.evaluate(SHARED_VALUE)
+        self.assertEqual(self.cell(evaluation, 'superficial', 1, 'diameter').positions, set())
+        for number, column in ((1, 'vein'), (1, 'reflux'), (2, 'vein'), (2, 'diameter'), (3, 'vein'), (3, 'diameter')):
+            self.assertEqual(self.cell(evaluation, 'superficial', number, column).positions,
+                             self.truth(evaluation, SHARED_VALUE, 'superficial', number, column), (number, column))
 
     def test_no_guess_the_cell_prints_nothing_and_says_why(self):
         evaluation = self.evaluate(NO_GUESS)
