@@ -128,8 +128,8 @@ class Sayings(SimpleTestCase):
         self.titles = {other.id: other.print_title or other.title for other in self.others}
 
     def evaluate(self, case, acts=()):
-        stored = schema.read_answer(json.dumps(raw_of(case, self.template)), template=self.template,
-                                    other_template_ids=[other.id for other in self.others])
+        stored = tables.frozen(raw_of(case, self.template), self.template,  # B6j: B6i's untagged answer, frozen
+                               [other.id for other in self.others])
         acts = [tuple(act) for act in json.loads(json.dumps(list(acts)))]  # as the route stores and replays them
         return checks.evaluate(self.template, stored, segments(case['texts']), acts=acts, typed={},
                                name_to_print='', username='', other_templates=self.titles, practice_name='')

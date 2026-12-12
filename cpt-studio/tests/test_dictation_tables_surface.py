@@ -187,8 +187,8 @@ class Surface(SimpleTestCase):
         self.titles = {other.id: other.print_title or other.title for other in self.others}
 
     def evaluate(self, case, acts=()):
-        stored = schema.read_answer(json.dumps(raw_of(case, self.template)), template=self.template,
-                                    other_template_ids=[other.id for other in self.others])
+        stored = tables.frozen(raw_of(case, self.template), self.template,  # B6j: B6i's untagged answer, frozen
+                               [other.id for other in self.others])
         return checks.evaluate(self.template, stored, segments(case['texts']), acts=list(acts), typed={},
                                name_to_print='', username='', other_templates=self.titles, practice_name='')
 
@@ -260,8 +260,7 @@ class TheRoundSevenInputsTests(Surface):
                 raw = json.loads(document['answer_text'])
                 [cell] = [each for each in raw['tables']['superficial']['rows'][1]['cells'] if each['column'] == column]
                 cell['sources'][0]['words'] = words
-                stored = schema.read_answer(json.dumps(raw), template=self.template,
-                                            other_template_ids=[other.id for other in self.others])
+                stored = tables.frozen(raw, self.template, [other.id for other in self.others])  # B6j: frozen
                 evaluation = checks.evaluate(self.template, stored, segments_of(document['text']), acts=(), typed={},
                                              name_to_print='', username='', other_templates=self.titles,
                                              practice_name='')
@@ -746,8 +745,7 @@ class TheSurfacePropertyTests(Surface):
             for number in range(self.CASES_A_SEED):
                 structure, style, texts, raw, truth, cited, listed = generated(rng)
                 with self.subTest(seed=seed, case=number, structure=structure, style=style):
-                    stored = schema.read_answer(json.dumps(raw), template=self.template,
-                                                other_template_ids=[other.id for other in self.others])
+                    stored = tables.frozen(raw, self.template, [other.id for other in self.others])  # B6j: frozen
                     evaluation = checks.evaluate(self.template, stored, segments(texts), acts=(), typed={},
                                                  name_to_print='', username='', other_templates=self.titles,
                                                  practice_name='')
@@ -816,7 +814,7 @@ class TheCopyBySurfaceIsSignedTests(TableSignPathTests):
         request = note_request.for_draft(dictation, transcript, template)
         message = {'id': 'msg_synthetic_replay_surface', 'type': 'message', 'role': 'assistant',
                    'model': note_request.NOTE_MODEL,
-                   'content': [{'type': 'text', 'text': json.dumps(raw_of(case, template), ensure_ascii=False,
+                   'content': [{'type': 'text', 'text': json.dumps(tables.tag(raw_of(case, template), case['texts']), ensure_ascii=False,
                                                                    separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')

@@ -110,6 +110,10 @@ def build(template_id, category, segments, facts, *, version=1, fits=True):
     tables = [section.key for section in template.sections if section.shape == TABLE]
     if tables:  # a table template's answer holds every one of its tables, in print order (dictation.note.schema)
         answer['tables'] = {key: {'rows': rows.get(key, [])} for key in tables}
+        # lane B's B6j (the lead's D885 (1)): a table template's writer answers LABELLED - each source and set-aside entry
+        # the labels of the words it cites (tests/dictation_table_support.tag)
+        from tests.dictation_table_support import tag
+        answer = tag(answer, texts)
     return FixedDictation(template=(template_id, version), segments=tuple(texts), answer=answer, category=category)
 
 
@@ -122,7 +126,7 @@ def NA(tag):
 
 
 def has_table(fixed) -> bool:
-    """Whether the fixture's template has a table section (its answer is stored as note-answer@2)."""
+    """Whether the fixture's template has a table section (its answer is stored as note-answer@3: labelled, B6j)."""
     return any(section.shape == TABLE for section in library.load(*fixed.template).sections)
 
 

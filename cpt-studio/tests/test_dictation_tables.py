@@ -478,8 +478,9 @@ class TheStoredAnswerTests(TableCase):
 
     def test_a_stored_answer_of_another_schema_or_of_another_template_kind_is_unreadable(self):
         stored = tables.stored(tables.table_answer())
-        self.assertUnreadable(dict(stored, schema='note-answer@3'))
-        self.assertUnreadable(dict(stored, schema='note-answer@1'))  # a table template's answer is note-answer@2
+        # MOVED by lane B's B6j from note-answer@3, which it reads now (labelled): the next one no release stores
+        self.assertUnreadable(dict(stored, schema='note-answer@4'))
+        self.assertUnreadable(dict(stored, schema='note-answer@1'))  # a table template's answer is note-answer@2 (or @3)
         plain = ns.stored(ns.answer({'procedure': [[ns.sentence(ns.src('S1', 'The scope was advanced.'))]]}), ns.PLAIN)
         tabled = copy.deepcopy(plain)
         tabled['schema'] = 'note-answer@2'

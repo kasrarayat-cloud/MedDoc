@@ -198,3 +198,194 @@ class TheStrictJudgeFiresWhereTheLenientOneCannotTests(SimpleTestCase):
         for name in self.CASES:
             with self.subTest(name, patched=False):
                 self.assertEqual(aw.walk(aw.Draft(rc.CASES[name]), cap=300)['tally']['W1'], 0)
+
+# --- (2) the labelled request, schema and reader (D885 (1); commit 2) --------------------------------------------------
+
+def draft_of(case, mode='text', seeded=None, raw=None):
+    """The case's draft - an answer the reader refuses is this test's failure, never an error of the test."""
+    try:
+        return aw.Draft(case, mode=mode, seeded=seeded, raw=raw)
+    except schema.AnswerUnreadable as refused:
+        raise AssertionError(f"{case['name']}: the {mode} answer was refused ({refused.reason})") from None
+
+
+def built(texts, ref=rc.VEIN, specialty=None):
+    library._loaded.clear()
+    template = library.load(*ref)
+    others = library.other_templates(template, [specialty or rc.SPECIALTY.get(tuple(ref), 'general')])
+    answer_schema = schema.answer_schema(template, tuple(other.id for other in others))
+    return note_request.build(template, others, list(texts), answer_schema)
+
+
+def labelled_words(document):
+    """[(label, word)] of a labelled document, across its lines in order (each word '[label]word')."""
+    out = []
+    for line in document.split('\n'):
+        tag, _bar, words = line.partition(' | ')
+        for token in words.split(' '):
+            found = re.fullmatch(r'\[([a-z]+)\](.+)', token)
+            assert found, (tag, token)
+            out.append((found.group(1), found.group(2)))
+    return out
+
+
+class TheLabelledRequestTests(SimpleTestCase):
+    """A table template's transcript document carries one letter label per word, label k the word at checks.Transcript
+    position k across the WHOLE dictation; every other note's document is today's, byte for byte."""
+
+    def assertLabelsArePositions(self, texts):
+        request = built(texts)
+        document = request.params['messages'][0]['content'][1]['source']['data']
+        pairs = labelled_words(document)
+        read = checks.Transcript([(f'S{n}', text) for n, text in enumerate(texts, start=1)])
+        self.assertEqual([word for _label, word in pairs], [word.text for word in read.words])
+        self.assertEqual([label for label, _word in pairs], [patterns.label(k) for k in range(len(read.words))])
+        self.assertEqual(document.split('\n'), [f'S{n} | ' + ' '.join(
+            f'[{patterns.label(word.position)}]{word.text}' for word in read.segment_words[n - 1])
+            for n in range(1, len(texts) + 1)])
+        self.assertEqual(request.text_sha256, __import__('hashlib').sha256(document.encode('utf-8')).hexdigest())
+        return pairs
+
+    def test_label_k_is_transcript_position_k_on_gv09_realistics_one_135_word_segment(self):
+        pairs = self.assertLabelsArePositions([GV09_REALISTIC])
+        self.assertEqual(len(pairs), 135)
+        self.assertEqual((pairs[0], pairs[-1]), (('aa', 'right'), ('fe', 'confirmed')))
+
+    def test_single_letter_words_keep_their_own_label(self):
+        pairs = self.assertLabelsArePositions([rc.STUDY, 'Segment C a 5 millimeters, a no reflux.', 'C a.'])
+        self.assertEqual(pairs[8:10], [('ai', 'Segment'), ('aj', 'C')])
+        self.assertEqual(pairs[-2:], [('aq', 'C'), ('ar', 'a.')])
+
+    def test_a_700_word_dictation_takes_three_letters_from_word_676_and_never_a_digit(self):
+        texts = [' '.join(f'word{"" if n % 2 else "s"}' for n in range(350)) for _ in range(2)]
+        pairs = self.assertLabelsArePositions(texts)
+        self.assertEqual([label for label, _ in pairs[674:678]], ['zy', 'zz', 'aaa', 'aab'])
+        self.assertFalse(any(char.isdigit() for label, _ in pairs for char in label))
+
+    def test_no_label_on_a_document_of_a_note_without_a_table(self):
+        texts = ['Colonoscopy to the cecum.', 'A 6 millimeter polyp removed.']
+        request = built(texts, rc.COLONOSCOPY, 'gastroenterology')
+        document = request.params['messages'][0]['content'][1]['source']['data']
+        self.assertEqual(document, note_request.transcript_document(texts))
+        self.assertEqual(document, 'S1 | Colonoscopy to the cecum.\nS2 | A 6 millimeter polyp removed.')
+        self.assertNotIn('[', document)
+
+    def test_the_shared_transcript_document_is_todays_for_every_caller(self):
+        # the pick read (pick.py) and the line check (linecheck.py) call it: never labelled
+        self.assertEqual(note_request.transcript_document([rc.STUDY, 'Mid thigh 5 millimeters.']),
+                         f'S1 | {rc.STUDY}\nS2 | Mid thigh 5 millimeters.')
+
+
+class TheLabelledAnswerTests(SimpleTestCase):
+    """A table template's answer schema asks `tags` of every source and set-aside entry, the citation first in both
+    orders a writer writes keys in; the reader stores a labelled table answer as note-answer@3 with its tags as written,
+    refuses an untagged one, and reads every other answer as it always did."""
+    maxDiff = None
+
+    def setUp(self):
+        library._loaded.clear()
+        self.template = library.load(*rc.VEIN)
+        self.others = [other.id for other in library.other_templates(self.template, ['vascular-surgery-vein'])]
+
+    def test_tags_and_the_citation_first_orders_in_the_table_schema_only(self):
+        built_ = schema.answer_schema(self.template, self.others)
+        source = built_['$defs']['source']
+        self.assertEqual((source['required'], list(source['properties'])), (['segment', 'tags', 'words'],) * 2)
+        self.assertEqual(source['properties']['tags'], {'type': 'array', 'items': {'type': 'string'}})
+        aside = built_['properties']['set_aside']['items']
+        self.assertEqual(aside['required'], ['segment', 'tags', 'words', 'why', 'kept_as'])
+        self.assertEqual(aside['properties']['tags'], {'type': 'array', 'items': {'type': 'string'}})
+        sentence = built_['properties']['sections']['items']['properties']['items']['items']['properties']['sentences'][
+            'items']
+        self.assertEqual(sentence['required'], ['sources', 'text'])
+        for key in built_['properties']['tables']['properties']:
+            cell = built_['properties']['tables']['properties'][key]['properties']['rows']['items']['properties'][
+                'cells']['items']
+            self.assertEqual(cell['required'], ['column', 'sources', 'text'])
+        self.assertEqual(note_request.forbidden_keys_in(built_), [])
+        plain = schema.answer_schema(library.load(*rc.COLONOSCOPY), [])
+        self.assertEqual(plain['$defs']['source']['required'], ['segment', 'words'])
+        self.assertNotIn('tags', json.dumps(plain))
+
+    def raw(self, case_name='R12-WORDS-1', mode='labelled'):
+        return patterns.raw_answer(rc.CASES[case_name], self.template, mode)
+
+    def test_an_untagged_table_answer_is_refused_by_its_fixed_reasons(self):
+        for name, change, reason in (
+                ('a cell source', lambda raw: raw['tables']['superficial']['rows'][0]['cells'][0]['sources'][0].pop('tags'),
+                 'sources'),
+                ('a sentence source', lambda raw: raw['sections'][0]['items'][0]['sentences'][0]['sources'][0].pop('tags'),
+                 'sources'),
+                ('a set-aside entry', lambda raw: raw['set_aside'][0].pop('tags'), 'set_aside'),
+                ('tags that are no list', lambda raw: raw['set_aside'][0].update(tags='aa'), 'set_aside'),
+                ('a tag that is no string', lambda raw: raw['tables']['superficial']['rows'][0]['cells'][0]['sources'][0]
+                 .update(tags=[1]), 'sources')):
+            raw = patterns.raw_answer(rc.CASES['R11-WORDS-2'], self.template, 'labelled')
+            change(raw)
+            with self.subTest(name), self.assertRaises(schema.AnswerUnreadable) as caught:
+                schema.read_answer(json.dumps(raw))
+            self.assertEqual(caught.exception.reason, reason)
+        with self.assertRaises(schema.AnswerUnreadable) as caught:
+            schema.read_answer(json.dumps(patterns.raw_answer(rc.CASES['R12-WORDS-1'], self.template, 'text')))
+        self.assertEqual(caught.exception.reason, 'sources')
+
+    def read(self, raw, **kwargs):
+        try:
+            return schema.read_answer(json.dumps(raw), **kwargs)
+        except schema.AnswerUnreadable as refused:
+            self.fail(f'the labelled answer was refused ({refused.reason})')
+
+    def test_a_labelled_table_answer_is_stored_as_note_answer_3_with_its_tags_as_written(self):
+        raw = patterns.raw_answer(rc.CASES['R11-WORDS-2'], self.template, 'labelled')
+        stored = self.read(raw)
+        self.assertEqual(stored['schema'], 'note-answer@3')
+        held = self.read(raw, template=self.template, other_template_ids=self.others)
+        self.assertEqual(held['sections'], stored['sections'])
+        cells = [sentence for section in stored['sections'] for item in section['items'] if item['row']
+                 for sentence in item['sentences']]
+        self.assertEqual([source['tags'] for source in cells[2]['sources']], [['be', 'bf', 'bg']])  # 'reflux two seconds' 3rd: 30-32
+        self.assertEqual([sorted(entry) for entry in stored['set_aside']],
+                         [['id', 'kept_as', 'segment', 'tags', 'why', 'words']] * 2)
+        self.assertTrue(hasattr(schema, 'table_answer'), 'one helper reads the version')
+        self.assertTrue(schema.table_answer(stored))
+        self.assertTrue(schema.table_answer(dict(stored, schema='note-answer@2')))
+        self.assertFalse(schema.table_answer(dict(stored, schema='note-answer@1')))
+
+    def test_a_note_without_a_table_is_read_and_stored_as_ever_and_a_tag_there_is_refused(self):
+        procedure = library.load(*rc.PROCEDURE)
+        case = rc.CASES['R12-VIEW-1']
+        raw = patterns.raw_answer(case, procedure, 'text')
+        self.assertEqual(schema.read_answer(json.dumps(raw))['schema'], 'note-answer@1')
+        tagged = patterns.raw_answer(case, procedure, 'labelled')
+        with self.assertRaises(schema.AnswerUnreadable):
+            schema.read_answer(json.dumps(tagged))
+
+    def test_the_review_reads_a_note_answer_3_into_its_rows(self):
+        draft = draft_of(rc.CASES['R12-WORDS-1'], mode='labelled')
+        evaluation = draft.evaluate()
+        self.assertTrue(evaluation.readable, evaluation.reason)
+        self.assertEqual(len([item for item in evaluation.sections['superficial'] if item.row]), 4)
+
+    def test_the_stored_answers_version_decides_whether_tags_are_read(self):
+        draft = draft_of(rc.CASES['R11-WORDS-2'], mode='labelled')
+        template = checks.TemplateView(draft.template)
+        stored = json.loads(json.dumps(draft.stored))
+        self.assertIs(checks._stored_answer(stored, template), stored)
+        untagged = json.loads(json.dumps(stored))
+        untagged['set_aside'][0].pop('tags')
+        for version, answer in (('note-answer@3 untagged', untagged), ('note-answer@2 tagged', dict(stored, schema='note-answer@2'))):
+            with self.subTest(version), self.assertRaises(checks.Unreadable):
+                checks._stored_answer(answer, template)
+
+    def test_one_helper_reads_the_version_no_comparison_is_left_in_product_code(self):
+        from pathlib import Path
+        from django.conf import settings
+        root = Path(settings.BASE_DIR) / 'dictation'
+        found = []
+        for path in sorted(root.rglob('*.py')):
+            for number, line in enumerate(path.read_text(encoding='utf-8').split('\n'), start=1):
+                code = line.split('#')[0]
+                if "'note-answer@2'" in code or 'STORED_SCHEMA_TABLES' in code:
+                    found.append(f'{path.relative_to(root)}:{number}')
+        self.assertEqual([spot for spot in found if not spot.startswith('note/schema.py:')], [])
+        self.assertEqual(len(found), 2, found)  # its definition, and the helper's one read of it (table_answer)

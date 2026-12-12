@@ -30,6 +30,7 @@ from dictation import library
 from dictation import models as dm
 from dictation.note import checks, schema, stage
 from dictation.note import request as note_request
+from tests import dictation_table_support as tables
 from tests import dictation_support as ds
 from tests.test_dictation_sign_path import NOW, TableSignPathTests
 from tests.test_dictation_tables_paid_replay import DOCUMENTS, SPECIALTY, TEMPLATE, segments_of, stored_answer
@@ -392,8 +393,8 @@ class Fresh(SimpleTestCase):
 
     def evaluation(self, name, acts=()):
         spec = CASES[name]
-        stored = schema.read_answer(json.dumps(raw_of(spec, self.template)), template=self.template,
-                                    other_template_ids=[other.id for other in self.others])
+        stored = tables.frozen(raw_of(spec, self.template), self.template,  # B6j: B6i's untagged answer, frozen
+                               [other.id for other in self.others])
         return checks.evaluate(self.template, stored, segments(spec['texts']), acts=list(acts), typed={},
                                name_to_print='', username='', other_templates=self.titles, practice_name='')
 
@@ -644,7 +645,7 @@ class TheCopySaidWithItsRowIsSignedTests(TableSignPathTests):
         request = note_request.for_draft(dictation, transcript, template)
         message = {'id': 'msg_synthetic_replay_copies', 'type': 'message', 'role': 'assistant',
                    'model': note_request.NOTE_MODEL,
-                   'content': [{'type': 'text', 'text': json.dumps(raw_of(spec, template), ensure_ascii=False,
+                   'content': [{'type': 'text', 'text': json.dumps(tables.tag(raw_of(spec, template), spec['texts']), ensure_ascii=False,
                                                                    separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')

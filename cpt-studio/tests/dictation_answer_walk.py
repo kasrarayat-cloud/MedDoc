@@ -57,7 +57,11 @@ Press = namedtuple('Press', 'op label names kind key entry problems')
 
 
 def stored_answer(raw, template, others):
-    """``raw`` as the review stores a draft's answer: strictly, with the template and the other templates' ids."""
+    """``raw`` as the review stores a draft's answer: strictly, with the template and the other templates' ids - an
+    untagged table answer frozen as B6i's reader stored it (tests/dictation_table_support.frozen: note-answer@2)."""
+    from tests import dictation_table_support as tables
+    if tables.untagged(raw):
+        return tables.frozen(raw, template, list(others))
     return schema.read_answer(json.dumps(raw), template=template, other_template_ids=list(others))
 
 

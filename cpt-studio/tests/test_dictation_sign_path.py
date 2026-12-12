@@ -554,7 +554,7 @@ class TableSignPathTests(SignPathTests):
         request = note_request.for_draft(dictation, transcript, template)
         message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
                    'model': note_request.NOTE_MODEL,
-                   'content': [{'type': 'text', 'text': json.dumps(tables.table_answer(), ensure_ascii=False,
+                   'content': [{'type': 'text', 'text': json.dumps(tables.tag(tables.table_answer()), ensure_ascii=False,
                                                                    separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')

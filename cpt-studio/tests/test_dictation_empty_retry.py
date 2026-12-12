@@ -986,7 +986,7 @@ class RowsAloneAreNotEmptyTests(TableAnswerCase):
     written again once, as any empty answer is."""
 
     def test_an_answer_of_rows_alone_is_not_empty_and_is_stored_after_one_send(self):
-        rows_only = tables.table_answer(sections=[], facts=[], set_aside=[])  # its two tables' three rows, nothing else
+        rows_only = tables.tag(tables.table_answer(sections=[], facts=[], set_aside=[]))  # its two tables' three rows, nothing else
         dictation, transcript, job = self.table_dictation()
         writer = FakeWriter(dictation, [written(rows_only)])
         outcome = self.run_stage(writer, job)
@@ -995,7 +995,7 @@ class RowsAloneAreNotEmptyTests(TableAnswerCase):
         self.assertEqual((self.queued(dictation), self.retry_rows(dictation)), ([], []))
         [draft] = self.drafts(dictation)
         self.assertEqual((outcome.draft_id, draft.template_version, draft.answer['schema']),
-                         (draft.pk, 3, 'note-answer@2'))
+                         (draft.pk, 3, 'note-answer@3'))
         self.assertEqual(draft.answer, note_schema.read_answer(json.dumps(rows_only)))  # as the stage stores any answer
         self.assertEqual([(section['section'], [item['row'] for item in section['items']])
                           for section in draft.answer['sections']],
@@ -1005,7 +1005,7 @@ class RowsAloneAreNotEmptyTests(TableAnswerCase):
     def test_one_row_alone_in_either_table_is_not_empty(self):
         for key, other in (('superficial', 'perforators'), ('perforators', 'superficial')):
             with self.subTest(table=key):
-                answer = tables.table_answer(sections=[], facts=[], set_aside=[])
+                answer = tables.tag(tables.table_answer(sections=[], facts=[], set_aside=[]))
                 answer['tables'][key]['rows'] = answer['tables'][key]['rows'][:1]
                 answer['tables'][other]['rows'] = []
                 dictation, _transcript, job = self.table_dictation()

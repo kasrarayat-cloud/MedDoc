@@ -98,14 +98,14 @@ class TheRequestIsNoteBlindTests(AutomaticRowCheck, SimpleTestCase):
         writer answers of one dictation (the table as dictated, the first row printed as a deep sentence, the last row
         dropped, no rows at all) give one request and one document."""
         template = fixture()
-        answers = [tables.table_answer()]
-        dropped = tables.table_answer()
+        answers = [tables.tag(tables.table_answer())]
+        dropped = tables.tag(tables.table_answer())
         dropped['tables']['superficial']['rows'] = dropped['tables']['superficial']['rows'][1:]
         answers.append(dropped)
-        last = tables.table_answer()
+        last = tables.tag(tables.table_answer())
         last['tables']['perforators']['rows'] = []
         answers.append(last)
-        answers.append(tables.table_answer(tables={'superficial': {'rows': []}, 'perforators': {'rows': []}}))
+        answers.append(tables.tag(tables.table_answer(tables={'superficial': {'rows': []}, 'perforators': {'rows': []}})))
         requests = set()
         for raw in answers:
             session = tables.TableSession(raw)
@@ -265,7 +265,7 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase
 
     def test_a_table_draft_is_labelled_by_one_read_made_before_it_is_stored(self):
         dictation, transcript, job = self.table_dictation()
-        writer = LabelsWriter([written(tables.table_answer())], [ls.true_ranges()])
+        writer = LabelsWriter([written(tables.tag(tables.table_answer()))], [ls.true_ranges()])
         outcome = self.run_stage(writer, job)
         self.assertEqual(outcome.state, dm.DictationJob.SUCCEEDED)
         self.assertEqual((len(writer.sends), len(writer.read_sends)), (2, 1))
@@ -289,7 +289,7 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase
     def test_a_read_that_is_not_a_full_read_is_made_once_more_at_once_then_recorded_not_read(self):
         dictation, _transcript, job = self.table_dictation()
         partial = ls.true_ranges()[:3]
-        writer = LabelsWriter([written(tables.table_answer())], [partial, partial])
+        writer = LabelsWriter([written(tables.tag(tables.table_answer()))], [partial, partial])
         self.assertEqual(self.run_stage(writer, job).state, dm.DictationJob.SUCCEEDED)
         self.assertEqual(len(writer.read_sends), 2, 'made once more, never a third time')
         runs = self.runs(dictation)
@@ -302,7 +302,7 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase
 
     def test_the_second_read_that_succeeds_labels_the_draft(self):
         dictation, _transcript, job = self.table_dictation()
-        writer = LabelsWriter([written(tables.table_answer())], ['not the ranges', ls.true_ranges()])
+        writer = LabelsWriter([written(tables.tag(tables.table_answer()))], ['not the ranges', ls.true_ranges()])
         self.run_stage(writer, job)
         [record] = self.records(dictation)
         self.assertEqual(record['state'], 'read')
@@ -311,7 +311,7 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase
     def test_an_unknown_outcome_is_never_sent_again(self):
         dictation, _transcript, job = self.table_dictation()
         unknown = fable_client.unknown_outcome(RuntimeError('the line dropped'), sent=True)
-        writer = LabelsWriter([written(tables.table_answer())], [unknown])
+        writer = LabelsWriter([written(tables.tag(tables.table_answer()))], [unknown])
         self.run_stage(writer, job)
         self.assertEqual(len(writer.read_sends), 1)
         [record] = self.records(dictation)
@@ -320,7 +320,7 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase
     @override_settings(DICTATION_CEILING_USD='1.5')
     def test_a_read_the_ceiling_cannot_fit_is_not_sent_and_the_note_is_stored(self):
         dictation, _transcript, job = self.table_dictation()
-        costly = fable_client.message_outcome(message(json.dumps(tables.table_answer()),
+        costly = fable_client.message_outcome(message(json.dumps(tables.tag(tables.table_answer())),
                                                       usage={'input_tokens': 5_000, 'output_tokens': 30_000}), sent=True)
         writer = LabelsWriter([costly], [ls.true_ranges()])
         self.assertEqual(self.run_stage(writer, job).state, dm.DictationJob.SUCCEEDED)
@@ -333,7 +333,7 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase
     def test_the_gates_are_read_again_before_the_read_r5_reads_3(self):
         """R5-READS-3: a house hold standing once the note's send returned stops the read - nothing more is sent."""
         dictation, _transcript, job = self.table_dictation()
-        writer = LabelsWriter([written(tables.table_answer())], [ls.true_ranges()])
+        writer = LabelsWriter([written(tables.tag(tables.table_answer()))], [ls.true_ranges()])
         from dictation.note import stage as note_stage
         real = note_stage.note_hold_stands
         calls = {'n': 0}
@@ -350,12 +350,12 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase
 
     def test_write_it_again_reuses_the_valid_read_and_sends_nothing_more(self):
         dictation, transcript, job = self.table_dictation()
-        self.run_stage(LabelsWriter([written(tables.table_answer())], [ls.true_ranges()]), job)
+        self.run_stage(LabelsWriter([written(tables.tag(tables.table_answer()))], [ls.true_ranges()]), job)
         [first_run] = self.runs(dictation)
         dm.NoteDraft.objects.filter(dictation=dictation).update(replaced_at=NOW)
         dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.WRITING)
         again = self.job_for(dictation)
-        writer = LabelsWriter([written(tables.table_answer())], [])
+        writer = LabelsWriter([written(tables.tag(tables.table_answer()))], [])
         self.assertEqual(self.run_stage(writer, again).state, dm.DictationJob.SUCCEEDED)
         self.assertEqual((len(writer.sends), writer.read_sends), (1, []))
         self.assertEqual(self.runs(dictation), [first_run])
@@ -365,10 +365,10 @@ class TheReadIsMadeWhenTheDraftIsWrittenTests(AutomaticRowCheck, TableAnswerCase
 
     def test_a_failed_read_is_made_again_when_the_note_is_written_again(self):
         dictation, _transcript, job = self.table_dictation()
-        self.run_stage(LabelsWriter([written(tables.table_answer())], ['x', 'x']), job)
+        self.run_stage(LabelsWriter([written(tables.tag(tables.table_answer()))], ['x', 'x']), job)
         dm.NoteDraft.objects.filter(dictation=dictation).update(replaced_at=NOW)
         dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.WRITING)
-        writer = LabelsWriter([written(tables.table_answer())], [ls.true_ranges()])
+        writer = LabelsWriter([written(tables.tag(tables.table_answer()))], [ls.true_ranges()])
         self.run_stage(writer, self.job_for(dictation))
         self.assertEqual(len(writer.read_sends), 1)
         live = compose.live_draft(dictation)

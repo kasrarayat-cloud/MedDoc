@@ -11,7 +11,10 @@ runs tests/test_*.py only. Synthetic only: template words and a made-up dictatio
   set aside; every word of a row in one of its cells (D777's partition rule), each cell's sources its own words.
 - stored(raw, template) and TableSession: a table draft through the pure checks (dictation.note.checks) exactly as lane
   N's Session drives one (tests/dictation_note_support.py) - the answer stored as the review reads it, strictly and with
-  its template, every act validated on the state it would change.
+  its template, every act validated on the state it would change. Since lane B's B6j (the lead's D885 (1)) the reader
+  stores a table answer only LABELLED (note-answer@3, its tags as the writer gave them) and refuses an untagged one; an
+  untagged table answer here - every table test written before B6j, and the paid writer's 20 recorded answers - is stored
+  FROZEN as B6i's reader stored it (frozen(): note-answer@2, no tag), which the checks still read as they always did.
 - review_dictation(membership, ...): a dictation in review whose live draft is a table draft stored so, its confirmed
   transcript and its note run in the database - lane N's review_dictation for a library record (BUILD-PLAN T6, T7: the
   check over each row and its acts through lane N's routes); RouteMixin, for lane N's route cases, one whose every open
@@ -138,13 +141,142 @@ def table_answer(**changes) -> dict:
     return copy.deepcopy(answer)
 
 
+def label(position) -> str:
+    """The letter label of word ``position`` as this support gives it (two letters to 'zz', three after): a test's own,
+    never the product's (dictation.note.request.word_label is what it checks)."""
+    letters = 'abcdefghijklmnopqrstuvwxyz'
+    if position < 676:
+        return letters[position // 26] + letters[position % 26]
+    rest = position - 676
+    return letters[rest // 676 % 26] + letters[rest // 26 % 26] + letters[rest % 26]
+
+
+def tag(raw, texts=TABLE_SEGMENTS) -> dict:
+    """``raw`` labelled as a labelled writer (lane B's B6j) gives it for the dictation ``texts``: a copy in which every
+    well-formed source and set-aside entry (a mapping with `segment` and `words` strings) also carries `tags` - the labels
+    of its words' copy in the segment it names, the first copy no source before it in the answer's order took there (a
+    whole segment's: []; words its segment does not hold: none). Nothing else is touched: a malformed source stays as
+    malformed as it was, for the reader to refuse."""
+    from collections.abc import Mapping
+
+    from dictation.note import checks
+    read = checks.Transcript([(f'S{number}', text) for number, text in enumerate(texts, start=1)])
+    taken = set()
+
+    def labelled(source):
+        if not (isinstance(source, Mapping) and isinstance(source.get('segment'), str)
+                and isinstance(source.get('words'), str)):
+            return
+        number, words, tags = read.segment_of(source['segment']), source['words'], []
+        if number is not None and words.strip():
+            own = read.segment_words[number]
+            keys = [checks.word_key(token) for token in words.split()]
+            runs = [[own[start + at].position for at in range(len(keys))] for start in range(len(own) - len(keys) + 1)
+                    if all(own[start + at].key == keys[at] for at in range(len(keys)))]
+            run = next((each for each in runs if not taken.intersection(each)), runs[0] if runs else [])
+            taken.update(run)
+            tags = [label(position) for position in run]
+        source['tags'] = tags
+
+    def each(sources):
+        for source in sources if isinstance(sources, list) else ():
+            labelled(source)
+    made = copy.deepcopy(raw)
+    for section in made.get('sections', []) if isinstance(made.get('sections'), list) else ():
+        for item in section.get('items', []) if isinstance(section, Mapping) and isinstance(section.get('items'), list) else ():
+            for sentence in item.get('sentences', []) if isinstance(item, Mapping) and isinstance(item.get('sentences'), list) else ():
+                if isinstance(sentence, Mapping):
+                    each(sentence.get('sources'))
+    tables_ = made.get('tables')
+    for table in tables_.values() if isinstance(tables_, Mapping) else ():
+        for row in table.get('rows', []) if isinstance(table, Mapping) and isinstance(table.get('rows'), list) else ():
+            for cell in row.get('cells', []) if isinstance(row, Mapping) and isinstance(row.get('cells'), list) else ():
+                if isinstance(cell, Mapping):
+                    each(cell.get('sources'))
+    for fact in made.get('facts', []) if isinstance(made.get('facts'), list) else ():
+        if isinstance(fact, Mapping):
+            each(fact.get('sources'))
+    for entry in made.get('set_aside', []) if isinstance(made.get('set_aside'), list) else ():
+        if isinstance(entry, Mapping):
+            labelled(entry)
+            each(entry.get('kept_as'))
+    return made
+
+
+def without_tags(raw) -> dict:
+    """A copy of ``raw`` with every `tags` key taken off - what a writer without labels answers (lane B's B6j)."""
+    def strip(value):
+        if isinstance(value, dict):
+            return {key: strip(item) for key, item in value.items() if key != 'tags'}
+        if isinstance(value, list):
+            return [strip(item) for item in value]
+        return value
+    return strip(raw)
+
+
+def untagged(raw) -> bool:
+    """Whether ``raw`` is a table answer with no tag anywhere - written before lane B's B6j labelled table requests."""
+    return isinstance(raw, dict) and 'tables' in raw and '"tags"' not in json.dumps(raw)
+
+
+def frozen(raw, template=None, others=None) -> dict:
+    """An UNTAGGED table answer's stored form exactly as B6i's reader stored it (note-answer@2), frozen (lane B's B6j):
+    read by today's reader with every source and set-aside entry given empty tags - nothing else differs between the two
+    readings - and those tags then taken off and the stored form named note-answer@2. One reader, no copy of its rules;
+    with ``template`` held to it as stored() holds every answer."""
+    tagged = copy.deepcopy(raw)
+
+    def tag(source):
+        source['tags'] = []
+    for key in ('sections',):
+        for section in tagged.get(key, []):
+            for item in section.get('items', []):
+                for sentence in item.get('sentences', []):
+                    for source in sentence.get('sources', []):
+                        tag(source)
+    for fact in tagged.get('facts', []):
+        for source in fact.get('sources', []):
+            tag(source)
+    for entry in tagged.get('set_aside', []):
+        tag(entry)
+        for source in entry.get('kept_as', []):
+            tag(source)
+    for table in (tagged.get('tables') or {}).values():
+        for row in table.get('rows', []):
+            for cell in row.get('cells', []):
+                for source in cell.get('sources', []):
+                    tag(source)
+    kwargs = {} if template is None else {'template': template, 'other_template_ids': list(others or [])}
+    read = schema.read_answer(json.dumps(tagged), **kwargs)
+
+    def untag(source):
+        source.pop('tags', None)
+    for section in read['sections']:
+        for item in section['items']:
+            for sentence in item['sentences']:
+                for source in sentence['sources']:
+                    untag(source)
+    for fact in read['facts']:
+        for source in fact['sources']:
+            untag(source)
+    for entry in read['set_aside']:
+        untag(entry)
+        for source in entry['kept_as']:
+            untag(source)
+    read['schema'] = schema.STORED_SCHEMA_TABLES
+    return read
+
+
 def stored(raw, template=None, others=None) -> dict:
     """``raw`` stored as the review reads a draft's answer: strictly, with ``template`` (table_template() by default)
     and the ids of the other templates it is told of (``others``; other_ids by default - lane N's route cases fake the
-    library's list, tests/dictation_note_support.FakeLanes, and name its ids)."""
+    library's list, tests/dictation_note_support.FakeLanes, and name its ids). An untagged table answer is stored frozen
+    (frozen(): B6i's note-answer@2), a labelled one as the reader stores it (note-answer@3)."""
     template = table_template() if template is None else template
-    return schema.read_answer(json.dumps(raw), template=template,
-                              other_template_ids=other_ids(template) if others is None else list(others))
+    others = other_ids(template) if others is None else list(others)
+    if untagged(raw):
+        return frozen(raw, template, others)
+    return schema.read_answer(json.dumps(raw), template=template, other_template_ids=others)
 
 
 class TableSession(note_support.Session):

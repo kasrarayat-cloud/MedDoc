@@ -351,7 +351,8 @@ def raw_answer(case, template, mode='text', seeded=None) -> dict:
         {'text': ' '.join(source[1] for source in sentence) or 'writer text', 'sources': [made(s) for s in sentence]}
         for sentence in item]} for item in items]} for key, items in (case['sections'] or {}).items()]
     set_aside = [{'segment': entry[0], 'words': entry[1], 'why': entry[3],
-                  'kept_as': [made(kept) for kept in entry[4]], **({'tags': tags_for(read, entry)} if labelled else {})}
+                  'kept_as': [made(kept) for kept in entry[4]],
+                  **({'tags': tags_for(read, entry[:3])} if labelled else {})}  # an entry's 4th member is its why
                  for entry in case['set_aside']]
     raw = {'template_fit': {'fits': True, 'better_template': '', 'why': ''}, 'sections': sections,
            'facts': facts(template), 'set_aside': set_aside}

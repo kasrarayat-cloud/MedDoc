@@ -11,6 +11,9 @@ table offered; a table key the request never carries let through; a table answer
 note-answer@2 (each row an item before its section's sentences, each cell a sentence with its column); with the
 template, a table missing or extra, a column of another table, or a cell with no source read. And every template
 without a table, its answer schema and its stored answers measured on release 4.2's code and pinned byte for byte.
+MOVED by lane B's B6j (the lead's D885 (1)), deliberately: a table template's schema asks `tags` of every source and
+set-aside entry, the citation first in its `required` orders, and its answer is read LABELLED and stored as note-answer@3
+(an untagged one refused) - so these table tests read labelled answers (tests/dictation_table_support.tag).
 """
 import hashlib
 import json
@@ -428,11 +431,29 @@ class TheTableSchemaTests(TableCase):
         # every section is still a section the answer may name: a table section's own sentences (BP-6)
         self.assertEqual(built['properties']['sections']['items']['properties']['section']['enum'],
                          [section.key for section in self.template.sections])
-        # the rest of the schema is what the same sections and facts are given without tables (vein.duplex@2's)
+        # the rest of the schema is what the same sections and facts are given without tables (vein.duplex@2's) - but,
+        # since lane B's B6j, every source and set-aside entry's `tags` and the citation first in a sentence's and an
+        # entry's `required` order
         plain = schema.answer_schema(library.load('vein.duplex', 2), self.others)
-        for key in ('sections', 'facts', 'set_aside'):
-            self.assertEqual(built['properties'][key], plain['properties'][key], key)
-        self.assertEqual(built['$defs'], plain['$defs'])
+        self.assertEqual(built['properties']['facts'], plain['properties']['facts'])  # its sources: the source def
+        tags = {'type': 'array', 'items': {'type': 'string'}}
+        self.assertEqual(built['$defs'], {'source': {'type': 'object', 'additionalProperties': False,
+                                                     'required': ['segment', 'tags', 'words'],
+                                                     'properties': {'segment': {'type': 'string'}, 'tags': tags,
+                                                                    'words': {'type': 'string'}}}})
+        sentence = built['properties']['sections']['items']['properties']['items']['items']['properties']['sentences'][
+            'items']
+        plain_sentence = plain['properties']['sections']['items']['properties']['items']['items']['properties'][
+            'sentences']['items']
+        self.assertEqual((sentence['required'], sentence['properties']),
+                         (['sources', 'text'], plain_sentence['properties']))
+        self.assertEqual(built['properties']['sections']['items']['properties']['section'],
+                         plain['properties']['sections']['items']['properties']['section'])
+        entry, plain_entry = built['properties']['set_aside']['items'], plain['properties']['set_aside']['items']
+        self.assertEqual(entry['required'], ['segment', 'tags', 'words', 'why', 'kept_as'])
+        self.assertEqual({key: value for key, value in entry['properties'].items() if key != 'tags'},
+                         plain_entry['properties'])
+        self.assertEqual(entry['properties']['tags'], tags)
 
     def test_each_tables_column_is_an_enum_of_its_own_columns_a_row_and_a_cell_never_empty(self):
         built = self.built()
@@ -448,7 +469,7 @@ class TheTableSchemaTests(TableCase):
                 cells = row['properties']['cells']
                 self.assertEqual((cells['type'], cells['minItems']), ('array', 1))
                 cell = cells['items']
-                self.assertEqual(cell['required'], ['column', 'text', 'sources'])
+                self.assertEqual(cell['required'], ['column', 'sources', 'text'])  # B6j: the citation first
                 self.assertEqual(cell['properties']['column'], {'type': 'string', 'enum': [k for k, _ in columns]})
                 self.assertEqual(cell['properties']['text'], {'type': 'string'})
                 self.assertEqual(cell['properties']['sources'], {'type': 'array', 'minItems': 1,
@@ -489,7 +510,8 @@ class TheTableSchemaTests(TableCase):
 
 
 def table_text(**changes) -> str:
-    return json.dumps(tables.table_answer(**changes))
+    """The fixture's answer with ``changes``, LABELLED as a table template's writer answers since lane B's B6j."""
+    return json.dumps(tables.tag(tables.table_answer(**changes)))
 
 
 def rows_of(**tables_changes):
@@ -506,16 +528,27 @@ class TheTableAnswerIsReadTests(TableCase):
             schema.read_answer(text, **kwargs)
         self.assertEqual(caught.exception.reason, reason)
 
-    def test_a_table_answer_is_stored_as_note_answer_2_each_row_an_item_before_the_sections_sentences(self):
+    def test_a_table_answer_is_stored_as_note_answer_3_each_row_an_item_before_the_sections_sentences(self):
         stored = schema.read_answer(table_text())
-        self.assertEqual(stored['schema'], 'note-answer@2')
+        self.assertEqual(stored['schema'], 'note-answer@3')  # MOVED by lane B's B6j from note-answer@2: labelled
+        read = json.loads(table_text())
+
+        def tags_of(segment, words):  # the labels the writer gave, stored as written
+            for source in [source for section in read['sections'] for item in section['items']
+                           for sentence in item['sentences'] for source in sentence['sources']] + \
+                    [source for table in read['tables'].values() for row in table['rows'] for cell in row['cells']
+                     for source in cell['sources']]:
+                if (source['segment'], source['words']) == (segment, words):
+                    return source['tags']
+            raise AssertionError((segment, words))
 
         def cell(sid, column, segment, words):
-            return {'id': sid, 'text': words, 'sources': [{'segment': segment, 'words': words}], 'column': column}
+            return {'id': sid, 'text': words, 'sources': [{'segment': segment, 'tags': tags_of(segment, words),
+                                                           'words': words}], 'column': column}
 
         def said(sid, segment, words=''):
-            return {'id': sid, 'text': words or 'writer text', 'sources': [{'segment': segment, 'words': words}],
-                    'column': ''}
+            return {'id': sid, 'text': words or 'writer text',
+                    'sources': [{'segment': segment, 'tags': tags_of(segment, words), 'words': words}], 'column': ''}
         self.assertEqual(stored['sections'], [
             {'section': 'study', 'items': [{'id': 'i1', 'row': False, 'sentences': [said('s1', 'S1')]}]},
             {'section': 'deep', 'items': [{'id': 'i2', 'row': False, 'sentences': [
@@ -549,7 +582,7 @@ class TheTableAnswerIsReadTests(TableCase):
     def test_an_empty_table_adds_no_entry_and_a_table_beside_its_sentences_puts_its_rows_first(self):
         stored = schema.read_answer(table_text(tables=rows_of(perforators=[])))
         self.assertNotIn('perforators', [section['section'] for section in stored['sections']])
-        self.assertEqual(stored['schema'], 'note-answer@2')
+        self.assertEqual(stored['schema'], 'note-answer@3')  # MOVED by lane B's B6j: labelled
         superficial = next(s for s in stored['sections'] if s['section'] == 'superficial')
         self.assertEqual([item['row'] for item in superficial['items']], [True, True, False])
 
@@ -588,7 +621,7 @@ class TheTableAnswerIsReadTests(TableCase):
                 self.assertUnreadable(table_text(tables=changed), reason, **kwargs)
         # the first send is read without the template: its format already binds each column to its own table
         read = schema.read_answer(table_text(tables=cases['a column of another table'][0]))
-        self.assertEqual(read['schema'], 'note-answer@2')
+        self.assertEqual(read['schema'], 'note-answer@3')  # MOVED by lane B's B6j: labelled
 
     def test_a_cell_is_held_as_a_sentence_is_and_every_shape_is_exact(self):
         cell = tables.cell('vein', 'S3', 'Great saphenous vein')

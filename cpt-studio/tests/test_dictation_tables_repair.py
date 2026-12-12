@@ -250,8 +250,7 @@ class TheReaderStoresTheWritersCellsAsGivenTests(AutomaticRowCheck, SimpleTestCa
         raw = answer([{'cells': given}])
         for template in (None, duplex()):
             with self.subTest(with_template=template is not None):
-                stored = schema.read_answer(json.dumps(raw), template=template,
-                                            other_template_ids=tables.other_ids(template) if template else None)
+                stored = tables.frozen(raw, template, tables.other_ids(template) if template else None)  # B6j
                 superficial = next(s for s in stored['sections'] if s['section'] == 'superficial')
                 first = superficial['items'][0]
                 self.assertTrue(first['row'])
@@ -279,7 +278,7 @@ class AStoredRowGivingOneColumnTwoCellsIsHeldAsOneTests(AutomaticRowCheck, Simpl
         template = duplex()
         raw = answer([{'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
                                  cell('reflux', 'S4', 'reflux of two seconds.')]}])
-        stored = schema.read_answer(json.dumps(raw), template=template, other_template_ids=tables.other_ids(template))
+        stored = tables.frozen(raw, template, tables.other_ids(template))  # B6j: B6i's untagged answer, frozen
         good = checks.evaluate(template, stored, ns.segs(*TEXTS), typed=ns.ds.TYPED, name_to_print=ns.NAME,
                                username=ns.USERNAME, practice_name=ns.PRACTICE)
         self.assertTrue(good.readable, good.reason)  # the control: as the reader stores it
@@ -340,7 +339,8 @@ class ReplayedTableWalk(sign_path.TableSignPathTests):
         request = note_request.for_draft(dictation, transcript, template)
         message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
                    'model': note_request.NOTE_MODEL,
-                   'content': [{'type': 'text', 'text': json.dumps(self.RAW, ensure_ascii=False, separators=(',', ':'))}],
+                   'content': [{'type': 'text', 'text': json.dumps(tables.tag(self.RAW, self.TEXTS), ensure_ascii=False,
+                                                                   separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
         # lane B's B6b (D828 (1)): the stage labels a table draft before it is stored - its read answered as true

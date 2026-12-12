@@ -25,6 +25,14 @@ only what a sentence would - each word set aside is one the physician must decid
 is one run of the dictation, as a sentence is (N15); words that name what the next rows share (a leg), said on their
 own, open the first cell of the row after them, as the organ instruction says of a finding (BP-7, V1-D-8); and what was
 said in a table section that is no row's values is written as that section's sentences, printed after its table (BP-6).
+
+**Labels: the lead's D885 (1), lane B's B6j, after the owner's Fable answer D884.** Which spoken copy of words said more
+than once a table value came from is part of what the writer decided when it wrote the row; code re-guessing it from the
+order of words failed five refutation rounds in a row. So a table template's transcript document labels every word
+(dictation.note.request.labelled_document), and its own text carries LABEL_RULES after TABLE_RULES: the writer copies the
+label of each word it quotes into the source's `tags`, and the checks only check them (dictation.note.checks). NOTE_SYSTEM
+and TABLE_RULES do not change, and no other template is told of labels: every other template's request stays
+byte-identical.
 """
 from __future__ import annotations
 
@@ -121,13 +129,25 @@ TABLE_RULES = (
     'What the physician said in a table section that is no row\'s values is written as that section\'s sentences in '
     '`sections` and prints after its table; so is a stretch that gives several rows\' values together, so that no '
     'row\'s values are one run of their own, because splitting it would print a word twice or out of order.')
+# A table template's own text only, after TABLE_RULES (lane B's B6j, the lead's D885 (1)): the labels its transcript
+# carries and how a source cites them - the lead's suggested text, its field names written in backticks as every field name
+# here is, and the person named as NOTE_SYSTEM names him. Each absolute is scoped with its reason, as NOTE_SYSTEM's are. A
+# changed word is a new request of every table template (pinned by its sha256, tests/test_dictation_note_request.py).
+LABEL_RULES = (
+    'Each word of the dictation carries a label in square brackets just before it - letters only, numbering the whole '
+    'dictation in order (for example [ai]Reflux [aj]of). A label is not part of a word: never write a label in `words` '
+    'or `text`, because the note prints the physician\'s words and nothing else. For every source - of a sentence, a '
+    'cell, a fact or a kept copy - and every set-aside entry, `tags` lists the label of each word of `words`, in order, '
+    'copied from the dictation as you copy the words. `tags` is empty only when `words` is empty for a whole segment. '
+    'When the same words were said more than once, the tags are how you say which time you mean: cite the copy that '
+    'belongs to this row or sentence.')
 
 
 def template_text(template, others) -> str:
     """The template as the plain text the note writer is given (SPEC 3.6 input 2; D3 5.3), generated from the
     template's record: its title, id, version and printed title; each section; for a template with a table section
     only, its columns (COLUMNS_HEADER, one line per column: section key | column key | column title, the tables in
-    print order) and TABLE_RULES; each fact; then the other enabled templates (id, title, printed title). The record's
+    print order), TABLE_RULES and LABEL_RULES (lane B's B6j); each fact; then the other enabled templates (id, title, printed title). The record's
     text cannot hold the field separator, a line break or a control character (dictation.library's validator), so no
     field can forge another. Nothing typed, no speaking cue, no label, no reason line and no Dictate-screen line is
     sent: the writer needs none of them. A template without a table is given exactly the text it always was."""
@@ -141,7 +161,7 @@ def template_text(template, others) -> str:
         lines += ['', COLUMNS_HEADER]
         lines += [' | '.join((section.key, column.key, column.title)) for section in tables
                   for column in section.table_columns]
-        lines += ['', TABLE_RULES]
+        lines += ['', TABLE_RULES, '', LABEL_RULES]
     lines += ['', FACTS_HEADER]
     for fact in template.facts:
         lines.append(' | '.join((fact.key, fact.scope, fact.section, fact.ask, fact.applies or NO_APPLIES)))

@@ -165,5 +165,143 @@
    "run": "plab-20261210T214433Z-3218a3",
    "text": "Okay, complete bilateral lower extremity venous duplex for reflux. indication varicose veins and aching standing with augmentation and Valsalva. Deep veins compressible, no thrombus, right common femoral reflux 1.5 seconds. Right leg great saphenous vein at the junction 8.4 millimeters proximal thigh 7.1 reflux 2.7 seconds mid thigh 6.5 I mean 6.3 reflux 2.2 back to the junction reflux was 3.4 seconds. Anterior accessory saphenous vein 4.9 millimeters on the right and 3.6 millimeters on the left, reflux 1.6 seconds on the right and none on the left. Remaining superficial veins on the right normal. Left leg um great saphenous vein at the junction 6.6 millimeters reflux 1.9 seconds proximal thigh 5.8 no reflux small saphenous vein at the junction 5.4 millimeters reflux 2.5 seconds. Everything else on the left is normal. Right mid calf perforator 3.7 millimeters reflux 1.2 seconds. Left distal calf perforator 2.9 millimeters no reflux. No Baker cyst on either side. Right great saphenous and accessory saphenous reflux. Left great saphenous junction and small saphenous reflux. Incompetent right mid calf perforator.\n"
   }
- ]
+ ],
+ "e2e_table_documents": [
+  {
+   "doc": "gv03-realistic",
+   "run": "plab-20261212T053014Z-6ea363",
+   "request_sha256": "a9178efe2e8940d0b58e691441df848b182fb74ffda4f73ff616a6e48bdc66bb",
+   "segments": [
+    "Okay, this is a, a complete bilateral lower extremity venous reflux study.",
+    "Indication, painful varicose veins in the right calf and left thigh, failed three months of compression stockings.",
+    "Patient standing, reflux tested with distal augmentation, uh, and Valsalva at the junctions.",
+    "There was no, there was no thrombus in either leg, the common femoral, femoral and popliteal veins compress fully.",
+    "Right common femoral vein reflux 1.3 seconds, left deep system competent.",
+    "Right leg, great saphenous at the junction eight point two millimeters reflux two point eight seconds, proximal thigh 6.9 reflux 2.2 seconds, mid thigh 6.4, I mean 6.1, reflux 1.9 seconds, distal thigh 5.0 millimeters, no reflux.",
+    "Hold on, can you, can you give me more gel.",
+    "Thanks.",
+    "Small sapphire news vein at the saphenopopliteal junction measures 4.3 millimeters with reflux of 1.1 seconds.",
+    "Anterior accessory saphenous vein measures 5.6 millimeters with reflux of 2.5 seconds.",
+    "Uh, again, right common femoral reflux was 1.3 seconds.",
+    "Now the left leg.",
+    "Great saphenous vein at the saphenofemoral junction measures 7.4 millimeters with reflux of 3.2 seconds.",
+    "Proximal thigh 6.6 millimeters, reflux 2.6 seconds.",
+    "Mid thigh six millimeters, reflux 1.8 seconds.",
+    "Distal thigh 5.1 millimeters, no reflux.",
+    "Small saphenous vein at the saphenopopliteal junction 3.8 millimeters, no reflux.",
+    "Anterior accessory saphenous vein 4.2 millimeters, reflux, uh, 0.9 seconds.",
+    "Right posterior tibial perforator in the mid calf 3.5 millimeters, reflux 1.2 seconds.",
+    "Left Boyd perforator below the knee 2.8 millimeters, no reflux.",
+    "Small Baker cyst in the right popliteal fossa, two point one by one point zero centimeters.",
+    "Right great saphenous reflux from the junction to the mid thigh, with small saphenous and accessory saphenous reflux.",
+    "Left great saphenous reflux from the junction to the mid thigh, and left accessory saphenous reflux.",
+    "Incompetent right posterior tibial perforator.",
+    "No DVT."
+   ]
+  },
+  {
+   "doc": "gv03-short",
+   "run": "plab-20261212T053014Z-6ea363",
+   "request_sha256": "45894afecd8f1cae69060f640552cd9417a723f22977f32368e3b8d121e2d698",
+   "segments": [
+    "Bilateral lower extremity venous duplex for reflux, complete study.",
+    "Indication is aching legs and varicose veins.",
+    "Reflux was tested standing with Valsalva and distal augmentation.",
+    "The deep veins are patent and compressible with no thrombus and no deep venous reflux.",
+    "Right leg.",
+    "Great saphenous vein at the saphenofemoral junction 6.8 millimeters, reflux 2.1 seconds.",
+    "Great saphenous vein mid thigh 5.2 millimeters, reflux, reflux 1.4 seconds.",
+    "Small saphenous vein at the saphenopopliteal junction 3.9 millimeters, no reflux.",
+    "Left leg.",
+    "Great saphenous vein at the saphenofemoral junction, um, 7.5 millimeters, reflux 3.0 seconds.",
+    "Great saphenous vein mid thigh 6.1 millimeters, reflux 2.4 seconds.",
+    "Small saphenous vein at the saphenopopliteal junction 4.0 millimeters, no reflux.",
+    "Bilateral great saphenous vein reflux, worse on the left.",
+    "No deep vein thrombosis."
+   ]
+  },
+  {
+   "doc": "gv03-realistic-spoken",
+   "run": "plab-20261212T054737Z-39e343",
+   "request_sha256": "52f505720102890f8ad2c9eda81979412784735970b96480374bd961b9a7318a",
+   "segments": [
+    "Okay, this is a complete bilateral lower extremity venous reflux study.",
+    "Indication: Painful varicose veins in the right calf and left thigh.",
+    "Failed 3 months of compression stockings.",
+    "Patient standing, reflux tested with distal augmentation and Valsalva at the junctions.",
+    "There was no thrombus in either leg.",
+    "The common femoral, femoral, and popliteal veins compress fully.",
+    "Right common femoral vein reflux 1.3 seconds.",
+    "Left deep system competent.",
+    "Right leg: Great saphenous at the junction 8.2 mm, reflux 2.8 seconds.",
+    "Proximal thigh 6.9, reflux 2.2 seconds.",
+    "Mid thigh 6.4, I mean 6.1, reflux 1.9 seconds.",
+    "Distal thigh 5.0 mm, no reflux.",
+    "Hold on, can you give me more gel?",
+    "Thanks.",
+    "Small sapphire news vein at the sapheno-popliteal junction measures 4.3 mm with reflux of 1.1 seconds.",
+    "Anterior accessory saphenous vein measures 5.6 mm with reflux of 2.5 seconds.",
+    "Again, right common femoral reflux was 1.3 seconds.",
+    "Now the left leg.",
+    "Great saphenous vein at the sapheno-femoral junction measures 7.4 mm with reflux of 3.2 seconds.",
+    "Proximal thigh 6.6 mm, reflux 2.6 seconds.",
+    "Mid thigh 6 mm, reflux 1.8 seconds.",
+    "Distal thigh 5.1 mm, no reflux.",
+    "Small saphenous vein at the sapheno-popliteal junction 3.8 mm, no reflux.",
+    "Anterior accessory saphenous vein 4.2 mm, reflux 0.9 seconds.",
+    "Right posterior tibial perforator in the mid calf 3.5 mm, reflux 1.2 seconds.",
+    "Left Boyd perforator below the knee 2.8 mm, no reflux.",
+    "Small Baker cyst in the right popliteal fossa 2.1 × 1.0 cm.",
+    "Right great saphenous reflux from the junction to the mid thigh with small saphenous and accessory saphenous reflux.",
+    "Left great saphenous reflux from the junction to the mid thigh and left accessory saphenous reflux.",
+    "Incompetent right posterior tibial perforator.",
+    "No DVT."
+   ]
+  },
+  {
+   "doc": "gv03-short-spoken",
+   "run": "plab-20261212T054737Z-39e343",
+   "request_sha256": "85351b4b71311f9d7754c3437113a1756f70ccc24ab84af13183aac1b31a6fc9",
+   "segments": [
+    "Bilateral lower extremity venous duplex for reflux, complete study.",
+    "Indication is aching legs and varicose veins.",
+    "Reflux was tested standing with Valsalva and distal augmentation.",
+    "The deep veins are patent and compressible with no thrombus and no deep venous reflux.",
+    "Right leg: Great saphenous vein at the saphenofemoral junction 6.8 mm, reflux 2.1 seconds.",
+    "Great saphenous vein mid-thigh 5.2 mm, reflux, reflux 1.4 seconds.",
+    "Small saphenous vein at the saphenopopliteal junction 3.9 mm, no reflux.",
+    "Left leg: Great saphenous vein at the saphenofemoral junction 7.5 mm, reflux 3.0 seconds.",
+    "Great saphenous vein mid-thigh 6.1 mm, reflux 2.4 seconds.",
+    "Small saphenous vein at the saphenopopliteal junction 4.0 mm, no reflux.",
+    "Bilateral great saphenous vein reflux, worse on the left.",
+    "No deep vein thrombosis."
+   ]
+  },
+  {
+   "doc": "gv09-realistic",
+   "run": "plab-20261212T061711Z-e5bc92",
+   "request_sha256": "38dd9406cb0bf6b870ba8e8bc775ece896e9be43d0e66c18da58c18541b1a6a0",
+   "segments": [
+    "right lower extremity venous duplex limited study indication right leg swelling after knee surgery uh two weeks ago supine exam compression and color doppler there is no there is no thrombus in the common femoral or femoral vein the popliteal vein is uh partially compressible with nonocclusive thrombus the peroneal veins are non compressible with occlusive thrombus hold on can you turn a little toward me thanks right leg great saphenous at the junction four point eight millimeters no reflux great saphenous at the knee three point nine millimeters no reflux small saphenous three point one millimeters no reflux there is a baker cyst four point two by two point one centimeters acute right popliteal and peroneal vein thrombosis nonocclusive in the popliteal results called to doctor ingrid palisade at three fifteen read back confirmed"
+   ]
+  },
+  {
+   "doc": "gv09-short",
+   "run": "plab-20261212T061711Z-e5bc92",
+   "request_sha256": "bdf1ecc00e3d27cfb7630f8fa4e06476c8db9ceee666f519e0dc0ef7a2e6c1e4",
+   "segments": [
+    "Limited left lower extremity venous duplex.",
+    "Indication is acute left calf swelling and pain for three days, I mean four days.",
+    "Supine exam with compression and color Doppler.",
+    "There is occlusive thrombus in the left popliteal vein and the posterior tibial veins, which are non compressible.",
+    "The common femoral and femoral veins are patent and compressible.",
+    "Left leg.",
+    "Great saphenous vein at the saphenofemoral junction 5.1 millimeters, no reflux.",
+    "Small saphenous vein 3.4 millimeters, no reflux.",
+    "Acute deep vein thrombosis of the left popliteal and posterior tibial veins.",
+    "Doctor Nestor Quillon was called with the result at 2:40 pm."
+   ]
+  }
+ ],
+ "about_e2e": "Lane B's B6j (the lead's D885 (1)): the six table documents of the Dictation test's end-to-end paid run (dict-test-20261212 lab runs, made-up scenarios gv03 and gv09, typed and spoken): each its confirmed transcript's segments as its recorded request sent them, and that request's canonical sha256 as paid - so the labelled request this head builds for each is pinned too (tests/test_dictation_tables_paid_replay.py: built, not yet sent)."
 }

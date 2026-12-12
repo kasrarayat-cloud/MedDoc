@@ -15,6 +15,16 @@ writer with its reason, or asked exactly once (N17); nothing printed that was no
 word of its sentence's or cell's own sources); each table cell printing exactly the words its sources cite (the
 writer's table, as the paid test scored it); no row marked, asked about or said checked or not checked; and the
 questions asked, counted. Nothing is sent anywhere.
+
+MOVED by lane B's B6j (the lead's D885 (1)), deliberately. A table template's request is now LABELLED word by word, and
+the reader refuses an untagged table answer. So: (1) the 20 recorded requests' sha256 stay pinned as WHAT WAS PAID
+(PAID: the lab's own request files, equal to its ledger's real sends) and are no longer rebuilt - this head builds
+another; (2) the labelled request this head builds for each of the 26 paid table documents - these 20 and the Dictation
+test's six end-to-end table documents (the fixture's e2e_table_documents) - is pinned as BUILT, NOT YET SENT
+(BUILT_NOT_SENT), and lane T's own write_note sends exactly it, the recorded answer labelled as a labelled writer would
+give it (tests/dictation_table_support.tag) stored as note-answer@3; (3) B-6 evaluates the 20 recorded answers as their
+FROZEN note-answer@2 stored forms (tests/dictation_table_support.frozen: what B6i's reader stored, byte for byte), which
+the checks still read as they always did.
 """
 from __future__ import annotations
 
@@ -33,6 +43,7 @@ from dictation.note import request as note_request
 from dictation.note import schema
 from studio.fable import client as fable_client
 from studio.fable.document import canonical_text
+from tests import dictation_table_support as tables
 from tests.test_dictation_empty_retry import FakeWriter, TableAnswerCase
 from tests.test_dictation_stage import message
 
@@ -61,6 +72,107 @@ COUNTS = {
 # 'four millimeters' between them (the writer's layout of a side-by-side statement, D832 pair 10): a cell joined from
 # two places, his to Edit or Delete; no row mark
 SENTENCE_MARKS = {'p10-short': ['joined']}
+# lane B's B6j: each of the 20 documents' (first send's, text form's) request sha256 AS PAID - the lab's request file's
+# canonical sha256, equal to its ledger's request_sha256 of the real send (built from 0ead2e3df) - never rebuilt;
+# and each of the 26 paid table documents' LABELLED request this head builds (first send's, text form's where the lab sent
+# one), BUILT, NOT YET SENT: the lead's paid validation sends them (D885 (9))
+PAID = {
+    'p01-realistic': ('76f5f66eb49f8153cc935d71e267707d02f51d496a2686c581f1f4b6a363858d',
+                     None),
+    'p01-short': ('d47746a000d6f20604021303236625da82ee1b6ec6985af2616e9e000c6583f2',
+                 '1ef1313f50cbd6764c0083bba31f3c67a2c08d8ce1197c1bf7c27c89b6ac6052'),
+    'p02-realistic': ('c902ae577bc142073eec608b9ce5542a0dc469e2abeb16cceed549cb2da1022e',
+                     None),
+    'p02-short': ('823b8333b33f24b9d4fb4bc4eaadd95bdb3d5809943d3b2a10cd5950d8bc81f6',
+                 '1600387fcbb69e4e7b94a0dad34b88b1be3f55e7ea4f96ea7610556122921f47'),
+    'p03-realistic': ('b8aa6fc43fc306d18d4dc34bad92d6558a3c5ed74a07830956dcefce12158950',
+                     None),
+    'p03-short': ('200a02bbb34d2c351517b00626e936095fbd57fbe92c57822c47fafbd4a9f111',
+                 None),
+    'p04-realistic': ('ddbc9659df1bbd047861075c154b38692103c9a9be319d260f447113f9ad41f4',
+                     None),
+    'p04-short': ('5fd9069bcca3a760e55c216cbe2f683121cc7b9ff25465330b5a4cd55b91ec27',
+                 None),
+    'p05-realistic': ('57fc3bf85ba2859556b705de145e0090a1a9b60644e8a4848f616561314d773b',
+                     None),
+    'p05-short': ('1b2eccb0ae9bc5d41d7fa442d9b0fabf213ee4ccd9fca18e3cfbacdd701e1eac',
+                 None),
+    'p06-realistic': ('53dfa241053d499093db06ce2368f57791df057630a308d9b27f9988ca13bc17',
+                     None),
+    'p06-short': ('88abe4eb0a6ed1115fa737c54aa0b7938642ce84004fcef18868ce369b140199',
+                 None),
+    'p07-realistic': ('c232fb4c4a91c5a1e255afe0359c0070089e42092e8b28c55ace7a4a8195016b',
+                     None),
+    'p07-short': ('0e527f5a4dfaf2b29d6ea0914f099f45f85918d58c6f6b4534abd7e4ed0d6ddf',
+                 None),
+    'p08-realistic': ('9aa954c691133dd1ede2c360496abb977be0f02792756f4eceb14c56d682f9bc',
+                     None),
+    'p08-short': ('8bf84d6759eb7b8a3840946a6a2a7f64a62fade5a7228bdcaf18c92d2d60a0f8',
+                 None),
+    'p09-realistic': ('6c2863f930dcbe9a67b9f42f4a44df7f7ec46a4893edd99f0f817e8b3414c0a7',
+                     None),
+    'p09-short': ('df7e48024e45e60f50baebc9ab67b50a445af3e53e8fa67f8ce5a5b711443940',
+                 None),
+    'p10-realistic': ('974dab3d5bd4b013faf0ec76f0a9c637b7f2a9b24bb71dd81fdeefee9d9c7486',
+                     None),
+    'p10-short': ('1482edd7c4ad05b0d29fcfd66b06aab7dc3016310a502d4c6c5b31cefc37351d',
+                 None),
+}
+
+BUILT_NOT_SENT = {
+    'gv03-realistic': ('9c259bc96c7b653d0bf07566218fc6637744fd4dc274d61e87ba1f3867b17615',
+                      None),
+    'gv03-realistic-spoken': ('b7c91a4423be8cdbc01b57351f4c23aac6aa5fb21e2f636022f8d04d384538d3',
+                             None),
+    'gv03-short': ('76c847dbcd028485515aa575029b052d206082c84eeddb36df0570ae440a2751',
+                  None),
+    'gv03-short-spoken': ('16acd8800470950497608ee19f495e0315cdb8bd2b17223701d8d56b7ed8623b',
+                         None),
+    'gv09-realistic': ('fc3e0743d5dd6b7cca6d78f64920733786ad707c592d96192189449402e96f4c',
+                      None),
+    'gv09-short': ('68a1b9b7f41ac7561fc9c05c7bc14d0dd21a079ca57c41a086a390813c8a8f93',
+                  None),
+    'p01-realistic': ('7cdcaee233b6501a96875a303f1ed72fdb2ba021108938d4c5e9e67d675031a8',
+                     None),
+    'p01-short': ('a1e835db137cca93c0b6a666086482e30da938f8c214b5edb2cd8ae1c4f218dc',
+                 '96cd71cd734c329d10ffd18705b22390439920de1dcb4809fb886aa3118633c4'),
+    'p02-realistic': ('9e9b01212b3e3965a740fe1aa5c6c72ada1089d2c54746125f8d2957a5598230',
+                     None),
+    'p02-short': ('5acf67721fb64c189c71666486b05a04e0635932f51d25b07b3b5e61445f8811',
+                 'c045ddca5349a0da595096584eef429ff76da973b27fe66fb3f10a5c1c36faf2'),
+    'p03-realistic': ('754da3844fcf96488e5afa83508321ce95b8ebbf0af81964bec1ec769f8ebbb1',
+                     None),
+    'p03-short': ('8e860f3964f559356df373042aac6613adcee7c2bd28b93f93771c981dc60bca',
+                 None),
+    'p04-realistic': ('0557f0c670370dcb92993364f8638234e82ad61a955b9aacc96dd977b9e0f3a7',
+                     None),
+    'p04-short': ('b0607113e84be0e7f0d601ed6bdd5106e9e7773ba907fddb424a923075723574',
+                 None),
+    'p05-realistic': ('4acd588c6dc2f0861e381146c02771766282fa25b7010594c0bac9f7b7d8bcbe',
+                     None),
+    'p05-short': ('fabfd5619b41fa3c66c97e18c6abae8285257bb90fb86013fa9409a8cbef9932',
+                 None),
+    'p06-realistic': ('ec577a8218675dd4362e1a9950634ecae5103a60d75fe350abc771e562e97309',
+                     None),
+    'p06-short': ('429067b3e676cde77be726a029bdbd5a062c46da4aa572017600316e2f93e377',
+                 None),
+    'p07-realistic': ('413b2e47695cd4665f236bbea1efdf26b17847353f01a74b84e974378f0ac176',
+                     None),
+    'p07-short': ('0c84848183cbd644b70bd76602b6ccb5944b05566745f1635212ad38de0f5fe1',
+                 None),
+    'p08-realistic': ('3759220406c235e477a80c40b734bc4e8a2e022735819d8746d42a7d60967692',
+                     None),
+    'p08-short': ('a0905b8ee410c0fe5f50796a489e9ec54b1fd62de7f87f05fc5d7c3fa8ca1d70',
+                 None),
+    'p09-realistic': ('de7d8840d49dd2eb5dc7d822a274f54584db764acfd5bd69944af770725dc171',
+                     None),
+    'p09-short': ('065e6caea944887269ccfac59254f90c38f7b537aaca0278d99904c5ba91b6e7',
+                 None),
+    'p10-realistic': ('24970f98d2d8e706486334e2ba992dfad26babcc3a61adc77d0bacbb9c578004',
+                     None),
+    'p10-short': ('0b3064eb6d59080307e50d2b672b48cb41872a1e7041c95d5c11619f27652f09',
+                 None),
+}
 
 
 def segments_of(text):
@@ -70,13 +182,15 @@ def segments_of(text):
 
 
 def stored_answer(document, template, others):
-    """The answer as lane T's stage stores it: a first answer read as it comes; a text-form answer with its one fence
-    stripped and held to the template and the request's other templates (D734)."""
+    """The answer as B6i's stage stored it, FROZEN (lane B's B6j: the writer answered these untagged, before the
+    labelled request; tests/dictation_table_support.frozen - note-answer@2, byte for byte what B6i's reader stored): a
+    first answer read as it comes; a text-form answer with its one fence stripped and held to the template and the
+    request's other templates (D734)."""
     if document['form'] == 'text':
-        raw = note_request.text_form_answer(document['answer_text'])
-        schema.read_answer(raw, template=template, other_template_ids=[other.id for other in others])
-        return schema.read_answer(raw)
-    return schema.read_answer(document['answer_text'])
+        raw = json.loads(note_request.text_form_answer(document['answer_text']))
+        tables.frozen(raw, template, [other.id for other in others])
+        return tables.frozen(raw)
+    return tables.frozen(json.loads(document['answer_text']))
 
 
 class Fresh(SimpleTestCase):
@@ -179,31 +293,57 @@ class EveryWordIsPrintedOrAskedOnceTests(Fresh):
                 self.assertEqual(marks, SENTENCE_MARKS.get(document['doc'], []))
 
 
-class TheWritersRequestIsThePaidOneTests(TableAnswerCase):
-    """B-1: the writer's request is the one the paid writer test measured, each built by lane T's own write_note."""
+class TheRecordedRequestsArePinnedAsPaidTests(SimpleTestCase):
+    """Lane B's B6j: the 20 requests the paid writer test sent are pinned as what was paid - the fixture's recorded
+    sha256 of each first send and text form - and never rebuilt here: this head labels a table template's request."""
+
+    def test_the_20_recorded_request_shas_are_the_ones_paid(self):
+        self.assertEqual({document['doc']: (document['request_sha256'], document.get('text_form_request_sha256'))
+                          for document in DOCUMENTS}, PAID)
+
+
+class TheLabelledRequestsAreBuiltNotYetSentTests(TableAnswerCase):
+    """Lane B's B6j: the labelled request this head builds for each of the 26 paid table documents, pinned as built and
+    not yet sent; and lane T's own write_note sends exactly it - nothing else (no labelling read) - and stores the
+    recorded answer, labelled as a labelled writer would give it, as note-answer@3."""
 
     def outcome(self, text):
         return fable_client.message_outcome(message(text), sent=True)
 
-    def test_each_documents_request_is_the_paid_one_and_nothing_else_is_sent(self):
+    def test_each_paid_table_documents_labelled_request_is_built_and_not_yet_sent(self):
         others = library.other_templates(self.template, [SPECIALTY])
+        answer_schema = schema.answer_schema(self.template, tuple(other.id for other in others))
+        built = {}
+        for document in DOCUMENTS:
+            request = note_request.build(self.template, others, segments_of(document['text']), answer_schema)
+            built[document['doc']] = (request.sha256,
+                                      note_request.text_form(request).sha256 if document['form'] == 'text' else None)
+        for document in FIXTURE['e2e_table_documents']:
+            built[document['doc']] = (note_request.build(self.template, others, document['segments'],
+                                                         answer_schema).sha256, None)
+        self.assertEqual(built, BUILT_NOT_SENT)
+        self.assertEqual(len(built), 26)
+        self.assertFalse(set(PAID.values()) & set(BUILT_NOT_SENT.values()))  # what was paid is not what is built
+
+    def test_write_note_sends_exactly_the_built_request_and_stores_the_labelled_answer(self):
         for document in DOCUMENTS:
             with self.subTest(doc=document['doc']):
                 segments = segments_of(document['text'])
-                dictation, _transcript, job = self.table_dictation(segments=[each['text'] for each in segments])
-                answers = [document['answer_text']]
-                if document['form'] == 'text':
-                    answers = [document['empty_first_answer_text'], document['answer_text']]
+                texts = [each['text'] for each in segments]
+                dictation, _transcript, job = self.table_dictation(segments=texts)
+                labelled = json.dumps(tables.tag(json.loads(note_request.text_form_answer(document['answer_text'])
+                                                            if document['form'] == 'text' else document['answer_text']),
+                                                 texts))
+                answers = [labelled] if document['form'] == 'first' else [document['empty_first_answer_text'], labelled]
                 writer = FakeWriter(dictation, [self.outcome(text) for text in answers])
                 self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)
                 if document['form'] == 'text':  # the EMPTY first answer: the stage queued its write again (D700, D734)
                     again = self.claimed(writer, dictation)
                     self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)
-                self.assertEqual([request.sha256 for request in writer.sends],
-                                 [document['request_sha256']]
-                                 + ([document['text_form_request_sha256']] if document['form'] == 'text' else []))
+                first, text_form = BUILT_NOT_SENT[document['doc']]
+                self.assertEqual([request.sha256 for request in writer.sends], [first] + ([text_form] if text_form else []))
                 self.assertFalse(any(request.params['system'] == note_labels.LABELS_SYSTEM
                                      for request in writer.sends), 'no labelling read')
                 [draft] = self.drafts(dictation)
-                self.assertEqual(draft.answer_sha256,
-                                 schema.answer_sha256(stored_answer(document, self.template, others)))
+                self.assertEqual(draft.answer['schema'], 'note-answer@3')
+                self.assertEqual(draft.answer_sha256, schema.answer_sha256(schema.read_answer(labelled)))

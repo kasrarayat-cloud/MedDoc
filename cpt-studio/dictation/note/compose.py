@@ -39,7 +39,7 @@ from studio import models as house_models
 from .. import access, library
 from .. import models as dm
 from . import checks, labels, pick
-from .schema import STORED_SCHEMA_TABLES, field
+from .schema import field, table_answer
 
 log = logging.getLogger(__name__)
 REVIEW_SCHEMA = 'dictation-review@1'
@@ -68,7 +68,7 @@ def live_draft(dictation):
 
 
 def table_note(dictation) -> bool:
-    """Whether the dictation's live draft is a table template's (note-answer@2), whose check reads its rows too: the
+    """Whether the dictation's live draft is a table template's (note-answer@2 or @3), whose check reads its rows too: the
     check's sentences say so (D784, the lead's, in B1's repair); every other note's read as before. The lead's D833
     (B): never while a table note's rows are checked by eye (checks.AUTOMATIC_ROW_CHECK off, as it ships) - its check
     then reads no row, and its sentences are release 4.2's."""
@@ -76,7 +76,7 @@ def table_note(dictation) -> bool:
         return False
     stored_as = (dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id')
                  .values_list('answer__schema', flat=True).first())
-    return stored_as == STORED_SCHEMA_TABLES
+    return table_answer(stored_as)
 
 
 def template_record(template_id, version):

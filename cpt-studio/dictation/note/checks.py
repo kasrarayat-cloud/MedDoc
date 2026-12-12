@@ -32,7 +32,9 @@ dictated "?", "%" or "#" prints. The writer's own `text` never prints, except th
 which makes the sentence his typed sentence, as an edit does.
 
 **Tables** (the lead's D777; BUILD-PLAN 3.5). A table template's answer is stored as note-answer@2
-(dictation.note.schema): each row an item of its section (`row`), each cell a sentence of its row with its `column` - so
+(dictation.note.schema; since lane B's B6j, the lead's D885 (1), as note-answer@3, its every source and set-aside entry
+carrying the writer's `tags` - the labels of the words it quotes - which the claim reads; an @2 draft stored before is
+read as it always was, with no tags): each row an item of its section (`row`), each cell a sentence of its row with its `column` - so
 every rule here holds a cell exactly as it holds a sentence: located (N2), claimed in the one order (a table's rows are
 its section's first items, as stored), one run (N15), printed or on the list in exactly one entry (N17), used twice when
 two print one word (N6), printable (N11), edited, deleted, put back and kept as his own by its id. Only what prints
@@ -302,8 +304,8 @@ from studio import physician_pdf
 from studio.fable.document import canonical_text
 
 from ..render import note_document, note_pdf, note_text
-from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, STORED_SCHEMA_TABLES, TABLE, UNSTORABLE, WHY, column_keys,
-                     fact_item_id, field)
+from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, TABLE, TAGS, UNSTORABLE, WHY, column_keys, fact_item_id,
+                     field, labelled_answer, table_answer)
 
 DICTATED, TYPED = 'dictated', 'typed'
 PUT_BACK, LEAVE_OUT = 'put_back', 'leave_out'  # dictation.models.NoteDecision's
@@ -1369,7 +1371,7 @@ class Evaluation:
             self.label_mode, self.label_kind = UNLABELLED, str(value or '')
 
     def _build_note(self):
-        tabled = self.answer.get('schema') == STORED_SCHEMA_TABLES  # rows and cells: a note-answer@2's only
+        tabled = table_answer(self.answer)  # rows and cells: a table template's answer only (note-answer@2 or @3)
         by_key = {section['section']: section for section in self.answer['sections']}
         self.sections = {key: [] for key in self.template.section_keys}
         for key in self.template.section_keys:
@@ -4641,7 +4643,9 @@ class Evaluation:
 
 def _stored_answer(answer, template: TemplateView) -> dict:
     """The stored answer checked against its own shape and the draft's template; Unreadable('answer') otherwise. A
-    note-answer@1 (or a record naming no schema) is read as it always was. A note-answer@2 is a table template's answer
+    note-answer@1 (or a record naming no schema) is read as it always was. A note-answer@2 - or, since lane B's B6j, a
+    note-answer@3, every source and set-aside entry of which carries its `tags` (a list of strings; neither @1 nor @2 ever
+    holds the key: one that does is refused) - is a table template's answer
     (dictation.note.schema; the lead's D777), and only a table template's, as the reader stores one: each item says
     whether it is a row (`row`, true or false); a row stands only in a table section, before that section's other items,
     and holds at least one cell; each sentence names its `column` - a row's one of its section's columns, every other
@@ -4654,16 +4658,20 @@ def _stored_answer(answer, template: TemplateView) -> dict:
     for key in ('template_fit', 'sections', 'facts', 'set_aside'):
         need(key in answer)
     stored_as = answer.get('schema', STORED_SCHEMA)
-    need(stored_as in (STORED_SCHEMA, STORED_SCHEMA_TABLES))
-    tabled = stored_as == STORED_SCHEMA_TABLES
+    need(stored_as == STORED_SCHEMA or table_answer(stored_as))
+    tabled = table_answer(stored_as)
+    labelled = labelled_answer(stored_as)  # lane B's B6j: @3 carries the writer's tags on every source and entry
     need(tabled == any(section['columns'] for section in template.sections))  # as the reader: exactly a table's
     fit = answer['template_fit']
     need(isinstance(fit, Mapping) and type(fit.get('fits')) is bool and isinstance(fit.get('better_template'), str))
     seen_sections, seen_ids = set(), set()
 
     def source_ok(source):
+        # @3: tags, a list of strings, on every source; @1 and @2 never carry the key (as the reader stores them)
         return isinstance(source, Mapping) and isinstance(source.get('segment'), str) and \
-            isinstance(source.get('words'), str)
+            isinstance(source.get('words'), str) and (
+                isinstance(source.get(TAGS), list) and all(isinstance(tag, str) for tag in source[TAGS])
+                if labelled else TAGS not in source)
     need(isinstance(answer['sections'], list))
     for section in answer['sections']:
         need(isinstance(section, Mapping) and section.get('section') in template.section)

@@ -830,12 +830,15 @@ class TheReplayToolTests(SimpleTestCase):
         # its own: dictation.note.checks). So the tool reads each answer with its template too, and stores none such.
         from dictation.note import schema as note_schema
         from tests import dictation_template_fixtures as fixtures
+        from tests.dictation_table_support import without_tags
         fixed = fixtures.FIXTURES['vein.duplex']
         self.assertEqual(fixed.template, ('vein.duplex', 3))
         moved = json.loads(json.dumps(fixed.answer))
         moved['tables']['superficial']['rows'][0]['cells'][0]['column'] = 'perforator'  # Perforator veins' column
         cases = {
-            'four keys, no tables': {key: value for key, value in fixed.answer.items() if key != 'tables'},
+            # four keys hold no table, so nothing in them is labelled (lane B's B6j): the fixture's tags taken off
+            'four keys, no tables': {key: value for key, value in without_tags(fixed.answer).items()
+                                     if key != 'tables'},
             'a table the template lacks': dict(fixed.answer, tables={**fixed.answer['tables'], 'deep': {'rows': []}}),
             'a cell under another table\'s column': moved,
         }
@@ -858,4 +861,5 @@ class TheReplayToolTests(SimpleTestCase):
             with self.subTest(control=case), tempfile.TemporaryDirectory() as folder, \
                     mock.patch.dict(replay_answers.FIXED, {'table': given}):
                 self.assertEqual(replay_answers.store('table', folder), replay_answers.request_for('table').sha256)
-                self.assertEqual(replay_answers.checked('table')['schema'], 'note-answer@2')
+                # MOVED by lane B's B6j from note-answer@2: the table fixture's writer answers labelled (note-answer@3)
+                self.assertEqual(replay_answers.checked('table')['schema'], 'note-answer@3')

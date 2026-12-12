@@ -533,7 +533,7 @@ class TheTableTextFormIsReadWithItsTemplateTests(TableAnswerCase):
     """A table template's write again (vein.duplex@3) is its first request's text form, the answer schema - its `tables`
     with every column enum - written into the system text; with no format holding the answer to it, the reader reads
     the answer with the template, so a `tables` the template does not have, or a cell under another table's column, is
-    the unreadable answer (Try again or Discard), and the answer as the format would give it is stored as note-answer@2.
+    the unreadable answer (Try again or Discard), and the answer as the format would give it is stored as note-answer@3 (labelled, lane B's B6j).
     A first send's answer is read as before: without the template (its format holds it to the template)."""
 
     def emptied(self, outcomes=()):
@@ -545,8 +545,8 @@ class TheTableTextFormIsReadWithItsTemplateTests(TableAnswerCase):
         [again] = self.queued(dictation)
         return dictation, writer, job, again
 
-    def test_the_write_again_sends_the_text_form_with_the_tables_and_stores_its_answer_as_note_answer_2(self):
-        full = tables.table_answer()
+    def test_the_write_again_sends_the_text_form_with_the_tables_and_stores_its_answer_as_note_answer_3(self):
+        full = tables.tag(tables.table_answer())  # B6j: a labelled writer's
         dictation, writer, _job, again = self.emptied([said(fenced(json.dumps(full)))])
         self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)
         first, second = writer.sends
@@ -560,15 +560,16 @@ class TheTableTextFormIsReadWithItsTemplateTests(TableAnswerCase):
         self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
         [draft] = self.drafts(dictation)
         self.assertEqual(draft.answer, note_schema.read_answer(json.dumps(full)))
-        self.assertEqual(draft.answer['schema'], 'note-answer@2')
+        self.assertEqual(draft.answer['schema'], 'note-answer@3')
 
     def test_a_table_write_again_answer_the_format_could_not_have_given_is_unreadable_and_a_first_sends_is_read_as_before(
             self):
-        full = tables.table_answer()
+        full = tables.tag(tables.table_answer())  # B6j: a labelled writer's
         moved = json.loads(json.dumps(full))
         moved['tables']['superficial']['rows'][0]['cells'][0]['column'] = 'perforator'  # Perforator veins' column
         refused = {
-            'no tables (four keys)': {key: value for key, value in full.items() if key != 'tables'},
+            # four keys hold no table, so nothing in them is labelled (lane B's B6j): read as note-answer@1 alone
+            'no tables (four keys)': {key: value for key, value in tables.table_answer().items() if key != 'tables'},
             'a table the template lacks': dict(full, tables={**full['tables'], 'deep': {'rows': []}}),
             'a table of the template missing': dict(full, tables={'superficial': full['tables']['superficial']}),
             'a cell under another table\'s column': moved,
@@ -618,12 +619,12 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         self.assertEqual(len(writer.sends), sent + 1)
         [draft] = self.drafts(dictation)
         self.assertEqual((draft.template_version, draft.answer['schema'], self.state(dictation)),
-                         (3, 'note-answer@2', (dm.Dictation.REVIEW, '')))
+                         (3, 'note-answer@3', (dm.Dictation.REVIEW, '')))
         return writer.sends[-1]
 
     def test_a_write_in_version_2_fails_unavailable_sends_nothing_and_try_again_writes_it_in_3(self):
         dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
-        writer = FakeWriter(dictation, [written(tables.table_answer())])
+        writer = FakeWriter(dictation, [written(tables.tag(tables.table_answer()))])
         self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
         self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.RETIRED))
         self.assertEqual(job_error(job), stage.ERRORS[stage.RETIRED])
@@ -640,7 +641,7 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         before = {slug: tuple((template_id, 2 if template_id == 'vein.duplex' else version)
                               for template_id, version in pairs) for slug, pairs in library.OFFERED.items()}
         dictation, _transcript, job = self.table_dictation(template=two)
-        writer = FakeWriter(dictation, [written(EMPTY), written(tables.table_answer())])
+        writer = FakeWriter(dictation, [written(EMPTY), written(tables.tag(tables.table_answer()))])
         with mock.patch.dict(library.OFFERED, before):  # version 2 still offered: its EMPTY answer is written again
             self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)
         [again] = self.queued(dictation)
@@ -698,7 +699,7 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
                 dictation, _transcript, job = self.table_dictation(template=template)
                 if stands is not None:
                     stands(dictation, job)
-                writer = FakeWriter(dictation, [written(tables.table_answer())])
+                writer = FakeWriter(dictation, [written(tables.tag(tables.table_answer()))])
                 with library_then() if library_then is not None else mock.patch.dict({}):
                     self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
                 self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.UNAVAILABLE))
@@ -753,7 +754,7 @@ class RetiredIsSaidOnlyWhereTryAgainWritesNowTests(TheRetiredVersionWaitsForTryA
             with self.subTest(name):
                 dictation, _transcript, job = self.table_dictation(template=library.load('vein.duplex', 2))
                 self.spent(dictation, usd)
-                writer = made(dictation, [written(tables.table_answer())])
+                writer = made(dictation, [written(tables.tag(tables.table_answer()))])
                 with override_settings(**overrides), (patched() if patched is not None else mock.patch.dict({})):
                     self.assertEqual(self.loop(writer, job), dm.DictationJob.FAILED)
                     self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, said))

@@ -595,7 +595,7 @@ class TheWriterIsAskedOnceTests(TableAnswerCase):
 
     def test_a_table_draft_is_written_by_one_send_and_carries_no_labels_record(self):
         dictation, _transcript, job = self.table_dictation()
-        writer = FakeWriter(dictation, [written(tables.table_answer())])
+        writer = FakeWriter(dictation, [written(tables.tag(tables.table_answer()))])
         outcome = self.run_stage(writer, job)
         self.assertEqual((outcome.state, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 1))
         self.assertNotEqual(writer.sends[0].params['system'], note_labels.LABELS_SYSTEM)
@@ -609,12 +609,12 @@ class TheWriterIsAskedOnceTests(TableAnswerCase):
 
     def test_write_it_again_is_the_writers_one_send_again_and_no_read(self):
         dictation, _transcript, job = self.table_dictation()
-        self.run_stage(FakeWriter(dictation, [written(tables.table_answer())]), job)
+        self.run_stage(FakeWriter(dictation, [written(tables.tag(tables.table_answer()))]), job)
         dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
         response = self.write_again(self.template.id, dictation)
         self.assertEqual(response.status_code, 200, response.content[:300])
         [again] = self.queued(dictation)
-        writer = FakeWriter(dictation, [written(tables.table_answer())])
+        writer = FakeWriter(dictation, [written(tables.tag(tables.table_answer()))])
         self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)
         self.assertEqual(len(writer.sends), 1, 'the writer once; no labelling read')
         self.assertFalse(dm.DictationRun.objects.filter(dictation=dictation,
@@ -626,7 +626,7 @@ class TheWriterIsAskedOnceTests(TableAnswerCase):
 
     def test_the_writers_request_is_the_one_it_was(self):
         dictation, transcript, job = self.table_dictation()
-        writer = FakeWriter(dictation, [written(tables.table_answer())])
+        writer = FakeWriter(dictation, [written(tables.tag(tables.table_answer()))])
         self.run_stage(writer, job)
         others = library.other_templates(self.template, [tables.CATEGORY])
         from dictation.note import schema

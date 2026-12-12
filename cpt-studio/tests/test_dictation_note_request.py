@@ -395,9 +395,14 @@ class EveryOfferedRequestIsFourTwosTests(SimpleTestCase):
 # as for_draft builds it - lane B's T9: vein.duplex@3, the first, measured at this build (it has no 4.2 value). Its
 # template text holds the columns block and TABLE_RULES (pinned on their own above) and its answer schema the tables, so
 # any change to what the writer is sent for it - a changed word is a new request, refuted again (prompt.py) - shows here.
+# MOVED by lane B's B6j (the lead's D885 (1)), deliberately: from 'ddeaca59ecd6ead1cd80e07b05e9fffcf2b99532a8c0c38411f3
+# f09583318fd4' to the value below - the table template's request now carries its transcript LABELLED word by word
+# (request.labelled_document), LABEL_RULES after TABLE_RULES in its own text, and `tags` with the citation-first
+# `required` orders in its answer schema; nothing else (NOTE_SYSTEM, TABLE_RULES and every other template's request
+# unmoved: REQUEST_PINS, TABLE_RULES_SHA256)
 TABLE_REQUEST_PINS = {
     ('vascular-surgery-vein', 'vein.duplex@3'):
-        'ddeaca59ecd6ead1cd80e07b05e9fffcf2b99532a8c0c38411f3f09583318fd4',
+        '22f6c4e3314fbe765ffc582441298ccba876d0a1d76183200533234554b00909',
 }
 
 
@@ -420,6 +425,7 @@ class TheTableTemplatesRequestTests(SimpleTestCase):
             text = request.params['messages'][0]['content'][0]['text']
             self.assertIn(f'\n{COLUMNS_LEAD}\n', text)
             self.assertIn(f'\n{prompt.TABLE_RULES}\n', text)
+            self.assertIn(f'\n{prompt.LABEL_RULES}\n', text)  # lane B's B6j: the labels' paragraph, after the rules
             self.assertIn('tables', request.params['output_config']['format']['schema']['properties'])
             measured[(category, template.ref)] = request.sha256
         self.assertEqual(sorted(measured), [('vascular-surgery-vein', 'vein.duplex@3')])
@@ -490,6 +496,10 @@ class TheSystemTextTests(SimpleTestCase):
 # The table rules' sha256, measured when they were worded (S1, T3): a word changed in them is a new request of every
 # table template, and the clinical generation path's refutation pass runs on it (AGENTS.md) - never a re-pin alone.
 TABLE_RULES_SHA256 = '8062fde7c8549b15351a6d115459c91c509c59cce957d00fe1dcf4dd4defe72e'
+# The label rules' sha256 (lane B's B6j, the lead's D885 (1): the lead's suggested text, its field names in backticks and
+# the person named as the writer's text names him), measured when they were worded: round 13's first target, and a word
+# changed in them a new request of every table template - never a re-pin alone
+LABEL_RULES_SHA256 = '2745e08c9b6cd447654f194f6705cb3567bc5dce29b7d4a728557971e8a30eb8'
 # The columns block's first line, as the plan writes it (BUILD-PLAN 3.3), held here as a literal
 COLUMNS_LEAD = 'Its table columns. Each line: section key | column key | column title.'
 
@@ -511,10 +521,12 @@ class TheTableTemplateTextTests(SimpleTestCase):
         self.assertIn('superficial | Superficial veins | exact | required | table | ', lines[start + 4])
         columns = [f'{key} | {column} | {title}' for key, named in tables.TABLES.items() for column, title in named]
         after = lines[start + len(template.sections):]
-        self.assertEqual(after[:len(columns) + 6], ['', COLUMNS_LEAD] + columns + ['', prompt.TABLE_RULES, '',
+        # MOVED by lane B's B6j (the lead's D885 (1)), deliberately: the label rules' paragraph follows the table rules
+        self.assertEqual(after[:len(columns) + 8], ['', COLUMNS_LEAD] + columns + ['', prompt.TABLE_RULES, '',
+                                                                                  prompt.LABEL_RULES, '',
                                                                                   prompt.FACTS_HEADER])
-        # the facts and the other templates follow as for any template: only the two blocks are added
-        self.assertEqual(len(lines), 3 + len(template.sections) + (2 + len(columns)) + 2 + 2 + len(template.facts)
+        # the facts and the other templates follow as for any template: only the three blocks are added
+        self.assertEqual(len(lines), 3 + len(template.sections) + (2 + len(columns)) + 2 + 2 + 2 + len(template.facts)
                          + 2 + len(self.others))
 
     def test_the_table_rules_say_the_six_rules_in_one_paragraph_and_are_pinned(self):
@@ -535,6 +547,26 @@ class TheTableTemplateTextTests(SimpleTestCase):
         self.assertNotIn('\n', rules)  # one paragraph: one line of the template text
         self.assertNotIn('|', rules)  # never a field of the line format
         self.assertFalse(any(character.isdigit() for character in rules))
+
+    def test_the_label_rules_say_how_a_source_cites_its_words_and_are_pinned(self):
+        """Lane B's B6j (the lead's D885 (1)): one paragraph after the table rules, each absolute scoped with its reason,
+        letters only - no digit, no field separator - and pinned by its sha256 (round 13's first target)."""
+        rules = getattr(prompt, 'LABEL_RULES', '')  # before B6j there are none: the pin's assertion fails, never an error
+        self.assertEqual(sha(rules), LABEL_RULES_SHA256)
+        for said in (
+                'Each word of the dictation carries a label in square brackets just before it - letters only, numbering '
+                'the whole dictation in order (for example [ai]Reflux [aj]of).',
+                'never write a label in `words` or `text`, because the note prints the physician\'s words and nothing '
+                'else.',
+                'For every source - of a sentence, a cell, a fact or a kept copy - and every set-aside entry, `tags` '
+                'lists the label of each word of `words`, in order, copied from the dictation as you copy the words.',
+                '`tags` is empty only when `words` is empty for a whole segment.',
+                'When the same words were said more than once, the tags are how you say which time you mean'):
+            self.assertIn(said, rules)
+        self.assertNotIn('\n', rules)
+        self.assertNotIn('|', rules)
+        self.assertFalse(any(character.isdigit() for character in rules))
+        self.assertEqual(sha(prompt.TABLE_RULES), TABLE_RULES_SHA256)  # the table rules themselves unmoved
 
     def test_a_table_templates_request_keeps_the_system_text_and_carries_its_text_and_its_tables(self):
         template, others = self.template, self.others
@@ -565,6 +597,7 @@ class TheTableTemplateTextTests(SimpleTestCase):
             with self.subTest(template=ref):
                 self.assertNotIn(COLUMNS_LEAD, text)
                 self.assertNotIn(prompt.TABLE_RULES, text)
+                self.assertNotIn(prompt.LABEL_RULES, text)
 
 
 # --- 2. the wire ---------------------------------------------------------------------------------------------------
