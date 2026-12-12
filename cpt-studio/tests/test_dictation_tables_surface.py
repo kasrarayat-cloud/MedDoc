@@ -313,9 +313,9 @@ class TheRulesTests(Surface):
 
     def test_rule_1_is_gone_the_loose_surface_takes_the_claim_orders_copy_the_same_words_both_tagged(self):
         """Rows listed against the spoken order, each reflux cited with its own copy's punctuation. B6e's rule (1) let the
-        exact surface decide; the lead's D854 dropped it (R8-WORDS-1): both copies read as 'reflux 2 seconds', so the first
-        row in the claim order takes the first copy - the same words, a trailing mark apart - and both rows are tagged
-        on both copies; nothing must-act."""
+        exact surface decide; the lead's D854 dropped it (R8-WORDS-1): both copies read as 'reflux 2 seconds' - and since
+        lane B's B6i (the lead's D879 (I1)) each row prints the copy said in its own stretch, whatever the order the rows
+        are listed in, tagged on it alone; nothing must-act."""
         CASES['_exact'] = spec(
             ('Venous duplex of the right leg for reflux.',
              'Junction 6 millimeters reflux 2 seconds, mid thigh 7 millimeters reflux 2 seconds.'),
@@ -327,11 +327,12 @@ class TheRulesTests(Surface):
         evaluation = self.evaluate(CASES['_exact'])
         copies = checks.occurrences(evaluation.transcript, src('S2', 'reflux 2 seconds'))
         thigh, junction = (self.cell(evaluation, 'superficial', number, 'reflux') for number in (1, 2))
-        self.assertEqual([sorted(thigh.positions), sorted(junction.positions)], [list(copies[0]), list(copies[1])])
+        # since lane B's B6i (the lead's D879 (I1)): each row the copy said in its own stretch - never the claim order's
+        self.assertEqual([sorted(thigh.positions), sorted(junction.positions)], [list(copies[1]), list(copies[0])])
         self.assertEqual([read_as(evaluation.sentence_text(cell)) for cell in (thigh, junction)], ['reflux 2 seconds'] * 2)
         shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
                  for item in section['items'] for sentence_ in item['sentences']}
-        self.assertEqual([shown[cell.id]['same_words'] for cell in (thigh, junction)], [sorted(copies[0] + copies[1])] * 2)
+        self.assertEqual([shown[cell.id]['same_words'] for cell in (thigh, junction)], [[], []])
         self.assertEqual(self.must_act(evaluation), [])
 
     def test_rule_2_case_and_only_trailing_sentence_marks_are_set_aside(self):
@@ -356,8 +357,9 @@ class TheRulesTests(Surface):
                     CASES.pop('_marks')
 
     def test_rule_3_several_free_copies_reading_as_cited_are_the_same_words_the_first_taken_every_copy_tagged(self):
-        """Identical values in neighbouring rows, cited bare: each row takes the first free copy in the one claim order
-        (here the spoken order), and the review tags every copy with every row printing one of them."""
+        """Identical values in neighbouring rows, cited bare: since lane B's B6i (the lead's D879 (I1)) each row prints
+        the copy said in its own stretch and the review tags it on that copy alone (B6e tagged every copy with every
+        row printing one of them)."""
         CASES['_same'] = spec(
             ('Venous duplex of the right leg for reflux.',
              'Proximal thigh 6.5, reflux 2.4, mid 6.5, reflux 2.4, distal 5.0, reflux 2.4.'),
@@ -372,10 +374,8 @@ class TheRulesTests(Surface):
                  for item in section['items'] for sentence_ in item['sentences']}
         diameters = [self.cell(evaluation, 'superficial', number, 'diameter') for number in (1, 2, 3)]
         refluxes = [self.cell(evaluation, 'superficial', number, 'reflux') for number in (1, 2, 3)]
-        both = sorted(diameters[0].positions | diameters[1].positions)
-        every = sorted(set().union(*(cell.positions for cell in refluxes)))
-        self.assertEqual([shown[cell.id]['same_words'] for cell in diameters], [both, both, []])
-        self.assertEqual([shown[cell.id]['same_words'] for cell in refluxes], [every] * 3)
+        self.assertEqual([shown[cell.id]['same_words'] for cell in diameters], [[], [], []])
+        self.assertEqual([shown[cell.id]['same_words'] for cell in refluxes], [[], [], []])
         self.assertEqual(shown[self.cell(evaluation, 'superficial', 1, 'vein').id]['same_words'], [])
 
     def test_rule_3_rows_listed_against_the_spoken_order_take_the_claim_orders_copy_and_both_are_tagged(self):
@@ -391,12 +391,12 @@ class TheRulesTests(Surface):
         evaluation = self.evaluate(CASES['_by_order'])
         reflux = [self.cell(evaluation, 'superficial', number, 'reflux') for number in (1, 2)]
         copies = checks.occurrences(evaluation.transcript, src('S2', 'reflux two seconds'))
-        self.assertEqual([sorted(cell.positions) for cell in reflux], [list(copies[0]), list(copies[1])],
-                         "the first free copy in the one claim order: the same words, marks only")
+        self.assertEqual([sorted(cell.positions) for cell in reflux], [list(copies[1]), list(copies[0])],
+                         "since B6i (D879 (I1)): each row its own stretch's copy, listed against the spoken order")
         self.assertEqual(self.must_act(evaluation), [])
         shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
                  for item in section['items'] for sentence_ in item['sentences']}
-        self.assertEqual([shown[cell.id]['same_words'] for cell in reflux], [sorted(copies[0] + copies[1])] * 2)
+        self.assertEqual([shown[cell.id]['same_words'] for cell in reflux], [[], []])
 
     def test_rule_4_no_free_copy_takes_the_first_copy_reading_as_cited_used_twice(self):
         """The writer cites the junction's '.5' for the knee too: no free copy is left, so the knee's cell takes the
@@ -422,13 +422,19 @@ class TheRulesTests(Surface):
                              [X('vein', ('S2', 'junction')), X('reflux', ('S2', 'reflux .5 seconds', 2))],
                              [X('vein', ('S2', 'knee.')), X('reflux', ('S2', '(reflux 5 seconds', 1))]]})
         self.addCleanup(CASES.pop, '_none_reads')
-        evaluation = self.each_cell_its_own('_none_reads')
-        self.assertIn('used_twice', [item['kind'] for item in evaluation.open])
+        evaluation = self.evaluate(CASES['_none_reads'])
+        # since lane B's B6i (the lead's D879 (I1)): the knee's citation reads as no copy at all and its stretch holds
+        # none - nothing printed, its N2 item (B6e's rule (4) took the mid thigh's copy, a word claimed twice)
+        knee = self.cell(evaluation, 'superficial', 3, 'reflux')
+        self.assertEqual(knee.positions, set())
+        self.assertNotIn('used_twice', [item['kind'] for item in evaluation.open])
+        self.assertIn(('not_found', knee.id), self.must_act(evaluation))
 
     def test_rule_5_free_copies_none_reading_as_cited_print_nothing_and_its_words_are_asked(self):
-        """The writer cites the perforator's '.5' for the small saphenous vein too: the vein's cell takes the '.5' it
-        cites exactly (the superficial table is first in the claim order); the perforator's cell then finds only the
-        '5' free, which does not read as '.5' - it prints nothing (N2, a must-act item) and the '5' is asked."""
+        """The writer cites the perforator's '.5' for the small saphenous vein too: since lane B's B6i (the lead's D879
+        (I1)) the perforator prints the '.5' said in its own stretch; the vein's stretch holds none, and that '.5' is the
+        one copy reading as cited - the writer's cited copy - so the vein prints it too, a word used twice the doctor
+        answers; the vein's own '5' does not read as '.5': it is asked, never printed for '.5'."""
         CASES['_none_free_reads'] = spec(
             ('Left leg study.', 'Mid calf perforator reflux .5 seconds, small saphenous vein reflux 5 seconds.'),
             {'superficial': [[X('vein', ('S2', 'small saphenous vein')), X('reflux', ('S2', 'reflux .5 seconds,', 1))]],
@@ -438,11 +444,13 @@ class TheRulesTests(Surface):
         vein = self.cell(evaluation, 'superficial', 1, 'reflux')
         perforator = self.cell(evaluation, 'perforators', 1, 'reflux')
         self.assertEqual(evaluation.sentence_text(vein), 'reflux .5 seconds,')
-        self.assertEqual((sorted(perforator.positions), evaluation.sentence_text(perforator)), ([], ''))
-        self.assertEqual(self.must_act(evaluation), [('not_found', perforator.id)])
+        self.assertEqual(evaluation.sentence_text(perforator), 'reflux .5 seconds,')
+        self.assertEqual(perforator.positions, vein.positions)
+        self.assertEqual([kind for kind, _ in self.must_act(evaluation)], ['used_twice'])
         [asked] = evaluation.review()['not_in_note']
         self.assertEqual((asked['words'], asked['decided']), ('reflux 5 seconds.', False))
-        self.assertNotIn('5 seconds', evaluation.text.split('Perforator')[1], "a '5' is never printed for '.5'")
+        self.assertNotIn('5', evaluation.text.split('Perforator')[1].split(), "a '5' is never printed for '.5'")
+        self.assertNotIn('reflux 5 seconds', evaluation.text.split('Perforator')[1])
 
     def test_a_source_said_fewer_times_claims_first_the_one_order_among_equals(self):
         """B6e's own attack: a short citation's words said inside a longer citation's copies - 'junction' inside the
@@ -518,9 +526,10 @@ class TheRulesTests(Surface):
         self.assertEqual(self.must_act(evaluation), [])
 
     def test_a_table_notes_sentences_claim_by_surface_in_the_one_order(self):
-        """The superficial section's own sentence (after its rows, BP-6) and a row cite the same words: in the one claim
-        order the row takes the first free copy, the sentence the next - the same words - and the row's cell is tagged
-        on both; a sentence whose citation reads as no free copy prints nothing for it (N2), never another value."""
+        """The superficial section's own sentence (after its rows, BP-6) and a row cite the same words: the row takes the
+        copy of its own stretch first, the sentence the next - the same words - and, since lane B's B6i (the lead's D879
+        (I1)), the row's cell is tagged on its own copy alone (the sentence's copy is the sentence's); a sentence whose
+        citation reads as no free copy prints nothing for it (N2), never another value."""
         CASES['_sentence'] = spec(
             ('Venous duplex of the right leg for reflux.',
              'Junction 6 millimeters reflux 2 seconds, reflux 2 seconds, noted. Mid thigh reflux 5 seconds, then reflux '
@@ -538,7 +547,8 @@ class TheRulesTests(Surface):
         reflux = self.cell(evaluation, 'superficial', 1, 'reflux')
         shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
                  for item in section['items'] for sentence_ in item['sentences']}
-        self.assertEqual(shown[reflux.id]['same_words'], sorted(copies[0] + copies[1]))
+        self.assertEqual(sorted(reflux.positions), list(copies[0]))
+        self.assertEqual(shown[reflux.id]['same_words'], [])
         self.assertNotIn('same_words', shown[own.id], 'a sentence is no row: never tagged')
         [impression] = evaluation.sections['impression'][0].sentences
         self.assertEqual(sorted(impression.positions), [], "'.5' reads as no free copy: nothing printed for it")
@@ -719,11 +729,13 @@ def generated(rng):
 
 
 class TheSurfacePropertyTests(Surface):
-    """THE PROPERTY (D843 (A)): over generated notes in every punctuation style the paid writer uses - trailing
-    punctuation kept or dropped, the case of a first word changed - no cell prints a copy whose surface (rule 2) differs
-    from its citation's; no two cells with different surfaces exchange copies; cells citing the same words print exactly
-    their own copies between them, each tagged on all of them; nothing a correct answer cites opens a must-act item; and
-    every dictated word is printed or on the list exactly once."""
+    """THE PROPERTY (D843 (A), as the lead's D879 (I1) - lane B's B6i - holds it): over generated notes in every
+    punctuation style the paid writer uses - trailing punctuation kept or dropped, the case of a first word changed - no
+    cell prints a copy whose surface (rule 2) differs from its citation's; EVERY CELL PRINTS ITS OWN COPY - the one said
+    for it - or, where no stretch can tell the copies apart (a list said away from its rows' names, 'respectively', a
+    return said with part of a name), NOTHING, its N2 item saying so (NO GUESS) - never another row's copy, and it is
+    tagged on no other row's copy; a sentence that is no cell prints a copy reading as it cites; nothing a correct answer
+    cites opens a must-act item but those; and every dictated word is printed or on the list exactly once."""
     CASES_A_SEED = 120
     SEEDS = (843, 1843, 2843)
 
@@ -759,23 +771,21 @@ class TheSurfacePropertyTests(Surface):
                         groups.setdefault((segment, loose(words_)), []).append(tag)
                     shown = {sentence_['id']: sentence_ for section in evaluation.review()['sections']
                              for item in section['items'] for sentence_ in item['sentences']}
+                    unplaced = []
                     for (segment, surface), tags in groups.items():
-                        got = sorted(printed[tag][1] for tag in tags)
-                        self.assertEqual(got, sorted(own[tag] for tag in tags),
-                                         f'{texts} {cited}: cells citing {surface} print {got}')
                         for tag in tags:
-                            text = ' '.join(words[p].text for p in printed[tag][1])
-                            self.assertEqual(loose(text), surface, f'{tag} prints {text!r}')
-                        tagged = [tag for tag in tags if tag[0] != 'impression']
-                        every = sorted(p for tag in tags for p in own[tag])
-                        for tag in tagged:
-                            same_ = shown[printed[tag][0].id]['same_words']
-                            if len(tags) > 1:  # the same words cited more than once: tagged on every copy of them
-                                self.assertTrue(set(printed[tag][1]) <= set(same_), f'{tag}: {same_}')
-                                self.assertTrue(set(same_) <= set(every), f'{tag}: {same_} against {every}')
-                            else:  # words cited once: on its own words only
-                                self.assertEqual(same_, [], tag)
-                    self.assertEqual(self.must_act(evaluation), [])
+                            cell, got = printed[tag]
+                            if tag[0] == 'impression':  # a sentence: a copy reading as it cites
+                                text = ' '.join(words[p].text for p in got)
+                                self.assertEqual(loose(text), surface, f'{tag} prints {text!r}')
+                                continue
+                            if not got:
+                                self.assertIn(cell.id, evaluation.unplaced, f'{texts} {cited}: {tag} printed nothing')
+                                unplaced.append(('not_found', cell.id))
+                                continue
+                            self.assertEqual(got, own[tag], f'{texts} {cited}: {tag} prints {got}, not its own')
+                            self.assertLessEqual(set(shown[cell.id]['same_words']), set(own[tag]), tag)
+                    self.assertEqual(sorted(self.must_act(evaluation)), sorted(unplaced))
                     on_list = {}
                     for entry in evaluation.list_entries:
                         for position in entry['positions']:

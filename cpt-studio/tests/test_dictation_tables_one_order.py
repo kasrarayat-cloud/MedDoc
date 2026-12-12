@@ -163,9 +163,13 @@ class OneOrderTests(Sayings):
                             self.assertIn(read_as(printed), (('5', 'millimeters'), ('6', 'millimeters')),
                                           (name, place, path))
                 evaluation = self.evaluate(case)
+                key, number = stuttering
+                title = 'Superficial veins' if key == 'superficial' else 'Perforator veins'
                 for entry in evaluation.review()['used_and_set_aside']:
-                    self.assertEqual([choice['label'] for choice in entry['choices']], ['Keep it in the note',
-                                                                                         'Leave it out'])
+                    # since lane B's B6i (the lead's D879 (I2)): its Leave it out names the one place it takes the
+                    # words out of - the stuttering row's own diameter
+                    self.assertEqual([choice['label'] for choice in entry['choices']], [
+                        'Keep it in the note', f'Leave it out of {title}, row {number}, Diameter'])
                     self.assertEqual((entry['kept_as'], entry['kept_as_words']), ([], ''))
 
     def test_the_claim_rule_is_bumped(self):

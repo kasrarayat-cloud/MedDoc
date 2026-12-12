@@ -149,8 +149,11 @@ class Honest(SimpleTestCase):
         return [choice['label'] for choice in entry['choices']]
 
     def assert_honest_card(self, entry):
-        """A used entry (words a sentence prints): labelled by what its acts do, no copy named as kept."""
-        self.assertEqual(self.labels(entry), ['Keep it in the note', 'Leave it out'], entry)
+        """A used entry (words a sentence prints): labelled by what its acts do, no copy named as kept - since lane B's
+        B6i (the lead's D879 (I2)) its Leave it out naming the place it takes the words out of."""
+        labels = self.labels(entry)
+        self.assertEqual(labels[0], 'Keep it in the note', entry)
+        self.assertTrue(len(labels) == 2 and labels[1].startswith('Leave it out of '), entry)
         self.assertEqual((entry['kept_as'], entry['kept_as_words']), ([], ''), entry)
 
 
@@ -206,7 +209,7 @@ class TheLiveNonTableClassTests(Honest):
         lies, ends = self.walk_every_order(draft)
         self.assertEqual(lies, [])
         for note, path in ends:
-            if not any(step[0] in LEAVES and step[2] for step in path):  # nothing taken out by a Leave it out
+            if not any(step[0].startswith(LEAVES) and step[2] for step in path):  # nothing taken out by a Leave it out
                 self.assertTrue(any('There were no' in line or 'there were no' in line for line in note), (note, path))
 
     def test_r9_words_1_the_other_shapes_never_keep_by_deleting(self):
@@ -329,7 +332,7 @@ class TheLiveNonTableClassTests(Honest):
         lies, ends = self.walk_every_order(draft)
         self.assertEqual(lies, [])
         for note, path in ends:
-            if not any(step[0] in LEAVES and step[2] for step in path):
+            if not any(step[0].startswith(LEAVES) and step[2] for step in path):
                 self.assertTrue(any('polyp in the sigmoid colon removed' in line for line in note), (note, path))
 
     def test_random_notes_no_answer_keeps_words_it_deletes(self):
@@ -346,7 +349,7 @@ class TheLiveNonTableClassTests(Honest):
             lies += [(number, texts, each) for each in found]
             for note, path in ends:
                 if checks.word_key(value.split()[-1]) not in [checks.word_key(word) for word in ' '.join(note).split()] \
-                        and not any(step[0] in LEAVES and step[2] for step in path):
+                        and not any(step[0].startswith(LEAVES) and step[2] for step in path):
                     silent.append((number, texts, path))
         self.assertEqual(lies, [])
         self.assertEqual(silent, [])

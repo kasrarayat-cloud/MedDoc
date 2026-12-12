@@ -309,9 +309,12 @@ class NoteDecision(ImmutableModel):
     chosen for Put it back (lane N) and the claim rule it was made under - a table note's (D838 (C)), or a note without a
     table read under its set-aside entries' claim (D859 (N)), whose row stores `choice` 'claimed' and his own choice in
     `data` (`act`): a kind release 4.2's and 4.3's code never replays, so after a switch-back it reads the draft
-    unreadable and never signs it on other copies of the words (the lead's D862 (R); dictation.note.checks.CLAIMED). A
-    row holding keep_this_one ("Keep this one", removed by the lead's D800 (1)) was stored before it and is read as not
-    made (dictation.note.checks)."""
+    unreadable and never signs it on other copies of the words (the lead's D862 (R); dictation.note.checks.CLAIMED). Since
+    the lead's D879 (I2) (lane B's B6i) an entry whose words a sentence prints names the place its Leave it out takes them
+    out of, and one printing in more than one place is answered by a Leave it out of ONE of them, `choice` 'leave_out_of'
+    with that place in `data` (`sentence`) - a kind release 4.2's and 4.3's code never replays either. A row holding
+    keep_this_one ("Keep this one", removed by the lead's D800 (1)) was stored before it and is read as not made
+    (dictation.note.checks)."""
     PUT_BACK, LEAVE_OUT = 'put_back', 'leave_out'
     draft = models.ForeignKey(NoteDraft, on_delete=models.PROTECT, related_name='decisions')
     start = models.PositiveIntegerField()

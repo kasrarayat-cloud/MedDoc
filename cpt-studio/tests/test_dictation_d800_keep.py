@@ -431,17 +431,20 @@ class AStoredKeepThisOneThroughTheRoutesTests(NoteRouteCase):
 
 class TheContractNamesNoKeepThisOneTests(SimpleTestCase):
     """The contract (ops/verification/dictation-contract.json) no longer names the op: an entry's choices are put_back
-    and leave_out, and the note route's decide takes those two."""
+    and leave_out - and, since lane B's B6i (the lead's D879 (I2)), a used entry's Leave it out of one of the places its
+    words print in, its own id 'leave_out_of:<sentence>' (the choice a word string, as a used-twice item's 'place:<...>')
+    - and the note route's decide takes those."""
 
     def test_the_contract_names_two_choices_and_no_keep_this_one(self):
         from django.conf import settings
         from pathlib import Path
         text = (Path(settings.BASE_DIR) / CONTRACT_PATH).read_text(encoding='utf-8')
         contract = json.loads(text)
-        self.assertEqual(contract['types']['review_entry_choice']['keys']['choice'], {'enum': ['put_back', 'leave_out']})
+        self.assertEqual(contract['types']['review_entry_choice']['keys']['choice'], 'string')
         self.assertNotIn('keep_this_one', text)
         note = next(route for route in contract['routes'] if route['name'] == 'note')
-        self.assertIn('{op: decide, start, end, choice: put_back|leave_out[, sentence]}', note['request']['keys']['op'])
+        self.assertIn('{op: decide, start, end, choice: put_back|leave_out|leave_out_of:<sentence>[, sentence]}',
+                      note['request']['keys']['op'])
 
     def test_the_checks_name_no_such_choice_and_the_route_refuses_it(self):
         self.assertNotIn('keep_this_one', checks.CHOICE_LABELS)

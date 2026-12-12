@@ -69,39 +69,41 @@ of the automatic row check below, each finding new placements it got wrong, D831
 writer wrote it, and the doctor checks its rows by eye against his dictation, which the page draws beside each table
 with each row's words marked. While AUTOMATIC_ROW_CHECK is off - as it ships - every cell claims in the one claim order
 with every sentence (a cell is a sentence: located in the segment its source names, N2 when it is not, N6, N15 as
-above), so each prints the words its sources cite - and, since the lead's D843 (A) after round 7 (R7-WORDS-1,
-R7-VIEW-A1, R7-WORDS-2, R7-IDEN-1; it replaced B6d's nearness, D838 (A), whose ranking bound a bare '.5' to another row's
-'5'), a source of the note - a cell's, or a sentence's - whose words are said more than once in that segment prints THE
-COPY BY SURFACE (_claim_by_surface), chosen among the FREE copies by the cited words alone: the first copy READING AS
-CITED - each word case-folded with only its trailing sentence marks off (TRAILING_MARKS, loose_surface: a leading mark
-stays, so a cited '.5' never takes a '5' that word_key makes the same key, and '5%' never reads as '5'); D843's tier of
-the copy whose surface is the cited words exactly is gone (the lead's D854 after round 8, R8-WORDS-1: it split one row
-across two sayings of the same words); several free copies reading as cited are the same words - the first is taken, a
-source said fewer times choosing before one said more often (release 4.2's "said once first" carried on: a short
-citation's words said inside a longer one's copies are said more often, and are that one's - B6e's own attack), then the
-one claim order (sections in template order, a table's rows before its section's sentences), and the dictation view tags
-every such copy with every row printing one of them (the review's `same_words`, read from the note as it stands after his
-acts: a copy his own Edit, Delete or Delete the row took out leaves its group, and a row is tagged on the group only while
-it prints a whole copy - D854, R8-VIEW-1 and R8-VIEW-3); a row's sources naming one segment, each read as cited there at
-two or more copies, all the same number of times and said saying by saying (every first copy before every second), are
-that many SAYINGS of the row's words (the first saying their first copies in spoken order, the second their second) and
-claim together the first saying wholly free (D854) - with none such each claims alone, so a row whose sayings are each
-partly taken can print words of two sayings - the same words (the lead's D859 (L), round 9's R9-WORDS-3); ONE ORDER (the
-lead's D859 (W), after round 9's R9-WORDS-2): the sources citing the same words in one segment, in no saying, whose free
-copies are fewer than they are while copies only the writer's set-aside entries hold read as cited too, take their
-copies together in their rows' spoken order (each row placed at the copy of its name - its first-column cell - that a
-copy of these words follows before another row is said, else where its name claimed its copy: the lead's D862 (W); else
-the claim order) - as many on free copies as can be, then on the copies of a set-aside whose kept words
-are these very words, then on the copy their surface cites exactly - so a stutter the writer set aside whole leaves its
-own row on the stutter and never pushes that row onto the copy another row said; no free copy at all - release
-4.2's first occurrence, of the copies reading as cited when any does (a word claimed twice, N6); free copies none of which
-reads as cited - nothing, N2's must-act item, its words left on the list: never a guess. Sources said once claim first, as release 4.2's do; then - D854,
-R8-WORDS-2 - the writer's set-aside entries said more than once, each its first free copy whose surface is its cited
-words exactly, else reading as them (else release 4.2's first free, else its first occurrence: an entry is one run, never
-split across sayings), BEFORE the note's sentences and cells, so a set-aside never takes a copy a
-cell prints while another is free and a restart's first saying set aside leaves the row its own; an entry whose words a
-cell prints is labelled Leave it out, never Keep the printed one (since the lead's D859 (N3) in every note, "The list",
-below). Nothing measures how far apart two copies stand; a note without a table claims as release 4.2 but for its
+above), so each prints the words its sources cite - and a source of the note whose words are said more than once in
+its segment prints a copy READING AS CITED - each word case-folded with only its trailing sentence marks off
+(TRAILING_MARKS, loose_surface: a leading mark stays, so a cited '.5' never takes a '5' that word_key makes the same
+key, and '5%' never reads as '5'; the lead's D843 (A) after round 7, whose tier of the exact surface D854 dropped after
+round 8), a source said fewer times choosing before one said more often (release 4.2's "said once first" carried on: a
+short citation's words said inside a longer one's copies are said more often, and are that one's - B6e's own attack).
+WHICH COPY A TABLE CELL PRINTS is its row's OWN STRETCH's (the lead's D879 (I1), lane B's B6i, after round 11's
+R11-WORDS-1, R11-WORDS-2 and R11-IDEN-1 - the fourth round in a row to find a row printing another row's copy of
+repeated words, and the end of B6f's one saying, B6g's ONE ORDER and B6h's place of a row's name, each the answer to the
+last counterexample; _own_stretches, _claim_by_surface): in speech order the dictation is cut at every saying of any
+row's name - printed, unplaced or set aside by the writer - and a cell prints only a copy said in its own row's part,
+after its name (or, where a column's values are said before the names - 'five millimeters at the mid thigh' - before
+it; a row named again later owns that later part too), the copy nearest its name first, the cells citing the same words
+taking their copies together, as many as can be on copies of their own; a row whose part holds no copy prints the one
+copy reading as cited when there is exactly one, else NOTHING - NO GUESS: its words stay on the list where they were
+said and its must-act item says they were said more than once, none where its row was said. So a row whose sayings are
+each partly taken can print words of two sayings - the same words (the lead's D859 (L), round 9's R9-WORDS-3) - but
+never a copy said in another row's part while its own part holds one; a segment that names no row but holds several
+rows' values (a list: 'Reflux, junction .5 seconds, thigh .5 seconds.') is no row's own part, and a row whose part holds
+none of several copies while another's holds more than its row needs (a list said after the names, 'respectively') is
+not guessed either; and the dictation view beside the table tags a row only on the copy it prints and the copies said
+back to back with it, its stutter (the review's `same_words`, read from the note as it stands after his acts: a copy
+his own Edit, Delete or Delete the row took out leaves its group, and a row is tagged on the group only while it prints
+a whole copy - D854, R8-VIEW-1 and R8-VIEW-3). A sentence that is no cell takes, after the cells of its
+words, the first free copy reading as cited; no free copy at all - release 4.2's first occurrence, of the copies
+reading as cited when any does (a word claimed twice, N6); free copies none of which reads as cited - nothing, N2's
+must-act item, its words left on the list: never a guess. Sources said once claim first, as release 4.2's do; then -
+D854, R8-WORDS-2 - the writer's set-aside entries said more than once, BEFORE the note's sentences and cells, each among
+the free copies NO CELL NEEDS (the only copy a cell's own part holds, the saying of a row's name its values follow -
+D879 (I1)) its first whose surface is its cited words exactly, else reading as them (else release 4.2's first free,
+else its first occurrence: an entry is one run, never split across sayings), so a set-aside never takes a copy a cell
+prints while another is free, a restart's first saying set aside leaves the row its own, and the writer's set-aside
+never takes a row's own copy while the stutter's other copy is free; an entry whose words a cell prints is labelled
+Leave it out, never Keep the printed one (since the lead's D859 (N3) in every note), its Leave it out naming the one
+place it takes them out of ("The list", below). Nothing measures how far apart two copies stand; a note without a table claims as release 4.2 but for its
 set-aside entries said more than once (above). Every word the note leaves out is on the list in release 4.2's
 entries - a run of one segment, asked by itself in spoken order, shown in its line of the dictation - whose Put it back
 offers the sentences printing the nearest printed word before and after it but never a table cell (that would name a
@@ -241,7 +243,10 @@ of its own words: an edit, a delete or a keep-as-own of a held sentence is refus
 A self-correction's or a repetition's entry none of whose words a sentence prints, with a valid link, offers Keep both
 (Put it back, into release 4.2's places) and Keep the printed one (Leave it out, which then takes nothing printed out),
 and shows the kept words as words. An entry whose words a sentence prints - in any note - offers Keep it in the note and
-Leave it out (USED_LABELS: its Leave it out takes those printed words out of every sentence) and names no copy as kept:
+Leave it out (USED_LABELS), its Leave it out naming the one sentence or cell it takes those printed words out of ('Leave
+it out of Findings, item 1'), and - printed in more than one place - a Leave it out of each place instead (LEAVE_OUT_OF,
+each its own id, never a plain Leave it out: AN ANSWER TOUCHES ONLY WHAT ITS CARD NAMES, the lead's D879 (I2), lane B's
+B6i, after round 11's R11-WORDS-1, whose plain Leave it out emptied two rows), and names no copy as kept:
 NO ANSWER IS EVER LABELLED TO KEEP WORDS IT DELETES (the lead's D859 (N3), lane B's B6g, after round 9's R9-WORDS-1,
 R9-IDEN-1, R9-VIEW-2 and R9-GATE-1 - release 4.2 labelled it Keep the printed one in a note without a table, and its
 press took the printed one out). There is no "Keep this one" (the lead's D800 (1), after
@@ -269,7 +274,8 @@ its part) is taken (D818 (E)) - as it ships no row item opens, keep_printed is r
 (TABLE_CLAIM) and - since the lead's D859 (N) - on a note without a table read under NOTE_CLAIM (its claim changed by its
 set-aside entries said more than once, and no act of his recorded under release 4.2's claim standing), with every act of
 his but a typed field's [Edit], stored under CLAIMED (the lead's D862 (R)); on any other note - a draft read under release
-4.2's claim among them - it stores exactly what release 4.2 stores.
+4.2's claim among them - it stores exactly what release 4.2 stores, but for a used entry's Leave it out of one of the
+several places its words print in (LEAVE_OUT_OF, the lead's D879 (I2)): a kind release 4.2's and 4.3's replay refuses.
 
 What the checks cannot catch is SPEC 3.6's list as revision 5 section 9 amends it: a word the speech engine missed or one
 said outside a take (in neither the transcript nor the list); a whole run placed in the wrong section; a fact marked
@@ -301,6 +307,10 @@ from .schema import (NOT_A_CELL, STATUS, STORED_SCHEMA, STORED_SCHEMA_TABLES, TA
 
 DICTATED, TYPED = 'dictated', 'typed'
 PUT_BACK, LEAVE_OUT = 'put_back', 'leave_out'  # dictation.models.NoteDecision's
+# the lead's D879 (I2) (lane B's B6i, after round 11): a used entry's Leave it out of ONE of the places its words print in,
+# offered once per place when they print in more than one (NoteDecision's choice, the place its `sentence`) - a kind
+# release 4.2's and 4.3's replay refuses, so after a switch-back their code reads such a draft unreadable
+LEAVE_OUT_OF = 'leave_out_of'
 # D800 (1): no longer a choice of any entry; a decision stored with it before D800 is read as not made (_apply_decision)
 RETIRED_KEEP_THIS_ONE = 'keep_this_one'
 SET_ASIDE, UNPLACED, EDITED = 'set_aside', 'unplaced', 'edit'
@@ -517,8 +527,10 @@ AUTOMATIC_ROW_CHECK = False
 # since the lead's D862 (W) (lane B's B6h, R10-WORDS-1) ONE ORDER placing each row at the copy of its name its own words
 # follow before another row is said, and the set-aside's exact surface deciding only where it tells the set-aside apart
 # (B6g's was
-# 'by-eye/set-asides-first-one-saying-one-order/4')
-TABLE_CLAIM = 'by-eye/set-asides-first-one-saying-one-order/5'
+# 'by-eye/set-asides-first-one-saying-one-order/4'); since the lead's D879 (lane B's B6i, after round 11) each cell
+# printing a copy of its own row's stretch, the set-asides choosing among the copies no cell needs, a used entry's Leave
+# it out offered once per place it prints in (B6h's was 'by-eye/set-asides-first-one-saying-one-order/5')
+TABLE_CLAIM = 'by-eye/set-asides-first-own-stretch/6'
 # The lead's D859 (N) (lane B's B6g, after round 9's R9-WORDS-1, R9-IDEN-1, R9-VIEW-2, R9-GATE-1 - one class, live since
 # release 4.2): the claim rule of a note WITHOUT a table whose claim the writer's set-aside entries said more than once
 # change - each choosing its copy before the note's sentences (_claim_set_asides), as a table note's do. A draft read
@@ -533,8 +545,9 @@ NOTE_CLAIM = 'set-asides-first/1'
 # NOTE_CLAIM under release 4.2's claim - on other copies of the words than the ones the doctor saw - and could sign
 # without them. So every such act is STORED UNDER A KIND THEIR REPLAY DOES NOT KNOW: a NoteEdit's op {op: CLAIMED, claim:
 # NOTE_CLAIM, act: the edit}, a NoteDecision's choice CLAIMED with his own choice in its data ({after_edit, claim, act,
-# sentence}); their replay ends on it (Unreadable('replay'): the page's Try again or Discard, never a note), and this
-# release replays the act it wraps. A typed field's [Edit] (FIELD_EDIT: the header's typed form, the same under either
+# sentence}); their replay ends on it (Unreadable('replay'): their server answers the draft unreadable and refuses Sign
+# and every act - release 4.3's page, which has no drawing of that answer, shows an empty note with Sign off: round 11's
+# R11-VIEW-1 - never a note), and this release replays the act it wraps. A typed field's [Edit] (FIELD_EDIT: the header's typed form, the same under either
 # claim, and what the hand-off reads from a signed draft at any release) is stored as release 4.2 stores it and is no act
 # of the rule's. A table note's acts keep their shape: no earlier release reads a table template (its library has none:
 # 'template'). An act naming NOTE_CLAIM in any other shape is no act this release stores: 'replay'
@@ -617,6 +630,9 @@ FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly 
                 'found_elsewhere': 'Found in another place',
                 'not_applicable_refused': 'Marked not applicable, which this question does not allow'}
 SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined from two places in your dictation',
+                  # the lead's D879 (I1): NO GUESS - a cell whose words are said more than once, none in its row's stretch
+                  'not_placed': 'Said more than once in your dictation, never where this row was said: which one '
+                                'belongs here is yours to say',
                   'unprintable': 'A character the note cannot print: {name}',
                   # LOSS-3 of B1's refutation: a cell's word wider than its column at every size down to lane R's least
                   # (note_pdf.too_wide) - never split in the PDF, so his to shorten or space before Sign
@@ -1240,6 +1256,9 @@ class Evaluation:
         # NOTE_CLAIM in a shape this release never stores)
         self.claims_differ, self.note_rule, self._marks, self._his_acts = False, None, set(), False
         self._unwrapped_rule = False
+        # the lead's D879 (I1) (lane B's B6i): the cells the claim left with no copy because their row's own stretch holds
+        # none of the several said (NO GUESS) - their N2 item says so
+        self.unplaced = set()
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1406,11 +1425,14 @@ class Evaluation:
             # a table never comes here
             self._row_of = {sentence.id: item.id for key in self.template.section_keys for item in self.sections[key]
                             if item.row for sentence in item.sentences}
+            # the lead's D879 (I1) (lane B's B6i, after round 11): each row's own stretch of the dictation first - the
+            # copies each cell may print, and the ones a cell needs, which the set-asides leave it while another is free
+            stretch = self._own_stretches(order, found_all, chosen, claims)
             self._claim_set_asides(order, found_all, chosen, claims,
-                                   [number for number, each in enumerate(order) if each[0] == 'a'])
+                                   [number for number, each in enumerate(order) if each[0] == 'a'], stretch['needed'])
             self._claim_by_surface(order, found_all, chosen, claims, sorted(
                 (number for number, each in enumerate(order) if each[0] == 's'),
-                key=lambda number: len(found_all[number])))
+                key=lambda number: len(found_all[number])), stretch)
         elif not any(section['shape'] == TABLE for section in self.template.sections):
             # the lead's D859 (N1) (lane B's B6g, after round 9's R9-WORDS-1, R9-IDEN-1, R9-VIEW-2, R9-GATE-1 - one class,
             # live since release 4.2): in a note WITHOUT a table too, the writer's set-aside entries said more than once
@@ -1488,7 +1510,7 @@ class Evaluation:
                     run = []
         self._split_entries()
 
-    def _claim_set_asides(self, order, found_all, chosen, claims, numbers):
+    def _claim_set_asides(self, order, found_all, chosen, claims, numbers, needed=frozenset()):
         """The lead's D854 (lane B's B6f, after round 8's R8-WORDS-1 and R8-WORDS-2): while a table note's rows are
         checked by eye, each of the writer's set-aside entries - his repetition, filler, self-correction, spoken command
         or identifier - whose words are said more than once in the segment it names chooses its copy BEFORE the note's
@@ -1506,7 +1528,14 @@ class Evaluation:
         signed row). Two equal sayings cannot be told apart by their words: the set-aside takes the first of them, the
         row the other - the same words either way. Since the lead's D859 (N1) (lane B's B6g, after round 9: R9-IDEN-1,
         R9-VIEW-2 - live since release 4.2) a note WITHOUT a table comes here too, its sentences then taking release 4.2's
-        first free copy (_claim)."""
+        first free copy (_claim). Since the lead's D879 (I1) (lane B's B6i, after round 11's R11-IDEN-1 and R10-WORDS-1)
+        a table note's set-aside chooses among the free copies NO CELL NEEDS first (``needed``: the only copy a cell may
+        print, inside its row's own stretch - _own_stretches - or the saying of a row's name its values follow), then
+        among the other free copies: so the writer's set-aside never takes a row's own copy of its value while the
+        stutter's other copy is free, nor a row's name where it was said while its abandoned start is free; and its
+        exact surface then decides wherever it singles one out (B6h's rule that a cell citing the same surface made it
+        no evidence is gone: the stretch, not the citation, keeps the row's own copy). A note without a table needs
+        none."""
         words = self.transcript.words
         for number in numbers:
             found = found_all[number]
@@ -1515,236 +1544,385 @@ class Evaluation:
             tokens = order[number][3]['words'].split()
             exact, cited = [unicodedata.normalize('NFC', token) for token in tokens], [loose_surface(token) for token in tokens]
             free = [run for run in found if not any(claims.get(position) for position in run)]
-            # the lead's D862 (W) (lane B's B6h, after round 10's R10-WORDS-1): while a table's rows are checked by eye,
-            # the exact surface decides only where it tells this set-aside apart - a cell or sentence citing the very
-            # same surface there (the same copies) makes it no evidence of which copy the writer set aside ('mid calf'
-            # cited for an abandoned 'Mid calf,' is the row's own 'mid calf' exactly), so the first reading as cited is
-            # taken, as two equal sayings are
-            told = not (self.by_eye and any(
-                each[0] == 's' and found_all[other] == found
-                and [unicodedata.normalize('NFC', token) for token in each[3]['words'].split()] == exact
-                for other, each in enumerate(order)))
-            pick = next((run for run in free if told and [unicodedata.normalize('NFC', words[position].text)
-                                                          for position in run] == exact),
-                        next((run for run in free if [loose_surface(words[position].text) for position in run] == cited),
-                             free[0] if free else found[0]))
+            # the lead's D879 (I1): a copy a table cell needs is taken only when no other copy is free
+            spare = [run for run in free if not needed.intersection(run)] or free
+            pick = next((run for run in spare if [unicodedata.normalize('NFC', words[position].text)
+                                                  for position in run] == exact),
+                        next((run for run in spare if [loose_surface(words[position].text) for position in run] == cited),
+                             spare[0] if spare else found[0]))
             chosen[number] = pick
             for position in pick:
                 claims[position].append(order[number][0])
 
-    def _claim_by_surface(self, order, found_all, chosen, claims, numbers):
-        """The lead's D843 (A), after round 7 (R7-WORDS-1, R7-VIEW-A1, R7-WORDS-2, R7-IDEN-1), as the lead's D854 (lane
-        B's B6f, after round 8) leaves it: while a table note's rows are checked by eye, each source of ``numbers`` -
-        every sentence's of the note, a table cell's or not, in the one claim order - whose words are said more than once
-        in the segment it names claims THE COPY BY SURFACE, from the cited words and positions alone, after the writer's
-        set-aside entries chose theirs (_claim_set_asides). A copy READS AS CITED when each word, case-folded with its
-        trailing sentence marks off, is the cited word so read (loose_surface: a leading mark stays, so a cited '.5'
-        never reads as '5'; no other mark goes, so '5%' never reads as '5'). D843's rule (1), the copy reading EXACTLY as
-        cited first, is GONE (D854, R8-WORDS-1: it put one row's cells on two different sayings of the same words - the
-        vein's exact citation on the second, the diameter's comma-less one on the first - and the writer's set-aside
-        repetition then overlapped a printed cell). Among the FREE copies (none of whose words another source claims):
-        (2) the first reading as cited; (3) several free copies reading as cited are the same words: the first is taken,
-        and all of them are recorded (`same_words`, each copy a run), so the dictation view tags each with every row
-        printing one of them; (4) no free copy at all: release 4.2's first occurrence - of the copies reading as cited
-        when any does (the one whose surface is the cited words exactly first, as B6e built it: no free copy is chosen
-        among, every copy is another source's, and the item names the pair whose surface the source cites), so the word
-        claimed twice (N6's must-act item) is the one the source cites; (5) free copies, none reading as cited: nothing -
-        N2's must-act item - its words left on the list, asked: never a guess.
-        ONE ROW, ONE SAYING (D854): a table row's sources naming one segment, each read as cited at two or more copies
-        there, all the SAME number of times, and said SAYING BY SAYING - every first copy before every second copy, and
-        so on - are that many SAYINGS of the row's words: the first saying their first copies reading as cited in spoken
-        order, the second their second (a restart: 'Mid thigh 5 millimeters, mid thigh 5 millimeters, reflux 2
-        seconds.'; two values said equally often only by chance - another row's identical diameter, an impression
-        restating the reflux - stand interleaved, and are no sayings). They claim together, at the turn of the first:
-        the first saying whose copies are all free and share no word, each source its copy of it; with none such, each
-        claims alone as above - so a row whose sayings are each partly taken can print words of two sayings - the same
-        words (the lead's D859 (L), round 9's R9-WORDS-3: rule (4), or a saying wholly free of no rank). Only copies
-        reading as cited are ever chosen among - the same words - so one saying never changes a value, only which copy of
-        the same words prints.
-        ONE ORDER (the lead's D859 (W), lane B's B6g, after round 9's R9-WORDS-2): the sources citing the same words in one
-        segment - each said more than once, in no saying - whose FREE copies are fewer than they are, while copies only the
-        writer's set-aside entries hold read as cited too, take their copies together, at the turn of the first of them:
-        in their rows' spoken order (each row placed at the first copy of its name - its first-column cell - reading as
-        cited, its own or a free one, that a copy of these words follows before another row is said - since the lead's
-        D862 (W), lane B's B6h, after round 10's R10-WORDS-1: an abandoned start of the name is no place of the row's -
-        else where its name claimed its copy before them; a sentence that is no cell by its other sources' first claimed
-        word, in that segment; when one has none, the claim order), each a copy of the free and the set-aside's copies
-        in spoken order (one_order): as many as can be, as
-        many of them on free copies as can be, then on a copy of a set-aside whose kept words the writer cited as these
-        very words (the repetition of these words, not of a longer run holding them), then on the copy whose surface is
-        their cited words exactly; a source left without one claims as rule (4). So the writer's whole
-        stutter set aside as one entry - said once, claiming first - leaves its row on the stutter, and never pushes that
-        row onto the copy a later row said (release 4.2's first free copy took it, and the later row took the set-aside's
-        copy, whose Leave it out emptied that row). The order is of words only - which row was said first - never how far
-        apart two copies stand; rows said in the order the table lists them, or against it, alike. A source said once claimed before this, as release 4.2's do; and ``numbers`` come a source
-        said fewer times before one said more often - release 4.2's "said once first", carried on - the one claim order
-        among equals (_claim): a short citation whose words are said inside a longer citation's copies ('junction' inside
-        each leg's vein name, '5%' inside '5% millimeters') is said more often than it, so the longer one claims first
-        and those words are its; and an impression restating a row's whole run, said as often as the row's words, still
-        claims after the row. Nothing here measures how far apart two copies stand."""
-        words = self.transcript.words
+    def _own_stretches(self, order, found_all, chosen, claims) -> dict:
+        """The lead's D879 (I1) (lane B's B6i, after round 11's R11-WORDS-1, R11-WORDS-2 and R11-IDEN-1 - the fourth round
+        in a row to find a table row printing another row's copy of repeated words): while a table note's rows are
+        checked by eye, each row's OWN STRETCH of the dictation, from positions alone - no word list, no distance.
+        (1) In speech order the dictation is CUT at every saying of any row's name - every copy, in any segment, of the
+        words a row's first-column cell cites, printed, unplaced or set aside by the writer alike; a saying inside a
+        longer saying of a name is no cut (those words are the longer name's) - and at every segment's start (a part
+        never runs into the next sentence); a name a sentence that is no cell prints, said once (an impression restating
+        a row), cuts but is the row's place no more. The words from one cut to the next are a PART: the row's named at its start
+        (or, for a column said before the names, at its end); a segment's words before its first saying (or after its
+        last) belong to the one row that cites words of that segment without being named in it ('Proximal thigh.' then
+        '6.6 millimeters, reflux 2.6 seconds.') - when several such rows cite it, it is a LIST ('Reflux, junction .5
+        seconds, thigh .5 seconds.'), no row's own. (2) A saying of a name more than one row was given
+        (rows named alike, as two legs' 'proximal thigh') is the row's whose own values said once lie beside it; when
+        none of them has such a value there, the row's that has none anywhere. (3) A table column's values are said
+        AFTER the row names ('mid thigh 5 millimeters') or BEFORE them ('5 millimeters at the mid thigh'): the side its
+        values said once lie on - in its table, then in every table (the perforators' diameter is said as the veins'
+        is) - else the side more of its cells find a copy of their words on, likewise, else the whole dictation's, else
+        after. (4) A cell source said more than once in its segment may print only a copy reading as cited inside its
+        row's own part on its column's side - the part after (or before) a saying of its row's name, so a row named
+        again later owns that later part too - first in the part where its name was surely said (beside a value of the
+        row said once: its cells print one saying), the copy nearest its name first; a first-column cell, only a saying of
+        its own row's name, the first one whose part holds a value of the row said once first. With none there, the
+        claim takes the one copy reading as cited when there is exactly one, else none (NO GUESS, `unplaced`; and when
+        such a row's copies stand in another row's stretch, which holds more of them than its row needs - a list said
+        after the names, 'respectively' - that row is not guessed either: _place_cells). (5) A
+        copy is NEEDED when it is the only one a cell may print (a first-column cell: the first saying holding a value of
+        its row said once): the writer's set-aside entries choose theirs among the copies no cell needs first
+        (_claim_set_asides). Returns {allowed: {source number: [runs, preferred first]}, needed: positions, readers}."""
+        words, transcript = self.transcript.words, self.transcript
+        rows = {}
+        for key in self.template.section_keys:
+            section = self.template.section[key]
+            if section['shape'] != TABLE:
+                continue
+            for item in self.sections[key]:
+                if item.row:
+                    rows[item.id] = {'section': key, 'first': section['columns'][0][0], 'names': [],
+                                     'values': defaultdict(list)}
+        readers = {}
+        for number, (kind, owner, _, source) in enumerate(order):
+            row = self._row_of.get(owner.id) if kind == 's' else None
+            if row not in rows:
+                continue
+            cited = [loose_surface(token) for token in source['words'].split()]
+            readers[number] = [run for run in found_all[number]
+                               if [loose_surface(words[position].text) for position in run] == cited]
+            if owner.column == rows[row]['first']:
+                rows[row]['names'].append(number)
+            else:
+                rows[row]['values'][owner.column].append(number)
+        # (1) the cuts: every saying of a row's name anywhere, but one inside a longer saying - and every segment's start
+        sayings = defaultdict(set)
+        for row, info in rows.items():
+            for number in info['names']:
+                if order[number][3]['words'].split():
+                    for run in said_anywhere(transcript, order[number][3]):
+                        sayings[run].add(row)
+        # a name a sentence that is no cell already prints, said once, and no cell prints (an impression restating
+        # 'proximal thigh 7 millimeters' in its own words) is that sentence's: it cuts, but starts and ends no part of
+        # the row's
+        printed_by = defaultdict(set)  # what sentences said once print already: 'cell', 'sentence'
+        for number, (kind, owner, _, _) in enumerate(order):
+            if kind == 's' and chosen[number]:
+                for position in chosen[number]:
+                    printed_by[position].add('sentence' if self._row_of.get(owner.id) is None else 'cell')
+        restated = {position for position, printers in printed_by.items() if printers == {'sentence'}}
+        cut_runs, rows_at = defaultdict(set), defaultdict(set)
+        for run, owners in sayings.items():
+            if not any(len(other) > len(run) and set(run) < set(other) for other in sayings):
+                cut_runs[run[0]].add(run)
+                rows_at[run[0]] |= set() if restated.intersection(run) else owners
+        cuts = sorted(set(cut_runs) | {segment[0].position for segment in transcript.segment_words if segment})
+        citing, named = defaultdict(set), defaultdict(set)
+        for row, info in rows.items():
+            for number in info['names'] + [each for numbers in info['values'].values() for each in numbers]:
+                segment = transcript.segment_of(order[number][3]['segment'])
+                if segment is not None:
+                    citing[segment].add(row)
+        for at, owners in rows_at.items():
+            named[words[at].segment] |= owners
 
-        def reads(run, cited):
-            return [loose_surface(words[position].text) for position in run] == cited
+        def inside(run):  # the index of the part holding the whole run (-1: before the first cut), or None
+            low = bisect.bisect_right(cuts, run[0]) - 1
+            return low if bisect.bisect_right(cuts, run[-1]) - 1 == low else None
+
+        def owners(at, side):
+            """The rows whose own part is part ``at`` on ``side`` - after: the rows named at its start; before: the rows
+            named at its end, in its segment - and, where no name stands there (a segment's words before its first
+            name, after its last), the rows citing words of that segment that are not named in it: one row its own,
+            several a LIST no row owns. (rows, whether a list)."""
+            if at < 0:
+                return set(), False
+            name = cuts[at] if side == 'after' else cuts[at + 1] if at + 1 < len(cuts) else None
+            if name is not None and name in rows_at and words[name].segment == words[cuts[at]].segment:
+                return rows_at[name], False
+            rest = citing[words[cuts[at]].segment] - named[words[cuts[at]].segment]
+            return rest, len(rest) > 1
+
+        def after(run, row):
+            at = inside(run)
+            if at is None:
+                return False
+            mine, listed = owners(at, 'after')
+            return row in mine and not listed
+
+        def before(run, row):
+            at = inside(run)
+            if at is None:
+                return False
+            mine, listed = owners(at, 'before')
+            return row in mine and not listed
+        # (2) a saying of rows named alike: the row's whose own values said once lie beside it
+        sure = {row: [found_all[number][0] for numbers in info['values'].values() for number in numbers
+                      if len(found_all[number]) == 1] for row, info in rows.items()}
+        index_of = {at: index for index, at in enumerate(cuts)}
+
+        def beside(at, run):  # the run lies in the part after the saying at cut ``at``, or the part ending at it
+            part = inside(run)
+            return part is not None and (part == index_of[at] or (part == index_of[at] - 1 and part >= 0
+                                                                     and words[cuts[part]].segment == words[at].segment))
+        evidenced = defaultdict(set)
+        for at in cut_runs:
+            if len(rows_at[at]) > 1:
+                for row in rows_at[at]:
+                    if any(beside(at, run) for run in sure[row]):
+                        evidenced[row].add(at)
+        for at in cut_runs:
+            if len(rows_at[at]) > 1:
+                alike = rows_at[at]
+                rows_at[at] = ({row for row in alike if at in evidenced[row]}
+                               or {row for row in alike if not evidenced[row]} or alike)
+        # (3) each column's side: its values said after the row names, or before them - by its values said once, in
+        # its table, then in every table; then by the copies its cells find on either side, likewise; then by the whole
+        # dictation's; else after
+        tallies, columns, every = {}, defaultdict(lambda: [0, 0, 0, 0]), [0, 0, 0, 0]
+        for row, info in rows.items():
+            for column, numbers in info['values'].items():
+                tally = tallies.setdefault((info['section'], column), [0, 0, 0, 0])
+                for number in numbers:
+                    found = found_all[number]
+                    if len(found) == 1:
+                        tally[0] += after(found[0], row)
+                        tally[1] += before(found[0], row) and not after(found[0], row)
+                    elif found:  # a copy a sentence said once already prints (a restatement) is no row's: no vote
+                        mine = [run for run in readers[number] if not any('s' in claims.get(at, ()) for at in run)]
+                        tally[2] += any(after(run, row) for run in mine)
+                        tally[3] += any(before(run, row) for run in mine)
+        for (_, column), tally in tallies.items():
+            columns[column] = [total + each for total, each in zip(columns[column], tally)]
+            every = [total + each for total, each in zip(every, tally)]
+
+        def side_of(tally, at):
+            if tally[at] != tally[at + 1]:
+                return 'before' if tally[at + 1] > tally[at] else 'after'
+            return None
+        sides = {key: side_of(tally, 0) or side_of(columns[key[1]], 0) or side_of(tally, 2)
+                 or side_of(columns[key[1]], 2) or side_of(every, 0) or side_of(every, 2) or 'after'
+                 for key, tally in tallies.items()}
+        # (4), (5) the copies each cell source may print, and the copies a cell needs
+        allowed, needed = {}, set()
+
+        def named_at(run, side):  # the saying a run's part is beside on ``side``, in its segment, or None
+            at = inside(run)
+            name = None if at is None or at < 0 else cuts[at] if side == 'after' else \
+                cuts[at + 1] if at + 1 < len(cuts) else None
+            return name if name is not None and words[name].segment == words[run[0]].segment else None
+        for row, info in rows.items():
+            anchors = set()  # the sayings of its name whose part holds one of its values said once: where it was said
+            for column, numbers in info['values'].items():
+                side = sides[(info['section'], column)]
+                for number in numbers:
+                    for run in found_all[number] if len(found_all[number]) == 1 else ():
+                        name = named_at(run, side)
+                        if name is not None and row in rows_at.get(name, ()):
+                            anchors.add(name)
+            for column, numbers in info['values'].items():
+                side = sides[(info['section'], column)]
+                for number in numbers:
+                    if len(found_all[number]) < 2:
+                        continue
+                    mine = [run for run in readers[number] if (after if side == 'after' else before)(run, row)]
+                    # first in the part where its name was surely said, so its cells print one saying; then the copy
+                    # nearest its name in its part; then in spoken order (rows named alike, listed in the order said)
+                    nearest = {run: sum(1 for each in mine if inside(each) == inside(run)
+                                        and (each[0] < run[0] if side == 'after' else each[0] > run[0])) for run in mine}
+                    allowed[number] = sorted(mine, key=lambda run: (named_at(run, side) not in anchors, nearest[run],
+                                                                    run[0]))
+                    if len(mine) == 1:
+                        needed.update(mine[0])
+            for number in info['names']:
+                if len(found_all[number]) < 2:
+                    continue
+                mine = sorted((run for run in readers[number] if run in cut_runs.get(run[0], ())
+                               and row in rows_at[run[0]]),
+                              key=lambda run: (run[0] not in anchors, run[0]))
+                allowed[number] = mine
+                anchored = [run for run in mine if run[0] in anchors]
+                if anchored:
+                    needed.update(anchored[0])
+        return {'allowed': allowed, 'needed': frozenset(needed), 'readers': readers}
+
+    def _claim_by_surface(self, order, found_all, chosen, claims, numbers, stretch):
+        """The lead's D843 (A), after round 7 (R7-WORDS-1, R7-VIEW-A1, R7-WORDS-2, R7-IDEN-1), as the lead's D854 and
+        D879 leave it: while a table note's rows are checked by eye, each source of ``numbers`` - every sentence's of the
+        note, a table cell's or not - whose words are said more than once in the segment it names claims from the cited
+        words and positions alone, after the writer's set-aside entries chose theirs (_claim_set_asides). A copy READS AS
+        CITED when each word, case-folded with its trailing sentence marks off, is the cited word so read (loose_surface:
+        a leading mark stays, so a cited '.5' never reads as '5'; no other mark goes, so '5%' never reads as '5').
+        A TABLE CELL (the lead's D879 (I1), lane B's B6i, after round 11 - in place of B6f's one saying, B6g's ONE ORDER
+        and B6h's place of a row's name, each the answer to the last counterexample): only a copy inside its own row's
+        stretch (_own_stretches) - the cells citing the same words in one segment take their copies together at the turn
+        of the first of them, each one of its own (as many cells on a copy as can be, then as many on free copies, then
+        as few on a copy a sentence prints, then each the copy nearest its name); a cell left without one takes one of
+        its own copies another holds (a set-aside's first: N6's "used and set aside"; else a sentence's: a word claimed
+        twice, N6's used-twice item, which names each place); a cell whose row's stretch holds no copy takes the one copy
+        reading as cited when there is exactly one, else NOTHING - NO GUESS: its words stay on the list where they were
+        said and its must-act item says they were said more than once, none where its row was said (`unplaced`). So a
+        row whose sayings are each partly taken can print words of two sayings - the same words (the lead's D859 (L),
+        round 9's R9-WORDS-3) - but never a copy said in another row's stretch while its own stretch holds one; and the
+        dictation view tags a row only on its own copy and the copies said back to back with it, its stutter
+        (`same_words`). A SENTENCE THAT
+        IS NO CELL, after the cells of its words: (2) among the FREE copies the first reading as cited; (4) no free
+        copy at all: release 4.2's first occurrence - of the copies reading as cited when any does, the one whose surface
+        is the cited words exactly first - a word claimed twice (N6's must-act item); (5) free copies, none reading as
+        cited: nothing - N2's must-act item - its words left on the list, asked: never a guess. A source said once
+        claimed before this, as release 4.2's do; and ``numbers`` come a source said fewer times before one said more
+        often - release 4.2's "said once first", carried on - the one claim order among equals (_claim): a short
+        citation whose words are said inside a longer citation's copies ('junction' inside each leg's vein name, '5%'
+        inside '5% millimeters') is said more often than it, so the longer one claims first and those words are its.
+        Nothing here measures how far apart two copies stand: only which side of a name, and in what order."""
+        words = self.transcript.words
+        allowed, readers = stretch['allowed'], dict(stretch['readers'])
 
         def free_of(run):
             return not any(claims.get(position) for position in run)
-        cited = {number: [loose_surface(token) for token in order[number][3]['words'].split()] for number in numbers}
-        readers = {number: [run for run in found_all[number] if reads(run, cited[number])] for number in numbers}
-        sayings = defaultdict(list)  # (row, segment, how often its words are said) -> its sources, in claim order
-        for number in numbers:
-            row = self._row_of.get(order[number][1].id)
-            if row is not None and len(found_all[number]) > 1 and len(readers[number]) > 1:
-                sayings[(row, words[readers[number][0][0]].segment, len(readers[number]))].append(number)
-        def said_saying_by_saying(members):  # every copy of each saying stands before every copy of the next
-            return all(max(readers[member][rank][-1] for member in members)
-                       < min(readers[member][rank + 1][0] for member in members)
-                       for rank in range(len(readers[members[0]]) - 1))
-        saying_of = {number: tuple(members) for members in sayings.values()
-                     if len(members) > 1 and said_saying_by_saying(members) for number in members}
-        tried = set()
-        # ONE ORDER (the lead's D859 (W), lane B's B6g, after round 9's R9-WORDS-2): the sources citing the same words in
-        # one segment, each said more than once and in no saying, and where each stands in the spoken order - a cell by
-        # its row's first-column cell (its name: where the row was said) - since the lead's D862 (W) the copy of it that
-        # these words follow before another row is said (spoken_at); any other sentence by the first word its other
-        # sources claimed before them, in that segment
-        groups = defaultdict(list)
-        for number in numbers:
-            if len(found_all[number]) > 1 and readers[number] and number not in saying_of:
-                groups[(words[readers[number][0][0]].segment, tuple(cited[number]))].append(number)
-        group_of = {number: key for key, members in groups.items() if len(members) > 1 for number in members}
-
-        first_column = {item.id: self.template.section[key]['columns'][0][0] for key in self.template.section_keys
-                        for item in self.sections[key] if item.row}
-
-        def surely(number, segment):
-            """Whether source ``number`` is said ONCE in ``segment``: the one copy of its words, so surely where it was
-            said - no claim chose among copies of it."""
-            return len(found_all[number]) == 1 and words[found_all[number][0][0]].segment == segment
-
-        def spoken_at(member, segment):
-            """Where ``member`` stands in the spoken order of ``segment``. The lead's D862 (W) (lane B's B6h, after round
-            10's R10-WORDS-1): its row's name - its first-column cell - at the first of its copies reading as cited (its
-            own claimed copy, or a free one) after which a copy of ``member``'s words is said before another row is (one
-            of its sources said once, or a copy of its name reading as cited) - so a name said where the row was only
-            begun, before another row is said ('Mid calf, below knee 5 millimeters, reflux 3 seconds, mid calf 5
-            millimeters 5 millimeters, reflux 2 seconds.'), is no place of the row's: placing it there put it before the
-            row said between, and ONE ORDER crossed the two rows' copies; with no such copy, its claimed copy (B6g's
-            rule); a sentence that is no cell: its other sources' first claimed word; else None. Only the order of the
-            words is read, never how far apart they stand - and never a row's other word said once, which can be said
-            late (the row's reflux said again with its name after the next row)."""
-            sentence = order[member][1]
-            row = self._row_of.get(sentence.id)
-            names = [number for number, (kind, owner, _, _) in enumerate(order)
-                     if kind == 's' and number != member
-                     and (owner.id != sentence.id and self._row_of.get(owner.id) == row
-                          and owner.column == first_column.get(row) if row is not None else owner.id == sentence.id)]
-            if row is not None:
-                others = sorted({found_all[number][0][0] for number, (kind, owner, _, _) in enumerate(order)
-                                 if kind == 's' and surely(number, segment) and self._row_of.get(owner.id) not in (None, row)}
-                                | {run[0] for number, (kind, owner, _, _) in enumerate(order)
-                                   if kind == 's' and self._row_of.get(owner.id) not in (None, row)
-                                   and owner.column == first_column.get(self._row_of.get(owner.id))
-                                   for run in readers.get(number, ()) if words[run[0]].segment == segment})
-                values = [run[0] for run in readers[member]]
-                for number in names:
-                    for run in sorted(readers.get(number, ()), key=lambda run: run[0]):
-                        if words[run[0]].segment != segment or not (run == chosen[number] or free_of(run)):
-                            continue
-                        before = next((position for position in others if position > run[0]), None)
-                        if any(run[0] < value and (before is None or value < before) for value in values):
-                            return run[0]
-            starts = [chosen[number][0] for number in names
-                      if chosen[number] is not None and words[chosen[number][0]].segment == segment]
-            return min(starts) if starts else None
-        ordered = set()
-
-        def one_order(members, candidates, free, kept):
-            """The members (in spoken order) each a copy of ``candidates`` (in spoken order, none sharing a word with the
-            one before it), in that order: as many members as can be, of them as many on FREE copies as can be, then as
-            many on a set-aside's copy whose kept words the writer cited as these very words (``kept``: that set-aside is
-            the repetition of these words, not of a longer run holding them), then as many on a copy whose surface is
-            their cited words exactly; ties to the earlier copy. [(member, run)]."""
-            exact = {number: [unicodedata.normalize('NFC', token) for token in order[number][3]['words'].split()]
-                     for number in members}
-            after = [next((later for later in range(index + 1, len(candidates))
-                           if candidates[later][0] > candidates[index][-1]), len(candidates))
-                     for index in range(len(candidates))]
-            memo = {}
-
-            def best(i, j):
-                if i == len(members) or j >= len(candidates):
-                    return (0, 0, 0, 0), ()
-                if (i, j) not in memo:
-                    score, rest = best(i + 1, after[j])
-                    run = candidates[j]
-                    surface = [unicodedata.normalize('NFC', words[position].text) for position in run]
-                    options = [((score[0] + 1, score[1] + (run in free), score[2] + (run in kept),
-                                 score[3] + (surface == exact[members[i]])), ((members[i], run),) + rest),
-                               best(i, j + 1), best(i + 1, j)]
-                    memo[(i, j)] = max(options, key=lambda option: option[0])  # max keeps the first of equals
-                return memo[(i, j)]
-            return list(best(0, 0)[1])
 
         def take(number, pick):
             chosen[number] = pick
             for position in pick or ():
                 claims[position].append(order[number][0])
-
-        def same_words(number):  # (3): the free copies reading as cited, recorded when more than one
-            same = [run for run in readers[number] if free_of(run)]
-            if len(same) > 1:
-                self.same_words.setdefault((words[same[0][0]].segment, tuple(cited[number])), set()).update(same)
-            return same
+        cited = {number: [loose_surface(token) for token in order[number][3]['words'].split()] for number in numbers}
+        for number in numbers:
+            if number not in readers:
+                readers[number] = [run for run in found_all[number]
+                                   if [loose_surface(words[position].text) for position in run] == cited[number]]
+        groups = defaultdict(list)
+        for number in numbers:
+            if len(found_all[number]) > 1 and readers[number]:
+                groups[(words[readers[number][0][0]].segment, tuple(cited[number]))].append(number)
+        done = set()
         for number in numbers:
             found = found_all[number]
             if len(found) < 2 or chosen[number] is not None:
-                continue  # said once: claimed with every single copy; said nowhere: N2; or claimed with its saying
-            key = group_of.get(number)
-            if key is not None and key not in ordered:  # ONE ORDER: free copies fewer than the sources citing them
-                ordered.add(key)
+                continue  # said once: claimed with every single copy; said nowhere: N2; or claimed with its group
+            key = (words[readers[number][0][0]].segment, tuple(cited[number])) if readers[number] else None
+            if key is not None and key not in done:
+                done.add(key)
                 members = [member for member in groups[key] if chosen[member] is None]
-                free = [run for run in readers[number] if free_of(run)]
-                aside = [run for run in readers[number] if not free_of(run)
-                         and all(claims.get(position) and set(claims[position]) == {'a'} for position in run)]
-                if len(free) < len(members) and aside:
-                    spoken = [spoken_at(member, key[0]) for member in members]
-                    if None not in spoken:  # each in the spoken order of its row; else in the claim order
-                        members = [member for _, _, member in sorted(zip(spoken, range(len(members)), members))]
-                    holder = {position: held for held, each in enumerate(order) if each[0] == 'a'
-                              for position in chosen[held] or ()}
-                    kept = [run for run in aside if any(
-                        [loose_surface(token) for token in str(source.get('words', '')).split()] == list(key[1])
-                        for position in run if position in holder
-                        for source in order[holder[position]][1].get('kept_as', ()) if isinstance(source, Mapping))]
-                    same_words(number)
-                    for member, run in one_order(members, sorted(free + aside), free, kept):
-                        take(member, run)
-                    if chosen[number] is not None:
+                self._place_cells([member for member in members if member in allowed], allowed, readers, order,
+                                  claims, take, key)
+                for member in members:
+                    if member in allowed:
                         continue
-            members = saying_of.get(number)
-            if members is not None and members not in tried:  # one saying: the row's first saying wholly free
-                tried.add(members)
-                for rank in range(len(readers[members[0]])):
-                    runs = [readers[member][rank] for member in members]
-                    flat = [position for run in runs for position in run]
-                    if len(set(flat)) == len(flat) and all(free_of(run) for run in runs):
-                        for member in members:
-                            same_words(member)
-                        for member, run in zip(members, runs):
-                            take(member, run)
-                        break
-                if chosen[number] is not None:
-                    continue
-            same = same_words(number)
-            if any(free_of(run) for run in found):  # (2), (3) - or (5): none reads as cited, nothing claimed
-                take(number, same[0] if same else None)
-            else:  # (4): release 4.2's first occurrence, of the copies reading as cited when any does - B6e's (4) unchanged:
-                # the one whose surface is the cited words exactly first (D854 dropped the exact tier among FREE copies only)
-                exact = [unicodedata.normalize('NFC', token) for token in order[number][3]['words'].split()]
-                take(number, next((run for run in readers[number]
-                                   if [unicodedata.normalize('NFC', words[position].text) for position in run] == exact),
-                                  readers[number][0] if readers[number] else found[0]))
+                    if any(free_of(run) for run in found_all[member]):  # (2), (3) - or (5): none reads as cited
+                        take(member, next((run for run in readers[member] if free_of(run)), None))
+                    else:  # (4)
+                        exact = [unicodedata.normalize('NFC', token) for token in order[member][3]['words'].split()]
+                        take(member, next((run for run in readers[member] if [unicodedata.normalize(
+                            'NFC', words[position].text) for position in run] == exact), readers[member][0]))
+                continue
+            if number in allowed or key is not None:
+                continue
+            if any(free_of(run) for run in found):  # (5): free copies, none reading as cited - nothing
+                take(number, None)
+            else:  # (4): no free copy, none reading as cited - release 4.2's first occurrence
+                take(number, found[0])
+
+    def _place_cells(self, members, allowed, readers, order, claims, take, key):
+        """I1's placement of the cells ``members`` citing one group's words (_claim_by_surface): each a copy of its own
+        stretch (``allowed``, preferred first) - jointly, so as many as can be print a copy of their own, as many of
+        them free ones, as few a copy a sentence prints, each the nearest its name; then the cells left over and the
+        ones with nothing in their stretch (see _claim_by_surface) - and, when one of them has nothing in its stretch
+        while the copies are said as often as they are cited, a cell whose stretch holds more than one copy cannot be
+        told from it either (NO GUESS). Records the free copies of a cell's own stretch said back to back with the one
+        it prints, its stutter (`same_words`, by its row), and the cells left unplaced (`unplaced`)."""
+        def free_of(run):
+            return not any(claims.get(position) for position in run)
+
+        def printed_by_sentence(run):
+            return any('s' in claims.get(position, ()) for position in run)
+        own = {member: allowed[member] for member in members if allowed[member]}
+        free_before = {member: [run for run in own[member] if free_of(run)] for member in own}
+        stranded = [member for member in members if member not in own and len(readers[member]) > 1]
+        if stranded and len({run for member in members for run in readers[member]}) >= len(members):
+            # a row whose own stretch holds none of the copies while another's holds more than its row needs: the
+            # copies were said away from their rows (a list, 'respectively') and cannot be told apart - NO GUESS for
+            # either (never the first of another row's list as this row's own)
+            for member in [member for member in own if len(own[member]) > 1]:
+                del own[member]
+        for member in members:
+            if member in own:
+                continue
+            if len(readers[member]) == 1:
+                take(member, readers[member][0])  # the one copy reading as cited: the writer's cited copy
+            else:
+                self.unplaced.add(order[member][1].id)  # NO GUESS: nothing printed, the item says why
+        # the cells sharing copies of their stretches, each set chosen jointly
+        sets, seen = [], set()
+        for member in own:
+            if member in seen:
+                continue
+            group, queue = [], [member]
+            seen.add(member)
+            while queue:
+                current = queue.pop()
+                group.append(current)
+                spots = {position for run in own[current] for position in run}
+                for other in own:
+                    if other not in seen and spots & {position for run in own[other] for position in run}:
+                        seen.add(other)
+                        queue.append(other)
+            sets.append(sorted(group))
+        picks = {}
+        for group in sets:
+            spots = {position for member in group for run in own[member] for position in run}
+            if len(group) <= 8 and len(spots) <= 48:
+                memo = {}
+
+                def best(at, used, group=group, memo=memo):
+                    if at == len(group):
+                        return (0, 0, 0, 0), ()
+                    if (at, used) not in memo:
+                        member, options = group[at], []
+                        for rank, run in enumerate(own[member]):
+                            if used & set(run):
+                                continue
+                            score, rest = best(at + 1, used | frozenset(run))
+                            options.append(((score[0] + 1, score[1] + free_of(run),
+                                             score[2] + (not printed_by_sentence(run)), score[3] - rank),
+                                            ((member, run),) + rest))
+                        options.append(best(at + 1, used))
+                        memo[(at, used)] = max(options, key=lambda option: option[0])  # the first of equals
+                    return memo[(at, used)]
+                picks.update(dict(best(0, frozenset())[1]))
+            else:  # never in a dictation of rows: each in the claim order, its first copy no earlier cell took
+                used = set()
+                for member in group:
+                    run = next((each for each in own[member] if not used & set(each)), None)
+                    if run is not None:
+                        picks[member] = run
+                        used.update(run)
+        for member in own:
+            run = picks.get(member)
+            if run is None:  # every copy of its stretch is another cell's: a set-aside's first, else claimed twice
+                run = next((each for each in own[member] if all(set(claims.get(position, ())) <= {'a'}
+                                                                  for position in each)), own[member][0])
+            take(member, run)
+        for member in own:  # the view tags a row on its stutter: the free copies said back to back with its own
+            row, run = self._row_of.get(order[member][1].id), picks.get(member)
+            if run is None:
+                continue
+            mine = {run}
+            for each in sorted(free_before[member]) + sorted(free_before[member], reverse=True):
+                if each not in mine and any(each[0] == other[-1] + 1 or each[-1] + 1 == other[0] for other in mine) \
+                        and not any(set(each) & set(picks.get(other) or ()) for other in own if other != member):
+                    mine.add(each)
+            if len(mine) > 1:
+                self.same_words.setdefault(key + (row,), set()).update(mine)
 
     def _same_words(self, sentence) -> list:
         """The lead's D843 (A) (3), as the lead's D854 reads it (lane B's B6f, R8-VIEW-1 and R8-VIEW-3): the positions
@@ -1760,16 +1938,18 @@ class Evaluation:
             return []
         tagged = set()
         for source in sentence.raw_sources:
-            copies = self._same_now().get(self._same_key(source), ())
+            copies = self._same_now().get(self._same_key(source, sentence), ())
             if any(set(run) <= sentence.positions for run in copies):
                 tagged.update(position for run in copies for position in run)
         return sorted(tagged)
 
-    def _same_key(self, source):
+    def _same_key(self, source, sentence):
+        """A same-words group's key: the segment, the cited words as read and - since the lead's D879 (I1) - the row of the
+        cell choosing among them (a group holds only copies of that row's own stretch)."""
         segment, cited = self.transcript.segment_of(source.get('segment')), source.get('words')
         if segment is None or not isinstance(cited, str) or not cited.split():
             return None
-        return segment, tuple(loose_surface(token) for token in cited.split())
+        return segment, tuple(loose_surface(token) for token in cited.split()), self._row_of.get(sentence.id)
 
     def _same_now(self) -> dict:
         """B6f (V1): each same-words group as the note stands now - {(segment, words as read): [its copies still the
@@ -1782,7 +1962,7 @@ class Evaluation:
         cells = defaultdict(list)  # the positions each sentence citing those words prints now
         for sentence in self.dictated():
             for source in sentence.raw_sources:
-                key = self._same_key(source)
+                key = self._same_key(source, sentence)
                 if key in self.same_words:
                     cells[key].append(sentence.positions)
         out = {}
@@ -2033,6 +2213,8 @@ class Evaluation:
                     if first is sentence:
                         merged.append(sentence)
                         continue
+                    if sentence.id in self.unplaced:  # D879 (I1): its NO GUESS mark moves with its words
+                        self.unplaced.add(first.id)
                     first.writer_text = ' '.join(text for text in (first.writer_text, sentence.writer_text) if text)
                     first.raw_sources += sentence.raw_sources
                     first.sources += sentence.sources
@@ -2278,8 +2460,8 @@ class Evaluation:
 
     def _apply_decision(self, decision_id, key, choice, data):
         if choice == CLAIMED:  # the lead's D862 (R): his own choice is in the data, made under NOTE_CLAIM
-            if not isinstance(data, Mapping) or data.get('claim') != NOTE_CLAIM or data.get('act') not in (PUT_BACK,
-                                                                                                         LEAVE_OUT):
+            if not isinstance(data, Mapping) or data.get('claim') != NOTE_CLAIM or data.get('act') not in (
+                    PUT_BACK, LEAVE_OUT, LEAVE_OUT_OF):
                 raise Unreadable('replay')
             choice = data['act']
         entry = self.entry_by_key.get(key)
@@ -2318,6 +2500,14 @@ class Evaluation:
                 for sentence in self.dictated():
                     sentence.positions -= own
                     sentence.kept -= own
+        elif choice == LEAVE_OUT_OF:
+            # the lead's D879 (I2): out of the ONE sentence or cell his answer named - offered only for a used entry printing
+            # in more than one place (validate_op), so nothing else it prints moves
+            found = self.find_sentence(data.get('sentence'))
+            if not entry.used_entry or found is None or found[2].kind != DICTATED or not own & found[2].positions:
+                raise Unreadable('replay')
+            found[2].positions -= own
+            found[2].kept -= own
         else:
             raise Unreadable('replay')
 
@@ -2683,7 +2873,9 @@ class Evaluation:
                     text = self.sentence_text(sentence)
                     if sentence.kind == DICTATED:
                         if any(run is None for run in sentence.sources):
-                            opened.append({'id': f'n2:{sentence.id}', 'kind': 'not_found', 'sentence': sentence.id})
+                            # the lead's D879 (I1): a cell left with no copy by NO GUESS says why (`unplaced`)
+                            opened.append({'id': f'n2:{sentence.id}', 'kind': 'not_found', 'sentence': sentence.id,
+                                           **({'unplaced': True} if sentence.id in self.unplaced else {})})
                         if self._joined(sentence):
                             opened.append({'id': f'n15:{sentence.id}', 'kind': 'joined', 'sentence': sentence.id})
                     name = unprintable(text) if text else ''
@@ -2897,8 +3089,36 @@ class Evaluation:
         out = []
         if entry.offers or not entry.listed:
             out.append(PUT_BACK)
-        out.append(LEAVE_OUT)  # D800 (1): no Keep this one, whatever the entry links
+        # the lead's D879 (I2) (lane B's B6i, after round 11): AN ANSWER TOUCHES ONLY WHAT ITS CARD NAMES - a used entry
+        # whose words print in more than one place is offered a Leave it out of each place ('leave_out_of:<sentence>'),
+        # never a plain Leave it out that would take them out of every place at once
+        places = self._used_places(entry) if entry.used else []
+        if len(places) > 1:
+            out += [f'{LEAVE_OUT_OF}:{place}' for place in places]  # each its own id, as a used-twice item's 'place:'
+        else:
+            out.append(LEAVE_OUT)  # D800 (1): no Keep this one, whatever the entry links
         return out
+
+    def _used_places(self, entry) -> list:
+        """The lead's D879 (I2): the sentences and cells that print a used entry's words now, in the note's order."""
+        own = set(entry.used)
+        return [sentence.id for sentence in self.dictated() if own & sentence.positions]
+
+    def _numbering(self) -> dict:
+        """Each printed item's number, by its id, as the composition numbers it (_where's "item N")."""
+        return {block['item']: block['number'] for section in self.composition['sections']
+                for block in section['blocks'] if block['item'] and block['number']}
+
+    def _places(self, sentence_ids) -> list:
+        """[(where, its text as it prints now)] of each sentence or cell, as the page's labels name it."""
+        numbering, out = self._numbering(), []
+        for sentence_id in sentence_ids:
+            item, _, sentence = self.find_sentence(sentence_id)
+            out.append((self._where(item.section, item.id, numbering, sentence.column if item.row else ''),
+                        self.sentence_text(sentence)))
+        return out
+
+
 
     def choice_labels(self, entry) -> dict:
         # the lead's D859 (N3) (lane B's B6g, after round 9's R9-WORDS-1, R9-IDEN-1, R9-VIEW-2, R9-GATE-1 - live since
@@ -2910,11 +3130,19 @@ class Evaluation:
         # WORDS IT DELETES
         if self.valid_link(entry) and not entry.used:
             return CORRECTION_LABELS
-        if entry.reason == IDENTIFIER:
-            return IDENTIFIER_LABELS
-        if entry.used and not entry.listed:
-            return USED_LABELS
-        return CHOICE_LABELS
+        labels = IDENTIFIER_LABELS if entry.reason == IDENTIFIER else \
+            USED_LABELS if entry.used and not entry.listed else CHOICE_LABELS
+        # the lead's D879 (I2): a used entry's Leave it out names the place it takes the words out of ('Leave it out of
+        # Findings, item 1') - one place, release 4.2's act; several, one Leave it out of each, two places named alike
+        # told apart by their sentences' words as a used-twice item's choices are (apart_labels)
+        places = self._used_places(entry) if entry.used else []
+        if places:
+            labels, named = dict(labels), apart_labels(self._places(places), f'{labels[LEAVE_OUT]} of')
+            if len(places) == 1:
+                labels[LEAVE_OUT] = named[0]
+            for place, label in zip(places, named):
+                labels[f'{LEAVE_OUT_OF}:{place}'] = label
+        return labels
 
     @property
     def checked_rows(self) -> list:
@@ -3637,7 +3865,8 @@ class Evaluation:
                            {'op': 'gap', 'section': opened['section'], 'answer': LEAVE_OUT})]
             elif kind in ('not_found', 'joined', 'unprintable', 'too_wide'):
                 shown['sentence'] = opened['sentence']
-                shown['label'] = SENTENCE_MARKS[kind].format(name=opened.get('character', ''), word=opened.get('word', ''))
+                shown['label'] = SENTENCE_MARKS['not_placed' if opened.get('unplaced') else kind].format(
+                    name=opened.get('character', ''), word=opened.get('word', ''))
                 found = self.find_sentence(opened['sentence'])
                 # CELL-3 of B1's refutation: a cell's item names where it prints - its row and column ("Superficial
                 # veins, row 1, Reflux"; its column alone when its row prints nothing); a sentence's is as before
@@ -4328,7 +4557,9 @@ class Evaluation:
         decision = entry.decision
         return {'kind': entry.kind, 'reason': entry.reason, 'reason_label': REASON_LABELS.get(entry.reason, ''),
                 'decided': decision is not None, 'decision': decision[1] if decision else '',
-                'choices': [{'choice': choice, 'label': labels.get(choice, CHOICE_LABELS[choice])}
+                # the lead's D879 (I2): a used entry's Leave it out names its place, and one printing in several places is
+                # offered a Leave it out of each ('leave_out_of:<sentence>', its own id)
+                'choices': [{'choice': choice, 'label': labels.get(choice, CHOICE_LABELS.get(choice, ''))}
                             for choice in self.choices(entry)],
                 'offers': offers if decision is None else [],
                 # D859 (N3): the kept copy shown only beside Keep both / Keep the printed one - a used entry's card names
@@ -4517,8 +4748,10 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
     - an edit as {op: CLAIMED, claim, act: the edit}, a decision {start, end, choice: CLAIMED, claim, act: his choice,
     sentence} - a kind release 4.2's and 4.3's replay refuses, so after a switch-back their code reads the draft
     unreadable and never signs it on other copies of the words; a typed field's [Edit], and every act on any other note
-    without a table (one read under release 4.2's claim), is stored exactly as release 4.2 stores it. The page never sends
-    CLAIMED: an edit naming it is refused 'shape', a decision 'choice'."""
+    without a table (one read under release 4.2's claim), is stored exactly as release 4.2 stores it - but a used entry's
+    Leave it out of one of the several places its words print in (its choice 'leave_out_of:<sentence>', the lead's D879
+    (I2)), stored in any note as {start, end, choice: LEAVE_OUT_OF, sentence}: a kind release 4.2's and 4.3's replay
+    refuses. The page never sends CLAIMED: an edit naming it is refused 'shape', a decision 'choice'."""
     kind, stored = _validated(evaluation, raw)
     if evaluation.by_eye:
         stored = dict(stored, claim=TABLE_CLAIM)
@@ -4683,8 +4916,13 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('missing')
         if entry.decision is not None:
             raise OpRefused('decided')
-        if raw['choice'] not in evaluation.choices(entry):
+        if not isinstance(raw['choice'], str) or raw['choice'] not in evaluation.choices(entry):
             raise OpRefused('choice')
+        if raw['choice'].startswith(f'{LEAVE_OUT_OF}:'):  # the lead's D879 (I2): out of the one place its id names
+            if 'sentence' in raw:
+                raise OpRefused('shape')
+            return 'decision', {'start': key[0], 'end': key[1], 'choice': LEAVE_OUT_OF,
+                                'sentence': raw['choice'].split(':', 1)[1]}
         stored = {'start': key[0], 'end': key[1], 'choice': raw['choice']}
         if raw['choice'] == PUT_BACK and entry.listed:
             if raw.get('sentence') not in entry.offers:
@@ -4785,16 +5023,20 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
     raise OpRefused('shape')
 
 
-def apart_labels(places) -> list:
+def apart_labels(places, verb='Keep it in') -> list:
     """The labels of a used-twice item's choices, ``places`` [(where, its sentence as it prints now)] in their order (the
     lead's D859 (B); since the lead's D862 (B), lane B's B6h, after round 10's R10-VIEW-1, with the words that tell two
     apart FIRST: a narrow screen cuts a label's end, and a screen reader reads it last). A choice no other shares 'Keep it
     in <where>' with keeps that label. Choices that share it are labelled by the words of their sentences that tell them
-    apart: 'Keep it in “<its sentence from the first word at which it parts from every other one's>” (<where>)' - an
-    ellipsis before the quote when that is not its first word, so two sentences beginning alike are told apart in the
-    first words quoted; sentences printing the same words, by their order first: '<k> of <n>: Keep it in <where>:
-    “<the sentence>”'. In notes with and without a table."""
-    plain = [f'Keep it in {where}' for where, _ in places]
+    apart: 'Keep it in “<its sentence from the first word that tells it from EVERY alike one>” (<where>)' - an ellipsis
+    before the quote when that is not its first word, so two sentences beginning alike are told apart in the first words
+    quoted - and, since the lead's D879 (lane B's B6i, round 11's R11-VIEW-2: the quote began where it parted from the
+    LAST alike choice, and '…compressible.' hid the 'Left' that told 'Left vein compressible.' from 'Right vein
+    compressible.'), when no one word tells it from every alike choice, from the first word at which it parts from ANY
+    of them: no word that tells it apart is ever left out of its quote; sentences printing the same words, by their
+    order first: '<k> of <n>: Keep it in <where>: “<the sentence>”'. In notes with and without a table. ``verb`` the
+    choice's own words before the place ('Leave it out of' for a used entry's Leave it out of each place, D879 (I2))."""
+    plain = [f'{verb} {where}' for where, _ in places]
     out = []
     for index, (where, text) in enumerate(places):
         alike = [other for other in range(len(places)) if other != index and plain[other] == plain[index]]
@@ -4805,10 +5047,14 @@ def apart_labels(places) -> list:
         same = [other for other in alike if places[other][1].split() == words]
         if same or not words:
             group = sorted([index] + same)
-            out.append(f'{group.index(index) + 1} of {len(group)}: Keep it in {where}: “{text}”')
+            out.append(f'{group.index(index) + 1} of {len(group)}: {verb} {where}: “{text}”')
             continue
-        start = min(max(_shared_start(words, places[other][1].split()) for other in alike), len(words) - 1)
-        out.append(f"Keep it in “{'…' if start else ''}{' '.join(words[start:])}” ({where})")
+        theirs = [places[other][1].split() for other in alike]
+        telling = next((at for at in range(len(words))
+                        if all(at >= len(each) or each[at] != words[at] for each in theirs)), None)
+        start = min(telling if telling is not None else min(_shared_start(words, each) for each in theirs),
+                    len(words) - 1)
+        out.append(f"{verb} “{'…' if start else ''}{' '.join(words[start:])}” ({where})")
     for label in sorted(set(out)):  # two quotes still alike (one sentence's last word the next one's): by their order
         if out.count(label) > 1:
             group = [index for index, each in enumerate(out) if each == label]
