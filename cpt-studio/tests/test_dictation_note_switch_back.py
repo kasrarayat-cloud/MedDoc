@@ -151,6 +151,11 @@ class EveryActMadeUnderNoteClaimIsStoredSoReleaseFourTwoRefusesItTests(Honest):
                                               'act': {'op': checks.CLAIMED, 'claim': rule, 'act': {'op': 'delete'}}}),
             'a wrapped act naming its own rule': ('edit', 1, {'op': checks.CLAIMED, 'claim': rule,
                                                               'act': {'op': 'delete', 'sentence': 's1', 'claim': rule}}),
+            # mutation run 3's survivors: an edit's wrapper is read only naming NOTE_CLAIM, and only with its three keys
+            'an edit wrapper with no rule': ('edit', 1, {'op': checks.CLAIMED, 'claim': None,
+                                                         'act': {'op': 'delete', 'sentence': 's1'}}),
+            'a wrapper with a key of its own': ('edit', 1, {'op': checks.CLAIMED, 'claim': rule,
+                                                            'act': {'op': 'delete', 'sentence': 's1'}, 'by': 'synthetic'}),
         }
         for name, act in shapes.items():
             with self.subTest(name):
