@@ -109,6 +109,19 @@ RESTART_OWN_SURFACE = {
                                                 ('Mid thigh', 2), ('5 millimeters', 2), ('reflux 2 seconds', 1),
                                                 'Mid thigh 5 millimeters,', kept='Mid thigh 5 millimeters'),
 }
+# TWO SET-ASIDES, ONE AFTER THE OTHER (round 9's generator, seed 3 case 100): the row restarts and the perforator stutters;
+# the first set-aside takes the restart's second saying (its exact surface), and the second - the perforator's stutter -
+# must then leave the row the one copy of its stretch still free, taking one of the stutter's own
+TWO_ASIDES = {
+    'restart_then_stutter': spec(
+        (STUDY_TEXT, 'Distal thigh 4.5 millimeters distal thigh 4.5 millimeters reflux 2 seconds, mid calf perforator 4.5 '
+                     'millimeters 4.5 millimeters, reflux 2 seconds.'),
+        {'superficial': [three(('Distal thigh', 1), ('4.5 millimeters', 1), ('reflux 2 seconds', 1))],
+         'perforators': [three(('mid calf perforator', 1), ('4.5 millimeters', 4), ('reflux 2 seconds', 2),
+                               first='perforator')]},
+        set_aside=[stutter('distal thigh 4.5 millimeters', 'distal thigh 4.5 millimeters'),
+                   stutter('4.5 millimeters', '4.5 millimeters')]),
+}
 # R11-IDEN-1 (refute-r11/identity/probe/w2_case.py): the LATER row stutters, the writer sets aside the stutter's FIRST
 # copy by its exact surface (the only copy said without its comma) and cites each row's value bare
 IDEN_SECTIONS = {'study': [[sentence(src('S1'))]], 'deep': [[sentence(src('S3'))]]}
@@ -228,7 +241,7 @@ ONE_ASIDE_TWO_ROWS = spec((STUDY_TEXT, 'Mid thigh, below knee: 5 millimeters, 6 
 
 class OwnStretch(Sayings):
     def all_cases(self):
-        return {**TWO_STUTTERS, **GOING_BACK, **IDEN, **VALUE_FIRST, **RESTART_OWN_SURFACE}
+        return {**TWO_STUTTERS, **GOING_BACK, **IDEN, **VALUE_FIRST, **RESTART_OWN_SURFACE, **TWO_ASIDES}
 
     def cell(self, evaluation, key, number, column):
         item = self.rows(evaluation, key)[number - 1]
@@ -326,6 +339,13 @@ class EachRowPrintsItsOwnSayingTests(OwnStretch):
         for number, column in ((1, 'vein'), (1, 'reflux'), (2, 'vein'), (2, 'diameter'), (3, 'vein'), (3, 'diameter')):
             self.assertEqual(self.cell(evaluation, 'superficial', number, column).positions,
                              self.truth(evaluation, SHARED_VALUE, 'superficial', number, column), (number, column))
+
+    def test_a_set_aside_never_takes_the_one_copy_a_row_has_left(self):
+        evaluation = self.evaluate(TWO_ASIDES['restart_then_stutter'])
+        review = evaluation.review()
+        self.assertEqual(review['used_and_set_aside'], [], 'no set-aside holds a copy a cell prints')
+        self.assertEqual(self.cell(evaluation, 'superficial', 1, 'diameter').positions,
+                         self.truth(evaluation, TWO_ASIDES['restart_then_stutter'], 'superficial', 1, 'diameter'))
 
     def test_no_guess_the_cell_prints_nothing_and_says_why(self):
         evaluation = self.evaluate(NO_GUESS)

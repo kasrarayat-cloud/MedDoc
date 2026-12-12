@@ -1429,7 +1429,8 @@ class Evaluation:
             # copies each cell may print, and the ones a cell needs, which the set-asides leave it while another is free
             stretch = self._own_stretches(order, found_all, chosen, claims)
             self._claim_set_asides(order, found_all, chosen, claims,
-                                   [number for number, each in enumerate(order) if each[0] == 'a'], stretch['needed'])
+                                   [number for number, each in enumerate(order) if each[0] == 'a'], stretch['needed'],
+                                   stretch['allowed'])
             self._claim_by_surface(order, found_all, chosen, claims, sorted(
                 (number for number, each in enumerate(order) if each[0] == 's'),
                 key=lambda number: len(found_all[number])), stretch)
@@ -1510,7 +1511,7 @@ class Evaluation:
                     run = []
         self._split_entries()
 
-    def _claim_set_asides(self, order, found_all, chosen, claims, numbers, needed=frozenset()):
+    def _claim_set_asides(self, order, found_all, chosen, claims, numbers, needed=frozenset(), allowed=None):
         """The lead's D854 (lane B's B6f, after round 8's R8-WORDS-1 and R8-WORDS-2): while a table note's rows are
         checked by eye, each of the writer's set-aside entries - his repetition, filler, self-correction, spoken command
         or identifier - whose words are said more than once in the segment it names chooses its copy BEFORE the note's
@@ -1530,8 +1531,9 @@ class Evaluation:
         R9-VIEW-2 - live since release 4.2) a note WITHOUT a table comes here too, its sentences then taking release 4.2's
         first free copy (_claim). Since the lead's D879 (I1) (lane B's B6i, after round 11's R11-IDEN-1 and R10-WORDS-1)
         a table note's set-aside chooses among the free copies NO CELL NEEDS first (``needed``: the only copy a cell may
-        print, inside its row's own stretch - _own_stretches - or the saying of a row's name its values follow), then
-        among the other free copies: so the writer's set-aside never takes a row's own copy of its value while the
+        print, inside its row's own stretch - _own_stretches - or the saying of a row's name its values follow; and,
+        read again before each set-aside chooses, the one copy of a cell's stretch (``allowed``) the set-asides before
+        it left free), then among the other free copies: so the writer's set-aside never takes a row's own copy of its value while the
         stutter's other copy is free, nor a row's name where it was said while its abandoned start is free; and its
         exact surface then decides wherever it singles one out (B6h's rule that a cell citing the same surface made it
         no evidence is gone: the stretch, not the citation, keeps the row's own copy). A note without a table needs
@@ -1544,8 +1546,15 @@ class Evaluation:
             tokens = order[number][3]['words'].split()
             exact, cited = [unicodedata.normalize('NFC', token) for token in tokens], [loose_surface(token) for token in tokens]
             free = [run for run in found if not any(claims.get(position) for position in run)]
-            # the lead's D879 (I1): a copy a table cell needs is taken only when no other copy is free
-            spare = [run for run in free if not needed.intersection(run)] or free
+            # the lead's D879 (I1): a copy a table cell needs - the saying of its row's name its values follow, or the one
+            # copy of its stretch still free once the set-asides before this one chose - is taken only when no other copy
+            # is free
+            held = set(needed)
+            for runs in (allowed or {}).values():
+                still = [run for run in runs if not any(claims.get(position) for position in run)]
+                if len(still) == 1:
+                    held.update(still[0])
+            spare = [run for run in free if not held.intersection(run)] or free
             pick = next((run for run in spare if [unicodedata.normalize('NFC', words[position].text)
                                                   for position in run] == exact),
                         next((run for run in spare if [loose_surface(words[position].text) for position in run] == cited),
