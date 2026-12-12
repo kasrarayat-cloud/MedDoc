@@ -169,7 +169,10 @@ advisories). #1572 moved `main` to 5.2.20, and the live install is that app's ow
   - `fix/rebuild-django-5-2-20-20261212`
 - Their worktrees were removed: they held no changes, and the dry checkout's one untracked file was a byte-identical
   copy of the committed declaration.
-- The rehearsal images `cpt-r43-test:*` are removed by name after this report.
+- The rehearsal images `cpt-r43-test:*` are **kept**: four tags on three images, used by no container.
+  - `docker rmi` is denied by the repository's permission settings, and no sanctioned removal path covers test tags, so
+    their removal waits for one. Working around the deny with another spelling of the same command would be a bypass.
+  - They are test-only builds and hold no data.
 
 ## Every receipt, log and console, by path
 
